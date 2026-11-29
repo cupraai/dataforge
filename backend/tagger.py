@@ -16,6 +16,7 @@ from PIL import Image, ImageSequence
 
 from automation.vision import extract_video_keyframes, load_image_rgb
 from constants import TAG_SCORE_FLOOR
+from data_dir import data_dir, data_path
 from file_write import write_bytes_atomic
 from gif_frames import keyframe_indices
 from media_tags import StoredTag
@@ -28,9 +29,6 @@ GPU_MODEL_NAME = "yolov8x-worldv2.pt"
 
 #: Without CUDA the large model takes seconds per frame; the small one keeps a video under that.
 CPU_MODEL_NAME = "yolov8s-worldv2.pt"
-
-#: The user's own terms, added after ``DEFAULT_TAG_TERMS``; ``backend/data`` is not checked in.
-PERSONAL_VOCABULARY_PATH = Path(__file__).resolve().parent / "data" / "tag_vocabulary.txt"
 
 #: Far beyond one term per line in practice; the worker rereads the file every step.
 MAX_PERSONAL_VOCABULARY_CHARS = 100_000
@@ -50,10 +48,12 @@ MISSING_REQUIREMENTS = (
 
 
 def get_models_dir() -> Path:
-    override = os.environ.get("DATAFORGE_MODELS_DIR")
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent / "data" / "models"
+    return data_path("models", "DATAFORGE_MODELS_DIR")
+
+
+def personal_vocabulary_path() -> Path:
+    """The user's own terms, added after the defaults; the data folder is not checked in."""
+    return data_dir() / "tag_vocabulary.txt"
 
 
 def tagging_requirements_installed() -> bool:
@@ -70,10 +70,10 @@ def select_model_name() -> str:
     return GPU_MODEL_NAME if cuda else CPU_MODEL_NAME
 
 
-def read_personal_terms(path: Path = PERSONAL_VOCABULARY_PATH) -> list[str]:
+def read_personal_terms(path: Path | None = None) -> list[str]:
     """One term per line, ``#`` starts a comment; a missing file has none."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = (path or personal_vocabulary_path()).read_text(encoding="utf-8")
     except FileNotFoundError:
         return []
     return [line.split("#", 1)[0] for line in text.splitlines()]
@@ -82,7 +82,7 @@ def read_personal_terms(path: Path = PERSONAL_VOCABULARY_PATH) -> list[str]:
 def read_personal_vocabulary_text(path: Path | None = None) -> str:
     """The file as the user wrote it, comments included; empty when there is none."""
     try:
-        return (path or PERSONAL_VOCABULARY_PATH).read_text(encoding="utf-8")
+        return (path or personal_vocabulary_path()).read_text(encoding="utf-8")
     except FileNotFoundError:
         return ""
 
@@ -93,7 +93,7 @@ def write_personal_vocabulary_text(text: str, path: Path | None = None) -> None:
         raise ValueError(
             f"The vocabulary must be at most {MAX_PERSONAL_VOCABULARY_CHARS:,} characters."
         )
-    target = path or PERSONAL_VOCABULARY_PATH
+    target = path or personal_vocabulary_path()
     lines = [line.rstrip() for line in text.splitlines()]
     while lines and not lines[-1]:
         lines.pop()
@@ -107,7 +107,7 @@ def write_personal_vocabulary_text(text: str, path: Path | None = None) -> None:
 
 def load_vocabulary(
     defaults: Iterable[str] = DEFAULT_TAG_TERMS,
-    personal: Path = PERSONAL_VOCABULARY_PATH,
+    personal: Path | None = None,
 ) -> list[str]:
     """The defaults, then the user's own terms; lowercased, spaces collapsed, without repeats."""
     return _unique_terms([*defaults, *read_personal_terms(personal)])
@@ -127,7 +127,7 @@ def _unique_terms(raw_terms: Iterable[str]) -> list[str]:
 def vocabulary_counts(path: Path | None = None) -> tuple[int, int]:
     """Built-in terms, and the terms the user's file adds to them."""
     built_in = len(_unique_terms(DEFAULT_TAG_TERMS))
-    total = len(load_vocabulary(DEFAULT_TAG_TERMS, path or PERSONAL_VOCABULARY_PATH))
+    total = len(load_vocabulary(DEFAULT_TAG_TERMS, path))
     return built_in, total - built_in
 
 

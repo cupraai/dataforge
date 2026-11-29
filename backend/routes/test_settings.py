@@ -5,6 +5,8 @@ import os
 import unittest
 from unittest.mock import patch
 
+import httpx
+
 from routes._test_client import client
 from testing_fixtures import CacheFolderTestCase, forget_saved_settings
 
@@ -70,9 +72,18 @@ class AppSettingsEndpointTests(unittest.TestCase):
         self.assertIn("URL must be", response.json()["detail"])
 
     def test_a_probe_reports_an_unreachable_service(self) -> None:
-        response = client.post(
-            "/api/settings/probe", json={"service": "ai_toolkit", "base_url": "http://127.0.0.1:1"}
-        )
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("refused", request=request)
+
+        real_client = httpx.Client
+        with patch(
+            "service_probe.httpx.Client",
+            lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(refuse)),
+        ):
+            response = client.post(
+                "/api/settings/probe",
+                json={"service": "ai_toolkit", "base_url": "http://127.0.0.1:1"},
+            )
 
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["reachable"])

@@ -91,6 +91,30 @@ def tracking_result(
     return TrackingResult
 
 
+def request_checking_result(
+    base: type[unittest.TextTestResult], refused: list[str]
+) -> type[unittest.TextTestResult]:
+    """Fails a test that made a real HTTP request, even when the code under test hid the refusal."""
+
+    class RequestCheckingResult(base):  # type: ignore[valid-type, misc]
+        def addSuccess(self, test: unittest.TestCase) -> None:
+            if not refused:
+                super().addSuccess(test)
+                return
+            made = "\n".join(refused)
+            try:
+                raise AssertionError(f"Made a real request; patch the client instead:\n{made}")
+            except AssertionError:
+                self.addFailure(test, sys.exc_info())
+
+        def stopTest(self, test: unittest.TestCase) -> None:
+            # A test that failed anyway is reported by its own failure.
+            refused.clear()
+            super().stopTest(test)
+
+    return RequestCheckingResult
+
+
 def start_coverage() -> coverage.Coverage | None:
     if not os.environ.get(COVERAGE_ENV):
         return None
@@ -120,20 +144,23 @@ if __name__ == "__main__":
         # The runner applies this only around the run; set it now so import-time warnings count.
         warnings.simplefilter("default")
 
-    from testing_fixtures import isolate_test_database
+    from testing_fixtures import isolate_test_database, refused_requests
 
     isolate_test_database()
     suite = unittest.defaultTestLoader.discover(str(BACKEND), pattern="test_*.py")
     runner = unittest.TextTestRunner(
         verbosity=2 if args.verbose else 0,
         buffer=not args.verbose,
-        resultclass=tracking_result(
-            (
-                progress_result(suite.countTestCases())
-                if os.environ.get(PROGRESS_ENV)
-                else unittest.TextTestResult
+        resultclass=request_checking_result(
+            tracking_result(
+                (
+                    progress_result(suite.countTestCases())
+                    if os.environ.get(PROGRESS_ENV)
+                    else unittest.TextTestResult
+                ),
+                counter,
             ),
-            counter,
+            refused_requests,
         ),
     )
     result = runner.run(suite)
@@ -147,4 +174,6 @@ if __name__ == "__main__":
         for detail in counter.details:
             print(f"{WARNING_PREFIX}{json.dumps(detail)}")
         print(f"{WARNINGS_PREFIX}{counter.count}")
-    sys.exit(0 if result.wasSuccessful() else 1)
+    for request in refused_requests:
+        print(f"Made a real request after the last test: {request}")
+    sys.exit(0 if result.wasSuccessful() and not refused_requests else 1)

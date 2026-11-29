@@ -4,9 +4,6 @@
 $topbar-height: 3.25rem;
 $gutter: 6px;
 $pane-header-height: 2.5rem;
-// Match TRACK_HEADER_PX and TIMELINE_ORIGIN_PX in Timeline.tsx.
-$header-width: 184px;
-$timeline-origin: 12px;
 $ruler-height: 1.75rem;
 $clip-head-height: 1.0625rem;
 $lane-inset: 4px;
@@ -2015,7 +2012,7 @@ $transition-cross:
   &__grid {
     position: relative;
     display: grid;
-    grid-template-columns: $header-width auto;
+    grid-template-columns: var(--track-header-width) auto;
     grid-template-rows: $ruler-height auto;
     min-width: 100%;
     min-height: 100%;
@@ -2052,7 +2049,7 @@ $transition-cross:
     height: $ruler-height;
     border-bottom: 1px solid var(--border);
     background:
-      linear-gradient(to right, var(--tick) 1px, transparent 1px) $timeline-origin 100% /
+      linear-gradient(to right, var(--tick) 1px, transparent 1px) var(--timeline-origin) 100% /
         var(--minor-tick) 0.3125rem repeat-x,
       var(--bg-elevated);
     cursor: ew-resize;

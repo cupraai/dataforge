@@ -327,6 +327,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
+| `DATAFORGE_DATA_DIR` | `backend/data/` | env | Folder for everything below and your own tag terms; each variable below moves one item |
 | `DATAFORGE_DB_PATH` | `backend/data/app.db` | env | SQLite file for settings, jobs, and notifications |
 | `DATAFORGE_THUMBNAIL_CACHE` | `backend/data/thumbnails/` | env | Thumbnail folder |
 | `DATAFORGE_THUMBNAIL_CACHE_MAX_MB` | `2048` | Settings > Data & storage > Storage | Cache limit in MiB |

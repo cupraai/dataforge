@@ -1,18 +1,16 @@
-import os
 import sqlite3
 import threading
 from contextlib import contextmanager
 from pathlib import Path
+
+from data_dir import data_path
 
 _connections: list[sqlite3.Connection] = []
 _connections_lock = threading.Lock()
 
 
 def get_db_path() -> Path:
-    override = os.environ.get("DATAFORGE_DB_PATH")
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent / "data" / "app.db"
+    return data_path("app.db", "DATAFORGE_DB_PATH")
 
 
 def close_all_connections() -> None:

@@ -18,6 +18,8 @@ from unittest.mock import patch
 
 import httpx
 
+from data_dir import DATA_DIR_ENV
+
 if TYPE_CHECKING:
     from media_claims import ClaimActivity
 
@@ -28,7 +30,11 @@ def mock_comfy_client(handler: Callable[[httpx.Request], httpx.Response]) -> htt
     return httpx.Client(base_url=COMFY_TEST_URL, transport=httpx.MockTransport(handler))
 
 
-_test_database_dir: tempfile.TemporaryDirectory[str] | None = None
+_test_data_dir: tempfile.TemporaryDirectory[str] | None = None
+
+#: Real HTTP requests refused since the last check; ``run_tests.py`` fails the test that made one.
+refused_requests: list[str] = []
+_requests_refused = False
 
 
 @lru_cache(maxsize=16)
@@ -101,27 +107,53 @@ def image_urls(messages: list[dict]) -> list[str]:
 
 
 def _cleanup_test_database() -> None:
-    global _test_database_dir
+    global _test_data_dir
 
-    if _test_database_dir is None:
+    if _test_data_dir is None:
         return
 
     from db import close_all_connections
 
     close_all_connections()
-    _test_database_dir.cleanup()
-    _test_database_dir = None
+    _test_data_dir.cleanup()
+    _test_data_dir = None
 
 
-def isolate_test_database() -> Path:
-    """Call before importing modules that read preferences; also disables project ``.env``."""
-    global _test_database_dir
+def _refuse_real_requests() -> None:
+    """httpx is the backend's only HTTP client; a test reaching a server depends on the machine."""
+    global _requests_refused
+
+    if _requests_refused:
+        return
+    _requests_refused = True
+
+    def refuse(_transport: object, request: httpx.Request) -> httpx.Response:
+        refused_requests.append(f"{request.method} {request.url}")
+        raise httpx.ConnectError("Tests must not reach a real server", request=request)
+
+    async def refuse_async(transport: object, request: httpx.Request) -> httpx.Response:
+        return refuse(transport, request)
+
+    patch.object(httpx.HTTPTransport, "handle_request", refuse).start()
+    patch.object(httpx.AsyncHTTPTransport, "handle_async_request", refuse_async).start()
+
+
+def isolate_test_database(*, allow_requests: bool = False) -> Path:
+    """Call before importing modules that read preferences.
+
+    Also disables the project ``.env``, moves the data folder to a temporary one and refuses real
+    HTTP requests, which the E2E backend allows for its stand-in servers.
+    """
+    global _test_data_dir
 
     os.environ["DATAFORGE_DISABLE_DOTENV"] = "1"
+    if not allow_requests:
+        _refuse_real_requests()
 
-    if _test_database_dir is None:
-        _test_database_dir = tempfile.TemporaryDirectory(prefix="dataforge-test-db-")
-        db_path = Path(_test_database_dir.name) / "test.db"
+    if _test_data_dir is None:
+        _test_data_dir = tempfile.TemporaryDirectory(prefix="dataforge-test-data-")
+        os.environ[DATA_DIR_ENV] = _test_data_dir.name
+        db_path = Path(_test_data_dir.name) / "test.db"
         os.environ["DATAFORGE_DB_PATH"] = str(db_path)
         from db import init_db
 

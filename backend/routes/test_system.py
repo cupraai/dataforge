@@ -131,7 +131,7 @@ class TagVocabularyEndpointTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "tag_vocabulary.txt"
-        patcher = patch("tagger.PERSONAL_VOCABULARY_PATH", self.path)
+        patcher = patch("tagger.personal_vocabulary_path", return_value=self.path)
         patcher.start()
         self.addCleanup(patcher.stop)
 

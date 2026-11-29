@@ -87,10 +87,15 @@ const EDGE_TOOLS: ReadonlySet<TimelineTool> = new Set(["select", "ripple", "roll
 /** Drag-and-drop payload type of a media browser row. */
 export const SOURCE_DRAG_TYPE = "application/x-dataforge-editor-source";
 
-/** Width of the track header column; the stylesheet's `$header-width` matches it. */
+/** Width of the track header column. */
 export const TRACK_HEADER_PX = 184;
 /** Room before 00:00, so the playhead and a clip's first edge never sit under the headers. */
 export const TIMELINE_ORIGIN_PX = 12;
+/** The stylesheet lays out the header column and the ruler's ticks from these. */
+const TIMELINE_GEOMETRY = {
+  "--track-header-width": `${TRACK_HEADER_PX}px`,
+  "--timeline-origin": `${TIMELINE_ORIGIN_PX}px`,
+} as CSSProperties;
 /** Both fit the header's two rows of controls inside its padding. */
 const VIDEO_LANE_PX = 60;
 const AUDIO_LANE_PX = 56;
@@ -616,7 +621,7 @@ export function Timeline({
   const firstAudio = project.tracks.findIndex((track) => track.kind === "audio");
 
   return (
-    <div className="video-timeline">
+    <div className="video-timeline" style={TIMELINE_GEOMETRY}>
       {dragError && (
         <p className="video-timeline__drag-error" role="status">
           <Icon icon={iconTriangleAlert} /> {dragError}
