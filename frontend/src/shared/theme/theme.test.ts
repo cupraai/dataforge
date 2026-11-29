@@ -1,5 +1,7 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import indexHtml from "../../../index.html?raw";
+import { parseThemePreference, THEME_CACHE_KEY } from "@/shared/preferences/uiPreferences";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { resolveTheme, setThemePreference, useThemePreference, useThemeSync } from "./theme";
 
@@ -156,4 +158,32 @@ describe("theme", () => {
     expect(startViewTransition).toHaveBeenCalledTimes(1);
     expect(root.dataset.theme).toBe("dark");
   });
+});
+
+/** Runs the inline script index.html runs before first paint. */
+function runPrePaintScript() {
+  const source = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)?.[1];
+  if (source === undefined) throw new Error("index.html has no inline pre-paint script");
+  // oxlint-disable-next-line typescript/no-implied-eval -- the page's own script, as shipped
+  new Function(source)();
+}
+
+describe("the pre-paint script in index.html", () => {
+  it.each(["light", "dark", "system", null, "sepia"])(
+    "picks the theme the app resolves for a stored %s",
+    (stored) => {
+      for (const light of [true, false]) {
+        stubSystemScheme(light);
+        if (stored === null) localStorage.removeItem(THEME_CACHE_KEY);
+        else localStorage.setItem(THEME_CACHE_KEY, stored);
+        delete document.documentElement.dataset.theme;
+
+        runPrePaintScript();
+
+        expect(document.documentElement.dataset.theme).toBe(
+          resolveTheme(parseThemePreference(stored)),
+        );
+      }
+    },
+  );
 });

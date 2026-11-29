@@ -47,6 +47,36 @@ def _entry_kind(kind: str, entry: ScannedEntry) -> str:
     return "hidden_dir" if entry.hidden else kind
 
 
+def _signed(kind: str, entry: ScannedEntry | None) -> EntrySignature | None:
+    return None if entry is None else (kind, entry.name, entry.mtime_ns, entry.size)
+
+
+def _media_dependents(
+    scan: FolderScan, media: ScannedEntry, tag_revision: int | None
+) -> list[EntrySignature | None]:
+    """What changes a media file's listing besides the file; one slot each, ``None`` when absent.
+
+    The folder fingerprint and the per-item signature both read this, so they cannot disagree.
+    """
+    name = media.name
+    slots = [
+        _signed("sidecar", scan.files.get(f"{media.path.stem}{extension}"))
+        for extension in _SIDECAR_EXTENSIONS
+    ]
+    slots.extend(
+        _signed("sidecar", scan.files.get(f"{name}{suffix}"))
+        for suffix in _FINDING_SIDECAR_SUFFIXES
+    )
+    # A non-PNG source's candidate is staged as ``<stem>.png``.
+    candidate_name = candidate_name_for(name, scan.candidates, scan.files)
+    slots.append(
+        _signed("candidate", scan.candidates.get(candidate_name) if candidate_name else None)
+    )
+    slots.append(_signed("watermarked", scan.watermarked.get(name)))
+    slots.append(None if tag_revision is None else ("tags", name, tag_revision, 0))
+    return slots
+
+
 def entry_signatures_from_scan(
     scan: FolderScan, tag_revisions: Mapping[str, int]
 ) -> tuple[EntrySignature, ...]:
@@ -56,34 +86,9 @@ def entry_signatures_from_scan(
     for kind, entry in folder_entries_in_order(scan):
         signatures.append((_entry_kind(kind, entry), entry.name, entry.mtime_ns, entry.size))
 
-        if kind != "media":
-            continue
-
-        stem = entry.path.stem
-        for extension in _SIDECAR_EXTENSIONS:
-            sidecar = scan.files.get(f"{stem}{extension}")
-            if sidecar is not None:
-                signatures.append(("sidecar", sidecar.name, sidecar.mtime_ns, sidecar.size))
-
-        for suffix in _FINDING_SIDECAR_SUFFIXES:
-            finding = scan.files.get(f"{entry.name}{suffix}")
-            if finding is not None:
-                signatures.append(("sidecar", finding.name, finding.mtime_ns, finding.size))
-
-        candidate_name = candidate_name_for(entry.name, scan.candidates, scan.files)
-        candidate = scan.candidates.get(candidate_name) if candidate_name else None
-        if candidate is not None:
-            signatures.append(("candidate", candidate.name, candidate.mtime_ns, candidate.size))
-
-        watermarked = scan.watermarked.get(entry.name)
-        if watermarked is not None:
-            signatures.append(
-                ("watermarked", watermarked.name, watermarked.mtime_ns, watermarked.size)
-            )
-
-        tag_revision = tag_revisions.get(entry.name)
-        if tag_revision is not None:
-            signatures.append(("tags", entry.name, tag_revision, 0))
+        if kind == "media":
+            dependents = _media_dependents(scan, entry, tag_revisions.get(entry.name))
+            signatures.extend(slot for slot in dependents if slot is not None)
 
     # Drafts added or deleted outside the app count too.
     for name in sorted(scan.files):
@@ -172,33 +177,13 @@ _ABSENT_SIDECAR = (-1, -1)
 
 
 def _item_signature(
-    scan: FolderScan,
-    name: str,
-    stem: str,
-    media_stat: tuple[int, int],
-    tag_revision: int | None,
+    scan: FolderScan, media: ScannedEntry, tag_revision: int | None
 ) -> ItemSignature:
-    parts: list[tuple[int, int]] = [media_stat]
-
-    for extension in _SIDECAR_EXTENSIONS:
-        sidecar = scan.files.get(f"{stem}{extension}")
-        parts.append(_ABSENT_SIDECAR if sidecar is None else (sidecar.mtime_ns, sidecar.size))
-
-    for suffix in _FINDING_SIDECAR_SUFFIXES:
-        finding = scan.files.get(f"{name}{suffix}")
-        parts.append(_ABSENT_SIDECAR if finding is None else (finding.mtime_ns, finding.size))
-
-    # A non-PNG source's candidate is staged as ``<stem>.png``.
-    candidate_name = candidate_name_for(name, scan.candidates, scan.files)
-    candidate = scan.candidates.get(candidate_name) if candidate_name else None
-    parts.append(_ABSENT_SIDECAR if candidate is None else (candidate.mtime_ns, candidate.size))
-    watermarked = scan.watermarked.get(name)
-    parts.append(
-        _ABSENT_SIDECAR if watermarked is None else (watermarked.mtime_ns, watermarked.size)
+    dependents = _media_dependents(scan, media, tag_revision)
+    return (
+        (media.mtime_ns, media.size),
+        *(_ABSENT_SIDECAR if slot is None else (slot[2], slot[3]) for slot in dependents),
     )
-    parts.append(_ABSENT_SIDECAR if tag_revision is None else (tag_revision, 0))
-
-    return tuple(parts)
 
 
 def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
@@ -206,13 +191,7 @@ def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
     flags = read_folder_flags(scan.folder)
     tag_revisions = folder_tag_revisions(scan.folder)
     items = {
-        entry.name: _item_signature(
-            scan,
-            entry.name,
-            entry.path.stem,
-            (entry.mtime_ns, entry.size),
-            tag_revisions.get(entry.name),
-        )
+        entry.name: _item_signature(scan, entry, tag_revisions.get(entry.name))
         for entry in scan.media
     }
 

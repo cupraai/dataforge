@@ -20,6 +20,7 @@ from constants import (
     MODEL_EXTENSIONS,
     PILLOW_EXTENSIONS,
 )
+from data_dir import data_path
 from ffmpeg_bin import ffmpeg_path
 from image_io import displayed_image
 from schemas import ThumbnailCacheCleared, ThumbnailCacheStats
@@ -73,10 +74,7 @@ DISPLAY_RENDITION_MAX_SIDE = 16383
 
 
 def get_thumbnail_cache_dir() -> Path:
-    override = os.environ.get("DATAFORGE_THUMBNAIL_CACHE")
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent / "data" / "thumbnails"
+    return data_path("thumbnails", "DATAFORGE_THUMBNAIL_CACHE")
 
 
 def get_thumbnail_cache_budget_bytes() -> int:

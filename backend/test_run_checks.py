@@ -515,6 +515,31 @@ class ProgressProtocolTests(RunChecksTestCase):
         )
         self.assertIn("Sample.test_unexpected)", detail)
 
+    def test_a_test_that_made_a_real_request_fails(self) -> None:
+        run_tests = self._load_run_tests()
+        refused: list[str] = []
+
+        class Sample(unittest.TestCase):
+            def test_quiet(self) -> None:
+                pass
+
+            def test_reaches_a_server(self) -> None:
+                refused.append("GET http://127.0.0.1:8888/v1/models")
+
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(Sample)
+        runner = unittest.TextTestRunner(
+            stream=io.StringIO(),
+            verbosity=0,
+            buffer=True,
+            resultclass=run_tests.request_checking_result(unittest.TextTestResult, refused),
+        )
+        result = runner.run(suite)
+
+        [(test, report)] = result.failures
+        self.assertTrue(test.id().endswith("Sample.test_reaches_a_server"))
+        self.assertIn("GET http://127.0.0.1:8888/v1/models", report)
+        self.assertEqual(refused, [])
+
     def test_the_frontend_step_loads_the_reporter_it_names(self) -> None:
         steps = self.run_checks._check_steps(None, "npm", interpreter=Path("python"), scope="all")
         frontend_tests = next(step for step in steps if step.label == "Frontend tests")

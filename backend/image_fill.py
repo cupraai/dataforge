@@ -22,6 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
 from api_errors import ConflictError
+from data_dir import data_path
 from edit_sidecars import fill_assets_path
 from file_publish import unlink_quietly
 from file_write import retry_while_locked, write_bytes_atomic
@@ -291,10 +292,7 @@ def _same_media(a: str, b: Path) -> bool:
 
 
 def results_root() -> Path:
-    override = os.environ.get(FILL_RESULTS_ENV)
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent / "data" / "fill_results"
+    return data_path("fill_results", FILL_RESULTS_ENV)
 
 
 def _result_dir(fill_id: str) -> Path:

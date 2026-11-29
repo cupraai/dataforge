@@ -316,7 +316,7 @@ def main() -> int:
     isolate_environment(workspace, run_dir)
     from testing_fixtures import isolate_test_database
 
-    isolate_test_database()
+    isolate_test_database(allow_requests=True)
     build_workspace(workspace)
 
     from main import app
