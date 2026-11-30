@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from contextlib import asynccontextmanager
 from typing import cast
 from unittest.mock import patch
 
@@ -85,10 +86,16 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
         events.clear_subscribers_for_tests()
         reset_external_jobs_for_tests()
 
-    async def _run_feed(self):
+    @asynccontextmanager
+    async def _running_feed(self):
         task = asyncio.create_task(run_external_jobs_feed())
-        self.addCleanup(task.cancel)
-        return task
+        try:
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            # A cancelled poll runs on in its thread; it must finish while the test's patches hold.
+            await asyncio.get_running_loop().shutdown_default_executor()
 
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
@@ -96,23 +103,22 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
             patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)),
             patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0.01),
         ):
-            await self._run_feed()
+            async with self._running_feed():
+                event = await subscriber.next_event(2.0)
+                self.assertIsNotNone(event)
+                self.assertEqual(event["type"], "external_jobs")
+                self.assertEqual(event["available"], True)
 
-            event = await subscriber.next_event(2.0)
-            self.assertIsNotNone(event)
-            self.assertEqual(event["type"], "external_jobs")
-            self.assertEqual(event["available"], True)
-
-            # Nothing changed, so the feed has nothing more to say.
-            self.assertIsNone(await subscriber.next_event(0.2))
+                # Nothing changed, so the feed has nothing more to say.
+                self.assertIsNone(await subscriber.next_event(0.2))
 
     async def test_does_not_poll_ai_toolkit_while_nobody_is_listening(self) -> None:
         with (
             patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)) as fetch,
             patch("external_jobs_feed.IDLE_INTERVAL_SECONDS", 0.01),
         ):
-            await self._run_feed()
-            await asyncio.sleep(0.1)
+            async with self._running_feed():
+                await asyncio.sleep(0.1)
 
             fetch.assert_not_called()
 
