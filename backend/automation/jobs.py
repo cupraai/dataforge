@@ -1021,6 +1021,9 @@ class JobManager:
 
             del self._queues[folder]
             reason = _queue_stop_reason(finished)
+            workflow = finished.workflow_run if finished is not None else None
+            # Recorded before the jobs flip, so whoever sees them cancelled also finds why.
+            self._notify_queue_cancelled(folder, finished_id, len(queue), reason, workflow)
             for run in queue:
                 skipped = self._jobs.get(run.job_id)
                 if skipped is None:
@@ -1032,8 +1035,6 @@ class JobManager:
                 # One notification for the whole queue.
                 self._save_snapshot(run.job_id, skipped.to_dict(), notify=False)
 
-        workflow = finished.workflow_run if finished is not None else None
-        self._notify_queue_cancelled(folder, finished_id, len(queue), reason, workflow)
         return None
 
     def _dequeue_unlocked(self, job_id: str) -> bool:
