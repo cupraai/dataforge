@@ -324,7 +324,11 @@ export function ComfyWorkflowMap({
           const body = (
             <>
               <span className="comfy-workflow-dialog__map-chip" aria-hidden="true">
-                {Glyph ? <Icon icon={Glyph} className="comfy-workflow-dialog__map-icon" /> : number}
+                {Glyph ? (
+                  <Icon icon={Glyph} className="comfy-workflow-dialog__map-icon" />
+                ) : (
+                  <span className="comfy-workflow-dialog__map-chip-number">{number}</span>
+                )}
               </span>
               <MapLabel node={node} />
             </>

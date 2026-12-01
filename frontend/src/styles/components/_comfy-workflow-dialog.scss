@@ -557,6 +557,10 @@ $map-chip-font-size: 0.59375rem;
     @include tabular-nums;
   }
 
+  &__map-chip-number {
+    @include trim-to-caps;
+  }
+
   &__map-node--pass &__map-chip,
   &__map-node--output &__map-chip {
     background: var(--map-tone);
@@ -576,9 +580,17 @@ $map-chip-font-size: 0.59375rem;
     white-space: nowrap;
   }
 
+  // Trimmed to the capitals so the box centres the letters, not the font's lopsided line box.
+  &__map-label-head,
+  &__map-label-tail {
+    @include trim-to-caps;
+  }
+
   &__map-label-head {
     @include truncate;
     min-width: 0;
+    // Clipped sideways only: the trim leaves descenders outside the box.
+    overflow: clip visible;
   }
 
   // A file name's end stays, so the cut falls in its middle.
