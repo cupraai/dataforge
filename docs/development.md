@@ -31,8 +31,8 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 The launcher then:
 
 - regenerates API files;
-- starts the API at `http://localhost:18080` and Vite at `http://localhost:18081`;
-- waits for both, and opens the browser.
+- starts the API at `http://localhost:18080` and waits until it answers;
+- starts Vite at `http://localhost:18081`, waits for it, and opens the browser.
 
 Vite proxies `/api` to the backend.
 
