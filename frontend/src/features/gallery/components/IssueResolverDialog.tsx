@@ -9,6 +9,7 @@ import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
 import { formatApiError, isApiErrorCode } from "@/shared/api/http";
 import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStatus";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
+import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import { matchesShortcut, queueIndexAfter, queueStepFor, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
 import { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
@@ -403,6 +404,7 @@ export function IssueResolverDialog({
               saveState={saveError !== null ? "error" : "idle"}
               aria-label={`Caption for ${item.name}`}
               aria-invalid={saveError !== null}
+              json={isJsonCaption(caption, item.caption_extension)}
               editable={!saving && !captionLocked}
               onChange={handleCaptionChange}
             />

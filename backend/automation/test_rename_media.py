@@ -155,12 +155,12 @@ class RenameMediaJobTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already exists"):
                 validate_rename_media_folder(root, stem="portugal", start_number=5)
 
-    def test_renames_txt_and_issue_sidecars_and_leaves_leftover_json(self) -> None:
+    def test_renames_txt_json_and_issue_sidecars(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "alpha.png")
             write_txt_caption(media, "Caption one.")
-            leftover = media.with_suffix(".json")
-            leftover.write_text('{"description": "Json caption."}\n', encoding="utf-8")
+            shadowed = media.with_suffix(".json")
+            shadowed.write_text('{"description": "Json caption."}\n', encoding="utf-8")
             write_issue_sidecar(media, 'Change "standing" to "kneeling".')
 
             result = run_rename_media_job(root, stem="portugal")
@@ -171,8 +171,8 @@ class RenameMediaJobTests(unittest.TestCase):
                 (root / "portugal_001.txt").read_text(encoding="utf-8").strip(),
                 "Caption one.",
             )
-            self.assertTrue(leftover.is_file())
-            self.assertFalse((root / "portugal_001.json").exists())
+            self.assertFalse(shadowed.exists())
+            self.assertTrue((root / "portugal_001.json").is_file())
             self.assertIn(
                 'Change \\"standing\\" to \\"kneeling\\".',
                 (root / "portugal_001.png.issue.json").read_text(encoding="utf-8"),

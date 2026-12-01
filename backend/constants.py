@@ -185,8 +185,8 @@ MEDIA_MIME_TYPES = {
     ".safetensors": "application/octet-stream",
 }
 
-# Leftover Ideogram .json is not a caption.
-CAPTION_SIDECAR_EXTENSIONS = (".txt",)
+# Order is precedence, and a new caption is created with the first.
+CAPTION_SIDECAR_EXTENSIONS = (".txt", ".json")
 SIDECAR_EXTENSIONS = set(CAPTION_SIDECAR_EXTENSIONS)
 # Model weights run to many GB.
 IMPORT_EXTENSIONS = CAPTIONED_EXTENSIONS | SIDECAR_EXTENSIONS
@@ -224,6 +224,15 @@ COMFY_CANDIDATE_SUFFIXES = (COMFY_CANDIDATE_SUFFIX, ".mp4", ".mov", GIF_EXTENSIO
 
 # Two suffixes deep.
 COMFY_CANDIDATE_SIDECAR_SUFFIX = ".comfy.json"
+
+# Whole-filename sidecars that end in .json but are never a caption.
+NON_CAPTION_JSON_SUFFIXES = (
+    ISSUE_SIDECAR_SUFFIX,
+    DUPLICATE_SIDECAR_SUFFIX,
+    EDIT_SIDECAR_SUFFIX,
+    COMFY_CANDIDATE_SIDECAR_SUFFIX,
+    VIDEO_PROJECT_SUFFIX,
+)
 
 # Not EDIT_ markers: image_edit sweeps every *.edit-tmp.
 COMFY_TEMP_SUFFIX = ".comfy-tmp"
@@ -441,6 +450,7 @@ STYLE_TINTS: dict[str, tuple[float, float, float]] = {
 SHARED_CONSTANTS: dict[str, object] = {
     "IMPORT_EXTENSIONS": sorted(IMPORT_EXTENSIONS),
     "CAPTION_SIDECAR_EXTENSIONS": list(CAPTION_SIDECAR_EXTENSIONS),
+    "NON_CAPTION_JSON_SUFFIXES": list(NON_CAPTION_JSON_SUFFIXES),
     "SYSPROMPT_FILENAME": SYSPROMPT_FILENAME,
     "CAPTION_RULES_FILENAME": CAPTION_RULES_FILENAME,
     "CAPTION_EDIT_PREVIEW_LIMIT": CAPTION_EDIT_PREVIEW_LIMIT,

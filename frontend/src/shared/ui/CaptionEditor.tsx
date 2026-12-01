@@ -25,6 +25,8 @@ export type CaptionEditorProps = Omit<
   highlightTerms?: readonly string[];
   /** Words and tags this folder's captions already use. Memoize it. */
   completions?: readonly VocabularyEntry[];
+  /** A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. */
+  json?: boolean;
 };
 
 const NO_HIGHLIGHT_TERMS: readonly string[] = [];
@@ -38,6 +40,7 @@ export function CaptionEditor({
   searchRegex = false,
   highlightTerms = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
+  json = false,
   value,
   onChange,
   ...props
@@ -56,14 +59,16 @@ export function CaptionEditor({
       leaveModEnterToHost,
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
-      ...(completions.length > 0 ? [vocabularyCompletion(completions, captionSuggestions)] : []),
+      ...(completions.length > 0 && !json
+        ? [vocabularyCompletion(completions, captionSuggestions)]
+        : []),
     ],
-    [searchQuery, searchRegex, highlightTerms, completions, captionSuggestions],
+    [searchQuery, searchRegex, highlightTerms, completions, captionSuggestions, json],
   );
 
   return (
     <CodeMirrorEditor
-      language="plaintext"
+      language={json ? "json" : "plaintext"}
       className={classNames(
         "code-editor--caption",
         variant && `code-editor--${variant}`,
@@ -74,7 +79,7 @@ export function CaptionEditor({
       onChange={onChange}
       onBlur={handleBlur}
       extensions={extensions}
-      spellcheck={captionSpellcheck}
+      spellcheck={captionSpellcheck && !json}
       spellcheckLanguage={captionSpellcheckLanguage}
       {...props}
     />

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from candidate_pairing import candidate_path_for, candidate_sidecar_path
-from captions import issue_file_path
+from captions import is_caption_sidecar_name, issue_file_path
 from constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_SIDECAR_EXTENSIONS,
@@ -26,7 +26,7 @@ def media_group_paths(media: Path) -> list[Path]:
 
     for extension in sorted(SIDECAR_EXTENSIONS) if captioned else ():
         sidecar = media.with_suffix(extension)
-        if sidecar.is_file():
+        if is_caption_sidecar_name(sidecar.name) and sidecar.is_file():
             paths.append(sidecar)
 
     # Two suffixes deep, or keyed by the whole filename.
@@ -44,7 +44,7 @@ def media_group_paths(media: Path) -> list[Path]:
     backup_dir = media.parent / CAPTION_BACKUP_DIR_NAME
     for extension in CAPTION_SIDECAR_EXTENSIONS if captioned else ():
         backed_up = backup_dir / f"{media.stem}{extension}"
-        if backed_up.is_file():
+        if is_caption_sidecar_name(backed_up.name) and backed_up.is_file():
             paths.append(backed_up)
 
     candidate = candidate_path_for(media)

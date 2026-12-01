@@ -216,6 +216,39 @@
     letter-spacing: var(--tracking-caps);
   }
 
+  // One row under the editor: the save state keeps its text, a JSON parse error yields.
+  &__caption-status {
+    display: flex;
+    gap: 0.75rem;
+    min-width: 0;
+
+    > .caption-save-status {
+      flex: 1 0 auto;
+    }
+  }
+
+  &__json-error {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    min-height: 1.125rem;
+    margin: 0.4375rem 0 0;
+    color: var(--warning);
+    font-size: var(--text-xs);
+    line-height: var(--leading-tight);
+  }
+
+  &__json-error-icon {
+    @include icon-size-sm;
+    flex-shrink: 0;
+  }
+
+  &__json-error-text {
+    @include truncate;
+  }
+
   // Stands in for the caption editor, in its box and type, while comparing with the backup.
   &__caption-compare {
     @include app-scrollbar;

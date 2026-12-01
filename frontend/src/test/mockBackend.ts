@@ -883,7 +883,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         caption_status: item?.caption_status ?? "none",
         caption_revision: item?.caption_revision ?? null,
         caption_read_error: item?.caption_read_error ?? null,
-        caption_file: path.replace(/\.[^.]+$/, ".txt"),
+        caption_extension: item?.has_caption_file ? (item.caption_extension ?? ".txt") : null,
+        caption_file: path.replace(/\.[^.]+$/, item?.caption_extension ?? ".txt"),
         issue_fixes: item?.issue_fixes ?? [],
         rule_findings: item?.rule_findings ?? [],
         has_issue_file: item?.has_issue_file ?? false,
@@ -909,6 +910,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         );
       }
       const savedRevision = `caption-${nextMockRevision()}`;
+      // Like the server: an existing .json caption is written in place, a new one is a .txt.
+      const captionExtension = current?.caption_extension ?? ".txt";
 
       for (const folderData of Object.values(folderResponses)) {
         if (!folderData) continue;
@@ -917,6 +920,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         savedItem = item;
         item.caption_revision = savedRevision;
         item.caption_read_error = null;
+        item.caption_extension = captionExtension;
 
         item.description = hasDescription ? text : null;
         item.has_description = hasDescription;
@@ -943,7 +947,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         caption_status: hasDescription ? "text" : "empty",
         caption_revision: savedRevision,
         caption_read_error: null,
-        caption_file: path.replace(/\.[^.]+$/, ".txt"),
+        caption_extension: captionExtension,
+        caption_file: path.replace(/\.[^.]+$/, captionExtension),
         ...issueFields,
       });
     }

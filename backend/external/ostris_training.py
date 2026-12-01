@@ -131,6 +131,7 @@ def build_training_config(
     dataset_folder: str,
     trigger_word: str = "",
     prompts: list[str],
+    caption_ext: str,
 ) -> dict[str, Any]:
     """Every other setting is untouched."""
     config = deepcopy(template)
@@ -141,6 +142,7 @@ def build_training_config(
     process["trigger_word"] = trigger_word.strip() or None
 
     process["datasets"][0]["folder_path"] = dataset_folder
+    process["datasets"][0]["caption_ext"] = caption_ext
     process["sample"]["samples"] = [{"prompt": prompt} for prompt in prompts]
 
     meta = config.get("meta")

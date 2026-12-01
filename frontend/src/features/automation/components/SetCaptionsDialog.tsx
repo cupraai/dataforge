@@ -46,8 +46,9 @@ export function SetCaptionsDialog({
       title="Set captions?"
       description={
         <>
-          Writes the provided caption text to each image and video as .txt sidecars. Undo on the
-          job's notification puts back the previous captions, except ones edited since.
+          Writes the provided caption text to each image and video's caption, as a .txt sidecar
+          where none exists. Undo on the job's notification puts back the previous captions, except
+          ones edited since.
         </>
       }
       panelClassName="set-captions-dialog"

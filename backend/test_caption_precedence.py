@@ -1,4 +1,4 @@
-"""A leftover ``.json`` next to media is not a caption; only ``.txt`` is."""
+"""A caption is ``<stem>.txt``, else ``<stem>.json``; a new caption is a ``.txt``."""
 
 from __future__ import annotations
 
@@ -7,106 +7,132 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 import unittest
-from pathlib import Path
 
 from captions import (
+    build_caption_response,
     caption_path_for,
+    caption_targets,
+    is_caption_sidecar_name,
     load_reference_caption,
     read_caption,
+    restore_caption,
     save_caption,
+    save_caption_undoably,
 )
+from file_import import is_importable_filename
 from testing_fixtures import (
     TempMediaFolder,
+    write_json_caption,
     write_media,
     write_txt_caption,
 )
 
-
-def _write_leftover_json(
-    media: Path, payload: str = '{"description": "From the JSON sidecar."}\n'
-) -> Path:
-    path = media.with_suffix(".json")
-    path.write_text(payload, encoding="utf-8")
-    return path
+JSON_CAPTION = '{"high_level_description":"A lighthouse at dusk.","style_description":{}}'
 
 
-class CaptionTxtOnlyTests(unittest.TestCase):
-    def test_the_caption_is_the_txt_and_never_the_json(self) -> None:
+class JsonCaptionTests(unittest.TestCase):
+    def test_a_json_sidecar_is_the_caption_when_there_is_no_txt(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            _write_leftover_json(media)
+            media = write_media(root, "lighthouse.png")
+            caption = write_json_caption(media, JSON_CAPTION + "\n")
 
-            self.assertEqual(caption_path_for(media), media.with_suffix(".txt"))
-            self.assertEqual(read_caption(media).status, "none")
+            read = read_caption(media)
 
-    def test_summary_reports_the_txt_caption(self) -> None:
+            self.assertEqual(caption_path_for(media), caption)
+            self.assertEqual(read.status, "text")
+            self.assertEqual(read.text, JSON_CAPTION)
+            self.assertEqual(load_reference_caption(media).text, JSON_CAPTION)
+
+    def test_the_txt_wins_when_both_exist(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
+            media = write_media(root, "lighthouse.png")
             write_txt_caption(media, "From the text sidecar.")
-            _write_leftover_json(media)
+            json_caption = write_json_caption(media, JSON_CAPTION)
 
-            status, description, *_ = read_caption(media)
+            self.assertEqual(read_caption(media).text, "From the text sidecar.")
+            save_caption(media, "Rewritten.", base_revision=read_caption(media).revision)
 
-            self.assertEqual(description, "From the text sidecar.")
-            self.assertEqual(status, "text")
+            self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8"), "Rewritten.\n")
+            self.assertEqual(json_caption.read_text(encoding="utf-8"), JSON_CAPTION)
 
-    def test_summary_treats_json_only_media_as_uncaptioned(self) -> None:
+    def test_saving_rewrites_the_json_sidecar_verbatim(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            _write_leftover_json(media)
+            media = write_media(root, "lighthouse.png")
+            caption = write_json_caption(media, JSON_CAPTION)
+            edited = '{\n  "high_level_description": "A lighthouse at night.",\n  "b": 1.0\n}'
 
-            status, description, *_ = read_caption(media)
+            response = save_caption(media, edited, base_revision=read_caption(media).revision)
 
-            self.assertIsNone(description)
-            self.assertEqual(status, "none")
+            self.assertEqual(caption.read_text(encoding="utf-8"), edited + "\n")
+            self.assertFalse(media.with_suffix(".txt").exists())
+            self.assertEqual(response["caption_extension"], ".json")
+            self.assertEqual(response["caption_file"], str(caption))
 
-    def test_reference_caption_reads_the_txt_sidecar(self) -> None:
+    def test_undo_restores_the_json_sidecar(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            write_txt_caption(media, "  From the text sidecar.  ")
-            _write_leftover_json(media)
+            media = write_media(root, "lighthouse.png")
+            caption = write_json_caption(media, JSON_CAPTION)
 
-            text, status, _revision = load_reference_caption(media)
+            undo = save_caption_undoably(
+                media, "Prose from a job.", base_revision=read_caption(media).revision
+            )
+            self.assertEqual(caption.read_text(encoding="utf-8"), "Prose from a job.\n")
 
-            self.assertEqual(status, "ok")
-            self.assertEqual(text, "From the text sidecar.")
+            self.assertTrue(restore_caption(undo))
+            self.assertEqual(caption.read_text(encoding="utf-8"), JSON_CAPTION)
+            self.assertFalse(media.with_suffix(".txt").exists())
 
-    def test_reference_caption_reports_missing_and_empty_captions(self) -> None:
+    def test_a_new_caption_is_a_txt(self) -> None:
         with TempMediaFolder() as root:
-            bare = write_media(root, "bare.png")
-            self.assertEqual(load_reference_caption(bare)[:2], (None, "no_caption"))
+            media = write_media(root, "lighthouse.png")
 
-            blank = write_media(root, "blank.png")
-            write_txt_caption(blank, "   ")
-            self.assertEqual(load_reference_caption(blank)[:2], (None, "no_caption"))
-
-            leftover = write_media(root, "elements.png")
-            _write_leftover_json(leftover, '{"elements": [{"size": [1, 2]}]}\n')
-            self.assertEqual(load_reference_caption(leftover)[:2], (None, "no_caption"))
-
-    def test_saving_writes_txt_and_leaves_leftover_json_alone(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            leftover = _write_leftover_json(media)
-            before = leftover.read_text(encoding="utf-8")
-
-            response = save_caption(media, "Rewritten caption.", base_revision=None)
+            response = save_caption(media, JSON_CAPTION, base_revision=None)
 
             self.assertEqual(response["caption_file"], str(media.with_suffix(".txt")))
-            self.assertEqual(
-                media.with_suffix(".txt").read_text(encoding="utf-8"),
-                "Rewritten caption.\n",
-            )
-            self.assertEqual(leftover.read_text(encoding="utf-8"), before)
-            text = load_reference_caption(media).text
-            self.assertEqual(text, "Rewritten caption.")
+            self.assertEqual(response["caption_extension"], ".txt")
+            self.assertFalse(media.with_suffix(".json").exists())
 
-    def test_folder_summary_does_not_count_leftover_json(self) -> None:
+    def test_the_response_names_no_extension_without_a_caption(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            _write_leftover_json(media)
+            media = write_media(root, "lighthouse.png")
 
-            self.assertIsNone(read_caption(media).text)
+            self.assertIsNone(build_caption_response(media)["caption_extension"])
+
+    def test_shared_stem_siblings_group_on_the_json_caption(self) -> None:
+        with TempMediaFolder() as root:
+            first = write_media(root, "scene.png")
+            second = write_media(root, "scene.jpg")
+            caption = write_json_caption(first, JSON_CAPTION)
+
+            targets = caption_targets([first, second])
+
+            self.assertEqual([target.caption for target in targets], [caption])
+
+
+class NonCaptionJsonTests(unittest.TestCase):
+    def test_whole_filename_json_sidecars_are_never_captions(self) -> None:
+        for name in (
+            "photo.png.issue.json",
+            "photo.png.duplicate.json",
+            "photo.png.edit.json",
+            "photo.comfy.json",
+            "clip.mp4.video-project.json",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(is_caption_sidecar_name(name))
+                self.assertFalse(is_importable_filename(name))
+
+        self.assertTrue(is_caption_sidecar_name("photo.json"))
+        self.assertTrue(is_importable_filename("photo.json"))
+        self.assertTrue(is_importable_filename("photo.txt"))
+
+    def test_a_media_stem_ending_in_a_sidecar_suffix_reads_no_issue_file_as_caption(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png.issue.png")
+            (root / "photo.png.issue.json").write_text('{"fixes": []}', encoding="utf-8")
+
+            self.assertEqual(read_caption(media).status, "none")
+            self.assertEqual(caption_path_for(media), root / "photo.png.issue.txt")
 
 
 if __name__ == "__main__":

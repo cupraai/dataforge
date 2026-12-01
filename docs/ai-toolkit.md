@@ -52,7 +52,8 @@ OSTRIS_TOOLKIT_ROOT=C:\AI-Toolkit
 ## Start a run
 
 1. Open the dataset.
-   - **Whole folder.** Training uses **the whole folder** and its `.txt` captions, regardless of selection or filters.
+   - **Whole folder.** Training uses **the whole folder** and its captions, regardless of selection or filters.
+   - **Caption files.** AI-Toolkit reads one caption extension per dataset. A folder captioned only by `.json` files trains with `caption_ext: json`; otherwise `txt`. A folder that mixes `.txt` and `.json` captions is refused until you keep one kind.
    - **Subfolders.** AI-Toolkit reads its subfolders too, except those starting with a dot, so `staging/`, `clips/`, and `watermarked/` are trained on: empty or move them first.
 2. Choose **LoRA training** and a [template](#templates) that matches your media.
 3. Enter a unique LoRA name and an optional trigger word. An empty trigger means no trigger.

@@ -221,6 +221,7 @@ class BuildTrainingConfigTests(unittest.TestCase):
             dataset_folder="C:\\datasets\\landscapes",
             trigger_word="sampletoken",
             prompts=["a mountain lake at sunrise", "a red hatchback on a wet street"],
+            caption_ext="json",
         )
 
         process = config["config"]["process"][0]
@@ -229,6 +230,7 @@ class BuildTrainingConfigTests(unittest.TestCase):
         self.assertEqual(process["training_folder"], "C:\\AI-Toolkit\\output")
         self.assertEqual(process["trigger_word"], "sampletoken")
         self.assertEqual(process["datasets"][0]["folder_path"], "C:\\datasets\\landscapes")
+        self.assertEqual(process["datasets"][0]["caption_ext"], "json")
         self.assertEqual(
             process["sample"]["samples"],
             [
@@ -240,7 +242,6 @@ class BuildTrainingConfigTests(unittest.TestCase):
         # Untouched settings keep the template's values.
         self.assertEqual(process["train"]["steps"], 1000)
         self.assertEqual(process["sample"]["sample_every"], 250)
-        self.assertEqual(process["datasets"][0]["caption_ext"], "txt")
         self.assertEqual(process["model"]["name_or_path"], "krea/Krea-2-Turbo")
 
     def test_blank_trigger_word_becomes_null(self) -> None:
@@ -251,6 +252,7 @@ class BuildTrainingConfigTests(unittest.TestCase):
             dataset_folder="C:\\datasets\\landscapes",
             trigger_word="   ",
             prompts=["a mountain lake at sunrise"],
+            caption_ext="txt",
         )
 
         self.assertIsNone(config["config"]["process"][0]["trigger_word"])
@@ -265,6 +267,7 @@ class BuildTrainingConfigTests(unittest.TestCase):
             dataset_folder="C:\\datasets\\landscapes",
             trigger_word="",
             prompts=["a mountain lake at sunrise"],
+            caption_ext="txt",
         )
 
         self.assertEqual(template["config"]["name"], "")

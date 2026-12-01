@@ -558,6 +558,12 @@ def write_txt_caption(media: Path, text: str) -> Path:
     return caption
 
 
+def write_json_caption(media: Path, text: str) -> Path:
+    caption = media.with_suffix(".json")
+    caption.write_text(text, encoding="utf-8")
+    return caption
+
+
 def write_issue_sidecar(media: Path, *fixes: str, rules: tuple[str, ...] = ()) -> Path:
     from captions import issue_file_path
 

@@ -383,19 +383,25 @@ class CaptionEndpointTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertEqual(response.json()["detail"], "Not a supported media file")
 
-    def test_leftover_json_does_not_block_writing_txt(self) -> None:
+    def test_a_json_sidecar_is_read_and_saved_in_place(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root)
-            leftover = media.with_suffix(".json")
-            leftover.write_text("{bad", encoding="utf-8")
+            caption = media.with_suffix(".json")
+            caption.write_text("{bad", encoding="utf-8")
 
-            response = _save(media, "First caption.", None)
+            loaded = client.get(f"/api/caption?path={quote(str(media))}").json()
+            self.assertEqual(loaded["description"], "{bad")
+            self.assertEqual(loaded["caption_extension"], ".json")
+
+            # The JSON is the caption now, so expecting no file is a conflict.
+            self.assertEqual(_save(media, '{"a": 1}', None).status_code, 409)
+
+            response = _save(media, '{"a": 1}', loaded["caption_revision"])
 
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(
-                media.with_suffix(".txt").read_text(encoding="utf-8"), "First caption.\n"
-            )
-            self.assertEqual(leftover.read_text(encoding="utf-8"), "{bad")
+            self.assertEqual(response.json()["caption_extension"], ".json")
+            self.assertEqual(caption.read_text(encoding="utf-8"), '{"a": 1}\n')
+            self.assertFalse(media.with_suffix(".txt").exists())
 
 
 class CaptionConflictTests(unittest.TestCase):

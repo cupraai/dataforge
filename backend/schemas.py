@@ -55,6 +55,9 @@ type CaptionStatus = Literal["none", "empty", "text", "unreadable"]
 #: ``encoding``: not UTF-8. ``access``: could not be opened, perhaps held by another program.
 type CaptionReadError = Literal["encoding", "access"]
 
+#: Which file holds the caption: ``.txt`` wins when both exist.
+type CaptionSidecarExtension = Literal[".txt", ".json"]
+
 #: GIF renders as ``<img>``; ``model`` is a weights file, never captioned or shown as media.
 type MediaType = Literal["image", "video", "gif", "audio", "model"]
 
@@ -255,6 +258,7 @@ class GalleryItem(BaseModel):
     #: What a caption save must name as its base; ``None`` when there is no file to replace.
     caption_revision: str | None = None
     caption_read_error: CaptionReadError | None = None
+    caption_extension: CaptionSidecarExtension | None = None
     media_type: MediaType
     width: int | None = None
     height: int | None = None
@@ -918,6 +922,7 @@ class CaptionSaveResponse(BaseModel):
     caption_status: CaptionStatus
     caption_revision: str | None = None
     caption_read_error: CaptionReadError | None = None
+    caption_extension: CaptionSidecarExtension | None = None
     caption_file: str = ""
     issue_fixes: list[str] = Field(default_factory=list)
     rule_findings: list[str] = Field(default_factory=list)

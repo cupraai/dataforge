@@ -11,7 +11,13 @@ from external.ostris_training import (
     OstrisTrainingError,
     read_training_template_text,
 )
-from testing_fixtures import TempMediaFolder, isolate_test_database, write_media
+from testing_fixtures import (
+    TempMediaFolder,
+    isolate_test_database,
+    write_json_caption,
+    write_media,
+    write_txt_caption,
+)
 
 isolate_test_database()
 
@@ -174,6 +180,43 @@ class ValidateTrainLoraFolderTests(unittest.TestCase):
                 prompts=PROMPTS,
                 template=read_training_template_text("krea2_turbo"),
             )
+
+
+class TrainingCaptionExtensionTests(unittest.TestCase):
+    """AI-Toolkit reads one caption extension per dataset."""
+
+    def _caption_ext(self, root: Path) -> str:
+        with TrainLoraPatches(poll_jobs=[_job("completed", step=100)]) as patches:
+            run_train_lora_job(
+                root, lora_name="sample_train_v1", prompts=PROMPTS, poll_interval_seconds=0
+            )
+        return patches.created[0]["config"]["config"]["process"][0]["datasets"][0]["caption_ext"]
+
+    def test_json_sidecars_train_with_the_json_extension(self) -> None:
+        with TempMediaFolder() as root:
+            write_json_caption(write_media(root, "a.png"), '{"high_level_description": "A"}')
+            write_json_caption(write_media(root, "b.png"), '{"high_level_description": "B"}')
+            write_media(root, "uncaptioned.png")
+
+            self.assertEqual(self._caption_ext(root), "json")
+
+    def test_txt_captions_and_uncaptioned_folders_keep_txt(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "bare.png")
+            self.assertEqual(self._caption_ext(root), "txt")
+
+            write_txt_caption(write_media(root, "a.png"), '{"in": "a text sidecar"}')
+            self.assertEqual(self._caption_ext(root), "txt")
+
+    def test_refuses_a_folder_that_mixes_txt_and_json_captions(self) -> None:
+        with TempMediaFolder() as root:
+            write_txt_caption(write_media(root, "a.png"), "A caption.")
+            write_json_caption(write_media(root, "b.png"), "{}")
+
+            with self.assertRaises(ValueError) as caught:
+                validate_train_lora_folder(root, lora_name="sample_train_v1", prompts=PROMPTS)
+
+        self.assertIn("mixes 1 .json and 1 .txt captions", str(caught.exception))
 
 
 class TrainingConfigTests(unittest.TestCase):

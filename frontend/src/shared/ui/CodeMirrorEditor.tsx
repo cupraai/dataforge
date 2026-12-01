@@ -1,4 +1,5 @@
 import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
+import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
 import { search } from "@codemirror/search";
@@ -38,6 +39,7 @@ const CODE_MIRROR_BASIC_SETUP = {
 function languageExtension(language: CodeEditorLanguage): Extension {
   if (language === "markdown") return markdown();
   if (language === "yaml") return yaml();
+  if (language === "json") return json();
   return [];
 }
 
@@ -98,7 +100,17 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
     );
 
     const { lineWrap, lineNumbers } = useEditorOptions();
-    const basicSetup = useMemo(() => ({ ...CODE_MIRROR_BASIC_SETUP, lineNumbers }), [lineNumbers]);
+    // Hand-typed JSON needs its brackets kept in pairs; prose and templates do not.
+    const brackets = language === "json";
+    const basicSetup = useMemo(
+      () => ({
+        ...CODE_MIRROR_BASIC_SETUP,
+        lineNumbers,
+        bracketMatching: brackets,
+        closeBrackets: brackets,
+      }),
+      [brackets, lineNumbers],
+    );
 
     const onBlurRef = useLatestRef(onBlur);
 

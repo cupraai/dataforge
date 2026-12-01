@@ -10,7 +10,7 @@
 
 ![DataForge gallery showing a saved video project, caption coverage, review queues, and sample image, video, and audio cards.](docs/gallery.png)
 
-Browse, caption, review, and edit datasets for LoRA training and fine-tuning. Open any folder: captions are plain `.txt` files beside the media, so there is no library to import into.
+Browse, caption, review, and edit datasets for LoRA training and fine-tuning. Open any folder: captions are plain `.txt` (or JSON `.json`) files beside the media, so there is no library to import into.
 
 ## Quick start
 
