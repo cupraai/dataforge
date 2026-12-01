@@ -26,6 +26,7 @@ test("free crop readouts reflect the visible image and video rectangles", async 
   ).trim();
   expect(ffmpeg).not.toBe("");
   execFileSync(ffmpeg, [
+    "-y",
     "-v",
     "error",
     "-f",
@@ -54,6 +55,19 @@ test("free crop readouts reflect the visible image and video rectangles", async 
 
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(page.locator(".crop-overlay__readout")).toHaveText("640 × 480 · 4:3");
+  // The text follows Reset at once; the rect's box waits for the overlay's ResizeObserver, which a
+  // slow CI frame can delay past the measurement below.
+  await expect
+    .poll(async () => {
+      const [rect, image] = await Promise.all([
+        page.locator(".crop-overlay__rect").boundingBox(),
+        page.locator(".image-edit-stage__img").boundingBox(),
+      ]);
+      if (!rect || !image) return false;
+      const scale = Math.min(image.width / 640, image.height / 480);
+      return Math.abs(rect.width - 640 * scale) < 1 && Math.abs(rect.height - 480 * scale) < 1;
+    })
+    .toBe(true);
 
   const cropBox = await page.locator(".crop-overlay__rect").boundingBox();
   const corner = await page.locator(".crop-overlay__handle--se").boundingBox();
