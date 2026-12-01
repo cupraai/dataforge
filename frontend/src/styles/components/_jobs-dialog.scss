@@ -515,6 +515,8 @@ $jobs-content-pad-top: 0.75rem;
 
   &__progress {
     margin-top: 0.375rem;
+    // The default track matches the card, so a run that has barely started shows no bar.
+    background: var(--border);
   }
 
   &__current {
@@ -712,6 +714,44 @@ $jobs-content-pad-top: 0.75rem;
   &__meta &__remaining {
     flex-shrink: 0;
     margin-left: auto;
+  }
+
+  // Step, epoch and loss as small labelled figures; the row clips rather than wraps.
+  &__stats {
+    display: flex;
+    align-items: baseline;
+    gap: 0.875rem;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  &__stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3125rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  &__stat-label {
+    color: var(--text-subtle);
+    font-size: var(--text-3xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+  }
+
+  &__stat-value {
+    margin: 0;
+    color: var(--text);
+    font-weight: var(--font-semibold);
+    @include tabular-nums;
+  }
+
+  &__stat-total {
+    color: var(--text-subtle);
+    font-weight: var(--font-normal);
   }
 
   &__source {

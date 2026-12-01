@@ -41,6 +41,7 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 | OpenAI-compatible vision server | `http://127.0.0.1:8888/v1` | Auto-caption, Verify captions, Edit captions | [Configuration](docs/configuration.md#connect-a-vision-model) |
 | ComfyUI | `http://127.0.0.1:9000` | Run ComfyUI workflow, LoRA showcases, generative fill | [ComfyUI](docs/comfyui.md) |
 | AI-Toolkit | `http://127.0.0.1:8675` | LoRA training | [LoRA training](docs/ai-toolkit.md) |
+| Fizgig | `http://127.0.0.1:8081` | Following its training runs in the jobs drawer | [Fizgig](docs/fizgig.md) |
 
 <a id="your-data-stays-local"></a>
 
@@ -62,6 +63,7 @@ A few operations cannot be undone: accepting a ComfyUI result (it replaces the s
 | [Configuration](docs/configuration.md) | Recommended models, Settings, input budgets, and environment variables |
 | [ComfyUI](docs/comfyui.md) | Process media, review results, generate media, showcase LoRAs, write presets, and set up generative fill |
 | [AI-Toolkit](docs/ai-toolkit.md) | Choose a template, start training, and monitor LoRA runs |
+| [Fizgig](docs/fizgig.md) | Follow and stop Fizgig training runs from the jobs drawer |
 | [Development](docs/development.md) | Hot reload, generated code, checks, CI, and versioning |
 
 The [documentation index](docs/README.md) links straight to common tasks. The [changelog](CHANGELOG.md) lists what changed in each version, including changes not yet released.

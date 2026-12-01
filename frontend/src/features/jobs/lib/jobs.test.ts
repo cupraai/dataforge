@@ -28,8 +28,7 @@ import {
   updateJobTimingTracker,
   upsertJob,
 } from "./jobs";
-import type { ExternalOstrisJob } from "@/shared/types";
-import { job } from "@/test/fixtures";
+import { externalJob as makeExternalJob, job } from "@/test/fixtures";
 import { iconMessageSparkle } from "@/shared/icons";
 
 function makeJob(overrides: Partial<Job> = {}): Job {
@@ -538,29 +537,21 @@ describe("isTrainLoraCoTrackedByExternal", () => {
     status: "running",
   });
 
-  const externalJob: ExternalOstrisJob = {
-    id: "ostris-1",
-    name: "sample_train_v1",
-    status: "running",
-    step: 100,
-    total_steps: 200,
-    info: "Training",
-    speed_string: "2.00 sec/iter",
-    job_type: "train",
-    dataset_folder: "C:\\datasets\\landscapes",
-    dataset_folder_name: "landscapes",
-    model: "krea/Krea-2-Turbo",
-    created_at: "2026-01-01T00:00:00.000Z",
-    save_now: false,
-    stop_requested: false,
-  };
+  const externalJob = makeExternalJob({ name: "sample_train_v1" });
 
-  it("matches a train_lora job to an Ostris run by external_ref name", () => {
+  it("matches a train_lora job to an AI-Toolkit run by external_ref name", () => {
     expect(isTrainLoraCoTrackedByExternal(trainingJob, [externalJob])).toBe(true);
     expect(
       isTrainLoraCoTrackedByExternal(trainingJob, [{ ...externalJob, name: "other_train" }]),
     ).toBe(false);
     expect(isTrainLoraCoTrackedByExternal(trainingJob, [])).toBe(false);
+  });
+
+  it("never takes another trainer's run of the same name for the job's own", () => {
+    const fizgigRun = { ...externalJob, provider: "fizgig" as const };
+
+    expect(isTrainLoraCoTrackedByExternal(trainingJob, [fizgigRun])).toBe(false);
+    expect(runningJobCount([trainingJob], [fizgigRun])).toBe(2);
   });
 
   it("ignores non-training jobs and missing external refs", () => {

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import sqlite3
+from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,8 @@ from external.ostris_jobs import (
     queue_ostris_job,
     start_ostris_queue,
 )
+from external.trainer_port import loss_points, loss_steps_per_point
+from schemas import TrainingLossResponse, TrainingSample, TrainingSamplesResponse
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "ostris_templates"
 
@@ -38,11 +42,12 @@ TRAINING_TEMPLATES: dict[str, str] = {
 }
 
 SAMPLES_DIR_NAME = "samples"
+# AI-Toolkit's own loss graph reads this log (toolkit/logging_aitk.py).
+LOSS_LOG_NAME = "loss_log.db"
+LOSS_METRIC_KEY = "loss/loss"
 
 MAX_TEMPLATE_TEXT_LENGTH = 256 * 1024
 
-MAX_LORA_NAME_LENGTH = 80
-INVALID_NAME_CHARACTERS = frozenset('<>:"/\\|?*')
 
 # "<epoch millis>__<step zero-padded to 9>_<prompt index>.<ext>".
 _SAMPLE_FILENAME = re.compile(r"^\d+__(\d+)_(\d+)$")
@@ -59,15 +64,6 @@ def _sample_preference(path: Path) -> tuple[int, int, str]:
 
 class OstrisTrainingError(Exception):
     pass
-
-
-def validate_lora_name(name: str) -> None:
-    if not name:
-        raise ValueError("Enter a name for the LoRA")
-    if len(name) > MAX_LORA_NAME_LENGTH:
-        raise ValueError(f"The LoRA name can be at most {MAX_LORA_NAME_LENGTH} characters")
-    if name in {".", ".."} or any(character in INVALID_NAME_CHARACTERS for character in name):
-        raise ValueError('The LoRA name cannot contain < > : " / \\ | ? *')
 
 
 def _process_config(config: dict[str, Any], source: str = "training template") -> dict[str, Any]:
@@ -226,17 +222,58 @@ def list_training_samples(
     return samples, latest_step
 
 
-def fetch_training_samples(name: str) -> tuple[list[dict[str, Any]], int | None, bool]:
+def fetch_training_samples(name: str) -> TrainingSamplesResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
             training_folder = fetch_ostris_training_folder(client)
             if training_folder is None:
-                return [], None, True
+                return TrainingSamplesResponse(available=True)
             raw_job = fetch_ostris_job_by_name(client, name)
     except (httpx.HTTPError, ValueError, TypeError):
-        return [], None, False
+        return TrainingSamplesResponse(available=False)
 
     prompts = job_sample_prompts(raw_job) if raw_job is not None else []
     samples, step = list_training_samples(training_folder, name, prompts)
-    return samples, step, True
+    return TrainingSamplesResponse(
+        samples=[TrainingSample.model_validate(sample) for sample in samples],
+        unit="step",
+        position=step,
+        available=True,
+    )
+
+
+def read_training_loss(log_path: Path) -> TrainingLossResponse:
+    """Averaged in SQLite: a long run logs a loss for every step."""
+    if not log_path.is_file():
+        return TrainingLossResponse(available=True)
+    try:
+        with closing(sqlite3.connect(f"{log_path.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            (last_step,) = db.execute(
+                "SELECT MAX(step) FROM metrics WHERE key = ?", (LOSS_METRIC_KEY,)
+            ).fetchone()
+            if last_step is None:
+                return TrainingLossResponse(available=True)
+            rows = db.execute(
+                "SELECT MAX(step), AVG(value_real) FROM metrics"
+                " WHERE key = ? AND value_real IS NOT NULL"
+                " GROUP BY (step - 1) / ? ORDER BY 1",
+                (LOSS_METRIC_KEY, loss_steps_per_point(int(last_step))),
+            ).fetchall()
+    except sqlite3.Error:
+        return TrainingLossResponse(available=True)
+    return TrainingLossResponse(
+        points=loss_points((int(step), float(loss)) for step, loss in rows), available=True
+    )
+
+
+def fetch_training_loss(name: str) -> TrainingLossResponse:
+    """Quiet when AI-Toolkit is offline."""
+    try:
+        with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
+            training_folder = fetch_ostris_training_folder(client)
+    except (httpx.HTTPError, ValueError, TypeError):
+        return TrainingLossResponse(available=False)
+    if training_folder is None:
+        return TrainingLossResponse(available=True)
+    return read_training_loss(Path(training_folder) / name / LOSS_LOG_NAME)

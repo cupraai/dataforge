@@ -1,10 +1,5 @@
 import { upsertJob } from "@/features/jobs/lib/jobs";
-import type {
-  ExternalJobsEvent,
-  ExternalOstrisJobsResponse,
-  Job,
-  JobsResponse,
-} from "@/shared/types";
+import type { ExternalJobsResponse, Job, JobsResponse } from "@/shared/types";
 
 /** Pushes and listings are ordered by revision, so neither rolls the other back. */
 export interface LiveJobs {
@@ -73,15 +68,10 @@ export function mergeJobsListing(live: LiveJobs | undefined, listing: JobsRespon
   return { jobs: [...newer, ...listed], revision: listing.revision, removed };
 }
 
-export function externalJobsFromEvent(event: ExternalJobsEvent): ExternalOstrisJobsResponse {
-  const { jobs, active_count, available, revision } = event;
-  return { jobs, active_count, available, revision };
-}
-
 /** Keeps the cached snapshot unless `fresh` is newer, so equal snapshots keep their identity. */
 export function newerExternalJobs(
-  cached: ExternalOstrisJobsResponse | undefined,
-  fresh: ExternalOstrisJobsResponse,
-): ExternalOstrisJobsResponse {
+  cached: ExternalJobsResponse | undefined,
+  fresh: ExternalJobsResponse,
+): ExternalJobsResponse {
   return cached && cached.revision >= fresh.revision ? cached : fresh;
 }

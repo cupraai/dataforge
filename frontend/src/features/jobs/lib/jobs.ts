@@ -1,5 +1,5 @@
 import type { AppIcon } from "@/shared/icons";
-import type { Job, JobStatus, JobType } from "@/shared/types";
+import type { ExternalJob, Job, JobStatus, JobType } from "@/shared/types";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { jobTypeIconFor, jobTypeLabelFor } from "./jobMeta";
 
@@ -88,16 +88,19 @@ export function upsertJob(jobs: Job[], job: Job): Job[] {
   return merged;
 }
 
+/** Train LoRA runs on AI-Toolkit, so only its run of the same name is the same run. */
 export function isTrainLoraCoTrackedByExternal(
   job: Job,
-  externalJobs: ReadonlyArray<{ name: string }>,
+  externalJobs: ReadonlyArray<Pick<ExternalJob, "provider" | "name">>,
 ): boolean {
   if (job.job_type !== "train_lora") return false;
 
   const ref = job.external_ref?.trim();
   if (!ref) return false;
 
-  return externalJobs.some((external) => external.name === ref);
+  return externalJobs.some(
+    (external) => external.provider === "ai_toolkit" && external.name === ref,
+  );
 }
 
 export function isActiveJobStatus(status: JobStatus): boolean {
@@ -107,7 +110,7 @@ export function isActiveJobStatus(status: JobStatus): boolean {
 /** Every external run is live; a local training run it already tracks is not counted again. */
 export function runningJobCount(
   jobs: readonly Job[],
-  externalJobs: ReadonlyArray<{ name: string }>,
+  externalJobs: ReadonlyArray<Pick<ExternalJob, "provider" | "name">>,
 ): number {
   const local = jobs.filter(
     (job) => isActiveJobStatus(job.status) && !isTrainLoraCoTrackedByExternal(job, externalJobs),

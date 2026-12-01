@@ -71,6 +71,7 @@ class EffectiveSettings(BaseModel):
     # Fast keeps the CFG 1 its LoRA was distilled for.
     fill_quality_cfg: float = 3.0
     ai_toolkit_base_url: str = "http://127.0.0.1:8675"
+    fizgig_base_url: str = "http://127.0.0.1:8081"
     thumbnail_cache_max_mb: int = 2048
     job_history_days: int = 30
     notification_history_days: int = 3
@@ -178,6 +179,7 @@ _RULES: dict[str, _Rule] = {
     "fill_quality_steps": _Rule("Fill Quality steps", "COMFY_FILL_QUALITY_STEPS", _Range(1, 100)),
     "fill_quality_cfg": _Rule("Fill Quality CFG", "COMFY_FILL_QUALITY_CFG", _Range(1, 10)),
     "ai_toolkit_base_url": _Rule("AI-Toolkit URL", "OSTRIS_BASE_URL", validate_url),
+    "fizgig_base_url": _Rule("Fizgig URL", "FIZGIG_BASE_URL", validate_url),
     "thumbnail_cache_max_mb": _Rule(
         "Thumbnail cache limit", "DATAFORGE_THUMBNAIL_CACHE_MAX_MB", _Range(0)
     ),

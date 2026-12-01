@@ -7,7 +7,8 @@ import {
   iconScanSquare,
   iconTrash2,
 } from "@/shared/icons";
-import type { ExternalOstrisJob, Job, SidecarKind, Workflow } from "@/shared/types";
+import type { ExternalJob, Job, SidecarKind, Workflow } from "@/shared/types";
+import { externalJob as makeExternalJob } from "@/test/fixtures";
 import type { QuickActionItem, QuickActionSection } from "../types";
 import {
   buildSettleAllCandidatesItems,
@@ -929,17 +930,13 @@ function job(id: string, folder: string, overrides: Partial<Job> = {}): Job {
   };
 }
 
-function externalJob(id: string, folder: string): ExternalOstrisJob {
-  return {
+function externalJob(id: string, folder: string): ExternalJob {
+  return makeExternalJob({
     id,
     name: `run-${id}`,
-    status: "running",
-    step: 100,
     dataset_folder: folder,
     dataset_folder_name: folderLeafName(folder),
-    save_now: false,
-    stop_requested: false,
-  };
+  });
 }
 
 describe("buildJobItems", () => {
@@ -994,7 +991,7 @@ describe("buildJobItems", () => {
     const items = buildJobItems([job("j1", folder)], [externalJob("ostris-1", folder)], vi.fn());
     const [surviving] = orderQuickActionItems(sections({ jobs: items }));
 
-    expect(surviving.detail).toBe("LoRA training · running");
+    expect(surviving.detail).toBe("LoRA training · Running");
   });
 
   it("matches its folder name, and nothing the row does not show", () => {

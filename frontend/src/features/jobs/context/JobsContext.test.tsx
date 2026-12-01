@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { startAutomationJob } from "@/features/automation/api/jobs";
 import { FOLDER_INSTRUCTIONS_KEY } from "@/shared/hooks/useFolderInstructions";
 import { cancelJob, deleteAllJobs, deleteJob, fetchJobs } from "@/features/jobs/api/jobs";
-import { fetchOstrisJobs, stopOstrisJob } from "@/features/jobs/api/externalJobs";
+import { fetchExternalJobs, stopExternalJob } from "@/features/jobs/api/externalJobs";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
-import type { ExternalOstrisJobsResponse, JobsResponse } from "@/shared/types";
+import type { ExternalJobsResponse, JobsResponse } from "@/shared/types";
 import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
 import { JOBS_SEEN_AT_KEY } from "@/features/jobs/lib/jobSeen";
-import { job } from "@/test/fixtures";
+import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";
 import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { useDeleteAllJobs } from "@/features/jobs/hooks/useDeleteAllJobs";
@@ -34,17 +34,17 @@ vi.mock("@/features/automation/api/jobs", () => ({
 }));
 
 vi.mock("@/features/jobs/api/externalJobs", () => ({
-  fetchOstrisJobs: vi.fn<typeof fetchOstrisJobs>(),
-  stopOstrisJob: vi.fn<typeof stopOstrisJob>(),
+  fetchExternalJobs: vi.fn<typeof fetchExternalJobs>(),
+  stopExternalJob: vi.fn<typeof stopExternalJob>(),
 }));
 
 const listJobs = vi.mocked(fetchJobs);
 const deleteJobMock = vi.mocked(deleteJob);
 const deleteAllJobsMock = vi.mocked(deleteAllJobs);
-const listExternalJobs = vi.mocked(fetchOstrisJobs);
+const listExternalJobs = vi.mocked(fetchExternalJobs);
 const startJobMock = vi.mocked(startAutomationJob);
 const cancelJobMock = vi.mocked(cancelJob);
-const stopExternalMock = vi.mocked(stopOstrisJob);
+const stopExternalMock = vi.mocked(stopExternalJob);
 
 const runningJob = job({ id: "job-1", status: "running", total: 10, processed: 3, revision: 5 });
 
@@ -52,8 +52,8 @@ function listing(jobs = [runningJob], revision = 10): JobsResponse {
   return { jobs, active_count: jobs.length, total: jobs.length, revision };
 }
 
-function externalSnapshot(revision: number, available = true): ExternalOstrisJobsResponse {
-  return { jobs: [], active_count: 0, available, revision };
+function externalSnapshot(revision: number, available = true): ExternalJobsResponse {
+  return externalJobsListing([], { available: available ? ["ai_toolkit"] : [], revision });
 }
 
 /** A promise the test settles by hand, to hold a request in flight. */
@@ -315,23 +315,17 @@ describe("JobsProvider", () => {
   });
 
   it("keeps an external-jobs push that lands during an in-flight read", async () => {
-    const held = deferred<ExternalOstrisJobsResponse>();
+    const held = deferred<ExternalJobsResponse>();
     listExternalJobs.mockReturnValueOnce(held.promise).mockReturnValue(new Promise(() => {}));
     const stream = installFakeEventSource();
     const query = queryWrapper();
     renderProvider(query);
     const available = () =>
-      query.client.getQueryData<ExternalOstrisJobsResponse>(jobKeys.external)?.available;
+      query.client.getQueryData<ExternalJobsResponse>(jobKeys.external)?.trainers[0]?.available;
     await waitFor(() => expect(listExternalJobs).toHaveBeenCalled());
 
     act(() => {
-      stream.push({
-        type: "external_jobs",
-        jobs: [],
-        active_count: 0,
-        available: true,
-        revision: 9,
-      });
+      stream.push({ type: "external_jobs", ...externalSnapshot(9, true) });
     });
     // Query observers notify on a timer, so wait for the push to render before racing it.
     await waitFor(() => expect(available()).toBe(true));
@@ -454,7 +448,7 @@ describe("JobsProvider", () => {
     [
       "stop",
       () => stopExternalMock,
-      (jobs: ReturnType<typeof useJobs>) => jobs.stopExternalOstrisJob("ostris-1"),
+      (jobs: ReturnType<typeof useJobs>) => jobs.stopExternalJob(externalJob()),
     ],
   ] as const)("tells the user when a %s request fails", async (_action, mock, run) => {
     mock().mockRejectedValue(new Error("Backend unreachable"));
@@ -476,7 +470,7 @@ describe("JobsProvider", () => {
 
     let stopped: boolean | undefined;
     await act(async () => {
-      stopped = await latest.current!.stopExternalOstrisJob("ostris-1");
+      stopped = await latest.current!.stopExternalJob(externalJob());
     });
 
     expect(stopped).toBe(true);

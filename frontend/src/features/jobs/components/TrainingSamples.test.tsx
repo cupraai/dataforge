@@ -2,24 +2,24 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
-import type { OstrisTrainingSample } from "@/shared/types";
+import type { TrainingSampleRound } from "@/features/jobs/lib/trainingSamples";
 import { TrainingSamples } from "./TrainingSamples";
 
 const SAMPLES_FOLDER = "C:\\AI-Toolkit\\output\\sample_train_v1\\samples";
 
-function makeSamples(count: number): OstrisTrainingSample[] {
+function makeSamples(count: number): TrainingSampleRound {
   const prompts = [
     "a mountain lake at sunrise",
     "a red hatchback on a wet street",
     "a wooden bench in a park",
   ];
 
-  return Array.from({ length: count }, (_, index) => ({
+  const samples = Array.from({ length: count }, (_, index) => ({
     path: `${SAMPLES_FOLDER}\\1__000000200_${index}.jpg`,
     name: `1__000000200_${index}.jpg`,
-    step: 200,
     prompt: prompts[index % prompts.length],
   }));
+  return { samples, unit: "step", position: 200 };
 }
 
 afterEach(() => {
@@ -28,13 +28,13 @@ afterEach(() => {
 
 describe("TrainingSamples", () => {
   it("renders nothing without samples", () => {
-    const { container } = render(<TrainingSamples samples={[]} />);
+    const { container } = render(<TrainingSamples round={makeSamples(0)} />);
 
     expect(container).toBeEmptyDOMElement();
   });
 
   it("renders one button per sample under the step label", () => {
-    render(<TrainingSamples samples={makeSamples(3)} />);
+    render(<TrainingSamples round={makeSamples(3)} />);
 
     expect(screen.getByText("Samples at step 200")).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(3);
@@ -42,7 +42,7 @@ describe("TrainingSamples", () => {
   });
 
   it("requests thumbnails as optional so a pruned sample does not log a 404", () => {
-    render(<TrainingSamples samples={makeSamples(1)} />);
+    render(<TrainingSamples round={makeSamples(1)} />);
 
     expect(screen.getByAltText("a mountain lake at sunrise")).toHaveAttribute(
       "src",
@@ -51,7 +51,7 @@ describe("TrainingSamples", () => {
   });
 
   it("reveals a thumbnail only once it has decoded", () => {
-    render(<TrainingSamples samples={makeSamples(1)} />);
+    render(<TrainingSamples round={makeSamples(1)} />);
 
     const image = screen.getByAltText("a mountain lake at sunrise");
     expect(image).not.toHaveClass("training-samples__image--ready");
@@ -62,7 +62,7 @@ describe("TrainingSamples", () => {
   });
 
   it("drops a sample whose file is gone instead of showing it broken", () => {
-    render(<TrainingSamples samples={makeSamples(3)} />);
+    render(<TrainingSamples round={makeSamples(3)} />);
 
     fireEvent.error(screen.getByAltText("a red hatchback on a wet street"));
 
@@ -72,7 +72,7 @@ describe("TrainingSamples", () => {
   });
 
   it("hides the whole section once every sample turns out to be missing", () => {
-    const { container } = render(<TrainingSamples samples={makeSamples(2)} />);
+    const { container } = render(<TrainingSamples round={makeSamples(2)} />);
 
     for (const image of screen.getAllByRole("img")) {
       fireEvent.error(image);
@@ -83,7 +83,7 @@ describe("TrainingSamples", () => {
 
   it("closes the lightbox when the open sample turns out to be missing", async () => {
     const user = userEvent.setup();
-    const { container } = render(<TrainingSamples samples={makeSamples(2)} />);
+    const { container } = render(<TrainingSamples round={makeSamples(2)} />);
 
     await user.click(screen.getByRole("button", { name: "View training sample 2 of 2" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -94,15 +94,36 @@ describe("TrainingSamples", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("says which epoch a trainer that samples per epoch took them at", () => {
+    render(<TrainingSamples round={{ ...makeSamples(1), unit: "epoch", position: 3 }} />);
+
+    expect(screen.getByText("Samples at epoch 3")).toBeInTheDocument();
+  });
+
+  it("says the samples came before training at epoch 0", () => {
+    render(<TrainingSamples round={{ ...makeSamples(1), unit: "epoch", position: 0 }} />);
+
+    expect(screen.getByText("Samples before training")).toBeInTheDocument();
+  });
+
+  it("titles the lightbox with the same step or epoch", async () => {
+    const user = userEvent.setup();
+    render(<TrainingSamples round={{ ...makeSamples(1), unit: "epoch", position: 3 }} />);
+
+    await user.click(screen.getByRole("button", { name: "View training sample 1 of 1" }));
+
+    expect(within(screen.getByRole("dialog")).getByText("Sample at epoch 3")).toBeInTheDocument();
+  });
+
   it("shrinks the thumbnails when compact", () => {
-    const { container } = render(<TrainingSamples samples={makeSamples(2)} compact />);
+    const { container } = render(<TrainingSamples round={makeSamples(2)} compact />);
 
     expect(container.querySelector(".training-samples")).toHaveClass("training-samples--compact");
   });
 
   it("opens the clicked sample in the lightbox", async () => {
     const user = userEvent.setup();
-    render(<TrainingSamples samples={makeSamples(3)} />);
+    render(<TrainingSamples round={makeSamples(3)} />);
 
     await user.click(screen.getByRole("button", { name: "View training sample 2 of 3" }));
 
@@ -113,9 +134,7 @@ describe("TrainingSamples", () => {
   it("reports the lightbox opening and closing, but not on mount", async () => {
     const user = userEvent.setup();
     const onLightboxOpenChange = vi.fn<(open: boolean) => void>();
-    render(
-      <TrainingSamples samples={makeSamples(2)} onLightboxOpenChange={onLightboxOpenChange} />,
-    );
+    render(<TrainingSamples round={makeSamples(2)} onLightboxOpenChange={onLightboxOpenChange} />);
 
     expect(onLightboxOpenChange).not.toHaveBeenCalled();
 
@@ -130,7 +149,7 @@ describe("TrainingSamples", () => {
     const user = userEvent.setup();
     const onLightboxOpenChange = vi.fn<(open: boolean) => void>();
     const { unmount } = render(
-      <TrainingSamples samples={makeSamples(2)} onLightboxOpenChange={onLightboxOpenChange} />,
+      <TrainingSamples round={makeSamples(2)} onLightboxOpenChange={onLightboxOpenChange} />,
     );
 
     await user.click(screen.getByRole("button", { name: "View training sample 1 of 2" }));
@@ -143,12 +162,12 @@ describe("TrainingSamples", () => {
 
   it("closes the lightbox when a poll drops the open sample", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<TrainingSamples samples={makeSamples(3)} />);
+    const { rerender } = render(<TrainingSamples round={makeSamples(3)} />);
 
     await user.click(screen.getByRole("button", { name: "View training sample 3 of 3" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
-    rerender(<TrainingSamples samples={makeSamples(2)} />);
+    rerender(<TrainingSamples round={makeSamples(2)} />);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

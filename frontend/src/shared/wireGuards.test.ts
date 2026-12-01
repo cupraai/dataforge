@@ -1,17 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { isServerEvent } from "@/shared/wireGuards";
-import { job } from "@/test/fixtures";
+import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 
 /** Generated guards: a non-job `/api/events` frame must not reach setExternalJobs as undefined. */
 describe("isServerEvent", () => {
   const jobEvent = { type: "job", job: job() };
-  const externalEvent = {
-    type: "external_jobs",
-    jobs: [],
-    active_count: 0,
-    available: true,
-    revision: 1,
-  };
+  const externalEvent = { type: "external_jobs", ...externalJobsListing([externalJob()]) };
 
   it("accepts the frames the backend publishes", () => {
     expect(isServerEvent(jobEvent)).toBe(true);
@@ -36,6 +30,10 @@ describe("isServerEvent", () => {
     ["a stats map holding a string", { type: "job", job: { ...job(), stats: { done: "1" } } }],
     ["a non-array jobs list", { ...externalEvent, jobs: {} }],
     ["a malformed entry inside jobs", { ...externalEvent, jobs: [{ id: "a" }] }],
+    [
+      "a run from an unknown trainer",
+      { ...externalEvent, jobs: [{ ...externalJob(), provider: "elsewhere" }] },
+    ],
     ["null", null],
     ["an array", []],
   ])("rejects %s", (_label, frame) => {

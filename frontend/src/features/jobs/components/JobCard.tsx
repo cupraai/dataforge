@@ -136,7 +136,7 @@ export function JobCard({
   const folderLabel = job.folder_name || job.folder;
   const label = jobTypeLabel(job);
   const timeLabel = useJobTimeLabel(job);
-  const samples = useTrainingSamples(job);
+  const sampleRound = useTrainingSamples(job);
   const when = jobWhenLabel(job, nowMs);
   const workflow = jobWorkflow(job);
   const runLabel = workflowRunLabel(job);
@@ -313,7 +313,7 @@ export function JobCard({
         </div>
       )}
 
-      <TrainingSamples samples={samples} compact onLightboxOpenChange={onLightboxOpenChange} />
+      <TrainingSamples round={sampleRound} compact onLightboxOpenChange={onLightboxOpenChange} />
       <ComfyProcessLog job={job} />
       <JobFileResults job={job} onOpenItem={onOpenItem} onRetryFailed={onRetryFailed} />
     </article>

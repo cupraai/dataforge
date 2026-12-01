@@ -4,7 +4,7 @@
 
 Use **Settings** (`Ctrl+,`) to connect services and tune AI jobs. Browsing, manual captioning, editing, and local checks need no model and no `.env` file.
 
-Environment variables cover startup options and supply defaults for Settings; see [How settings are loaded](#how-settings-are-loaded). Integration-specific options are in the [ComfyUI](comfyui.md#connect-comfyui) and [AI-Toolkit](ai-toolkit.md#connect-ai-toolkit) guides.
+Environment variables cover startup options and supply defaults for Settings; see [How settings are loaded](#how-settings-are-loaded). Integration-specific options are in the [ComfyUI](comfyui.md#connect-comfyui), [AI-Toolkit](ai-toolkit.md#connect-ai-toolkit), and [Fizgig](fizgig.md#connect-fizgig) guides.
 
 - [Settings dialog](#settings-dialog)
 - [Connect a vision model](#connect-a-vision-model)
@@ -32,7 +32,7 @@ Environment variables cover startup options and supply defaults for Settings; se
 | **Vision model > Sampling** | Separate Reasoning and Instruct profiles |
 | **Vision model > Media input** | Image and video budgets |
 | **Tagging** | Turning [tagging](user-guide.md#tags) on, its status, files still waiting, minimum confidence, **Re-tag everything**, and your own vocabulary terms |
-| **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files and steps, and AI-Toolkit URL |
+| **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files and steps, AI-Toolkit URL, and Fizgig URL |
 | **Data & storage > History** | Job and notification retention; **Clear** for recent folders, recent quick actions, per-folder job options, and per-folder display modes |
 | **Data & storage > Storage** | Thumbnail-cache size and limit; **Clear cache** |
 | **About** | Version, runtimes, GPU, and storage/config paths; **Copy diagnostics** |
@@ -359,7 +359,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 - `DATAFORGE_TAG_MIN_CONFIDENCE` accepts 0.1 to 1.
 - `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `WARNING`; unknown names use `INFO`.
 
-Launcher and test variables are listed in [Development](development.md#development-variables). ComfyUI and AI-Toolkit variables are in their own guides.
+Launcher and test variables are listed in [Development](development.md#development-variables). ComfyUI, AI-Toolkit, and Fizgig variables are in their own guides.
 
 ## Data sent to integrations
 
@@ -395,6 +395,10 @@ The default endpoints are local. A remote endpoint receives the following; its o
 - **No media upload.** LoRA training sends the path, not the media.
 - **Dataset access.** AI-Toolkit must be able to read the supplied dataset path.
 - **Outputs.** Its configuration controls where outputs go, and DataForge needs filesystem access to its state and samples to display them.
+
+**Fizgig, at `FIZGIG_BASE_URL`**
+
+Nothing from your datasets. DataForge reads the current run, its queue, and its samples, and **Stop** asks Fizgig to save, stop, or drop a queued run.
 
 ## Hardware sensors on Windows
 
@@ -462,4 +466,4 @@ Raise `OPENAI_TIMEOUT` only for a server that connects but answers slowly.
 - Check spelling and value ranges.
 - Job dialog options are separate from these settings.
 
-For integration failures, see [ComfyUI](comfyui.md#troubleshooting) or [AI-Toolkit](ai-toolkit.md#troubleshooting).
+For integration failures, see [ComfyUI](comfyui.md#troubleshooting), [AI-Toolkit](ai-toolkit.md#troubleshooting), or [Fizgig](fizgig.md#troubleshooting).

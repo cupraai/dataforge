@@ -31,6 +31,7 @@ export function ProgressBar({ value, label, tone, className }: ProgressBarProps)
           "progress__fill",
           tone && `progress__fill--${tone}`,
           !tone && percent < 100 && "progress__fill--working",
+          value > 0 && "progress__fill--started",
         )}
         style={{ width: `${percent}%` }}
       />

@@ -12,7 +12,15 @@ from typing import Any
 import httpx
 
 from app_settings import effective_settings
+from external.trainer_port import (
+    SAVE_MAX_WAIT_SECONDS,
+    STOP_MAX_WAIT_SECONDS,
+    STOP_POLL_INTERVAL_SECONDS,
+    ExternalJobStopError,
+    TrainerSnapshot,
+)
 from filesystem import path_leaf_name
+from schemas import ExternalJobResponse, ExternalJobStatus
 
 OSTRIS_JOBS_PATH = "/api/jobs"
 OSTRIS_SETTINGS_PATH = "/api/settings"
@@ -21,18 +29,67 @@ OSTRIS_QUEUE_PATH = "/api/queue"
 OSTRIS_REQUEST_TIMEOUT_SECONDS = 3.0
 OSTRIS_TRAINING_TIMEOUT_SECONDS = 30.0
 OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS = 600.0
-OSTRIS_SAVE_POLL_INTERVAL_SECONDS = 1.0
-OSTRIS_STOP_POLL_INTERVAL_SECONDS = 1.0
 OSTRIS_TRAIN_POLL_INTERVAL_SECONDS = 3.0
-OSTRIS_SAVE_MAX_WAIT_SECONDS = 1800.0
-OSTRIS_STOP_MAX_WAIT_SECONDS = 300.0
 DEFAULT_OSTRIS_GPU_IDS = "0"
 ACTIVE_OSTRIS_STATUSES = frozenset({"running", "queued", "stopping"})
 TERMINAL_OSTRIS_STATUSES = frozenset({"stopped", "completed", "error"})
 
+# As AI-Toolkit's new-job form names them (ui/src/app/jobs/new/options.ts, modelArchs).
+OSTRIS_MODEL_LABELS: dict[str, str] = {
+    "ai-toolkit/Wan2.2-I2V-A14B-Diffusers-bf16": "Wan 2.2 I2V",
+    "ai-toolkit/Wan2.2-T2V-A14B-Diffusers-bf16": "Wan 2.2 T2V",
+    "Alpha-VLLM/Lumina-Image-2.0": "Lumina2",
+    "baidu/ERNIE-Image": "ERNIE",
+    "black-forest-labs/FLUX.1-dev": "FLUX.1",
+    "black-forest-labs/FLUX.2-dev": "FLUX.2",
+    "black-forest-labs/FLUX.2-klein-base-4B": "FLUX.2 [klein] 4B",
+    "black-forest-labs/FLUX.2-klein-base-9B": "FLUX.2 [klein] 9B",
+    "black-forest-labs/flux-3-image-klein-base": "FLUX.3 Image Klein",
+    "Boogu/Boogu-Image-0.1-Base": "Boogu",
+    "Boogu/Boogu-Image-0.1-Edit": "Boogu Edit",
+    "Comfy-Org/MiniMax-H3": "MiniMax H3",
+    "Comfy-Org/Qwen-Image-2.1": "Qwen Image 2.1",
+    "HiDream-ai/HiDream-E1-1": "HiDream E1",
+    "HiDream-ai/HiDream-I1-Full": "HiDream",
+    "HiDream-ai/HiDream-O1-Image": "HiDream-O1",
+    "ideogram-ai/ideogram-4-fp8": "Ideogram4",
+    "krea/Krea-2-Raw": "Krea 2",
+    "krea/Krea-2-Turbo": "Krea 2 Turbo",
+    "Lightricks/LTX-2.3/ltx-2.3-22b-dev.safetensors": "LTX 2.3",
+    "lodestones/Chroma1-Base": "Chroma",
+    "lodestones/Zeta-Chroma/zeta-chroma-base-x0-pixel-dino-distance.safetensors": "Zeta Chroma",
+    "NucleusAI/Nucleus-Image": "Nucleus",
+    "OmniGen2/OmniGen2": "OmniGen2",
+    "OpenMOSS-Team/MOSS-Image-Base": "MOSS-Image",
+    "OpenMOSS-Team/MOSS-Image-SFT": "MOSS-Image SFT",
+    "ostris/Flex.1-alpha": "Flex.1",
+    "ostris/Flex.2-preview": "Flex.2",
+    "ostris/Z-Image-De-Turbo": "Z-Image De-Turbo",
+    "Qwen/Qwen-Image-2512": "Qwen Image 2512",
+    "Qwen/Qwen-Image-Edit-2511": "Qwen Image Edit 2511",
+    "stabilityai/stable-diffusion-xl-base-1.0": "SDXL",
+    "stable-diffusion-v1-5/stable-diffusion-v1-5": "SD 1.5",
+    "Tongyi-MAI/Z-Image": "Z-Image",
+    "Tongyi-MAI/Z-Image-Turbo": "Z-Image Turbo",
+}
 
-class OstrisJobStopError(Exception):
+_SAFETENSORS_SUFFIX = ".safetensors"
+
+
+class OstrisJobStopError(ExternalJobStopError):
     pass
+
+
+def ostris_model_label(name_or_path: str | None) -> str | None:
+    """A single-file model is named after its file."""
+    if not name_or_path:
+        return None
+    known = OSTRIS_MODEL_LABELS.get(name_or_path)
+    if known is not None:
+        return known
+    if name_or_path.lower().endswith(_SAFETENSORS_SUFFIX):
+        return path_leaf_name(name_or_path)[: -len(_SAFETENSORS_SUFFIX)]
+    return name_or_path
 
 
 def get_ostris_base_url() -> str:
@@ -256,8 +313,8 @@ def wait_for_save_next_step(
     client: httpx.Client,
     job_id: str,
     *,
-    poll_interval_seconds: float = OSTRIS_SAVE_POLL_INTERVAL_SECONDS,
-    max_wait_seconds: float = OSTRIS_SAVE_MAX_WAIT_SECONDS,
+    poll_interval_seconds: float = STOP_POLL_INTERVAL_SECONDS,
+    max_wait_seconds: float = SAVE_MAX_WAIT_SECONDS,
 ) -> dict[str, Any]:
     """Only once a save is requested or pending."""
     deadline = time.monotonic() + max_wait_seconds
@@ -290,8 +347,8 @@ def wait_for_job_stop(
     client: httpx.Client,
     job_id: str,
     *,
-    poll_interval_seconds: float = OSTRIS_STOP_POLL_INTERVAL_SECONDS,
-    max_wait_seconds: float = OSTRIS_STOP_MAX_WAIT_SECONDS,
+    poll_interval_seconds: float = STOP_POLL_INTERVAL_SECONDS,
+    max_wait_seconds: float = STOP_MAX_WAIT_SECONDS,
 ) -> dict[str, Any]:
     deadline = time.monotonic() + max_wait_seconds
 
@@ -351,9 +408,17 @@ def _queue_sort_key(raw_job: dict[str, Any]) -> tuple[int, int]:
     return (_STATUS_RANK.get(raw_job.get("status"), 2), _queue_position(raw_job))
 
 
-def normalize_ostris_job(raw_job: dict[str, Any]) -> dict[str, Any] | None:
+def _external_status(raw_job: dict[str, Any], status: str) -> ExternalJobStatus:
+    if status != "running":
+        return "queued" if status == "queued" else "stopping"
+    if _is_checkpoint_save_in_progress(raw_job):
+        return "saving"
+    return "stopping" if _as_bool(raw_job.get("stop")) else "running"
+
+
+def normalize_ostris_job(raw_job: dict[str, Any]) -> ExternalJobResponse | None:
     status = raw_job.get("status")
-    if status not in ACTIVE_OSTRIS_STATUSES:
+    if not isinstance(status, str) or status not in ACTIVE_OSTRIS_STATUSES:
         return None
 
     job_id = raw_job.get("id")
@@ -372,39 +437,38 @@ def normalize_ostris_job(raw_job: dict[str, Any]) -> dict[str, Any] | None:
     step = raw_job.get("step")
     normalized_step = step if isinstance(step, int) and step >= 0 else 0
 
-    return {
-        "id": job_id,
-        "name": name,
-        "status": status,
-        "step": normalized_step,
-        "total_steps": ostris_job_total_steps(raw_job),
-        "info": _str_or_none(raw_job, "info"),
-        "speed_string": _str_or_none(raw_job, "speed_string"),
-        "job_type": _str_or_none(raw_job, "job_type"),
-        "dataset_folder": dataset_folder,
-        "dataset_folder_name": path_leaf_name(dataset_folder or ""),
-        "model": model_name,
-        "created_at": _str_or_none(raw_job, "created_at"),
-        "save_now": _as_bool(raw_job.get("save_now")),
-        "stop_requested": _as_bool(raw_job.get("stop")),
-    }
+    return ExternalJobResponse(
+        provider="ai_toolkit",
+        id=job_id,
+        name=name,
+        status=_external_status(raw_job, status),
+        step=normalized_step,
+        total_steps=ostris_job_total_steps(raw_job),
+        seconds_per_step=ostris_job_speed_seconds_per_step(raw_job),
+        info=_str_or_none(raw_job, "info"),
+        model=ostris_model_label(model_name),
+        dataset_folder=dataset_folder,
+        dataset_folder_name=path_leaf_name(dataset_folder or ""),
+        # A queued job has trained nothing yet.
+        stop_saves_checkpoint=status == "running",
+    )
 
 
-def fetch_active_ostris_jobs() -> tuple[list[dict[str, Any]], bool]:
+def fetch_active_ostris_jobs() -> TrainerSnapshot:
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
             payload = _get_dict(client, OSTRIS_JOBS_PATH)
     except (httpx.HTTPError, TypeError, ValueError):
-        return [], False
+        return TrainerSnapshot("ai_toolkit", available=False)
 
     if not payload:
-        return [], False
+        return TrainerSnapshot("ai_toolkit", available=False)
 
     raw_jobs = payload.get("jobs")
     if not isinstance(raw_jobs, list):
-        return [], True
+        return TrainerSnapshot("ai_toolkit", available=True)
 
-    ranked: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    ranked: list[tuple[tuple[int, int], ExternalJobResponse]] = []
     for raw_job in raw_jobs:
         if not isinstance(raw_job, dict):
             continue
@@ -413,4 +477,4 @@ def fetch_active_ostris_jobs() -> tuple[list[dict[str, Any]], bool]:
             ranked.append((_queue_sort_key(raw_job), normalized))
 
     ranked.sort(key=lambda item: item[0])
-    return [job for _, job in ranked], True
+    return TrainerSnapshot("ai_toolkit", available=True, jobs=[job for _, job in ranked])

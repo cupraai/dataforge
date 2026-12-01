@@ -1,24 +1,25 @@
 import { queryOptions } from "@tanstack/react-query";
-import { fetchOstrisJobs } from "@/features/jobs/api/externalJobs";
+import { fetchExternalJobs } from "@/features/jobs/api/externalJobs";
 import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { newerExternalJobs } from "@/features/jobs/lib/jobsCache";
 import { mergedRead } from "@/shared/query/queryClient";
-import type { ExternalOstrisJobsResponse } from "@/shared/types";
+import type { ExternalJobsResponse } from "@/shared/types";
 
-export const NO_EXTERNAL_JOBS: ExternalOstrisJobsResponse = {
+export const NO_EXTERNAL_JOBS: ExternalJobsResponse = {
   jobs: [],
+  trainers: [],
   active_count: 0,
-  available: false,
   revision: 0,
 };
 
 const readExternalJobs = mergedRead(
-  // A missing AI-Toolkit is an expected state, not an error to retry.
-  (signal) => fetchOstrisJobs(signal).catch(() => NO_EXTERNAL_JOBS),
+  // A trainer that is not running is an expected state, not an error to retry.
+  (signal) => fetchExternalJobs(signal).catch(() => NO_EXTERNAL_JOBS),
   newerExternalJobs,
 );
 
-/** AI-Toolkit's jobs and whether it answers: polled by the jobs drawer, re-read by a dialog. */
+/** The external trainers' jobs and which trainers answer: polled by the jobs drawer, re-read by
+ * a dialog. */
 export function externalJobsQueryOptions() {
   return queryOptions({
     queryKey: jobKeys.external,

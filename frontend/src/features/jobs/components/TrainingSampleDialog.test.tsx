@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
-import type { OstrisTrainingSample } from "@/shared/types";
+import type { TrainingSample } from "@/shared/types";
 import { TrainingSampleDialog } from "./TrainingSampleDialog";
 
 const SAMPLES_FOLDER = "C:\\AI-Toolkit\\output\\sample_train_v1\\samples";
@@ -13,17 +13,16 @@ const PROMPTS = [
   "a wooden bench in a park",
 ];
 
-function makeSample(index: number, extension: "jpg" | "mp4" = "jpg"): OstrisTrainingSample {
+function makeSample(index: number, extension: "jpg" | "mp4" = "jpg"): TrainingSample {
   const name = `1__000000200_${index}.${extension}`;
   return {
     path: `${SAMPLES_FOLDER}\\${name}`,
     name,
-    step: 200,
     prompt: PROMPTS[index % PROMPTS.length],
   };
 }
 
-function makeSamples(count: number): OstrisTrainingSample[] {
+function makeSamples(count: number): TrainingSample[] {
   return Array.from({ length: count }, (_, index) => makeSample(index));
 }
 
@@ -33,6 +32,7 @@ function renderDialog(overrides: { index?: number; count?: number } = {}) {
 
   const { unmount } = render(
     <TrainingSampleDialog
+      title="Sample at step 200"
       samples={makeSamples(overrides.count ?? 3)}
       index={overrides.index ?? 1}
       onIndexChange={onIndexChange}
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe("TrainingSampleDialog", () => {
-  it("shows the sample's step, position and prompt", () => {
+  it("shows its title, the sample's position and its prompt", () => {
     renderDialog();
 
     const dialog = screen.getByRole("dialog", { name: "Training sample 2 of 3" });
@@ -68,6 +68,7 @@ describe("TrainingSampleDialog", () => {
   it("plays a video sample instead of treating it as an image", () => {
     const { unmount } = render(
       <TrainingSampleDialog
+        title="Sample at step 200"
         samples={[makeSample(1, "mp4")]}
         index={0}
         onIndexChange={vi.fn<(index: number) => void>()}
@@ -92,6 +93,7 @@ describe("TrainingSampleDialog", () => {
     const onIndexChange = vi.fn<(index: number) => void>();
     const { unmount } = render(
       <TrainingSampleDialog
+        title="Sample at step 200"
         samples={[makeSample(0, "jpg"), makeSample(1, "mp4")]}
         index={0}
         onIndexChange={onIndexChange}

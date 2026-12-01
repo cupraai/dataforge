@@ -29,7 +29,7 @@ RENAMES = {
     "JobResponse": "Job",
     "SystemSpecsResponse": "SystemSpecs",
     "SystemPerformanceResponse": "SystemPerformance",
-    "ExternalOstrisJobResponse": "ExternalOstrisJob",
+    "ExternalJobResponse": "ExternalJob",
 }
 
 #: Deliberate divergences from the published schema.

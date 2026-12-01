@@ -1,116 +1,142 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
 
+from external._test_trainers import fake_trainer, trainers_replaced
+from external.trainer_port import ExternalJobStopError
 from external_jobs_feed import reset_external_jobs_for_tests
 from routes._test_client import client
+from schemas import (
+    ExternalJobResponse,
+    ExternalJobStopResponse,
+    TrainingLossPoint,
+    TrainingLossResponse,
+    TrainingSample,
+    TrainingSamplesResponse,
+)
 
 
-class ExternalOstrisJobsEndpointTests(unittest.TestCase):
+class ExternalJobsEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_external_jobs_for_tests()
 
-    def test_returns_active_jobs_when_ostris_is_available(self) -> None:
-        jobs = [
-            {
-                "id": "active",
-                "name": "active_train",
-                "status": "running",
-                "step": 10,
-                "total_steps": 100,
-                "info": "Training",
-                "speed_string": "2.15 sec/iter",
-                "job_type": "train",
-                "dataset_folder": "C:\\datasets\\photos",
-                "dataset_folder_name": "photos",
-                "model": "krea/Krea-2-Turbo",
-                "created_at": "2026-01-01T00:00:00.000Z",
-                "save_now": False,
-                "stop_requested": False,
-            }
-        ]
+    def test_lists_the_active_jobs_of_every_trainer(self) -> None:
+        job = ExternalJobResponse(
+            provider="fizgig",
+            id="run:abc123",
+            name="active_train",
+            status="running",
+            step=10,
+            total_steps=100,
+            loss=0.1234,
+            dataset_folder="C:\\datasets\\photos",
+            dataset_folder_name="photos",
+        )
 
-        with patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=(jobs, True)):
-            response = client.get("/api/external/ostris/jobs")
+        with trainers_replaced(
+            fake_trainer("ai_toolkit", available=False), fake_trainer("fizgig", jobs=[job])
+        ):
+            response = client.get("/api/external/jobs")
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertTrue(payload["available"])
         self.assertEqual(payload["active_count"], 1)
-        self.assertEqual(payload["jobs"][0]["name"], "active_train")
+        self.assertEqual(payload["jobs"][0]["provider"], "fizgig")
+        self.assertEqual(payload["jobs"][0]["loss"], 0.1234)
+        self.assertEqual(
+            payload["trainers"],
+            [
+                {"provider": "ai_toolkit", "available": False},
+                {"provider": "fizgig", "available": True},
+            ],
+        )
 
-    def test_returns_empty_payload_when_ostris_is_unreachable(self) -> None:
-        with patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], False)):
-            response = client.get("/api/external/ostris/jobs")
+
+class ExternalJobStopEndpointTests(unittest.TestCase):
+    def test_hands_the_stop_to_the_named_trainer(self) -> None:
+        fizgig = fake_trainer("fizgig")
+        fizgig.stop_job.return_value = ExternalJobStopResponse(success=True, message="Job stopped.")
+
+        with trainers_replaced(fake_trainer("ai_toolkit"), fizgig):
+            # A Fizgig id carries a colon, which the client encodes.
+            response = client.post("/api/external/fizgig/jobs/queue%3Aabc/stop")
 
         self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertFalse(payload["available"])
-        self.assertEqual(payload["active_count"], 0)
-        self.assertEqual(payload["jobs"], [])
+        self.assertEqual(response.json(), {"success": True, "message": "Job stopped."})
+        fizgig.stop_job.assert_called_once_with("queue:abc")
 
-    def test_stops_running_ostris_job(self) -> None:
-        with patch(
-            "routes.external_jobs.stop_ostris_job_with_checkpoint",
-            return_value={"status": "stopped"},
-        ):
-            response = client.post("/api/external/ostris/jobs/job-1/stop")
+    def test_returns_the_trainers_reason_when_the_stop_fails(self) -> None:
+        toolkit = fake_trainer("ai_toolkit")
+        toolkit.stop_job.side_effect = ExternalJobStopError("Only running jobs can be stopped.")
 
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertTrue(payload["success"])
-        self.assertEqual(payload["message"], "Checkpoint saved and job stopped.")
-
-    def test_returns_error_when_stop_fails(self) -> None:
-        from external.ostris_jobs import OstrisJobStopError
-
-        with patch(
-            "routes.external_jobs.stop_ostris_job_with_checkpoint",
-            side_effect=OstrisJobStopError("Only running Ostris jobs can be stopped."),
-        ):
-            response = client.post("/api/external/ostris/jobs/job-1/stop")
+        with trainers_replaced(toolkit):
+            response = client.post("/api/external/ai_toolkit/jobs/job-1/stop")
 
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["detail"], "Only running Ostris jobs can be stopped.")
+        self.assertEqual(response.json()["detail"], "Only running jobs can be stopped.")
+
+    def test_rejects_an_unknown_trainer(self) -> None:
+        response = client.post("/api/external/elsewhere/jobs/job-1/stop")
+
+        self.assertEqual(response.status_code, 422)
 
 
-class ExternalOstrisTrainingSamplesEndpointTests(unittest.TestCase):
-    def test_returns_the_latest_samples(self) -> None:
-        samples = [
-            {
-                "path": "C:\\AI-Toolkit\\output\\sample_train_v1\\samples\\1_000000500_0.jpg",
-                "name": "1_000000500_0.jpg",
-                "step": 500,
-                "prompt": "a mountain lake at sunrise",
-            }
-        ]
+class TrainingSamplesEndpointTests(unittest.TestCase):
+    def test_returns_the_trainers_latest_samples(self) -> None:
+        fizgig = fake_trainer("fizgig")
+        fizgig.list_samples.return_value = TrainingSamplesResponse(
+            samples=[
+                TrainingSample(
+                    path="C:\\outputs\\sample\\sample_train_v1_e000003_00_20260101120000_42.png",
+                    name="sample_train_v1_e000003_00_20260101120000_42.png",
+                    prompt="a mountain lake at sunrise",
+                )
+            ],
+            unit="epoch",
+            position=3,
+            available=True,
+        )
 
-        with patch(
-            "routes.external_jobs.fetch_training_samples",
-            return_value=(samples, 500, True),
-        ):
-            response = client.get("/api/external/ostris/training/sample_train_v1/samples")
+        with trainers_replaced(fizgig):
+            response = client.get("/api/external/fizgig/training/sample_train_v1/samples")
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertTrue(payload["available"])
-        self.assertEqual(payload["step"], 500)
+        self.assertEqual((payload["unit"], payload["position"]), ("epoch", 3))
         self.assertEqual(payload["samples"][0]["prompt"], "a mountain lake at sunrise")
-
-    def test_reports_unavailable_when_ostris_is_unreachable(self) -> None:
-        with patch(
-            "routes.external_jobs.fetch_training_samples",
-            return_value=([], None, False),
-        ):
-            response = client.get("/api/external/ostris/training/sample_train_v1/samples")
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertFalse(payload["available"])
-        self.assertEqual(payload["samples"], [])
+        fizgig.list_samples.assert_called_once_with("sample_train_v1")
 
     def test_rejects_a_name_that_would_escape_the_training_folder(self) -> None:
-        response = client.get("/api/external/ostris/training/..%5Csecrets/samples")
+        toolkit = fake_trainer("ai_toolkit")
+        with trainers_replaced(toolkit):
+            response = client.get("/api/external/ai_toolkit/training/..%5Csecrets/samples")
 
         self.assertEqual(response.status_code, 400)
+        toolkit.list_samples.assert_not_called()
+
+
+class TrainingLossEndpointTests(unittest.TestCase):
+    def test_returns_the_trainers_loss_history(self) -> None:
+        fizgig = fake_trainer("fizgig")
+        fizgig.loss_history.return_value = TrainingLossResponse(
+            points=[TrainingLossPoint(step=10, loss=0.12)], available=True
+        )
+
+        with trainers_replaced(fizgig):
+            response = client.get("/api/external/fizgig/training/sample_train_v1/loss")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["points"], [{"step": 10, "loss": 0.12}])
+        fizgig.loss_history.assert_called_once_with("sample_train_v1")
+
+    def test_rejects_a_name_that_would_escape_the_training_folder(self) -> None:
+        toolkit = fake_trainer("ai_toolkit")
+        with trainers_replaced(toolkit):
+            response = client.get("/api/external/ai_toolkit/training/..%5Csecrets/loss")
+
+        self.assertEqual(response.status_code, 400)
+        toolkit.loss_history.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1280,10 +1280,11 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     }
 
     if (
-      url.pathname.startsWith("/api/external/ostris/training/") &&
+      url.pathname.startsWith("/api/external/") &&
+      url.pathname.includes("/training/") &&
       url.pathname.endsWith("/samples")
     ) {
-      return jsonResponse({ samples: [], step: null, available: true });
+      return jsonResponse({ samples: [], unit: "step", position: null, available: true });
     }
 
     if (url.pathname === "/api/jobs") {

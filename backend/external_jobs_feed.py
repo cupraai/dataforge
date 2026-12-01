@@ -1,16 +1,18 @@
-"""Polls AI-Toolkit while anyone listens and pushes changes."""
+"""Polls the external trainers while anyone listens and pushes changes."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
 import events
-from external.ostris_jobs import fetch_active_ostris_jobs
+from external.trainer_port import ExternalTrainerAdapter, TrainerSnapshot
+from external.trainers import TRAINERS
 from revisions import next_revision
-from schemas import ExternalJobsEvent, ExternalOstrisJobResponse
+from schemas import ExternalJobsEvent, ExternalTrainerState
 
 logger = logging.getLogger(__name__)
 
@@ -22,14 +24,18 @@ _snapshot: dict[str, object] | None = None
 _observed_at = 0.0
 
 
-def observe_external_jobs(jobs: list[dict[str, object]], available: bool) -> dict[str, object]:
+def observe_external_jobs(snapshots: list[TrainerSnapshot]) -> dict[str, object]:
     """REST reads and the feed both land here, so a change is announced once."""
     global _snapshot, _observed_at
 
+    jobs = [job for snapshot in snapshots for job in snapshot.jobs]
     content = ExternalJobsEvent(
-        jobs=[ExternalOstrisJobResponse.model_validate(job) for job in jobs],
+        jobs=jobs,
+        trainers=[
+            ExternalTrainerState(provider=snapshot.provider, available=snapshot.available)
+            for snapshot in snapshots
+        ],
         active_count=len(jobs),
-        available=available,
     ).model_dump()
 
     with _lock:
@@ -46,7 +52,7 @@ def observe_external_jobs(jobs: list[dict[str, object]], available: bool) -> dic
 
 
 def read_external_jobs() -> dict[str, object]:
-    """Asks AI-Toolkit again only when older than one poll."""
+    """Asks the trainers again only when older than one poll."""
     with _lock:
         if _snapshot is not None and monotonic() - _observed_at < POLL_INTERVAL_SECONDS:
             return _snapshot
@@ -61,9 +67,21 @@ def reset_external_jobs_for_tests() -> None:
         _observed_at = 0.0
 
 
+def _fetch(trainer: ExternalTrainerAdapter) -> TrainerSnapshot:
+    try:
+        return trainer.fetch_active_jobs()
+    except Exception:
+        logger.debug("%s poll failed", trainer.provider, exc_info=True)
+        return TrainerSnapshot(trainer.provider, available=False)
+
+
 def _poll_external_jobs() -> dict[str, object]:
-    jobs, available = fetch_active_ostris_jobs()
-    return observe_external_jobs(jobs, available)
+    # In parallel, so a trainer that is slow to refuse does not hold up the others. The pool
+    # ends with the poll, so no request outlives it.
+    trainers = list(TRAINERS.values())
+    with ThreadPoolExecutor(max_workers=len(trainers)) as pool:
+        snapshots = list(pool.map(_fetch, trainers))
+    return observe_external_jobs(snapshots)
 
 
 async def run_external_jobs_feed() -> None:
@@ -75,6 +93,6 @@ async def run_external_jobs_feed() -> None:
         try:
             await asyncio.to_thread(_poll_external_jobs)
         except Exception:
-            logger.debug("AI-Toolkit poll failed", exc_info=True)
+            logger.debug("External trainer poll failed", exc_info=True)
 
         await asyncio.sleep(POLL_INTERVAL_SECONDS)

@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { folderKey } from "@/features/folder/lib/folderPath";
 import type { JobsQuery } from "@/features/jobs/lib/jobFilters";
+import type { ExternalTrainer } from "@/shared/types";
 import { PENDING_REMOVAL_REVISION, removeJobs, type LiveJobs } from "@/features/jobs/lib/jobsCache";
 
 export const jobKeys = {
@@ -13,9 +14,12 @@ export const jobKeys = {
   folderLatest: (folderPath: string) => ["jobs", "folder-latest", folderKey(folderPath)] as const,
   results: (jobId: string, finishedAt: string | null | undefined) =>
     ["jobs", "results", jobId, finishedAt ?? null] as const,
-  samples: (trainingName: string) => ["jobs", "samples", trainingName] as const,
-  finishedSamples: (jobId: string, step: number) =>
-    ["jobs", "finished-samples", jobId, step] as const,
+  samples: (trainer: ExternalTrainer, trainingName: string) =>
+    ["jobs", "samples", trainer, trainingName] as const,
+  loss: (trainer: ExternalTrainer, trainingName: string) =>
+    ["jobs", "loss", trainer, trainingName] as const,
+  finishedSamples: (jobId: string, position: number) =>
+    ["jobs", "finished-samples", jobId, position] as const,
 };
 
 /** Drops jobs from the live list before the server confirms; the snapshot undoes it. */

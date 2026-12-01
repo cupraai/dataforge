@@ -9,8 +9,15 @@ for (const [model, title, architecture] of [
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1024, height: 1000 });
-    await page.route("**/api/external/ostris/jobs", (route) =>
-      route.fulfill({ json: { jobs: [], active_count: 0, available: true, revision: 1 } }),
+    await page.route("**/api/external/jobs", (route) =>
+      route.fulfill({
+        json: {
+          jobs: [],
+          trainers: [{ provider: "ai_toolkit", available: true }],
+          active_count: 0,
+          revision: 1,
+        },
+      }),
     );
     await page.route("**/api/automation/train-lora?**", (route) =>
       route.fulfill({

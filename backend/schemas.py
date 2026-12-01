@@ -660,6 +660,7 @@ type AppSettingKey = Literal[
     "fill_quality_steps",
     "fill_quality_cfg",
     "ai_toolkit_base_url",
+    "fizgig_base_url",
     "thumbnail_cache_max_mb",
     "job_history_days",
     "notification_history_days",
@@ -727,6 +728,7 @@ class AppSettingsResponse(BaseModel):
     fill_quality_steps: NumberSettingState
     fill_quality_cfg: NumberSettingState
     ai_toolkit_base_url: TextSettingState
+    fizgig_base_url: TextSettingState
     thumbnail_cache_max_mb: NumberSettingState
     job_history_days: NumberSettingState
     notification_history_days: NumberSettingState
@@ -765,6 +767,7 @@ class AppSettingsOverrides(BaseModel):
     fill_quality_steps: int | None = None
     fill_quality_cfg: float | None = None
     ai_toolkit_base_url: str | None = None
+    fizgig_base_url: str | None = None
     thumbnail_cache_max_mb: int | None = None
     job_history_days: int | None = None
     notification_history_days: int | None = None
@@ -777,7 +780,7 @@ class AppSettingsUpdate(AppSettingsOverrides):
     reset: list[AppSettingKey] = Field(default_factory=list)
 
 
-type ProbedService = Literal["vision", "comfy", "ai_toolkit"]
+type ProbedService = Literal["vision", "comfy", "ai_toolkit", "fizgig"]
 
 
 class ServiceProbeRequest(BaseModel):
@@ -1813,7 +1816,7 @@ class JobResponse(BaseModel):
     auto_caption_mode: str | None = None
     external_ref: str | None = Field(
         default=None,
-        description="The external job this one co-tracks (the AI-Toolkit training name).",
+        description="The AI-Toolkit training name of the run this job co-tracks.",
     )
     #: The ComfyUI preset name or the training model key the run used.
     workflow: str | None = None
@@ -1867,46 +1870,83 @@ class JobDeleteResponse(BaseModel):
     deleted_count: int
 
 
-class ExternalOstrisJobResponse(BaseModel):
+#: The training apps whose runs the jobs drawer shows; each has an adapter in ``external/``.
+type ExternalTrainer = Literal["ai_toolkit", "fizgig"]
+
+#: Only runs still in flight are listed, so there are no finished states.
+type ExternalJobStatus = Literal["queued", "running", "paused", "saving", "stopping"]
+
+type TrainingSampleUnit = Literal["step", "epoch"]
+
+
+class ExternalJobResponse(BaseModel):
+    """A run in an external trainer, in DataForge's terms rather than the trainer's."""
+
+    provider: ExternalTrainer
+    #: Opaque: only the trainer's own adapter reads it back.
     id: str
     name: str
-    status: str
+    status: ExternalJobStatus
     step: int = 0
     total_steps: int | None = None
+    seconds_per_step: float | None = None
+    epoch: int | None = None
+    total_epochs: int | None = None
+    loss: float | None = None
+    #: The trainer's own words on what it is doing, shown as they are.
     info: str | None = None
-    speed_string: str | None = None
-    job_type: str | None = None
+    #: A display label for the base model.
+    model: str | None = None
     dataset_folder: str | None = None
     dataset_folder_name: str = ""
-    model: str | None = None
-    created_at: str | None = None
-    save_now: bool = False
-    stop_requested: bool = False
+    #: Whether stopping now keeps the training done so far.
+    stop_saves_checkpoint: bool = False
 
 
-class ExternalOstrisJobsResponse(BaseModel):
-    jobs: list[ExternalOstrisJobResponse] = Field(default_factory=list)
+class ExternalTrainerState(BaseModel):
+    provider: ExternalTrainer
+    available: bool
+
+
+class ExternalJobsResponse(BaseModel):
+    jobs: list[ExternalJobResponse] = Field(default_factory=list)
+    trainers: list[ExternalTrainerState] = Field(default_factory=list)
     active_count: int = 0
-    available: bool = False
     #: Shared with ``ExternalJobsEvent``: the snapshot with the higher revision is newer.
     revision: int = 0
 
 
-class ExternalOstrisJobStopResponse(BaseModel):
+class ExternalJobStopResponse(BaseModel):
     success: bool
     message: str | None = None
 
 
-class OstrisTrainingSample(BaseModel):
+class TrainingSample(BaseModel):
     path: str
     name: str
-    step: int
     prompt: str = ""
 
 
-class OstrisTrainingSamplesResponse(BaseModel):
-    samples: list[OstrisTrainingSample] = Field(default_factory=list)
-    step: int | None = None
+class TrainingSamplesResponse(BaseModel):
+    """The samples of the latest sampled step or epoch, in prompt order."""
+
+    samples: list[TrainingSample] = Field(default_factory=list)
+    unit: TrainingSampleUnit = "step"
+    position: int | None = None
+    available: bool = False
+
+
+class TrainingLossPoint(BaseModel):
+    """The mean loss of the steps up to ``step`` since the point before."""
+
+    step: int
+    loss: float
+
+
+class TrainingLossResponse(BaseModel):
+    """A run's loss by step so far, thinned to a few hundred points."""
+
+    points: list[TrainingLossPoint] = Field(default_factory=list)
     available: bool = False
 
 
@@ -3247,12 +3287,8 @@ class JobsRemovedEvent(BaseModel):
     revision: int = 0
 
 
-class ExternalJobsEvent(BaseModel):
+class ExternalJobsEvent(ExternalJobsResponse):
     type: Literal["external_jobs"] = "external_jobs"
-    jobs: list[ExternalOstrisJobResponse] = Field(default_factory=list)
-    active_count: int = 0
-    available: bool = False
-    revision: int = 0
 
 
 class HeartbeatEvent(BaseModel):

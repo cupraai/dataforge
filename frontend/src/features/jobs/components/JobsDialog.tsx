@@ -38,6 +38,11 @@ import {
   queueSpot,
   runningJobCount,
 } from "@/features/jobs/lib/jobs";
+import {
+  EXTERNAL_TRAINER_LABELS,
+  externalJobKey,
+  groupByTrainer,
+} from "@/features/jobs/lib/externalJobs";
 import { ExternalJobCard } from "./ExternalJobCard";
 import { VideoExportCard } from "./VideoExportCard";
 import { Icon } from "@/shared/ui/Icon";
@@ -137,8 +142,8 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
     closeDrawer,
     cancelJob,
     cancellingJobId,
-    stoppingOstrisJobId,
-    stopExternalOstrisJob,
+    stoppingExternalJobKey,
+    stopExternalJob,
     deleteJob,
     seenAtMs,
     setShownJobFilter,
@@ -371,26 +376,30 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
                   </div>
                 </section>
               )}
-              {hasExternalJobs && (
-                <section className="jobs-dialog__section" aria-label="External jobs">
-                  <JobsSectionTitle>AI-Toolkit</JobsSectionTitle>
+              {groupByTrainer(externalJobs).map(([trainer, trainerJobs]) => (
+                <section
+                  key={trainer}
+                  className="jobs-dialog__section"
+                  aria-label={`${EXTERNAL_TRAINER_LABELS[trainer]} jobs`}
+                >
+                  <JobsSectionTitle>{EXTERNAL_TRAINER_LABELS[trainer]}</JobsSectionTitle>
                   <div className="jobs-dialog__list">
-                    {externalJobs.map((job) => (
+                    {trainerJobs.map((job) => (
                       <ExternalJobCard
-                        key={`ostris-${job.id}`}
+                        key={externalJobKey(job)}
                         job={job}
                         isCurrentFolder={foldersMatch(currentFolder, job.dataset_folder)}
                         onOpenFolder={openFolder}
-                        stopping={stoppingOstrisJobId === job.id}
-                        onStop={(jobId) => {
-                          stopExternalOstrisJob(jobId).catch(() => {});
+                        stopping={stoppingExternalJobKey === externalJobKey(job)}
+                        onStop={(stopped) => {
+                          stopExternalJob(stopped).catch(() => {});
                         }}
                         onLightboxOpenChange={setLightboxOpen}
                       />
                     ))}
                   </div>
                 </section>
-              )}
+              ))}
               {(hasLocalJobs || filtering) && (
                 <div className="jobs-dialog__local" role="region" aria-label="DataForge jobs">
                   {!hasLocalJobs ? (

@@ -120,8 +120,15 @@ for (const width of [1024, 1440]) {
         });
       });
       await page.route("**/api/system/specs", (route) => route.fulfill({ json: specs }));
-      await page.route("**/api/external/ostris/jobs", (route) =>
-        route.fulfill({ json: { jobs: [], active_count: 0, available: true, revision: 1 } }),
+      await page.route("**/api/external/jobs", (route) =>
+        route.fulfill({
+          json: {
+            jobs: [],
+            trainers: [{ provider: "ai_toolkit", available: true }],
+            active_count: 0,
+            revision: 1,
+          },
+        }),
       );
       await page.route("**/api/preferences/ui", (route) =>
         route.fulfill({
@@ -155,15 +162,17 @@ for (const width of [1024, 1440]) {
           },
         }),
       );
-      await page.route("**/api/external/ostris/training/*/samples", (route) =>
+      await page.route("**/api/external/ai_toolkit/training/*/samples", (route) =>
         route.fulfill({
           json: {
             samples: Array.from({ length: 4 }, (_, index) => ({
               path: path.join(WORKSPACE, `sample-${index}.png`),
               name: `sample-${index}.png`,
-              step: 200,
               prompt: "A mountain lake at sunrise",
             })),
+            unit: "step",
+            position: 200,
+            available: true,
           },
         }),
       );

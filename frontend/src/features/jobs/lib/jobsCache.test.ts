@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { job } from "@/test/fixtures";
+import { externalJobsListing, job } from "@/test/fixtures";
 import type { Job, JobsResponse } from "@/shared/types";
 import {
   EMPTY_LIVE_JOBS,
@@ -123,7 +123,7 @@ describe("removeJobs", () => {
 });
 
 describe("newerExternalJobs", () => {
-  const snapshot = (revision: number) => ({ jobs: [], active_count: 0, available: true, revision });
+  const snapshot = (revision: number) => externalJobsListing([], { revision });
 
   it("keeps the cached snapshot unless the fresh one is newer", () => {
     const cached = snapshot(5);

@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchOstrisTrainingSamples } from "@/features/jobs/api/externalJobs";
+import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
 import { iconMessageCheck } from "@/shared/icons";
 import type { Job } from "@/shared/types";
@@ -9,14 +9,14 @@ import { JobCard } from "./JobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
 
 vi.mock("@/features/jobs/api/externalJobs", () => ({
-  fetchOstrisTrainingSamples: vi.fn<typeof fetchOstrisTrainingSamples>(),
+  fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
 }));
 
 vi.mock("@/features/jobs/api/jobs", () => ({
   fetchJobResults: vi.fn<typeof fetchJobResults>(),
 }));
 
-const fetchSamples = vi.mocked(fetchOstrisTrainingSamples);
+const fetchSamples = vi.mocked(fetchTrainingSamples);
 const fetchResults = vi.mocked(fetchJobResults);
 
 const runningJob: Job = {
@@ -42,7 +42,7 @@ const runningJob: Job = {
 };
 
 beforeEach(() => {
-  fetchSamples.mockResolvedValue({ samples: [], step: null, available: true });
+  fetchSamples.mockResolvedValue({ samples: [], unit: "step", position: null, available: true });
   fetchResults.mockResolvedValue([]);
 });
 
@@ -161,6 +161,32 @@ describe("JobCard", () => {
     expect(await screen.findByAltText("a mountain lake at sunrise")).toBeInTheDocument();
     expect(container.querySelector(".training-samples--compact")).toBeInTheDocument();
     expect(fetchSamples).not.toHaveBeenCalled();
+  });
+
+  it("dates a stopped run's samples by the step they were taken at", async () => {
+    fetchResults.mockResolvedValue([
+      {
+        path: "C:\\AI-Toolkit\\output\\sample_train_v1\\samples\\1__000001000_0.jpg",
+        name: "1__000001000_0.jpg",
+        status: "sample",
+        description: "a mountain lake at sunrise",
+        shared_with: [],
+      },
+    ]);
+    const stoppedTrainingJob: Job = {
+      ...runningJob,
+      job_type: "train_lora",
+      external_ref: "sample_train_v1",
+      status: "cancelled",
+      effective_status: "cancelled",
+      total: 2000,
+      processed: 1130,
+      stats: { step: 1130, total_steps: 2000, samples: 1, sample_step: 1000, stopped: 1 },
+    };
+
+    renderWithQueryClient(<JobCard job={stoppedTrainingJob} />);
+
+    expect(await screen.findByText("Samples at step 1000")).toBeInTheDocument();
   });
 
   it("shows no samples strip for other job types", () => {
