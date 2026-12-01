@@ -15,6 +15,7 @@ from captions import (
     CAPTION_READ_ERROR,
     CaptionTarget,
     caption_path_for,
+    is_caption_sidecar_name,
     load_backup_caption,
     load_reference_caption,
 )
@@ -48,9 +49,10 @@ def back_up_caption(caption: Path, backup_dir: Path) -> bool:
 
 
 def list_backup_sidecars(folder: Path) -> list[Path]:
-    return list_folder_media(
+    sidecars = list_folder_media(
         caption_backup_dir(folder), set(CAPTION_SIDECAR_EXTENSIONS), order="name"
     )
+    return [sidecar for sidecar in sidecars if is_caption_sidecar_name(sidecar.name)]
 
 
 def has_caption_backup(folder: Path) -> bool:
@@ -67,7 +69,7 @@ def _is_caption_file(entry: os.DirEntry) -> bool:
         is_file = entry.is_file()
     except OSError:
         return False
-    return is_file and Path(entry.name).suffix.lower() in CAPTION_SIDECAR_EXTENSIONS
+    return is_file and is_caption_sidecar_name(entry.name)
 
 
 def _media_for(folder: Path, sidecar: Path) -> Path | None:

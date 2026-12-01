@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO
 
+from captions import is_caption_sidecar_name
 from constants import (
     CAPTION_BACKUP_DIR_NAME,
     GALLERY_EXTENSIONS,
@@ -37,6 +38,8 @@ def is_importable_filename(name: str) -> bool:
     if name == SYSPROMPT_FILENAME:
         return True
     suffix = Path(name).suffix.lower()
+    if suffix in SIDECAR_EXTENSIONS:
+        return is_caption_sidecar_name(name)
     return suffix in IMPORT_EXTENSIONS
 
 

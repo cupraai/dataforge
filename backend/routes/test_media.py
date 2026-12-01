@@ -174,11 +174,11 @@ class MediaEndpointTests(unittest.TestCase):
             self.assertEqual(payload["path"], str(media))
             self.assertEqual(
                 set(payload["deleted"]),
-                {"sunset.png", "sunset.txt"},
+                {"sunset.png", "sunset.txt", "sunset.json"},
             )
             self.assertFalse(media.exists())
             self.assertFalse(media.with_suffix(".txt").exists())
-            self.assertTrue(media.with_suffix(".json").is_file())
+            self.assertFalse(media.with_suffix(".json").exists())
 
     @unittest.skipUnless(os.name == "nt", "Recycle Bin is a Windows concern")
     def test_undoes_a_delete_through_restore(self) -> None:

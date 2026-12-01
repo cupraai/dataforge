@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it. DataForge reads and writes those files directly, and the gallery updates when files change outside the app. The gallery shows the open folder's media; subfolders appear as cards above it.
+A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by `scene.json` when there is no `.txt`. DataForge reads and writes those files directly, and the gallery updates when files change outside the app. The gallery shows the open folder's media; subfolders appear as cards above it.
 
 - [Browse and organize](#browse-and-organize)
   - [Layout](#layout) · [Find files](#find-files) · [Select, copy, move, rename, delete](#select-copy-move-rename-delete) · [Video playback](#video-playback)
@@ -116,6 +116,11 @@ Click a file to edit its caption in the inspector.
 | The caption could not be opened, for example while another program has it locked | The editor stays read-only; **Retry** once it is free |
 | The caption is not UTF-8 text | The editor stays read-only; **Replace caption** writes new text over it |
 | You want the text you opened with | **Revert** |
+
+**JSON captions.** Structured captions, such as Ideogram 4 or MOSS-Image JSON prompts, open in a JSON editor with syntax highlighting and matched brackets. A caption is JSON when it is a `<stem>.json` file, or when its text starts with `{`.
+
+- While the JSON does not parse, a note under the editor says where it breaks. It still autosaves, so nothing is lost mid-edit.
+- When `scene.txt` and `scene.json` both exist, the `.txt` is the caption. A new caption is always a `.txt`; caption jobs write into whichever file is the caption.
 | The folder has a [backup](#caption-backups) of this caption | **Compare** or **Restore** it |
 
 **Compare** shows struck-through words that would go and highlighted words that would return; **Restore** loads the backup. `Escape` returns to editing.
@@ -629,6 +634,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | File | Holds | Made by | Removed when |
 | --- | --- | --- | --- |
 | `<stem>.txt` | The caption | You or a caption job | You delete it or its media |
+| `<stem>.json` | A JSON caption, used when there is no `.txt` | You or another tool | You delete it or its media |
 | `<name>.issue.json` | Caption findings | Verify or Lint captions | Findings are resolved or cleared |
 | `<name>.duplicate.json` | A duplicate group | Find duplicates | The group is resolved, dismissed, or cleared |
 | `<name>.bak` | The original | The editor or Auto-adjust | **Revert original**, or accepting a ComfyUI result |
@@ -644,7 +650,7 @@ For example, `scene.jpg` can have `scene.txt`, `scene.jpg.issue.json`, `scene.jp
 | Path | Holds | Made by | Removed when |
 | --- | --- | --- | --- |
 | `.sysprompt`, `.captionrules` | Folder instructions, in the dataset or a parent folder | Folder instructions | You save that tab empty |
-| `.backup/<stem>.txt` | A caption backup | Backup captions | You delete it; restoring keeps it |
+| `.backup/<stem>.txt`, `.backup/<stem>.json` | A caption backup | Backup captions | You delete it; restoring keeps it |
 | `watermarked/` | Watermarked media | Watermark | You delete it |
 | `clips/<stem>_001.mp4`, ... | Video clips | Split into clips | You delete it, or split the same video again |
 | `staging/` | Results and their `<result-name>.comfy.json` records | Run ComfyUI workflow, Edit | It is accepted, rejected, or deleted |

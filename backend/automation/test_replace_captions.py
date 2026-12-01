@@ -243,20 +243,20 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
                 ["a blue", "cat in a field"],
             )
 
-    def test_leftover_json_is_not_replaced(self) -> None:
+    def test_a_json_caption_is_replaced_in_place(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
-            leftover = media.with_suffix(".json")
-            leftover.write_text(
+            caption = media.with_suffix(".json")
+            caption.write_text(
                 json.dumps({"caption": "a brown dog", "tags": ["animal"]}),
                 encoding="utf-8",
             )
 
             result = run_replace_captions_job(root, search="dog", replacement="cat")
 
-            self.assertEqual(result["stats"]["no_caption"], 1)
-            payload = json.loads(leftover.read_text(encoding="utf-8"))
-            self.assertEqual(payload["caption"], "a brown dog")
+            self.assertEqual(result["stats"]["success"], 1)
+            payload = json.loads(caption.read_text(encoding="utf-8"))
+            self.assertEqual(payload["caption"], "a brown cat")
             self.assertEqual(payload["tags"], ["animal"])
             self.assertFalse(media.with_suffix(".txt").exists())
 

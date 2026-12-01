@@ -18,10 +18,11 @@ from constants import (
     ISSUE_SIDECAR_SUFFIX,
     MAX_ISSUE_FIXES,
     MAX_RULE_FINDINGS,
+    NON_CAPTION_JSON_SUFFIXES,
 )
 from file_write import write_bytes_atomic, write_text_atomic
 from media_claims import claim
-from schemas import CaptionReadError, CaptionStatus
+from schemas import CaptionReadError, CaptionSidecarExtension, CaptionStatus
 
 
 class CaptionConflictError(ConflictError):
@@ -70,7 +71,16 @@ def read_caption_file(path: Path) -> CaptionRead:
 
 
 def caption_path_for(media_path: Path) -> Path:
-    return media_path.parent / f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}"
+    """The existing caption file, else where a new one is created."""
+    folder = media_path.parent
+    name = resolve_caption_file_name(
+        media_path.stem, lambda candidate: (folder / candidate).is_file()
+    )
+    return folder / (name or f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}")
+
+
+def caption_extension(caption_path: Path) -> CaptionSidecarExtension:
+    return ".json" if caption_path.suffix.lower() == ".json" else ".txt"
 
 
 def read_caption(media_path: Path) -> CaptionRead:
@@ -94,10 +104,22 @@ def is_blank_caption_file(path: Path) -> bool:
     return read_caption_file(path).status == "empty"
 
 
-def resolve_caption_file_name(stem: str, exists: Callable[[str], bool]) -> str | None:
-    for extension in CAPTION_SIDECAR_EXTENSIONS:
+def is_caption_sidecar_name(name: str) -> bool:
+    """``Path.suffix`` reads ``photo.png.issue.json`` as ``.json``, but it is no caption."""
+    lowered = name.lower()
+    return lowered.endswith(CAPTION_SIDECAR_EXTENSIONS) and not lowered.endswith(
+        NON_CAPTION_JSON_SUFFIXES
+    )
+
+
+def resolve_caption_file_name(
+    stem: str, exists: Callable[[str], bool], *, prefer: str | None = None
+) -> str | None:
+    """The first existing caption in precedence order, or ``prefer``'s extension first."""
+    extensions = sorted(CAPTION_SIDECAR_EXTENSIONS, key=lambda extension: extension != prefer)
+    for extension in extensions:
         name = f"{stem}{extension}"
-        if exists(name):
+        if is_caption_sidecar_name(name) and exists(name):
             return name
 
     return None
@@ -109,6 +131,7 @@ def load_backup_caption(media_path: Path) -> str | None:
     name = resolve_caption_file_name(
         media_path.stem,
         lambda candidate: (backup_dir / candidate).is_file(),
+        prefer=caption_path_for(media_path).suffix,
     )
     if name is None:
         return None
@@ -168,17 +191,20 @@ def load_reference_caption(media_path: Path) -> ReferenceCaption:
 
 
 def build_caption_response(media_path: Path) -> dict[str, object]:
-    read = read_caption(media_path)
+    caption_path = caption_path_for(media_path)
+    read = read_caption_file(caption_path)
     issue = load_issue_summary(media_path)
+    exists = read.status != "none"
 
     return {
         "description": read.text,
         "has_description": read.text is not None,
-        "has_caption_file": read.status != "none",
+        "has_caption_file": exists,
         "caption_status": read.status,
         "caption_revision": read.revision,
         "caption_read_error": read.read_error,
-        "caption_file": str(caption_path_for(media_path)) if read.status != "none" else "",
+        "caption_extension": caption_extension(caption_path) if exists else None,
+        "caption_file": str(caption_path) if exists else "",
         "issue_fixes": issue.fixes,
         "rule_findings": issue.rules,
         "has_issue_file": issue.has_file,

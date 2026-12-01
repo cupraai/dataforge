@@ -5,13 +5,17 @@ import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import {
   iconArchiveRestore,
+  iconCircleAlert,
   iconCopy,
   iconFileDiff,
   iconMessageWarning,
   iconPencilLine,
 } from "@/shared/icons";
+import { isJsonCaption, jsonCaptionError } from "@/shared/lib/jsonCaption";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
+import { Icon } from "@/shared/ui/Icon";
+import { Tooltip } from "@/shared/ui/Tooltip";
 import { CaptionEditor } from "@/shared/ui/CaptionEditor";
 import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
@@ -69,6 +73,8 @@ export function GalleryItemCaption({
   const placeholder =
     captionDisplay.variant === "success" ? "Add a caption..." : captionDisplay.message;
   const canRestoreBackup = backupCaption !== null && backupCaption.trim() !== caption.trim();
+  const json = isJsonCaption(caption, item.caption_extension);
+  const jsonError = json ? jsonCaptionError(caption) : null;
 
   return (
     <div className="gallery-item-dialog__caption-editor">
@@ -174,6 +180,7 @@ export function GalleryItemCaption({
         searchRegex={searchRegex}
         aria-label={`Caption for ${item.name}`}
         aria-invalid={saveState === "error" || conflict}
+        json={json}
         onChange={editor.handleCaptionChange}
         editable={!leaving && !editor.captionLocked}
         autoFocus={autoFocus}
@@ -193,13 +200,26 @@ export function GalleryItemCaption({
           )}
         </div>
       )}
-      <CaptionSaveStatus
-        state={saveState}
-        error={editor.saveError}
-        onRetry={editor.retrySave}
-        onReload={() => void editor.reloadCaption()}
-        onOverwrite={() => void editor.overwriteCaption()}
-      />
+      <div className="gallery-item-dialog__caption-status">
+        <CaptionSaveStatus
+          state={saveState}
+          error={editor.saveError}
+          onRetry={editor.retrySave}
+          onReload={() => void editor.reloadCaption()}
+          onOverwrite={() => void editor.overwriteCaption()}
+        />
+        {/* Outside the save state's live region: it changes with every keystroke. */}
+        {jsonError !== null && !showingBackupDiff && (
+          <p className="gallery-item-dialog__json-error">
+            <Icon icon={iconCircleAlert} className="gallery-item-dialog__json-error-icon" />
+            <Tooltip content={`Invalid JSON: ${jsonError}`} whenTruncated>
+              <span className="gallery-item-dialog__json-error-text">
+                Invalid JSON: {jsonError}
+              </span>
+            </Tooltip>
+          </p>
+        )}
+      </div>
       {leaveFailure && (
         <div className="workspace-save-error" role="alert">
           <p>

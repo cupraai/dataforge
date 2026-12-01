@@ -95,23 +95,22 @@ class SetCaptionsJobTests(unittest.TestCase):
                 "New caption.",
             )
 
-    def test_leftover_json_is_not_an_existing_caption(self) -> None:
+    def test_a_json_caption_is_an_existing_caption(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
-            leftover = media.with_suffix(".json")
-            leftover.write_text(
-                '{"high_level_description": "Existing JSON."}\n',
-                encoding="utf-8",
-            )
+            caption = media.with_suffix(".json")
+            caption.write_text('{"high_level_description": "Existing JSON."}\n', encoding="utf-8")
 
-            result = run_set_captions_job(root, caption="Shared caption.", overwrite=False)
+            kept = run_set_captions_job(root, caption="Shared caption.", overwrite=False)
 
-            self.assertEqual(result["stats"]["success"], 1)
-            self.assertEqual(
-                media.with_suffix(".txt").read_text(encoding="utf-8").strip(),
-                "Shared caption.",
-            )
-            self.assertIn("Existing JSON.", leftover.read_text(encoding="utf-8"))
+            self.assertEqual(kept["stats"]["skipped"], 1)
+            self.assertIn("Existing JSON.", caption.read_text(encoding="utf-8"))
+
+            replaced = run_set_captions_job(root, caption='{"a": 1}', overwrite=True)
+
+            self.assertEqual(replaced["stats"]["success"], 1)
+            self.assertEqual(caption.read_text(encoding="utf-8"), '{"a": 1}\n')
+            self.assertFalse(media.with_suffix(".txt").exists())
 
     def test_reports_write_errors(self) -> None:
         with TempMediaFolder() as root:

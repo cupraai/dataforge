@@ -3,7 +3,7 @@ import type { Extension } from "@codemirror/state";
 import { tags, type Tag } from "@lezer/highlight";
 import { yamlScalarHighlight } from "./codeEditorYamlScalars";
 
-export type CodeEditorLanguage = "markdown" | "yaml" | "plaintext";
+export type CodeEditorLanguage = "markdown" | "yaml" | "json" | "plaintext";
 
 // Palette lives in the theme tokens, so the editor follows light and dark.
 const mkpBright = "var(--code-bright)";
@@ -31,8 +31,8 @@ const markdownHighlightStyle = HighlightStyle.define([
   { tag: tags.punctuation, color: mkpOrange },
 ]);
 
-// Templates are mostly read: keys cool, values warm, comments recede.
-const yamlHighlightStyle = HighlightStyle.define([
+// Data (YAML templates, JSON captions) is mostly read: keys cool, values warm, the rest recedes.
+const dataHighlightStyle = HighlightStyle.define([
   { tag: tags.propertyName, color: mkpCyan },
   { tag: tags.string, color: mkpGreen },
   { tag: tags.number, color: mkpOrange },
@@ -48,13 +48,14 @@ const yamlHighlightStyle = HighlightStyle.define([
 ]);
 
 function yamlClass(tag: Tag): string {
-  return yamlHighlightStyle.style([tag]) ?? "";
+  return dataHighlightStyle.style([tag]) ?? "";
 }
 
 const highlightByLanguage: Partial<Record<CodeEditorLanguage, Extension>> = {
   markdown: syntaxHighlighting(markdownHighlightStyle),
+  json: syntaxHighlighting(dataHighlightStyle),
   yaml: [
-    syntaxHighlighting(yamlHighlightStyle),
+    syntaxHighlighting(dataHighlightStyle),
     yamlScalarHighlight({
       bool: yamlClass(tags.bool),
       int: yamlClass(tags.number),

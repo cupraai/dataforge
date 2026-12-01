@@ -8,6 +8,7 @@ from candidate_pairing import candidate_name_for
 from captions import (
     NO_CAPTION_FILE,
     IssueSummary,
+    caption_extension,
     caption_from_sidecar,
     issue_summary_from_sidecar,
     resolve_caption_file_name,
@@ -242,6 +243,7 @@ def _build_media_item(
         "caption_status": caption.status,
         "caption_revision": caption.revision,
         "caption_read_error": caption.read_error,
+        "caption_extension": None if sidecar is None else caption_extension(sidecar.path),
         "media_type": media_type,
         "width": info.width,
         "height": info.height,

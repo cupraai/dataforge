@@ -52,13 +52,13 @@ class WarningMessageTests(unittest.TestCase):
         stats = {"success": 2, "no_caption": 1}
         self.assertEqual(
             warning_message("auto_caption", "completed", stats),
-            "1 file had no caption sidecar (.txt) and was skipped.",
+            "1 file had no caption sidecar (.txt/.json) and was skipped.",
         )
 
     def test_it_pluralizes_the_missing_caption_warning(self) -> None:
         self.assertEqual(
             warning_message("auto_caption", "completed", {"success": 2, "no_caption": 3}),
-            "3 files had no caption sidecar (.txt) and were skipped.",
+            "3 files had no caption sidecar (.txt/.json) and were skipped.",
         )
 
     def test_edit_captions_warns_rather_than_fails_when_captions_came_back_unusable(self) -> None:
@@ -134,7 +134,7 @@ class CompletionNotificationTests(unittest.TestCase):
             (
                 "warning",
                 'Verify captions finished with warnings in "Photos":'
-                " 1 file had no caption sidecar (.txt) and was skipped.",
+                " 1 file had no caption sidecar (.txt/.json) and was skipped.",
             ),
         )
 
@@ -180,7 +180,9 @@ class JobResponseTests(unittest.TestCase):
     def test_it_fills_in_the_derived_outcome_fields(self) -> None:
         response = job_response(snapshot(stats={"success": 2, "no_caption": 1}))
         self.assertEqual(response.effective_status, "completed")
-        self.assertEqual(response.warning, "1 file had no caption sidecar (.txt) and was skipped.")
+        self.assertEqual(
+            response.warning, "1 file had no caption sidecar (.txt/.json) and was skipped."
+        )
 
     def test_api_errors_demote_a_completed_job(self) -> None:
         response = job_response(snapshot(stats={"success": 1, "api_error": 2}))

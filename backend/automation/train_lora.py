@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,8 @@ import httpx
 
 from automation.job_runner import ProgressCallback, ShouldCancel
 from automation.selection import list_folder_media, require_folder
-from constants import MEDIA_EXTENSIONS
+from captions import caption_path_for
+from constants import CAPTION_SIDECAR_EXTENSIONS, MEDIA_EXTENSIONS
 from external.ostris_jobs import (
     OSTRIS_TRAIN_POLL_INTERVAL_SECONDS,
     OSTRIS_TRAINING_TIMEOUT_SECONDS,
@@ -48,6 +50,23 @@ def list_train_lora_media(folder: Path) -> list[Path]:
     return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
 
 
+def training_caption_ext(folder: Path) -> str:
+    """AI-Toolkit reads one caption extension per dataset, so a folder must not mix them."""
+    counts: Counter[str] = Counter()
+    for media in list_train_lora_media(folder):
+        caption = caption_path_for(media)
+        if caption.is_file():
+            counts[caption.suffix.lower()] += 1
+    if len(counts) > 1:
+        mix = " and ".join(f"{counts[extension]} {extension}" for extension in sorted(counts))
+        raise ValueError(
+            f"This folder mixes {mix} captions. AI-Toolkit reads one caption file type per "
+            "dataset, so keep only one."
+        )
+    extension = next(iter(counts), CAPTION_SIDECAR_EXTENSIONS[0])
+    return extension.removeprefix(".")
+
+
 def validate_train_lora_folder(
     folder: Path,
     *,
@@ -61,6 +80,8 @@ def validate_train_lora_folder(
 
     if not list_train_lora_media(folder):
         raise ValueError("No supported images or videos found in folder")
+
+    training_caption_ext(folder)
 
     validate_lora_name(lora_name.strip())
 
@@ -154,6 +175,7 @@ def _resolve_training_job(
         dataset_folder=str(folder),
         trigger_word=trigger_word,
         prompts=prompts,
+        caption_ext=training_caption_ext(folder),
     )
     job_id = create_and_start_training(client, name=name, gpu_ids=gpu_ids, config=config)
 
