@@ -358,7 +358,7 @@ class RangeRequestTests(unittest.TestCase):
             )
 
             self.assertEqual(recorder.status, 416)
-            self.assertEqual(recorder.headers["content-range"], "*/512")
+            self.assertEqual(recorder.headers["content-range"], "bytes */512")
 
     def test_malformed_range_answers_400(self) -> None:
         """Regression: cancelling before sending truncated this response."""

@@ -1,6 +1,6 @@
 [project]
 name = "dataforge-backend"
-version = "0.16.20"
+version = "0.16.21"
 requires-python = ">=3.13,<3.14"
 
 [tool.ruff]
@@ -71,4 +71,5 @@ include = ["**/test_*.py"]
 invalid-argument-type = "ignore"
 not-iterable = "ignore"
 not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
+missing-attribute = "ignore"
+missing-union-attribute = "ignore"

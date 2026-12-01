@@ -102,6 +102,9 @@ $frontendProc = $null
 $leaveRunning = $false
 
 try {
+    # Wait for real readiness, not a fixed sleep. Vite starts only once the API answers: an open
+    # tab reconnects at once, and each request proxied before then logs ECONNREFUSED.
+    $failed = @()
     if ($startBackend) {
         $backendCommand = "`"$($paths.VenvPy)`" `"$($paths.DevServer)`""
         if ($NoReload) { $backendCommand += ' --no-reload' }
@@ -112,20 +115,7 @@ try {
             -Command $backendCommand
         # Armed before the readiness wait, the likeliest time for a close to orphan a server.
         Register-DevExitGuard -ProcessId @($backendProc.Id)
-    }
 
-    if ($startFrontend) {
-        $frontendProc = Start-DevConsole `
-            -Title 'DataForge - Frontend' `
-            -WorkingDirectory $paths.Frontend `
-            -Banner @("DataForge UI - $DevUiUrl", 'Hot reload: Vite HMR') `
-            -Command "call `"$(Get-NpmCommand)`" run dev"
-        Register-DevExitGuard -ProcessId @(@($backendProc, $frontendProc) | Where-Object { $_ } | ForEach-Object { $_.Id })
-    }
-
-    # Wait for real readiness, not a fixed sleep.
-    $failed = @()
-    if ($startBackend) {
         Start-ConsoleStep 'API'
         if (Wait-HttpReady -Url $DevHealthUrl -TimeoutSec 60 -Process $backendProc) {
             Complete-ConsoleStep -Detail ('ready on port {0}' -f $DevApiPort)
@@ -135,7 +125,14 @@ try {
         }
     }
 
-    if ($startFrontend) {
+    if ($startFrontend -and $failed.Count -eq 0) {
+        $frontendProc = Start-DevConsole `
+            -Title 'DataForge - Frontend' `
+            -WorkingDirectory $paths.Frontend `
+            -Banner @("DataForge UI - $DevUiUrl", 'Hot reload: Vite HMR') `
+            -Command "call `"$(Get-NpmCommand)`" run dev"
+        Register-DevExitGuard -ProcessId @(@($backendProc, $frontendProc) | Where-Object { $_ } | ForEach-Object { $_.Id })
+
         Start-ConsoleStep 'UI'
         if (Wait-TcpReady -Port $DevUiPort -TimeoutSec 90 -Process $frontendProc) {
             Complete-ConsoleStep -Detail ('ready on port {0}' -f $DevUiPort)

@@ -112,6 +112,13 @@ fi
 BACKEND_PID=""
 FRONTEND_PID=""
 
+# Wait for real readiness, not a fixed sleep. The servers log to this terminal, so the
+# running line stays off until the step result. Vite starts only once the API answers: an
+# open tab reconnects at once, and each request proxied before then logs ECONNREFUSED.
+CONSOLE_LIVE_SAVED="$CONSOLE_LIVE"
+CONSOLE_LIVE=0
+FAILED=0
+
 if [ "$START_BACKEND" = "1" ]; then
     if [ "$NO_RELOAD" = "1" ]; then
         start_server "api" "$DEV_ROOT" "$DEV_VENV_PY" "$DEV_DEV_SERVER" --no-reload
@@ -120,21 +127,7 @@ if [ "$START_BACKEND" = "1" ]; then
     fi
     BACKEND_PID="$DEV_LAST_PID"
     supervise "$BACKEND_PID"
-fi
 
-if [ "$START_FRONTEND" = "1" ]; then
-    start_server "ui" "$DEV_FRONTEND" npm run dev
-    FRONTEND_PID="$DEV_LAST_PID"
-    supervise "$FRONTEND_PID"
-fi
-
-# Wait for real readiness, not a fixed sleep. The servers log to this terminal, so the
-# running line stays off until the step result.
-CONSOLE_LIVE_SAVED="$CONSOLE_LIVE"
-CONSOLE_LIVE=0
-FAILED=0
-
-if [ "$START_BACKEND" = "1" ]; then
     console_start "API"
     if wait_http_ready "$DEV_HEALTH_URL" 60 "$BACKEND_PID"; then
         console_done ok "ready on port $DEV_API_PORT"
@@ -144,7 +137,11 @@ if [ "$START_BACKEND" = "1" ]; then
     fi
 fi
 
-if [ "$START_FRONTEND" = "1" ]; then
+if [ "$START_FRONTEND" = "1" ] && [ "$FAILED" = "0" ]; then
+    start_server "ui" "$DEV_FRONTEND" npm run dev
+    FRONTEND_PID="$DEV_LAST_PID"
+    supervise "$FRONTEND_PID"
+
     console_start "UI"
     if wait_tcp_ready "$DEV_UI_PORT" 90 "$FRONTEND_PID"; then
         console_done ok "ready on port $DEV_UI_PORT"
