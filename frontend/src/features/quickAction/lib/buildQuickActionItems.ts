@@ -19,6 +19,7 @@ import {
   type JobStartContext,
 } from "@/features/jobs/lib/jobMeta";
 import { candidateCountPhrase } from "@/features/gallery/lib/settleAllCandidates";
+import { externalJobStatusLabel } from "@/features/jobs/lib/externalJobs";
 import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/gallery/lib/sidecarSweep";
 import {
   FILE_FILTER_OPTIONS,
@@ -61,7 +62,7 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import type {
-  ExternalOstrisJob,
+  ExternalJob,
   FolderFavorite,
   FolderResponse,
   Job,
@@ -147,18 +148,16 @@ export function buildFavoriteItems(
  */
 export function buildJobItems(
   jobs: Job[],
-  externalJobs: ExternalOstrisJob[],
+  externalJobs: ExternalJob[],
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
   const externalItems = externalJobs
-    .filter((job): job is ExternalOstrisJob & { dataset_folder: string } =>
-      Boolean(job.dataset_folder),
-    )
+    .filter((job): job is ExternalJob & { dataset_folder: string } => Boolean(job.dataset_folder))
     .map<QuickActionItem>((job) => ({
       id: quickActionFolderId(job.dataset_folder),
       section: "jobs",
       label: job.dataset_folder_name || folderLeafName(job.dataset_folder),
-      detail: `${jobTypeLabelFor("train_lora")} · ${job.status}`,
+      detail: `${jobTypeLabelFor("train_lora")} · ${externalJobStatusLabel(job)}`,
       icon: iconBrain,
       run: () => onNavigate(job.dataset_folder),
     }));

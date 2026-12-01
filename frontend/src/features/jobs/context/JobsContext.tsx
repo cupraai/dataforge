@@ -13,7 +13,7 @@ import { startAutomationJob } from "@/features/automation/api/jobs";
 import type { JobStartBody } from "@/shared/api/jobStartBodies";
 import { runWorkflow as runWorkflowRequest } from "@/features/workflows/api/workflows";
 import { cancelJob, deleteJob, fetchJobs, fetchLatestFolderJob } from "@/features/jobs/api/jobs";
-import { stopOstrisJob } from "@/features/jobs/api/externalJobs";
+import { stopExternalJob as stopExternalJobRequest } from "@/features/jobs/api/externalJobs";
 import { useServerEvent, useStreamConnected } from "@/shared/events/serverEvents";
 import { formatApiError } from "@/shared/api/http";
 import {
@@ -23,8 +23,8 @@ import {
 import { useNotify } from "@/shared/notifications/notifications";
 import { mergedRead } from "@/shared/query/queryClient";
 import type {
-  ExternalOstrisJob,
-  ExternalOstrisJobsResponse,
+  ExternalJob,
+  ExternalJobsResponse,
   Job,
   JobType,
   VideoProjectExportState,
@@ -48,9 +48,9 @@ import {
 } from "@/features/jobs/lib/jobSeen";
 import { jobKeys, removeOptimistically } from "@/features/jobs/lib/jobQueries";
 import { externalJobsQueryOptions, NO_EXTERNAL_JOBS } from "@/features/jobs/lib/externalJobsQuery";
+import { externalJobKey } from "@/features/jobs/lib/externalJobs";
 import {
   EMPTY_LIVE_JOBS,
-  externalJobsFromEvent,
   mergeJobsListing,
   newerExternalJobs,
   removeJobs,
@@ -82,7 +82,7 @@ const readLiveJobs = mergedRead((signal) => fetchJobs({ signal }), mergeJobsList
 
 interface JobsContextValue {
   jobs: Job[];
-  externalJobs: ExternalOstrisJob[];
+  externalJobs: ExternalJob[];
   /** Video exports still rendering; they run outside the job queue but show beside its jobs. */
   videoExports: VideoProjectExportState[];
   activeCount: number;
@@ -94,7 +94,8 @@ interface JobsContextValue {
   drawerOpen: boolean;
   startingJob: StartingJob | null;
   cancellingJobId: string | null;
-  stoppingOstrisJobId: string | null;
+  /** `externalJobKey` of the external job whose stop is in flight. */
+  stoppingExternalJobKey: string | null;
   closeDrawer: () => void;
   toggleDrawer: () => void;
   /** The drawer's filter, or null when it shows every job; closing marks only shown jobs seen. */
@@ -110,7 +111,7 @@ interface JobsContextValue {
   /** The workflow whose run request is in flight. */
   startingWorkflow: { folder: string; name: string } | null;
   cancelJob: (jobId: string) => Promise<Job | null>;
-  stopExternalOstrisJob: (jobId: string) => Promise<boolean>;
+  stopExternalJob: (job: ExternalJob) => Promise<boolean>;
   cancelVideoExport: (exportId: string) => void;
   deleteJob: (jobId: string) => Promise<boolean>;
 }
@@ -154,8 +155,8 @@ function useJobPushes(queryClient: QueryClient) {
     }
 
     if (event.type === "external_jobs") {
-      queryClient.setQueryData<ExternalOstrisJobsResponse>(jobKeys.external, (cached) =>
-        newerExternalJobs(cached, externalJobsFromEvent(event)),
+      queryClient.setQueryData<ExternalJobsResponse>(jobKeys.external, (cached) =>
+        newerExternalJobs(cached, event),
       );
     }
   });
@@ -299,7 +300,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   });
 
   const stop = useMutation({
-    mutationFn: stopOstrisJob,
+    mutationFn: stopExternalJobRequest,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: jobKeys.external }),
     onError: (error) => reportError("", error),
   });
@@ -331,7 +332,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       ? cancelTarget
       : null;
 
-  const stoppingOstrisJobId = stop.isPending ? (stop.variables ?? null) : null;
+  const stoppingExternalJobKey =
+    stop.isPending && stop.variables ? externalJobKey(stop.variables) : null;
 
   const { mutateAsync: startAsync } = start;
   const { mutateAsync: cancelAsync } = cancel;
@@ -362,10 +364,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     (jobId: string) => settle(cancelAsync(jobId), null),
     [cancelAsync],
   );
-  const stopExternalOstrisJob = useCallback(
-    (jobId: string) =>
+  const stopExternalJob = useCallback(
+    (job: ExternalJob) =>
       settle(
-        stopAsync(jobId).then(() => true),
+        stopAsync(job).then(() => true),
         false,
       ),
     [stopAsync],
@@ -402,7 +404,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       drawerOpen,
       startingJob,
       cancellingJobId,
-      stoppingOstrisJobId,
+      stoppingExternalJobKey,
       closeDrawer,
       toggleDrawer,
       setShownJobFilter,
@@ -410,7 +412,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       runWorkflow,
       startingWorkflow,
       cancelJob: cancelJobImpl,
-      stopExternalOstrisJob,
+      stopExternalJob,
       cancelVideoExport,
       deleteJob: deleteJobImpl,
     }),
@@ -425,7 +427,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       drawerOpen,
       startingJob,
       cancellingJobId,
-      stoppingOstrisJobId,
+      stoppingExternalJobKey,
       closeDrawer,
       toggleDrawer,
       setShownJobFilter,
@@ -433,7 +435,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       runWorkflow,
       startingWorkflow,
       cancelJobImpl,
-      stopExternalOstrisJob,
+      stopExternalJob,
       cancelVideoExport,
       deleteJobImpl,
     ],

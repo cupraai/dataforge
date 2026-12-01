@@ -7,12 +7,15 @@ from typing import cast
 from unittest.mock import patch
 
 import events
+from external._test_trainers import fake_trainer, trainers_replaced
+from external.trainer_port import TrainerSnapshot
 from external_jobs_feed import (
     observe_external_jobs,
     read_external_jobs,
     reset_external_jobs_for_tests,
     run_external_jobs_feed,
 )
+from schemas import ExternalJobResponse, ExternalTrainer
 
 
 class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
@@ -100,27 +103,32 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
             events.subscribe() as subscriber,
-            patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)),
+            trainers_replaced(fake_trainer("ai_toolkit")),
             patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
                 event = await subscriber.next_event(2.0)
                 self.assertIsNotNone(event)
                 self.assertEqual(event["type"], "external_jobs")
-                self.assertEqual(event["available"], True)
+                self.assertEqual(event["trainers"], [{"provider": "ai_toolkit", "available": True}])
 
                 # Nothing changed, so the feed has nothing more to say.
                 self.assertIsNone(await subscriber.next_event(0.2))
 
-    async def test_does_not_poll_ai_toolkit_while_nobody_is_listening(self) -> None:
+    async def test_does_not_poll_while_nobody_is_listening(self) -> None:
+        trainer = fake_trainer("ai_toolkit")
         with (
-            patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)) as fetch,
+            trainers_replaced(trainer),
             patch("external_jobs_feed.IDLE_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
                 await asyncio.sleep(0.1)
 
-            fetch.assert_not_called()
+            trainer.fetch_active_jobs.assert_not_called()
+
+
+def _job(provider: ExternalTrainer, name: str) -> ExternalJobResponse:
+    return ExternalJobResponse(provider=provider, id=f"{name}-id", name=name, status="running")
 
 
 class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
@@ -129,40 +137,63 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
         reset_external_jobs_for_tests()
 
     async def test_the_revision_moves_only_when_the_content_changes(self) -> None:
-        first = observe_external_jobs([], True)
-        same = observe_external_jobs([], True)
-        changed = observe_external_jobs([], False)
+        first = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=True)])
+        same = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=True)])
+        changed = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=False)])
 
         self.assertEqual(same["revision"], first["revision"])
         self.assertGreater(cast(int, changed["revision"]), cast(int, first["revision"]))
 
+    async def test_lists_every_trainers_jobs_in_trainer_order(self) -> None:
+        with trainers_replaced(
+            fake_trainer("ai_toolkit", jobs=[_job("ai_toolkit", "toolkit_run")]),
+            fake_trainer("fizgig", jobs=[_job("fizgig", "fizgig_run")]),
+        ):
+            snapshot = read_external_jobs()
+
+        self.assertEqual([job["name"] for job in snapshot["jobs"]], ["toolkit_run", "fizgig_run"])
+        self.assertEqual(snapshot["active_count"], 2)
+
+    async def test_an_offline_trainer_does_not_hide_the_others(self) -> None:
+        broken = fake_trainer("fizgig")
+        broken.fetch_active_jobs.side_effect = RuntimeError("unexpected payload")
+        with trainers_replaced(
+            fake_trainer("ai_toolkit", jobs=[_job("ai_toolkit", "toolkit_run")]), broken
+        ):
+            snapshot = read_external_jobs()
+
+        self.assertEqual([job["name"] for job in snapshot["jobs"]], ["toolkit_run"])
+        self.assertEqual(
+            snapshot["trainers"],
+            [
+                {"provider": "ai_toolkit", "available": True},
+                {"provider": "fizgig", "available": False},
+            ],
+        )
+
     async def test_a_change_seen_by_a_rest_read_is_pushed_to_listeners(self) -> None:
         """Otherwise the feed's next poll matches the snapshot and nobody else hears of it."""
-        with (
-            events.subscribe() as subscriber,
-            patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)),
-        ):
+        with events.subscribe() as subscriber, trainers_replaced(fake_trainer("ai_toolkit")):
             snapshot = await asyncio.to_thread(read_external_jobs)
 
             self.assertEqual(await subscriber.next_event(1.0), snapshot)
 
-    async def test_a_fresh_snapshot_is_served_without_asking_ai_toolkit_again(self) -> None:
-        with patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)) as fetch:
+    async def test_a_fresh_snapshot_is_served_without_asking_again(self) -> None:
+        trainer = fake_trainer("ai_toolkit")
+        with trainers_replaced(trainer):
             first = read_external_jobs()
             second = read_external_jobs()
 
-        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(trainer.fetch_active_jobs.call_count, 1)
         self.assertIs(second, first)
 
     async def test_a_stale_snapshot_is_read_again(self) -> None:
-        with (
-            patch("external_jobs_feed.fetch_active_ostris_jobs", return_value=([], True)) as fetch,
-            patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0),
-        ):
+        trainer = fake_trainer("ai_toolkit")
+        with trainers_replaced(trainer), patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0):
             read_external_jobs()
             read_external_jobs()
 
-        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(trainer.fetch_active_jobs.call_count, 2)
 
 
 if __name__ == "__main__":

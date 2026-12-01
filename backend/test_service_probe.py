@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import httpx
 
+from external.fizgig_client import forget_fizgig_tokens_for_tests
 from schemas import ServiceProbeRequest
 from service_probe import probe_service
 from testing_fixtures import forget_saved_settings, isolate_test_database
@@ -27,9 +28,19 @@ def serving(handler):
     return patch("service_probe.httpx.Client", make_client)
 
 
+def serving_fizgig(handler):
+    """The same for Fizgig, which has a client of its own."""
+
+    def make_client(*_args: object, base_url: str = "", **_kwargs: object) -> httpx.Client:
+        return _real_client(base_url=base_url, transport=httpx.MockTransport(handler))
+
+    return patch("external.fizgig_client.httpx.Client", make_client)
+
+
 class ProbeTests(unittest.TestCase):
     def tearDown(self) -> None:
         forget_saved_settings()
+        forget_fizgig_tokens_for_tests()
 
     def test_the_vision_server_lists_its_models(self) -> None:
         seen: list[httpx.Request] = []
@@ -104,6 +115,39 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(result.models, [])
 
         self.assertEqual(paths, ["/system_stats", "/api/gpu"])
+
+    def test_fizgig_is_reachable_only_when_its_page_carries_the_token(self) -> None:
+        def fizgig(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/":
+                return httpx.Response(200, text='<meta name="fizgig-token" content="abc123">')
+            if request.headers.get("X-Fizgig-Token") != "abc123":
+                return httpx.Response(403, json={"error": "Reload the page."})
+            return httpx.Response(200, json={"state": "idle"})
+
+        def another_app(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text="<html>Some other app</html>")
+
+        request = ServiceProbeRequest(service="fizgig", base_url="http://127.0.0.1:8081")
+        with serving_fizgig(fizgig):
+            self.assertTrue(probe_service(request).reachable)
+        forget_fizgig_tokens_for_tests()
+        with serving_fizgig(another_app):
+            result = probe_service(request)
+
+        self.assertFalse(result.reachable)
+        self.assertEqual(result.detail, "Not a Fizgig server")
+
+    def test_fizgig_on_another_computer_is_refused_before_any_request(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise AssertionError(f"unexpected request to {request.url}")
+
+        with serving_fizgig(handler):
+            result = probe_service(
+                ServiceProbeRequest(service="fizgig", base_url="http://192.0.2.10:8081")
+            )
+
+        self.assertFalse(result.reachable)
+        self.assertEqual(result.detail, "Fizgig only answers addresses on this computer")
 
     def test_an_unusable_url_is_refused_before_any_request(self) -> None:
         with self.assertRaises(ValueError):

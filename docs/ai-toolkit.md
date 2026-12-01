@@ -2,13 +2,14 @@
 
 [Documentation](README.md)
 
-**LoRA training** starts a run on the open dataset and shows its progress and samples in DataForge. [Ostris AI-Toolkit](https://github.com/ostris/ai-toolkit) does the training and owns the outputs; install and run it separately.
+DataForge starts [Ostris AI-Toolkit](https://github.com/ostris/ai-toolkit) runs on the open dataset with **LoRA training**, and shows AI-Toolkit's runs in the jobs drawer, beside its own jobs and Fizgig's. AI-Toolkit does the training and owns the outputs; DataForge follows its runs, including those you start in AI-Toolkit itself, and can stop them. Install and run AI-Toolkit separately.
 
 - [Connect AI-Toolkit](#connect-ai-toolkit)
   - [Variables](#variables) · [Shared paths](#shared-paths) · [Database location](#database-location)
 - [Start a run](#start-a-run)
   - [Templates](#templates) · [Template settings](#template-settings) · [Edit a template](#edit-a-template)
 - [Monitor](#monitor)
+- [Stop a run](#stop-a-run)
 - [Troubleshooting](#troubleshooting)
 
 ## Connect AI-Toolkit
@@ -33,7 +34,7 @@
 DataForge sends AI-Toolkit a dataset path, not the media, so both must see the same files:
 
 - **Dataset.** AI-Toolkit must be able to read the dataset at the exact path DataForge supplies.
-- **Training folder.** DataForge needs filesystem access to AI-Toolkit's training folder to show samples.
+- **Training folder.** DataForge needs filesystem access to AI-Toolkit's training folder to show samples and the loss graph.
 - **Database.** DataForge needs filesystem access to AI-Toolkit's database (`aitk_db.db`) to stop a running job.
 
 A reachable API on another machine is not enough without those shared paths.
@@ -94,19 +95,32 @@ AI-Toolkit must support the selected model and adapter.
 
 ## Monitor
 
-- **Jobs drawer.** Shows AI-Toolkit runs with status, progress, time remaining, the latest samples, and a link to the dataset folder.
-- **Samples** refresh every 10 seconds while it runs.
-- **Stop** asks AI-Toolkit to save a checkpoint and stop, which can take a moment.
+The jobs drawer has an **AI-Toolkit** section while AI-Toolkit has a run, whether you started it with **LoRA training** or in AI-Toolkit:
+
+- **The current run.** Status, AI-Toolkit's status message, step, time remaining, the model, and a link to the dataset folder.
+- **Loss graph.** The run's loss by step: each point faint, the smoothed trend on top. Hover it to read a step's loss. It reads `loss_log.db` in the run's training folder, as AI-Toolkit's own loss graph does.
+- **Queued runs.** Listed after the current one, in AI-Toolkit's queue order.
+- **Samples.** The previews of the latest sample step, one per prompt, refreshed every 10 seconds. Queued runs have none yet.
 
 **Outputs.** AI-Toolkit reads the dataset itself and writes checkpoints and samples to its configured training folder.
 
-- Checkpoints and samples stay in AI-Toolkit's training folder; DataForge shows the samples and keeps its own job history.
+- Checkpoints and samples stay in AI-Toolkit's training folder; DataForge shows the samples and keeps its own history of runs started with **LoRA training**.
 - Open a folder with `.safetensors` files to inspect them in the gallery's [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
+
+## Stop a run
+
+**Stop** keeps the training done so far wherever it can. Its tooltip says **Stop job and save checkpoint** when it saves first, and **Stop job** when it does not:
+
+- **Training.** DataForge asks AI-Toolkit to save a checkpoint after the next step (`<name>_<step>.safetensors` in the run's training folder, the step padded to nine digits), waits until it is written, then stops the run through AI-Toolkit's [database](#database-location). The run shows **Saving checkpoint**, then **Stopping**, which can take a moment.
+- **Queued.** Nothing is trained yet, so the run is taken off AI-Toolkit's queue at once.
+
+If AI-Toolkit does not finish the save within 30 minutes, DataForge says so and leaves the run training rather than stopping it unsaved.
 
 ## Troubleshooting
 
-- **AI-Toolkit offline.** You can open **LoRA training** and prepare the run while AI-Toolkit is stopped. Start AI-Toolkit or check its URL under **Settings > Integrations**. The dialog checks again automatically and enables **Start training** when AI-Toolkit answers.
+- **AI-Toolkit offline.** The jobs drawer shows no AI-Toolkit section. You can open **LoRA training** and prepare the run while AI-Toolkit is stopped. Start AI-Toolkit or check its URL under **Settings > Integrations**. The dialog checks again automatically and enables **Start training** when AI-Toolkit answers.
 - **Name rejected.** Use a unique name of at most 80 characters, without `< > : " / \ | ? *`, and not `.` or `..`.
 - **Template rejected.** Fix the reported YAML or structure error, or reset it in the template editor.
-- **Stop cannot find the database.** Set `OSTRIS_TOOLKIT_ROOT` (see [Database location](#database-location)).
-- **Dataset unreadable or samples missing.** Check that both services can reach the files. Check that the template enables sampling; queued runs have no samples yet.
+- **Stop cannot find the database.** The checkpoint is saved, but the run keeps training. Set `OSTRIS_TOOLKIT_ROOT` (see [Database location](#database-location)), or stop the run in AI-Toolkit.
+- **Dataset unreadable.** Check that AI-Toolkit can read the dataset at the path DataForge supplies (see [Shared paths](#shared-paths)).
+- **No samples.** Check that the template enables sampling, that the run has reached a sample step, and that DataForge can read AI-Toolkit's training folder.

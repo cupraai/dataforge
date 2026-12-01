@@ -64,6 +64,7 @@ function diagnosticsText(
       `Vision server: ${settings.vision_base_url.value} (model ${settings.vision_model.value}, key ${settings.vision_api_key.is_set ? "set" : "not set"})`,
       `ComfyUI: ${settings.comfy_base_url.value}`,
       `AI-Toolkit: ${settings.ai_toolkit_base_url.value}`,
+      `Fizgig: ${settings.fizgig_base_url.value}`,
     );
   }
   return lines.join("\n");

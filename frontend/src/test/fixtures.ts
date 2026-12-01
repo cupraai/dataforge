@@ -6,6 +6,9 @@ import {
 } from "@/shared/constants";
 import type {
   AppSettingsResponse,
+  ExternalJob,
+  ExternalJobsResponse,
+  ExternalTrainer,
   FolderResponse,
   GalleryItem,
   Job,
@@ -77,6 +80,42 @@ export function job(options: Partial<Job> = {}): Job {
     created_at: "2026-01-01T00:00:00.000Z",
     revision: 1,
     ...options,
+  };
+}
+
+/** A training run in an external trainer, as the jobs listing describes it. */
+export function externalJob(options: Partial<ExternalJob> = {}): ExternalJob {
+  return {
+    provider: "ai_toolkit",
+    id: "external-1",
+    name: "sample_train_v1",
+    status: "running",
+    step: 100,
+    total_steps: 200,
+    seconds_per_step: 2,
+    info: "Training",
+    model: "Krea 2 Turbo",
+    dataset_folder: "C:\\datasets\\photos",
+    dataset_folder_name: "photos",
+    stop_saves_checkpoint: true,
+    ...options,
+  };
+}
+
+/** A jobs listing in which only `available` trainers answer. */
+export function externalJobsListing(
+  jobs: ExternalJob[] = [],
+  options: { available?: ExternalTrainer[]; revision?: number } = {},
+): ExternalJobsResponse {
+  const available = options.available ?? ["ai_toolkit", "fizgig"];
+  return {
+    jobs,
+    trainers: (["ai_toolkit", "fizgig"] as const).map((provider) => ({
+      provider,
+      available: available.includes(provider),
+    })),
+    active_count: jobs.length,
+    revision: options.revision ?? 1,
   };
 }
 
@@ -217,6 +256,7 @@ export function appSettings(overrides: Partial<AppSettingsResponse> = {}): AppSe
     fill_quality_steps: number(30, 1, 100),
     fill_quality_cfg: number(3, 1, 10),
     ai_toolkit_base_url: fromDefault("http://127.0.0.1:8675"),
+    fizgig_base_url: fromDefault("http://127.0.0.1:8081"),
     thumbnail_cache_max_mb: number(2048, 0),
     job_history_days: number(30, 0),
     notification_history_days: number(3, 0),

@@ -58,7 +58,16 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 OWNER_MARKER = ".dataforge-e2e-owner"
 
 #: What the app reads from the environment. A developer shell's values must not reach the run.
-APP_ENV_PREFIXES = ("DATAFORGE_", "OPENAI_", "COMFY_", "OSTRIS_", "VIDEO_", "IMAGE_", "DRAFT_")
+APP_ENV_PREFIXES = (
+    "DATAFORGE_",
+    "OPENAI_",
+    "COMFY_",
+    "OSTRIS_",
+    "FIZGIG_",
+    "VIDEO_",
+    "IMAGE_",
+    "DRAFT_",
+)
 #: Set by playwright.config.ts for this run.
 RUN_ENV = ("DATAFORGE_API_PORT", "DATAFORGE_UI_PORT", "DATAFORGE_E2E_RUN_DIR")
 
@@ -93,7 +102,7 @@ class ModelHandler(BaseHTTPRequestHandler):
 
 
 class UnavailableHandler(BaseHTTPRequestHandler):
-    """ComfyUI and AI-Toolkit as stopped services: every request fails at once, the same way."""
+    """ComfyUI and the trainers as stopped services: every request fails at once, the same way."""
 
     def _refuse(self) -> None:
         self.send_response(503)
@@ -256,6 +265,7 @@ def isolate_environment(workspace: Path, run_dir: Path) -> None:
     fill_comfy = type("BoundFillComfyHandler", (FillComfyHandler,), {"workspace": workspace})
     os.environ["COMFY_BASE_URL"] = serve(fill_comfy)
     os.environ["OSTRIS_BASE_URL"] = unavailable
+    os.environ["FIZGIG_BASE_URL"] = unavailable
     # Inside the run's folder, not backend/data: unkept results belong to this run alone.
     os.environ["DATAFORGE_FILL_RESULTS"] = str(run_dir / "fill-results")
     os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(run_dir / "thumbnails")

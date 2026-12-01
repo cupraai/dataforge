@@ -19,4 +19,15 @@ describe("ProgressBar", () => {
     const fill = container.querySelector(".progress__fill") as HTMLElement;
     expect(fill.style.width).toBe("100%");
   });
+
+  it("shows work under half a percent as begun, and none as not", () => {
+    const { container, rerender } = render(<ProgressBar value={0.05} />);
+    const fill = () => container.querySelector(".progress__fill");
+
+    expect(fill()).toHaveClass("progress__fill--started");
+
+    rerender(<ProgressBar value={0} />);
+
+    expect(fill()).not.toHaveClass("progress__fill--started");
+  });
 });

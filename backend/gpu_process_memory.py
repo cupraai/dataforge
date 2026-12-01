@@ -266,6 +266,7 @@ def service_ports() -> dict[int, str]:
         "Vision server": settings.vision_base_url,
         "ComfyUI": settings.comfy_base_url,
         "AI-Toolkit": settings.ai_toolkit_base_url,
+        "Fizgig": settings.fizgig_base_url,
     }
     local = _local_addresses()
     ports: dict[int, str] = {}

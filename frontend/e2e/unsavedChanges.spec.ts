@@ -100,8 +100,15 @@ async function openVideoProject(page: Page, extraHistory = 0) {
 
 // Before the app loads: its first poll decides whether the training action is offered.
 async function mockAiToolkit(page: Page) {
-  await page.route("**/api/external/ostris/jobs", (route) =>
-    route.fulfill({ json: { jobs: [], active_count: 0, available: true, revision: 1 } }),
+  await page.route("**/api/external/jobs", (route) =>
+    route.fulfill({
+      json: {
+        jobs: [],
+        trainers: [{ provider: "ai_toolkit", available: true }],
+        active_count: 0,
+        revision: 1,
+      },
+    }),
   );
 }
 

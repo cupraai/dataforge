@@ -38,8 +38,8 @@ from external.ostris_training import (
     load_training_template,
     parse_training_template,
     training_samples_folder,
-    validate_lora_name,
 )
+from external.trainer_port import validate_lora_name
 
 
 def _clean_prompts(prompts: list[str] | None) -> list[str]:
@@ -297,6 +297,7 @@ def run_train_lora_job(
             "step": outcome.step,
             "total_steps": outcome.total_steps,
             "samples": len(samples),
+            **({"sample_step": sample_step} if sample_step is not None else {}),
             "stopped": 1 if outcome.status == "stopped" else 0,
         },
         "results": [

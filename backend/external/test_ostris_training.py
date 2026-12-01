@@ -1,21 +1,27 @@
 from __future__ import annotations
 
+import sqlite3
 import tempfile
 import textwrap
 import unittest
+from contextlib import closing
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+import httpx
 
 from external.ostris_training import (
+    LOSS_METRIC_KEY,
     MAX_TEMPLATE_TEXT_LENGTH,
     OstrisTrainingError,
     build_training_config,
     create_and_start_training,
+    fetch_training_samples,
     list_training_samples,
     load_training_template,
     parse_training_template,
+    read_training_loss,
     read_training_template_text,
-    validate_lora_name,
 )
 
 
@@ -396,14 +402,89 @@ class ListTrainingSamplesTests(unittest.TestCase):
         self.assertEqual([sample["name"] for sample in samples], ["1780000600000__000000500_0.jpg"])
 
 
-class ValidateLoraNameTests(unittest.TestCase):
-    def test_rejects_names_that_would_escape_the_training_folder(self) -> None:
-        for name in ("", "..", ".", "sub/name", "sub\\name", "name?"):
-            with self.assertRaises(ValueError):
-                validate_lora_name(name)
+class FetchTrainingSamplesTests(unittest.TestCase):
+    def test_reports_the_latest_samples_at_their_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            samples_folder = Path(tmp) / "sample_train_v1" / "samples"
+            samples_folder.mkdir(parents=True)
+            (samples_folder / "1780000600000__000000500_0.jpg").write_bytes(b"")
+            with (
+                patch("external.ostris_training.open_ostris_client"),
+                patch("external.ostris_training.fetch_ostris_training_folder", return_value=tmp),
+                patch("external.ostris_training.fetch_ostris_job_by_name", return_value=None),
+            ):
+                response = fetch_training_samples("sample_train_v1")
 
-    def test_accepts_a_plain_name(self) -> None:
-        validate_lora_name("sample_train_v1")
+        self.assertTrue(response.available)
+        self.assertEqual((response.unit, response.position), ("step", 500))
+        self.assertEqual(
+            [sample.name for sample in response.samples], ["1780000600000__000000500_0.jpg"]
+        )
+
+    def test_is_quiet_when_ai_toolkit_is_offline(self) -> None:
+        with patch(
+            "external.ostris_training.open_ostris_client",
+            side_effect=httpx.ConnectError("refused"),
+        ):
+            response = fetch_training_samples("sample_train_v1")
+
+        self.assertFalse(response.available)
+        self.assertEqual(response.samples, [])
+
+
+def _write_loss_log(path: Path, rows: list[tuple[int, str, float | None]]) -> None:
+    """AI-Toolkit's loss log, as toolkit/logging_aitk.py creates it."""
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE steps (step INTEGER PRIMARY KEY, wall_time REAL NOT NULL)")
+        db.execute(
+            "CREATE TABLE metrics (step INTEGER NOT NULL, key TEXT NOT NULL, value_real REAL,"
+            " value_text TEXT, PRIMARY KEY (step, key))"
+        )
+        db.executemany("INSERT INTO metrics (step, key, value_real) VALUES (?, ?, ?)", rows)
+
+
+class ReadTrainingLossTests(unittest.TestCase):
+    def test_reads_the_loss_by_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "loss_log.db"
+            _write_loss_log(
+                log,
+                [
+                    (1, LOSS_METRIC_KEY, 0.5),
+                    (1, "learning_rate", 0.0001),
+                    (2, LOSS_METRIC_KEY, 0.25),
+                    (3, LOSS_METRIC_KEY, None),
+                ],
+            )
+
+            response = read_training_loss(log)
+
+        self.assertTrue(response.available)
+        self.assertEqual(
+            [(point.step, point.loss) for point in response.points], [(1, 0.5), (2, 0.25)]
+        )
+
+    def test_averages_a_long_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "loss_log.db"
+            _write_loss_log(log, [(step, LOSS_METRIC_KEY, 0.2) for step in range(1, 5001)])
+
+            response = read_training_loss(log)
+
+        self.assertLess(len(response.points), 5000)
+        self.assertEqual(response.points[-1].step, 5000)
+
+    def test_a_run_without_a_log_has_no_points(self) -> None:
+        for content in (None, b"not a database"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp) / "loss_log.db"
+                if content is not None:
+                    log.write_bytes(content)
+
+                response = read_training_loss(log)
+
+            self.assertTrue(response.available)
+            self.assertEqual(response.points, [])
 
 
 if __name__ == "__main__":

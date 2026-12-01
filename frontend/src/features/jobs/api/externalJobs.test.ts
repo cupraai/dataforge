@@ -8,7 +8,12 @@ vi.mock("@/shared/api/http", () => ({
   requestJson: requestJsonMock,
 }));
 
-import { fetchOstrisJobs, fetchOstrisTrainingSamples, stopOstrisJob } from "./externalJobs";
+import {
+  fetchExternalJobs,
+  fetchTrainingLoss,
+  fetchTrainingSamples,
+  stopExternalJob,
+} from "./externalJobs";
 import type { requestJson } from "@/shared/api/http";
 
 describe("externalJobs API", () => {
@@ -16,36 +21,49 @@ describe("externalJobs API", () => {
     requestJsonMock.mockReset();
   });
 
-  it("fetches active Ostris jobs", async () => {
-    requestJsonMock.mockResolvedValue({ jobs: [], active_count: 0, available: true });
+  it("fetches every trainer's active jobs", async () => {
+    requestJsonMock.mockResolvedValue({ jobs: [], trainers: [], active_count: 0, revision: 1 });
 
-    await fetchOstrisJobs();
+    await fetchExternalJobs();
 
-    expect(requestJsonMock).toHaveBeenCalledWith("/api/external/ostris/jobs", {
+    expect(requestJsonMock).toHaveBeenCalledWith("/api/external/jobs", {
       signal: undefined,
     });
   });
 
-  it("stops an Ostris job with checkpoint save", async () => {
-    requestJsonMock.mockResolvedValue({
-      success: true,
-      message: "Checkpoint saved and job stopped.",
-    });
+  it("asks the job's own trainer to stop it, escaping the id", async () => {
+    requestJsonMock.mockResolvedValue({ success: true, message: "Job stopped." });
 
-    await stopOstrisJob("job-1");
+    await stopExternalJob({ provider: "fizgig", id: "queue:abc" });
 
-    expect(requestJsonMock).toHaveBeenCalledWith("/api/external/ostris/jobs/job-1/stop", {
+    expect(requestJsonMock).toHaveBeenCalledWith("/api/external/fizgig/jobs/queue%3Aabc/stop", {
       method: "POST",
     });
   });
 
   it("escapes the training name when fetching samples", async () => {
-    requestJsonMock.mockResolvedValue({ samples: [], step: null, available: true });
+    requestJsonMock.mockResolvedValue({
+      samples: [],
+      unit: "step",
+      position: null,
+      available: true,
+    });
 
-    await fetchOstrisTrainingSamples("sample train v1");
+    await fetchTrainingSamples("ai_toolkit", "sample train v1");
 
     expect(requestJsonMock).toHaveBeenCalledWith(
-      "/api/external/ostris/training/sample%20train%20v1/samples",
+      "/api/external/ai_toolkit/training/sample%20train%20v1/samples",
+      { signal: undefined },
+    );
+  });
+
+  it("escapes the training name when fetching its loss", async () => {
+    requestJsonMock.mockResolvedValue({ points: [], available: true });
+
+    await fetchTrainingLoss("fizgig", "sample train v1");
+
+    expect(requestJsonMock).toHaveBeenCalledWith(
+      "/api/external/fizgig/training/sample%20train%20v1/loss",
       { signal: undefined },
     );
   });

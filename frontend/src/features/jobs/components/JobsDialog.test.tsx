@@ -2,16 +2,17 @@ import type { ComponentProps } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchOstrisTrainingSamples } from "@/features/jobs/api/externalJobs";
+import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
 import { fetchJobs } from "@/features/jobs/api/jobs";
 import type * as JobsApi from "@/features/jobs/api/jobs";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
-import type { ExternalOstrisJob, Job, VideoProjectExportState } from "@/shared/types";
+import type { ExternalJob, Job, VideoProjectExportState } from "@/shared/types";
+import { externalJob as makeExternalJob } from "@/test/fixtures";
 import { JobsDialog } from "./JobsDialog";
 import { renderWithQueryClient } from "@/test/queryClient";
 
 vi.mock("@/features/jobs/api/externalJobs", () => ({
-  fetchOstrisTrainingSamples: vi.fn<typeof fetchOstrisTrainingSamples>(),
+  fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
 }));
 
 vi.mock("@/features/jobs/api/jobs", async (importOriginal) => ({
@@ -19,7 +20,7 @@ vi.mock("@/features/jobs/api/jobs", async (importOriginal) => ({
   fetchJobs: vi.fn<typeof fetchJobs>(),
 }));
 
-const fetchSamples = vi.mocked(fetchOstrisTrainingSamples);
+const fetchSamples = vi.mocked(fetchTrainingSamples);
 const fetchJobsMock = vi.mocked(fetchJobs);
 
 const trainingJob: Job = {
@@ -51,34 +52,25 @@ const captionJob: Job = {
   stats: {},
 };
 
-const externalJob: ExternalOstrisJob = {
+const externalJob = makeExternalJob({
   id: "ostris-1",
-  name: "sample_train_v1",
-  status: "running",
   step: 500,
   total_steps: 1000,
-  info: "Training",
-  speed_string: "2.15 sec/iter",
-  job_type: "train",
   dataset_folder: "C:\\datasets\\landscapes",
   dataset_folder_name: "landscapes",
-  model: "krea/Krea-2-Turbo",
-  created_at: "2026-01-01T00:00:00.000Z",
-  save_now: false,
-  stop_requested: false,
-};
+});
 
 const jobsContext = {
   jobs: [] as Job[],
-  externalJobs: [] as ExternalOstrisJob[],
+  externalJobs: [] as ExternalJob[],
   videoExports: [] as VideoProjectExportState[],
   cancelVideoExport: vi.fn<(exportId: string) => void>(),
   drawerOpen: true,
   closeDrawer: vi.fn<() => void>(),
   cancelJob: vi.fn<(jobId: string) => Promise<Job | null>>(),
   cancellingJobId: null,
-  stoppingOstrisJobId: null,
-  stopExternalOstrisJob: vi.fn<(jobId: string) => Promise<boolean>>(),
+  stoppingExternalJobKey: null,
+  stopExternalJob: vi.fn<(job: ExternalJob) => Promise<boolean>>(),
   deleteJob: vi.fn<(jobId: string) => Promise<boolean>>(),
   seenAtMs: 0,
   setShownJobFilter: vi.fn<(isShown: ((job: Job) => boolean) | null) => void>(),
@@ -90,7 +82,7 @@ vi.mock("@/features/jobs/context/JobsContext", () => ({
 
 function renderDrawer(
   jobs: Job[],
-  externalJobs: ExternalOstrisJob[] = [],
+  externalJobs: ExternalJob[] = [],
   currentActions?: ComponentProps<typeof JobsDialog>["currentActions"],
 ) {
   jobsContext.jobs = jobs;
@@ -108,7 +100,7 @@ beforeEach(() => {
   jobsContext.drawerOpen = true;
   jobsContext.seenAtMs = 0;
   jobsContext.videoExports = [];
-  fetchSamples.mockResolvedValue({ samples: [], step: null, available: true });
+  fetchSamples.mockResolvedValue({ samples: [], unit: "step", position: null, available: true });
   fetchJobsMock.mockResolvedValue({ jobs: [], active_count: 0, total: 0, revision: 1 });
 });
 
@@ -438,7 +430,37 @@ describe("JobsDialog", () => {
     expect(within(local).getByLabelText("Auto-caption job for landscapes")).toBeInTheDocument();
   });
 
-  it("keeps a finished training job visible after Ostris drops it", () => {
+  it("gives each trainer its own section, and never takes a Fizgig run for the job", () => {
+    const fizgigRun = makeExternalJob({
+      provider: "fizgig",
+      id: "run:0123456789ab",
+      name: "sample_train_v1",
+      dataset_folder: "C:\\datasets\\portraits",
+    });
+
+    renderDrawer([trainingJob], [externalJob, fizgigRun]);
+
+    const toolkit = screen.getByRole("region", { name: "AI-Toolkit jobs" });
+    const fizgig = screen.getByRole("region", { name: "Fizgig jobs" });
+    expect(within(toolkit).getAllByRole("article")).toHaveLength(1);
+    expect(within(fizgig).getAllByRole("article")).toHaveLength(1);
+    expect(within(fizgig).getByText("Fizgig")).toBeInTheDocument();
+    // The local job is AI-Toolkit's run, so it shows once, as that run.
+    expect(screen.queryByLabelText("DataForge jobs")).not.toBeInTheDocument();
+  });
+
+  it("stops the run on its own trainer", async () => {
+    const user = userEvent.setup();
+    jobsContext.stopExternalJob.mockResolvedValue(true);
+    const fizgigRun = makeExternalJob({ provider: "fizgig", id: "run:0123456789ab" });
+
+    renderDrawer([], [fizgigRun]);
+    await user.click(screen.getByRole("button", { name: "Stop job sample_train_v1" }));
+
+    expect(jobsContext.stopExternalJob).toHaveBeenCalledExactlyOnceWith(fizgigRun);
+  });
+
+  it("keeps a finished training job visible after AI-Toolkit drops it", () => {
     const finished: Job = { ...trainingJob, status: "completed", processed: 1000 };
 
     renderDrawer([finished], []);
@@ -449,7 +471,7 @@ describe("JobsDialog", () => {
     expect(screen.queryByRole("button", { name: "Delete all jobs" })).not.toBeInTheDocument();
   });
 
-  it("shows a training job when Ostris has not listed the run yet", () => {
+  it("shows a training job when AI-Toolkit has not listed the run yet", () => {
     renderDrawer([trainingJob], []);
 
     expect(screen.getByLabelText("LoRA training job for landscapes")).toBeInTheDocument();
@@ -462,11 +484,11 @@ describe("JobsDialog", () => {
         {
           path: "C:\\AI-Toolkit\\output\\sample_train_v1\\samples\\1__000000200_0.jpg",
           name: "1__000000200_0.jpg",
-          step: 200,
           prompt: "a mountain lake at sunrise",
         },
       ],
-      step: 200,
+      unit: "step",
+      position: 200,
       available: true,
     });
 

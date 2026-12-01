@@ -74,6 +74,7 @@ export const SETTING_FIELDS: Record<AppSettingKey, SettingField> = {
     step: 0.5,
   },
   ai_toolkit_base_url: { label: "AI-Toolkit URL", kind: "url" },
+  fizgig_base_url: { label: "Fizgig URL", kind: "url" },
   thumbnail_cache_max_mb: { label: "Cache limit", kind: "integer", unit: "MB" },
   job_history_days: { label: "Keep jobs", kind: "integer", unit: "days" },
   notification_history_days: { label: "Keep notifications", kind: "integer", unit: "days" },

@@ -1,27 +1,55 @@
 import { ProgressBar } from "@/shared/ui/ProgressBar";
 import { IconButton } from "@/shared/ui/IconButton";
 import { iconBan, iconBrain, iconDot, iconHourglass, iconLoader2 } from "@/shared/icons";
-import type { ExternalOstrisJob } from "@/shared/types";
+import type { ExternalJob } from "@/shared/types";
 import {
-  externalJobModelLabel,
+  EXTERNAL_TRAINER_LABELS,
   externalJobProgressPercent,
   externalJobRemainingTimeLabel,
   externalJobStatusLabel,
 } from "@/features/jobs/lib/externalJobs";
+import { useExternalTrainingLoss } from "@/features/jobs/hooks/useTrainingLoss";
 import { useExternalTrainingSamples } from "@/features/jobs/hooks/useTrainingSamples";
+import { formatCount } from "@/shared/lib/format";
 import { classNames } from "@/shared/lib/classNames";
 import { Badge } from "@/shared/ui/Badge";
 import { Icon } from "@/shared/ui/Icon";
+import { LossGraph } from "./LossGraph";
 import { TrainingSamples } from "./TrainingSamples";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
+const LOSS_DIGITS = 4;
+
 interface ExternalJobCardProps {
-  job: ExternalOstrisJob;
+  job: ExternalJob;
   isCurrentFolder?: boolean;
   onOpenFolder?: (folderPath: string) => void;
-  onStop?: (jobId: string) => void;
+  onStop?: (job: ExternalJob) => void;
   stopping?: boolean;
   onLightboxOpenChange?: (open: boolean) => void;
+}
+
+interface JobStatProps {
+  label: string;
+  value: string;
+  total?: string | null;
+}
+
+function JobStat({ label, value, total }: JobStatProps) {
+  return (
+    <div className="job-card__stat">
+      <dt className="job-card__stat-label">{label}</dt>
+      <dd className="job-card__stat-value">
+        {value}
+        {total != null && <span className="job-card__stat-total">/{total}</span>}
+      </dd>
+    </div>
+  );
+}
+
+function stopTooltip(job: ExternalJob, stopping: boolean): string {
+  if (stopping) return job.status === "saving" ? "Saving checkpoint..." : "Stopping job...";
+  return job.stop_saves_checkpoint ? "Stop job and save checkpoint" : "Stop job";
 }
 
 export function ExternalJobCard({
@@ -34,11 +62,13 @@ export function ExternalJobCard({
 }: ExternalJobCardProps) {
   const progress = externalJobProgressPercent(job);
   const samples = useExternalTrainingSamples(job);
+  const loss = useExternalTrainingLoss(job);
   const remainingTime = externalJobRemainingTimeLabel(job);
   const datasetFolder = job.dataset_folder;
   const canOpenDataset = Boolean(datasetFolder && onOpenFolder);
-  // A queued run can sit in AI-Toolkit's queue for a long time with nothing happening yet.
-  const waiting = job.status === "queued" && !stopping;
+  // A queued run can wait a long time with nothing happening yet; a paused one waits for a resume.
+  const queued = job.status === "queued" && !stopping;
+  const waiting = (job.status === "queued" || job.status === "paused") && !stopping;
   return (
     <article
       className={classNames(
@@ -83,24 +113,18 @@ export function ExternalJobCard({
             <IconButton
               icon={iconBan}
               label={`Stop job ${job.name}`}
-              tooltip={
-                stopping
-                  ? job.save_now
-                    ? "Saving checkpoint..."
-                    : "Stopping job..."
-                  : "Stop job and save checkpoint"
-              }
+              tooltip={stopTooltip(job, stopping)}
               size="xs"
               tone="warning"
               busy={stopping}
-              onClick={() => onStop(job.id)}
+              onClick={() => onStop(job)}
             />
           )}
         </div>
       </div>
 
       <div className="job-card__source">
-        {externalJobModelLabel(job)}
+        {job.model ?? "Unknown model"}
         {job.info && (
           <>
             <Icon icon={iconDot} className="job-card__source-separator app-icon--dot" />
@@ -109,17 +133,31 @@ export function ExternalJobCard({
         )}
       </div>
 
-      {waiting ? (
+      {queued ? (
         <p className="job-card__waiting">
           <Icon icon={iconHourglass} className="job-card__waiting-icon" />
-          <span className="job-card__waiting-text">Waiting in the AI-Toolkit queue</span>
+          <span className="job-card__waiting-text">
+            Waiting in the {EXTERNAL_TRAINER_LABELS[job.provider]} queue
+          </span>
         </p>
       ) : (
         <>
           <div className="job-card__meta">
-            <span className="job-card__meta-count">
-              {job.step}/{job.total_steps ?? "..."}
-            </span>
+            <dl className="job-card__stats">
+              <JobStat
+                label="Step"
+                value={formatCount(job.step)}
+                total={job.total_steps != null ? formatCount(job.total_steps) : "..."}
+              />
+              {job.epoch != null && (
+                <JobStat
+                  label="Epoch"
+                  value={String(job.epoch)}
+                  total={job.total_epochs != null ? String(job.total_epochs) : null}
+                />
+              )}
+              {job.loss != null && <JobStat label="Loss" value={job.loss.toFixed(LOSS_DIGITS)} />}
+            </dl>
             {remainingTime && <span className="job-card__remaining">{remainingTime}</span>}
           </div>
 
@@ -128,10 +166,12 @@ export function ExternalJobCard({
             value={progress}
             label={`Progress for ${job.name}`}
           />
+
+          <LossGraph points={loss} />
         </>
       )}
 
-      <TrainingSamples samples={samples} compact onLightboxOpenChange={onLightboxOpenChange} />
+      <TrainingSamples round={samples} compact onLightboxOpenChange={onLightboxOpenChange} />
     </article>
   );
 }

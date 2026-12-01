@@ -1,0 +1,27 @@
+"""Ostris AI-Toolkit as an external trainer."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from external.ostris_jobs import fetch_active_ostris_jobs, stop_ostris_job_with_checkpoint
+from external.ostris_training import fetch_training_loss, fetch_training_samples
+from external.trainer_port import TrainerSnapshot
+from schemas import ExternalJobStopResponse, TrainingLossResponse, TrainingSamplesResponse
+
+
+class OstrisTrainer:
+    provider: Literal["ai_toolkit"] = "ai_toolkit"
+
+    def fetch_active_jobs(self) -> TrainerSnapshot:
+        return fetch_active_ostris_jobs()
+
+    def stop_job(self, job_id: str) -> ExternalJobStopResponse:
+        stop_ostris_job_with_checkpoint(job_id)
+        return ExternalJobStopResponse(success=True, message="Checkpoint saved and job stopped.")
+
+    def list_samples(self, name: str) -> TrainingSamplesResponse:
+        return fetch_training_samples(name)
+
+    def loss_history(self, name: str) -> TrainingLossResponse:
+        return fetch_training_loss(name)

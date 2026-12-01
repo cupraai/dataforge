@@ -12,6 +12,7 @@ New here? Start with [Getting started](getting-started.md), then use the [User g
 | [Configuration](configuration.md) | Settings, vision models, environment variables, and troubleshooting |
 | [ComfyUI](comfyui.md) | Processing, generating, and reviewing media with ComfyUI |
 | [AI-Toolkit](ai-toolkit.md) | Training LoRAs |
+| [Fizgig](fizgig.md) | Following Fizgig training runs |
 | [Development](development.md) | Contributing, checks, and project layout |
 
 ## Find a topic
@@ -42,6 +43,7 @@ New here? Start with [Getting started](getting-started.md), then use the [User g
 | Generate new media into a folder | [Run ComfyUI workflow](comfyui.md#generate-media) |
 | Show off or compare a trained LoRA | [Showcases](comfyui.md#showcases) |
 | Train a LoRA | [AI-Toolkit](ai-toolkit.md) |
+| Follow a Fizgig training run | [Fizgig](fizgig.md) |
 
 **Tune and troubleshoot**
 

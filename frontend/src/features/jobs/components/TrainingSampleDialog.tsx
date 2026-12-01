@@ -10,19 +10,22 @@ import {
 import { iconChevronLeft, iconChevronRight, iconX } from "@/shared/icons";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { queueIndexAfter, queueStepFor } from "@/shared/lib/shortcuts";
-import type { OstrisTrainingSample } from "@/shared/types";
+import type { TrainingSample } from "@/shared/types";
 import { DialogShell } from "@/shared/ui/DialogShell";
 
 interface TrainingSampleDialogProps {
-  samples: OstrisTrainingSample[];
+  samples: TrainingSample[];
+  /** Says where in the run the samples come from, e.g. "Sample at epoch 3". */
+  title: string;
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
 }
 
-/** A read-only lightbox for one training sample, with navigation across the step's samples. */
+/** A read-only lightbox for one training sample, with navigation across its round's samples. */
 export function TrainingSampleDialog({
   samples,
+  title,
   index,
   onIndexChange,
   onClose,
@@ -88,7 +91,7 @@ export function TrainingSampleDialog({
     >
       <header className="training-sample-dialog__header">
         <div className="training-sample-dialog__header-text">
-          <h2 className="training-sample-dialog__title">Sample at step {sample.step}</h2>
+          <h2 className="training-sample-dialog__title">{title}</h2>
           <span className="training-sample-dialog__counter">
             {index + 1} / {samples.length}
           </span>

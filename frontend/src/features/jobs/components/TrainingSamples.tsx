@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { optionalThumbnailUrl } from "@/features/gallery/api/media";
 import { classNames } from "@/shared/lib/classNames";
-import type { OstrisTrainingSample } from "@/shared/types";
+import { sampleRoundLabel, type TrainingSampleRound } from "@/features/jobs/lib/trainingSamples";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { TrainingSampleDialog } from "./TrainingSampleDialog";
 
@@ -13,16 +13,16 @@ function withPath(paths: ReadonlySet<string>, path: string): ReadonlySet<string>
 }
 
 interface TrainingSamplesProps {
-  samples: OstrisTrainingSample[];
+  round: TrainingSampleRound;
   /** Small thumbnails for the narrow job cards in the drawer. */
   compact?: boolean;
   /** Lets a focus-trapping host stand down while the lightbox is up. */
   onLightboxOpenChange?: (open: boolean) => void;
 }
 
-/** The sample images AI-Toolkit rendered at the latest sampled step. */
+/** The sample images a trainer rendered at its latest sampled step or epoch. */
 export function TrainingSamples({
-  samples,
+  round,
   compact = false,
   onLightboxOpenChange,
 }: TrainingSamplesProps) {
@@ -31,10 +31,10 @@ export function TrainingSamples({
   const [missingPaths, setMissingPaths] = useState<ReadonlySet<string>>(() => new Set());
   const openRef = useRef(false);
 
-  // AI-Toolkit prunes older samples, so a listed file can be gone by the time it is fetched.
+  // Trainers prune older samples, so a listed file can be gone by the time it is fetched.
   const availableSamples = useMemo(
-    () => samples.filter((sample) => !missingPaths.has(sample.path)),
-    [missingPaths, samples],
+    () => round.samples.filter((sample) => !missingPaths.has(sample.path)),
+    [missingPaths, round.samples],
   );
 
   const setOpen = useCallback(
@@ -64,12 +64,12 @@ export function TrainingSamples({
 
   if (availableSamples.length === 0) return null;
 
-  const step = availableSamples[0].step;
+  const at = sampleRoundLabel(round);
 
   return (
     <div className={classNames("training-samples", compact && "training-samples--compact")}>
       <div className="training-samples__header">
-        <p className="training-samples__label">Samples at step {step}</p>
+        <p className="training-samples__label">{at ? `Samples ${at}` : "Samples"}</p>
         <span className="training-samples__count">{availableSamples.length}</span>
       </div>
 
@@ -107,6 +107,7 @@ export function TrainingSamples({
       {openIndex !== null && (
         <TrainingSampleDialog
           samples={availableSamples}
+          title={at ? `Sample ${at}` : "Sample"}
           index={openIndex}
           onIndexChange={setOpenIndex}
           onClose={() => setOpen(null)}

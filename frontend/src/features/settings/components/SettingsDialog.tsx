@@ -287,6 +287,13 @@ const SECTIONS: Section[] = [
             rows: [["ai_toolkit_base_url"]],
             probe: "ai_toolkit",
           },
+          {
+            title: "Fizgig",
+            icon: iconBrain,
+            hint: "Shows its training runs in the jobs drawer. Fizgig must run on this computer without a web password.",
+            rows: [["fizgig_base_url"]],
+            probe: "fizgig",
+          },
         ],
       },
     ],
@@ -353,6 +360,7 @@ const PROBE_URL_KEY: Record<ProbedService, AppSettingKey> = {
   vision: "vision_base_url",
   comfy: "comfy_base_url",
   ai_toolkit: "ai_toolkit_base_url",
+  fizgig: "fizgig_base_url",
 };
 
 /** Editing one of these makes the last test result for that service stale. */
@@ -361,6 +369,7 @@ const PROBE_OF: Partial<Record<AppSettingKey, ProbedService>> = {
   vision_api_key: "vision",
   comfy_base_url: "comfy",
   ai_toolkit_base_url: "ai_toolkit",
+  fizgig_base_url: "fizgig",
 };
 
 interface LoadedSettings {

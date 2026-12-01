@@ -50,9 +50,10 @@ class ServiceTests(unittest.TestCase):
             vision_base_url="http://127.0.0.1:8888/v1",
             comfy_base_url="http://localhost:8188",
             ai_toolkit_base_url="http://192.0.2.50:8675",
+            fizgig_base_url="http://127.0.0.1:8081",
         )
 
-        self.assertEqual(service_ports(), {8888: "Vision server", 8188: "ComfyUI"})
+        self.assertEqual(service_ports(), {8888: "Vision server", 8188: "ComfyUI", 8081: "Fizgig"})
 
     def test_a_worker_takes_the_service_of_the_server_that_started_it(self) -> None:
         # llama-server under the Python launcher that listens on the vision port.

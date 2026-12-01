@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 
 from app_settings import effective_settings, validate_url
+from external.fizgig_client import FizgigUnavailable, probe_fizgig
 from schemas import ServiceProbeRequest, ServiceProbeResponse
 
 PROBE_TIMEOUT_SECONDS = 5.0
@@ -28,6 +29,14 @@ def _model_ids(response: httpx.Response) -> list[str]:
 def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
     """Raises ``ValueError`` for an unusable URL. Details never repeat the key."""
     base_url = validate_url(request.base_url)
+    if request.service == "fizgig":
+        # Fizgig's API wants the token its page carries, so it has its own client.
+        try:
+            probe_fizgig(base_url)
+        except FizgigUnavailable as error:
+            return _unreachable(str(error))
+        return ServiceProbeResponse(reachable=True)
+
     headers: dict[str, str] = {}
     if request.service == "vision":
         key = (request.api_key or "").strip() or effective_settings().vision_api_key

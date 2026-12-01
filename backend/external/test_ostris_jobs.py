@@ -12,15 +12,16 @@ from unittest.mock import Mock, patch
 import httpx
 
 from external.ostris_jobs import (
-    OstrisJobStopError,
     fetch_active_ostris_jobs,
     normalize_ostris_job,
     ostris_job_speed_seconds_per_step,
+    ostris_model_label,
     request_graceful_stop,
     resolve_sqlite_db_path,
     stop_ostris_job_with_checkpoint,
     wait_for_save_next_step,
 )
+from external.trainer_port import ExternalJobStopError, TrainerSnapshot
 
 
 def _response(payload: object) -> Mock:
@@ -34,7 +35,7 @@ def _patched_client(client: Mock) -> Generator[None]:
         yield
 
 
-def _fetch_active_with(payload: object) -> tuple[list[dict[str, object]], bool]:
+def _fetch_active_with(payload: object) -> TrainerSnapshot:
     client = Mock()
     client.get.return_value = _response(payload)
     with _patched_client(client):
@@ -110,16 +111,73 @@ class NormalizeOstrisJobTests(unittest.TestCase):
         normalized = normalize_ostris_job(raw_job)
 
         assert normalized is not None
-        self.assertEqual(normalized["id"], "job-2")
-        self.assertEqual(normalized["name"], "active_train")
-        self.assertEqual(normalized["step"], 42)
-        self.assertEqual(normalized["total_steps"], 500)
-        self.assertEqual(normalized["dataset_folder"], "C:\\datasets\\landscapes")
-        self.assertEqual(normalized["dataset_folder_name"], "landscapes")
-        self.assertEqual(normalized["model"], "krea/Krea-2-Turbo")
-        self.assertEqual(normalized["speed_string"], "2.15 sec/iter")
-        self.assertTrue(normalized["save_now"])
-        self.assertFalse(normalized["stop_requested"])
+        self.assertEqual(normalized.provider, "ai_toolkit")
+        self.assertEqual(normalized.id, "job-2")
+        self.assertEqual(normalized.name, "active_train")
+        self.assertEqual(normalized.step, 42)
+        self.assertEqual(normalized.total_steps, 500)
+        self.assertEqual(normalized.dataset_folder, "C:\\datasets\\landscapes")
+        self.assertEqual(normalized.dataset_folder_name, "landscapes")
+        self.assertEqual(normalized.model, "Krea 2 Turbo")
+        self.assertEqual(normalized.seconds_per_step, 2.15)
+        self.assertEqual(normalized.status, "saving")
+        self.assertTrue(normalized.stop_saves_checkpoint)
+
+    def test_states_a_save_or_stop_in_progress_as_the_status(self) -> None:
+        cases = [
+            ({"status": "running"}, "running"),
+            ({"status": "running", "save_now": 1}, "saving"),
+            ({"status": "running", "info": "Saving model"}, "saving"),
+            ({"status": "running", "stop": 1}, "stopping"),
+            ({"status": "stopping"}, "stopping"),
+            ({"status": "queued"}, "queued"),
+        ]
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                raw_job = {"id": "job-3", "name": "a_train", "job_config": _sample_job_config()}
+                normalized = normalize_ostris_job({**raw_job, **fields})
+                assert normalized is not None
+                self.assertEqual(normalized.status, expected)
+
+    def test_a_queued_job_has_no_checkpoint_to_save(self) -> None:
+        normalized = normalize_ostris_job(
+            {
+                "id": "job-4",
+                "name": "a_train",
+                "status": "queued",
+                "job_config": _sample_job_config(),
+            }
+        )
+
+        assert normalized is not None
+        self.assertFalse(normalized.stop_saves_checkpoint)
+
+
+class OstrisModelLabelTests(unittest.TestCase):
+    def test_names_known_models_as_ai_toolkit_does(self) -> None:
+        cases = {
+            "ai-toolkit/Wan2.2-I2V-A14B-Diffusers-bf16": "Wan 2.2 I2V",
+            "krea/Krea-2-Turbo": "Krea 2 Turbo",
+            "black-forest-labs/FLUX.2-dev": "FLUX.2",
+            "Lightricks/LTX-2.3/ltx-2.3-22b-dev.safetensors": "LTX 2.3",
+        }
+        for model, label in cases.items():
+            with self.subTest(model=model):
+                self.assertEqual(ostris_model_label(model), label)
+
+    def test_falls_back_to_the_raw_model_path(self) -> None:
+        self.assertEqual(ostris_model_label("custom/vendor-model"), "custom/vendor-model")
+        self.assertIsNone(ostris_model_label(None))
+
+    def test_names_a_single_file_model_after_its_file(self) -> None:
+        cases = {
+            "C:\\models\\checkpoints\\flux-dev-fp8.safetensors": "flux-dev-fp8",
+            "/home/models/my-lora.safetensors": "my-lora",
+            "local-checkpoint.safetensors": "local-checkpoint",
+        }
+        for model, label in cases.items():
+            with self.subTest(model=model):
+                self.assertEqual(ostris_model_label(model), label)
 
 
 class ResolveSqliteDbPathTests(unittest.TestCase):
@@ -156,13 +214,13 @@ class FetchActiveOstrisJobsTests(unittest.TestCase):
         client = Mock()
         client.get.side_effect = httpx.TimeoutException("timed out")
         with _patched_client(client):
-            jobs, available = fetch_active_ostris_jobs()
+            snapshot = fetch_active_ostris_jobs()
 
-        self.assertEqual(jobs, [])
-        self.assertFalse(available)
+        self.assertEqual(snapshot.jobs, [])
+        self.assertFalse(snapshot.available)
 
     def test_returns_only_running_jobs(self) -> None:
-        jobs, available = _fetch_active_with(
+        snapshot = _fetch_active_with(
             {
                 "jobs": [
                     {
@@ -183,12 +241,12 @@ class FetchActiveOstrisJobsTests(unittest.TestCase):
             }
         )
 
-        self.assertTrue(available)
-        self.assertEqual([job["id"] for job in jobs], ["active"])
+        self.assertTrue(snapshot.available)
+        self.assertEqual([job.id for job in snapshot.jobs], ["active"])
 
     def test_orders_jobs_by_the_ostris_queue_not_created_at(self) -> None:
         # Newest-first; the queue runs the lowest queue_position next.
-        jobs, _available = _fetch_active_with(
+        snapshot = _fetch_active_with(
             {
                 "jobs": [
                     _queued_job("newest", "queued", 3000, "2026-01-03T00:00:00.000Z"),
@@ -198,10 +256,10 @@ class FetchActiveOstrisJobsTests(unittest.TestCase):
             }
         )
 
-        self.assertEqual([job["id"] for job in jobs], ["running", "next", "newest"])
+        self.assertEqual([job.id for job in snapshot.jobs], ["running", "next", "newest"])
 
     def test_keeps_the_running_job_ahead_of_queued_jobs_even_when_reordered(self) -> None:
-        jobs, _available = _fetch_active_with(
+        snapshot = _fetch_active_with(
             {
                 "jobs": [
                     _queued_job("bumped", "queued", 500),
@@ -211,7 +269,7 @@ class FetchActiveOstrisJobsTests(unittest.TestCase):
             }
         )
 
-        self.assertEqual([job["id"] for job in jobs], ["running", "stopping", "bumped"])
+        self.assertEqual([job.id for job in snapshot.jobs], ["running", "stopping", "bumped"])
 
 
 def _queued_job(
@@ -307,7 +365,7 @@ class StopOstrisJobTests(unittest.TestCase):
         client = Mock()
         client.get.return_value = _response({"id": "job-1", "status": "stopped"})
 
-        with _patched_client(client), self.assertRaises(OstrisJobStopError):
+        with _patched_client(client), self.assertRaises(ExternalJobStopError):
             stop_ostris_job_with_checkpoint("job-1")
 
     def test_stop_drops_a_queued_job_without_asking_for_a_checkpoint(self) -> None:

@@ -18,6 +18,7 @@ const NAMES: Record<ProbedService, ServiceNames> = {
   vision: { label: "Vision server", inline: "the vision server", sentence: "The vision server" },
   comfy: { label: "ComfyUI", inline: "ComfyUI", sentence: "ComfyUI" },
   ai_toolkit: { label: "AI-Toolkit", inline: "AI-Toolkit", sentence: "AI-Toolkit" },
+  fizgig: { label: "Fizgig", inline: "Fizgig", sentence: "Fizgig" },
 };
 
 const LABELS: Record<ServiceState, (names: ServiceNames) => string> = {
