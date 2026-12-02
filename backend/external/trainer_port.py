@@ -69,17 +69,19 @@ def loss_steps_per_point(last_step: int) -> int:
 
 
 def loss_points(steps: Iterable[tuple[int, float]]) -> list[TrainingLossPoint]:
-    """Averages ``(step, loss)`` pairs, in step order, into at most LOSS_GRAPH_MAX_POINTS points."""
+    """Averages ``(step, loss)`` pairs into at most LOSS_GRAPH_MAX_POINTS points, in step order."""
     finite = [(step, loss) for step, loss in steps if step > 0 and math.isfinite(loss)]
     if not finite:
         return []
-    per_point = loss_steps_per_point(finite[-1][0])
+    # The largest step, not the last: a log whose steps start over must not lift the cap.
+    per_point = loss_steps_per_point(max(step for step, _ in finite))
     buckets: dict[int, list[tuple[int, float]]] = {}
     for step, loss in finite:
         buckets.setdefault((step - 1) // per_point, []).append((step, loss))
     return [
         TrainingLossPoint(
-            step=bucket[-1][0], loss=math.fsum(loss for _, loss in bucket) / len(bucket)
+            step=max(step for step, _ in bucket),
+            loss=math.fsum(loss for _, loss in bucket) / len(bucket),
         )
         for _, bucket in sorted(buckets.items())
     ]

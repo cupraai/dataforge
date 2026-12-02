@@ -18,6 +18,8 @@ from app_settings import effective_settings
 
 FIZGIG_READ_TIMEOUT_SECONDS = 3.0
 FIZGIG_CONTROL_TIMEOUT_SECONDS = 10.0
+# Fizgig rebuilds the loss graph from the whole step log on every read: seconds for a long run.
+FIZGIG_LOSS_TIMEOUT_SECONDS = 10.0
 
 # Fizgig without a password answers only requests addressed to these (its LOCAL_HOSTS).
 FIZGIG_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
