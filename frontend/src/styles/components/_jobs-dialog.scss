@@ -228,8 +228,12 @@ $jobs-content-pad-top: 0.75rem;
   padding: 0.75rem 0.875rem 0.875rem 1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elevated);
+  @include fade-bg(var(--bg-elevated));
   overflow: hidden;
+  transition:
+    --fade-bg var(--transition),
+    border-color var(--transition),
+    scale var(--duration-instant) var(--ease-standard);
 
   // The tone rail: status reads at a glance down the list without tinting every card.
   &::before {
@@ -252,11 +256,13 @@ $jobs-content-pad-top: 0.75rem;
 
   &--danger {
     --job-tone: var(--danger);
+    --job-hover-border: var(--danger);
     border-color: var(--danger-border);
   }
 
   &--warning {
     --job-tone: var(--warning);
+    --job-hover-border: var(--warning);
     border-color: var(--warning-border);
   }
 
@@ -268,7 +274,7 @@ $jobs-content-pad-top: 0.75rem;
   &--queued {
     --job-tone: var(--accent-border);
     border-style: dashed;
-    background: var(--bg-card);
+    @include fade-bg(var(--bg-card));
 
     &::before {
       background: repeating-linear-gradient(
@@ -387,21 +393,12 @@ $jobs-content-pad-top: 0.75rem;
   }
 
   &__folder {
-    @include control-interactive;
-    @include fade-bg(transparent);
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
     min-width: 0;
-    padding: 0;
-    border: none;
     color: var(--text-muted);
-    font-size: inherit;
-    text-align: left;
-
-    &:hover {
-      color: var(--accent);
-    }
+    transition: color var(--transition);
 
     &-icon {
       flex-shrink: 0;
@@ -415,6 +412,12 @@ $jobs-content-pad-top: 0.75rem;
 
   &--current &__folder {
     color: var(--accent);
+  }
+
+  @media (hover: hover) {
+    &--openable:hover &__folder {
+      color: var(--accent);
+    }
   }
 
   &__workflow-run {
@@ -663,7 +666,23 @@ $jobs-content-pad-top: 0.75rem;
   &--external:not(.job-card--queued) {
     --job-tone: var(--accent);
     border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
-    background: linear-gradient(180deg, var(--accent-soft), var(--bg-elevated) 55%);
+    // Over --fade-bg, so the hover fill still shows through below the wash.
+    background: linear-gradient(180deg, var(--accent-soft), transparent 55%), var(--fade-bg);
+  }
+
+  // A click anywhere opens the card's folder; pressing a control inside it leaves the card still.
+  &--openable {
+    cursor: pointer;
+    @include press-feedback(0.99, "&:active:not(:has(:is(button, a[href], [tabindex]):active))");
+    // Above the tone rail, which would cover the left edge of an inset outline.
+    @include focus-ring-overlay(after, $border: 1px);
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--job-hover-border, var(--accent-border));
+        @include fade-bg(color-mix(in srgb, var(--accent) 4%, var(--bg-card)));
+      }
+    }
   }
 
   &__folder--static {
