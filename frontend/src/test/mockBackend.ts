@@ -835,7 +835,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           image_position: "top_right",
           strip_metadata: false,
         },
-        resize: { megapixels: 2, multiple: 32 },
+        resize: { megapixels: 2, multiple: 32, mode: "larger" },
       });
     }
 

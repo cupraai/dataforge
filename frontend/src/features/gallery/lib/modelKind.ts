@@ -6,7 +6,7 @@ import {
   iconModel,
   iconQuote,
   iconScaling,
-  iconScanSquare,
+  iconSquareUserRound,
   iconVae,
   type AppIcon,
 } from "@/shared/icons";
@@ -28,7 +28,7 @@ const KIND_STYLES: Record<ModelKind, ModelKindStyle> = {
   lora: { label: "LoRA", tone: "loras", icon: iconLayers },
   lokr: { label: "LoKr", tone: "loras", icon: iconLayers },
   loha: { label: "LoHa", tone: "loras", icon: iconLayers },
-  controlnet: { label: "ControlNet", tone: "input", icon: iconScanSquare },
+  controlnet: { label: "ControlNet", tone: "input", icon: iconSquareUserRound },
   embedding: { label: "Embedding", tone: "prompt", icon: iconQuote },
   text_encoder: { label: "Text encoder", tone: "clip", icon: iconCaseSensitive },
   vision_encoder: { label: "Vision encoder", tone: "clip", icon: iconEye },

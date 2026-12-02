@@ -47,14 +47,14 @@ class ImageTests(unittest.TestCase):
             crop = EditCropRect(x=0, y=0, width=0.5, height=1)
             apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90, scale=0.5))
 
-            run_resize_job(root, megapixels=64.0, multiple=8)
+            run_resize_job(root, megapixels=0.02, multiple=8)
 
             spec = read_image_edit_spec(media)
             assert spec is not None
-            self.assertEqual(spec.fit, SizeFit(megapixels=64.0, multiple=8))
+            self.assertEqual(spec.fit, SizeFit(megapixels=0.02, multiple=8))
             self.assertEqual((spec.crop, spec.rotate, spec.scale), (crop, 90, 1.0))
             with Image.open(media) as resized:
-                self.assertEqual(resized.size, (296, 200))
+                self.assertEqual(resized.size, (176, 120))
 
     def test_a_second_run_with_the_same_fit_leaves_the_file_alone(self) -> None:
         with TempMediaFolder() as root:
@@ -86,6 +86,79 @@ class ImageTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertIsNone(read_image_edit_spec(media))
+
+    def test_only_larger_snaps_a_smaller_file_to_the_grid_without_enlarging_it(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "small.png", width=100, height=50)
+
+            result = run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+
+            self.assertEqual(result["stats"]["image_success"], 1)
+            with Image.open(media) as snapped:
+                self.assertEqual(snapped.size, (96, 48))
+
+    def test_only_smaller_enlarges_small_files_and_snaps_larger_ones(self) -> None:
+        with TempMediaFolder() as root:
+            small = write_image(root, "small.png", width=100, height=50)
+            large = write_image(root, "large.png", width=400, height=300)
+
+            result = run_resize_job(root, megapixels=0.02, multiple=8, mode="smaller")
+
+            self.assertEqual(result["stats"]["image_success"], 2)
+            with Image.open(small) as enlarged, Image.open(large) as snapped:
+                self.assertEqual((enlarged.size, snapped.size), ((208, 104), (400, 296)))
+            spec = read_image_edit_spec(small)
+            assert spec is not None
+            self.assertEqual(spec.fit, SizeFit(megapixels=0.02, multiple=8, mode="smaller"))
+
+    def test_both_enlarges_and_shrinks_to_the_budget(self) -> None:
+        with TempMediaFolder() as root:
+            small = write_image(root, "small.png", width=100, height=50)
+            large = write_image(root, "large.png", width=400, height=300)
+
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="both")
+
+            with Image.open(small) as enlarged, Image.open(large) as shrunk:
+                self.assertEqual((enlarged.size, shrunk.size), ((208, 104), (168, 128)))
+
+    def test_a_second_pass_the_other_way_keeps_what_the_first_pass_shrank(self) -> None:
+        with TempMediaFolder() as root:
+            small = write_image(root, "small.png", width=100, height=50)
+            large = write_image(root, "large.png", width=400, height=300)
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+            shrunk = large.read_bytes()
+
+            result = run_resize_job(root, megapixels=0.05, multiple=8, mode="smaller")
+
+            self.assertEqual(
+                (result["stats"]["image_success"], result["stats"]["unchanged"]), (1, 1)
+            )
+            self.assertEqual(large.read_bytes(), shrunk)
+            with Image.open(small) as enlarged:
+                self.assertEqual(enlarged.size, (320, 160))
+
+    def test_a_manual_scale_the_mode_would_not_touch_is_kept(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "small.png", width=100, height=50)
+            apply_image_edit(media, ImageEditSpec(scale=0.5))
+
+            result = run_resize_job(root, megapixels=2.0, multiple=8, mode="larger")
+
+            self.assertEqual(result["stats"]["unchanged"], 1)
+            spec = read_image_edit_spec(media)
+            assert spec is not None
+            self.assertEqual((spec.fit, spec.scale), (None, 0.5))
+
+    def test_a_file_only_snapped_to_the_grid_moves_to_a_new_grid(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "small.png", width=100, height=50)
+            run_resize_job(root, megapixels=0.02, multiple=8, mode="larger")
+
+            result = run_resize_job(root, megapixels=0.02, multiple=32, mode="larger")
+
+            self.assertEqual(result["stats"]["image_success"], 1)
+            with Image.open(media) as snapped:
+                self.assertEqual(snapped.size, (96, 32))
 
     def test_a_file_open_in_a_render_is_reported_busy(self) -> None:
         with TempMediaFolder() as root:
@@ -165,6 +238,17 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(spec.fit, SizeFit(megapixels=2.0, multiple=32))
             self.assertEqual((spec.trim_start, spec.scale), (1.0, 1.0))
             self.assertIs(apply.call_args.kwargs["probe"], probe.return_value)
+
+    def test_the_mode_is_stored_with_the_fit(self, _probe) -> None:
+        with TempMediaFolder() as root:
+            write_mp4_video(root)
+
+            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+                run_resize_job(root, megapixels=2.0, multiple=32, mode="both", ffmpeg="ffmpeg")
+
+            self.assertEqual(
+                apply.call_args.args[1].fit, SizeFit(megapixels=2.0, multiple=32, mode="both")
+            )
 
     def test_a_frame_rate_is_stored_with_the_fit(self, _probe) -> None:
         with TempMediaFolder() as root:

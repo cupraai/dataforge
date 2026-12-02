@@ -184,7 +184,7 @@ class BuildVideoEditCommandTests(unittest.TestCase):
 
         self.assertEqual(
             command[command.index("-vf") + 1],
-            "scale=1934:1088:flags=lanczos,crop=1920:1088:6:0,setsar=1",
+            "scale=1934:1088:flags=lanczos+accurate_rnd,crop=1920:1088:6:0,setsar=1",
         )
 
     def test_a_fit_is_measured_against_the_cropped_frame(self) -> None:
@@ -198,6 +198,13 @@ class BuildVideoEditCommandTests(unittest.TestCase):
         self.assertEqual(
             command[command.index("-vf") + 1].split(",")[1:], ["crop=960:1056:0:12", "setsar=1"]
         )
+
+    def test_a_frame_the_mode_does_not_scale_is_cropped_to_the_grid_without_scaling(self) -> None:
+        spec = VideoEditSpec(fit=SizeFit(megapixels=64.0, multiple=32))
+
+        command = command_for(spec, source_size=(1000, 1000))
+
+        self.assertEqual(command[command.index("-vf") + 1], "crop=992:992:4:4,setsar=1")
 
     def test_a_fit_that_changes_nothing_adds_no_filter(self) -> None:
         spec = VideoEditSpec(fit=SizeFit(megapixels=64.0, multiple=8))

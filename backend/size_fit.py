@@ -18,27 +18,39 @@ def grid_multiple(fit: SizeFit, *, even: bool = False) -> int:
     return lcm(fit.multiple, 2) if even else fit.multiple
 
 
+def fit_scale(size: tuple[int, int], fit: SizeFit) -> float:
+    """The factor to the budget; exactly 1.0 for a frame the mode leaves to the grid trim."""
+    width, height = size
+    scale = sqrt(fit.megapixels * MEGAPIXEL / (width * height))
+    if fit.mode == "larger":
+        return min(1.0, scale)
+    if fit.mode == "smaller":
+        return max(1.0, scale)
+    return scale
+
+
 def fitted_size(
     size: tuple[int, int], fit: SizeFit, *, even: bool = False
 ) -> tuple[int, int] | None:
-    """The budget at ``size``'s aspect on the grid; ``None`` below one cell."""
+    """The budget at ``size``'s aspect on the grid; ``None`` below one cell unless enlarged."""
     width, height = size
     multiple = grid_multiple(fit, even=even)
     if width <= 0 or height <= 0:
         return None
+
+    scale = fit_scale(size, fit)
+    target = (
+        max(multiple, _round_half_up(width * scale / multiple) * multiple),
+        max(multiple, _round_half_up(height * scale / multiple) * multiple),
+    )
+    if scale > 1.0:
+        return target
+
+    # Shrinking or trimming only: the grid may not reach past the source.
     largest = (width // multiple * multiple, height // multiple * multiple)
     if min(largest) == 0:
         return None
-
-    scale = min(1.0, sqrt(fit.megapixels * MEGAPIXEL / (width * height)))
-    target = (
-        _round_half_up(width * scale / multiple) * multiple,
-        _round_half_up(height * scale / multiple) * multiple,
-    )
-    return (
-        max(multiple, min(target[0], largest[0])),
-        max(multiple, min(target[1], largest[1])),
-    )
+    return min(target[0], largest[0]), min(target[1], largest[1])
 
 
 def cover_size(size: tuple[int, int], target: tuple[int, int]) -> tuple[int, int]:

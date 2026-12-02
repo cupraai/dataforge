@@ -196,6 +196,17 @@ class RenderFitTests(unittest.TestCase):
         for x in (0, 223):
             self.assertLess(result.getpixel((x, 48))[0], 8)
 
+    def test_a_frame_the_mode_does_not_scale_is_cropped_to_the_grid_without_resampling(
+        self,
+    ) -> None:
+        # 100 x 50 on an 8 px grid is 96 x 48: both sides off the grid by the same share.
+        source = Image.frombytes("RGB", (100, 50), (bytes(range(256)) * 59)[:15000])
+        spec = ImageEditSpec(fit=SizeFit(megapixels=2.0, multiple=8))
+
+        result = image_edit.render_image_edit(source, spec)
+
+        self.assertEqual(result.tobytes(), source.crop((2, 1, 98, 49)).tobytes())
+
     def test_a_fit_is_measured_after_the_rotation(self) -> None:
         spec = ImageEditSpec(rotate=90, fit=SizeFit(megapixels=64.0, multiple=8))
 

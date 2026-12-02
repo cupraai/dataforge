@@ -12,7 +12,7 @@ import {
   iconMessageWarning,
   iconPencil,
   iconBadgeCheck,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconStamp,
   iconTriangleAlert,
   iconVideo,
@@ -232,7 +232,7 @@ export const GalleryCard = memo(function GalleryCard({
                   )}
                   {item.has_candidate && (
                     <CardBadge
-                      icon={iconScanSquare}
+                      icon={iconSquareExclamationPoint}
                       compact={compactBadges}
                       label="Candidate"
                       variant="candidate"

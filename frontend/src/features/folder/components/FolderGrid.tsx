@@ -15,7 +15,7 @@ import {
   iconFolderOpen,
   iconFolderTree,
   iconImage,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconTriangleAlert,
 } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";
@@ -102,7 +102,7 @@ function FolderCard({ folder, onOpen }: { folder: Subfolder; onOpen: (path: stri
             {countLabel(counts.issue_count, "caption issue", "caption issues")}
           </span>
           <span>
-            <Icon icon={iconScanSquare} />{" "}
+            <Icon icon={iconSquareExclamationPoint} />{" "}
             {countLabel(counts.candidate_count, "staged candidate", "staged candidates")}
           </span>
           <span>

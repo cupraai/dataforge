@@ -1359,9 +1359,14 @@ class CheckQualityStartRequest(JobSelectionRequest, CheckQualityJobSettings):
     pass
 
 
+#: Which frames are scaled to the budget; the rest are only trimmed to the grid.
+type ResizeMode = Literal["larger", "smaller", "both"]
+
+
 class ResizeJobSettings(BaseModel):
     megapixels: float = Field(DEFAULT_RESIZE_MEGAPIXELS, gt=0, le=MAX_RESIZE_MEGAPIXELS)
     multiple: int = Field(DEFAULT_RESIZE_MULTIPLE, ge=1, le=MAX_RESIZE_MULTIPLE)
+    mode: ResizeMode = "larger"
     #: Videos only; ``None`` leaves each video's stored rate as it is.
     frame_rate: VideoFrameRate | None = None
 
@@ -2344,10 +2349,11 @@ MAX_MASK_STRENGTH = 0.2
 
 
 class SizeFit(BaseModel):
-    """A pixel budget at the frame's aspect, snapped to ``multiple``; never upscales."""
+    """A pixel budget at the frame's aspect, snapped to ``multiple``."""
 
     megapixels: float = Field(gt=0, le=MAX_RESIZE_MEGAPIXELS)
     multiple: int = Field(ge=1, le=MAX_RESIZE_MULTIPLE)
+    mode: ResizeMode = "larger"
 
 
 class EditCropRect(BaseModel):

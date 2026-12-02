@@ -215,7 +215,7 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
         },
     ),
     "auto_adjust": ("auto-adjust", {"replace_adjustments": True}),
-    "resize": ("resize", {"megapixels": 1.5, "multiple": 8, "frame_rate": 16}),
+    "resize": ("resize", {"megapixels": 1.5, "multiple": 8, "mode": "smaller", "frame_rate": 16}),
     "split_video": (
         "split-video",
         {

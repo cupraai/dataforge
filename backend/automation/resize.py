@@ -15,15 +15,15 @@ from constants import VIDEO_EDIT_EXTENSIONS
 from edit_sidecars import original_path_for
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import ShouldCancel
-from image_edit import fit_input_size, read_image_edit_spec
+from image_edit import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
 from image_io import load_image_for_edit
-from schemas import ImageEditSpec, SizeFit, VideoEditSpec, VideoFrameRate
-from size_fit import fitted_size
+from schemas import ImageEditSpec, ResizeMode, SizeFit, VideoEditSpec, VideoFrameRate
+from size_fit import fit_scale, fitted_size
 from video_edit import cropped_frame_size, probe_source, read_edit_spec
 
 
 class AlreadyResizedError(Exception):
-    """The rule is already stored, or would not change the size."""
+    """The rule is already stored, would not change the size, or would undo an earlier resize."""
 
 
 class TooSmallToResizeError(Exception):
@@ -34,6 +34,12 @@ def validate_resize_folder(folder: Path, selected_paths: list[Path] | None = Non
     edit_job_files(folder, selected_paths)
 
 
+def _scaled_by(spec: ImageEditSpec | VideoEditSpec, frame: tuple[int, int]) -> bool:
+    if abs(spec.scale - 1.0) > IDENTITY_EPSILON:
+        return True
+    return spec.fit is not None and fit_scale(frame, spec.fit) != 1.0
+
+
 def _with_fit[SpecT: (ImageEditSpec, VideoEditSpec)](
     spec: SpecT, fit: SizeFit, frame: tuple[int, int] | None, *, even: bool
 ) -> SpecT:
@@ -42,6 +48,10 @@ def _with_fit[SpecT: (ImageEditSpec, VideoEditSpec)](
         raise AlreadyResizedError
 
     if frame is not None:
+        # A second pass the other way must not put what the first pass scaled back to full size.
+        if fit_scale(frame, fit) == 1.0 and _scaled_by(spec, frame):
+            raise AlreadyResizedError
+
         target = fitted_size(frame, fit, even=even)
         if target is None:
             raise TooSmallToResizeError(
@@ -134,10 +144,11 @@ def run_resize_job(
     selected_paths: list[Path] | None = None,
     megapixels: float,
     multiple: int,
+    mode: ResizeMode = "larger",
     reset_size: bool = False,
     frame_rate: VideoFrameRate | None = None,
 ) -> dict[str, object]:
-    fit = SizeFit(megapixels=megapixels, multiple=multiple)
+    fit = SizeFit(megapixels=megapixels, multiple=multiple, mode=mode)
     media_files = edit_job_files(folder, selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()
     return run_edit_spec_job(

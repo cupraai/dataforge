@@ -2,6 +2,7 @@ import { SYSPROMPT_FILENAME } from "@/shared/constants";
 import type {
   AutomationMode,
   ReasoningEffort,
+  ResizeMode,
   SyspromptPlacement,
   WorkflowStep,
 } from "@/shared/types";
@@ -34,6 +35,12 @@ function syspromptPlacement(placement: SyspromptPlacement): string | null {
 function seconds(value: number): string {
   return `${Number(value.toFixed(2))} s`;
 }
+
+const RESIZE_MODE_LABELS: Record<ResizeMode, string> = {
+  larger: "only larger",
+  smaller: "only smaller",
+  both: "larger and smaller",
+};
 
 function frameRate(rate: number | null | undefined): string | null {
   return rate ? `${rate} fps` : null;
@@ -114,7 +121,12 @@ export function stepSummary(step: WorkflowStep): string {
     case "resize": {
       const s = step.settings;
       if (s.reset_size) return "Resets the size";
-      return join([`${s.megapixels} MP`, `multiple of ${s.multiple}`, frameRate(s.frame_rate)]);
+      return join([
+        `${s.megapixels} MP`,
+        `multiple of ${s.multiple}`,
+        RESIZE_MODE_LABELS[s.mode],
+        frameRate(s.frame_rate),
+      ]);
     }
     case "split_video": {
       const s = step.settings;
