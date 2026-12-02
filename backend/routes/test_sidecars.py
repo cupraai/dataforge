@@ -7,7 +7,9 @@ from unittest.mock import patch
 from captions import issue_file_path
 from duplicates import DuplicateFinding, duplicate_file_path, save_duplicate_finding
 from file_trash import delete_path
+from quality_findings import quality_file_path, save_quality_findings
 from routes._test_client import client
+from schemas import QualityFinding
 from testing_fixtures import (
     TempMediaFolder,
     write_issue_sidecar,
@@ -55,6 +57,20 @@ class DeleteSidecarsTests(unittest.TestCase):
             self.assertFalse(issue_file_path(media).exists())
             self.assertTrue(duplicate_file_path(media).is_file())
             self.assertTrue(media.is_file())
+
+    def test_deletes_every_quality_finding(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "one.png")
+            stat = media.stat()
+            finding = QualityFinding(check="soft", severity="warning", message="Soft.")
+            save_quality_findings(media, [finding], size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            save_duplicate_finding(media, FINDING)
+
+            payload = delete_sidecars(root, "quality")
+
+            self.assertEqual(payload["deleted"], ["one.png.quality.json"])
+            self.assertFalse(quality_file_path(media).exists())
+            self.assertTrue(duplicate_file_path(media).is_file())
 
     def test_deletes_every_duplicate_finding(self) -> None:
         with TempMediaFolder() as root:

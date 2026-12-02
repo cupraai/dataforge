@@ -29,6 +29,7 @@ import {
   countDuplicates,
   isDuplicateItem,
 } from "@/features/gallery/lib/duplicates";
+import { countQualityFindings } from "@/features/gallery/lib/quality";
 import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { countResolvableIssues } from "@/features/gallery/lib/issues";
@@ -184,6 +185,7 @@ export function useAppWorkspace() {
   });
 
   const duplicateFileCount = useMemo(() => countDuplicates(items), [items]);
+  const qualityFileCount = useMemo(() => countQualityFindings(items), [items]);
   const emptyCaptionCount = useMemo(
     () => items.filter((item) => item.caption_status === "empty").length,
     [items],
@@ -193,6 +195,7 @@ export function useAppWorkspace() {
     folderLabel,
     issueCount: gallery.issueCount,
     duplicateCount: duplicateFileCount,
+    qualityCount: qualityFileCount,
     emptyCaptionCount,
     onSwept: refreshFolder,
   });

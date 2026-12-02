@@ -15,6 +15,10 @@ from constants import (
     DEFAULT_COMFY_GENERATE_COUNT,
     DEFAULT_GALLERY_CARD_ACTIONS,
     DEFAULT_GALLERY_SORT,
+    DEFAULT_QUALITY_IMAGE_RESOLUTION,
+    DEFAULT_QUALITY_MAX_SECONDS,
+    DEFAULT_QUALITY_MIN_SECONDS,
+    DEFAULT_QUALITY_VIDEO_RESOLUTION,
     DEFAULT_RESIZE_MEGAPIXELS,
     DEFAULT_RESIZE_MULTIPLE,
     DEFAULT_SPLIT_INTERVAL_SECONDS,
@@ -26,6 +30,8 @@ from constants import (
     MAX_COMFY_GENERATE_PREFIX_LENGTH,
     MAX_FILL_INSTRUCTION_LENGTH,
     MAX_IMAGE_FILLS,
+    MAX_QUALITY_CLIP_SECONDS,
+    MAX_QUALITY_RESOLUTION,
     MAX_RESIZE_MEGAPIXELS,
     MAX_RESIZE_MULTIPLE,
     MAX_SAVED_SNIPPET_NAME_LENGTH,
@@ -39,6 +45,7 @@ from constants import (
     MAX_TRIM_LENGTH_SECONDS,
     MAX_WORKFLOW_NAME_LENGTH,
     MAX_WORKFLOW_STEPS,
+    MIN_QUALITY_RESOLUTION,
     MIN_SPLIT_CLIP_SECONDS,
     MIN_TRIM_LENGTH_SECONDS,
     VIDEO_PROJECT_MAX_KEYFRAMES,
@@ -127,6 +134,7 @@ type JobType = Literal[
     "set_captions",
     "replace_captions",
     "find_duplicates",
+    "check_quality",
     "verify_captions",
     "check_caption_rules",
     "edit_captions",
@@ -158,7 +166,49 @@ type CaptionReplaceMode = Literal["replace", "prepend", "append"]
 type DuplicateThreshold = Literal["exact", "near", "loose"]
 
 #: The suffix never crosses the wire; the backend resolves the filename.
-type SidecarKind = Literal["issue", "duplicate", "empty_caption"]
+type SidecarKind = Literal["issue", "duplicate", "quality", "empty_caption"]
+
+#: ``error``: AI-Toolkit skips or cannot use the file, or it teaches an obvious defect.
+type QualitySeverity = Literal["error", "warning"]
+#: ``QUALITY_CHECK_LABELS`` in constants names each one.
+type QualityCheck = Literal[
+    "unreadable",
+    "truncated",
+    "trainer_skips",
+    "low_resolution",
+    "extreme_aspect",
+    "anamorphic",
+    "scene_cut",
+    "too_short",
+    "too_long",
+    "soft",
+    "motion_blur",
+    "interlaced",
+    "compression",
+    "low_bitrate",
+    "noise",
+    "posterized",
+    "palette",
+    "borders",
+    "dark",
+    "bright",
+    "low_contrast",
+    "blown_highlights",
+    "crushed_shadows",
+    "monochrome",
+    "hdr",
+    "color_profile",
+    "cmyk",
+    "transparency",
+    "animated",
+    "static",
+    "low_frame_rate",
+    "variable_frame_rate",
+    "repeated_frames",
+    "frozen",
+    "fade",
+    "flicker",
+]
 
 
 class Breadcrumb(BaseModel):
@@ -233,6 +283,13 @@ class ModelInfoResponse(BaseModel):
     software: str | None = None
 
 
+class QualityFinding(BaseModel):
+    check: QualityCheck
+    severity: QualitySeverity
+    #: One sentence with the measured numbers, written for the gallery.
+    message: str
+
+
 class GalleryItem(BaseModel):
     name: str
     path: str
@@ -248,6 +305,8 @@ class GalleryItem(BaseModel):
     #: Group membership comes from ``/api/duplicates``, never from the item.
     duplicate_group: str | None = None
     has_duplicate_file: bool = False
+    #: Check quality's findings for the file as it is now; a changed file has none until rerun.
+    quality_findings: list[QualityFinding] = Field(default_factory=list)
     #: Staging is a child directory, so this is not answered from ``scan.files``.
     has_candidate: bool = False
     #: The staged filename, which differs from this item's whenever the source is not a PNG.
@@ -1275,6 +1334,31 @@ class TrimVideoStartRequest(JobSelectionRequest, TrimVideoRunSettings):
     pass
 
 
+class CheckQualityJobSettings(BaseModel):
+    """What the files will be trained at, so a finding is judged at that size and rate."""
+
+    resolution: int = Field(
+        DEFAULT_QUALITY_IMAGE_RESOLUTION, ge=MIN_QUALITY_RESOLUTION, le=MAX_QUALITY_RESOLUTION
+    )
+    video_resolution: int = Field(
+        DEFAULT_QUALITY_VIDEO_RESOLUTION, ge=MIN_QUALITY_RESOLUTION, le=MAX_QUALITY_RESOLUTION
+    )
+    #: AI-Toolkit's dataset ``fps``; with auto frame count a clip trains at its real length.
+    fps: VideoFrameRate = 24
+    min_seconds: float = Field(DEFAULT_QUALITY_MIN_SECONDS, ge=0, le=MAX_QUALITY_CLIP_SECONDS)
+    max_seconds: float = Field(DEFAULT_QUALITY_MAX_SECONDS, gt=0, le=MAX_QUALITY_CLIP_SECONDS)
+
+    @model_validator(mode="after")
+    def _ordered_lengths(self) -> "CheckQualityJobSettings":
+        if self.min_seconds > self.max_seconds:
+            raise ValueError("The shortest clip length must not exceed the longest")
+        return self
+
+
+class CheckQualityStartRequest(JobSelectionRequest, CheckQualityJobSettings):
+    pass
+
+
 class ResizeJobSettings(BaseModel):
     megapixels: float = Field(DEFAULT_RESIZE_MEGAPIXELS, gt=0, le=MAX_RESIZE_MEGAPIXELS)
     multiple: int = Field(DEFAULT_RESIZE_MULTIPLE, ge=1, le=MAX_RESIZE_MULTIPLE)
@@ -1619,6 +1703,11 @@ class FindDuplicatesStep(BaseModel):
     settings: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
 
 
+class CheckQualityStep(BaseModel):
+    job_type: Literal["check_quality"] = "check_quality"
+    settings: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
+
+
 class BatchRenameStep(BaseModel):
     job_type: Literal["batch_rename"] = "batch_rename"
     settings: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
@@ -1688,6 +1777,7 @@ type WorkflowStep = Annotated[
     | SetCaptionsStep
     | ReplaceCaptionsStep
     | FindDuplicatesStep
+    | CheckQualityStep
     | BatchRenameStep
     | BackupCaptionsStep
     | RestoreCaptionsStep
@@ -1758,6 +1848,7 @@ class AutomationSettingsResponse(BaseModel):
     edit_captions: EditCaptionsJobSettings = Field(default_factory=EditCaptionsJobSettings)
     batch_rename: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
     find_duplicates: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
+    check_quality: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
     train_lora: TrainLoraJobSettings = Field(default_factory=TrainLoraJobSettings)
     watermark: WatermarkJobSettings = Field(default_factory=WatermarkJobSettings)
     resize: ResizeJobSettings = Field(default_factory=ResizeJobSettings)

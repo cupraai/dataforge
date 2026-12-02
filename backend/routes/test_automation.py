@@ -148,6 +148,10 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
     ),
     "batch_rename": ("batch-rename", {"stem": "shot", "start_number": 7}),
     "find_duplicates": ("find-duplicates", {"threshold": "loose"}),
+    "check_quality": (
+        "check-quality",
+        {"resolution": 768, "video_resolution": 384, "fps": 16, "min_seconds": 2, "max_seconds": 8},
+    ),
     "train_lora": (
         "train-lora",
         {

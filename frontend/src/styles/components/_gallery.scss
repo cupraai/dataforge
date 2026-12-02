@@ -579,6 +579,19 @@
       border-color: color-mix(in srgb, var(--media-accent) 50%, transparent);
     }
 
+    &--quality {
+      color: var(--media-warning);
+      background: color-mix(in srgb, var(--media-warning-deep) 35%, var(--media-scrim));
+      border-color: color-mix(in srgb, var(--media-warning) 60%, transparent);
+    }
+
+    // AI-Toolkit skips the file or it teaches a defect, so it reads louder than a warning.
+    &--quality-error {
+      color: var(--media-danger);
+      background: color-mix(in srgb, var(--media-danger) 30%, var(--media-scrim));
+      border-color: color-mix(in srgb, var(--media-danger) 60%, transparent);
+    }
+
     &-icon {
       @include icon-block;
       @include icon-size(var(--icon-size-base));
@@ -946,8 +959,13 @@ $gallery-list-columns: $gallery-list-col-thumb minmax($gallery-list-col-name-min
     justify-content: center;
     color: var(--text-subtle);
 
-    &--issue {
+    &--issue,
+    &--quality {
       color: var(--warning);
+    }
+
+    &--quality-error {
+      color: var(--danger);
     }
   }
 

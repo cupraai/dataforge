@@ -7,6 +7,7 @@ import { EditCaptionsDialog } from "./EditCaptionsDialog";
 import { FindDuplicatesDialog } from "./FindDuplicatesDialog";
 import { BatchRenameDialog } from "./BatchRenameDialog";
 import { CheckCaptionRulesDialog } from "./CheckCaptionRulesDialog";
+import { CheckQualityDialog } from "./CheckQualityDialog";
 import { ComfyShowcaseDialog } from "./ComfyShowcaseDialog";
 import { ComfyRunDialog } from "./ComfyRunDialog";
 import { TrainLoraDialog } from "./TrainLoraDialog";
@@ -31,6 +32,7 @@ export function AutomationDialogOverlays({ dialogs }: AutomationDialogOverlaysPr
     verifyCaptions,
     editCaptions,
     findDuplicates,
+    checkQuality,
     batchRename,
     trainLora,
     watermark,
@@ -53,6 +55,7 @@ export function AutomationDialogOverlays({ dialogs }: AutomationDialogOverlaysPr
       {verifyCaptions.open && <VerifyCaptionsDialog {...verifyCaptions} />}
       {editCaptions.open && <EditCaptionsDialog {...editCaptions} />}
       {findDuplicates.open && <FindDuplicatesDialog {...findDuplicates} />}
+      {checkQuality.open && <CheckQualityDialog {...checkQuality} />}
       {batchRename.open && <BatchRenameDialog {...batchRename} />}
       {trainLora.open && <TrainLoraDialog {...trainLora} />}
       {watermark.open && <WatermarkDialog {...watermark} />}

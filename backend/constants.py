@@ -197,6 +197,9 @@ ISSUE_SIDECAR_SUFFIX = ".issue.json"
 # Own file, so neither resolver clears the other's findings.
 DUPLICATE_SIDECAR_SUFFIX = ".duplicate.json"
 
+# Own file too: a caption save must never clear what the pixels were found to lack.
+QUALITY_SIDECAR_SUFFIX = ".quality.json"
+
 # The prompt states this cap.
 MAX_ISSUE_FIXES = 3
 
@@ -229,6 +232,7 @@ COMFY_CANDIDATE_SIDECAR_SUFFIX = ".comfy.json"
 NON_CAPTION_JSON_SUFFIXES = (
     ISSUE_SIDECAR_SUFFIX,
     DUPLICATE_SIDECAR_SUFFIX,
+    QUALITY_SIDECAR_SUFFIX,
     EDIT_SIDECAR_SUFFIX,
     COMFY_CANDIDATE_SIDECAR_SUFFIX,
     VIDEO_PROJECT_SUFFIX,
@@ -297,6 +301,7 @@ JOB_TYPE_LABELS: dict[str, str] = {
     "batch_rename": "Rename",
     "strip_metadata": "Strip metadata",
     "find_duplicates": "Find duplicates",
+    "check_quality": "Check quality",
     "backup_captions": "Backup captions",
     "restore_captions": "Restore captions",
     "watermark": "Watermark",
@@ -368,6 +373,59 @@ MIN_SPLIT_CLIP_SECONDS = 0.5
 MAX_SPLIT_CLIP_SECONDS = 600.0
 #: Seconds of played length.
 DEFAULT_TRIM_LENGTH_SECONDS = 5.0
+
+# The images AI-Toolkit's dataset loader lists; it skips any other image without a word. It
+# takes every one of VIDEO_EXTENSIONS.
+TRAINER_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+
+#: The side of a square with the training area, as AI-Toolkit's `resolution` gives it.
+DEFAULT_QUALITY_IMAGE_RESOLUTION = 1024
+DEFAULT_QUALITY_VIDEO_RESOLUTION = 512
+MIN_QUALITY_RESOLUTION = 128
+MAX_QUALITY_RESOLUTION = 4096
+DEFAULT_QUALITY_MIN_SECONDS = 1.0
+DEFAULT_QUALITY_MAX_SECONDS = 10.0
+MAX_QUALITY_CLIP_SECONDS = 600.0
+
+#: Check quality's finding kinds, in the order a file lists them; keys match `QualityCheck`.
+QUALITY_CHECK_LABELS: dict[str, str] = {
+    "unreadable": "Unreadable",
+    "truncated": "Truncated file",
+    "trainer_skips": "Skipped by AI-Toolkit",
+    "low_resolution": "Low resolution",
+    "extreme_aspect": "Extreme aspect ratio",
+    "anamorphic": "Non-square pixels",
+    "scene_cut": "Scene cut",
+    "too_short": "Too short",
+    "too_long": "Too long",
+    "soft": "Soft or upscaled",
+    "motion_blur": "Motion blur",
+    "interlaced": "Interlaced",
+    "compression": "Compression artifacts",
+    "low_bitrate": "Low bitrate",
+    "noise": "Noise",
+    "posterized": "Banding",
+    "palette": "Few colors",
+    "borders": "Borders",
+    "dark": "Too dark",
+    "bright": "Washed out",
+    "low_contrast": "Low contrast",
+    "blown_highlights": "Blown highlights",
+    "crushed_shadows": "Crushed shadows",
+    "monochrome": "Black and white",
+    "hdr": "HDR",
+    "color_profile": "Color profile",
+    "cmyk": "CMYK",
+    "transparency": "Transparency",
+    "animated": "Animated image",
+    "static": "Static",
+    "low_frame_rate": "Low frame rate",
+    "variable_frame_rate": "Variable frame rate",
+    "repeated_frames": "Repeated frames",
+    "frozen": "Frozen frames",
+    "fade": "Fade",
+    "flicker": "Flicker",
+}
 MIN_TRIM_LENGTH_SECONDS = 0.5
 MAX_TRIM_LENGTH_SECONDS = 3600.0
 DEFAULT_COMFY_GENERATE_COUNT = 1
@@ -515,6 +573,10 @@ SHARED_CONSTANTS: dict[str, object] = {
     "MAX_SPLIT_CLIP_SECONDS": MAX_SPLIT_CLIP_SECONDS,
     "MIN_TRIM_LENGTH_SECONDS": MIN_TRIM_LENGTH_SECONDS,
     "MAX_TRIM_LENGTH_SECONDS": MAX_TRIM_LENGTH_SECONDS,
+    "QUALITY_CHECK_LABELS": QUALITY_CHECK_LABELS,
+    "MIN_QUALITY_RESOLUTION": MIN_QUALITY_RESOLUTION,
+    "MAX_QUALITY_RESOLUTION": MAX_QUALITY_RESOLUTION,
+    "MAX_QUALITY_CLIP_SECONDS": MAX_QUALITY_CLIP_SECONDS,
     "DEFAULT_COMFY_GENERATE_COUNT": DEFAULT_COMFY_GENERATE_COUNT,
     "MAX_COMFY_GENERATE_COUNT": MAX_COMFY_GENERATE_COUNT,
     "MAX_COMFY_GENERATE_PREFIX_LENGTH": MAX_COMFY_GENERATE_PREFIX_LENGTH,

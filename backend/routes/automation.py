@@ -48,6 +48,7 @@ from schemas import (
     BackupCaptionsStartRequest,
     BatchRenameStartRequest,
     CheckCaptionRulesStartRequest,
+    CheckQualityStartRequest,
     ComfyLogsResponse,
     ComfyLorasResponse,
     ComfyOutputBranch,
@@ -180,6 +181,13 @@ def start_find_duplicates_job(
     path: str = FOLDER_QUERY, body: FindDuplicatesStartRequest = FindDuplicatesStartRequest()
 ) -> JobResponse:
     return _start_job("find_duplicates", path, body)
+
+
+@router.post("/automation/check-quality", response_model=JobResponse)
+def start_check_quality_job(
+    path: str = FOLDER_QUERY, body: CheckQualityStartRequest = CheckQualityStartRequest()
+) -> JobResponse:
+    return _start_job("check_quality", path, body)
 
 
 @router.post("/automation/check-caption-rules", response_model=JobResponse)

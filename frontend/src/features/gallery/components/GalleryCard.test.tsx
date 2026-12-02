@@ -21,6 +21,7 @@ const captionedItem: GalleryItem = {
   rule_findings: [],
   has_issue_file: false,
   has_duplicate_file: false,
+  quality_findings: [],
   has_backup: false,
   tags: [],
   has_candidate: false,
@@ -105,6 +106,7 @@ describe("GalleryCard", () => {
       has_issue_file: true,
       has_candidate: true,
       has_duplicate_file: true,
+      quality_findings: [],
     };
     const { container } = render(
       <GalleryCard item={item} onSelect={vi.fn<(path: string) => void>()} captionLines={0} />,
@@ -306,6 +308,25 @@ describe("GalleryCard", () => {
     const stack = container.querySelector(".card__badge-stack");
     expect(stack?.children).toHaveLength(1);
     expect(stack?.firstElementChild).toHaveClass(`card__badge--${variant}`);
+  });
+
+  it.each([
+    ["warning", "card__badge--quality"],
+    ["error", "card__badge--quality-error"],
+  ] as const)("badges a %s quality finding with the findings", (severity, badgeClass) => {
+    const { container } = render(
+      <GalleryCard
+        item={{
+          ...captionedItem,
+          quality_findings: [{ check: "noise", severity, message: "Noisy." }],
+        }}
+        onSelect={vi.fn<(path: string) => void>()}
+      />,
+    );
+
+    const stack = container.querySelector(".card__badge-stack");
+    expect(stack?.children).toHaveLength(1);
+    expect(stack?.firstElementChild).toHaveClass(badgeClass);
   });
 
   it("stacks the duplicate badge last, with the other findings", () => {

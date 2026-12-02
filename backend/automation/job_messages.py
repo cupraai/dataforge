@@ -229,6 +229,26 @@ def replace_captions_error_message(stats: dict[str, int]) -> str | None:
     )
 
 
+def check_quality_error_message(stats: dict[str, int]) -> str | None:
+    """Flagged files are the job's result, never a failure."""
+    write_errors = _count(stats, "write_error")
+    if write_errors:
+        return _plural(
+            write_errors,
+            "Failed to save the quality findings for 1 file.",
+            "Failed to save the quality findings for {n} files.",
+        )
+
+    read_errors = _count(stats, "read_error")
+    if read_errors == 0:
+        return None
+    return _plural(
+        read_errors,
+        "Failed to check 1 file. It could not be opened.",
+        "Failed to check {n} files. They could not be opened.",
+    )
+
+
 def find_duplicates_error_message(stats: dict[str, int]) -> str | None:
     write_errors = _count(stats, "write_error")
     if write_errors:

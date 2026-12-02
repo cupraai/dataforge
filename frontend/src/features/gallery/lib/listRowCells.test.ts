@@ -14,6 +14,7 @@ function item(overrides: Partial<GalleryItem> = {}): GalleryItem {
     rule_findings: [],
     has_issue_file: false,
     has_duplicate_file: false,
+    quality_findings: [],
     has_backup: false,
     tags: [],
     has_candidate: false,
@@ -34,6 +35,21 @@ describe("rowMarkers", () => {
 
     expect(markers.map((marker) => marker.key)).toEqual(["candidate"]);
     expect(markers[0]?.label).toBe("Candidate");
+  });
+
+  it("marks quality findings with their summary and worst severity", () => {
+    const soft = { check: "soft", severity: "warning", message: "Soft." } as const;
+    const skipped = { check: "trainer_skips", severity: "error", message: "Skipped." } as const;
+
+    const [one] = rowMarkers(item({ quality_findings: [soft] }));
+    const [two] = rowMarkers(item({ quality_findings: [soft, skipped] }));
+
+    expect(one).toMatchObject({
+      key: "quality",
+      label: "Quality: Soft or upscaled",
+      variant: "quality",
+    });
+    expect(two).toMatchObject({ label: "Quality: 2 findings", variant: "quality-error" });
   });
 
   it("marks an edited image by the original stored beside it", () => {

@@ -32,6 +32,7 @@ from file_write import write_text_atomic
 from folder_scan import get_media_type
 from media_claims import claim, is_claimed
 from media_dimensions import media_info
+from quality_findings import delete_quality_file
 from schemas import ComfyCandidateResponse, ComfyCandidateSidecar, ComfyCandidateStateResponse
 from video_frames import validate_candidate_media
 
@@ -246,6 +247,8 @@ def accept_candidate(
         finally:
             unlink_quietly(temp_path)
 
+        # Its findings describe the replaced pixels.
+        delete_quality_file(media)
         if target != media:
             _migrate_finding_sidecars(media, target)
             with suppress(OSError):

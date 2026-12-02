@@ -38,7 +38,7 @@ import {
   iconCopyPlus,
   iconEye,
   iconEyeOff,
-  iconFiles,
+  iconCopyCheck,
   iconFolder,
   iconFilter,
   iconFilterX,
@@ -397,7 +397,7 @@ export function buildReviewCommandItems({
       section: "commands",
       label: "Resolve duplicates",
       detail: `${duplicateGroupCount} group${duplicateGroupCount === 1 ? "" : "s"}${within}`,
-      icon: iconFiles,
+      icon: iconCopyCheck,
       keywords: "dedupe near identical similar copies clones compare review",
       run: onResolveDuplicates,
     });
@@ -428,6 +428,10 @@ const SIDECAR_SWEEP_COMMANDS: Record<SidecarKind, { label: string; keywords: str
   duplicate: {
     label: "Delete all .duplicate.json files",
     keywords: "sidecar duplicates dedupe findings flags clear remove sweep cleanup purge",
+  },
+  quality: {
+    label: "Delete all .quality.json files",
+    keywords: "sidecar quality check findings flags blur noise clear remove sweep cleanup purge",
   },
   empty_caption: {
     label: "Delete empty caption files",

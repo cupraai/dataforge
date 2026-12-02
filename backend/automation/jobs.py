@@ -29,6 +29,7 @@ from automation.check_caption_rules import (
     run_check_caption_rules_job,
     validate_check_caption_rules_folder,
 )
+from automation.check_quality import run_check_quality_job, validate_check_quality_folder
 from automation.comfy_run import comfy_run_generates, run_comfy_run_job, validate_comfy_run_folder
 from automation.comfy_showcase import run_comfy_showcase_job
 from automation.edit_captions import run_edit_captions_job, validate_edit_captions_folder
@@ -44,6 +45,7 @@ from automation.job_messages import (
     auto_caption_failure_message,
     backup_captions_error_message,
     check_caption_rules_error_message,
+    check_quality_error_message,
     comfy_generate_error_message,
     comfy_process_error_message,
     comfy_showcase_error_message,
@@ -461,6 +463,12 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_find_duplicates_job,
         failure_message=find_duplicates_error_message,
         validate=_validate_find_duplicates,
+    ),
+    "check_quality": JobSpec(
+        thread_prefix="check-quality",
+        run=run_check_quality_job,
+        failure_message=check_quality_error_message,
+        validate=_folder_only(validate_check_quality_folder),
     ),
     "batch_rename": JobSpec(
         thread_prefix="rename-media",

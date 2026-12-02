@@ -12,6 +12,7 @@ export function makeItem(name: string, overrides: Partial<GalleryItem> = {}): Ga
     rule_findings: [],
     has_issue_file: false,
     has_duplicate_file: false,
+    quality_findings: [],
     has_backup: false,
     tags: [],
     has_candidate: false,

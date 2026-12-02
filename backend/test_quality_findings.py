@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import json
+import os
+import unittest
+
+from quality_findings import (
+    current_quality_findings,
+    quality_file_path,
+    save_quality_findings,
+)
+from schemas import QualityFinding
+from testing_fixtures import TempMediaFolder, write_media
+
+SOFT = QualityFinding(check="soft", severity="warning", message="Soft at training size.")
+
+
+def findings_for(media_path):
+    sidecar = quality_file_path(media_path)
+    sidecar_stat, media_stat = sidecar.stat(), media_path.stat()
+    return current_quality_findings(
+        sidecar,
+        sidecar_stat.st_mtime_ns,
+        sidecar_stat.st_size,
+        media_stat.st_mtime_ns,
+        media_stat.st_size,
+    )
+
+
+def save_for(media_path, findings):
+    stat = media_path.stat()
+    save_quality_findings(media_path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+
+
+class QualityFindingsTests(unittest.TestCase):
+    def test_findings_round_trip_beside_the_whole_filename(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+
+            save_for(media, [SOFT])
+
+            self.assertEqual(quality_file_path(media).name, "photo.png.quality.json")
+            self.assertEqual(findings_for(media), [SOFT])
+
+    def test_a_changed_file_has_no_findings(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            save_for(media, [SOFT])
+
+            stat = media.stat()
+            os.utime(media, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+            self.assertEqual(findings_for(media), [])
+
+    def test_no_findings_removes_the_sidecar(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            save_for(media, [SOFT])
+
+            save_for(media, [])
+
+            self.assertFalse(quality_file_path(media).exists())
+
+    def test_an_unknown_kind_is_dropped_alone(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            stat = media.stat()
+            payload = {
+                "checked": {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns},
+                "findings": [
+                    {"check": "retired", "severity": "warning", "message": "Gone."},
+                    SOFT.model_dump(),
+                ],
+            }
+            # A BOM, as Notepad saves it.
+            quality_file_path(media).write_bytes(b"\xef\xbb\xbf" + json.dumps(payload).encode())
+
+            self.assertEqual(findings_for(media), [SOFT])
+
+    def test_a_malformed_sidecar_reads_as_none(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            quality_file_path(media).write_text("{not json", encoding="utf-8")
+
+            self.assertEqual(findings_for(media), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

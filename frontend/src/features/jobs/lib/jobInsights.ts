@@ -64,6 +64,13 @@ export function jobHeadline(job: Job): string | null {
       if (duplicates === 0) return completed ? "No duplicates found" : null;
       return `${plural(duplicates, "duplicate")} in ${plural(stat(job, "group"), "group")}`;
     }
+    case "check_quality": {
+      const flagged = stat(job, "flagged");
+      if (flagged === 0) return completed ? "No quality problems found" : null;
+      const unusable = stat(job, "unusable");
+      const files = `${plural(flagged, "file")} flagged`;
+      return unusable > 0 ? `${files}, ${unusable} with errors` : files;
+    }
     case "verify_captions":
     case "check_caption_rules": {
       const issues = stat(job, "issues_found");

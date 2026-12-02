@@ -18,6 +18,7 @@ from constants import (
     DUPLICATE_SIDECAR_SUFFIX,
     EDIT_BACKUP_SUFFIX,
     ISSUE_SIDECAR_SUFFIX,
+    QUALITY_SIDECAR_SUFFIX,
 )
 from duplicates import duplicate_finding_from_sidecar
 from folder_scan import (
@@ -30,6 +31,7 @@ from folder_scan import (
 from media_colors import ColorRow, folder_color_rows, forget_media_colors
 from media_dimensions import media_info
 from media_tags import TagRow, get_tag_min_confidence, listed_tag_rows, listed_tags
+from quality_findings import current_quality_findings
 from safetensors_header import model_info
 
 _EMPTY_SUMMARY = {
@@ -221,6 +223,22 @@ def _build_media_item(
         )
     )
 
+    quality_sidecar = scan.sidecar(media.name, QUALITY_SIDECAR_SUFFIX)
+    quality_findings = (
+        []
+        if quality_sidecar is None
+        else [
+            finding.model_dump()
+            for finding in current_quality_findings(
+                quality_sidecar.path,
+                quality_sidecar.mtime_ns,
+                quality_sidecar.size,
+                media.mtime_ns,
+                media.size,
+            )
+        ]
+    )
+
     info = media_info(media.path, media_type, media.mtime_ns, media.size)
     candidate_name = candidate_name_for(media.name, scan.candidates, scan.files)
 
@@ -237,6 +255,7 @@ def _build_media_item(
         "rule_findings_revision": issue.rules_revision,
         "duplicate_group": None if duplicate_finding is None else duplicate_finding.group,
         "has_duplicate_file": duplicate_finding is not None,
+        "quality_findings": quality_findings,
         "has_candidate": candidate_name is not None,
         "candidate_name": candidate_name,
         "has_watermarked_copy": media.name in scan.watermarked,

@@ -356,7 +356,7 @@ function commandItems(overrides: Partial<CommandOptions> = {}) {
       onDelete: vi.fn<() => void>(),
     },
     sidecarSweep: {
-      counts: { issue: 1, duplicate: 0, empty_caption: 0 },
+      counts: { issue: 1, duplicate: 0, quality: 0, empty_caption: 0 },
       busy: false,
       onSweep: vi.fn<(kind: SidecarKind) => void>(),
     },
@@ -396,6 +396,7 @@ describe("buildCommandItems", () => {
       "cmd:delete-all-candidates",
       "cmd:delete-issue-sidecars",
       "cmd:delete-duplicate-sidecars",
+      "cmd:delete-quality-sidecars",
       "cmd:delete-empty_caption-sidecars",
       "cmd:select-all",
       "cmd:invert-selection",
@@ -459,7 +460,7 @@ describe("buildCommandItems", () => {
 function sweepItems(overrides: Partial<SidecarSweepOptions> = {}) {
   return buildSidecarSweepItems({
     hasFolder: true,
-    counts: { issue: 3, duplicate: 2, empty_caption: 5 },
+    counts: { issue: 3, duplicate: 2, quality: 4, empty_caption: 5 },
     busy: false,
     onSweep: vi.fn<(kind: SidecarKind) => void>(),
     ...overrides,
@@ -476,6 +477,7 @@ describe("buildSidecarSweepItems", () => {
       [
         "cmd:delete-issue-sidecars",
         "cmd:delete-duplicate-sidecars",
+        "cmd:delete-quality-sidecars",
         "cmd:delete-empty_caption-sidecars",
       ],
     );
@@ -484,6 +486,7 @@ describe("buildSidecarSweepItems", () => {
   it.each([
     ["warnings", "cmd:delete-issue-sidecars"],
     ["dedupe", "cmd:delete-duplicate-sidecars"],
+    ["blur", "cmd:delete-quality-sidecars"],
     ["blank", "cmd:delete-empty_caption-sidecars"],
   ])("tells the sweeps apart by %s", (query, id) => {
     expect(flattenGroups(rankQuickActionItems(sweepItems(), query)).map((item) => item.id)).toEqual(
@@ -497,6 +500,7 @@ describe("buildSidecarSweepItems", () => {
     expect(items.map((item) => item.id)).toEqual([
       "cmd:delete-issue-sidecars",
       "cmd:delete-duplicate-sidecars",
+      "cmd:delete-quality-sidecars",
       "cmd:delete-empty_caption-sidecars",
     ]);
     expect(items.every((item) => item.section === "commands")).toBe(true);
@@ -506,13 +510,14 @@ describe("buildSidecarSweepItems", () => {
     expect(sweepItems().map((item) => item.label)).toEqual([
       "Delete all .issue.json files",
       "Delete all .duplicate.json files",
+      "Delete all .quality.json files",
       "Delete empty caption files",
     ]);
   });
 
   it("still lists a sweep the folder has nothing for, disabled", () => {
     const [issue, duplicate] = sweepItems({
-      counts: { issue: 0, duplicate: 2, empty_caption: 0 },
+      counts: { issue: 0, duplicate: 2, quality: 0, empty_caption: 0 },
     });
 
     expect(issue.disabled).toBe(true);
@@ -522,12 +527,13 @@ describe("buildSidecarSweepItems", () => {
   });
 
   it("counts each kind on its own line", () => {
-    const [issue, duplicate, emptyCaption] = sweepItems({
-      counts: { issue: 1, duplicate: 4, empty_caption: 1 },
+    const [issue, duplicate, quality, emptyCaption] = sweepItems({
+      counts: { issue: 1, duplicate: 4, quality: 2, empty_caption: 1 },
     });
 
     expect(issue.detail).toBe("1 caption issue file");
     expect(duplicate.detail).toBe("4 duplicate finding files");
+    expect(quality.detail).toBe("2 quality finding files");
     expect(emptyCaption.detail).toBe("1 empty caption file");
   });
 
@@ -537,13 +543,16 @@ describe("buildSidecarSweepItems", () => {
 
   it("sweeps its own kind", () => {
     const onSweep = vi.fn<(kind: SidecarKind) => void>();
-    const [issue, duplicate, emptyCaption] = sweepItems({ onSweep });
+    const [issue, duplicate, quality, emptyCaption] = sweepItems({ onSweep });
 
     issue.run();
     expect(onSweep).toHaveBeenLastCalledWith("issue");
 
     duplicate.run();
     expect(onSweep).toHaveBeenLastCalledWith("duplicate");
+
+    quality.run();
+    expect(onSweep).toHaveBeenLastCalledWith("quality");
 
     emptyCaption.run();
     expect(onSweep).toHaveBeenLastCalledWith("empty_caption");
@@ -794,7 +803,7 @@ function filterItems(overrides: Partial<FilterCommandOptions> = {}) {
     counts: {
       mediaType: { all: 9, image: 6, video: 3, audio: 0 },
       caption: { all: 9, captioned: 5, issue: 1, uncaptioned: 4 },
-      file: { all: 9, edited: 2, unedited: 7, duplicates: 0, candidates: 1 },
+      file: { all: 9, edited: 2, unedited: 7, duplicates: 0, quality: 0, candidates: 1 },
     },
     onSelectMediaType: vi.fn<(value: MediaTypeFilter) => void>(),
     onSelectCaption: vi.fn<(value: ItemFilter) => void>(),
@@ -828,6 +837,7 @@ describe("buildFilterItems", () => {
       "filter:file:edited",
       "filter:file:unedited",
       "filter:file:duplicates",
+      "filter:file:quality",
       "filter:file:candidates",
       "filter:reset",
     ]);

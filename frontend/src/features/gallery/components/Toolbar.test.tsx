@@ -55,7 +55,7 @@ const defaultProps = {
     audio: 0,
   },
   fileFilter: "all" as FileFilter,
-  fileFilterCounts: { all: 5, edited: 3, unedited: 2, duplicates: 2, candidates: 1 },
+  fileFilterCounts: { all: 5, edited: 3, unedited: 2, duplicates: 2, quality: 0, candidates: 1 },
   statsOpen: false,
   onToggleStats: vi.fn<() => void>(),
   onOpenSettings: vi.fn<() => void>(),

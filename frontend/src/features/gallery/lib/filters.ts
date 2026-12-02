@@ -1,12 +1,13 @@
 import type { AppIcon } from "@/shared/icons";
 import {
   iconCircleCheck,
-  iconFiles,
+  iconCopyCheck,
   iconMessageCheck,
   iconMessageDashed,
   iconMessageWarning,
   iconPencil,
   iconPencilOff,
+  iconBadgeCheck,
   iconScanSquare,
   iconSearch,
   iconImage,
@@ -68,7 +69,13 @@ export const FILE_FILTER_OPTIONS = [
     value: "duplicates" as const,
     label: "Duplicates",
     ariaLabel: "Duplicates",
-    icon: iconFiles,
+    icon: iconCopyCheck,
+  },
+  {
+    value: "quality" as const,
+    label: "Quality",
+    ariaLabel: "Quality findings",
+    icon: iconBadgeCheck,
   },
   {
     value: "candidates" as const,
@@ -104,7 +111,7 @@ export interface FilterEmptyState {
   variant: FilterEmptyVariant;
 }
 
-/** An empty duplicates or candidates folder is good news; an unedited one is just a fact. */
+/** An empty duplicates, quality or candidates folder is good news; an unedited one is a fact. */
 const FILE_FILTER_EMPTY: Record<
   Exclude<FileFilter, "all">,
   FilterEmptyState & { matchedTitle: string; matchedDescription: string }
@@ -134,6 +141,16 @@ const FILE_FILTER_EMPTY: Record<
     matchedTitle: "No matching duplicates",
     matchedDescription:
       "Nothing in this folder is both flagged as a duplicate and matched by the caption filter.",
+  },
+  quality: {
+    icon: iconCircleCheck,
+    variant: "success",
+    title: "No quality findings",
+    description:
+      "Nothing in this folder is flagged. Run check quality to check, or again after edits.",
+    matchedTitle: "No matching quality findings",
+    matchedDescription:
+      "Nothing in this folder is both flagged by check quality and matched by the caption filter.",
   },
   candidates: {
     icon: iconCircleCheck,

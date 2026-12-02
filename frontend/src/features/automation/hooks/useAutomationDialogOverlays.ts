@@ -231,6 +231,11 @@ export function useAutomationDialogOverlays({
         onConfirm: (threshold: DuplicateThreshold) =>
           startJobFromDialog("find_duplicates", { threshold }),
       },
+      checkQuality: {
+        ...shared("check_quality"),
+        onConfirm: (settings: JobSettingsByType["check_quality"]) =>
+          startJobFromDialog("check_quality", settings),
+      },
       batchRename: {
         ...shared("batch_rename"),
         onConfirm: (stem: string, startNumber: number) =>

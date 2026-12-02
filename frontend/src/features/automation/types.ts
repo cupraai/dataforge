@@ -4,6 +4,7 @@ import type { AutoCaptionDialog } from "@/features/automation/components/AutoCap
 import type { BackupCaptionsDialog } from "@/features/automation/components/BackupCaptionsDialog";
 import type { BatchRenameDialog } from "@/features/automation/components/BatchRenameDialog";
 import type { CheckCaptionRulesDialog } from "@/features/automation/components/CheckCaptionRulesDialog";
+import type { CheckQualityDialog } from "@/features/automation/components/CheckQualityDialog";
 import type { ComfyRunDialog } from "@/features/automation/components/ComfyRunDialog";
 import type { ComfyShowcaseDialog } from "@/features/automation/components/ComfyShowcaseDialog";
 import type { EditCaptionsDialog } from "@/features/automation/components/EditCaptionsDialog";
@@ -36,6 +37,7 @@ export type AutomationDialogsState = {
   verifyCaptions: SettingsDialogSlot<ComponentProps<typeof VerifyCaptionsDialog>>;
   editCaptions: SettingsDialogSlot<ComponentProps<typeof EditCaptionsDialog>>;
   findDuplicates: SettingsDialogSlot<ComponentProps<typeof FindDuplicatesDialog>>;
+  checkQuality: SettingsDialogSlot<ComponentProps<typeof CheckQualityDialog>>;
   batchRename: SettingsDialogSlot<ComponentProps<typeof BatchRenameDialog>>;
   trainLora: SettingsDialogSlot<ComponentProps<typeof TrainLoraDialog>>;
   watermark: SettingsDialogSlot<ComponentProps<typeof WatermarkDialog>>;

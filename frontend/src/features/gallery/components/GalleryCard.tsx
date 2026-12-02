@@ -7,10 +7,11 @@ import {
   iconAudioLines,
   iconCheck,
   iconFileImage,
-  iconFiles,
+  iconCopyCheck,
   iconMessageDashed,
   iconMessageWarning,
   iconPencil,
+  iconBadgeCheck,
   iconScanSquare,
   iconStamp,
   iconTriangleAlert,
@@ -35,6 +36,7 @@ import type {
 import { classNames } from "@/shared/lib/classNames";
 import { formatDurationSeconds, formatMegapixels } from "@/shared/lib/format";
 import { CardBadge } from "./CardBadge";
+import { hasQualityFindings, worstQualitySeverity } from "@/features/gallery/lib/quality";
 import { GalleryCardActions } from "./GalleryCardActions";
 import { GalleryCardMedia } from "./GalleryCardMedia";
 import { Badge } from "@/shared/ui/Badge";
@@ -119,8 +121,10 @@ export const GalleryCard = memo(function GalleryCard({
   const fileBadgesShown =
     showBadges &&
     (itemIsVideo || itemIsAudio || itemIsGif || item.has_backup || item.has_watermarked_copy);
+  const qualityFlagged = hasQualityFindings(item);
   const findingBadgesShown =
-    showBadges && (item.has_issue_file || item.has_candidate || item.has_duplicate_file);
+    showBadges &&
+    (item.has_issue_file || item.has_candidate || item.has_duplicate_file || qualityFlagged);
   const mediaLength = formatDurationSeconds(item.duration);
   const meta =
     item.width && item.height
@@ -236,10 +240,22 @@ export const GalleryCard = memo(function GalleryCard({
                   )}
                   {item.has_duplicate_file && (
                     <CardBadge
-                      icon={iconFiles}
+                      icon={iconCopyCheck}
                       compact={compactBadges}
                       label="Duplicate"
                       variant="duplicate"
+                    />
+                  )}
+                  {qualityFlagged && (
+                    <CardBadge
+                      icon={iconBadgeCheck}
+                      compact={compactBadges}
+                      label="Quality"
+                      variant={
+                        worstQualitySeverity(item.quality_findings) === "error"
+                          ? "quality-error"
+                          : "quality"
+                      }
                     />
                   )}
                 </span>

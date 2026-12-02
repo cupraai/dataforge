@@ -304,6 +304,7 @@
   .auto-caption-dialog,
   .backup-captions-dialog,
   .batch-rename-dialog,
+  .check-quality-dialog,
   .create-folder-dialog,
   .filter-ranges-dialog,
   .find-duplicates-dialog,
@@ -380,6 +381,13 @@
 }
 
 .split-video-dialog {
+  &__number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
+
+.check-quality-dialog {
   &__number {
     font-variant-numeric: tabular-nums;
     text-align: right;

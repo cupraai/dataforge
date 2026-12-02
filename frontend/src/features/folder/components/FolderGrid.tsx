@@ -10,7 +10,7 @@ import { folderReviewCountsQueryOptions } from "@/features/folder/lib/folderQuer
 import {
   iconChevronDown,
   iconChevronUp,
-  iconFiles,
+  iconCopyCheck,
   iconFolder,
   iconFolderOpen,
   iconFolderTree,
@@ -106,7 +106,7 @@ function FolderCard({ folder, onOpen }: { folder: Subfolder; onOpen: (path: stri
             {countLabel(counts.candidate_count, "staged candidate", "staged candidates")}
           </span>
           <span>
-            <Icon icon={iconFiles} />{" "}
+            <Icon icon={iconCopyCheck} />{" "}
             {countLabel(counts.duplicate_count, "duplicate", "duplicates")}
           </span>
         </div>
