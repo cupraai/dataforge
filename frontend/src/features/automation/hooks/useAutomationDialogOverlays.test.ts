@@ -596,17 +596,27 @@ describe("useAutomationDialogOverlays", () => {
     await act(async () => {
       result.current.openDialogForJobType("resize");
     });
-    expect(result.current.dialogs.resize.initialSettings).toEqual({ megapixels: 2, multiple: 32 });
+    expect(result.current.dialogs.resize.initialSettings).toEqual({
+      megapixels: 2,
+      multiple: 32,
+      mode: "larger",
+    });
 
     await act(async () => {
-      result.current.dialogs.resize.onConfirm(1.5, 8, true, 16);
+      result.current.dialogs.resize.onConfirm({
+        megapixels: 1.5,
+        multiple: 8,
+        mode: "smaller",
+        reset_size: false,
+        frame_rate: 16,
+      });
     });
 
     expect(result.current.dialogs.resize.open).toBe(false);
     expect(startJob).toHaveBeenCalledWith(
       "resize",
       "C:\\Photos",
-      { megapixels: 1.5, multiple: 8, reset_size: true, frame_rate: 16 },
+      { megapixels: 1.5, multiple: 8, mode: "smaller", reset_size: false, frame_rate: 16 },
       undefined,
     );
   });

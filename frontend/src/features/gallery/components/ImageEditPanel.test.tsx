@@ -640,12 +640,14 @@ describe("ImageEditPanel", () => {
     });
 
     it("shows a stored fit as a pressed preset that a click clears", async () => {
-      const edit = makeEdit({ draft: draftWith({ fit: { megapixels: 2, multiple: 32 } }) });
+      const edit = makeEdit({
+        draft: draftWith({ fit: { megapixels: 2, multiple: 32, mode: "larger" } }),
+      });
       renderPanel(edit);
       const user = await openSize();
 
       const fit = within(screen.getByRole("group", { name: "Fit" })).getByRole("button", {
-        name: "2 MP, 32 px grid",
+        name: "up to 2 MP, 32 px grid",
       });
       expect(fit).toHaveAttribute("aria-pressed", "true");
       expect(

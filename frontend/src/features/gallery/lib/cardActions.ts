@@ -20,7 +20,7 @@ import {
   iconFolderInput,
   iconMessageWarning,
   iconPencilLine,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconSquarePen,
   iconTrash2,
   type AppIcon,
@@ -68,7 +68,11 @@ export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = {
     icon: iconMessageWarning,
     applies: isResolvableIssueItem,
   },
-  review_candidate: { label: "Review candidate", icon: iconScanSquare, applies: isCandidateItem },
+  review_candidate: {
+    label: "Review candidate",
+    icon: iconSquareExclamationPoint,
+    applies: isCandidateItem,
+  },
   resolve_duplicate: { label: "Resolve duplicate", icon: iconCopyCheck, applies: isDuplicateItem },
   delete: { label: "Delete", icon: iconTrash2, danger: true, applies: anyItem },
 };

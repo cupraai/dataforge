@@ -51,7 +51,7 @@ import {
   iconMoon,
   iconPencilLine,
   iconRefresh,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconSettings,
   iconHeart,
   iconHeartMinus,
@@ -409,7 +409,7 @@ export function buildReviewCommandItems({
       section: "commands",
       label: "Review candidates",
       detail: `${candidateCount} waiting${within}`,
-      icon: iconScanSquare,
+      icon: iconSquareExclamationPoint,
       keywords:
         "comfyui upscale upscaled staging staged accept reject approve compare before after side by side",
       run: onReviewCandidates,
@@ -509,7 +509,7 @@ export function buildSettleAllCandidatesItems({
       section: "commands",
       label: fromSelection ? "Accept selected candidates" : "Accept all staged candidates",
       detail,
-      icon: iconScanSquare,
+      icon: iconSquareExclamationPoint,
       keywords:
         "comfyui upscale upscaled staging staged approve apply keep publish replace bulk batch",
       disabled,

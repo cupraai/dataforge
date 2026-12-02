@@ -78,7 +78,7 @@ describe("loadAutomationSettings", () => {
         position: "top_left",
         strip_metadata: true,
       },
-      resize: { megapixels: 1.5, multiple: 8 },
+      resize: { megapixels: 1.5, multiple: 8, mode: "smaller" },
     });
 
     const settings = await loadAutomationSettings(FOLDER);
@@ -112,7 +112,7 @@ describe("loadAutomationSettings", () => {
       position: "top_left",
       strip_metadata: true,
     });
-    expect(settings.resize).toEqual({ megapixels: 1.5, multiple: 8 });
+    expect(settings.resize).toEqual({ megapixels: 1.5, multiple: 8, mode: "smaller" });
   });
 
   it("resolves to the defaults instead of rejecting when preferences are unreachable", async () => {

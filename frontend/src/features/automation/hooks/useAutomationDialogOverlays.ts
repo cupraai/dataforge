@@ -24,8 +24,8 @@ import type {
   GalleryItem,
   EditCaptionsRunSettings,
   JobType,
+  ResizeRunSettings,
   TrimVideoRunSettings,
-  VideoFrameRate,
 } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
@@ -302,18 +302,7 @@ export function useAutomationDialogOverlays({
       },
       resize: {
         ...shared("resize"),
-        onConfirm: (
-          megapixels: number,
-          multiple: number,
-          resetSize: boolean,
-          frameRate: VideoFrameRate | null,
-        ) =>
-          startJobFromDialog("resize", {
-            megapixels,
-            multiple,
-            reset_size: resetSize,
-            frame_rate: frameRate,
-          }),
+        onConfirm: (settings: ResizeRunSettings) => startJobFromDialog("resize", settings),
       },
       splitVideo: {
         ...shared("split_video"),

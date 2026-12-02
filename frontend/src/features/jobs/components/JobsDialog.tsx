@@ -25,7 +25,7 @@ import {
   iconFilterX,
   iconFolder,
   iconMessageWarning,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconX,
 } from "@/shared/icons";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
@@ -125,7 +125,7 @@ function followUpsFor(
   ) {
     followUps.push({
       label: `Review ${plural(candidateCount, "candidate")}${within}`,
-      icon: iconScanSquare,
+      icon: iconSquareExclamationPoint,
       onClick: thenClose(actions.onReviewCandidates),
     });
   }

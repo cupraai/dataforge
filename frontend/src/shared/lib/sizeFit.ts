@@ -17,29 +17,43 @@ export function gridMultiple(fit: SizeFit, even = false): number {
   return even ? (fit.multiple * 2) / greatestCommonDivisor(fit.multiple, 2) : fit.multiple;
 }
 
-/** The budget at the frame's aspect on the grid; `null` below one cell. */
+/** The factor to the budget; exactly 1 for a frame the mode leaves to the grid trim. */
+export function fitScale(size: FitSize, fit: SizeFit): number {
+  const scale = Math.sqrt((fit.megapixels * MEGAPIXEL) / (size.width * size.height));
+  if (fit.mode === "larger") return Math.min(1, scale);
+  if (fit.mode === "smaller") return Math.max(1, scale);
+  return scale;
+}
+
+/** The budget at the frame's aspect on the grid; `null` below one cell unless enlarged. */
 export function fittedSize(size: FitSize, fit: SizeFit, even = false): FitSize | null {
   const { width, height } = size;
   if (width <= 0 || height <= 0) return null;
 
   const multiple = gridMultiple(fit, even);
+  const scale = fitScale(size, fit);
+  const target = {
+    width: Math.max(multiple, Math.round((width * scale) / multiple) * multiple),
+    height: Math.max(multiple, Math.round((height * scale) / multiple) * multiple),
+  };
+  if (scale > 1) return target;
+
+  // Shrinking or trimming only: the grid may not reach past the source.
   const largestWidth = Math.floor(width / multiple) * multiple;
   const largestHeight = Math.floor(height / multiple) * multiple;
   if (largestWidth === 0 || largestHeight === 0) return null;
-
-  const scale = Math.min(1, Math.sqrt((fit.megapixels * MEGAPIXEL) / (width * height)));
   return {
-    width: Math.max(
-      multiple,
-      Math.min(Math.round((width * scale) / multiple) * multiple, largestWidth),
-    ),
-    height: Math.max(
-      multiple,
-      Math.min(Math.round((height * scale) / multiple) * multiple, largestHeight),
-    ),
+    width: Math.min(target.width, largestWidth),
+    height: Math.min(target.height, largestHeight),
   };
 }
 
+const BUDGET_PREFIX: Record<SizeFit["mode"], string> = {
+  larger: "up to ",
+  smaller: "at least ",
+  both: "",
+};
+
 export function formatSizeFit(fit: SizeFit): string {
-  return `${fit.megapixels} MP, ${fit.multiple} px grid`;
+  return `${BUDGET_PREFIX[fit.mode]}${fit.megapixels} MP, ${fit.multiple} px grid`;
 }

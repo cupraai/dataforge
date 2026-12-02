@@ -8,7 +8,7 @@ import {
   iconPencil,
   iconPencilOff,
   iconBadgeCheck,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconSearch,
   iconImage,
   iconImages,
@@ -81,7 +81,7 @@ export const FILE_FILTER_OPTIONS = [
     value: "candidates" as const,
     label: "Candidates",
     ariaLabel: "ComfyUI candidates",
-    icon: iconScanSquare,
+    icon: iconSquareExclamationPoint,
   },
 ] satisfies ReadonlyArray<{
   value: FileFilter;

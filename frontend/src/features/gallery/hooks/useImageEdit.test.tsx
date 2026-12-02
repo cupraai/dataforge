@@ -459,7 +459,7 @@ describe("useImageEdit", () => {
       fetchStateMock.mockResolvedValue({
         path: PHOTO,
         has_backup: true,
-        spec: spec({ fit: { megapixels: 2, multiple: 32 } }),
+        spec: spec({ fit: { megapixels: 2, multiple: 32, mode: "larger" } }),
       });
       const { result } = await renderReady();
       await waitFor(() => expect(result.current.draft.fit).not.toBeNull());

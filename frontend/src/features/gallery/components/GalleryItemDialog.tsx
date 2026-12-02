@@ -52,7 +52,7 @@ import {
   iconCopyPlus,
   iconCopyCheck,
   iconFolderInput,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconSquarePen,
   iconTrash2,
   iconVideo,
@@ -611,7 +611,7 @@ export function GalleryItemDialog({
                 {canReviewCandidate && (
                   <IconButton
                     size={headerActionSize}
-                    icon={iconScanSquare}
+                    icon={iconSquareExclamationPoint}
                     label={`Review candidate for ${item.name}`}
                     tooltip="Review candidate"
                     tone="accent"

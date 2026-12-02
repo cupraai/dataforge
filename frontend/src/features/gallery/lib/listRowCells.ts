@@ -17,7 +17,7 @@ import {
   iconMessageWarning,
   iconPencil,
   iconBadgeCheck,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconStamp,
   type AppIcon,
 } from "@/shared/icons";
@@ -99,7 +99,7 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
   if (item.has_candidate) {
     markers.push({
       key: "candidate",
-      icon: iconScanSquare,
+      icon: iconSquareExclamationPoint,
       label: "Candidate",
       variant: "candidate",
     });

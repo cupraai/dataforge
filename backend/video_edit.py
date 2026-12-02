@@ -28,7 +28,7 @@ from file_publish import unlink_quietly
 from media_claims import claim
 from media_dimensions import media_dimensions
 from schemas import MaskRegion, VideoEditResponse, VideoEditSpec
-from size_fit import cover_size, fitted_size
+from size_fit import cover_size, fit_scale, fitted_size
 
 logger = logging.getLogger(__name__)
 
@@ -283,8 +283,10 @@ def fit_filters(cropped: tuple[int, int], spec: VideoEditSpec) -> list[str]:
     target = fitted_size(cropped, spec.fit, even=True)
     if target is None or target == cropped:
         return []
-    cover = cover_size(cropped, target)
-    filters = [] if cover == cropped else [f"scale={cover[0]}:{cover[1]}:flags=lanczos"]
+    # A frame the mode does not scale is only cropped to the grid, never resampled.
+    cover = cropped if fit_scale(cropped, spec.fit) == 1.0 else cover_size(cropped, target)
+    scale = f"scale={cover[0]}:{cover[1]}:flags=lanczos+accurate_rnd"
+    filters = [] if cover == cropped else [scale]
     if cover != target:
         left = (cover[0] - target[0]) // 4 * 2
         top = (cover[1] - target[1]) // 4 * 2

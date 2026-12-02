@@ -7,7 +7,7 @@ from math import ceil
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageFilter
 
 from color_adjust import is_adjust_identity, is_global_identity, lut_filter
 from color_detail import apply_detail, is_detail_identity
@@ -28,6 +28,7 @@ from image_fill import (
     write_archive,
 )
 from image_io import load_image_for_edit, save_image_preserving_format
+from image_resample import fitted_image
 from media_claims import claim
 from media_dimensions import media_dimensions
 from schemas import (
@@ -38,7 +39,7 @@ from schemas import (
     MaskRegion,
     StyleEffect,
 )
-from size_fit import fitted_size
+from size_fit import fit_scale, fitted_size
 
 IDENTITY_EPSILON = 1e-9
 
@@ -197,7 +198,13 @@ def render_image_edit(image: Image.Image, spec: ImageEditSpec) -> Image.Image:
     if spec.fit is not None:
         target = fitted_size(image.size, spec.fit)
         if target is not None and target != image.size:
-            image = ImageOps.fit(image, target, Image.Resampling.LANCZOS)
+            if fit_scale(image.size, spec.fit) == 1.0:
+                # Only the grid trim: a crop keeps every pixel as sharp as the source.
+                left = (image.width - target[0]) // 2
+                top = (image.height - target[1]) // 2
+                image = image.crop((left, top, left + target[0], top + target[1]))
+            else:
+                image = fitted_image(image, target)
     elif abs(spec.scale - 1.0) > IDENTITY_EPSILON:
         image = image.resize(scaled_size(image.size, spec.scale), Image.Resampling.LANCZOS)
 

@@ -32,7 +32,7 @@ export function sizeFitsEqual(
   b: SizeFit | null | undefined,
 ): boolean {
   if (a == null || b == null) return (a ?? null) === (b ?? null);
-  return sameNumber(a.megapixels, b.megapixels) && a.multiple === b.multiple;
+  return sameNumber(a.megapixels, b.megapixels) && a.multiple === b.multiple && a.mode === b.mode;
 }
 
 export function specCropsEqual(

@@ -7,7 +7,7 @@ const workflow: Workflow = {
   steps: [
     {
       job_type: "resize",
-      settings: { megapixels: 1, multiple: 32, frame_rate: 24, reset_size: false },
+      settings: { megapixels: 1, multiple: 32, mode: "larger", frame_rate: 24, reset_size: false },
     },
     { job_type: "strip_metadata", settings: {} },
     {

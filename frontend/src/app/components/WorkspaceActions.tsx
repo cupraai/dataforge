@@ -37,7 +37,7 @@ import {
   iconHammer,
   iconMessageWarning,
   iconCopyCheck,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconBan,
   iconListOrdered,
   iconCircleAlert,
@@ -194,7 +194,7 @@ function ReviewMenu({ panel }: { panel: AutomationActions }) {
     },
     {
       label: "Pending candidates",
-      icon: iconScanSquare,
+      icon: iconSquareExclamationPoint,
       tone: "accent",
       count: panel.candidateCount ?? 0,
       action: panel.onReviewCandidates,

@@ -15,7 +15,7 @@ import {
 
 const resize: WorkflowStep = {
   job_type: "resize",
-  settings: { megapixels: 1, multiple: 16, frame_rate: 24, reset_size: false },
+  settings: { megapixels: 1, multiple: 16, mode: "larger", frame_rate: 24, reset_size: false },
 };
 const rename: WorkflowStep = {
   job_type: "batch_rename",
@@ -88,7 +88,7 @@ describe("workflow steps", () => {
 
 describe("stepSummary", () => {
   it("says what each step does with its settings", () => {
-    expect(stepSummary(resize)).toBe("1 MP · multiple of 16 · 24 fps");
+    expect(stepSummary(resize)).toBe("1 MP · multiple of 16 · only larger · 24 fps");
     expect(stepSummary({ ...resize, settings: { ...resize.settings, reset_size: true } })).toBe(
       "Resets the size",
     );

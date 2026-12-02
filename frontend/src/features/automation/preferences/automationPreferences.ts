@@ -102,7 +102,11 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
       image_position: DEFAULT_WATERMARK_IMAGE_POSITION,
       strip_metadata: false,
     },
-    resize: { megapixels: DEFAULT_RESIZE_MEGAPIXELS, multiple: DEFAULT_RESIZE_MULTIPLE },
+    resize: {
+      megapixels: DEFAULT_RESIZE_MEGAPIXELS,
+      multiple: DEFAULT_RESIZE_MULTIPLE,
+      mode: "larger",
+    },
     split_video: {
       mode: "scenes",
       sensitivity: "medium",

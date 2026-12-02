@@ -4,7 +4,7 @@ import {
   iconFilter,
   iconFilterX,
   iconPencilLine,
-  iconScanSquare,
+  iconSquareExclamationPoint,
   iconTrash2,
 } from "@/shared/icons";
 import type { ExternalJob, Job, SidecarKind, Workflow } from "@/shared/types";
@@ -602,7 +602,7 @@ describe("buildSettleAllCandidatesItems", () => {
   it("wears the candidate icon to accept and the trash icon to delete", () => {
     const [accept, remove] = settleAllItems();
 
-    expect(accept.icon).toBe(iconScanSquare);
+    expect(accept.icon).toBe(iconSquareExclamationPoint);
     expect(remove.icon).toBe(iconTrash2);
   });
 

@@ -12,9 +12,9 @@ import {
   frameRateOptions,
   type FrameRateChoice,
 } from "@/shared/lib/frameRate";
-import type { ResizeRunSettings, VideoFrameRate } from "@/shared/types";
+import type { ResizeMode, ResizeRunSettings } from "@/shared/types";
 import { DialogActions } from "@/shared/ui/Dialog";
-import { DialogSelect } from "@/shared/ui/DialogSelect";
+import { DialogSelect, type DialogSelectOption } from "@/shared/ui/DialogSelect";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 
 /** Large enough that the budget, not the source, decides every example. */
@@ -26,6 +26,20 @@ const EXAMPLE_SOURCES = [
 
 const FRAME_RATE_OPTIONS = frameRateOptions("Keep each video's rate");
 
+const MODE_OPTIONS: ReadonlyArray<DialogSelectOption<ResizeMode>> = [
+  { value: "larger", title: "Only larger media" },
+  { value: "smaller", title: "Only smaller media" },
+  { value: "both", title: "Both larger and smaller media" },
+];
+
+const MODE_DESCRIPTIONS: Record<ResizeMode, string> = {
+  larger:
+    "Shrinks each image and MP4 above about this many megapixels to that size at its own aspect ratio. Smaller files are only trimmed to the pixel grid.",
+  smaller:
+    "Enlarges each image and MP4 below about this many megapixels to that size at its own aspect ratio. Larger files are only trimmed to the pixel grid.",
+  both: "Scales each image and MP4 up or down to about this many megapixels at its own aspect ratio, with both sides on the pixel grid.",
+};
+
 interface ResizeDialogProps {
   scope: DialogScopeInfo;
   /** A workflow step's settings also carry the start-only choices, which then win. */
@@ -33,12 +47,7 @@ interface ResizeDialogProps {
   busy?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
-  onConfirm: (
-    megapixels: number,
-    multiple: number,
-    resetSize: boolean,
-    frameRate: VideoFrameRate | null,
-  ) => void;
+  onConfirm: (settings: ResizeRunSettings) => void;
   onCancel: () => void;
 }
 
@@ -63,6 +72,7 @@ export function ResizeDialog({
   // Held as text so a field can be emptied mid-edit instead of snapping back.
   const [megapixels, setMegapixels] = useState(String(initialSettings.megapixels));
   const [multiple, setMultiple] = useState(String(initialSettings.multiple));
+  const [mode, setMode] = useState<ResizeMode>(initialSettings.mode);
   const [error, setError] = useState<string | null>(null);
   // Never restored: discarding earlier sizing is destructive, so it is re-chosen every run.
   const [reset, setReset] = useState(initialSettings.reset_size ?? false);
@@ -76,9 +86,11 @@ export function ResizeDialog({
   const examples =
     parsedMegapixels !== null && parsedMultiple !== null
       ? EXAMPLE_SOURCES.flatMap((source) => {
+          // "both": every example is what a file the chosen mode scales comes out at.
           const size = fittedSize(source, {
             megapixels: parsedMegapixels,
             multiple: parsedMultiple,
+            mode: "both",
           });
           return [{ label: source.label, size: size ? `${size.width} × ${size.height}` : "-" }];
         })
@@ -90,12 +102,13 @@ export function ResizeDialog({
     // The fields are ignored on a reset, so the remembered settings travel unchanged.
     if (reset) {
       setError(null);
-      onConfirm(
-        initialSettings.megapixels,
-        initialSettings.multiple,
-        true,
-        initialSettings.frame_rate ?? null,
-      );
+      onConfirm({
+        megapixels: initialSettings.megapixels,
+        multiple: initialSettings.multiple,
+        mode: initialSettings.mode,
+        reset_size: true,
+        frame_rate: initialSettings.frame_rate ?? null,
+      });
       return;
     }
     if (parsedMegapixels === null) {
@@ -108,7 +121,13 @@ export function ResizeDialog({
     }
 
     setError(null);
-    onConfirm(parsedMegapixels, parsedMultiple, false, frameRateFromChoice(frameRate));
+    onConfirm({
+      megapixels: parsedMegapixels,
+      multiple: parsedMultiple,
+      mode,
+      reset_size: false,
+      frame_rate: frameRateFromChoice(frameRate),
+    });
   };
 
   return (
@@ -116,6 +135,7 @@ export function ResizeDialog({
       unsavedChanges={
         megapixels !== String(initialSettings.megapixels) ||
         multiple !== String(initialSettings.multiple) ||
+        mode !== initialSettings.mode ||
         frameRate !== frameRateChoice(initialSettings.frame_rate) ||
         reset
       }
@@ -127,9 +147,8 @@ export function ResizeDialog({
           <>Resets the size of each image and video. All other edits are kept.</>
         ) : (
           <>
-            Scales each image and MP4 to about this many megapixels at its own aspect ratio, with
-            both sides on the pixel grid. The few pixels left over are trimmed from the center, and
-            smaller files are never upscaled. Each original is stored so the editor can revert it.
+            {MODE_DESCRIPTIONS[mode]} The few pixels left over are trimmed from the center. Each
+            original is stored so the editor can revert it.
           </>
         )
       }
@@ -201,13 +220,24 @@ export function ResizeDialog({
           </p>
         )}
       </div>
-      <DialogSelect
-        label="Video frame rate"
-        value={frameRate}
-        options={FRAME_RATE_OPTIONS}
-        disabled={busy || reset}
-        onChange={setFrameRate}
-      />
+      <div className="field">
+        <div className="field-row">
+          <DialogSelect
+            label="Resize"
+            value={mode}
+            options={MODE_OPTIONS}
+            disabled={busy || reset}
+            onChange={setMode}
+          />
+          <DialogSelect
+            label="Video frame rate"
+            value={frameRate}
+            options={FRAME_RATE_OPTIONS}
+            disabled={busy || reset}
+            onChange={setFrameRate}
+          />
+        </div>
+      </div>
       <Checkbox
         label="Reset size to the original"
         checked={reset}

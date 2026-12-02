@@ -32,7 +32,46 @@ describe("ResizeDialog", () => {
     await user.click(screen.getByRole("button", { name: "Resize" }));
 
     expect(screen.getByLabelText(RESET_LABEL)).not.toBeChecked();
-    expect(onConfirm).toHaveBeenCalledWith(1.5, 8, false, null);
+    expect(onConfirm).toHaveBeenCalledWith({
+      megapixels: 1.5,
+      multiple: 8,
+      mode: "larger",
+      reset_size: false,
+      frame_rate: null,
+    });
+  });
+
+  it("offers only larger, only smaller, then both, defaulting to only larger", () => {
+    renderDialog();
+
+    const mode = screen.getByRole("combobox", { name: "Resize" });
+    expect(mode).toHaveValue("larger");
+    expect(
+      Array.from(mode.querySelectorAll("option"), (option) => [option.value, option.textContent]),
+    ).toEqual([
+      ["larger", "Only larger media"],
+      ["smaller", "Only smaller media"],
+      ["both", "Both larger and smaller media"],
+    ]);
+  });
+
+  it("sends the chosen mode and says what it does", async () => {
+    const user = userEvent.setup();
+    const onConfirm = renderDialog();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Resize" }), "smaller");
+
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /Enlarges each image and MP4 below/,
+    );
+    await user.click(screen.getByRole("button", { name: "Resize" }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ mode: "smaller" }));
+  });
+
+  it("starts from the remembered mode", () => {
+    renderDialog({ mode: "both" });
+
+    expect(screen.getByRole("combobox", { name: "Resize" })).toHaveValue("both");
   });
 
   it("submits the values typed into the fields", async () => {
@@ -45,7 +84,9 @@ describe("ResizeDialog", () => {
     await user.type(screen.getByLabelText("Multiple of (px)"), "64");
     await user.click(screen.getByRole("button", { name: "Resize" }));
 
-    expect(onConfirm).toHaveBeenCalledWith(4, 64, false, null);
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ megapixels: 4, multiple: 64, reset_size: false }),
+    );
   });
 
   it("sends a chosen video frame rate, and Keep as null", async () => {
@@ -56,20 +97,28 @@ describe("ResizeDialog", () => {
     await user.selectOptions(screen.getByLabelText("Video frame rate"), "16");
     await user.click(screen.getByRole("button", { name: "Resize" }));
 
-    expect(onConfirm).toHaveBeenLastCalledWith(2, 32, false, 16);
+    expect(onConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ frame_rate: 16 }));
   });
 
   it("resets with the remembered settings even while a field cannot be read", async () => {
     const user = userEvent.setup();
-    const onConfirm = renderDialog({ megapixels: 1.5, multiple: 8, frame_rate: 24 });
+    const onConfirm = renderDialog({ megapixels: 1.5, multiple: 8, mode: "both", frame_rate: 24 });
 
     await user.clear(screen.getByLabelText("Megapixels"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Resize" }), "smaller");
     await user.click(screen.getByLabelText(RESET_LABEL));
 
     expect(screen.getByLabelText("Megapixels")).toBeDisabled();
     expect(screen.getByLabelText("Multiple of (px)")).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Resize" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Reset size" }));
-    expect(onConfirm).toHaveBeenCalledWith(1.5, 8, true, 24);
+    expect(onConfirm).toHaveBeenCalledWith({
+      megapixels: 1.5,
+      multiple: 8,
+      mode: "both",
+      reset_size: true,
+      frame_rate: 24,
+    });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

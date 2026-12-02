@@ -11,7 +11,13 @@ const prep: Workflow = {
   steps: [
     {
       job_type: "resize",
-      settings: { megapixels: 1, multiple: 16, frame_rate: null, reset_size: false },
+      settings: {
+        megapixels: 1,
+        multiple: 16,
+        mode: "larger",
+        frame_rate: null,
+        reset_size: false,
+      },
     },
     { job_type: "strip_metadata", settings: {} },
   ],
@@ -48,7 +54,7 @@ describe("App: workflows", () => {
       "listitem",
     );
     expect(steps.map((step) => step.textContent)).toEqual([
-      "1Resize1 MP · multiple of 16",
+      "1Resize1 MP · multiple of 16 · only larger",
       "2Strip metadataNo settings",
     ]);
     await user.click(within(dialog).getByRole("button", { name: "Run workflow" }));
