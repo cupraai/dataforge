@@ -815,6 +815,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         },
         batch_rename: { stem: "", start_number: 1 },
         find_duplicates: { threshold: "near" },
+        check_quality: {
+          resolution: 1024,
+          video_resolution: 512,
+          fps: 24,
+          min_seconds: 1,
+          max_seconds: 10,
+        },
         train_lora: { trigger_word: "", prompts: [], model: "krea2_turbo" },
         watermark: {
           text_enabled: true,

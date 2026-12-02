@@ -69,6 +69,14 @@ export function stepSummary(step: WorkflowStep): string {
     }
     case "find_duplicates":
       return `${step.settings.threshold[0].toUpperCase()}${step.settings.threshold.slice(1)} matches`;
+    case "check_quality": {
+      const s = step.settings;
+      return join([
+        `Images at ${s.resolution} px`,
+        `video at ${s.video_resolution} px and ${s.fps} fps`,
+        `clips ${seconds(s.min_seconds)} to ${seconds(s.max_seconds)}`,
+      ]);
+    }
     case "batch_rename":
       return `${step.settings.stem || "Unnamed"}, numbered from ${step.settings.start_number}`;
     case "verify_captions": {

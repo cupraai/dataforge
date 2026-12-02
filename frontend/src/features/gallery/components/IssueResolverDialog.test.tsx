@@ -37,6 +37,7 @@ function makeIssueItem(name: string, overrides: Partial<GalleryItem> = {}): Gall
     rule_findings: [],
     has_issue_file: true,
     has_duplicate_file: false,
+    quality_findings: [],
     has_backup: false,
     tags: [],
     has_candidate: false,

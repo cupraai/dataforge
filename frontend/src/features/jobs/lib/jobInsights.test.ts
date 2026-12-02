@@ -82,6 +82,18 @@ describe("jobHeadline", () => {
     );
   });
 
+  it("names the files a quality check flagged", () => {
+    expect(jobHeadline(finished({ job_type: "check_quality", stats: { flagged: 3 } }))).toBe(
+      "3 files flagged",
+    );
+    expect(
+      jobHeadline(finished({ job_type: "check_quality", stats: { flagged: 1, unusable: 1 } })),
+    ).toBe("1 file flagged, 1 with errors");
+    expect(jobHeadline(finished({ job_type: "check_quality", stats: {} }))).toBe(
+      "No quality problems found",
+    );
+  });
+
   it("names the captions a check flagged", () => {
     expect(jobHeadline(finished({ job_type: "verify_captions", stats: { issues_found: 1 } }))).toBe(
       "1 caption flagged",

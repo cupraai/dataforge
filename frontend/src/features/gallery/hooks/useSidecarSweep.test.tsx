@@ -32,6 +32,7 @@ function renderSweep(onSwept = vi.fn<() => void | Promise<void>>()) {
         folderLabel: "Photos",
         issueCount: 2,
         duplicateCount: 1,
+        qualityCount: 0,
         emptyCaptionCount: 3,
         onSwept,
       }),
@@ -71,6 +72,7 @@ describe("useSidecarSweep", () => {
           folderLabel: "Photos",
           issueCount: 0,
           duplicateCount: 0,
+          qualityCount: 0,
           emptyCaptionCount: 0,
           onSwept: vi.fn<() => void | Promise<void>>(),
         }),
@@ -90,6 +92,7 @@ describe("useSidecarSweep", () => {
           folderLabel: "this folder",
           issueCount: 2,
           duplicateCount: 1,
+          qualityCount: 0,
           emptyCaptionCount: 0,
           onSwept: vi.fn<() => void | Promise<void>>(),
         }),
@@ -104,7 +107,7 @@ describe("useSidecarSweep", () => {
   it("counts each kind separately", () => {
     const { result } = renderSweep();
 
-    expect(result.current.counts).toEqual({ issue: 2, duplicate: 1, empty_caption: 3 });
+    expect(result.current.counts).toEqual({ issue: 2, duplicate: 1, quality: 0, empty_caption: 3 });
 
     act(() => result.current.openSweep("duplicate"));
     expect(result.current.overlay.count).toBe(1);

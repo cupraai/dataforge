@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from api_errors import folder_not_found
 from captions import is_blank_caption_file, resolve_caption_file_name
-from constants import DUPLICATE_SIDECAR_SUFFIX, ISSUE_SIDECAR_SUFFIX
+from constants import DUPLICATE_SIDECAR_SUFFIX, ISSUE_SIDECAR_SUFFIX, QUALITY_SIDECAR_SUFFIX
 from file_trash import delete_path, trash_available
 from folder_scan import FolderScan, scan_folder
 from routes._helpers import resolve_folder
@@ -13,6 +13,7 @@ router = APIRouter()
 _SUFFIX_BY_KIND: dict[SidecarKind, str] = {
     "issue": ISSUE_SIDECAR_SUFFIX,
     "duplicate": DUPLICATE_SIDECAR_SUFFIX,
+    "quality": QUALITY_SIDECAR_SUFFIX,
 }
 
 

@@ -4,6 +4,7 @@ import type {
   BackupCaptionsStartRequest,
   BatchRenameStartRequest,
   CheckCaptionRulesStartRequest,
+  CheckQualityStartRequest,
   ComfyRunStartRequest,
   ComfyShowcaseStartRequest,
   FindDuplicatesStartRequest,
@@ -27,6 +28,7 @@ export interface JobStartBodies {
   set_captions: SetCaptionsStartRequest;
   replace_captions: ReplaceCaptionsStartRequest;
   find_duplicates: FindDuplicatesStartRequest;
+  check_quality: CheckQualityStartRequest;
   verify_captions: VerifyCaptionsStartRequest;
   check_caption_rules: CheckCaptionRulesStartRequest;
   edit_captions: EditCaptionsStartRequest;

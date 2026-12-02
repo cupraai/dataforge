@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { GalleryItem } from "@/shared/types";
 import type { MediaResolution } from "@/features/gallery/hooks/useMediaResolution";
 import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
@@ -9,6 +10,12 @@ import {
 } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 import { iconComfyUi } from "@/shared/brandIcons";
+import { iconBadgeCheck } from "@/shared/icons";
+import {
+  qualityCheckLabel,
+  qualitySummary,
+  worstQualitySeverity,
+} from "@/features/gallery/lib/quality";
 import { classNames } from "@/shared/lib/classNames";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
@@ -37,7 +44,11 @@ export function MediaInfoBar({
   const modifiedLabel = item.modified_at ? formatModifiedAt(item.modified_at) : null;
   const sizeLabel = item.size ? formatFileSize(item.size) : null;
   const showWorkflow = Boolean(hasComfyWorkflow && onInspectComfyWorkflow);
-  const hasMetaAfterSize = Boolean(resolution) || showWorkflow;
+  const [findingsPinned, setFindingsPinned] = useState(false);
+  const findings = item.quality_findings;
+  const hasQuality = findings.length > 0;
+  const hasMetaAfterResolution = showWorkflow || hasQuality;
+  const hasMetaAfterSize = Boolean(resolution) || hasMetaAfterResolution;
   const hasMetaAfterModified = Boolean(sizeLabel) || hasMetaAfterSize;
   const hasMediaMeta = Boolean(modifiedLabel) || hasMetaAfterModified;
 
@@ -90,9 +101,9 @@ export function MediaInfoBar({
           </div>
         </>
       )}
+      {resolution && <MetaDivider show={hasMetaAfterResolution} />}
       {showWorkflow && (
         <>
-          <MetaDivider show={Boolean(resolution)} />
           <div className="media-info__item">
             <Tooltip content="Inspect the embedded ComfyUI workflow">
               <button
@@ -106,7 +117,45 @@ export function MediaInfoBar({
             </Tooltip>
             <span className="media-info__label">Workflow</span>
           </div>
+          <MetaDivider show={hasQuality} />
         </>
+      )}
+      {hasQuality && (
+        <div className="media-info__item">
+          {/* A click pins the list, for reading it without holding the pointer still. */}
+          <Tooltip
+            content={
+              <ul className="media-info__findings">
+                {findings.map((finding) => (
+                  <li key={finding.check}>
+                    <strong>{qualityCheckLabel(finding)}.</strong> {finding.message}
+                  </li>
+                ))}
+              </ul>
+            }
+            open={findingsPinned}
+            placement="top"
+            bubbleClassName="media-info__findings-tip"
+          >
+            <button
+              type="button"
+              className={classNames(
+                "media-info__badge",
+                "media-info__badge--action",
+                worstQualitySeverity(findings) === "error"
+                  ? "media-info__badge--danger"
+                  : "media-info__badge--warning",
+              )}
+              aria-pressed={findingsPinned}
+              onClick={() => setFindingsPinned((pinned) => !pinned)}
+              onBlur={() => setFindingsPinned(false)}
+            >
+              <Icon icon={iconBadgeCheck} className="media-info__badge-icon" />
+              <span className="media-info__badge-label">{qualitySummary(findings)}</span>
+            </button>
+          </Tooltip>
+          <span className="media-info__label">Quality</span>
+        </div>
       )}
       {!hasMediaMeta && <p className="media-info__unavailable">Media details unavailable</p>}
     </div>

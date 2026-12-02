@@ -16,7 +16,7 @@ import {
   iconCopy,
   iconCopyPlus,
   iconExpand,
-  iconFiles,
+  iconCopyCheck,
   iconFolderInput,
   iconMessageWarning,
   iconPencilLine,
@@ -69,7 +69,7 @@ export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = {
     applies: isResolvableIssueItem,
   },
   review_candidate: { label: "Review candidate", icon: iconScanSquare, applies: isCandidateItem },
-  resolve_duplicate: { label: "Resolve duplicate", icon: iconFiles, applies: isDuplicateItem },
+  resolve_duplicate: { label: "Resolve duplicate", icon: iconCopyCheck, applies: isDuplicateItem },
   delete: { label: "Delete", icon: iconTrash2, danger: true, applies: anyItem },
 };
 

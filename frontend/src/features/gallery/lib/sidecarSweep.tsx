@@ -3,7 +3,7 @@ import type { NotifyOptions } from "@/shared/notifications/notifications";
 import type { SidecarDeleteResponse, SidecarKind } from "@/shared/types";
 import { trashName } from "@/shared/lib/platform";
 
-export const SIDECAR_SWEEP_KINDS = ["issue", "duplicate", "empty_caption"] as const;
+export const SIDECAR_SWEEP_KINDS = ["issue", "duplicate", "quality", "empty_caption"] as const;
 
 type SidecarSweepCopy = {
   singular: string;
@@ -34,6 +34,18 @@ export const SIDECAR_SWEEP_COPY: Record<SidecarKind, SidecarSweepCopy> = {
         This will delete <strong>{sidecarCountPhrase("duplicate", count)}</strong> in{" "}
         <strong>{folderLabel}</strong>. The duplicate media themselves are left untouched. Files are
         moved to the {trashName()}.
+      </>
+    ),
+  },
+  quality: {
+    singular: "quality finding file",
+    plural: "quality finding files",
+    title: "Delete all .quality.json files?",
+    description: (count, folderLabel) => (
+      <>
+        This will delete <strong>{sidecarCountPhrase("quality", count)}</strong> in{" "}
+        <strong>{folderLabel}</strong>. Media and captions are left untouched. Files are moved to
+        the {trashName()}.
       </>
     ),
   },

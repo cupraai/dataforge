@@ -1,0 +1,133 @@
+"""Check quality: judges each image and video at the size and rate AI-Toolkit trains it at."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from automation.selection import filter_media_list, list_folder_media, require_folder
+from automation.split_video import read_video_frames
+from constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
+from ffmpeg_bin import require_ffmpeg
+from ffmpeg_run import FfmpegCancelled
+from quality_checks import (
+    VIDEO_SAMPLE_FRAMES,
+    FrameRhythm,
+    QualityTarget,
+    check_image_file,
+    check_video_parts,
+)
+from quality_findings import save_quality_findings
+from quality_video import SAMPLE_SPAN, ffmpeg_frames, open_clip, probe_video, read_timeline
+from schemas import CheckQualityJobSettings, QualityFinding
+
+
+def list_check_quality_media(folder: Path) -> list[Path]:
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+
+
+def validate_check_quality_folder(folder: Path) -> None:
+    require_folder(folder)
+    if not list_check_quality_media(folder):
+        raise ValueError("No supported images or videos found in folder")
+
+
+def quality_target(settings: CheckQualityJobSettings) -> QualityTarget:
+    return QualityTarget(
+        resolution=settings.resolution,
+        video_resolution=settings.video_resolution,
+        fps=settings.fps,
+        min_seconds=settings.min_seconds,
+        max_seconds=settings.max_seconds,
+    )
+
+
+def _video_findings(
+    media_path: Path, target: QualityTarget, ffmpeg: str, should_cancel: ShouldCancel | None
+) -> list[QualityFinding]:
+    probe = probe_video(ffmpeg, media_path)
+    clip = open_clip(media_path, VIDEO_SAMPLE_FRAMES)
+    if clip is None or clip.fps <= 0 or clip.frame_count <= 0:
+        return check_video_parts(media_path, target, probe, None, None, None)
+    if not clip.frames:
+        start, end = SAMPLE_SPAN
+        times = np.linspace(clip.seconds * start, clip.seconds * end, VIDEO_SAMPLE_FRAMES)
+        clip = replace(clip, frames=ffmpeg_frames(ffmpeg, media_path, [float(t) for t in times]))
+    try:
+        timeline = read_timeline(ffmpeg, media_path, clip.fps, should_cancel)
+    except RuntimeError:
+        # A stream ffmpeg cannot finish decoding; the frames OpenCV read are still judged.
+        timeline = None
+    try:
+        rhythm = FrameRhythm(read_video_frames(ffmpeg, media_path, should_cancel).starts)
+    except (RuntimeError, ValueError):
+        rhythm = None
+    return check_video_parts(media_path, target, probe, clip, timeline, rhythm)
+
+
+def run_check_quality_job(
+    folder: Path,
+    *,
+    on_progress: ProgressCallback | None = None,
+    should_cancel: ShouldCancel | None = None,
+    ffmpeg: str | None = None,
+    selected_paths: list[Path] | None = None,
+    **settings: object,
+) -> dict[str, object]:
+    validate_check_quality_folder(folder)
+    media_files = filter_media_list(list_check_quality_media(folder), selected_paths)
+    target = quality_target(CheckQualityJobSettings.model_validate(settings))
+    has_video = any(path.suffix.lower() in VIDEO_EXTENSIONS for path in media_files)
+    resolved_ffmpeg = (
+        require_ffmpeg(ffmpeg, "FFmpeg was not found, so videos cannot be checked")
+        if has_video
+        else ""
+    )
+
+    def process(media_path: Path) -> FileOutcome:
+        try:
+            stat = media_path.stat()
+        except OSError as exc:
+            return FileOutcome.counted("read_error", exc)
+        try:
+            if media_path.suffix.lower() in VIDEO_EXTENSIONS:
+                findings = _video_findings(media_path, target, resolved_ffmpeg, should_cancel)
+            else:
+                findings = check_image_file(media_path, target)
+        except FfmpegCancelled:
+            return FileOutcome.cancelled()
+        try:
+            save_quality_findings(
+                media_path, findings, size=stat.st_size, mtime_ns=stat.st_mtime_ns
+            )
+        except OSError as exc:
+            return FileOutcome.counted("write_error", exc)
+        if not findings:
+            return FileOutcome.counted("success")
+        unusable = any(finding.severity == "error" for finding in findings)
+        return FileOutcome(
+            status="success",
+            stats={"success": 1, "flagged": 1, "unusable": int(unusable)},
+            fields={"description": "; ".join(finding.message for finding in findings)},
+        )
+
+    # ``flagged`` and ``unusable`` are sub-stats of success, so they must not count as processed.
+    return run_media_job(
+        folder,
+        media_files,
+        stats={
+            "total": len(media_files),
+            "success": 0,
+            "flagged": 0,
+            "unusable": 0,
+            "read_error": 0,
+            "write_error": 0,
+            "cancelled": 0,
+        },
+        process=process,
+        on_progress=on_progress,
+        should_cancel=should_cancel,
+    )

@@ -36,7 +36,7 @@ import { Tooltip } from "@/shared/ui/Tooltip";
 import {
   iconHammer,
   iconMessageWarning,
-  iconFiles,
+  iconCopyCheck,
   iconScanSquare,
   iconBan,
   iconListOrdered,
@@ -187,7 +187,7 @@ function ReviewMenu({ panel }: { panel: AutomationActions }) {
     },
     {
       label: "Duplicate groups",
-      icon: iconFiles,
+      icon: iconCopyCheck,
       tone: "accent",
       count: panel.duplicateGroupCount ?? 0,
       action: panel.onResolveDuplicates,

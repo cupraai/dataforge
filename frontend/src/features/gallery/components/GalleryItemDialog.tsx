@@ -50,7 +50,7 @@ import {
   iconChevronRight,
   iconClapperboard,
   iconCopyPlus,
-  iconFiles,
+  iconCopyCheck,
   iconFolderInput,
   iconScanSquare,
   iconSquarePen,
@@ -622,7 +622,7 @@ export function GalleryItemDialog({
                 {canResolveDuplicate && (
                   <IconButton
                     size={headerActionSize}
-                    icon={iconFiles}
+                    icon={iconCopyCheck}
                     label={`Resolve duplicate for ${item.name}`}
                     tooltip="Resolve duplicate"
                     tone="accent"

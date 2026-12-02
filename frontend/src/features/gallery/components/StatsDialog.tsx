@@ -17,7 +17,7 @@ import {
   iconBookOpen,
   iconCalendar,
   iconChartBar,
-  iconFiles,
+  iconCopyCheck,
   iconHourglass,
   iconImages,
   iconMessageCheck,
@@ -338,7 +338,7 @@ function Overview({ stats }: { stats: DatasetStats }) {
 
       {duplicates > 0 && (
         <p className="stats-dialog__status stats-dialog__status--info">
-          <Icon icon={iconFiles} className="stats-dialog__status-icon" />
+          <Icon icon={iconCopyCheck} className="stats-dialog__status-icon" />
           {duplicates} {duplicates === 1 ? "file is" : "files are"} in {duplicateGroups}{" "}
           {duplicateGroups === 1 ? "duplicate group" : "duplicate groups"}
         </p>

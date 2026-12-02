@@ -8,6 +8,8 @@ type CardBadgeVariant =
   | "gif"
   | "issue"
   | "duplicate"
+  | "quality"
+  | "quality-error"
   | "candidate"
   | "edited"
   | "watermarked";

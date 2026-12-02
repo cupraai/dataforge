@@ -23,6 +23,7 @@ export type JobSettingsByType = {
   edit_captions: AutomationSettings["edit_captions"];
   batch_rename: AutomationSettings["batch_rename"];
   find_duplicates: AutomationSettings["find_duplicates"];
+  check_quality: AutomationSettings["check_quality"];
   train_lora: AutomationSettings["train_lora"];
   watermark: AutomationSettings["watermark"];
   resize: AutomationSettings["resize"];
@@ -81,6 +82,13 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
     },
     batch_rename: { stem: "", start_number: 1 },
     find_duplicates: { threshold: "near" },
+    check_quality: {
+      resolution: 1024,
+      video_resolution: 512,
+      fps: 24,
+      min_seconds: 1,
+      max_seconds: 10,
+    },
     train_lora: { trigger_word: "", prompts: [], model: DEFAULT_TRAINING_MODEL },
     watermark: {
       text_enabled: true,

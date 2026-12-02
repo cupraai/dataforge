@@ -21,7 +21,7 @@ import { isUnseenJob } from "@/features/jobs/lib/jobSeen";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import {
   iconBot,
-  iconFiles,
+  iconCopyCheck,
   iconFilterX,
   iconFolder,
   iconMessageWarning,
@@ -113,7 +113,7 @@ function followUpsFor(
   ) {
     followUps.push({
       label: `Resolve ${plural(duplicateGroupCount, "duplicate group")}${within}`,
-      icon: iconFiles,
+      icon: iconCopyCheck,
       onClick: thenClose(actions.onResolveDuplicates),
     });
   }

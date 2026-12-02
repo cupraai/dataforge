@@ -5,12 +5,18 @@ import {
 } from "@/features/gallery/lib/captionStatus";
 import { isGif } from "@/features/gallery/lib/itemKind";
 import {
+  hasQualityFindings,
+  qualitySummary,
+  worstQualitySeverity,
+} from "@/features/gallery/lib/quality";
+import {
   iconFileImage,
-  iconFiles,
+  iconCopyCheck,
   iconMessageCheck,
   iconMessageDashed,
   iconMessageWarning,
   iconPencil,
+  iconBadgeCheck,
   iconScanSquare,
   iconStamp,
   type AppIcon,
@@ -76,9 +82,18 @@ export function rowMarkers(item: GalleryItem): RowMarker[] {
   if (item.has_duplicate_file) {
     markers.push({
       key: "duplicate",
-      icon: iconFiles,
+      icon: iconCopyCheck,
       label: "Duplicate",
       variant: "duplicate",
+    });
+  }
+  if (hasQualityFindings(item)) {
+    const error = worstQualitySeverity(item.quality_findings) === "error";
+    markers.push({
+      key: "quality",
+      icon: iconBadgeCheck,
+      label: `Quality: ${qualitySummary(item.quality_findings)}`,
+      variant: error ? "quality-error" : "quality",
     });
   }
   if (item.has_candidate) {

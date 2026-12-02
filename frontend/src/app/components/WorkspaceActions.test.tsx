@@ -392,10 +392,14 @@ describe("Workspace tools", () => {
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("menuitem", { name: "Verify captions" })).toHaveFocus();
 
-    // Check has three tools, so the fourth row lands on its last.
     focusTool("Edit captions");
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("menuitem", { name: "Find duplicates" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Check quality" })).toHaveFocus();
+
+    // Check has four tools, so Media's fifth row lands on its last.
+    focusTool("Watermark");
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("menuitem", { name: "Check quality" })).toHaveFocus();
 
     // Restore captions is disabled; its nearest enabled neighbour takes focus.
     focusTool("Split into clips");

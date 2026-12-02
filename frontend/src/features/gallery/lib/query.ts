@@ -1,5 +1,6 @@
 import { isResolvableIssueItem } from "./issues";
 import { isDuplicateItem } from "./duplicates";
+import { hasQualityFindings } from "./quality";
 import { isCandidateItem } from "./candidateReview";
 import { isUncaptionedItem } from "./reviewJump";
 import { isAudio, isMotion, isVideo } from "@/features/gallery/lib/itemKind";
@@ -15,7 +16,7 @@ export type ItemFilter = "all" | "captioned" | "issue" | "uncaptioned";
 /** video means has motion, so it covers GIFs as well as MP4s. */
 export type MediaTypeFilter = "all" | "image" | "video" | "audio";
 
-export type FileFilter = "all" | "edited" | "unedited" | "duplicates" | "candidates";
+export type FileFilter = "all" | "edited" | "unedited" | "duplicates" | "quality" | "candidates";
 
 /** Megapixels, seconds of video, and characters of a text caption. */
 export type RangeAxis = "megapixels" | "duration" | "caption_length";
@@ -46,6 +47,7 @@ const FILE_FILTER_VALUES = new Set<FileFilter>([
   "edited",
   "unedited",
   "duplicates",
+  "quality",
   "candidates",
 ]);
 
@@ -255,6 +257,7 @@ export function applyFileFilter(items: GalleryItem[], fileFilter: FileFilter): G
   if (fileFilter === "edited") return items.filter(isEditedItem);
   if (fileFilter === "unedited") return items.filter((item) => !isEditedItem(item));
   if (fileFilter === "duplicates") return items.filter(isDuplicateItem);
+  if (fileFilter === "quality") return items.filter(hasQualityFindings);
   if (fileFilter === "candidates") return items.filter(isCandidateItem);
   return items;
 }

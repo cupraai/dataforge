@@ -26,6 +26,7 @@ function item(
     rule_findings: [],
     has_issue_file: hasIssue,
     has_duplicate_file: hasDuplicate,
+    quality_findings: [],
     has_backup: false,
     tags: [],
     has_candidate: hasCandidate,
