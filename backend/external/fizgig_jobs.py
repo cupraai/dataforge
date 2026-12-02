@@ -14,6 +14,7 @@ from typing import Any, Literal
 from constants import MEDIA_EXTENSIONS
 from external.fizgig_client import (
     FIZGIG_CONTROL_TIMEOUT_SECONDS,
+    FIZGIG_LOSS_TIMEOUT_SECONDS,
     FizgigRefused,
     FizgigSession,
     FizgigUnavailable,
@@ -465,7 +466,7 @@ class FizgigTrainer:
     def loss_history(self, name: str) -> TrainingLossResponse:
         """Only the current run's, as its samples are."""
         try:
-            with FizgigSession() as session:
+            with FizgigSession(FIZGIG_LOSS_TIMEOUT_SECONDS) as session:
                 if _current_run(session, name) is None:
                     return TrainingLossResponse(available=True)
                 graph = session.get_json(LOSS_PATH, live="1")

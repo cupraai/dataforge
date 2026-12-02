@@ -30,6 +30,17 @@ class LossPointsTests(unittest.TestCase):
         self.assertEqual(points[-1].step, 10_000)
         self.assertTrue(all(abs(point.loss - 0.5) < 0.05 for point in points))
 
+    def test_a_log_whose_steps_start_over_stays_bounded(self) -> None:
+        steps = [(step, 0.5) for step in range(1, 100_001)] + [
+            (step, 0.25) for step in range(1, 11)
+        ]
+
+        points = loss_points(steps)
+
+        self.assertLessEqual(len(points), LOSS_GRAPH_MAX_POINTS)
+        self.assertEqual([point.step for point in points], sorted(point.step for point in points))
+        self.assertEqual(points[-1].step, 100_000)
+
     def test_leaves_out_losses_that_are_not_numbers(self) -> None:
         points = loss_points([(1, float("nan")), (2, float("inf")), (3, 0.1)])
 

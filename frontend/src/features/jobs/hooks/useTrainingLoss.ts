@@ -13,9 +13,10 @@ export function useExternalTrainingLoss(job: ExternalJob | null): TrainingLossPo
   const run = job && externalJobShowsSamples(job) ? job : null;
   const { data } = useQuery({
     queryKey: jobKeys.loss(run?.provider ?? "ai_toolkit", run?.name ?? ""),
-    queryFn: async ({ signal }) => {
-      const { points } = await fetchTrainingLoss(run!.provider, run!.name, signal);
-      return points;
+    queryFn: async ({ client, queryKey, signal }) => {
+      const { points, available } = await fetchTrainingLoss(run!.provider, run!.name, signal);
+      // A trainer that misses one poll, say slow to read a long run's log, keeps the graph drawn.
+      return available ? points : (client.getQueryData<TrainingLossPoint[]>(queryKey) ?? NO_POINTS);
     },
     enabled: run !== null,
     refetchInterval: POLL_MS,
