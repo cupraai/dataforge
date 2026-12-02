@@ -29,7 +29,8 @@ import {
   countDuplicates,
   isDuplicateItem,
 } from "@/features/gallery/lib/duplicates";
-import { countQualityFindings } from "@/features/gallery/lib/quality";
+import { countQualityFindings, hasQualityFindings } from "@/features/gallery/lib/quality";
+import { useQualityReviewOverlay } from "@/features/gallery/hooks/useQualityReviewOverlay";
 import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { countResolvableIssues } from "@/features/gallery/lib/issues";
@@ -255,6 +256,7 @@ export function useAppWorkspace() {
   );
   const reviewIssueCount = useMemo(() => countResolvableIssues(reviewItems), [reviewItems]);
   const duplicateGroupCount = useMemo(() => countDuplicateGroups(reviewItems), [reviewItems]);
+  const reviewQualityCount = useMemo(() => countQualityFindings(reviewItems), [reviewItems]);
   const candidateCount = useMemo(() => countCandidates(reviewItems), [reviewItems]);
   const candidateSourcePaths = useMemo(
     () => items.filter(isCandidateItem).map((item) => item.path),
@@ -285,6 +287,22 @@ export function useAppWorkspace() {
     [closeGalleryItem, folderPath, openDuplicateResolver],
   );
   const duplicateResolver = { ...duplicateResolverOverlay, resolveGalleryItemDuplicate };
+
+  const qualityReviewOverlay = useQualityReviewOverlay({
+    onItemsRemoved: gallery.onGalleryItemsDeleted,
+    refresh: refreshFolder,
+    onReturnToItem: gallery.openGalleryItem,
+  });
+  const { openQualityReview } = qualityReviewOverlay;
+  const reviewGalleryItemQuality = useCallback(
+    (item: GalleryItem) => {
+      if (!hasQualityFindings(item)) return;
+      closeGalleryItem();
+      openQualityReview([item], item.path);
+    },
+    [closeGalleryItem, openQualityReview],
+  );
+  const qualityReview = { ...qualityReviewOverlay, reviewGalleryItemQuality };
   const settleAllCandidates = useSettleAllCandidates({
     folderLabel,
     folderItemCount: items.length,
@@ -342,6 +360,15 @@ export function useAppWorkspace() {
                 undefined,
                 reviewPaths ?? undefined,
               );
+            })
+        : undefined,
+    qualityCount: reviewQualityCount,
+    onReviewQuality:
+      reviewQualityCount > 0
+        ? () =>
+            void requestTransition(() => {
+              gallery.closeGalleryItem();
+              openQualityReview(reviewItems);
             })
         : undefined,
     candidateCount,
@@ -449,6 +476,7 @@ export function useAppWorkspace() {
     settings,
     shortcuts,
     duplicateResolver,
+    qualityReview,
     candidateReview,
   };
 }

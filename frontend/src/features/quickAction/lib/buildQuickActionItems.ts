@@ -39,6 +39,7 @@ import {
   iconEye,
   iconEyeOff,
   iconCopyCheck,
+  iconBadgeCheck,
   iconFolder,
   iconFilter,
   iconFilterX,
@@ -363,6 +364,8 @@ export interface ReviewCommandOptions {
   onResolveIssues?: () => void;
   duplicateGroupCount: number;
   onResolveDuplicates?: () => void;
+  qualityCount: number;
+  onReviewQuality?: () => void;
   candidateCount: number;
   onReviewCandidates?: () => void;
 }
@@ -372,6 +375,8 @@ export function buildReviewCommandItems({
   onResolveIssues,
   duplicateGroupCount,
   onResolveDuplicates,
+  qualityCount,
+  onReviewQuality,
   candidateCount,
   onReviewCandidates,
   scope,
@@ -400,6 +405,18 @@ export function buildReviewCommandItems({
       icon: iconCopyCheck,
       keywords: "dedupe near identical similar copies clones compare review",
       run: onResolveDuplicates,
+    });
+  }
+
+  if (onReviewQuality) {
+    items.push({
+      id: "cmd:review-quality",
+      section: "commands",
+      label: "Review quality findings",
+      detail: `${qualityCount} flagged${within}`,
+      icon: iconBadgeCheck,
+      keywords: "check quality blur noise soft compression training lora unusable keep delete",
+      run: onReviewQuality,
     });
   }
 

@@ -15,6 +15,7 @@ import type { CandidateReviewDialog } from "@/features/gallery/components/Candid
 import type { DuplicateResolverDialog } from "@/features/gallery/components/DuplicateResolverDialog";
 import type { GalleryItemDialog } from "@/features/gallery/components/GalleryItemDialog";
 import type { IssueResolverDialog } from "@/features/gallery/components/IssueResolverDialog";
+import type { QualityReviewDialog } from "@/features/gallery/components/QualityReviewDialog";
 import type { StatsDialog } from "@/features/gallery/components/StatsDialog";
 import type { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
 import type { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
@@ -73,6 +74,7 @@ export type AppOverlaysProps = {
   instructions: InstructionsOverlayState;
   stats: ComponentProps<typeof StatsDialog>;
   duplicateResolver: PagingOverlayState<ComponentProps<typeof DuplicateResolverDialog>>;
+  qualityReview: PagingOverlayState<ComponentProps<typeof QualityReviewDialog>>;
   candidateReview: PagingOverlayState<ComponentProps<typeof CandidateReviewDialog>>;
   jobStart: JobStartConfirmState;
   automation: AutomationDialogsState;

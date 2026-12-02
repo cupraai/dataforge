@@ -7,6 +7,7 @@ const SCROLL_LOCK_CLASSES = [
   "gallery-item-dialog-open",
   "issue-resolver-dialog-open",
   "duplicate-resolver-dialog-open",
+  "quality-review-dialog-open",
   "candidate-review-dialog-open",
   "folder-instructions-dialog-open",
   "dialog-open",

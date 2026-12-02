@@ -261,6 +261,16 @@ describe("Workspace tools", () => {
     expect(onResolveIssues).toHaveBeenCalledOnce();
   });
 
+  it("opens the quality review from its queue", async () => {
+    const user = userEvent.setup();
+    const onReviewQuality = vi.fn<() => void>();
+    renderActions({ qualityCount: 3, onReviewQuality });
+    await user.click(screen.getByRole("button", { name: /^Review/ }));
+    const menu = screen.getByRole("menu", { name: "Review queues" });
+    await user.click(within(menu).getByRole("menuitem", { name: /Quality findings/ }));
+    expect(onReviewQuality).toHaveBeenCalledOnce();
+  });
+
   it("shows system specifications independently of the Tools menu", async () => {
     const user = userEvent.setup();
     renderActions();

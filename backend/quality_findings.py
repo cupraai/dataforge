@@ -1,7 +1,8 @@
 """Check quality's sidecar: findings plus the size and mtime of the file they describe.
 
 Named after the whole filename. Findings describe pixels, so a file changed since the check
-reads as unchecked rather than carrying another version's verdict.
+reads as unchecked rather than carrying another version's verdict. A hand-written record with
+no ``checked`` stat, such as the sample dataset's, applies to whatever file is there.
 """
 
 from __future__ import annotations
@@ -22,11 +23,13 @@ from schemas import QualityFinding
 @dataclass(frozen=True)
 class QualityRecord:
     findings: tuple[QualityFinding, ...]
-    #: The checked file's size and mtime.
-    size: int
-    mtime_ns: int
+    #: The checked file's size and mtime; ``None`` for a hand-written record.
+    size: int | None
+    mtime_ns: int | None
 
     def describes(self, size: int, mtime_ns: int) -> bool:
+        if self.size is None or self.mtime_ns is None:
+            return True
         return self.size == size and self.mtime_ns == mtime_ns
 
 
@@ -44,11 +47,15 @@ def _record_from_json(raw: bytes) -> QualityRecord | None:
         return None
     checked = data.get("checked")
     entries = data.get("findings")
-    if not isinstance(checked, dict) or not isinstance(entries, list):
+    if not isinstance(entries, list):
         return None
-    size, mtime_ns = checked.get("size"), checked.get("mtime_ns")
-    if not isinstance(size, int) or not isinstance(mtime_ns, int):
-        return None
+    size = mtime_ns = None
+    if checked is not None:
+        if not isinstance(checked, dict):
+            return None
+        size, mtime_ns = checked.get("size"), checked.get("mtime_ns")
+        if not isinstance(size, int) or not isinstance(mtime_ns, int):
+            return None
     findings: list[QualityFinding] = []
     for entry in entries:
         try:

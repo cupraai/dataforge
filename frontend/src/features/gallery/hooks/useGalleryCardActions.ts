@@ -21,6 +21,7 @@ interface UseGalleryCardActionsOptions {
   onResolveIssue: (item: GalleryItem) => void;
   onReviewCandidate: (item: GalleryItem) => void;
   onResolveDuplicate: (item: GalleryItem) => void;
+  onReviewQuality: (item: GalleryItem) => void;
   onRenamed: (path: string, renamedPath: string) => void;
 }
 
@@ -70,6 +71,9 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
             break;
           case "resolve_duplicate":
             handlers.onResolveDuplicate(item);
+            break;
+          case "review_quality":
+            handlers.onReviewQuality(item);
             break;
           case "delete":
             handlers.openDeleteConfirmFor(item.path);

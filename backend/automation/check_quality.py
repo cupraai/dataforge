@@ -24,6 +24,8 @@ from quality_findings import save_quality_findings
 from quality_video import SAMPLE_SPAN, ffmpeg_frames, open_clip, probe_video, read_timeline
 from schemas import CheckQualityJobSettings, QualityFinding
 
+FFMPEG_MISSING_MESSAGE = "FFmpeg was not found, so videos cannot be checked"
+
 
 def list_check_quality_media(folder: Path) -> list[Path]:
     return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
@@ -68,6 +70,18 @@ def _video_findings(
     return check_video_parts(media_path, target, probe, clip, timeline, rhythm)
 
 
+def media_quality_findings(
+    media_path: Path,
+    target: QualityTarget,
+    ffmpeg: str,
+    should_cancel: ShouldCancel | None = None,
+) -> list[QualityFinding]:
+    """``ffmpeg`` is only read for a video."""
+    if media_path.suffix.lower() in VIDEO_EXTENSIONS:
+        return _video_findings(media_path, target, ffmpeg, should_cancel)
+    return check_image_file(media_path, target)
+
+
 def run_check_quality_job(
     folder: Path,
     *,
@@ -81,11 +95,7 @@ def run_check_quality_job(
     media_files = filter_media_list(list_check_quality_media(folder), selected_paths)
     target = quality_target(CheckQualityJobSettings.model_validate(settings))
     has_video = any(path.suffix.lower() in VIDEO_EXTENSIONS for path in media_files)
-    resolved_ffmpeg = (
-        require_ffmpeg(ffmpeg, "FFmpeg was not found, so videos cannot be checked")
-        if has_video
-        else ""
-    )
+    resolved_ffmpeg = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE) if has_video else ""
 
     def process(media_path: Path) -> FileOutcome:
         try:
@@ -93,10 +103,7 @@ def run_check_quality_job(
         except OSError as exc:
             return FileOutcome.counted("read_error", exc)
         try:
-            if media_path.suffix.lower() in VIDEO_EXTENSIONS:
-                findings = _video_findings(media_path, target, resolved_ffmpeg, should_cancel)
-            else:
-                findings = check_image_file(media_path, target)
+            findings = media_quality_findings(media_path, target, resolved_ffmpeg, should_cancel)
         except FfmpegCancelled:
             return FileOutcome.cancelled()
         try:

@@ -639,6 +639,11 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({ cleared: body.paths ?? [], failed: [] });
     }
 
+    if (url.pathname === "/api/quality/dismiss" && method === "POST") {
+      const body = init?.body ? JSON.parse(init.body as string) : {};
+      return jsonResponse({ cleared: body.paths ?? [], failed: [] });
+    }
+
     if (url.pathname === "/api/automation/comfy-showcase/loras") {
       const names = options.comfyLoras ?? [
         "LORAS/subject_000001000.safetensors",

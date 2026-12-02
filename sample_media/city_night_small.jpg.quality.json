@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {
+      "check": "low_resolution",
+      "severity": "error",
+      "message": "Trains at its own 320 × 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail."
+    },
+    {
+      "check": "dark",
+      "severity": "warning",
+      "message": "Very dark: half of it is below 10% brightness."
+    }
+  ]
+}

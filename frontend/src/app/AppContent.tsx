@@ -52,6 +52,7 @@ export function AppContent() {
     settings,
     shortcuts,
     duplicateResolver,
+    qualityReview,
     candidateReview,
     sidecarSweep,
     settleAllCandidates,
@@ -106,6 +107,7 @@ export function AppContent() {
     onResolveIssue: gallery.onResolveGalleryItemIssue,
     onReviewCandidate: candidateReview.reviewGalleryItemCandidate,
     onResolveDuplicate: duplicateResolver.resolveGalleryItemDuplicate,
+    onReviewQuality: qualityReview.reviewGalleryItemQuality,
     onRenamed: gallery.onGalleryItemRenamed,
   });
   // History as the gallery's own way in, its folder under the editor, so Back lands there.
@@ -291,6 +293,7 @@ export function AppContent() {
                 transitionRef,
                 onReviewCandidate: candidateReview.reviewGalleryItemCandidate,
                 onResolveDuplicate: duplicateResolver.resolveGalleryItemDuplicate,
+                onReviewQuality: qualityReview.reviewGalleryItemQuality,
                 // The video editor, or a run opened from this file's workflow, covers the viewer.
                 suspended: editorRequest !== null || automation.dialogs.comfyRun.open,
                 onGenerateFromWorkflow: automation.openEmbeddedGenerate,
@@ -312,6 +315,7 @@ export function AppContent() {
                 },
               }}
               duplicateResolver={duplicateResolver.overlay}
+              qualityReview={qualityReview.overlay}
               candidateReview={candidateReview.overlay}
               jobStart={automation.jobStartConfirm}
               automation={automation.dialogs}

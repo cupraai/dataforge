@@ -35,20 +35,6 @@
     @include dialog-meta-divider;
   }
 
-  &__findings {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    text-align: left;
-  }
-
-  &__findings-tip {
-    max-width: min(26rem, calc(100vw - 1rem));
-  }
-
   &__unavailable {
     margin: 0;
     color: var(--text-muted);
@@ -71,15 +57,6 @@
     line-height: 1;
     text-transform: uppercase;
     letter-spacing: var(--tracking-caps);
-
-    // Quality findings: the hue says how bad before the tooltip says what.
-    &--warning {
-      --meta-badge: var(--warning);
-    }
-
-    &--danger {
-      --meta-badge: var(--danger);
-    }
 
     &--action {
       cursor: pointer;

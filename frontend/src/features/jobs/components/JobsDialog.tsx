@@ -22,6 +22,7 @@ import { DialogShell } from "@/shared/ui/DialogShell";
 import {
   iconBot,
   iconCopyCheck,
+  iconBadgeCheck,
   iconFilterX,
   iconFolder,
   iconMessageWarning,
@@ -69,6 +70,8 @@ export type CurrentJobActions = Pick<
   | "onResolveIssues"
   | "duplicateGroupCount"
   | "onResolveDuplicates"
+  | "qualityCount"
+  | "onReviewQuality"
   | "candidateCount"
   | "onReviewCandidates"
 >;
@@ -96,7 +99,7 @@ function followUpsFor(
     action?.();
   };
   const followUps: JobFollowUp[] = [];
-  const { issueCount = 0, duplicateGroupCount = 0, candidateCount = 0 } = actions;
+  const { issueCount = 0, duplicateGroupCount = 0, qualityCount = 0, candidateCount = 0 } = actions;
   const within = reviewScopeSuffix(actions.reviewScope);
 
   if (issueCount > 0 && actions.onResolveIssues && ISSUE_JOB_TYPES.has(job.job_type)) {
@@ -115,6 +118,13 @@ function followUpsFor(
       label: `Resolve ${plural(duplicateGroupCount, "duplicate group")}${within}`,
       icon: iconCopyCheck,
       onClick: thenClose(actions.onResolveDuplicates),
+    });
+  }
+  if (qualityCount > 0 && actions.onReviewQuality && job.job_type === "check_quality") {
+    followUps.push({
+      label: `Review ${plural(qualityCount, "flagged file")}${within}`,
+      icon: iconBadgeCheck,
+      onClick: thenClose(actions.onReviewQuality),
     });
   }
   if (

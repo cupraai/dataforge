@@ -51,6 +51,7 @@ import {
   iconClapperboard,
   iconCopyPlus,
   iconCopyCheck,
+  iconBadgeCheck,
   iconFolderInput,
   iconSquareExclamationPoint,
   iconSquarePen,
@@ -64,6 +65,7 @@ import {
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
+import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import {
   isAudio,
   isEditableAudio,
@@ -151,6 +153,7 @@ interface GalleryItemDialogProps {
   onResolveIssue?: (item: GalleryItem) => void;
   onReviewCandidate?: (item: GalleryItem) => void;
   onResolveDuplicate?: (item: GalleryItem) => void;
+  onReviewQuality?: (item: GalleryItem) => void;
   /** Offered in the ComfyUI workflow dialog for an output that can run as a generation. */
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
   /** Whether the open item is in the gallery selection; X toggles it when this is given. */
@@ -190,6 +193,7 @@ export function GalleryItemDialog({
   onResolveIssue,
   onReviewCandidate,
   onResolveDuplicate,
+  onReviewQuality,
   onGenerateFromWorkflow,
   selected = false,
   onToggleSelect,
@@ -476,6 +480,11 @@ export function GalleryItemDialog({
     void leave(() => onResolveDuplicate(item));
   }, [busy, leave, item, onResolveDuplicate]);
 
+  const handleReviewQuality = useCallback(() => {
+    if (!item || busy || !onReviewQuality) return;
+    void leave(() => onReviewQuality(item));
+  }, [busy, leave, item, onReviewQuality]);
+
   // Derived above the early return so the hooks below are not called conditionally.
   const canEditVideoItem = item ? isEditableVideo(item) : false;
   const videoEditor = useVideoEditorLauncher();
@@ -552,6 +561,7 @@ export function GalleryItemDialog({
   const canResolveIssue = isResolvableIssueItem(item) && Boolean(onResolveIssue);
   const canReviewCandidate = isCandidateItem(item) && Boolean(onReviewCandidate);
   const canResolveDuplicate = isDuplicateItem(item) && Boolean(onResolveDuplicate);
+  const canReviewQuality = hasQualityFindings(item) && Boolean(onReviewQuality);
   // Destination folder only; a missing onCopied costs the refresh, not the save.
   const canCaptureFrame = (itemIsVideo || itemIsGif) && Boolean(currentFolder);
   const editKind = canEditVideoItem
@@ -606,7 +616,7 @@ export function GalleryItemDialog({
             )}
           </div>
           <div className="gallery-item-dialog__header-actions">
-            {(canReviewCandidate || canResolveDuplicate) && (
+            {(canReviewCandidate || canResolveDuplicate || canReviewQuality) && (
               <div className="gallery-item-dialog__review-actions">
                 {canReviewCandidate && (
                   <IconButton
@@ -627,6 +637,17 @@ export function GalleryItemDialog({
                     tooltip="Resolve duplicate"
                     tone="accent"
                     onClick={handleResolveDuplicate}
+                    disabled={busy}
+                  />
+                )}
+                {canReviewQuality && (
+                  <IconButton
+                    size={headerActionSize}
+                    icon={iconBadgeCheck}
+                    label={`Review quality of ${item.name}`}
+                    tooltip="Review quality"
+                    tone="accent"
+                    onClick={handleReviewQuality}
                     disabled={busy}
                   />
                 )}
