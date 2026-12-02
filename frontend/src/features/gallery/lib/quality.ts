@@ -5,6 +5,10 @@ export function hasQualityFindings(item: GalleryItem): boolean {
   return item.quality_findings.length > 0;
 }
 
+export function listQualityItems(items: readonly GalleryItem[]): GalleryItem[] {
+  return items.filter(hasQualityFindings);
+}
+
 export function countQualityFindings(items: readonly GalleryItem[]): number {
   let count = 0;
   for (const item of items) if (hasQualityFindings(item)) count += 1;

@@ -394,6 +394,26 @@ class DuplicateDismissResponse(BaseModel):
     failed: list[str] = Field(default_factory=list)
 
 
+class QualityDismissRequest(BaseModel):
+    #: Findings are cleared and no media is touched; a rerun can flag the files again.
+    paths: list[str] = Field(min_length=1)
+
+
+class QualityDismissResponse(BaseModel):
+    cleared: list[str]
+    failed: list[str] = Field(default_factory=list)
+
+
+class QualityCheckRequest(BaseModel):
+    #: Checked with its folder's remembered Check quality settings, as the job would.
+    path: str
+
+
+class QualityCheckResponse(BaseModel):
+    #: The file as its folder lists it now, carrying the new findings.
+    item: GalleryItem
+
+
 class SidecarDeleteRequest(BaseModel):
     folder: str
     kind: SidecarKind
@@ -606,6 +626,7 @@ type GalleryCardAction = Literal[
     "resolve_issue",
     "review_candidate",
     "resolve_duplicate",
+    "review_quality",
     "delete",
 ]
 

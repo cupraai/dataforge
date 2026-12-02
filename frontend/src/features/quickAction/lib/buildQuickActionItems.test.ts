@@ -193,7 +193,7 @@ describe("buildFolderCommandItems", () => {
 });
 
 describe("buildReviewCommandItems", () => {
-  const counts = { issueCount: 2, duplicateGroupCount: 1, candidateCount: 3 };
+  const counts = { issueCount: 2, duplicateGroupCount: 1, qualityCount: 4, candidateCount: 3 };
 
   it("offers only the reviews that have work", () => {
     expect(buildReviewCommandItems(counts)).toEqual([]);
@@ -207,21 +207,29 @@ describe("buildReviewCommandItems", () => {
       ...counts,
       onResolveIssues: vi.fn<() => void>(),
       onResolveDuplicates: vi.fn<() => void>(),
+      onReviewQuality: vi.fn<() => void>(),
       onReviewCandidates: vi.fn<() => void>(),
     });
 
-    expect(items.map((item) => item.detail)).toEqual(["2 flagged", "1 group", "3 waiting"]);
+    expect(items.map((item) => item.detail)).toEqual([
+      "2 flagged",
+      "1 group",
+      "4 flagged",
+      "3 waiting",
+    ]);
   });
 
   it.each([
     ["warnings", "cmd:resolve-issues"],
     ["dedupe", "cmd:resolve-duplicates"],
+    ["noise", "cmd:review-quality"],
     ["side by side", "cmd:review-candidates"],
   ])("finds %s as %s", (query, id) => {
     const items = buildReviewCommandItems({
       ...counts,
       onResolveIssues: vi.fn<() => void>(),
       onResolveDuplicates: vi.fn<() => void>(),
+      onReviewQuality: vi.fn<() => void>(),
       onReviewCandidates: vi.fn<() => void>(),
     });
 
@@ -346,6 +354,7 @@ function commandItems(overrides: Partial<CommandOptions> = {}) {
       issueCount: 1,
       onResolveIssues: vi.fn<() => void>(),
       duplicateGroupCount: 0,
+      qualityCount: 0,
       candidateCount: 0,
     },
     settleAllCandidates: {

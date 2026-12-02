@@ -54,6 +54,7 @@ function setupHost(
       onEditSysprompt: vi.fn<() => void>(),
       issueCount: 0,
       duplicateGroupCount: 0,
+      qualityCount: 0,
       candidateCount: 0,
     }),
   );

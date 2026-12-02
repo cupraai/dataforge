@@ -29,6 +29,7 @@ function handlers() {
     onResolveIssue: vi.fn<(item: GalleryItem) => void>(),
     onReviewCandidate: vi.fn<(item: GalleryItem) => void>(),
     onResolveDuplicate: vi.fn<(item: GalleryItem) => void>(),
+    onReviewQuality: vi.fn<(item: GalleryItem) => void>(),
     onRenamed: vi.fn<(path: string, renamedPath: string) => void>(),
   };
 }
@@ -73,6 +74,7 @@ describe("useGalleryCardActions", () => {
     ["resolve_issue", "onResolveIssue", [ITEM]],
     ["review_candidate", "onReviewCandidate", [ITEM]],
     ["resolve_duplicate", "onResolveDuplicate", [ITEM]],
+    ["review_quality", "onReviewQuality", [ITEM]],
   ] as const)("%s waits for the transition", async (action, handler, args) => {
     let release: WorkspaceAction = () => {};
     const { result, options } = renderActions(async (next) => {

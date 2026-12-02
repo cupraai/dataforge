@@ -604,6 +604,19 @@ describe("JobsDialog", () => {
       expect(onResolveIssues).toHaveBeenCalledTimes(1);
     });
 
+    it("offers the quality review after a quality check", async () => {
+      const user = userEvent.setup();
+      const folder = "C:\\\\datasets\\\\landscapes";
+      const check = { ...doneJob("check", "check_quality", "2026-01-03T00:00:00.000Z"), folder };
+      const onReviewQuality = vi.fn<() => void>();
+
+      renderDrawer([check], [], { job: check, qualityCount: 4, onReviewQuality });
+      await user.click(screen.getByRole("button", { name: "Review 4 flagged files" }));
+
+      expect(jobsContext.closeDrawer).toHaveBeenCalled();
+      expect(onReviewQuality).toHaveBeenCalledTimes(1);
+    });
+
     it("offers candidate review after a ComfyUI run that edited files, not one that generated", () => {
       const folder = "C:\\\\datasets\\\\landscapes";
       const edit = { ...doneJob("edit", "comfy_run", "2026-01-03T00:00:00.000Z"), folder };

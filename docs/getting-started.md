@@ -114,7 +114,7 @@ Browse to a dataset with the breadcrumbs and subfolder cards, or open [`sample_m
 
 - captioned and uncaptioned images and videos;
 - a captioned audio clip;
-- flagged captions and a duplicate pair;
+- flagged captions, a duplicate pair, and an image with quality findings;
 - folder instructions and caption rules;
 - a ComfyUI result ready for review.
 
@@ -124,7 +124,7 @@ Then:
 2. Open a file and write a caption. It autosaves as a `.txt` file beside the media.
 3. For local quality checks, write **Caption rules** in **Create instructions**, then run **Lint captions**.
 4. To use **Auto-caption**, **Edit captions**, or **Verify captions** from **Tools**, [connect a model in Settings](configuration.md#connect-a-vision-model). Auto-caption uses a **System prompt** from the folder or a parent.
-5. Open **Review** for flagged captions, duplicate groups, or staged ComfyUI results.
+5. Open **Review** for flagged captions, duplicate groups, quality findings, or staged ComfyUI results.
 
 **Which files a job uses.** See [job scope](user-guide.md#scope).
 

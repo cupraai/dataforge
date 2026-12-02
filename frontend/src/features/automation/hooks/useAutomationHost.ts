@@ -42,6 +42,8 @@ type UseAutomationHostOptions = {
   onResolveIssues?: () => void;
   duplicateGroupCount: number;
   onResolveDuplicates?: () => void;
+  qualityCount: number;
+  onReviewQuality?: () => void;
   candidateCount: number;
   onReviewCandidates?: () => void;
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;
@@ -67,6 +69,8 @@ export function useAutomationHost({
   onResolveIssues,
   duplicateGroupCount,
   onResolveDuplicates,
+  qualityCount,
+  onReviewQuality,
   candidateCount,
   onReviewCandidates,
   onOpenItem,
@@ -209,6 +213,8 @@ export function useAutomationHost({
       onResolveIssues,
       duplicateGroupCount,
       onResolveDuplicates,
+      qualityCount,
+      onReviewQuality,
       candidateCount,
       onReviewCandidates,
       onOpenItem,
@@ -224,10 +230,12 @@ export function useAutomationHost({
       reviewScope,
       issueCount,
       duplicateGroupCount,
+      qualityCount,
       candidateCount,
       onEditSysprompt,
       onResolveIssues,
       onResolveDuplicates,
+      onReviewQuality,
       onReviewCandidates,
       onOpenItem,
       onRetryFailed,

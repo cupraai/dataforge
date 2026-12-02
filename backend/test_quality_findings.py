@@ -52,6 +52,17 @@ class QualityFindingsTests(unittest.TestCase):
 
             self.assertEqual(findings_for(media), [])
 
+    def test_a_record_without_a_stat_applies_to_any_version(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            quality_file_path(media).write_text(
+                json.dumps({"findings": [SOFT.model_dump(mode="json")]}), encoding="utf-8"
+            )
+            stat = media.stat()
+            os.utime(media, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+            self.assertEqual(findings_for(media), [SOFT])
+
     def test_no_findings_removes_the_sidecar(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")

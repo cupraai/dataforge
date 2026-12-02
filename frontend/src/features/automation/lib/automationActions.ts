@@ -28,6 +28,9 @@ export interface AutomationActions {
   /** Groups, not files: the resolver steps through one group at a time. */
   duplicateGroupCount?: number;
   onResolveDuplicates?: () => void;
+  /** Files with quality findings; the review walks one file at a time. */
+  qualityCount?: number;
+  onReviewQuality?: () => void;
   /** Files with a ComfyUI candidate waiting. The review queue walks one pair at a time. */
   candidateCount?: number;
   /** Opens the before/after queue for this folder's ComfyUI candidates. */

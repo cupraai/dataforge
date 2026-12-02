@@ -142,7 +142,7 @@ export const SHORTCUTS = {
 
   resolveOrAccept: {
     group: "review",
-    label: "Resolve the issue or accept the candidate",
+    label: "Resolve the issue, accept the candidate or keep the file",
     chords: [{ key: "Enter", mod: true }],
   },
   rejectCandidate: {

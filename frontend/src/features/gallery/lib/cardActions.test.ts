@@ -44,9 +44,12 @@ describe("cardActionsFor", () => {
       issue_fixes: ["A fix"],
       has_candidate: true,
       has_duplicate_file: true,
+      quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
     });
 
     expect(applies(flagged, "resolve_issue")).toBe(true);
+    expect(applies(flagged, "review_quality")).toBe(true);
+    expect(applies(IMAGE, "review_quality")).toBe(false);
     expect(applies(flagged, "review_candidate")).toBe(true);
     expect(applies(flagged, "resolve_duplicate")).toBe(true);
     expect(applies(IMAGE, "resolve_issue")).toBe(false);

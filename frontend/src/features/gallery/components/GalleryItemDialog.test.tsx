@@ -1059,6 +1059,7 @@ describe("GalleryItemDialog", () => {
             has_duplicate_file: true,
             has_issue_file: true,
             issue_fixes: ['The caption says "lake", but it is a river.'],
+            quality_findings: [{ check: "noise", severity: "warning", message: "Noisy." }],
           }),
         ]}
         index={0}
@@ -1070,6 +1071,7 @@ describe("GalleryItemDialog", () => {
         onResolveIssue={vi.fn<(item: GalleryItem) => void>()}
         onReviewCandidate={vi.fn<(item: GalleryItem) => void>()}
         onResolveDuplicate={vi.fn<(item: GalleryItem) => void>()}
+        onReviewQuality={vi.fn<(item: GalleryItem) => void>()}
       />,
     );
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
@@ -1082,7 +1084,11 @@ describe("GalleryItemDialog", () => {
 
     // They lead the header, ahead of the file actions every item has.
     const preview = within(dialog).getByRole("button", { name: "Open in image preview" });
-    for (const name of ["Review candidate for sunset.png", "Resolve duplicate for sunset.png"]) {
+    for (const name of [
+      "Review candidate for sunset.png",
+      "Resolve duplicate for sunset.png",
+      "Review quality of sunset.png",
+    ]) {
       const button = within(dialog).getByRole("button", { name });
       expect(button.closest("header")).not.toBeNull();
       expect(

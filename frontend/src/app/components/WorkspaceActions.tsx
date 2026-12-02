@@ -37,6 +37,7 @@ import {
   iconHammer,
   iconMessageWarning,
   iconCopyCheck,
+  iconBadgeCheck,
   iconSquareExclamationPoint,
   iconBan,
   iconListOrdered,
@@ -184,6 +185,13 @@ function ReviewMenu({ panel }: { panel: AutomationActions }) {
       tone: "warning",
       count: panel.issueCount ?? 0,
       action: panel.onResolveIssues,
+    },
+    {
+      label: "Quality findings",
+      icon: iconBadgeCheck,
+      tone: "warning",
+      count: panel.qualityCount ?? 0,
+      action: panel.onReviewQuality,
     },
     {
       label: "Duplicate groups",

@@ -1,6 +1,7 @@
 import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
+import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import {
   isAudio,
   isEditableAudio,
@@ -17,6 +18,7 @@ import {
   iconCopyPlus,
   iconExpand,
   iconCopyCheck,
+  iconBadgeCheck,
   iconFolderInput,
   iconMessageWarning,
   iconPencilLine,
@@ -74,6 +76,7 @@ export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = {
     applies: isCandidateItem,
   },
   resolve_duplicate: { label: "Resolve duplicate", icon: iconCopyCheck, applies: isDuplicateItem },
+  review_quality: { label: "Review quality", icon: iconBadgeCheck, applies: hasQualityFindings },
   delete: { label: "Delete", icon: iconTrash2, danger: true, applies: anyItem },
 };
 

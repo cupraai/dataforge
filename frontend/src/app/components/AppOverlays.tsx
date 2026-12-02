@@ -10,6 +10,7 @@ import { IssueResolverDialog } from "@/features/gallery/components/IssueResolver
 import { JOB_START_CONFIRM, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
 import { JobsDialog } from "@/features/jobs/components/JobsDialog";
 import { DuplicateResolverDialog } from "@/features/gallery/components/DuplicateResolverDialog";
+import { QualityReviewDialog } from "@/features/gallery/components/QualityReviewDialog";
 import { CandidateReviewDialog } from "@/features/gallery/components/CandidateReviewDialog";
 import { FolderInstructionsDialog } from "@/features/gallery/components/FolderInstructionsDialog";
 import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
@@ -38,6 +39,7 @@ export function AppOverlays({
   instructions,
   stats,
   duplicateResolver,
+  qualityReview,
   candidateReview,
   jobStart,
   automation,
@@ -93,6 +95,10 @@ export function AppOverlays({
 
       {duplicateResolver.open && duplicateResolver.groups.length > 0 && (
         <DuplicateResolverDialog {...duplicateResolver} />
+      )}
+
+      {qualityReview.open && qualityReview.items.length > 0 && (
+        <QualityReviewDialog {...qualityReview} />
       )}
 
       {candidateReview.open && candidateReview.entries.length > 0 && (
