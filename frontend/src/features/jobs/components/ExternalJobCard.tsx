@@ -10,6 +10,7 @@ import {
 } from "@/features/jobs/lib/externalJobs";
 import { useExternalTrainingLoss } from "@/features/jobs/hooks/useTrainingLoss";
 import { useExternalTrainingSamples } from "@/features/jobs/hooks/useTrainingSamples";
+import { openableCardProps } from "@/features/jobs/lib/cardClick";
 import { formatCount } from "@/shared/lib/format";
 import { classNames } from "@/shared/lib/classNames";
 import { Badge } from "@/shared/ui/Badge";
@@ -65,39 +66,32 @@ export function ExternalJobCard({
   const loss = useExternalTrainingLoss(job);
   const remainingTime = externalJobRemainingTimeLabel(job);
   const datasetFolder = job.dataset_folder;
-  const canOpenDataset = Boolean(datasetFolder && onOpenFolder);
+  const openDataset = datasetFolder && onOpenFolder ? () => onOpenFolder(datasetFolder) : undefined;
   // A queued run can wait a long time with nothing happening yet; a paused one waits for a resume.
   const queued = job.status === "queued" && !stopping;
   const waiting = (job.status === "queued" || job.status === "paused") && !stopping;
   return (
+    /* oxlint-disable-next-line
+       jsx-a11y/no-noninteractive-element-interactions,
+       jsx-a11y/no-noninteractive-tabindex
+       -- the card is the control; a button role would nest its own buttons */
     <article
       className={classNames(
         "job-card job-card--external",
         waiting ? "job-card--queued" : "job-card--active",
         isCurrentFolder && "job-card--current",
+        openDataset && "job-card--openable",
       )}
       aria-label={`external job ${job.name}`}
+      {...openableCardProps(openDataset)}
     >
       <div className="job-card__header">
-        {canOpenDataset ? (
-          <Tooltip content={`Open ${datasetFolder}`}>
-            <button
-              type="button"
-              className="job-card__folder"
-              onClick={() => onOpenFolder?.(datasetFolder!)}
-            >
-              <Icon icon={iconBrain} className="job-card__folder-icon" />
-              <span className="job-card__folder-name">{job.name}</span>
-            </button>
+        <div className="job-card__folder job-card__folder--static">
+          <Icon icon={iconBrain} className="job-card__folder-icon" />
+          <Tooltip content={job.name} whenTruncated>
+            <span className="job-card__folder-name">{job.name}</span>
           </Tooltip>
-        ) : (
-          <div className="job-card__folder job-card__folder--static">
-            <Icon icon={iconBrain} className="job-card__folder-icon" />
-            <Tooltip content={job.name} whenTruncated>
-              <span className="job-card__folder-name">{job.name}</span>
-            </Tooltip>
-          </div>
-        )}
+        </div>
 
         <div className="job-card__header-actions">
           <Badge

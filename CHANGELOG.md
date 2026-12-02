@@ -19,6 +19,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
+- A card in the jobs drawer opens its folder when you click anywhere on it, not only on the small folder name, and highlights on hover. Its buttons, file lists, and samples still do their own thing.
 - The right side of **Run ComfyUI workflow** and **LoRA showcase** is laid out as framed panes like the preset list and the map. **Run ComfyUI workflow** shows **Edit** or **Generate** at the top, then **Inputs** and **Output**; a showcase shows the selected item and its extra LoRAs. Fields a workflow cannot take are left out with a short note instead of shown disabled, and the start button reads **Start workflow**.
 - The workflow map in **Run ComfyUI workflow** follows the prompt, seed, and start file you enter, not only the custom inputs.
 - **Verify captions** calls its text field **Instruction**, like **Edit captions**, and its **Saved** menu lists saved instructions. Your remembered text and saved entries carry over.

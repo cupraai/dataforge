@@ -113,11 +113,26 @@ describe("JobCard", () => {
     const onOpenFolder = vi.fn<(folderPath: string) => void>();
     renderWithQueryClient(<JobCard job={runningJob} onOpenFolder={onOpenFolder} />);
 
-    const folder = screen.getByRole("button", { name: "Photos" });
-    await user.hover(folder);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(`Open ${runningJob.folder}`);
-    await user.click(folder);
+    await user.tab();
+    expect(screen.getByRole("article", { name: /job for Photos$/ })).toHaveFocus();
+    await user.keyboard("{Enter}");
 
+    expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith(runningJob.folder);
+  });
+
+  it("opens the job's folder from anywhere on the card, but not from its other buttons", async () => {
+    const user = userEvent.setup();
+    const onOpenFolder = vi.fn<(folderPath: string) => void>();
+    const onCancel = vi.fn<(jobId: string) => void>();
+    renderWithQueryClient(
+      <JobCard job={runningJob} onOpenFolder={onOpenFolder} onCancel={onCancel} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Cancel job for Photos" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onOpenFolder).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("progressbar", { name: "Progress for Photos" }));
     expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith(runningJob.folder);
   });
 

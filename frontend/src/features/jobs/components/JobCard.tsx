@@ -37,6 +37,7 @@ import {
 } from "@/features/jobs/lib/jobInsights";
 import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
 import { useTrainingSamples } from "@/features/jobs/hooks/useTrainingSamples";
+import { openableCardProps } from "@/features/jobs/lib/cardClick";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
@@ -149,16 +150,23 @@ export function JobCard({
       ? `${formatCount(job.processed)} of ${formatCount(job.total)} ${jobUnitWord(job, job.total)}`
       : null;
   const hasFollowUps = !active && followUps.length > 0;
+  const openFolder = onOpenFolder ? () => onOpenFolder(job.folder) : undefined;
 
   return (
+    /* oxlint-disable-next-line
+       jsx-a11y/no-noninteractive-element-interactions,
+       jsx-a11y/no-noninteractive-tabindex
+       -- the card is the control; a button role would nest its own buttons */
     <article
       className={classNames(
         "job-card",
         `job-card--${tone}`,
         isCurrentFolder && "job-card--current",
         isNew && "job-card--new",
+        openFolder && "job-card--openable",
       )}
       aria-label={`${label} job for ${folderLabel}`}
+      {...openableCardProps(openFolder)}
     >
       <div className="job-card__header">
         <span className="job-card__type-icon" aria-hidden="true">
@@ -171,16 +179,12 @@ export function JobCard({
             {isNew && <span className="job-card__new">New</span>}
           </div>
           <div className="job-card__subtitle">
-            <Tooltip content={isCurrentFolder ? `${job.folder} (open now)` : `Open ${job.folder}`}>
-              <button
-                type="button"
-                className="job-card__folder"
-                onClick={() => onOpenFolder?.(job.folder)}
-              >
-                <Icon icon={iconFolder} className="job-card__folder-icon" />
+            <span className="job-card__folder">
+              <Icon icon={iconFolder} className="job-card__folder-icon" />
+              <Tooltip content={folderLabel} whenTruncated>
                 <span className="job-card__folder-name">{folderLabel}</span>
-              </button>
-            </Tooltip>
+              </Tooltip>
+            </span>
             {when && (
               <Tooltip content={when.title ?? undefined}>
                 <span className="job-card__when">{when.label}</span>

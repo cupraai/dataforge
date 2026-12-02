@@ -3,6 +3,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { iconBan, iconClapperboard, iconLoader2 } from "@/shared/icons";
 import type { VideoProjectExportState } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
+import { openableCardProps } from "@/features/jobs/lib/cardClick";
 import { Badge } from "@/shared/ui/Badge";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
@@ -22,35 +23,29 @@ export function VideoExportCard({
   onCancel,
 }: VideoExportCardProps) {
   const progress = Math.round(item.progress * 100);
+  const openFolder = onOpenFolder ? () => onOpenFolder(item.folder) : undefined;
 
   return (
+    /* oxlint-disable-next-line
+       jsx-a11y/no-noninteractive-element-interactions,
+       jsx-a11y/no-noninteractive-tabindex
+       -- the card is the control; a button role would nest its own buttons */
     <article
       className={classNames(
         "job-card job-card--external job-card--active",
         isCurrentFolder && "job-card--current",
+        openFolder && "job-card--openable",
       )}
       aria-label={`video export ${item.output_name}`}
+      {...openableCardProps(openFolder)}
     >
       <div className="job-card__header">
-        {onOpenFolder ? (
-          <Tooltip content={`Open ${item.folder}`}>
-            <button
-              type="button"
-              className="job-card__folder"
-              onClick={() => onOpenFolder(item.folder)}
-            >
-              <Icon icon={iconClapperboard} className="job-card__folder-icon" />
-              <span className="job-card__folder-name">{item.output_name}</span>
-            </button>
+        <div className="job-card__folder job-card__folder--static">
+          <Icon icon={iconClapperboard} className="job-card__folder-icon" />
+          <Tooltip content={item.output_name} whenTruncated>
+            <span className="job-card__folder-name">{item.output_name}</span>
           </Tooltip>
-        ) : (
-          <div className="job-card__folder job-card__folder--static">
-            <Icon icon={iconClapperboard} className="job-card__folder-icon" />
-            <Tooltip content={item.output_name} whenTruncated>
-              <span className="job-card__folder-name">{item.output_name}</span>
-            </Tooltip>
-          </div>
-        )}
+        </div>
 
         <div className="job-card__header-actions">
           <Badge tone="accent" icon={iconLoader2} spin>
