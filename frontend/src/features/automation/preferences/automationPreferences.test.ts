@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { requestJson } from "@/shared/api/http";
+import { ApiError, NetworkError, requestJson } from "@/shared/api/http";
 import { createTestQueryClient } from "@/test/queryClient";
 import {
   emptyAutomationSettings,
   loadAutomationSettings as loadWith,
 } from "./automationPreferences";
+import type * as Http from "@/shared/api/http";
 import type { putJson } from "@/shared/api/http";
 
-vi.mock("@/shared/api/http", () => ({
+vi.mock("@/shared/api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof Http>()),
   requestJson: vi.fn<typeof requestJson>(),
   putJson: vi.fn<typeof putJson>(),
 }));
@@ -115,11 +117,18 @@ describe("loadAutomationSettings", () => {
     expect(settings.resize).toEqual({ megapixels: 1.5, multiple: 8, mode: "smaller" });
   });
 
-  it("resolves to the defaults instead of rejecting when preferences are unreachable", async () => {
-    // A preferences outage must not stop the user from starting a job.
-    request.mockRejectedValue(new Error("offline"));
+  it("resolves to the defaults when preferences fail but the backend answers", async () => {
+    // A preferences fault must not stop the user from starting a job.
+    request.mockRejectedValue(new ApiError(400, "Bad folder path."));
 
     await expect(loadAutomationSettings(FOLDER)).resolves.toEqual(emptyAutomationSettings(FOLDER));
+  });
+
+  it("rejects while the backend is unreachable rather than handing out the defaults", async () => {
+    // A dialog opened on the defaults during a restart would save them over the real settings.
+    request.mockRejectedValue(new NetworkError());
+
+    await expect(loadAutomationSettings(FOLDER)).rejects.toBeInstanceOf(NetworkError);
   });
 
   it("never writes: settings are stored by starting the job", async () => {

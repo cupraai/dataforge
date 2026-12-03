@@ -6,6 +6,12 @@ import { WORKSPACE, openWorkspace } from "./workspace";
 const drafts = () =>
   fs.readdirSync(WORKSPACE).filter((name) => name.endsWith(".video-project.json"));
 
+// Both tests count drafts from zero, so a failed attempt must not leave one for its retry.
+test.afterEach(async ({ page }) => {
+  await page.close();
+  for (const name of drafts()) fs.rmSync(path.join(WORKSPACE, name));
+});
+
 /** Ctrl plus a letter as QWERTZ reports it: Z carries QWERTY Y's code. Playwright presses QWERTY. */
 async function pressQwertz(page: Page, letter: "z" | "y") {
   const session = await page.context().newCDPSession(page);

@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { folderKey } from "@/features/folder/lib/folderPath";
-import { requestJson } from "@/shared/api/http";
+import { NetworkError, requestJson } from "@/shared/api/http";
 import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
 import { DEFAULT_TRAINING_MODEL } from "@/features/automation/lib/training";
 import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
@@ -140,7 +140,11 @@ async function fetchAutomationSettings(folderPath: string): Promise<AutomationSe
   return requestJson<AutomationSettings>(`/api/preferences/automation?${params}`);
 }
 
-/** Never rejects, so a preferences outage cannot block a job; read fresh on every open. */
+/**
+ * Read fresh on every open. Rejects only while the backend is unreachable: no job could start then,
+ * and a dialog opened on the defaults would save them over the folder's settings. Any other failure
+ * resolves to the defaults, so a preferences fault cannot block a job.
+ */
 export function loadAutomationSettings(
   folderPath: string,
   queryClient: QueryClient,
@@ -152,5 +156,8 @@ export function loadAutomationSettings(
       staleTime: 0,
       gcTime: 0,
     })
-    .catch(() => emptyAutomationSettings(folderPath));
+    .catch((error: unknown) => {
+      if (error instanceof NetworkError) throw error;
+      return emptyAutomationSettings(folderPath);
+    });
 }
