@@ -8,6 +8,12 @@ import type * as AutomationPreferences from "@/features/automation/preferences/a
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import type { loadAutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import type { StartJob } from "@/features/jobs/hooks/useJobStartConfirmation";
+import type * as Notifications from "@/shared/notifications/notifications";
+
+vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof Notifications>()),
+  useNotify: () => vi.fn<ReturnType<typeof Notifications.useNotify>>(),
+}));
 
 vi.mock("@/features/automation/preferences/automationPreferences", async (importOriginal) => {
   const actual = await importOriginal<typeof AutomationPreferences>();

@@ -11,6 +11,15 @@ import { useAutomationDialogOverlays } from "./useAutomationDialogOverlays";
 import type * as AutomationPreferences from "@/features/automation/preferences/automationPreferences";
 import { createTestQueryClient, renderHookWithQueryClient } from "@/test/queryClient";
 import type { JobStartBody } from "@/shared/api/jobStartBodies";
+import { NetworkError } from "@/shared/api/http";
+
+import type * as Notifications from "@/shared/notifications/notifications";
+
+const notify = vi.hoisted(() => vi.fn<ReturnType<typeof Notifications.useNotify>>());
+vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof Notifications>()),
+  useNotify: () => notify,
+}));
 
 vi.mock("@/features/automation/preferences/automationPreferences", async (importOriginal) => {
   const actual = await importOriginal<typeof AutomationPreferences>();
@@ -847,6 +856,24 @@ describe("useAutomationDialogOverlays saved settings", () => {
     });
 
     expect(result.current.dialogs.findDuplicates.initialSettings).toEqual({ threshold: "near" });
+  });
+
+  it("reports an unreachable backend instead of opening on the defaults", async () => {
+    notify.mockClear();
+    vi.mocked(loadAutomationSettings).mockRejectedValueOnce(new NetworkError());
+    const { result } = setupOverlays();
+
+    await act(async () => {
+      result.current.openDialogForJobType("watermark");
+    });
+
+    expect(result.current.dialogs.watermark.open).toBe(false);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "danger",
+        message: expect.stringContaining("Backend unreachable"),
+      }),
+    );
   });
 });
 

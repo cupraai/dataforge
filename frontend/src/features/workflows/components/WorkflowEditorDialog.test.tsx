@@ -6,6 +6,12 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
 import type { Workflow } from "@/shared/types";
 import { WorkflowEditorDialog } from "./WorkflowEditorDialog";
+import type * as Notifications from "@/shared/notifications/notifications";
+
+vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof Notifications>()),
+  useNotify: () => vi.fn<ReturnType<typeof Notifications.useNotify>>(),
+}));
 
 const stepDialogs = {
   folderPath: HOME_PATH,

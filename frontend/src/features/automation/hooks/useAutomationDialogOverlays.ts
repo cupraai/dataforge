@@ -10,6 +10,8 @@ import {
 } from "@/features/automation/preferences/automationPreferences";
 import type { AutomationDialogsState, EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import { GENERATING_JOBS, MAY_GENERATE_JOBS } from "@/features/jobs/lib/generatingJobs";
+import { formatApiError } from "@/shared/api/http";
+import { useNotify } from "@/shared/notifications/notifications";
 import type { JobStartBodies, JobStartBody } from "@/shared/api/jobStartBodies";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import {
@@ -90,6 +92,7 @@ export function useAutomationDialogOverlays({
   const [openJobType, setOpenJobType] = useState<JobType | null>(null);
   // This folder's saved settings, loaded before any dialog opens.
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const [settings, setSettings] = useState<AutomationSettings | null>(null);
   const [stepSettings, setStepSettings] = useState<unknown>(undefined);
   const [embedded, setEmbedded] = useState<EmbeddedGenerateWorkflow | undefined>(undefined);
@@ -380,7 +383,18 @@ export function useAutomationDialogOverlays({
       );
       const revision = ++openRevisionRef.current;
       void (async () => {
-        const loaded = await loadAutomationSettings(folderPath, queryClient);
+        let loaded: AutomationSettings;
+        try {
+          loaded = await loadAutomationSettings(folderPath, queryClient);
+        } catch (error) {
+          if (folderRef.current !== folderPath || revision !== openRevisionRef.current) return;
+          setSnapshot(null);
+          notify({
+            variant: "danger",
+            message: `Could not load the job settings: ${formatApiError(error)}`,
+          });
+          return;
+        }
         if (folderRef.current !== folderPath || revision !== openRevisionRef.current) return;
         setSettings(loaded);
         setStepSettings(override?.initialSettings);
@@ -395,6 +409,7 @@ export function useAutomationDialogOverlays({
       folderRef,
       getJobPaths,
       itemCount,
+      notify,
       queryClient,
       scopeKind,
     ],
