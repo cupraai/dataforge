@@ -258,7 +258,7 @@ Settings > About reads `version` from `backend/pyproject.toml`. The installed pr
 - **Minor or major release:** edit and stage the version yourself. The hook keeps a staged value that differs from the parent commit, so amending does not bump it twice. An unstaged manual edit is not overwritten.
 - **Path-limited commits** (`git commit <paths>`): the post-commit hook stages the bumped version to keep the index aligned.
 - **`--no-verify`** skips the bump.
-- **Agents** must follow AGENTS.md's rule against staging changes themselves.
+- **Agents** must follow AGENTS.md's rule against staging changes themselves. The `bump-version` skill is the exception: when asked, it audits the pending changes, bumps the minor version, dates the changelog, and commits, tags, and pushes the release.
 - **Changelog.** User-facing changes get one entry under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md); see AGENTS.md for when.
 
 ## Script output
