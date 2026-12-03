@@ -1,5 +1,7 @@
 @use "../abstracts/mixins" as *;
 
+$group-toggle-height: 1.25rem;
+
 // Every popup menu's panel and items. A menu's own class sets only its width and height caps.
 .menu {
   @include dropdown-menu-surface(12rem);
@@ -69,6 +71,32 @@
     line-height: var(--leading-snug);
   }
 
+  // Both texts share one cell, so the wider sizes the item; only the real one shows.
+  &__label--reserved,
+  &__count-slot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  // Each pill keeps its own width, so the room a longer count needs stays empty row, not pill.
+  &__count-slot {
+    flex-shrink: 0;
+    align-items: center;
+    justify-items: end;
+  }
+
+  &__label-text {
+    @include truncate;
+  }
+
+  &__reserve {
+    visibility: hidden;
+  }
+
   &__text {
     display: flex;
     flex-direction: column;
@@ -121,6 +149,61 @@
     letter-spacing: 0.06em;
     line-height: 1;
     text-transform: uppercase;
+  }
+
+  // The heading's own padding holds the line; the toggle hangs into it without growing the group.
+  &__group-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-right: 0.25rem;
+  }
+
+  &__group-toggle {
+    @include control-interactive;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: $group-toggle-height;
+    // Centred on the heading's capitals (the label's top padding plus half its em, as Inter's
+    // caps sit mid-em at line-height 1), so it hangs into the padding without growing the row.
+    margin-top: calc(0.125rem + 0.5em - #{$group-toggle-height} / 2);
+    padding-inline: 0.4375rem;
+    border: none;
+    border-radius: var(--radius-pill);
+    @include fade-bg(transparent);
+    color: var(--text-subtle);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+    @include press-feedback(0.96);
+
+    &:hover {
+      color: var(--text);
+      @include fade-bg(var(--accent-soft));
+    }
+
+    &--on,
+    &--on:hover {
+      color: var(--accent);
+      @include fade-bg(var(--accent-soft));
+    }
+  }
+
+  // Trimmed to the capitals so flex centring centres the letters, not the line box.
+  &__group-toggle-label {
+    display: block;
+    @include trim-to-caps;
+  }
+
+  &__group-toggle-icon {
+    flex-shrink: 0;
+    @include icon-block;
+    width: 0.75rem;
+    height: 0.75rem;
   }
 
   &__footer {

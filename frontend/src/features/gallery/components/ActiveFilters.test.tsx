@@ -11,7 +11,7 @@ import type {
   RangeAxis,
 } from "@/features/gallery/lib/query";
 
-function renderFilters(ranges: GalleryRanges = {}) {
+function renderFilters(ranges: GalleryRanges = {}, fileFilter: FileFilter = "edited") {
   const handlers = {
     onFilterChange: vi.fn<(value: ItemFilter) => void>(),
     onMediaTypeFilterChange: vi.fn<(value: MediaTypeFilter) => void>(),
@@ -23,7 +23,7 @@ function renderFilters(ranges: GalleryRanges = {}) {
     <ActiveFilters
       filter="captioned"
       mediaTypeFilter="video"
-      fileFilter="edited"
+      fileFilter={fileFilter}
       ranges={ranges}
       {...handlers}
     />,
@@ -53,6 +53,14 @@ describe("ActiveFilters", () => {
       onClearFilters: [],
       [handler]: [[value]],
     });
+  });
+
+  it("names an inverted file filter by its inverse", () => {
+    renderFilters({}, "not-watermarked");
+
+    expect(screen.getByRole("button", { name: "Remove file filter" })).toHaveTextContent(
+      "Not watermarked",
+    );
   });
 
   it("shows a chip per range that removes only that range", async () => {

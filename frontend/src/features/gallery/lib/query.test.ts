@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  FILE_FILTER_KINDS,
   applyFileFilter,
   applyItemFilter,
   applyMediaTypeFilter,
   applyRanges,
   countCaptioned,
+  countFileFilters,
   countMediaType,
   filterBySearch,
   filterSubfoldersBySearch,
@@ -150,7 +152,7 @@ describe("applyFileFilter", () => {
     { ...item("b.png", "image"), has_duplicate_file: true },
     { ...item("c.png", "image"), has_duplicate_file: true },
     { ...item("d.png", "image"), has_candidate: true },
-    { ...item("e.png", "image"), has_backup: true },
+    { ...item("e.png", "image"), has_backup: true, has_watermarked_copy: true },
   ];
 
   it("passes everything through on all", () => {
@@ -169,7 +171,7 @@ describe("applyFileFilter", () => {
   });
 
   it("keeps only files without an edit backup", () => {
-    expect(applyFileFilter(items, "unedited").map((entry) => entry.name)).toEqual([
+    expect(applyFileFilter(items, "not-edited").map((entry) => entry.name)).toEqual([
       "a.png",
       "b.png",
       "c.png",
@@ -179,6 +181,35 @@ describe("applyFileFilter", () => {
 
   it("keeps only files with a candidate", () => {
     expect(applyFileFilter(items, "candidates").map((entry) => entry.name)).toEqual(["d.png"]);
+  });
+
+  it("keeps only files with a watermarked copy", () => {
+    expect(applyFileFilter(items, "watermarked").map((entry) => entry.name)).toEqual(["e.png"]);
+  });
+
+  it("inverts every file filter to the files it leaves out", () => {
+    for (const kind of FILE_FILTER_KINDS) {
+      const kept = new Set(applyFileFilter(items, kind));
+      const inverted = applyFileFilter(items, `not-${kind}`);
+
+      expect(inverted).toEqual(items.filter((entry) => !kept.has(entry)));
+    }
+  });
+});
+
+describe("countFileFilters", () => {
+  it("counts each inverse as what its filter leaves", () => {
+    const counts = countFileFilters([
+      { ...item("a.png", "image"), has_duplicate_file: true },
+      { ...item("b.png", "image"), has_watermarked_copy: true, has_duplicate_file: true },
+      item("c.png", "image"),
+    ]);
+
+    expect(counts.all).toBe(3);
+    expect(counts.duplicates).toBe(2);
+    expect(counts["not-duplicates"]).toBe(1);
+    expect(counts.watermarked).toBe(1);
+    expect(counts["not-watermarked"]).toBe(2);
   });
 });
 

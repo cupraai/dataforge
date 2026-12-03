@@ -176,3 +176,50 @@ test("search explains its icons in a tooltip", async ({ page }) => {
     expect((await icon.boundingBox())!.width).toBeLessThanOrEqual(12);
   }
 });
+
+test("Invert turns the file filters around without moving the counts or the width", async ({
+  page,
+}) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Filter media" }).click();
+  const menu = page.getByRole("menu", { name: "Filters" });
+  const files = menu.getByRole("group", { name: "Files" });
+  // The visible pill, not the hidden one that holds room for the inverse's count.
+  const pill = (name: RegExp) =>
+    menu.getByRole("menuitemradio", { name }).locator(".menu__count:not(.menu__reserve)");
+  const countRight = (name: RegExp) =>
+    pill(name).evaluate((element) => Math.round(element.getBoundingClientRect().right));
+  const pillWidth = (name: RegExp) =>
+    pill(name).evaluate((element) => (element as HTMLElement).offsetWidth);
+
+  // Polled, as the panel is still moving while it opens.
+  await expect
+    .poll(async () => (await countRight(/^Edited files/)) - (await countRight(/^Images/)))
+    .toBe(0);
+  // A one-digit count keeps a one-digit pill, whatever room the row holds for its inverse.
+  expect(await pillWidth(/^Edited files/)).toBe(await pillWidth(/^Images/));
+  // Layout width: the panel's opening scale would skew a bounding box.
+  const width = () => menu.evaluate((element) => (element as HTMLElement).offsetWidth);
+  const closedWidth = await width();
+
+  const invert = files.getByRole("menuitemcheckbox", { name: "Invert file filters" });
+  await invert.focus();
+  await page.keyboard.press("Enter");
+  await expect(invert).toHaveAttribute("aria-checked", "true");
+  const unedited = files.getByRole("menuitemradio", { name: /^Unedited files/ });
+  expect((await countRight(/^Unedited files/)) - (await countRight(/^Images/))).toBe(0);
+  // Every row already holds room for its inverse, so the longer labels don't widen the panel.
+  expect(await width()).toBe(closedWidth);
+
+  await unedited.click();
+  await expect(unedited).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: "Remove file filter" })).toHaveText("Unedited");
+
+  // With a filter in force, Invert flips it straight back.
+  await invert.click();
+  await expect(files.getByRole("menuitemradio", { name: /^Edited files/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Remove file filter" })).toHaveText("Edited");
+});

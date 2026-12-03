@@ -6,8 +6,8 @@ import {
   iconMessageDashed,
   iconMessageWarning,
   iconPencil,
-  iconPencilOff,
   iconBadgeCheck,
+  iconStamp,
   iconSquareExclamationPoint,
   iconSearch,
   iconImage,
@@ -16,6 +16,18 @@ import {
   iconAudioLines,
 } from "@/shared/icons";
 import type { FileFilter, ItemFilter, MediaTypeFilter } from "./query";
+
+export interface FilterOption<T extends string> {
+  value: T;
+  label: string;
+  ariaLabel: string;
+  icon: AppIcon;
+}
+
+/** A Files choice; `negation` is its inverse, which the menu's Invert toggle swaps in. */
+export interface FileFilterOption extends FilterOption<FileFilter> {
+  negation?: Omit<FilterOption<FileFilter>, "icon">;
+}
 
 /** Group headings in the filter menu, reused as the axis name in quick action details. */
 export const FILTER_AXIS_LABELS = {
@@ -51,44 +63,73 @@ export const FILTER_OPTIONS = [
   icon: AppIcon;
 }>;
 
-export const FILE_FILTER_OPTIONS = [
-  { value: "all" as const, label: "All", ariaLabel: "All files", icon: iconImages },
+export const FILE_FILTER_OPTIONS: readonly FileFilterOption[] = [
+  { value: "all", label: "All", ariaLabel: "All files", icon: iconImages },
   {
-    value: "edited" as const,
+    value: "edited",
     label: "Edited",
     ariaLabel: "Edited files",
     icon: iconPencil,
+    negation: {
+      value: "not-edited",
+      label: "Unedited",
+      ariaLabel: "Unedited files",
+    },
   },
   {
-    value: "unedited" as const,
-    label: "Unedited",
-    ariaLabel: "Unedited files",
-    icon: iconPencilOff,
+    value: "watermarked",
+    label: "Watermarked",
+    ariaLabel: "Watermarked files",
+    icon: iconStamp,
+    negation: {
+      value: "not-watermarked",
+      label: "Not watermarked",
+      ariaLabel: "Files not watermarked",
+    },
   },
   {
-    value: "duplicates" as const,
+    value: "duplicates",
     label: "Duplicates",
     ariaLabel: "Duplicates",
     icon: iconCopyCheck,
+    negation: {
+      value: "not-duplicates",
+      label: "No duplicate",
+      ariaLabel: "Files not duplicated",
+    },
   },
   {
-    value: "quality" as const,
+    value: "quality",
     label: "Quality",
     ariaLabel: "Quality findings",
     icon: iconBadgeCheck,
+    negation: {
+      value: "not-quality",
+      label: "No findings",
+      ariaLabel: "Files without quality findings",
+    },
   },
   {
-    value: "candidates" as const,
+    value: "candidates",
     label: "Candidates",
     ariaLabel: "ComfyUI candidates",
     icon: iconSquareExclamationPoint,
+    negation: {
+      value: "not-candidates",
+      label: "No candidate",
+      ariaLabel: "Files without a ComfyUI candidate",
+    },
   },
-] satisfies ReadonlyArray<{
-  value: FileFilter;
-  label: string;
-  ariaLabel: string;
-  icon: AppIcon;
-}>;
+];
+
+/** Every Files choice, each inverse right after its filter: for lookups and Quick actions. */
+export const FILE_FILTER_CHOICES: readonly FilterOption<FileFilter>[] = FILE_FILTER_OPTIONS.flatMap(
+  ({ negation, ...option }) => (negation ? [option, { ...negation, icon: option.icon }] : [option]),
+);
+
+export function fileFilterLabel(value: FileFilter): string {
+  return FILE_FILTER_CHOICES.find((choice) => choice.value === value)?.label ?? value;
+}
 
 export const MEDIA_TYPE_FILTER_OPTIONS = [
   { value: "all" as const, label: "All", ariaLabel: "All types", icon: iconImages },
@@ -111,7 +152,7 @@ export interface FilterEmptyState {
   variant: FilterEmptyVariant;
 }
 
-/** An empty duplicates, quality or candidates folder is good news; an unedited one is a fact. */
+/** No duplicates, findings or candidates is good news; "nothing edited" is only a fact. */
 const FILE_FILTER_EMPTY: Record<
   Exclude<FileFilter, "all">,
   FilterEmptyState & { matchedTitle: string; matchedDescription: string }
@@ -125,13 +166,32 @@ const FILE_FILTER_EMPTY: Record<
     matchedDescription:
       "Nothing in this folder has been edited and is also kept by the caption filter.",
   },
-  unedited: {
+  "not-edited": {
     icon: iconPencil,
     variant: "muted",
     title: "No unedited files",
     description: "Every file in this folder has been edited.",
     matchedTitle: "No matching unedited files",
     matchedDescription: "Nothing in this folder is unedited and also kept by the caption filter.",
+  },
+  watermarked: {
+    icon: iconStamp,
+    variant: "muted",
+    title: "No watermarked files",
+    description:
+      "Nothing in this folder has a copy in its watermarked folder. Run watermark to make some.",
+    matchedTitle: "No matching watermarked files",
+    matchedDescription:
+      "Nothing in this folder is watermarked and also kept by the caption filter.",
+  },
+  "not-watermarked": {
+    icon: iconCircleCheck,
+    variant: "success",
+    title: "All files watermarked",
+    description: "Every file in this folder has a copy in its watermarked folder.",
+    matchedTitle: "No matching files without a watermark",
+    matchedDescription:
+      "Nothing in this folder lacks a watermarked copy and is also kept by the caption filter.",
   },
   duplicates: {
     icon: iconCircleCheck,
@@ -141,6 +201,14 @@ const FILE_FILTER_EMPTY: Record<
     matchedTitle: "No matching duplicates",
     matchedDescription:
       "Nothing in this folder is both flagged as a duplicate and matched by the caption filter.",
+  },
+  "not-duplicates": {
+    icon: iconCopyCheck,
+    variant: "muted",
+    title: "Only duplicates",
+    description: "Every file in this folder is flagged as a duplicate.",
+    matchedTitle: "No matching files outside the duplicates",
+    matchedDescription: "Every file the caption filter keeps is flagged as a duplicate.",
   },
   quality: {
     icon: iconCircleCheck,
@@ -152,6 +220,14 @@ const FILE_FILTER_EMPTY: Record<
     matchedDescription:
       "Nothing in this folder is both flagged by check quality and matched by the caption filter.",
   },
+  "not-quality": {
+    icon: iconBadgeCheck,
+    variant: "muted",
+    title: "Every file has findings",
+    description: "Every file in this folder is flagged by check quality.",
+    matchedTitle: "No matching files without findings",
+    matchedDescription: "Every file the caption filter keeps is flagged by check quality.",
+  },
   candidates: {
     icon: iconCircleCheck,
     variant: "success",
@@ -161,6 +237,14 @@ const FILE_FILTER_EMPTY: Record<
     matchedTitle: "No matching candidates",
     matchedDescription:
       "Nothing in this folder has a candidate waiting that the caption filter also keeps.",
+  },
+  "not-candidates": {
+    icon: iconSquareExclamationPoint,
+    variant: "muted",
+    title: "Every file has a candidate",
+    description: "Every file in this folder has a ComfyUI candidate waiting for review.",
+    matchedTitle: "No matching files without a candidate",
+    matchedDescription: "Every file the caption filter keeps has a candidate waiting.",
   },
 };
 

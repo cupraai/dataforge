@@ -12,8 +12,8 @@ import {
 } from "@/features/gallery/lib/query";
 import {
   FILTER_OPTIONS,
-  FILE_FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
+  fileFilterLabel,
 } from "@/features/gallery/lib/filters";
 import { iconX } from "@/shared/icons";
 
@@ -91,7 +91,7 @@ export function ActiveFilters({
           variant="primary"
           size="xs"
         >
-          {FILE_FILTER_OPTIONS.find((option) => option.value === fileFilter)?.label}
+          {fileFilterLabel(fileFilter)}
         </Button>
       )}
       {activeRanges.map(({ axis, range }) => (

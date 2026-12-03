@@ -1,16 +1,20 @@
 import { Button } from "@/shared/ui/Button";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FilterRangesDialog } from "@/features/gallery/components/FilterRangesDialog";
 import {
   FILE_FILTER_OPTIONS,
   FILTER_AXIS_LABELS,
   FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
+  fileFilterLabel,
+  type FilterOption,
 } from "@/features/gallery/lib/filters";
 import {
   RANGE_AXES,
   formatRange,
+  invertFileFilter,
   isActiveRange,
+  isInvertedFileFilter,
   type FileFilter,
   type GalleryRanges,
   type ItemFilter,
@@ -18,9 +22,9 @@ import {
   type RangeAxis,
 } from "@/features/gallery/lib/query";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
-import { iconFilter, iconRulerDimensionLine, type AppIcon } from "@/shared/icons";
+import { iconBan, iconFilter, iconRulerDimensionLine } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { Menu, MenuGroup, MenuItem } from "@/shared/ui/Menu";
+import { Menu, MenuGroup, MenuGroupToggle, MenuItem } from "@/shared/ui/Menu";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import type { GalleryItem } from "@/shared/types";
 
@@ -53,11 +57,15 @@ interface ToolbarFilterMenuProps extends RangeControls {
 
 interface FilterMenuGroupProps<T extends string> {
   label: string;
-  options: ReadonlyArray<{ value: T; label: string; ariaLabel: string; icon: AppIcon }>;
+  options: ReadonlyArray<FilterOption<T> & { negation?: Omit<FilterOption<T>, "icon"> }>;
   counts: Record<T, number>;
   value: T;
   searchQuery: string;
   onChange: (value: T) => void;
+  /** Each option with a `negation` is offered as that inverse instead, on the same row. */
+  inverted?: boolean;
+  /** A control in the group's heading. */
+  action?: ReactNode;
 }
 
 function filterCountLabel(ariaLabel: string, count: number, searchQuery: string): string {
@@ -83,21 +91,27 @@ function FilterMenuGroup<T extends string>({
   value,
   searchQuery,
   onChange,
+  inverted = false,
+  action,
 }: FilterMenuGroupProps<T>) {
   return (
-    <MenuGroup label={label}>
-      {options.map((option) => {
-        const count = counts[option.value];
+    <MenuGroup label={label} action={action}>
+      {options.map(({ negation, ...option }) => {
+        // Keyed by the row, so inverting relabels each row in place instead of remounting it.
+        const shown = inverted && negation ? negation : option;
+        const count = counts[shown.value];
+        const other = shown === option ? negation : option;
         return (
           <MenuItem
             key={option.value}
             kind="radio"
             icon={option.icon}
-            label={option.label}
+            label={shown.label}
             count={count}
-            checked={option.value === value}
-            aria-label={filterCountLabel(option.ariaLabel, count, searchQuery)}
-            onSelect={() => onChange(option.value)}
+            reserve={other && { label: other.label, count: counts[other.value] }}
+            checked={shown.value === value}
+            aria-label={filterCountLabel(shown.ariaLabel, count, searchQuery)}
+            onSelect={() => onChange(shown.value)}
           />
         );
       })}
@@ -123,6 +137,19 @@ export function ToolbarFilterMenu({
   const menu = usePopupMenu();
   const { close, rootRef, triggerProps } = menu;
   const [rangesAxis, setRangesAxis] = useState<RangeAxis | null>(null);
+  // An active filter says whether it is inverted; with none, the toggle remembers its own state.
+  const [invertWithoutFilter, setInvertWithoutFilter] = useState(false);
+  const fileFiltersInverted =
+    fileFilter === "all" ? invertWithoutFilter : isInvertedFileFilter(fileFilter);
+  const toggleFileFiltersInverted = () => {
+    setInvertWithoutFilter(!fileFiltersInverted);
+    if (fileFilter !== "all") onFileFilterChange(invertFileFilter(fileFilter));
+  };
+  const pickFileFilter = (value: FileFilter) => {
+    // Picking All keeps the rows inverted rather than flipping them back under the pointer.
+    setInvertWithoutFilter(fileFiltersInverted);
+    onFileFilterChange(value);
+  };
   const activeLabels: string[] = [];
   if (mediaTypeFilter !== "all") {
     activeLabels.push(optionLabelFor(MEDIA_TYPE_FILTER_OPTIONS, mediaTypeFilter));
@@ -132,7 +159,7 @@ export function ToolbarFilterMenu({
   }
   // Last, matching the panel order, so the summary reads in the order the sections appear.
   if (fileFilter !== "all") {
-    activeLabels.push(optionLabelFor(FILE_FILTER_OPTIONS, fileFilter));
+    activeLabels.push(fileFilterLabel(fileFilter));
   }
   for (const axis of RANGE_AXES) {
     const range = ranges[axis];
@@ -182,7 +209,19 @@ export function ToolbarFilterMenu({
           counts={fileFilterCounts}
           value={fileFilter}
           searchQuery={searchQuery}
-          onChange={onFileFilterChange}
+          onChange={pickFileFilter}
+          inverted={fileFiltersInverted}
+          action={
+            <Tooltip content="Show the files each filter leaves out" placement="right">
+              <MenuGroupToggle
+                label="Invert"
+                icon={iconBan}
+                checked={fileFiltersInverted}
+                aria-label="Invert file filters"
+                onToggle={toggleFileFiltersInverted}
+              />
+            </Tooltip>
+          }
         />
         <MenuGroup label="Ranges">
           {RANGE_AXES.map((axis) => {
