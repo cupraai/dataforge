@@ -23,12 +23,19 @@ export function hasUsableDuration(duration: number): boolean {
   return Number.isFinite(duration) && duration > 0;
 }
 
-/** The last step-aligned time, so the thumb and fill line up. */
-export function lastFrameTime(duration: number, step: number = FRAME_STEP_SECONDS): number {
+/** Index of the last step-aligned frame; the slider scrubs these indices, not seconds. */
+export function lastFrameIndex(duration: number, step: number = FRAME_STEP_SECONDS): number {
   if (!hasUsableDuration(duration)) return 0;
   // The nudge keeps float error from flooring an exact multiple one step down.
-  const steps = Math.floor((duration - END_EPSILON) / step + 1e-9);
-  return Math.max(0, steps) * step;
+  return Math.max(0, Math.floor((duration - END_EPSILON) / step + 1e-9));
+}
+
+export function lastFrameTime(duration: number, step: number = FRAME_STEP_SECONDS): number {
+  return lastFrameIndex(duration, step) * step;
+}
+
+export function frameIndexAt(time: number, step: number = FRAME_STEP_SECONDS): number {
+  return Number.isFinite(time) ? Math.round(time / step) : 0;
 }
 
 export function clampFrameTime(time: number, duration: number): number {
@@ -45,10 +52,9 @@ export function stepFrameTime(
   return clampFrameTime(current + direction * step, duration);
 }
 
-/** Snap to a step multiple so the range input keeps the thumb where React rendered it. */
+/** Snap to a step multiple so the seeded time names a whole slider frame. */
 export function snapFrameTime(time: number, step: number = FRAME_STEP_SECONDS): number {
-  if (!Number.isFinite(time)) return 0;
-  return Math.round(time / step) * step;
+  return frameIndexAt(time, step) * step;
 }
 
 function padded(value: number, length: number): string {

@@ -4,20 +4,20 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { FRAME_STEP_SECONDS, formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import { FrameCaptureBar } from "./FrameCaptureBar";
 
-/** The video wiring: seconds on the slider, timestamps in the readout. */
+/** The video wiring: frame indices on the slider, timestamps in the readout. */
 function renderTimeBar(overrides: Partial<Parameters<typeof FrameCaptureBar>[0]> = {}) {
-  const duration = overrides.max ?? 10;
-  const value = overrides.value ?? 2.5;
+  const lastFrame = overrides.max ?? 300;
+  const value = overrides.value ?? 75;
   const props = {
     min: 0,
-    max: duration,
-    step: FRAME_STEP_SECONDS,
+    max: lastFrame,
+    step: 1,
     value,
     ready: true,
     saving: false,
     busy: false,
-    currentLabel: formatFrameTime(value),
-    totalLabel: formatFrameTime(duration),
+    currentLabel: formatFrameTime(value * FRAME_STEP_SECONDS),
+    totalLabel: formatFrameTime(lastFrame * FRAME_STEP_SECONDS),
     hint: "Frame times load with the video.",
     onValueChange: vi.fn<(value: number) => void>(),
     onStepFrame: vi.fn<(direction: -1 | 1) => void>(),
@@ -56,22 +56,22 @@ const slider = () => screen.getByRole("slider", { name: "Frame position" });
 const saveButton = () => screen.getByRole("button", { name: /save frame|saving/i });
 
 describe("FrameCaptureBar in time mode", () => {
-  it("spans the video duration and shows both ends of the readout", () => {
+  it("spans the video frames and shows both ends of the readout", () => {
     renderTimeBar();
 
-    expect(slider()).toHaveAttribute("max", "10");
-    expect(slider()).toHaveAttribute("step", String(FRAME_STEP_SECONDS));
+    expect(slider()).toHaveAttribute("max", "300");
+    expect(slider()).toHaveAttribute("step", "1");
     expect(screen.getByText("0:02.500")).toBeInTheDocument();
     expect(screen.getByText("0:10.000")).toBeInTheDocument();
   });
 
-  it("reports the scrubbed time as a number", () => {
+  it("reports the scrubbed frame as a number", () => {
     const props = renderTimeBar();
 
     // `userEvent` cannot drag a range input; a pointer version would assert nothing.
-    fireEvent.change(slider(), { target: { value: "4.5" } });
+    fireEvent.change(slider(), { target: { value: "135" } });
 
-    expect(props.onValueChange).toHaveBeenCalledWith(4.5);
+    expect(props.onValueChange).toHaveBeenCalledWith(135);
   });
 
   it("nudges a frame in each direction", async () => {
@@ -86,13 +86,13 @@ describe("FrameCaptureBar in time mode", () => {
   });
 
   it("fills the track up to the scrubbed position", () => {
-    renderTimeBar({ max: 8, value: 2 });
+    renderTimeBar({ max: 240, value: 60 });
 
     expect(slider().style.getPropertyValue("--fill-to")).toBe("25.00%");
   });
 
   it("waits for metadata before offering the controls", () => {
-    renderTimeBar({ ready: false, max: Number.NaN });
+    renderTimeBar({ ready: false, max: 0 });
 
     expect(slider()).toBeDisabled();
     expect(slider()).toHaveAttribute("max", "1");

@@ -80,7 +80,7 @@ import {
 import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
 import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
 import { formatFrameOrdinal } from "@/features/gallery/lib/gifFrameCapture";
-import { formatFrameTime, FRAME_STEP_SECONDS } from "@/features/gallery/lib/videoFrameCapture";
+import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import {
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
@@ -1005,15 +1005,15 @@ export function GalleryItemDialog({
             <FrameCaptureBar
               min={0}
               max={videoCapture.sliderMax}
-              step={FRAME_STEP_SECONDS}
-              value={videoCapture.sliderTime}
+              step={1}
+              value={videoCapture.sliderFrame}
               ready={videoCapture.ready}
               saving={videoCapture.saving}
               busy={otherWorkBusy}
               currentLabel={formatFrameTime(videoCapture.displayTime)}
               totalLabel={formatFrameTime(videoCapture.duration)}
               hint="Frame times load with the video."
-              onValueChange={videoCapture.setSliderTime}
+              onValueChange={videoCapture.setSliderFrame}
               onStepFrame={videoCapture.stepFrame}
               onSave={videoCapture.saveFrame}
             />
