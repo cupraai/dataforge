@@ -55,7 +55,19 @@ const defaultProps = {
     audio: 0,
   },
   fileFilter: "all" as FileFilter,
-  fileFilterCounts: { all: 5, edited: 3, unedited: 2, duplicates: 2, quality: 0, candidates: 1 },
+  fileFilterCounts: {
+    all: 5,
+    edited: 3,
+    "not-edited": 2,
+    watermarked: 1,
+    "not-watermarked": 4,
+    duplicates: 2,
+    "not-duplicates": 3,
+    quality: 0,
+    "not-quality": 5,
+    candidates: 1,
+    "not-candidates": 4,
+  },
   statsOpen: false,
   onToggleStats: vi.fn<() => void>(),
   onOpenSettings: vi.fn<() => void>(),
@@ -325,8 +337,8 @@ describe("Toolbar", () => {
     });
     const all = within(filesGroup).getByRole("menuitemradio", { name: "All files (5)" });
     const edited = within(filesGroup).getByRole("menuitemradio", { name: "Edited files (3)" });
-    const unedited = within(filesGroup).getByRole("menuitemradio", {
-      name: "Unedited files (2)",
+    const watermarked = within(filesGroup).getByRole("menuitemradio", {
+      name: "Watermarked files (1)",
     });
     const duplicates = within(filesGroup).getByRole("menuitemradio", { name: "Duplicates (2)" });
     const candidates = within(filesGroup).getByRole("menuitemradio", {
@@ -335,7 +347,7 @@ describe("Toolbar", () => {
 
     expect(all).toBeChecked();
     expect(duplicates).not.toBeChecked();
-    const inOrder = [all, edited, unedited, duplicates, candidates];
+    const inOrder = [all, edited, watermarked, duplicates, candidates];
     for (const [index, option] of inOrder.slice(0, -1).entries()) {
       const next = inOrder[index + 1];
       expect(option.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -352,14 +364,76 @@ describe("Toolbar", () => {
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("edited");
   });
 
-  it("picks the unedited filter", async () => {
+  it("picks an inverted filter through Invert", async () => {
     const user = userEvent.setup();
     renderToolbar();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" }));
     await user.click(screen.getByRole("menuitemradio", { name: "Unedited files (2)" }));
 
-    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("unedited");
+    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-edited");
+  });
+
+  // One toggle in the heading, so the rows and their counts keep the other groups' columns.
+  it("relabels every file filter as its inverse while Invert is on", async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+
+    await user.click(screen.getByRole("button", { name: "Filter media" }));
+    const filesGroup = within(screen.getByRole("menu", { name: "Filters" })).getByRole("group", {
+      name: "Files",
+    });
+    const invert = within(filesGroup).getByRole("menuitemcheckbox", {
+      name: "Invert file filters",
+    });
+    expect(invert).not.toBeChecked();
+    await user.click(invert);
+
+    expect(invert).toBeChecked();
+    expect(defaultProps.onFileFilterChange).not.toHaveBeenCalled();
+    expect(
+      within(filesGroup)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual([
+      "All files (5)",
+      "Unedited files (2)",
+      "Files not watermarked (4)",
+      "Files not duplicated (3)",
+      "Files without quality findings (5)",
+      "Files without a ComfyUI candidate (4)",
+    ]);
+  });
+
+  it("flips an active file filter in one click", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ fileFilter: "watermarked" });
+
+    await user.click(screen.getByRole("button", { name: "Filter media" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" }));
+
+    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-watermarked");
+  });
+
+  it("shows an active inverted filter inverted and checked", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ fileFilter: "not-duplicates" });
+
+    await user.click(screen.getByRole("button", { name: "Filter media" }));
+
+    expect(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" })).toBeChecked();
+    expect(screen.getByRole("menuitemradio", { name: "Files not duplicated (3)" })).toBeChecked();
+    expect(screen.queryByRole("menuitemradio", { name: "Duplicates (2)" })).toBeNull();
+  });
+
+  it("names an inverted filter in the trigger's summary", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ fileFilter: "not-edited" });
+
+    await user.hover(screen.getByRole("button", { name: "Filter media" }));
+
+    expect(await screen.findByText("Filtering by Unedited")).toBeInTheDocument();
   });
 
   it("picks a file filter and reports the value", async () => {

@@ -812,7 +812,19 @@ function filterItems(overrides: Partial<FilterCommandOptions> = {}) {
     counts: {
       mediaType: { all: 9, image: 6, video: 3, audio: 0 },
       caption: { all: 9, captioned: 5, issue: 1, uncaptioned: 4 },
-      file: { all: 9, edited: 2, unedited: 7, duplicates: 0, quality: 0, candidates: 1 },
+      file: {
+        all: 9,
+        edited: 2,
+        "not-edited": 7,
+        watermarked: 4,
+        "not-watermarked": 5,
+        duplicates: 0,
+        "not-duplicates": 9,
+        quality: 0,
+        "not-quality": 9,
+        candidates: 1,
+        "not-candidates": 8,
+      },
     },
     onSelectMediaType: vi.fn<(value: MediaTypeFilter) => void>(),
     onSelectCaption: vi.fn<(value: ItemFilter) => void>(),
@@ -831,6 +843,14 @@ describe("buildFilterItems", () => {
     ).toEqual(["filter:reset"]);
   });
 
+  it("finds an inverted file filter by not", () => {
+    const ids = flattenGroups(rankQuickActionItems(filterItems(), "not watermarked")).map(
+      (item) => item.id,
+    );
+
+    expect(ids[0]).toBe("filter:file:not-watermarked");
+  });
+
   it("offers nothing without a folder", () => {
     expect(filterItems({ hasFolder: false })).toEqual([]);
   });
@@ -844,10 +864,15 @@ describe("buildFilterItems", () => {
       "filter:caption:issue",
       "filter:caption:uncaptioned",
       "filter:file:edited",
-      "filter:file:unedited",
+      "filter:file:not-edited",
+      "filter:file:watermarked",
+      "filter:file:not-watermarked",
       "filter:file:duplicates",
+      "filter:file:not-duplicates",
       "filter:file:quality",
+      "filter:file:not-quality",
       "filter:file:candidates",
+      "filter:file:not-candidates",
       "filter:reset",
     ]);
   });
@@ -858,6 +883,7 @@ describe("buildFilterItems", () => {
     expect(labels.get("filter:mediaType:video")).toBe("Videos and GIFs");
     expect(labels.get("filter:caption:uncaptioned")).toBe("Missing caption");
     expect(labels.get("filter:file:candidates")).toBe("ComfyUI candidates");
+    expect(labels.get("filter:file:not-watermarked")).toBe("Files not watermarked");
   });
 
   it("marks every row as a filter action, whatever the axis or subject", () => {

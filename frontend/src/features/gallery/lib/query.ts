@@ -16,7 +16,18 @@ export type ItemFilter = "all" | "captioned" | "issue" | "uncaptioned";
 /** video means has motion, so it covers GIFs as well as MP4s. */
 export type MediaTypeFilter = "all" | "image" | "video" | "audio";
 
-export type FileFilter = "all" | "edited" | "unedited" | "duplicates" | "quality" | "candidates";
+/** What a Files filter tests; each is offered as itself and, with a `not-` prefix, inverted. */
+export const FILE_FILTER_KINDS = [
+  "edited",
+  "watermarked",
+  "duplicates",
+  "quality",
+  "candidates",
+] as const;
+
+export type FileFilterKind = (typeof FILE_FILTER_KINDS)[number];
+
+export type FileFilter = "all" | FileFilterKind | `not-${FileFilterKind}`;
 
 /** Megapixels, seconds of video, and characters of a text caption. */
 export type RangeAxis = "megapixels" | "duration" | "caption_length";
@@ -44,11 +55,8 @@ const MEDIA_TYPE_FILTER_VALUES = new Set<MediaTypeFilter>(["all", "image", "vide
 
 const FILE_FILTER_VALUES = new Set<FileFilter>([
   "all",
-  "edited",
-  "unedited",
-  "duplicates",
-  "quality",
-  "candidates",
+  ...FILE_FILTER_KINDS,
+  ...FILE_FILTER_KINDS.map(negateFileFilterKind),
 ]);
 
 export function isItemFilter(value: string | null): value is ItemFilter {
@@ -61,6 +69,22 @@ export function isMediaTypeFilter(value: string | null): value is MediaTypeFilte
 
 export function isFileFilter(value: string | null): value is FileFilter {
   return value !== null && FILE_FILTER_VALUES.has(value as FileFilter);
+}
+
+export function negateFileFilterKind(kind: FileFilterKind): `not-${FileFilterKind}` {
+  return `not-${kind}`;
+}
+
+export function isInvertedFileFilter(filter: FileFilter): boolean {
+  return filter.startsWith("not-");
+}
+
+/** The same filter the other way round; "all" has no inverse. */
+export function invertFileFilter(filter: FileFilter): FileFilter {
+  if (filter === "all") return filter;
+  return isInvertedFileFilter(filter)
+    ? (filter.slice(4) as FileFilterKind)
+    : negateFileFilterKind(filter as FileFilterKind);
 }
 
 export const DEFAULT_SORT: SortOption = DEFAULT_GALLERY_SORT;
@@ -253,13 +277,30 @@ export function applyItemFilter(items: GalleryItem[], filter: ItemFilter): Galle
   return items;
 }
 
+const FILE_FILTER_TESTS: Record<FileFilterKind, (item: GalleryItem) => boolean> = {
+  edited: isEditedItem,
+  watermarked: (item) => item.has_watermarked_copy,
+  duplicates: isDuplicateItem,
+  quality: hasQualityFindings,
+  candidates: isCandidateItem,
+};
+
 export function applyFileFilter(items: GalleryItem[], fileFilter: FileFilter): GalleryItem[] {
-  if (fileFilter === "edited") return items.filter(isEditedItem);
-  if (fileFilter === "unedited") return items.filter((item) => !isEditedItem(item));
-  if (fileFilter === "duplicates") return items.filter(isDuplicateItem);
-  if (fileFilter === "quality") return items.filter(hasQualityFindings);
-  if (fileFilter === "candidates") return items.filter(isCandidateItem);
-  return items;
+  if (fileFilter === "all") return items;
+  const negated = isInvertedFileFilter(fileFilter);
+  const test = FILE_FILTER_TESTS[(negated ? fileFilter.slice(4) : fileFilter) as FileFilterKind];
+  return items.filter((item) => test(item) !== negated);
+}
+
+/** What each Files choice keeps of `items`; an inverted choice keeps the rest. */
+export function countFileFilters(items: GalleryItem[]): Record<FileFilter, number> {
+  const counts = { all: items.length } as Record<FileFilter, number>;
+  for (const kind of FILE_FILTER_KINDS) {
+    const count = countBy(items, FILE_FILTER_TESTS[kind]);
+    counts[kind] = count;
+    counts[negateFileFilterKind(kind)] = items.length - count;
+  }
+  return counts;
 }
 
 export function matchesMediaTypeFilter(item: GalleryItem, filter: MediaTypeFilter): boolean {
@@ -399,10 +440,6 @@ function countBy<T>(items: T[], predicate: (item: T) => boolean): number {
 /** The backup an edit leaves behind is what marks a file as changed. */
 export function isEditedItem(item: GalleryItem): boolean {
   return item.has_backup;
-}
-
-export function countEdited(items: GalleryItem[]): number {
-  return countBy(items, isEditedItem);
 }
 
 export function countCaptioned(items: GalleryItem[]): number {

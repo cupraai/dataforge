@@ -70,6 +70,11 @@ interface MenuItemProps extends Omit<
   description?: ReactNode;
   /** A count pill at the end, such as how many items the choice keeps. */
   count?: ReactNode;
+  /**
+   * A label and count the item can switch to, such as its inverse: sized in, never shown, so the
+   * menu keeps its width when the item switches.
+   */
+  reserve?: { label: ReactNode; count?: ReactNode };
   /** Anything else at the end, such as the item's shortcut. */
   trailing?: ReactNode;
   tone?: "danger";
@@ -87,6 +92,7 @@ export function MenuItem({
   label,
   description,
   count,
+  reserve,
   trailing,
   tone,
   iconTile = false,
@@ -130,25 +136,95 @@ export function MenuItem({
           <span className="menu__label">{label}</span>
           <span className="menu__description">{description}</span>
         </span>
+      ) : reserve ? (
+        <span className="menu__label menu__label--reserved">
+          <span className="menu__label-text">{label}</span>
+          <span className="menu__label-text menu__reserve" aria-hidden="true">
+            {reserve.label}
+          </span>
+        </span>
       ) : (
         <span className="menu__label">{label}</span>
       )}
-      {count !== undefined && <span className="menu__count">{count}</span>}
+      {count !== undefined &&
+        (reserve?.count !== undefined ? (
+          <span className="menu__count-slot">
+            <span className="menu__count">{count}</span>
+            <span className="menu__count menu__reserve" aria-hidden="true">
+              {reserve.count}
+            </span>
+          </span>
+        ) : (
+          <span className="menu__count">{count}</span>
+        ))}
       {trailing}
     </button>
   );
 }
 
 /** A labelled run of items; groups after the first get a rule above. */
-export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+export function MenuGroup({
+  label,
+  action,
+  children,
+}: {
+  label: string;
+  /** A control at the end of the heading that acts on the whole group, such as a toggle. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const labelId = useId();
+  const heading = (
+    <span id={labelId} className="menu__group-label">
+      {label}
+    </span>
+  );
   return (
     <div className="menu__group" role="group" aria-labelledby={labelId}>
-      <span id={labelId} className="menu__group-label">
-        {label}
-      </span>
+      {action ? (
+        <div className="menu__group-heading" role="none">
+          {heading}
+          {action}
+        </div>
+      ) : (
+        heading
+      )}
       {children}
     </div>
+  );
+}
+
+interface MenuGroupToggleProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "type" | "role" | "onClick" | "children"
+> {
+  label: string;
+  icon?: AppIcon;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+/** A small on/off pill for a group's `action`: in the heading, so the rows keep their lines. */
+export function MenuGroupToggle({
+  label,
+  icon,
+  checked,
+  onToggle,
+  className,
+  ...props
+}: MenuGroupToggleProps) {
+  return (
+    <button
+      {...props}
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      className={classNames("menu__group-toggle", checked && "menu__group-toggle--on", className)}
+      onClick={onToggle}
+    >
+      {icon && <Icon icon={icon} className="menu__group-toggle-icon" />}
+      <span className="menu__group-toggle-label">{label}</span>
+    </button>
   );
 }
 

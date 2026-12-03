@@ -22,7 +22,7 @@ import { candidateCountPhrase } from "@/features/gallery/lib/settleAllCandidates
 import { externalJobStatusLabel } from "@/features/jobs/lib/externalJobs";
 import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/gallery/lib/sidecarSweep";
 import {
-  FILE_FILTER_OPTIONS,
+  FILE_FILTER_CHOICES,
   FILTER_AXIS_LABELS,
   FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
@@ -906,7 +906,7 @@ function filterAxisItems<T extends string>(
           ? `${axisLabel} · already active`
           : `${axisLabel} · ${count} file${count === 1 ? "" : "s"}`,
         icon: iconFilter,
-        keywords: `filter show only hide others ${option.label}`,
+        keywords: `filter show only hide others ${option.value.startsWith("not-") ? "not exclude without " : ""}${option.label}`,
         disabled: isActive,
         run: () => onSelect(option.value),
       };
@@ -936,7 +936,7 @@ export function buildFilterItems({
       onSelectMediaType,
     ),
     ...filterAxisItems("caption", FILTER_OPTIONS, caption, counts.caption, onSelectCaption),
-    ...filterAxisItems("file", FILE_FILTER_OPTIONS, file, counts.file, onSelectFile),
+    ...filterAxisItems("file", FILE_FILTER_CHOICES, file, counts.file, onSelectFile),
     {
       id: "filter:reset",
       section: "filters",

@@ -8,6 +8,11 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Added
+
+- Every **Files** filter can be inverted. **Invert** in the **Files** heading of the filter menu turns **Edited**, **Watermarked**, **Duplicates**, **Quality** and **Candidates** into the files they leave out, such as **Unedited** or **Not watermarked**, with their counts. With a filter already chosen, **Invert** flips it in one click. The inverted filters are in Quick actions too.
+- A **Watermarked** filter under **Files** shows only files with a copy in their folder's `watermarked` folder.
+
 ## 0.17.0 - 2026-12-03
 
 ### Added

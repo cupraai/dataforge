@@ -1,8 +1,5 @@
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { countDuplicates } from "@/features/gallery/lib/duplicates";
-import { countQualityFindings } from "@/features/gallery/lib/quality";
 import { getFilterEmptyState } from "@/features/gallery/lib/filters";
-import { countCandidates } from "@/features/gallery/lib/candidateReview";
 import {
   cacheGallerySessionQuery,
   readGallerySessionQuery,
@@ -13,7 +10,7 @@ import {
   applyMediaTypeFilter,
   applyRanges,
   countCaptioned,
-  countEdited,
+  countFileFilters,
   countIssues,
   countMediaType,
   filterBySearch,
@@ -251,17 +248,10 @@ export function useGalleryQuery(
     } as const;
   }, [captionFilterCountItems]);
 
-  const fileFilterCounts = useMemo(() => {
-    const edited = countEdited(fileFilterCountItems);
-    return {
-      all: fileFilterCountItems.length,
-      edited,
-      unedited: fileFilterCountItems.length - edited,
-      duplicates: countDuplicates(fileFilterCountItems),
-      quality: countQualityFindings(fileFilterCountItems),
-      candidates: countCandidates(fileFilterCountItems),
-    } as const;
-  }, [fileFilterCountItems]);
+  const fileFilterCounts = useMemo(
+    () => countFileFilters(fileFilterCountItems),
+    [fileFilterCountItems],
+  );
 
   const mediaTypeFilterCounts = useMemo(() => {
     const images = countMediaType(mediaTypeFilterCountItems, "image");

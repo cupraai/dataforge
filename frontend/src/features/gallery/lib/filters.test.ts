@@ -167,11 +167,21 @@ describe("getFilterEmptyState", () => {
   it("states a folder where every file is edited plainly", () => {
     const state = getFilterEmptyState({
       ...baseOptions,
-      fileFilter: "unedited",
+      fileFilter: "not-edited",
     });
 
     expect(state.title).toBe("No unedited files");
     expect(state.variant).toBe("muted");
+  });
+
+  it("celebrates a folder where every file has a watermarked copy", () => {
+    const state = getFilterEmptyState({
+      ...baseOptions,
+      fileFilter: "not-watermarked",
+    });
+
+    expect(state.title).toBe("All files watermarked");
+    expect(state.variant).toBe("success");
   });
 
   it("celebrates a folder with no candidates", () => {
