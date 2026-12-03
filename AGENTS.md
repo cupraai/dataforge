@@ -24,7 +24,7 @@
 - Run commands from the project root using `backend/.venv/Scripts/python` on Windows or `backend/.venv/bin/python` on Linux/macOS.
 - Before finishing code changes, run `scripts/run_checks.py --fix` with `--scope backend` or `--scope frontend` when isolated; omit scope for shared tooling or cross-stack changes. Review fixer changes and rerun if auto-fixes return a failure.
 - `--lint-only` skips tests but retains type checks; use for changes that do not affect runtime behavior. Documentation-only changes need a content/diff review, not the code suite.
-- For UI changes, inspect the affected UI and run relevant covered E2E tests with `npm run test:e2e` from `frontend/`; the checks runner includes them only with `--e2e`. See `docs/development.md` for setup when needed.
+- For UI changes, inspect the affected UI and run E2E tests; the checks runner includes them only with `--e2e`. A contained change (styling or behavior inside one component) may run just its covering specs with `npm run test:e2e -- <spec>` from `frontend/`. Anything larger (adding, removing, or renaming controls, menu items, dialogs, or labels, changing layout, or editing several components) needs the full suite via `scripts/run_checks.py --fix --scope frontend --e2e`: specs assert counts, names, and positions far from the edited files. See `docs/development.md` for setup when needed.
 - Fix failures caused by the task. Report unrelated failures and blockers without weakening checks. Inspect the final diff before reporting completion.
 
 ## Task skills
