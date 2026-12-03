@@ -8,6 +8,8 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-03
+
 ### Added
 
 - JSON captions, such as Ideogram 4 or MOSS-Image JSON prompts. A `<stem>.json` file beside the media is now its caption when there is no `.txt`, and moves, copies, renames, deletes, and backs up with it. A JSON caption, from a `.json` file or a `.txt` that starts with `{`, opens in a JSON editor with syntax highlighting, matched brackets, and a note saying where invalid JSON breaks. **LoRA training** reads `.json` captions when a folder has only those, and refuses a folder that mixes `.txt` and `.json` captions.
