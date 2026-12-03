@@ -3,8 +3,10 @@ import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
 import { JPEG_QUALITY, importFrame } from "@/features/gallery/lib/frameCapture";
 import {
   clampFrameTime,
+  FRAME_STEP_SECONDS,
+  frameIndexAt,
   hasUsableDuration,
-  lastFrameTime,
+  lastFrameIndex,
   snapFrameTime,
   stepFrameTime,
   videoFrameTargetName,
@@ -29,12 +31,15 @@ export interface UseVideoFrameCaptureOptions {
 export interface VideoFrameCapture extends FrameCapture {
   videoRef: RefObject<HTMLVideoElement | null>;
   duration: number;
-  /** Slider max: the last step the range input can actually reach. */
+  /**
+   * The slider scrubs whole frame indices: with a fractional step (1/30 s) Chromium's decimal
+   * step math rounds some maxima one step down, so the knob never reached the last frame.
+   */
   sliderMax: number;
-  sliderTime: number;
-  /** Presented frame time where known, otherwise sliderTime. */
+  sliderFrame: number;
+  /** Presented frame time where known, otherwise the slider's time. */
   displayTime: number;
-  setSliderTime: (time: number) => void;
+  setSliderFrame: (frame: number) => void;
   handleLoadedMetadata: (video: HTMLVideoElement) => void;
 }
 
@@ -81,6 +86,11 @@ export function useVideoFrameCapture(options: UseVideoFrameCaptureOptions): Vide
       }
     },
     [durationRef],
+  );
+
+  const setSliderFrame = useCallback(
+    (frame: number) => setSliderTime(frame * FRAME_STEP_SECONDS),
+    [setSliderTime],
   );
 
   const stepFrame = useCallback(
@@ -173,13 +183,13 @@ export function useVideoFrameCapture(options: UseVideoFrameCaptureOptions): Vide
     frameMode,
     ready,
     duration,
-    sliderMax: lastFrameTime(duration),
-    sliderTime,
+    sliderMax: lastFrameIndex(duration),
+    sliderFrame: frameIndexAt(sliderTime),
     displayTime,
     saving,
     toggleFrameMode,
     exitFrameMode,
-    setSliderTime,
+    setSliderFrame,
     stepFrame,
     handleLoadedMetadata,
     saveFrame,

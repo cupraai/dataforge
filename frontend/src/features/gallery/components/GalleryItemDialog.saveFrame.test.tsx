@@ -161,6 +161,24 @@ describe("GalleryItemDialog", () => {
       ).not.toBeInTheDocument();
     });
 
+    // A fractional step (1/30 s) let Chromium snap some clips' last frame one step down.
+    it("scrubs whole frames so the knob reaches the last frame", async () => {
+      restoreVideo?.();
+      // 31 frames after the first: one of the lengths whose seconds max Chromium rounded down.
+      restoreVideo = stubVideoElement({ duration: 1.05 });
+      const user = userEvent.setup();
+      renderVideoDialog();
+
+      const dialog = await openFrameMode(user);
+      const slider = within(dialog).getByRole("slider", { name: "Frame position" });
+      expect(slider).toHaveAttribute("step", "1");
+      expect(slider).toHaveAttribute("max", "31");
+
+      fireEvent.change(slider, { target: { value: "30" } });
+      await user.click(within(dialog).getByRole("button", { name: "Next frame" }));
+      expect(slider).toHaveValue("31");
+    });
+
     it("writes the frame beside the video and refreshes the folder", async () => {
       const user = userEvent.setup();
       const { onCopied } = renderVideoDialog();

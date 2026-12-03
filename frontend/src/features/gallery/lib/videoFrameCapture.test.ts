@@ -4,8 +4,10 @@ import {
   FRAME_STEP_SECONDS,
   clampFrameTime,
   formatFrameTime,
+  frameIndexAt,
   frameTimeStamp,
   hasUsableDuration,
+  lastFrameIndex,
   lastFrameTime,
   snapFrameTime,
   stepFrameTime,
@@ -121,6 +123,28 @@ describe("lastFrameTime", () => {
 
   it("collapses to zero when the duration is unusable", () => {
     expect(lastFrameTime(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe("lastFrameIndex", () => {
+  it("counts whole steps up to the last frame", () => {
+    expect(lastFrameIndex(1.05)).toBe(31);
+    expect(lastFrameIndex(10)).toBe(299);
+  });
+
+  it("collapses to zero when the duration is unusable", () => {
+    expect(lastFrameIndex(Number.NaN)).toBe(0);
+  });
+});
+
+describe("frameIndexAt", () => {
+  it("rounds a time to the nearest frame index", () => {
+    expect(frameIndexAt(lastFrameTime(1.05))).toBe(31);
+    expect(frameIndexAt(0.05)).toBe(2);
+  });
+
+  it("falls back to zero for a time the browser has not resolved", () => {
+    expect(frameIndexAt(Number.NaN)).toBe(0);
   });
 });
 
