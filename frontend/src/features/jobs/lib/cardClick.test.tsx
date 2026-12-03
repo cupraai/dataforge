@@ -6,9 +6,6 @@ import { openableCardProps } from "./cardClick";
 
 function Card({ open }: { open: () => void }) {
   return (
-    /* oxlint-disable-next-line
-       jsx-a11y/no-noninteractive-element-interactions,
-       jsx-a11y/no-noninteractive-tabindex */
     <article aria-label="Card" {...openableCardProps(open)}>
       <p>Body text</p>
       <button type="button">Nested</button>

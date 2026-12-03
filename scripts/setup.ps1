@@ -12,10 +12,10 @@
   Leave out the tagging packages and model.
 
 .EXAMPLE
-  .\setup.ps1
+  .\scripts\setup.ps1
 
 .EXAMPLE
-  .\setup.ps1 -SkipTagging
+  .\scripts\setup.ps1 -SkipTagging
 #>
 
 [CmdletBinding()]
@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue'
 
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 $PyVer = (Get-Content -LiteralPath (Join-Path $Root '.python-version') -Raw).Trim()
 $NodeVer = (Get-Content -LiteralPath (Join-Path $Root '.node-version') -Raw).Trim()
 # Bump all three together; the hash is of the release archive, checked before it is opened.

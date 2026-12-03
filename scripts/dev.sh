@@ -2,12 +2,12 @@
 # Launches the backend and frontend dev servers, waits for both, then supervises them.
 # Logs are tagged [api] and [ui]; any key or Ctrl+C stops both. Windows twin: dev.ps1.
 #
-# Usage: ./dev.sh [--backend-only|--frontend-only] [--no-browser] [--no-reload] [--detach]
+# Usage: ./scripts/dev.sh [--backend-only|--frontend-only] [--no-browser] [--no-reload] [--detach]
 
 set -eo pipefail
 
 # shellcheck source=scripts/dev-common.sh
-. "$(cd "$(dirname "$0")" && pwd)/scripts/dev-common.sh"
+. "$(cd "$(dirname "$0")" && pwd)/dev-common.sh"
 
 BACKEND_ONLY=0
 FRONTEND_ONLY=0
@@ -17,7 +17,7 @@ DETACH=0
 
 usage() {
     cat <<'USAGE'
-Usage: ./dev.sh [options]
+Usage: ./scripts/dev.sh [options]
 
   --backend-only   Start only the API (DATAFORGE_API_PORT, default 18080)
   --frontend-only  Start only the Vite dev server (DATAFORGE_UI_PORT, default 18081)
@@ -26,7 +26,7 @@ Usage: ./dev.sh [options]
                    job is running: a reload re-runs job recovery and re-spawns
                    worker threads mid-flight
   --detach         Exit once both are ready instead of supervising them;
-                   stop them later with ./stop.sh
+                   stop them later with ./scripts/stop.sh
   -h, --help       Show this help
 USAGE
 }
@@ -77,7 +77,7 @@ cleanup() {
         if [ "$freed" = "1" ]; then
             console_done ok "both servers stopped"
         else
-            console_done fail "a port is still in use; ./stop.sh retries"
+            console_done fail "a port is still in use; ./scripts/stop.sh retries"
         fi
     fi
 }
@@ -156,7 +156,7 @@ if [ "$FAILED" = "1" ]; then
     LEAVE_RUNNING=1
     supervise_release
     console_result fail "The dev servers did not start." \
-        "Whatever did start keeps running so the error stays readable; ./stop.sh frees the ports."
+        "Whatever did start keeps running so the error stays readable; ./scripts/stop.sh frees the ports."
     exit 1
 fi
 
@@ -168,7 +168,7 @@ fi
 if [ "$DETACH" = "1" ]; then
     LEAVE_RUNNING=1
     supervise_release
-    console_result ok "Running at $APP_URL." "The servers keep running in the background; ./stop.sh stops them."
+    console_result ok "Running at $APP_URL." "The servers keep running in the background; ./scripts/stop.sh stops them."
     exit 0
 fi
 

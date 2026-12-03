@@ -1,4 +1,4 @@
-# Shared helpers for the Unix launchers; source it: . "$(dirname "$0")/scripts/dev-common.sh"
+# Shared helpers for the Unix launchers; source it: . "$(dirname "$0")/dev-common.sh"
 # Mirrors scripts/dev-common.ps1 except for process supervision.
 # Written for bash 3.2 (macOS): no associative arrays, no mapfile, no ${var,,}, no `set -u`.
 
@@ -208,7 +208,7 @@ check_prerequisites() {
 
     if [ "$status" != "0" ]; then
         console_result fail "DataForge needs setup first." \
-            "Run ./setup.sh from the project root, then try again."
+            "Run ./scripts/setup.sh from the project root, then try again."
     fi
     return "$status"
 }
@@ -244,7 +244,7 @@ check_backend_dependency_drift() {
         done
     fi
     if [ "$stale" = "1" ]; then
-        console_note "Run ./setup.sh if the API fails to import something."
+        console_note "Run ./scripts/setup.sh if the API fails to import something."
     fi
 
     return 0

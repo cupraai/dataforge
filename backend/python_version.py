@@ -19,7 +19,7 @@ def require_python() -> None:
     have = ".".join(str(part) for part in sys.version_info[:3])
     if sys.version_info[3] != "final":
         have += f" ({sys.version_info[3]}{sys.version_info[4]})"
-    setup = "setup.bat" if os.name == "nt" else "./setup.sh"
+    setup = "setup.bat" if os.name == "nt" else "./scripts/setup.sh"
     lines = [
         f"[ERROR] DataForge requires Python {want}, but this is {have}.",
         f"        Interpreter: {sys.executable}",

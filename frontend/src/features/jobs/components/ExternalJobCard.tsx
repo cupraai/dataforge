@@ -71,10 +71,6 @@ export function ExternalJobCard({
   const queued = job.status === "queued" && !stopping;
   const waiting = (job.status === "queued" || job.status === "paused") && !stopping;
   return (
-    /* oxlint-disable-next-line
-       jsx-a11y/no-noninteractive-element-interactions,
-       jsx-a11y/no-noninteractive-tabindex
-       -- the card is the control; a button role would nest its own buttons */
     <article
       className={classNames(
         "job-card job-card--external",

@@ -3,18 +3,18 @@
 # A fast-forward pull, so conflicting local changes stop it untouched. Setup reruns only when
 # runtimes or backend dependencies changed. Stop the app first.
 #
-# Usage: ./update.sh
+# Usage: ./scripts/update.sh
 
 set -eo pipefail
 
 # shellcheck source=scripts/dev-common.sh
-. "$(cd "$(dirname "$0")" && pwd)/scripts/dev-common.sh"
+. "$(cd "$(dirname "$0")" && pwd)/dev-common.sh"
 
 # Changes to these are what setup.sh acts on and the launchers do not.
 SETUP_INPUTS=(
     .python-version
     .node-version
-    setup.sh
+    scripts/setup.sh
     backend/requirements.txt
     backend/requirements-dev.txt
     backend/requirements-tagging.txt
@@ -55,11 +55,11 @@ main() {
     # A file, not a folder, in a linked worktree.
     [ -e "$DEV_ROOT/.git" ] || fail "This folder is not a Git clone, so there is nothing to pull." \
         "A ZIP download is updated by extracting a new copy; see \"Stop, restart, and update\"" \
-        "in docs/getting-started.md. To update with ./update.sh from now on, clone with Git."
+        "in docs/getting-started.md. To update with ./scripts/update.sh from now on, clone with Git."
 
     if running="$(running_server)"; then
         fail "DataForge is still running: $running." \
-            "Stop it first: press a key in its launcher terminal, or run ./stop.sh."
+            "Stop it first: press a key in its launcher terminal, or run ./scripts/stop.sh."
     fi
 
     before="$(git -C "$DEV_ROOT" rev-parse HEAD)" || fail "Could not read the current Git commit."
@@ -96,7 +96,7 @@ EOF
     setup_changes="$(git -C "$DEV_ROOT" diff --name-only "$before" "$after" -- "${SETUP_INPUTS[@]}" | paste -sd ',' - | sed 's/,/, /g')"
     if [ -x "$DEV_VENV_PY" ] && [ -z "$setup_changes" ]; then
         console_step skip "Setup" "not needed: no runtime or backend dependency changes"
-        console_result ok "Update complete." "Run ./start.sh to launch the app; it rebuilds the UI if that changed."
+        console_result ok "Update complete." "Run ./scripts/start.sh to launch the app; it rebuilds the UI if that changed."
         exit 0
     fi
 
@@ -111,12 +111,12 @@ EOF
     fi
     console_step ok "Setup" "runs below: $reason"
     if [ "${#setup_args[@]}" -gt 0 ]; then
-        console_note "The optional tagger stays left out, as before; ./setup.sh adds it."
+        console_note "The optional tagger stays left out, as before; ./scripts/setup.sh adds it."
     fi
     console_blank
-    if ! bash "$DEV_ROOT/setup.sh" "${setup_args[@]}"; then
+    if ! bash "$DEV_SCRIPTS/setup.sh" "${setup_args[@]}"; then
         fail "The code was updated, but setup failed." \
-            "Fix the reported problem and run ./setup.sh before starting DataForge."
+            "Fix the reported problem and run ./scripts/setup.sh before starting DataForge."
     fi
     exit 0
 }

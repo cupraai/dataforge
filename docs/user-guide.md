@@ -260,7 +260,7 @@ Tags come from [YOLO-World](https://docs.ultralytics.com/models/yolo-world/), wh
 
 ### Install tagging
 
-Setup installs tagging, a few GB the first time; skip it with `setup.bat -SkipTagging` or `./setup.sh --skip-tagging`.
+Setup installs tagging, a few GB the first time; skip it with `setup.bat -SkipTagging` or `./scripts/setup.sh --skip-tagging`.
 
 - Setup picks the PyTorch build for your GPU: CUDA, ROCm on Linux, or CPU.
 - It downloads the model into `backend/data/models/`: `yolov8x-worldv2` on NVIDIA GPUs, otherwise the faster, less precise `yolov8s-worldv2`.

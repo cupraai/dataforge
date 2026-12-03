@@ -2,12 +2,12 @@
 # Installs the backend venv, the frontend packages and the generated API types, using the
 # Python and Node on this machine. Windows twin: setup.ps1.
 #
-# Usage: ./setup.sh [--skip-tagging]
+# Usage: ./scripts/setup.sh [--skip-tagging]
 
 set -eo pipefail
 
 # shellcheck source=scripts/dev-common.sh
-. "$(cd "$(dirname "$0")" && pwd)/scripts/dev-common.sh"
+. "$(cd "$(dirname "$0")" && pwd)/dev-common.sh"
 
 PYTHON_VERSION="$(tr -d '\r\n' < "$DEV_ROOT/.python-version")"
 PYTHON_SERIES="${PYTHON_VERSION%.*}"
@@ -90,7 +90,7 @@ if [ -z "$PYTHON" ]; then
     fail "No Python $PYTHON_SERIES.x was found." \
         "Install any final Python $PYTHON_SERIES.x release, for example with pyenv:" \
         "  pyenv install $PYTHON_VERSION && pyenv local $PYTHON_VERSION" \
-        "Already have one elsewhere? DATAFORGE_PYTHON=/path/to/python3.13 ./setup.sh"
+        "Already have one elsewhere? DATAFORGE_PYTHON=/path/to/python3.13 ./scripts/setup.sh"
 fi
 console_step ok "Python" "$("$PYTHON" -V 2>&1 | tr -d '\n') at $PYTHON"
 
@@ -166,7 +166,7 @@ else
     if [ "$CONSOLE_EXIT" = "0" ]; then
         console_done ok "$(grep -v '^[[:space:]]*$' "$CONSOLE_OUTPUT" | tail -n 1)"
     else
-        console_done warn "could not be set up; everything else works. Run ./setup.sh to retry."
+        console_done warn "could not be set up; everything else works. Run ./scripts/setup.sh to retry."
         console_output "python scripts/setup_tagging.py" "$CONSOLE_EXIT" "$CONSOLE_OUTPUT"
     fi
 fi
@@ -194,6 +194,6 @@ console_run_step "API types" "Frontend type generation failed." \
 console_done ok "$(generated_detail "$CONSOLE_OUTPUT")"
 
 console_result ok "Setup complete in $(console_duration $(($(date +%s) - SETUP_STARTED)))." \
-    "./start.sh   runs the app at $DEV_UI_URL" \
-    "./dev.sh     develops it, with hot reload" \
+    "./scripts/start.sh   runs the app at $DEV_UI_URL" \
+    "./scripts/dev.sh     develops it, with hot reload" \
     "Working on DataForge itself? Install the hooks too: bash scripts/install-git-hooks.sh"

@@ -2,12 +2,12 @@
 # Production mode: builds the frontend if stale, then serves UI and API from one process.
 # No reloader, so a long job is never restarted. Windows twin: start.ps1.
 #
-# Usage: ./start.sh [--rebuild] [--no-build] [--no-browser] [--detach]
+# Usage: ./scripts/start.sh [--rebuild] [--no-build] [--no-browser] [--detach]
 
 set -eo pipefail
 
 # shellcheck source=scripts/dev-common.sh
-. "$(cd "$(dirname "$0")" && pwd)/scripts/dev-common.sh"
+. "$(cd "$(dirname "$0")" && pwd)/dev-common.sh"
 
 REBUILD=0
 NO_BUILD=0
@@ -16,13 +16,13 @@ DETACH=0
 
 usage() {
     cat <<'USAGE'
-Usage: ./start.sh [options]
+Usage: ./scripts/start.sh [options]
 
   --rebuild      Build the frontend even when dist looks up to date
   --no-build     Never build; serve whatever is already in frontend/dist
   --no-browser   Do not open the browser once the server is ready
   --detach       Exit once the server is ready instead of supervising it;
-                 stop it later with ./stop.sh
+                 stop it later with ./scripts/stop.sh
   -h, --help     Show this help
 USAGE
 }
@@ -63,7 +63,7 @@ cleanup() {
         if clear_port "$DEV_UI_PORT" quiet; then
             console_done ok "server stopped"
         else
-            console_done fail "the port is still in use; ./stop.sh retries"
+            console_done fail "the port is still in use; ./scripts/stop.sh retries"
         fi
     fi
 }
@@ -84,7 +84,7 @@ check_backend_dependency_drift
 if [ "$NO_BUILD" = "1" ]; then
     if [ ! -f "$DEV_DIST/index.html" ]; then
         console_step fail "Frontend build" "frontend/dist is empty"
-        console_result fail "There is no frontend build to serve." "Run ./start.sh without --no-build."
+        console_result fail "There is no frontend build to serve." "Run ./scripts/start.sh without --no-build."
         exit 1
     fi
     console_step skip "Frontend build" "serving the existing frontend/dist (--no-build)"
@@ -96,7 +96,7 @@ else
     console_step ok "Frontend build" "up to date"
 fi
 
-# A leftover ./dev.sh Vite holds this port too.
+# A leftover ./scripts/dev.sh Vite holds this port too.
 clear_port "$DEV_UI_PORT" || { console_result fail "The app port is taken."; exit 1; }
 
 start_server "app" "$DEV_ROOT" "$DEV_VENV_PY" "$DEV_PROD_SERVER"
@@ -113,7 +113,7 @@ else
     console_done fail "never answered /api/health; see the [app] log above"
     LEAVE_RUNNING=1
     supervise_release
-    console_result fail "DataForge did not start." "./stop.sh frees the port once you have read the log."
+    console_result fail "DataForge did not start." "./scripts/stop.sh frees the port once you have read the log."
     exit 1
 fi
 CONSOLE_LIVE="$CONSOLE_LIVE_SAVED"
@@ -125,7 +125,7 @@ fi
 if [ "$DETACH" = "1" ]; then
     LEAVE_RUNNING=1
     supervise_release
-    console_result ok "Running at $DEV_UI_URL." "The server keeps running in the background; ./stop.sh stops it."
+    console_result ok "Running at $DEV_UI_URL." "The server keeps running in the background; ./scripts/stop.sh stops it."
     exit 0
 fi
 

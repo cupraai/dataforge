@@ -12,7 +12,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'scripts\dev-common.ps1')
+. (Join-Path $PSScriptRoot 'dev-common.ps1')
 
 Write-ConsoleTitle 'DataForge stop'
 

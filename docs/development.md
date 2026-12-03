@@ -26,7 +26,7 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 ## Run with hot reload
 
 1. Complete [setup](getting-started.md#install-and-run).
-2. Run `dev.bat` (or `.\dev.ps1`) on Windows, or `./dev.sh` on Linux/macOS.
+2. Run `dev.bat` (or `.\scripts\dev.ps1`) on Windows, or `./scripts/dev.sh` on Linux/macOS.
 
 The launcher then:
 
@@ -47,12 +47,12 @@ Vite proxies `/api` to the backend.
 | `-Detach` | `--detach` | Exit once ready |
 
 - **No reload.** Use it during long jobs, because a reload triggers job recovery and restarts resumable workers.
-- **Detach.** Stop the servers later with `stop.bat` or `./stop.sh`.
+- **Detach.** Stop the servers later with `stop.bat` or `./scripts/stop.sh`.
 
 **Consoles and stopping**
 
 - **Consoles.** Windows opens a console per server; Unix uses one terminal with `[api]` and `[ui]` prefixes.
-- **One server in the current terminal.** Windows also has `start-backend.ps1` and `start-frontend.ps1`.
+- **One server in the current terminal.** Windows also has `scripts/start-backend.ps1` and `scripts/start-frontend.ps1`.
 - **Stopping.** Stopping the launcher stops its servers. Use the stop script for detached or directly started servers and leftovers, after stopping any supervising launcher.
 - **Shared launcher code.** `scripts/dev-common.ps1` and `scripts/dev-common.sh` share port defaults, environment precedence, dependency and build stamps, and leftover-process cleanup. Keep both implementations aligned, and never kill foreign processes to free a port.
 
@@ -65,7 +65,7 @@ Vite proxies `/api` to the backend.
 | `DATAFORGE_DISABLE_DOTENV` | off | Skips loading `.env` in the Python backend |
 | `DATAFORGE_DISABLE_TAGGING` | off | Keeps the background tagger from starting |
 
-- **`DATAFORGE_PYTHON`:** set it in the shell when running `./setup.sh`.
+- **`DATAFORGE_PYTHON`:** set it in the shell when running `./scripts/setup.sh`.
 - **`DATAFORGE_RELOAD`:** `0`, `false`, `no`, `off`, or blank turns it off. Launcher options override the reload preference.
 - **`DATAFORGE_DISABLE_DOTENV`:** `1`, `true`, `yes`, or `on` turns it on. Used by tests and CI.
 - **`DATAFORGE_DISABLE_TAGGING`:** `1`, `true`, `yes`, or `on` turns it on. Set by the E2E backend.
