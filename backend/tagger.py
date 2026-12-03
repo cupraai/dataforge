@@ -173,11 +173,20 @@ def load_media_frames(path: Path, media_type: str) -> list[Image.Image]:
 
 
 def _configure_ultralytics(models_dir: Path) -> None:
-    """Set before the first import: ultralytics reads these once, at import time."""
+    """Set before the models import: ultralytics reads these once, at import time."""
     os.environ.setdefault("YOLO_CONFIG_DIR", str(models_dir))
     os.environ.setdefault("YOLO_VERBOSE", "False")
     # A missing package is reported to the user, never pip-installed behind their back.
     os.environ.setdefault("YOLO_AUTOINSTALL", "False")
+
+    # The weights folder defaults to <git root>/weights, which is where CLIP would download.
+    # Usage reporting is a saved setting, not an env var; a schema upgrade can reset it.
+    utils: Any = importlib.import_module("ultralytics.utils")
+    wanted = {"weights_dir": str(models_dir), "sync": False}
+    if any(utils.SETTINGS.get(key) != value for key, value in wanted.items()):
+        utils.SETTINGS.update(wanted)
+    # Bound at import; text_model reads it when set_classes first imports that module.
+    utils.WEIGHTS_DIR = models_dir
 
 
 class TagModel:

@@ -8,7 +8,7 @@
   Stop the app first. Double-click update.bat for the same.
 
 .EXAMPLE
-  .\update.ps1
+  .\scripts\update.ps1
 #>
 
 [CmdletBinding()]
@@ -16,15 +16,15 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'scripts\dev-common.ps1')
+. (Join-Path $PSScriptRoot 'dev-common.ps1')
 
-$Root = $PSScriptRoot
+$Root = Split-Path -Parent $PSScriptRoot
 $VenvPy = Join-Path $Root 'backend\.venv\Scripts\python.exe'
 # Changes to these are what setup.ps1 acts on and the launchers do not.
 $SetupInputs = @(
     '.python-version',
     '.node-version',
-    'setup.ps1',
+    'scripts/setup.ps1',
     'backend/requirements.txt',
     'backend/requirements-dev.txt',
     'backend/requirements-tagging.txt',
@@ -129,7 +129,7 @@ try {
             Write-ConsoleNote 'The optional tagger stays left out, as before; setup.bat adds it.'
         }
         Write-ConsoleBlank
-        & (Join-Path $Root 'setup.ps1') @setupArgs
+        & (Join-Path $PSScriptRoot 'setup.ps1') @setupArgs
         if ($LASTEXITCODE -ne 0) {
             Exit-Launcher 'The code was updated, but setup failed.' @(
                 'Fix the reported problem and run setup.bat before starting DataForge.'

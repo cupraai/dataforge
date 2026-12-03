@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchCaption, saveCaption } from "@/features/gallery/api/captions";
 import { isCaptionable } from "@/features/gallery/lib/itemKind";
 import type { CaptionReadError, CaptionSaveResponse, GalleryItem } from "@/shared/types";
@@ -54,8 +54,6 @@ export function useGalleryItemCaption({
   // Armed by a save: an older poll can echo a revision; a restore to earlier text still syncs.
   const staleRevisionsRef = useRef<Set<string> | null>(null);
 
-  captionRef.current = caption;
-
   const markRevision = useCallback((revision: string) => {
     captionRevisionRef.current = revision;
     shownRevisionsRef.current.add(revision);
@@ -73,7 +71,18 @@ export function useGalleryItemCaption({
 
   const itemPath = item?.path;
   const itemPathRef = useRef(itemPath);
-  itemPathRef.current = itemPath;
+  // Read by effects and async saves; layout effects run before any effect of this render.
+  useLayoutEffect(() => {
+    captionRef.current = caption;
+    itemPathRef.current = itemPath;
+  });
+
+  // Every opened file starts locked again, adjusted while rendering rather than in an effect.
+  const [replacingPath, setReplacingPath] = useState(itemPath);
+  if (replacingPath !== itemPath) {
+    setReplacingPath(itemPath);
+    setReplacingUnreadable(false);
+  }
   const itemRevision = item ? itemCaptionRevision(item) : null;
 
   const persistCaption = useCallback(
@@ -146,7 +155,8 @@ export function useGalleryItemCaption({
     invalidateInFlight();
     shownRevisionsRef.current.clear();
     staleRevisionsRef.current = null;
-    setReplacingUnreadable(false);
+    // The listing's caption shows at once; the read below replaces it, so this is server sync.
+    // oxlint-disable-next-line react-hooks/set-state-in-effect -- adopts server state with the fetch
     adoptServerCaption(itemPath, item);
     // A model file takes no caption; the server refuses to read one for it.
     if (!isCaptionable(item)) return;

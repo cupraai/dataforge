@@ -23,10 +23,10 @@
   stop.bat.
 
 .EXAMPLE
-  .\start.ps1
+  .\scripts\start.ps1
 
 .EXAMPLE
-  .\start.ps1 -Rebuild -NoBrowser
+  .\scripts\start.ps1 -Rebuild -NoBrowser
 #>
 
 [CmdletBinding()]
@@ -39,7 +39,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'scripts\dev-common.ps1')
+. (Join-Path $PSScriptRoot 'dev-common.ps1')
 
 if ($Rebuild -and $NoBuild) {
     Exit-Launcher '-Rebuild and -NoBuild cannot be combined.'

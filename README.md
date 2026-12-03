@@ -19,7 +19,7 @@ Browse, caption, review, and edit datasets for LoRA training and fine-tuning. Op
 | Platform | Run | Notes |
 | --- | --- | --- |
 | Windows | `setup.bat` once, then `start.bat` | Setup downloads its own Python, Node, and FFmpeg; nothing needs to be installed globally |
-| Linux and macOS | `./setup.sh` once, then `./start.sh` | Install Python 3.13.x, FFmpeg 7.1.x, and a [supported Node version](docs/getting-started.md#requirements) first |
+| Linux and macOS | `./scripts/setup.sh` once, then `./scripts/start.sh` | Install Python 3.13.x, FFmpeg 7.1.x, and a [supported Node version](docs/getting-started.md#requirements) first |
 
 The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/) to try it on an example dataset. [Getting started](docs/getting-started.md) covers updating and troubleshooting.
 

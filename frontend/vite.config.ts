@@ -35,13 +35,13 @@ export default defineConfig(({ mode }) => {
       options: {
         typeAware: true,
         typeCheck: true,
+        reportUnusedDisableDirectives: "error",
       },
       categories: {
         correctness: "error",
       },
       ignorePatterns: ["dist", "coverage", "test-results", "playwright-report"],
       rules: {
-        "no-undef": "off",
         "no-case-declarations": "error",
         "no-fallthrough": "error",
         "no-prototype-builtins": "error",
@@ -74,7 +74,9 @@ export default defineConfig(({ mode }) => {
         "typescript/no-namespace": "error",
         "typescript/no-require-imports": "error",
         "typescript/no-unnecessary-type-constraint": "error",
+        // Hits were tests stringifying fetch mocks and one FileReader data URL; none was a bug.
         "typescript/no-base-to-string": "off",
+        // Hits were test spies and CodeMirror's dispatch, which binds itself; none was a bug.
         "typescript/unbound-method": "off",
         "typescript/no-deprecated": "error",
         "typescript/no-unnecessary-type-assertion": "error",
@@ -85,9 +87,14 @@ export default defineConfig(({ mode }) => {
             fixStyle: "separate-type-imports",
           },
         ],
+        // Would swap role="status", "group", "dialog" and the like for <output>, <fieldset>,
+        // <dialog>: native elements that bring their own behaviour and default styles.
         "jsx-a11y/prefer-tag-over-role": "off",
+        // Flags separators and datalist options, which are not controls.
         "jsx-a11y/control-has-associated-label": "off",
+        // Previews play the user's own media, which has no caption tracks.
         "jsx-a11y/media-has-caption": "off",
+        // Set only on a field the user just opened to type in: a rename, a new name, a caption.
         "jsx-a11y/no-autofocus": "off",
         "jsx-a11y/label-has-associated-control": [
           "error",
@@ -108,6 +115,7 @@ export default defineConfig(({ mode }) => {
             handlers: ["onClick", "onMouseDown", "onMouseUp", "onKeyPress", "onKeyDown", "onKeyUp"],
           },
         ],
+        // Lets lists carry widget roles such as listbox and option, which the default rejects.
         "jsx-a11y/no-noninteractive-element-to-interactive-role": [
           "error",
           {
@@ -238,7 +246,7 @@ export default defineConfig(({ mode }) => {
     plugins: lazyPlugins(() => [react()]),
     build: {
       // Served from loopback, so bundle size costs parse time, not download time.
-      chunkSizeWarningLimit: 2000,
+      chunkSizeWarningLimit: 3000,
     },
     resolve: {
       alias: {

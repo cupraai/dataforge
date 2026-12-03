@@ -12,6 +12,9 @@ import {
 } from "@/features/videoEditor/lib/meter";
 import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
 
+/** Left, then right. */
+const CHANNELS = [0, 1] as const;
+
 function formatDb(db: number): string {
   return Number.isFinite(db) ? `${db > 0 ? "+" : ""}${db.toFixed(1)}` : "-inf";
 }
@@ -19,13 +22,14 @@ function formatDb(db: number): string {
 /** Per-channel sample peaks each frame, written to the DOM; only the alarm uses React. */
 export function MixMeter({ engine }: { engine: PreviewEngine }) {
   const { playing } = useEnginePlaying(engine);
-  const barRefs = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)];
+  const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const [held, setHeld] = useState(-Infinity);
   const [alarm, setAlarm] = useState<MeterAlarm>(null);
   const heldRef = useRef(-Infinity);
 
   useEffect(() => {
     if (!playing) return;
+    const bars = barsRef.current;
     let frame = 0;
     let last = performance.now();
     const tick = () => {
@@ -33,7 +37,7 @@ export function MixMeter({ engine }: { engine: PreviewEngine }) {
       const reading = engine.readMeter();
       const levels = reading ? [reading.left, reading.right].map(toDecibels) : [];
       levels.forEach((db, index) => {
-        const bar = barRefs[index].current;
+        const bar = bars[index];
         if (bar) bar.style.width = `${meterFraction(db) * 100}%`;
       });
       const loudest = Math.max(-Infinity, ...levels);
@@ -51,10 +55,8 @@ export function MixMeter({ engine }: { engine: PreviewEngine }) {
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
-      for (const ref of barRefs) if (ref.current) ref.current.style.width = "0%";
+      for (const bar of bars) if (bar) bar.style.width = "0%";
     };
-    // The refs are stable; listing them would only restart the loop for nothing.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, playing]);
 
   const description =
@@ -78,9 +80,14 @@ export function MixMeter({ engine }: { engine: PreviewEngine }) {
         }}
       >
         <span className="video-editor__meter-bars" aria-hidden="true">
-          {barRefs.map((ref, index) => (
-            <span key={index} className="video-editor__meter-track">
-              <span ref={ref} className="video-editor__meter-fill" />
+          {CHANNELS.map((channel) => (
+            <span key={channel} className="video-editor__meter-track">
+              <span
+                ref={(bar) => {
+                  barsRef.current[channel] = bar;
+                }}
+                className="video-editor__meter-fill"
+              />
             </span>
           ))}
         </span>

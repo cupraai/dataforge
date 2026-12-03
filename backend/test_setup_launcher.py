@@ -11,39 +11,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SETUP_BAT = ROOT / "setup.bat"
-SETUP_PS1 = ROOT / "setup.ps1"
+SETUP_PS1 = ROOT / "scripts" / "setup.ps1"
 START_BAT = ROOT / "start.bat"
-START_PS1 = ROOT / "start.ps1"
+START_PS1 = ROOT / "scripts" / "start.ps1"
 DEV_COMMON = ROOT / "scripts" / "dev-common.ps1"
 DEV_COMMON_SH = ROOT / "scripts" / "dev-common.sh"
-DEV_PS1 = ROOT / "dev.ps1"
-DEV_SH = ROOT / "dev.sh"
-SETUP_SH = ROOT / "setup.sh"
-START_FRONTEND_PS1 = ROOT / "start-frontend.ps1"
-START_SH = ROOT / "start.sh"
+DEV_PS1 = ROOT / "scripts" / "dev.ps1"
+DEV_SH = ROOT / "scripts" / "dev.sh"
+SETUP_SH = ROOT / "scripts" / "setup.sh"
+START_FRONTEND_PS1 = ROOT / "scripts" / "start-frontend.ps1"
+START_SH = ROOT / "scripts" / "start.sh"
 INSTALL_HOOKS_PS1 = ROOT / "scripts" / "install-git-hooks.ps1"
 INSTALL_HOOKS_SH = ROOT / "scripts" / "install-git-hooks.sh"
-UPDATE_SH = ROOT / "update.sh"
+UPDATE_SH = ROOT / "scripts" / "update.sh"
 CONSOLE_PS1 = ROOT / "scripts" / "console.ps1"
 CONSOLE_SH = ROOT / "scripts" / "console.sh"
 POWERSHELL_SCRIPTS = (
-    ROOT / "setup.ps1",
-    ROOT / "start.ps1",
-    ROOT / "dev.ps1",
-    ROOT / "stop.ps1",
-    ROOT / "update.ps1",
-    ROOT / "start-backend.ps1",
-    ROOT / "start-frontend.ps1",
+    ROOT / "scripts" / "setup.ps1",
+    ROOT / "scripts" / "start.ps1",
+    ROOT / "scripts" / "dev.ps1",
+    ROOT / "scripts" / "stop.ps1",
+    ROOT / "scripts" / "update.ps1",
+    ROOT / "scripts" / "start-backend.ps1",
+    ROOT / "scripts" / "start-frontend.ps1",
     ROOT / "scripts" / "dev-common.ps1",
     ROOT / "scripts" / "install-git-hooks.ps1",
     ROOT / "scripts" / "install-hardware-sensors.ps1",
 )
 BASH_SCRIPTS = (
-    ROOT / "setup.sh",
-    ROOT / "start.sh",
-    ROOT / "dev.sh",
-    ROOT / "stop.sh",
-    ROOT / "update.sh",
+    ROOT / "scripts" / "setup.sh",
+    ROOT / "scripts" / "start.sh",
+    ROOT / "scripts" / "dev.sh",
+    ROOT / "scripts" / "stop.sh",
+    ROOT / "scripts" / "update.sh",
     ROOT / "scripts" / "dev-common.sh",
     ROOT / "scripts" / "install-git-hooks.sh",
 )
@@ -173,7 +173,7 @@ class SafetyGuardTests(unittest.TestCase):
         clear = powershell[powershell.index("function Clear-DevPort") :]
         self.assertIn("Test-DevOwnedProcess", clear)
         self.assertNotIn("'pythonw'", powershell)
-        self.assertIn("Test-DevOwnedProcess", _read(ROOT / "update.ps1"))
+        self.assertIn("Test-DevOwnedProcess", _read(ROOT / "scripts" / "update.ps1"))
         bash = _read(DEV_COMMON_SH)
         self.assertIn("process_is_ours", bash[bash.index("clear_port() {") :])
         self.assertNotIn("python[0-9]*", bash)

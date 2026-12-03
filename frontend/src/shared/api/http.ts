@@ -8,7 +8,7 @@ export const FOLDER_NOT_FOUND = {
 
 /** The browser runs on the machine that serves the app, so its platform picks the launcher. */
 export function backendRestartHelp(platform: string): string {
-  const launcher = /^win/i.test(platform) ? "start.bat" : "./start.sh";
+  const launcher = /^win/i.test(platform) ? "start.bat" : "./scripts/start.sh";
   return `Start DataForge again: run ${launcher} in the DataForge folder.`;
 }
 

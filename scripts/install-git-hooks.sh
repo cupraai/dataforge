@@ -26,7 +26,7 @@ if [ ! -d frontend/node_modules ]; then
 frontend: cd frontend && npm ci"
 fi
 if [ -n "$MISSING" ]; then
-    console_step warn "Dependencies" "the hooks need these first; ./setup.sh installs both"
+    console_step warn "Dependencies" "the hooks need these first; ./scripts/setup.sh installs both"
     while IFS= read -r line; do
         [ -n "$line" ] && console_note "$line"
     done <<EOF

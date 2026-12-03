@@ -26,10 +26,10 @@
   later with stop.bat.
 
 .EXAMPLE
-  .\dev.ps1 -NoReload
+  .\scripts\dev.ps1 -NoReload
 
 .EXAMPLE
-  .\dev.ps1 -BackendOnly -NoBrowser
+  .\scripts\dev.ps1 -BackendOnly -NoBrowser
 #>
 
 [CmdletBinding()]
@@ -43,7 +43,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'scripts\dev-common.ps1')
+. (Join-Path $PSScriptRoot 'dev-common.ps1')
 
 function Stop-DevServers {
     param(

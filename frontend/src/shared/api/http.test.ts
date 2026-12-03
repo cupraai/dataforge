@@ -108,8 +108,8 @@ describe("backendRestartHelp", () => {
   it("names the launcher for the platform the app runs on", () => {
     expect(backendRestartHelp("Windows")).toContain("run start.bat");
     expect(backendRestartHelp("Win32")).toContain("run start.bat");
-    expect(backendRestartHelp("macOS")).toContain("run ./start.sh");
-    expect(backendRestartHelp("Linux x86_64")).toContain("run ./start.sh");
+    expect(backendRestartHelp("macOS")).toContain("run ./scripts/start.sh");
+    expect(backendRestartHelp("Linux x86_64")).toContain("run ./scripts/start.sh");
   });
 });
 

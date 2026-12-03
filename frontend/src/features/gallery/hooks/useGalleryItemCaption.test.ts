@@ -599,5 +599,24 @@ describe("useGalleryItemCaption", () => {
       });
       expect(result.current.captionLocked).toBe(false);
     });
+
+    it("locks again on every file, the one it was unlocked on included", () => {
+      vi.spyOn(api, "fetchCaption").mockResolvedValue(captionResponse("", unreadable));
+      const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
+      const sunset = makeItem("sunset.png", unreadable);
+      const { result, rerender } = renderHook(
+        ({ item }) => useGalleryItemCaption({ item, onCaptionSaved, autoSave: false }),
+        { initialProps: { item: sunset } },
+      );
+
+      act(() => result.current.replaceUnreadableCaption());
+      expect(result.current.captionLocked).toBe(false);
+
+      rerender({ item: makeItem("beach.jpg", unreadable) });
+      expect(result.current.captionLocked).toBe(true);
+
+      rerender({ item: sunset });
+      expect(result.current.captionLocked).toBe(true);
+    });
   });
 });

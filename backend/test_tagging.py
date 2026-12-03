@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 
 from testing_fixtures import (
@@ -36,6 +38,7 @@ from schemas import AppSettingsUpdate
 from tag_vocabulary import DEFAULT_TAG_TERMS
 from tagger import (
     MAX_PERSONAL_VOCABULARY_CHARS,
+    _configure_ultralytics,
     fold_detections,
     load_vocabulary,
     read_personal_vocabulary_text,
@@ -492,6 +495,29 @@ class TaggerTests(unittest.TestCase):
         self.assertEqual(vocabulary_id(["dog"], "a.pt"), vocabulary_id(["dog"], "a.pt"))
         self.assertNotEqual(vocabulary_id(["dog"], "a.pt"), vocabulary_id(["dog", "cat"], "a.pt"))
         self.assertNotEqual(vocabulary_id(["dog"], "a.pt"), vocabulary_id(["dog"], "b.pt"))
+
+
+class UltralyticsSettingsTests(unittest.TestCase):
+    def _fake_utils(self) -> ModuleType:
+        utils = ModuleType("ultralytics.utils")
+        utils.SETTINGS = {"weights_dir": "repo/weights", "sync": True}  # type: ignore[attr-defined]
+        utils.WEIGHTS_DIR = Path("repo/weights")  # type: ignore[attr-defined]
+        return utils
+
+    def test_clip_downloads_into_the_models_folder_and_usage_reporting_is_off(self) -> None:
+        utils = self._fake_utils()
+        modules = {"ultralytics": ModuleType("ultralytics"), "ultralytics.utils": utils}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(sys.modules, modules),
+            patch.dict(os.environ),
+        ):
+            models = Path(tmp)
+            _configure_ultralytics(models)
+            self.assertEqual(utils.SETTINGS, {"weights_dir": str(models), "sync": False})  # type: ignore[attr-defined]
+            # text_model binds WEIGHTS_DIR on its own import, after this; CLIP lands in clip/.
+            self.assertEqual(utils.WEIGHTS_DIR, models)  # type: ignore[attr-defined]
+            self.assertEqual(os.environ["YOLO_CONFIG_DIR"], str(models))
 
 
 if __name__ == "__main__":

@@ -101,8 +101,8 @@ class PythonConfigurationPinTests(unittest.TestCase):
         self.assertEqual(project["tool"]["ty"]["environment"]["python-version"], "3.13")
 
     def test_setup_scripts_read_the_pin_and_validate_the_actual_interpreter(self) -> None:
-        windows = (ROOT / "setup.ps1").read_text()
-        unix = (ROOT / "setup.sh").read_text()
+        windows = (ROOT / "scripts" / "setup.ps1").read_text()
+        unix = (ROOT / "scripts" / "setup.sh").read_text()
         for setup in (windows, unix):
             self.assertIn(".python-version", setup)
             self.assertIn("py_version.py", setup)

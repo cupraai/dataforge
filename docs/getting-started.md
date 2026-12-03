@@ -78,22 +78,22 @@ Keep the launcher window open while you use the app.
 2. From the project folder, run:
 
    ```bash
-   ./setup.sh
-   ./start.sh
+   ./scripts/setup.sh
+   ./scripts/start.sh
    ```
 
-- **Tagger.** Setup also installs the optional [tagger](user-guide.md#tags) and its model, a few GB; `./setup.sh --skip-tagging` leaves it out.
+- **Tagger.** Setup also installs the optional [tagger](user-guide.md#tags) and its model, a few GB; `./scripts/setup.sh --skip-tagging` leaves it out.
 - **UI build.** The first start builds the UI; later starts reuse it unless sources or dependencies changed.
 
 **Choosing a Python.** `.python-version` records 3.13.12, the release CI and Windows setup use.
 
 - **With pyenv:** run `pyenv install 3.13.12` and `pyenv local 3.13.12`.
-- **Another installed 3.13.x:** run `DATAFORGE_PYTHON=/path/to/python3.13 ./setup.sh`.
+- **Another installed 3.13.x:** run `DATAFORGE_PYTHON=/path/to/python3.13 ./scripts/setup.sh`.
 - **Existing virtual environment.** Setup rebuilds one that uses another release series or a prerelease.
 
 ### Launcher options
 
-The production launcher serves the built UI and API together, without hot reload. `start.bat` forwards flags to `start.ps1`.
+The production launcher serves the built UI and API together, without hot reload. `start.bat` forwards flags to `scripts/start.ps1`.
 
 | Windows | Linux and macOS | Effect |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ The production launcher serves the built UI and API together, without hot reload
 
 - **No build** fails if no build exists.
 - **Rebuild and no-build** cannot be combined.
-- **Detach.** Stop the server later with `stop.bat` or `./stop.sh`.
+- **Detach.** Stop the server later with `stop.bat` or `./scripts/stop.sh`.
 - **Port.** To change it, set `DATAFORGE_UI_PORT` in `.env` and restart; see [server settings](configuration.md#server-storage-and-logging).
 - **Hot reload.** See [Development](development.md).
 
@@ -140,13 +140,13 @@ The [user guide](user-guide.md) explains these workflows. On macOS, use `⌘` in
 ### Stop
 
 - **From the launcher.** Press a key in the launcher window, close it, or press `Ctrl+C`.
-- **Detached or leftover server.** For a detached server, or one left running after its console closed, run `stop.bat` or `./stop.sh`. Stop any supervising launcher first.
+- **Detached or leftover server.** For a detached server, or one left running after its console closed, run `stop.bat` or `./scripts/stop.sh`. Stop any supervising launcher first.
 
 ### Update
 
 Update with the app stopped.
 
-**Git clone.** Run `update.bat` on Windows or `./update.sh` on Linux and macOS, then start again.
+**Git clone.** Run `update.bat` on Windows or `./scripts/update.sh` on Linux and macOS, then start again.
 
 - **Needs** [Git](https://git-scm.com/downloads) on PATH.
 - **Pulls** the latest version of the current branch.
@@ -175,7 +175,7 @@ Datasets stay where they are.
 **Python is outside the supported 3.13.x series.**
 
 - **Windows:** run `setup.bat`.
-- **Linux/macOS:** install any final 3.13.x release and rerun `./setup.sh`.
+- **Linux/macOS:** install any final 3.13.x release and rerun `./scripts/setup.sh`.
 - **Rejected versions.** Other release series and prereleases are rejected, and setup recreates a backend virtual environment built with one.
 
 **Setup cannot find FFmpeg 7.1.x.**
@@ -189,7 +189,7 @@ Datasets stay where they are.
 
 **The backend venv does not start.** The folder was moved or renamed after setup, or the Python it was built with is gone. Run setup again; it rebuilds the venv.
 
-**Shell scripts will not run.** An extracted ZIP may lose executable permissions; run `bash setup.sh` and `bash start.sh` instead.
+**Shell scripts will not run.** An extracted ZIP may lose executable permissions; run `bash scripts/setup.sh` and `bash scripts/start.sh` instead.
 
 ### Startup problems
 
@@ -203,7 +203,7 @@ Datasets stay where they are.
 
 **The app says "Backend unreachable".** The server stopped or never started.
 
-- Run `start.bat` or `./start.sh` again; the page reconnects by itself once the server answers.
+- Run `start.bat` or `./scripts/start.sh` again; the page reconnects by itself once the server answers.
 - If it keeps stopping, read the launcher output.
 
 **The server never becomes ready.** Read the server output for incomplete setup, a missing build, or a port conflict, and fix the reported problem before restarting. For problems after startup, see [configuration troubleshooting](configuration.md#troubleshooting).
