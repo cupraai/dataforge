@@ -59,7 +59,7 @@ Auto-caption and Verify captions need an OpenAI-compatible chat-completions serv
 1. Open **Settings > Vision model > Server**.
 2. Enter the API URL, including `/v1`, and a key if the server requires one. The default URL is `http://127.0.0.1:8888/v1`.
 3. Select **Test connection**. It tests the entered address and key and lists the model ids the server reports.
-4. Choose the server's model id, then **Save**. The default `qwen38` is only an id, not a model download.
+4. Choose the server's model id, then **Save**. The default `Qwen/Qwen4-35B-A3B` is only an id, not a model download.
 5. Open your dataset, select a few files, and choose **Auto-caption**, **Edit captions**, or **Verify captions** from **Tools**.
    - The dialog asks the server which model it has loaded; until it answers, the model name and the reasoning levels show as loading.
    - For Auto-caption, use **Create instructions** to write a system prompt if the folder has none to inherit.
@@ -78,23 +78,23 @@ llama-server --port 8888 -m <model.gguf> --mmproj <mmproj.gguf>
 
 ### Tested models
 
-**Qwen3.8 27B is the recommended starting point.** For llama.cpp, try the `UD-Q4_K_XL` [GGUF quantization](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF). Quantization reduces the memory the weights need; leave room for context and media input as well.
+**Qwen4 35B A3B is the recommended starting point**, and **Qwen3.8 27B** is the recommended dense model. For llama.cpp, try the `UD-Q4_K_XL` GGUF quantization of [Qwen4 35B A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) or [Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF). Quantization reduces the memory the weights need; leave room for context and media input as well.
 
 | Model | When to choose it | Mode |
 | --- | --- | --- |
-| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Default recommendation for image and video captioning | Start in Reasoning |
-| [Qwen3.6 35B A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) | Recommended mixture-of-experts (MoE) alternative | Reasoning or Instruct |
+| [Qwen4 35B A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) | Default recommendation for image and video captioning; mixture-of-experts (MoE) | Start in Reasoning |
+| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Recommended dense model | Start in Reasoning |
 | [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | Smaller MoE model for limited memory | Reasoning; cannot be fully turned off |
 | [Qwen3-Omni 30B A3B Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | Captions video audio as well as frames | Instruct |
 | [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it) / [26B A4B](https://huggingface.co/google/gemma-4-26B-A4B-it) | Alternative dense / MoE models | Start with Instruct |
 
+- **Qwen4 35B A3B.** Activates about 3B of its 35B parameters per token, so most can be offloaded to system memory. Its chat template supports low, high, and xhigh effort; high is its own default.
 - **Qwen3.8 27B.** Its chat template supports low, medium, and xhigh effort.
-- **Qwen3.6 35B A3B.** Activates about 3B of its 35B parameters per token, so most can be offloaded to system memory.
 - **Inkling 2 Mini.** Activates about 3.4B of its 26.4B parameters per token. Reasoning cannot be fully turned off, so cap the output tokens. llama.cpp needs b12600 or newer.
 - **Qwen3-Omni 30B A3B Instruct.** Turn on **Caption audio**; the server must accept `input_audio` parts.
 - **Gemma 4.** Start with repeat penalty `1.1`. Its chat template leaves thinking off unless the server turns it on, and ignores effort.
 
-Community variants of [Qwen3.8 27B](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), [Qwen3.6 35B A3B](https://huggingface.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive), and [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) aim to reduce refusals. Check their captions on a small, representative selection before a full run.
+Community variants of [Qwen4 35B A3B](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF), [Qwen3.8 27B](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), and [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) aim to reduce refusals. Check their captions on a small, representative selection before a full run.
 
 Load the matching projector and a compatible chat template for your model. Hardware needs depend on quantization, context, and media budgets; DataForge itself needs no GPU.
 
@@ -106,7 +106,7 @@ All of these are under **Settings > Vision model > Server**, except `OPENAI_TIME
 | --- | --- | --- | --- |
 | `OPENAI_API_BASE_URL` | `http://127.0.0.1:8888/v1` | HTTP(S) URL, including `/v1` | Address of the OpenAI-compatible API |
 | `OPENAI_API_KEY` | `EMPTY` | Nonempty key, at most 500 characters, without whitespace | API key |
-| `OPENAI_MODEL` | `qwen38` | Nonempty model id, at most 200 characters | Model id; use the server's id |
+| `OPENAI_MODEL` | `Qwen/Qwen4-35B-A3B` | Nonempty model id, at most 200 characters | Model id; use the server's id |
 | `OPENAI_MAX_TOKENS` | `16384` | Integer ≥ 1 | Response cap |
 | `OPENAI_TOP_K` | `20` | Integer ≥ 0 | Server-specific top-k sampling |
 | `DRAFT_CAPTION_THRESHOLD` | `256` | Integer ≥ 1 | Caption length in characters |
@@ -241,9 +241,9 @@ DataForge knows `low`, `medium`, `high`, `xhigh`, and `max`, but each template d
 
 With the models' own templates:
 
+- **Qwen4** accepts only `low`, `high`, and `xhigh`; a template that lacks `medium` gets the nearest level only on llama.cpp or Unsloth Studio.
 - **Qwen3.8** accepts only `low`, `medium`, and `xhigh`: low asks for brief thinking, medium adds nothing, and xhigh asks the model to check assumptions and alternatives.
-- **Qwen3.6 and Gemma 4** support thinking but ignore the effort value.
-- **Gemma 4** thinks only when the server sets `enable_thinking` to true, because Reasoning does not send it.
+- **Gemma 4** supports thinking but ignores the effort value. It thinks only when the server sets `enable_thinking` to true, because Reasoning does not send it.
 
 ## Job dialog options
 

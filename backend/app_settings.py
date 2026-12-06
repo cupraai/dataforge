@@ -39,7 +39,7 @@ class InvalidSettingError(ValueError):
 class EffectiveSettings(BaseModel):
     vision_base_url: str = "http://127.0.0.1:8888/v1"
     vision_api_key: str = NO_API_KEY
-    vision_model: str = "qwen38"
+    vision_model: str = "Qwen/Qwen4-35B-A3B"
     vision_max_tokens: int = 16384
     vision_top_k: int = 20
     draft_caption_threshold: int = 256

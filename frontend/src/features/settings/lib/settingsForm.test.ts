@@ -44,7 +44,7 @@ describe("settings form", () => {
 
   it("an edit back to the saved value is no edit at all", () => {
     let draft = editDraftValue(draftFromSettings(saved), "vision_model", "other");
-    draft = editDraftValue(draft, "vision_model", "qwen38");
+    draft = editDraftValue(draft, "vision_model", "Qwen/Qwen4-35B-A3B");
 
     expect(editedSettingKeys(saved, draft)).toEqual([]);
   });
