@@ -13,7 +13,7 @@
     "src/test/setup.ts"
   ],
   "scripts": {
-    "dev": "vp dev",
+    "dev": "vp dev --bypass-lock",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "build": "npm run typecheck && vp build",
     "preview": "vp preview",

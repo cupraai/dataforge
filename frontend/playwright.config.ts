@@ -46,9 +46,9 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // The dev server, not preview: vite.config.ts proxies /api under `server` only. Vite refuses
-      // a second dev server for the project; this one has its own ports, so it may run beside one.
-      command: "npm run dev -- --bypass-lock",
+      // The dev server, not preview: vite.config.ts proxies /api under `server` only. It has its
+      // own ports, so it may run beside the regular dev server.
+      command: "npm run dev",
       url: `http://127.0.0.1:${UI_PORT}`,
       env: serverEnv,
       reuseExistingServer: false,

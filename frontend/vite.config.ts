@@ -256,6 +256,8 @@ export default defineConfig(({ mode }) => {
     server: {
       host: "127.0.0.1",
       port: uiPort,
+      // The one-dev-server guard. `npm run dev` skips Vite's PID lock, which goes stale on Windows:
+      // a killed server's PID, reused by a process Vite cannot inspect, still counts as alive.
       strictPort: true,
       watch: {
         awaitWriteFinish: {
