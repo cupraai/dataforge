@@ -230,7 +230,7 @@ export function appSettings(overrides: Partial<AppSettingsResponse> = {}): AppSe
   return {
     vision_base_url: fromDefault("http://127.0.0.1:8888/v1"),
     vision_api_key: { is_set: false, source: "default", fallback_source: "default" },
-    vision_model: fromDefault("qwen38"),
+    vision_model: fromDefault("Qwen/Qwen4-35B-A3B"),
     vision_max_tokens: number(16384, 1),
     vision_top_k: number(20, 0),
     draft_caption_threshold: number(256, 1),

@@ -161,17 +161,17 @@ describe("SettingsDialog", () => {
 
     const model = screen.getByRole("textbox", { name: "Model" });
     expect(model).toHaveValue("model-b");
-    expect(model).toHaveAccessibleDescription("Saved Overrides default qwen38");
+    expect(model).toHaveAccessibleDescription("Saved Overrides default Qwen/Qwen4-35B-A3B");
 
     await user.click(screen.getByRole("button", { name: "Reset Model" }));
 
-    expect(model).toHaveValue("qwen38");
+    expect(model).toHaveValue("Qwen/Qwen4-35B-A3B");
     expect(model).toHaveAccessibleDescription("Will reset Returns to the default on save");
 
     await user.click(screen.getByRole("button", { name: "Undo reset of Model" }));
 
     expect(model).toHaveValue("model-b");
-    expect(model).toHaveAccessibleDescription("Saved Overrides default qwen38");
+    expect(model).toHaveAccessibleDescription("Saved Overrides default Qwen/Qwen4-35B-A3B");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Reset Model" }));

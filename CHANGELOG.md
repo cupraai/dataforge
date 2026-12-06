@@ -13,6 +13,10 @@ version heading when a minor or major version is cut.
 - Every **Files** filter can be inverted. **Invert** in the **Files** heading of the filter menu turns **Edited**, **Watermarked**, **Duplicates**, **Quality** and **Candidates** into the files they leave out, such as **Unedited** or **Not watermarked**, with their counts. With a filter already chosen, **Invert** flips it in one click. The inverted filters are in Quick actions too.
 - A **Watermarked** filter under **Files** shows only files with a copy in their folder's `watermarked` folder.
 
+### Changed
+
+- The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
+
 ### Fixed
 
 - A job dialog opened while the backend was restarting showed the default settings instead of the folder's saved ones, and starting the job saved those defaults over them. The dialog now stays closed and an error says the settings could not be loaded.

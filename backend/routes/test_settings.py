@@ -32,7 +32,7 @@ class AppSettingsEndpointTests(unittest.TestCase):
             {
                 "value": "model-b",
                 "source": "saved",
-                "fallback": "qwen38",
+                "fallback": "Qwen/Qwen4-35B-A3B",
                 "fallback_source": "default",
             },
         )
