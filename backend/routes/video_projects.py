@@ -344,12 +344,12 @@ def auto_adjust_video_project_clip(body: VideoProjectAutoAdjustRequest) -> AutoA
         raise HTTPException(status_code=400, detail="Sound has no colors to adjust")
     try:
         if kind == "image":
-            pixels, weights = image_analysis_pixels(media, [], body.crop)
+            pixels = image_analysis_pixels(media, [], body.crop)
         else:
-            pixels, weights = video_analysis_pixels(
+            pixels = video_analysis_pixels(
                 media, [], body.crop, start=body.start, end=body.end, duration=None
             )
-        return AutoAdjustResponse(suggestion=suggest_adjust(pixels, weights))
+        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
     except (ValueError, ImageReadError, OSError) as exc:
         raise HTTPException(
             status_code=400, detail=f"Could not analyse {media.name}: {exc}"

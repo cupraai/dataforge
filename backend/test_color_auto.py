@@ -4,12 +4,16 @@ import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
 
-from color_adjust import adjust_pixels
+from color_adjust import adjust_pixels, linear_to_srgb, srgb_to_linear, to_oklab
 from color_auto import (
+    FLAT_SPREAD,
+    SKIN_CHROMA_MAX,
+    SKIN_CHROMA_TARGET,
     NothingToAnalyseError,
     image_analysis_pixels,
     suggest_adjust,
@@ -32,9 +36,56 @@ def scene(seed: int = 7, size: int = 96) -> np.ndarray:
     return np.clip(rgb + rng.normal(0, 0.01, rgb.shape), 0, 1)
 
 
-def suggest(rgb: np.ndarray) -> ColorAdjust:
+#: Light skin in daylight.
+SKIN = np.array([0.86, 0.64, 0.53])
+#: A red dress: one channel pinned, meant to be that loud.
+VIVID_RED = np.array([1.0, 0.1, 0.08])
+
+
+def portrait(
+    background: np.ndarray, skin_rgb: np.ndarray | list[float], share: float = 0.1
+) -> tuple[np.ndarray, np.ndarray]:
+    """A square of skin in the middle of ``background``, and the map that marks it as a face."""
+    rgb = background.copy()
+    size = rgb.shape[0]
+    side = round(size * share**0.5)
+    top = (size - side) // 2
+    noise = np.random.default_rng(3).normal(0, 0.01, (side, side, 3))
+    rgb[top : top + side, top : top + side] = np.clip(np.asarray(skin_rgb) + noise, 0, 1)
+    skin = np.zeros(rgb.shape[:2])
+    skin[top : top + side, top : top + side] = 1.0
+    return rgb, skin
+
+
+def suggest(rgb: np.ndarray, skin: np.ndarray | None = None) -> ColorAdjust:
     pixels = rgb.reshape(-1, 3)
-    return suggest_adjust(pixels, np.ones(len(pixels)))
+    return suggest_adjust(pixels, np.ones(len(pixels)), None if skin is None else skin.reshape(-1))
+
+
+def lit(gains: list[float]) -> np.ndarray:
+    """The test scene under coloured light."""
+    return linear_to_srgb(srgb_to_linear(scene()) * gains)
+
+
+def median_chroma(rgb: np.ndarray) -> float:
+    lab = to_oklab(srgb_to_linear(rgb))
+    return float(np.median(np.hypot(lab[:, 1], lab[:, 2])))
+
+
+def dressed(rgb: np.ndarray) -> np.ndarray:
+    """``rgb`` with a vivid red garment over its top third; returns the garment's pixels."""
+    rgb[: rgb.shape[0] // 3] = VIVID_RED
+    return rgb[: rgb.shape[0] // 3].reshape(-1, 3)
+
+
+def spread(rgb: np.ndarray) -> float:
+    luma = linear_to_srgb(srgb_to_linear(rgb.reshape(-1, 3)) @ np.array([0.2126, 0.7152, 0.0722]))
+    return float(np.percentile(luma, 95) - np.percentile(luma, 5))
+
+
+def clipped_share(rgb: np.ndarray) -> float:
+    """Pixels with a channel pushed to white."""
+    return float((rgb.reshape(-1, 3).max(axis=-1) > 0.985).mean())
 
 
 def magnitude(adjust: ColorAdjust) -> float:
@@ -62,7 +113,7 @@ class SuggestionTests(unittest.TestCase):
         self.assertGreater(suggest(0.3 + scene() * 0.65).black_point, 0.2)
 
     def test_a_floor_just_past_the_haze_line_is_barely_touched(self) -> None:
-        self.assertLess(suggest(0.075 + scene() * 0.925).black_point, 0.1)
+        self.assertLess(suggest(0.03 + scene() * 0.97).black_point, 0.1)
 
     def test_a_murky_dark_frame_is_brightened_not_cleared(self) -> None:
         adjust = suggest(0.12 + scene() * 0.1)
@@ -101,12 +152,45 @@ class SuggestionTests(unittest.TestCase):
         self.assertGreater(suggest(dark).exposure, 0.1)
         self.assertEqual(suggest(lamp).exposure, 0.0)
 
-    def test_oversaturated_footage_is_pulled_back(self) -> None:
+    def test_loud_colour_is_left_loud(self) -> None:
         loud = adjust_pixels(scene().reshape(-1, 3), ColorAdjust(saturation=0.8))
-        adjust = suggest(loud)
+        adjust = suggest(loud.reshape(scene().shape))
 
-        self.assertLess(adjust.saturation, -0.1)
-        self.assertEqual(adjust.vibrance, 0.0)
+        self.assertEqual(adjust.saturation, 0.0)
+        self.assertGreaterEqual(adjust.vibrance, 0.0)
+
+    def test_a_vivid_garment_keeps_its_colour(self) -> None:
+        rgb, skin = portrait(scene(), SKIN)
+        garment = dressed(rgb)
+        adjust = suggest(rgb, skin)
+
+        self.assertEqual(adjust.saturation, 0.0)
+        self.assertGreaterEqual(adjust.vibrance, 0.0)
+        # Only the black point the frame lacks darkens it a little.
+        self.assertGreaterEqual(
+            median_chroma(adjust_pixels(garment, adjust)), 0.9 * median_chroma(garment)
+        )
+
+    def test_a_flat_frame_is_stretched_to_the_flat_line(self) -> None:
+        flat = 0.5 + (scene() - 0.5) * 0.7
+        adjust = suggest(flat)
+        stretched = adjust_pixels(flat.reshape(-1, 3), adjust)
+
+        self.assertGreater(adjust.contrast, 0.05)
+        self.assertGreater(spread(stretched), spread(flat))
+        self.assertLessEqual(spread(stretched), FLAT_SPREAD + 0.01)
+
+    def test_raising_dull_colour_stops_at_the_skin(self) -> None:
+        grey = scene().mean(axis=-1, keepdims=True)
+        rgb, skin = portrait(grey + (scene() - grey) * 0.2, [0.84, 0.72, 0.67])
+        face = rgb[skin > 0]
+        adjust = suggest(rgb, skin)
+
+        self.assertGreater(adjust.vibrance, 0.0)
+        self.assertLessEqual(
+            median_chroma(adjust_pixels(face, adjust)),
+            max(SKIN_CHROMA_TARGET, median_chroma(face)) + 0.002,
+        )
 
     def test_harsh_contrast_is_softened(self) -> None:
         harsh = adjust_pixels(scene().reshape(-1, 3), ColorAdjust(contrast=1.0, black_point=0.5))
@@ -123,18 +207,92 @@ class SuggestionTests(unittest.TestCase):
         self.assertEqual(adjust.highlights, 0.0)
         self.assertEqual(adjust.shadows, 0.0)
 
-    def test_the_wand_on_its_own_result_suggests_less(self) -> None:
+    def test_one_press_lands_a_fault_within_reach_in_range(self) -> None:
+        for label, faulty in (
+            ("hazy", 0.08 + scene() * 0.9),
+            ("dull", scene() * 0.92),
+            ("blue", np.clip(scene() * [0.96, 0.98, 1.05], 0, 1)),
+        ):
+            with self.subTest(label):
+                first = suggest(faulty)
+                second = suggest(adjust_pixels(faulty.reshape(-1, 3), first).reshape(faulty.shape))
+
+                self.assertGreater(magnitude(first), 0.1)
+                self.assertEqual(magnitude(second), 0.0)
+
+    def test_a_fault_past_the_caps_is_never_pushed_back(self) -> None:
         for label, faulty in (
             ("dark", scene() * 0.45),
             ("hazy", 0.2 + scene() * 0.75),
-            ("dull", scene() * 0.85),
             ("blue", np.clip(scene() * [0.88, 0.96, 1.12], 0, 1)),
         ):
             with self.subTest(label):
                 first = suggest(faulty)
                 second = suggest(adjust_pixels(faulty.reshape(-1, 3), first).reshape(faulty.shape))
 
-                self.assertLess(magnitude(second), magnitude(first))
+                self.assertLessEqual(magnitude(second), magnitude(first))
+
+    def test_whites_are_not_stretched_into_clipped_colour(self) -> None:
+        wall = scene() * 0.8 / 0.98
+        wall[:, :10] = [0.93, 0.6, 0.25]
+        adjust = suggest(wall)
+
+        self.assertGreater(adjust.white_point, 0.1)
+        self.assertEqual(clipped_share(adjust_pixels(wall.reshape(-1, 3), adjust)), 0.0)
+
+    def test_candlelight_stays_warm(self) -> None:
+        adjust = suggest(lit([1.0, 0.75, 0.45]))
+
+        self.assertEqual((adjust.warmth, adjust.tint), (0.0, 0.0))
+
+    def test_magenta_neon_keeps_its_tint(self) -> None:
+        self.assertEqual(suggest(lit([1.0, 0.45, 1.0])).tint, 0.0)
+
+    def test_a_lit_face_in_a_dark_frame_keeps_its_exposure(self) -> None:
+        rgb, skin = portrait(scene() * 0.3, SKIN)
+        adjust = suggest(rgb, skin)
+
+        self.assertGreater(suggest(rgb).exposure, 0.1)
+        self.assertEqual((adjust.exposure, adjust.shadows, adjust.white_point), (0.0, 0.0, 0.0))
+
+    def test_a_backlit_face_is_lifted(self) -> None:
+        rgb, skin = portrait(0.35 + scene() * 0.6, SKIN * 0.3)
+
+        self.assertGreater(suggest(rgb, skin).exposure, 0.1)
+
+    def test_deep_skin_is_not_lifted_for_being_deep(self) -> None:
+        rgb, skin = portrait(scene() * 0.95, [0.36, 0.24, 0.2])
+
+        self.assertEqual(suggest(rgb, skin).exposure, 0.0)
+
+    def test_a_face_in_an_underexposed_frame_is_lifted_with_it(self) -> None:
+        rgb, skin = portrait(scene(), SKIN)
+        under = linear_to_srgb(srgb_to_linear(rgb) * 0.4)
+
+        self.assertEqual(suggest(rgb, skin).exposure, 0.0)
+        self.assertGreater(suggest(under, skin).exposure, 0.1)
+
+    def test_a_lift_never_clips_a_skin_channel(self) -> None:
+        rgb, skin = portrait(scene() * 0.8, [0.93, 0.7, 0.58])
+        adjust = suggest(rgb, skin)
+        face = adjust_pixels(rgb[skin > 0], adjust)
+
+        self.assertLess(float(np.percentile(face.max(axis=-1), 98)), 0.975)
+
+    def test_orange_skin_is_pulled_back_and_a_red_dress_is_not(self) -> None:
+        rgb, skin = portrait(scene(), [0.93, 0.6, 0.4], share=0.2)
+        garment = dressed(rgb)
+        adjust = suggest(rgb, skin)
+
+        self.assertGreater(median_chroma(rgb[skin > 0]), SKIN_CHROMA_MAX + 0.02)
+        self.assertEqual(adjust.saturation, 0.0)
+        self.assertLess(adjust.vibrance, 0.0)
+        self.assertLess(
+            median_chroma(adjust_pixels(rgb[skin > 0], adjust)), median_chroma(rgb[skin > 0]) - 0.01
+        )
+        self.assertGreaterEqual(
+            median_chroma(adjust_pixels(garment, adjust)), 0.9 * median_chroma(garment)
+        )
 
     def test_weights_decide_which_pixels_count(self) -> None:
         dark = np.full((50, 3), 0.02)
@@ -195,8 +353,8 @@ class ImageAnalysisTests(unittest.TestCase):
         frame = np.concatenate([np.full((40, 40, 3), 0.05), np.full((40, 40, 3), 0.6)], axis=1)
         with TemporaryDirectory() as folder:
             path = self.write(Path(folder), frame)
-            dark, _ = image_analysis_pixels(path, [], EditCropRect(x=0.0, width=0.5))
-            bright, _ = image_analysis_pixels(path, [], EditCropRect(x=0.5, width=0.5))
+            dark = image_analysis_pixels(path, [], EditCropRect(x=0.0, width=0.5)).rgb
+            bright = image_analysis_pixels(path, [], EditCropRect(x=0.5, width=0.5)).rgb
 
         self.assertLess(float(dark.mean()), 0.1)
         self.assertGreater(float(bright.mean()), 0.5)
@@ -206,18 +364,35 @@ class ImageAnalysisTests(unittest.TestCase):
         frame[:, :40] = 0.0
         with TemporaryDirectory() as folder:
             path = self.write(Path(folder), frame)
-            pixels, weights = image_analysis_pixels(
+            pixels, weights, _ = image_analysis_pixels(
                 path, [MaskRegion(x=0.0, y=0.0, width=0.5, height=1.0, mode="blackout")], None
             )
 
         self.assertGreater(float(pixels[weights > 0].min()), 0.4)
+
+    def test_the_skin_map_follows_the_crop(self) -> None:
+        frame = np.full((40, 80, 3), 0.5)
+
+        def left_half(rgb: np.ndarray) -> np.ndarray:
+            skin = np.zeros(rgb.shape[:2])
+            skin[:, : rgb.shape[1] // 2] = 1.0
+            return skin
+
+        with TemporaryDirectory() as folder, patch("color_auto.skin_map", side_effect=left_half):
+            path = self.write(Path(folder), frame)
+            left = image_analysis_pixels(path, [], EditCropRect(x=0.0, width=0.5))
+            right = image_analysis_pixels(path, [], EditCropRect(x=0.5, width=0.5))
+
+        self.assertEqual(len(left.skin), len(left.rgb))
+        self.assertTrue((left.skin == 1.0).all())
+        self.assertFalse(right.skin.any())
 
     def test_transparent_pixels_count_for_nothing(self) -> None:
         rgba = np.zeros((20, 20, 4))
         rgba[:, :10] = [0.5, 0.5, 0.5, 1.0]
         with TemporaryDirectory() as folder:
             path = self.write(Path(folder), rgba)
-            pixels, weights = image_analysis_pixels(path, [], None)
+            pixels, weights, _ = image_analysis_pixels(path, [], None)
 
         self.assertAlmostEqual(float(weights.sum()), 200.0, delta=1.0)
         self.assertGreater(float(pixels[weights > 0].min()), 0.45)
@@ -225,6 +400,37 @@ class ImageAnalysisTests(unittest.TestCase):
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
 class VideoAnalysisTests(unittest.TestCase):
+    def grey_clip(self, folder: Path) -> Path:
+        executable = ffmpeg_path()
+        assert executable is not None
+        clip = folder / "grey.mp4"
+        subprocess.run(
+            [
+                executable,
+                *("-v", "error", "-f", "lavfi", "-i", "color=c=0x808080:s=64x48:r=10:d=2"),
+                *("-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip)),
+            ],
+            check=True,
+        )
+        return clip
+
+    def test_a_face_in_one_sampled_frame_is_a_passer_by(self) -> None:
+        seen: list[int] = []
+
+        def first_frame_only(rgb: np.ndarray) -> np.ndarray:
+            seen.append(1)
+            return np.full(rgb.shape[:2], 1.0 if len(seen) == 1 else 0.0)
+
+        with TemporaryDirectory() as folder:
+            clip = self.grey_clip(Path(folder))
+            with patch("color_auto.skin_map", side_effect=first_frame_only):
+                once = video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
+            with patch("color_auto.skin_map", side_effect=lambda rgb: np.ones(rgb.shape[:2])):
+                always = video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
+
+        self.assertFalse(once.skin.any())
+        self.assertTrue(always.skin.all())
+
     def test_only_frames_inside_the_trim_are_read(self) -> None:
         executable = ffmpeg_path()
         assert executable is not None
@@ -249,8 +455,8 @@ class VideoAnalysisTests(unittest.TestCase):
                 check=True,
             )
 
-            dark, _ = video_analysis_pixels(clip, [], None, start=0.0, end=1.8, duration=4.0)
-            bright, _ = video_analysis_pixels(clip, [], None, start=2.2, end=None, duration=4.0)
+            dark = video_analysis_pixels(clip, [], None, start=0.0, end=1.8, duration=4.0).rgb
+            bright = video_analysis_pixels(clip, [], None, start=2.2, end=None, duration=4.0).rgb
 
         self.assertLess(float(dark.mean()), 0.15)
         self.assertGreater(float(bright.mean()), 0.7)

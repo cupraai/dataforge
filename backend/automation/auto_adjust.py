@@ -65,8 +65,8 @@ def auto_adjust_image(media: Path, *, replace: bool = False, reset: bool = False
     if reset:
         adjusted = _reset_adjustments(spec)
     else:
-        pixels, weights = image_analysis_pixels(original_path_for(media), spec.masks, spec.crop)
-        adjusted = _auto_adjusted(spec, suggest_adjust(pixels, weights), replace=replace)
+        pixels = image_analysis_pixels(original_path_for(media), spec.masks, spec.crop)
+        adjusted = _auto_adjusted(spec, suggest_adjust(*pixels), replace=replace)
     save_image_spec(media, adjusted)
 
 
@@ -85,7 +85,7 @@ def auto_adjust_video(
     else:
         source = original_path_for(media)
         probe = probe_source(source)
-        pixels, weights = video_analysis_pixels(
+        pixels = video_analysis_pixels(
             source,
             spec.masks,
             spec.crop,
@@ -93,7 +93,7 @@ def auto_adjust_video(
             end=spec.trim_end,
             duration=probe.seconds,
         )
-        adjusted = _auto_adjusted(spec, suggest_adjust(pixels, weights), replace=replace)
+        adjusted = _auto_adjusted(spec, suggest_adjust(*pixels), replace=replace)
     save_video_spec(media, adjusted, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
 
 

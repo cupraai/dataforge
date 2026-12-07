@@ -622,7 +622,7 @@ def auto_adjust_video(
     source = original_path_for(resolve_editable_video(path))
 
     try:
-        pixels, weights = video_analysis_pixels(
+        pixels = video_analysis_pixels(
             source,
             body.masks,
             body.crop,
@@ -630,7 +630,7 @@ def auto_adjust_video(
             end=body.trim_end,
             duration=probe_source(source).seconds,
         )
-        return AutoAdjustResponse(suggestion=suggest_adjust(pixels, weights))
+        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
     except (ValueError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS) from exc
 
@@ -835,8 +835,8 @@ def auto_adjust_image(
     source = original_path_for(resolve_editable_image(path))
 
     try:
-        pixels, weights = image_analysis_pixels(source, body.masks, body.crop)
-        return AutoAdjustResponse(suggestion=suggest_adjust(pixels, weights))
+        pixels = image_analysis_pixels(source, body.masks, body.crop)
+        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
     except (ValueError, ImageReadError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc
 
