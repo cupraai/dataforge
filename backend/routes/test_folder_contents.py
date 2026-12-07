@@ -12,7 +12,9 @@ from db import get_preference, set_preference
 from duplicates import DuplicateFinding, save_duplicate_finding
 from folder_fingerprint import compute_folder_fingerprint
 from media_listing import clear_folder_summary_cache_for_tests
+from quality_findings import save_quality_findings
 from routes._test_client import client
+from schemas import QualityFinding
 from testing_fixtures import (
     TempMediaFolder,
     write_caption_rules,
@@ -301,15 +303,32 @@ class FolderContentsEndpointTests(unittest.TestCase):
 
 
 class FolderReviewCountsEndpointTests(unittest.TestCase):
-    def test_counts_caption_issues_duplicates_and_staged_candidates(self) -> None:
+    def test_counts_every_review_queue(self) -> None:
         with TempMediaFolder() as root:
             flagged = write_media(root, "flagged.png")
             issue_file_path(flagged).write_text('{"correct": false}', encoding="utf-8")
-            save_duplicate_finding(
-                flagged, DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
+            twin = write_media(root, "twin.png")
+            for member in (flagged, twin):
+                save_duplicate_finding(
+                    member, DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
+                )
+            soft = write_media(root, "soft.png")
+            stat = soft.stat()
+            save_quality_findings(
+                soft,
+                [QualityFinding(check="soft", severity="warning", message="Soft.")],
+                size=stat.st_size,
+                mtime_ns=stat.st_mtime_ns,
+            )
+            # Findings for an earlier version of the file are not counted.
+            edited = write_media(root, "edited.png")
+            save_quality_findings(
+                edited,
+                [QualityFinding(check="soft", severity="warning", message="Soft.")],
+                size=edited.stat().st_size + 1,
+                mtime_ns=edited.stat().st_mtime_ns,
             )
             write_media(root, "photo.jpg")
-            write_media(root, "plain.png")
             (root / STAGING_DIR_NAME).mkdir()
             # An unpaired staged file is not counted.
             write_media(root / STAGING_DIR_NAME, "photo.png")
@@ -318,9 +337,16 @@ class FolderReviewCountsEndpointTests(unittest.TestCase):
             response = client.get(f"/api/folders/review-counts?path={quote(str(root))}")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["issue_count"], 1)
-        self.assertEqual(response.json()["duplicate_count"], 1)
-        self.assertEqual(response.json()["candidate_count"], 1)
+        self.assertEqual(
+            response.json(),
+            {
+                "path": str(root),
+                "issue_count": 1,
+                "quality_count": 1,
+                "duplicate_group_count": 1,
+                "candidate_count": 1,
+            },
+        )
 
     def test_returns_404_for_missing_folder(self) -> None:
         with TempMediaFolder() as root:

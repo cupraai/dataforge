@@ -475,6 +475,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({
         path: data.path,
         issue_count: data.items.filter((item) => item.has_issue_file).length,
+        quality_count: data.items.filter((item) => item.quality_findings.length > 0).length,
+        duplicate_group_count: new Set(
+          data.items.filter((item) => item.has_duplicate_file).map((item) => item.duplicate_group),
+        ).size,
         candidate_count: data.items.filter((item) => item.has_candidate).length,
       });
     }

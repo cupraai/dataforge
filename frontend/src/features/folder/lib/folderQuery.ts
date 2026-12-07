@@ -180,7 +180,7 @@ export function folderChildrenQueryOptions(path: string) {
   });
 }
 
-/** Caption issues and staged candidates under a folder, for its card's hover bubble. */
+/** The Review menu's queues for a whole folder, for its card's hover bubble. */
 export function folderReviewCountsQueryOptions(path: string) {
   return queryOptions({
     queryKey: folderKeys.reviewCounts(path),

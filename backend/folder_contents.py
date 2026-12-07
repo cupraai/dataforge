@@ -11,10 +11,12 @@ from constants import (
     DUPLICATE_SIDECAR_SUFFIX,
     ISSUE_SIDECAR_SUFFIX,
     LAST_FOLDER_KEY,
+    QUALITY_SIDECAR_SUFFIX,
     STAGING_DIR_NAME,
     WATERMARK_DIR_NAME,
 )
 from db import get_preference, set_preference
+from duplicates import duplicate_finding_from_sidecar
 from filesystem import build_breadcrumbs, get_home_folder, list_subfolders
 from folder_fingerprint import (
     folder_signature_from_scan,
@@ -25,6 +27,7 @@ from folder_note import read_folder_note
 from folder_scan import scan_folder
 from media_listing import list_media_from_scan, media_items_named
 from path_resolve import resolve_path
+from quality_findings import current_quality_findings
 from schemas import (
     FolderChangesResponse,
     FolderResponse,
@@ -148,27 +151,50 @@ def build_folder_changes(
 
 
 def build_folder_review_counts(folder: Path) -> FolderReviewCountsResponse:
-    """By the listing's own pairing rule."""
+    """The Review menu's queues, counted by the listing's own rules."""
     scan = scan_folder(folder)
     if scan is None:
         return FolderReviewCountsResponse(
-            path=str(folder), issue_count=0, duplicate_count=0, candidate_count=0
+            path=str(folder),
+            issue_count=0,
+            quality_count=0,
+            duplicate_group_count=0,
+            candidate_count=0,
         )
+
+    issue_count = quality_count = candidate_count = 0
+    duplicate_groups: set[str] = set()
+    ungrouped_duplicates = 0
+    for entry in scan.media:
+        if scan.sidecar(entry.name, ISSUE_SIDECAR_SUFFIX) is not None:
+            issue_count += 1
+
+        quality = scan.sidecar(entry.name, QUALITY_SIDECAR_SUFFIX)
+        if quality is not None and current_quality_findings(
+            quality.path, quality.mtime_ns, quality.size, entry.mtime_ns, entry.size
+        ):
+            quality_count += 1
+
+        # An unreadable finding is still listed as a duplicate, so it is a group of its own.
+        duplicate = scan.sidecar(entry.name, DUPLICATE_SIDECAR_SUFFIX)
+        if duplicate is not None:
+            finding = duplicate_finding_from_sidecar(
+                duplicate.path, duplicate.mtime_ns, duplicate.size
+            )
+            if finding is None:
+                ungrouped_duplicates += 1
+            else:
+                duplicate_groups.add(finding.group)
+
+        if candidate_name_for(entry.name, scan.candidates, scan.files) is not None:
+            candidate_count += 1
+
     return FolderReviewCountsResponse(
         path=str(folder),
-        issue_count=sum(
-            1 for entry in scan.media if scan.sidecar(entry.name, ISSUE_SIDECAR_SUFFIX) is not None
-        ),
-        duplicate_count=sum(
-            1
-            for entry in scan.media
-            if scan.sidecar(entry.name, DUPLICATE_SIDECAR_SUFFIX) is not None
-        ),
-        candidate_count=sum(
-            1
-            for entry in scan.media
-            if candidate_name_for(entry.name, scan.candidates, scan.files) is not None
-        ),
+        issue_count=issue_count,
+        quality_count=quality_count,
+        duplicate_group_count=len(duplicate_groups) + ungrouped_duplicates,
+        candidate_count=candidate_count,
     )
 
 
