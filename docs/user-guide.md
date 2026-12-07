@@ -296,7 +296,7 @@ Color has Exposure, Brilliance, Highlights, Shadows, Contrast, Brightness, Black
 - **Adjust.** Choose a tool, then drag or click its slider, or use the arrow keys (`Shift` for larger steps).
 - **Reset a slider.** Double-click it to return it to its marked resting value.
 - **Tool row.** Scroll it with the mouse wheel when it does not fit.
-- **Auto** (the wand) analyzes the original inside the crop, ignoring masks; for videos, it samples the trimmed range. It corrects exposure, contrast, color intensity, and color casts toward a natural look. Its slider sets the amount; click the wand again to turn it off.
+- **Auto** (the wand) analyzes the original inside the crop, ignoring masks; for videos, it samples the trimmed range. It corrects exposure, contrast, color intensity, and color casts toward a natural look: flat or hazy pictures get deeper blacks, clean whites, and more contrast, and dull colors are livened up. When it finds a face, the face sets the exposure, so a well-lit face in a dark scene keeps its mood and a backlit face is brightened, and skin is kept from turning orange, pale, or clipped. Vivid colors, such as a red dress, and strong warm or colored light, such as candlelight, sunsets, or neon, are kept. Its slider sets the amount; click the wand again to turn it off.
 - **Compare.** Hold the compare button to see the original.
 - **Inspect at full size.** Click the preview to inspect it at output resolution when that is larger than the display, then move the pointer to pan.
 

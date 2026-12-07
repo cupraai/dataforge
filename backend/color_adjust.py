@@ -173,9 +173,13 @@ _OKLAB_CONES_INVERSE = np.linalg.inv(_OKLAB_CONES)
 _OKLAB_LAB_INVERSE = np.linalg.inv(_OKLAB_LAB)
 
 
+def to_oklab(linear: np.ndarray) -> np.ndarray:
+    return np.cbrt(linear @ _OKLAB_CONES.T) @ _OKLAB_LAB.T
+
+
 def scale_chroma(linear: np.ndarray, factor: np.ndarray) -> np.ndarray:
     """In Oklab, where scaling chroma keeps hue and lightness."""
-    lab = np.cbrt(linear @ _OKLAB_CONES.T) @ _OKLAB_LAB.T
+    lab = to_oklab(linear)
     lab[..., 1:] *= factor[..., None]
     return (lab @ _OKLAB_LAB_INVERSE.T) ** 3 @ _OKLAB_CONES_INVERSE.T
 

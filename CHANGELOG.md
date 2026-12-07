@@ -15,6 +15,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
+- The Auto wand and **Auto-adjust** look more natural. When they find a face, the face sets the exposure: a well-lit face in a dark scene is no longer brightened and flattened, and a backlit face is lifted. Flat or hazy pictures get deeper blacks, clean whites, and more contrast, and dull colors are livened up. Vivid clothing, such as a red dress, keeps its color; only orange skin is toned down. Skin no longer turns pale or clipped, bright, airy pictures are no longer darkened, and candlelight, sunsets, and neon keep their color.
 - The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.
 - The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
 
