@@ -243,7 +243,8 @@ class FolderReviewCountsResponse(BaseModel):
 
     path: str
     issue_count: int
-    duplicate_count: int
+    quality_count: int
+    duplicate_group_count: int
     candidate_count: int
 
 

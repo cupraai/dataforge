@@ -220,7 +220,12 @@ describe("FolderGrid card tooltip", () => {
 
   it("fetches review counts for the hovered card only, not on load", async () => {
     const user = userEvent.setup();
-    const fetchMock = stubReviewCounts({ issue_count: 0, duplicate_count: 0, candidate_count: 0 });
+    const fetchMock = stubReviewCounts({
+      issue_count: 0,
+      quality_count: 0,
+      duplicate_group_count: 0,
+      candidate_count: 0,
+    });
     renderWithQueryClient(
       <FolderGrid folders={makeFolders(3)} onOpen={vi.fn<(path: string) => void>()} />,
     );
@@ -238,7 +243,12 @@ describe("FolderGrid card tooltip", () => {
   it("shows the full name and counts after the usual tooltip delay", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    stubReviewCounts({ issue_count: 0, duplicate_count: 2, candidate_count: 1 });
+    stubReviewCounts({
+      issue_count: 0,
+      quality_count: 3,
+      duplicate_group_count: 2,
+      candidate_count: 1,
+    });
     const name = "A folder name long enough to be clamped on its card";
     renderWithQueryClient(
       <FolderGrid folders={[makeFolder({ name })]} onOpen={vi.fn<(path: string) => void>()} />,
@@ -253,8 +263,9 @@ describe("FolderGrid card tooltip", () => {
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toHaveTextContent(name);
     expect(tooltip).toHaveTextContent("No caption issues");
+    expect(tooltip).toHaveTextContent("3 quality findings");
+    expect(tooltip).toHaveTextContent("2 duplicate groups");
     expect(tooltip).toHaveTextContent("1 staged candidate");
-    expect(tooltip).toHaveTextContent("2 duplicates");
   });
 });
 

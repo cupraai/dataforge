@@ -8,6 +8,7 @@ import { clampFolders, folderCardLabel } from "@/features/folder/lib/folderCards
 import { readFolderExpanded, writeFolderExpanded } from "@/features/folder/lib/folderExpansion";
 import { folderReviewCountsQueryOptions } from "@/features/folder/lib/folderQuery";
 import {
+  iconBadgeCheck,
   iconChevronDown,
   iconChevronUp,
   iconCopyCheck,
@@ -102,12 +103,16 @@ function FolderCard({ folder, onOpen }: { folder: Subfolder; onOpen: (path: stri
             {countLabel(counts.issue_count, "caption issue", "caption issues")}
           </span>
           <span>
-            <Icon icon={iconSquareExclamationPoint} />{" "}
-            {countLabel(counts.candidate_count, "staged candidate", "staged candidates")}
+            <Icon icon={iconBadgeCheck} />{" "}
+            {countLabel(counts.quality_count, "quality finding", "quality findings")}
           </span>
           <span>
             <Icon icon={iconCopyCheck} />{" "}
-            {countLabel(counts.duplicate_count, "duplicate", "duplicates")}
+            {countLabel(counts.duplicate_group_count, "duplicate group", "duplicate groups")}
+          </span>
+          <span>
+            <Icon icon={iconSquareExclamationPoint} />{" "}
+            {countLabel(counts.candidate_count, "staged candidate", "staged candidates")}
           </span>
         </div>
       ) : (
