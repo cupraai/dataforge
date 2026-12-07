@@ -162,7 +162,7 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | Generate API files | `<python> scripts/generate_types.py` |
 
 - **`dev_server.py`** takes `--reload`, `--no-reload`, `--port`, and `--host`.
-- **`prod_server.py`** takes `--port`, `--host`, and `--access-log`. It needs a UI build.
+- **`prod_server.py`** takes `--port`, `--host`, and `--access-log`, which logs every request whatever `DATAFORGE_LOG_LEVEL` says. It needs a UI build.
 - **`npm run build`** runs the type check, then the build.
 
 **Backend lint, type check, and tests**

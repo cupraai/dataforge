@@ -15,6 +15,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
+- The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.
 - The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
 
 ### Fixed

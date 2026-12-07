@@ -4,6 +4,7 @@ Single process: the job manager and SSE broker hold state in memory."""
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
@@ -42,12 +43,14 @@ def _parse_args(argv: list[str] | None, *, default_port: int) -> argparse.Namesp
     parser.add_argument(
         "--access-log",
         action="store_true",
-        help="Log every request. Off by default - one console now carries asset traffic too.",
+        help="Log every request, even below DATAFORGE_LOG_LEVEL. Off by default.",
     )
     return parser.parse_args(argv)
 
 
-def build_uvicorn_kwargs(*, host: str, port: int, access_log: bool) -> dict[str, Any]:
+def build_uvicorn_kwargs(
+    *, host: str, port: int, access_log: bool, log_level: int
+) -> dict[str, Any]:
     """``uvicorn.run`` kwargs, exposed so tests pin no reload and a finite shutdown."""
     return {
         "app": "main:app",
@@ -55,6 +58,8 @@ def build_uvicorn_kwargs(*, host: str, port: int, access_log: bool) -> dict[str,
         "port": port,
         "reload": False,
         "access_log": access_log,
+        # Requests log at INFO, so --access-log needs at least that; uvicorn sets one level for all.
+        "log_level": min(log_level, logging.INFO) if access_log else log_level,
         "timeout_graceful_shutdown": GRACEFUL_SHUTDOWN_SECONDS,
     }
 
@@ -75,7 +80,7 @@ if __name__ == "__main__":
     os.environ["DATAFORGE_SERVE_UI"] = "1"
 
     from env_file import load_env_file
-    from logging_config import configure_logging
+    from logging_config import configure_logging, resolve_log_level
 
     load_env_file()
     configure_logging()
@@ -96,5 +101,6 @@ if __name__ == "__main__":
         host=options.host,
         port=options.port,
         access_log=options.access_log,
+        log_level=resolve_log_level(),
     )
     uvicorn.run(**kwargs)

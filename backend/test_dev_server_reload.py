@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sys
 import unittest
 from pathlib import Path
@@ -46,6 +47,7 @@ class DevServerReloadSettingsTests(unittest.TestCase):
             host="127.0.0.1",
             port=8080,
             reload=True,
+            log_level=logging.WARNING,
         )
         self.assertEqual(
             kwargs["timeout_graceful_shutdown"],
@@ -60,6 +62,7 @@ class DevServerReloadSettingsTests(unittest.TestCase):
             host="127.0.0.1",
             port=8080,
             reload=False,
+            log_level=logging.WARNING,
         )
         self.assertFalse(kwargs["reload"])
         self.assertEqual(
@@ -68,3 +71,14 @@ class DevServerReloadSettingsTests(unittest.TestCase):
         )
         self.assertNotIn("reload_excludes", kwargs)
         self.assertNotIn("reload_delay", kwargs)
+
+    def test_uvicorn_logs_at_the_configured_level(self) -> None:
+        for level in (logging.WARNING, logging.DEBUG):
+            with self.subTest(level=level):
+                kwargs = self.dev_server.build_uvicorn_kwargs(
+                    host="127.0.0.1",
+                    port=8080,
+                    reload=True,
+                    log_level=level,
+                )
+                self.assertEqual(kwargs["log_level"], level)
