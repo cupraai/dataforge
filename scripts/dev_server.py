@@ -71,13 +71,15 @@ def _parse_args(
     return args
 
 
-def build_uvicorn_kwargs(*, host: str, port: int, reload: bool) -> dict[str, Any]:
+def build_uvicorn_kwargs(*, host: str, port: int, reload: bool, log_level: int) -> dict[str, Any]:
     """``uvicorn.run`` kwargs, exposed so tests pin the finite graceful shutdown."""
     kwargs: dict[str, Any] = {
         "app": "main:app",
         "host": host,
         "port": port,
         "reload": reload,
+        # uvicorn otherwise logs every request at INFO, the UI's health polls included.
+        "log_level": log_level,
         # Always finite: Ctrl+C with an open SSE stream must not hang either.
         "timeout_graceful_shutdown": GRACEFUL_SHUTDOWN_SECONDS,
     }
@@ -92,7 +94,7 @@ if __name__ == "__main__":
     os.chdir(BACKEND)
     sys.path.insert(0, str(BACKEND))
     from env_file import load_env_file
-    from logging_config import configure_logging
+    from logging_config import configure_logging, resolve_log_level
 
     load_env_file()
     configure_logging()
@@ -111,5 +113,10 @@ if __name__ == "__main__":
         flush=True,
     )
 
-    kwargs = build_uvicorn_kwargs(host=options.host, port=options.port, reload=options.reload)
+    kwargs = build_uvicorn_kwargs(
+        host=options.host,
+        port=options.port,
+        reload=options.reload,
+        log_level=resolve_log_level(),
+    )
     uvicorn.run(**kwargs)

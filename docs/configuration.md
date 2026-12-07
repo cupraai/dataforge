@@ -354,10 +354,10 @@ For a setting that also appears in **Settings**, the first of these wins:
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
 | `DATAFORGE_TAG_MIN_CONFIDENCE` | `0.25` | Settings > Tagging | Weaker tags are hidden from cards and search |
-| `DATAFORGE_LOG_LEVEL` | `INFO` | env | Log level |
+| `DATAFORGE_LOG_LEVEL` | `WARNING` | env | Log level |
 
 - `DATAFORGE_TAG_MIN_CONFIDENCE` accepts 0.1 to 1.
-- `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `WARNING`; unknown names use `INFO`.
+- `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `INFO`; unknown names use `WARNING`. At `INFO` the console also logs every request, the UI's health checks included.
 
 Launcher and test variables are listed in [Development](development.md#development-variables). ComfyUI, AI-Toolkit, and Fizgig variables are in their own guides.
 

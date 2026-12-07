@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 import unittest
@@ -50,6 +51,7 @@ class ProdServerSettingsTests(unittest.TestCase):
             host="127.0.0.1",
             port=8081,
             access_log=False,
+            log_level=logging.WARNING,
         )
         self.assertEqual(kwargs["app"], "main:app")
         self.assertFalse(kwargs["reload"])
@@ -67,8 +69,25 @@ class ProdServerSettingsTests(unittest.TestCase):
                     host="127.0.0.1",
                     port=8081,
                     access_log=access_log,
+                    log_level=logging.WARNING,
                 )
                 self.assertEqual(kwargs["access_log"], access_log)
+
+    def test_access_log_lowers_the_level_to_show_requests(self) -> None:
+        cases = [
+            (False, logging.WARNING, logging.WARNING),
+            (True, logging.WARNING, logging.INFO),
+            (True, logging.DEBUG, logging.DEBUG),
+        ]
+        for access_log, level, expected in cases:
+            with self.subTest(access_log=access_log, level=level):
+                kwargs = self.prod_server.build_uvicorn_kwargs(
+                    host="127.0.0.1",
+                    port=8081,
+                    access_log=access_log,
+                    log_level=level,
+                )
+                self.assertEqual(kwargs["log_level"], expected)
 
     def test_port_defaults_to_the_ui_port(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
