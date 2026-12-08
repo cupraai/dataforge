@@ -71,19 +71,19 @@ describe("SettingsDialog sections", () => {
     expect(key).toHaveAccessibleDescription("Saved Overrides the default");
   });
 
-  it("puts the two sampling modes side by side, as numbers within their range", async () => {
+  it("puts the two sampling profiles side by side, as numbers within their range", async () => {
     const user = await openSection("Vision model");
     await user.click(screen.getByRole("tab", { name: "Sampling" }));
 
-    const reasoning = within(groupNamed("Reasoning")).getByRole("spinbutton", {
+    const thinking = within(groupNamed("Thinking")).getByRole("spinbutton", {
       name: "Temperature",
     });
-    expect(reasoning).toHaveValue(1);
-    expect(reasoning).toHaveAttribute("min", "0");
-    expect(reasoning).toHaveAttribute("max", "2");
-    expect(reasoning).toHaveAttribute("step", "0.05");
+    expect(thinking).toHaveValue(1);
+    expect(thinking).toHaveAttribute("min", "0");
+    expect(thinking).toHaveAttribute("max", "2");
+    expect(thinking).toHaveAttribute("step", "0.05");
     expect(
-      within(groupNamed("Instruct")).getByRole("spinbutton", { name: "Temperature" }),
+      within(groupNamed("Thinking off")).getByRole("spinbutton", { name: "Temperature" }),
     ).toHaveValue(0.7);
   });
 

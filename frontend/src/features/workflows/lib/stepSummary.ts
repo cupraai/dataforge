@@ -1,11 +1,6 @@
+import { THINKING_LABELS } from "@/features/automation/lib/thinking";
 import { SYSPROMPT_FILENAME } from "@/shared/constants";
-import type {
-  AutomationMode,
-  ReasoningEffort,
-  ResizeMode,
-  SyspromptPlacement,
-  WorkflowStep,
-} from "@/shared/types";
+import type { ResizeMode, SyspromptPlacement, Thinking, WorkflowStep } from "@/shared/types";
 
 const SUMMARY_TEXT_LIMIT = 40;
 
@@ -16,16 +11,8 @@ function quoted(text: string): string {
   return `"${short}"`;
 }
 
-const EFFORT_LABELS: Record<ReasoningEffort, string> = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  xhigh: "extra high",
-  max: "max",
-};
-
-function modelMode(mode: AutomationMode, effort: ReasoningEffort): string {
-  return mode === "thinking" ? `Thinking, ${EFFORT_LABELS[effort]} effort` : "Instruct";
+function thinking(choice: Thinking): string {
+  return `Thinking ${THINKING_LABELS[choice].toLowerCase()}`;
 }
 
 function syspromptPlacement(placement: SyspromptPlacement): string | null {
@@ -55,7 +42,7 @@ export function stepSummary(step: WorkflowStep): string {
   switch (step.job_type) {
     case "auto_caption": {
       const s = step.settings;
-      return join([modelMode(s.mode, s.reasoning_effort), s.caption_audio && "with audio"]);
+      return join([thinking(s.thinking), s.caption_audio && "with audio"]);
     }
     case "set_captions": {
       const s = step.settings;
@@ -89,7 +76,7 @@ export function stepSummary(step: WorkflowStep): string {
     case "verify_captions": {
       const s = step.settings;
       return join([
-        modelMode(s.mode, s.reasoning_effort),
+        thinking(s.thinking),
         s.instruction && quoted(s.instruction),
         syspromptPlacement(s.sysprompt_placement),
       ]);
@@ -97,7 +84,7 @@ export function stepSummary(step: WorkflowStep): string {
     case "edit_captions": {
       const s = step.settings;
       return join([
-        modelMode(s.mode, s.reasoning_effort),
+        thinking(s.thinking),
         s.instruction ? quoted(s.instruction) : "No instruction",
         s.vision && "sends media",
         syspromptPlacement(s.sysprompt_placement),

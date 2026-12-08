@@ -5,8 +5,8 @@ import unittest
 import httpx
 from openai import OpenAI
 
-from automation.served_model import ServedModel, read_served_model, resolve_reasoning_effort
-from chat_template import template_efforts
+from automation.served_model import ServedModel, read_served_model, resolve_thinking
+from chat_template import template_thinking
 
 LEVELED = (
     "{% if reasoning_effort is defined and reasoning_effort not in ('low', 'xhigh') %}"
@@ -14,6 +14,15 @@ LEVELED = (
     "{% for m in messages %}{{ m.content }}{% endfor %}{{ reasoning_effort }}"
 )
 LEVEL_FREE = "{% for m in messages %}{{ m.content }}{% endfor %}"
+
+# Turns thinking off, but takes a single level, so there is no level to choose.
+SWITCH = (
+    "{% for m in messages %}{{ m.content }}{% endfor %}"
+    "{% if reasoning_effort is defined and reasoning_effort not in ('low',) %}"
+    "{{ raise_exception('unsupported') }}{% endif %}"
+    "{{ reasoning_effort if reasoning_effort is defined else '' }}"
+    "{% if enable_thinking %}think{% endif %}"
+)
 
 
 def _client(
@@ -45,7 +54,7 @@ def _model(model_id: str, **extra: object) -> dict:
 
 class ReadServedModelTests(unittest.TestCase):
     def setUp(self) -> None:
-        template_efforts.cache_clear()
+        template_thinking.cache_clear()
 
     def test_a_single_model_server_names_its_model_whatever_id_is_configured(self) -> None:
         seen: list[httpx.Request] = []
@@ -59,10 +68,15 @@ class ReadServedModelTests(unittest.TestCase):
         self.assertEqual(props.headers["Authorization"], "Bearer test-key")
         self.assertNotIn("model", props.url.params)
 
-    def test_a_template_without_levels_reports_none(self) -> None:
-        served = read_served_model(_client([_model("gemma")], template=LEVEL_FREE), "gemma")
+    def test_a_template_without_thinking_controls_offers_only_off(self) -> None:
+        served = read_served_model(_client([_model("plain")], template=LEVEL_FREE), "plain")
 
-        self.assertEqual(served, ServedModel("gemma", ()))
+        self.assertEqual(served, ServedModel("plain", ("off",)))
+
+    def test_a_template_with_a_switch_and_one_level_offers_off_and_on(self) -> None:
+        served = read_served_model(_client([_model("hybrid")], template=SWITCH), "hybrid")
+
+        self.assertEqual(served, ServedModel("hybrid", ("off", "on")))
 
     def test_a_router_reads_the_configured_loaded_model(self) -> None:
         seen: list[httpx.Request] = []
@@ -145,30 +159,36 @@ class ReadServedModelTests(unittest.TestCase):
         )
 
 
-class ResolveReasoningEffortTests(unittest.TestCase):
+class ResolveThinkingTests(unittest.TestCase):
     def setUp(self) -> None:
-        template_efforts.cache_clear()
+        template_thinking.cache_clear()
 
-    def _resolve(self, effort: str, client: OpenAI, mode: str = "thinking") -> str | None:
-        return resolve_reasoning_effort(client, effort, mode=mode, model="m")
+    def _resolve(self, thinking: str, client: OpenAI) -> str:
+        return resolve_thinking(client, thinking, model="m")
 
-    def test_an_unsupported_level_becomes_the_nearest_supported_one(self) -> None:
+    def test_an_unoffered_choice_becomes_the_strongest_offered_one(self) -> None:
         client = _client([_model("m")])
 
         self.assertEqual(self._resolve("max", client), "xhigh")
+        self.assertEqual(self._resolve("off", client), "xhigh")
         self.assertEqual(self._resolve("low", client), "low")
 
-    def test_no_level_is_sent_to_a_template_that_reads_none(self) -> None:
-        self.assertIsNone(self._resolve("medium", _client([_model("m")], template=LEVEL_FREE)))
+    def test_a_template_without_thinking_controls_answers_without_thinking(self) -> None:
+        self.assertEqual(
+            self._resolve("medium", _client([_model("m")], template=LEVEL_FREE)), "off"
+        )
 
-    def test_an_unknown_template_gets_the_chosen_level(self) -> None:
-        self.assertEqual(self._resolve("max", _client([_model("m")], template=None)), "max")
+    def test_a_switch_without_levels_takes_off_or_on(self) -> None:
+        client = _client([_model("m")], template=SWITCH)
 
-    def test_instruct_does_not_ask_the_server(self) -> None:
-        seen: list[httpx.Request] = []
+        self.assertEqual(self._resolve("off", client), "off")
+        self.assertEqual(self._resolve("max", client), "on")
 
-        self.assertEqual(self._resolve("max", _client([], seen=seen), mode="instruct"), "max")
-        self.assertEqual(seen, [])
+    def test_an_unknown_template_gets_the_choice_as_made(self) -> None:
+        client = _client([_model("m")], template=None)
+
+        self.assertEqual(self._resolve("max", client), "max")
+        self.assertEqual(self._resolve("on", client), "on")
 
 
 if __name__ == "__main__":

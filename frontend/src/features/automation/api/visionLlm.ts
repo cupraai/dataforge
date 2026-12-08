@@ -1,5 +1,5 @@
 import { requestJson } from "@/shared/api/http";
-import type { ReasoningEffort, VisionLlmInfoResponse } from "@/shared/types";
+import type { Thinking, VisionLlmInfoResponse } from "@/shared/types";
 
 export const VISION_MODEL_QUERY_KEY = ["vision-model"] as const;
 
@@ -10,8 +10,8 @@ export interface VisionLlmInfo {
   baseUrl: string;
   /** What the server reports serving for it; null when it cannot tell. */
   servedModel: string | null;
-  /** Weakest first; empty when the chat template reads no level, null when unknown. */
-  reasoningEfforts: readonly ReasoningEffort[] | null;
+  /** What the chat template offers, weakest first; null when unknown. */
+  thinkingChoices: readonly Thinking[] | null;
   /** Why no served model could be named, such as a refused API key. */
   detail: string | null;
   /** False when the server did not answer at all, so no job can start. */
@@ -25,7 +25,7 @@ export async function fetchVisionLlmInfo(): Promise<VisionLlmInfo> {
     model: data.model,
     baseUrl: data.base_url,
     servedModel: data.served_model ?? null,
-    reasoningEfforts: data.reasoning_efforts ?? null,
+    thinkingChoices: data.thinking_choices ?? null,
     detail: data.detail ?? null,
     reachable: data.reachable !== false,
   };

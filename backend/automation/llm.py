@@ -10,7 +10,7 @@ from typing import Any
 
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
-    DEFAULT_REASONING_EFFORT,
+    DEFAULT_THINKING,
     assistant_message_text,
     build_sampling_extra_body,
     create_openai_client,
@@ -126,8 +126,7 @@ class ModelSettings:
     """How a job's requests ask the served model to answer; ``model`` None is the configured one."""
 
     model: str | None = None
-    mode: str = "thinking"
-    effort: str | None = DEFAULT_REASONING_EFFORT
+    thinking: str = DEFAULT_THINKING
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING
 
 
@@ -139,11 +138,11 @@ def run_chat_completion(
     messages: list[dict],
     settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
 ) -> str | None:
-    mode = settings.mode
-    profile = get_sampling_profile(mode)
+    thinking_off = settings.thinking == "off"
+    profile = get_sampling_profile(settings.thinking)
     resolved_model = settings.model if settings.model is not None else get_openai_model()
     outbound = messages
-    if mode == "instruct":
+    if thinking_off:
         # Helps when extra_body kwargs are ignored.
         outbound = [*messages, {"role": "assistant", "content": INSTRUCT_THINK_PREFILL}]
 
@@ -156,9 +155,7 @@ def run_chat_completion(
             top_p=profile.top_p,
             presence_penalty=profile.presence_penalty,
             extra_body=build_sampling_extra_body(
-                mode,
-                effort=settings.effort,
-                preserve_thinking=settings.preserve_thinking,
+                settings.thinking, preserve_thinking=settings.preserve_thinking
             ),
         )
     except Exception as exc:
@@ -170,7 +167,7 @@ def run_chat_completion(
     raw = (
         assistant_message_text(
             _field(choices[0], "message"),
-            allow_reasoning_fallback=mode == "instruct",
+            allow_reasoning_fallback=thinking_off,
         )
         if choices
         else ""

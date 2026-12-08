@@ -43,7 +43,7 @@ def read_vision_llm_info() -> VisionLlmInfoResponse:
         model=configured,
         base_url=get_openai_base_url(),
         served_model=served.model,
-        reasoning_efforts=None if served.efforts is None else list(served.efforts),
+        thinking_choices=None if served.thinking is None else list(served.thinking),
         detail=served.problem,
         reachable=served.reachable,
     )

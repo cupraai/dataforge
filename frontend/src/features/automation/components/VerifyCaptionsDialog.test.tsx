@@ -94,22 +94,20 @@ describe("VerifyCaptionsDialog", () => {
 
   it("starts from the settings the last run used", () => {
     renderDialog({
-      mode: "thinking",
-      reasoning_effort: "xhigh",
+      thinking: "low",
       preserve_thinking: false,
       instruction: "Studio product shots.",
     });
 
     expect(screen.getByLabelText("Instruction")).toHaveValue("Studio product shots.");
     expect(screen.getByLabelText("Preserve thinking")).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /Reasoning/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Low" })).toBeChecked();
   });
 
   it("submits the settings it was opened with", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog({
-      mode: "thinking",
-      reasoning_effort: "low",
+      thinking: "low",
       preserve_thinking: true,
       instruction: "Studio product shots.",
     });
@@ -117,9 +115,8 @@ describe("VerifyCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "thinking",
+      thinking: "low",
       instruction: "Studio product shots.",
-      reasoning_effort: "low",
       preserve_thinking: true,
       sysprompt_placement: "off",
     });
@@ -133,9 +130,8 @@ describe("VerifyCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "thinking",
+      thinking: "high",
       instruction: "Outdoor portraits.",
-      reasoning_effort: "medium",
       preserve_thinking: true,
       sysprompt_placement: "off",
     });
@@ -221,15 +217,14 @@ describe("VerifyCaptionsDialog", () => {
 
   it("submits a cleared Preserve thinking box", async () => {
     const user = userEvent.setup();
-    const onConfirm = renderDialog({ mode: "thinking", preserve_thinking: true, instruction: "" });
+    const onConfirm = renderDialog({ preserve_thinking: true, instruction: "" });
 
     await user.click(screen.getByLabelText("Preserve thinking"));
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "thinking",
+      thinking: "high",
       instruction: "",
-      reasoning_effort: "medium",
       preserve_thinking: false,
       sysprompt_placement: "off",
     });

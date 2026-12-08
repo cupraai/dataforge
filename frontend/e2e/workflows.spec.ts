@@ -13,8 +13,7 @@ const workflow: Workflow = {
     {
       job_type: "edit_captions",
       settings: {
-        mode: "instruct",
-        reasoning_effort: "medium",
+        thinking: "off",
         preserve_thinking: true,
         instruction: "Rewrite every caption in the present tense and drop camera jargon.",
         vision: false,

@@ -122,7 +122,7 @@ describe("App: dialogs", () => {
       /^Matching \d+ files? in Photos$/,
     );
 
-    expect(screen.getByRole("radio", { name: /Reasoning/i })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: "High" })).toBeChecked();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -139,9 +139,9 @@ describe("App: dialogs", () => {
 
     await openAutoCaptionDialog(user);
 
-    const instructRadio = screen.getByRole("radio", { name: /Instruct/i });
-    await user.click(instructRadio);
-    expect(instructRadio).toBeChecked();
+    const offRadio = await screen.findByRole("radio", { name: "Off" });
+    await user.click(offRadio);
+    expect(offRadio).toBeChecked();
 
     const audioCheckbox = screen.getByRole("checkbox", { name: "Caption audio" });
     expect(audioCheckbox).not.toBeChecked();
@@ -163,7 +163,7 @@ describe("App: dialogs", () => {
       const last = autoCalls[autoCalls.length - 1];
       const init = last[1];
       const body = init?.body ? JSON.parse(init.body as string) : {};
-      expect(body.mode).toBe("instruct");
+      expect(body.thinking).toBe("off");
       expect(body.caption_audio).toBe(true);
     });
   });

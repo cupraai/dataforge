@@ -51,7 +51,7 @@ function served(info: Partial<VisionLlmInfo>, issue: string | null = null) {
       model: "qwen38",
       baseUrl: "http://127.0.0.1:8888/v1",
       servedModel: null,
-      reasoningEfforts: null,
+      thinkingChoices: null,
       detail: null,
       reachable: true,
       ...info,
@@ -114,77 +114,99 @@ function confirm(user: ReturnType<typeof userEvent.setup>) {
   return user.click(screen.getByRole("button", { name: "Start auto-caption" }));
 }
 
+/** The Thinking row's choices, as submitted. */
+function thinkingChoices() {
+  const group = within(screen.getByRole("radiogroup", { name: "Thinking" }));
+  return group.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
+}
+
 describe("AutoCaptionDialog", () => {
-  it("starts in reasoning mode with audio off", () => {
+  it("starts at the strongest thinking choice, preserved, with audio off", () => {
     renderDialog();
 
-    expect(screen.getByRole("radio", { name: /Reasoning/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "High" })).toBeChecked();
+    expect(preserveThinkingCheckbox()).toBeChecked();
     expect(audioCheckbox()).not.toBeChecked();
   });
 
-  it("starts at medium effort with thinking preserved", () => {
+  it("offers every choice, weakest first, while the model's are unknown", () => {
     renderDialog();
 
-    expect(screen.getByRole("radio", { name: /Medium/ })).toBeChecked();
-    expect(preserveThinkingCheckbox()).toBeChecked();
+    expect(thinkingChoices()).toEqual(["off", "low", "medium", "high"]);
   });
 
-  it("offers every effort level, lowest first", () => {
-    renderDialog();
-
-    const efforts = within(screen.getByRole("radiogroup", { name: "Reasoning effort" }));
-    expect(efforts.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(
-      ["low", "medium", "high", "xhigh", "max"],
-    );
-  });
-
-  it("offers only the loaded model's levels and moves a remembered one it lacks", async () => {
+  it("offers only the loaded model's choices and moves a remembered one it lacks", async () => {
     served({
       servedModel: "C:/models/Qwen3.8-27B-Q4_K_XL.gguf",
-      reasoningEfforts: ["low", "medium", "xhigh"],
+      thinkingChoices: ["off", "low", "medium", "xhigh"],
     });
     const user = userEvent.setup();
-    const onConfirm = renderDialog(false, undefined, { reasoning_effort: "max" });
+    const onConfirm = renderDialog(false, undefined, { thinking: "max" });
 
     expect(await screen.findByText("Qwen3.8-27B-Q4_K_XL")).toBeInTheDocument();
-    const efforts = within(screen.getByRole("radiogroup", { name: "Reasoning effort" }));
-    expect(efforts.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(
-      ["low", "medium", "xhigh"],
-    );
-    expect(efforts.getByRole("radio", { name: /Extra high/ })).toBeChecked();
+    expect(thinkingChoices()).toEqual(["off", "low", "medium", "xhigh"]);
+    expect(screen.getByRole("radio", { name: "Extra high" })).toBeChecked();
 
     await confirm(user);
 
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, reasoning_effort: "xhigh" });
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "xhigh" });
   });
 
-  it("shows a disabled None level for a model without any and keeps the remembered one", async () => {
-    served({ model: "gemma", servedModel: "gemma", reasoningEfforts: [] });
+  it("moves off to the strongest level for a model that always thinks", async () => {
+    served({
+      servedModel: "Inkling-2-Mini",
+      thinkingChoices: ["none", "low", "medium", "high", "max"],
+    });
     const user = userEvent.setup();
-    const onConfirm = renderDialog(false, undefined, { reasoning_effort: "high" });
+    const onConfirm = renderDialog(false, undefined, { thinking: "off" });
 
-    expect(await screen.findByRole("radio", { name: "None" })).toBeChecked();
-    const efforts = within(screen.getByRole("radiogroup", { name: "Reasoning effort" }));
-    const radios = efforts.getAllByRole("radio");
-    expect(radios.map((radio) => (radio as HTMLInputElement).value)).toEqual(["none"]);
-    expect(radios[0]).toBeDisabled();
+    expect(thinkingChoices()).toEqual(["none", "low", "medium", "high", "max"]);
+    expect(screen.getByRole("radio", { name: "Max" })).toBeChecked();
+    expect(preserveThinkingCheckbox()).toBeEnabled();
 
     await confirm(user);
 
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, reasoning_effort: "high" });
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "max" });
+  });
+
+  it("offers only off and on for a model whose thinking is a switch", async () => {
+    served({ servedModel: "gemma-4-31B", thinkingChoices: ["off", "on"] });
+    const user = userEvent.setup();
+    const onConfirm = renderDialog(false, undefined, { thinking: "high" });
+
+    expect(thinkingChoices()).toEqual(["off", "on"]);
+    expect(screen.getByRole("radio", { name: "On" })).toBeChecked();
+
+    await user.click(screen.getByRole("radio", { name: "Off" }));
+    await confirm(user);
+
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off" });
+  });
+
+  it("shows a fixed Off for a model that cannot think", async () => {
+    served({ servedModel: "Qwen3-Omni-30B-A3B-Instruct", thinkingChoices: ["off"] });
+    const user = userEvent.setup();
+    const onConfirm = renderDialog(false, undefined, { thinking: "medium" });
+
+    const off = screen.getByRole("radio", { name: "Off" });
+    expect(off).toBeChecked();
+    expect(off).toBeDisabled();
+    expect(preserveThinkingCheckbox()).toBeDisabled();
+
+    await confirm(user);
+
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off" });
   });
 
   it("shows the vision server ready in the action bar", () => {
-    served({ servedModel: "Qwen3.8-27B", reasoningEfforts: ["low", "medium", "xhigh"] });
+    served({ servedModel: "Qwen3.8-27B", thinkingChoices: ["off", "low", "medium", "xhigh"] });
     renderDialog();
 
     expect(within(footer()).getByRole("status")).toHaveTextContent("Vision server ready");
   });
 
   it("puts what is wrong and the fix only in the status tooltip", async () => {
-    const issue =
-      "The server refused the API key, so every reasoning level is offered. " +
-      "Check the vision server in Settings.";
+    const issue = "The server refused the API key. " + "Check the vision server in Settings.";
     served({ detail: "The server refused the API key" }, issue);
     const user = userEvent.setup();
     renderDialog();
@@ -192,15 +214,14 @@ describe("AutoCaptionDialog", () => {
     const status = within(footer()).getByRole("status");
     expect(status).toHaveTextContent("Vision server needs attention");
     expect(screen.queryByText(issue)).not.toBeInTheDocument();
-    const efforts = within(screen.getByRole("radiogroup", { name: "Reasoning effort" }));
-    expect(efforts.getAllByRole("radio")).toHaveLength(5);
+    expect(thinkingChoices()).toEqual(["off", "low", "medium", "high"]);
 
     await user.hover(status);
 
     expect(await screen.findByRole("tooltip")).toHaveTextContent(issue);
   });
 
-  it("shows its options while asking the vision server, with the levels loading", () => {
+  it("shows its options while asking the vision server, with the choices loading", () => {
     visionLlm.state = {
       ready: false,
       info: null,
@@ -211,11 +232,11 @@ describe("AutoCaptionDialog", () => {
     renderDialog();
 
     expect(within(footer()).getByRole("status")).toHaveTextContent("Checking the vision server...");
-    expect(screen.getByRole("radio", { name: /Reasoning/ })).toBeInTheDocument();
     expect(
-      screen.getByRole("status", { name: "Loading the model's reasoning levels..." }),
+      screen.getByRole("status", { name: "Loading the model's thinking choices..." }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Reasoning effort" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Thinking" })).not.toBeInTheDocument();
+    expect(audioCheckbox()).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start auto-caption" })).toBeDisabled();
   });
 
@@ -237,13 +258,14 @@ describe("AutoCaptionDialog", () => {
     );
   });
 
-  it("submits the mode and leaves audio off by default", async () => {
+  it("submits the defaults with audio off", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
 
     await confirm(user);
 
-    expect(onConfirm).toHaveBeenCalledWith(DEFAULTS);
+    // Max runs as High, the strongest choice while the model's are unknown.
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "high" });
   });
 
   it("submits the audio choice once it is checked", async () => {
@@ -253,51 +275,49 @@ describe("AutoCaptionDialog", () => {
     await user.click(audioCheckbox());
     await confirm(user);
 
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, caption_audio: true });
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "high", caption_audio: true });
   });
 
-  it("submits the reasoning choices once they are changed", async () => {
+  it("submits the thinking choices once they are changed", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
 
-    await user.click(screen.getByRole("radio", { name: /Extra high/ }));
+    await user.click(screen.getByRole("radio", { name: "Low" }));
     await user.click(preserveThinkingCheckbox());
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
       ...DEFAULTS,
-      reasoning_effort: "xhigh",
+      thinking: "low",
       preserve_thinking: false,
     });
   });
 
-  it("disables the reasoning controls in instruct mode", async () => {
-    // Instruct turns reasoning off; the controls stay visible to say so.
+  it("disables Preserve thinking while thinking is off", async () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(screen.getByRole("radio", { name: /Instruct/ }));
+    await user.click(screen.getByRole("radio", { name: "Off" }));
 
-    expect(screen.getByRole("radio", { name: /Medium/ })).toBeDisabled();
     expect(preserveThinkingCheckbox()).toBeDisabled();
   });
 
-  it("carries the audio choice alongside instruct mode", async () => {
+  it("carries the audio choice alongside thinking off", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
 
-    await user.click(screen.getByRole("radio", { name: /Instruct/ }));
+    await user.click(screen.getByRole("radio", { name: "Off" }));
     await user.click(audioCheckbox());
     await confirm(user);
 
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, mode: "instruct", caption_audio: true });
+    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off", caption_audio: true });
   });
 
   it("disables its controls while the job is starting", () => {
     renderDialog(true);
 
     expect(audioCheckbox()).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Reasoning/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Medium" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Starting..." })).toBeDisabled();
   });
 });
@@ -305,13 +325,13 @@ describe("AutoCaptionDialog", () => {
 describe("AutoCaptionDialog saved settings", () => {
   it("starts from the settings the last run used", () => {
     renderDialog(false, vi.fn(), {
-      mode: "instruct",
+      thinking: "off",
       caption_audio: true,
       preserve_thinking: false,
     });
 
     expect(audioCheckbox()).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Instruct/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
   });
 });
 

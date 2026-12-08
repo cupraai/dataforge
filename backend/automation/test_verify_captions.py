@@ -659,7 +659,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
 
             with patch("automation.verify_captions.verify_caption", side_effect=fake_verify):
                 result = run_verify_captions_job(
-                    root, mode="thinking", instruction="Test instruction."
+                    root, thinking="medium", instruction="Test instruction."
                 )
 
         self.assertEqual(result["total"], 2)
@@ -720,8 +720,8 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             frames = load_media_images(media)
             assert isinstance(frames, MediaFrames)
 
-            for mode in ("thinking", "instruct"):
-                with self.subTest(mode=mode):
+            for thinking in ("medium", "off"):
+                with self.subTest(thinking=thinking):
                     client = _verdict_client()
                     verify_caption(
                         client,
@@ -729,7 +729,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                         build_verification_system_prompt(media_kind="image"),
                         "An animated loop.",
                         frames=frames,
-                        settings=ModelSettings(mode=mode),
+                        settings=ModelSettings(thinking=thinking),
                     )
 
                     user_content = client.last["messages"][1]["content"]

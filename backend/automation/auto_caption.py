@@ -41,7 +41,7 @@ from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from ffmpeg_bin import ffmpeg_path
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
-    DEFAULT_REASONING_EFFORT,
+    DEFAULT_THINKING,
 )
 from sysprompt import load_sysprompt
 
@@ -402,8 +402,7 @@ def run_auto_caption_job(
     folder: Path,
     *,
     model: str | None = None,
-    mode: str = "thinking",
-    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+    thinking: str = DEFAULT_THINKING,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     caption_audio: bool = False,
     on_progress: ProgressCallback | None = None,
@@ -414,9 +413,10 @@ def run_auto_caption_job(
 
     system_prompts = build_system_prompts(folder, caption_audio=caption_audio)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
-    with model_session(
-        model, mode=mode, reasoning_effort=reasoning_effort, preserve_thinking=preserve_thinking
-    ) as (client, settings):
+    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+        client,
+        settings,
+    ):
 
         def process(target: CaptionTarget) -> FileOutcome:
             media_path = target.primary

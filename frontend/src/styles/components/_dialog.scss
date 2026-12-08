@@ -1436,8 +1436,8 @@
   }
 }
 
-// Holds the reasoning levels' place, at their height, while the vision server is asked.
-.reasoning-effort__loading {
+// Holds the thinking choices' place, at their height, while the vision server is asked.
+.thinking-choice__loading {
   height: var(--control-height);
   border-radius: var(--radius-pill);
 }

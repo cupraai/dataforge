@@ -37,9 +37,9 @@ from captions import (
 from constants import MAX_ISSUE_FIXES, MEDIA_EXTENSIONS
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
-    DEFAULT_REASONING_EFFORT,
+    DEFAULT_THINKING,
 )
-from schemas import AutomationMode, SyspromptPlacement
+from schemas import SyspromptPlacement, Thinking
 from sysprompt import load_placed_sysprompt, place_sysprompt
 
 
@@ -434,8 +434,7 @@ def run_verify_captions_job(
     folder: Path,
     *,
     model: str | None = None,
-    mode: AutomationMode = "thinking",
-    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+    thinking: Thinking = DEFAULT_THINKING,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     instruction: str = "",
     sysprompt_placement: SyspromptPlacement = "off",
@@ -452,9 +451,10 @@ def run_verify_captions_job(
     )
     media_files = filter_media_list(list_verify_captions_media(folder), selected_paths)
 
-    with model_session(
-        model, mode=mode, reasoning_effort=reasoning_effort, preserve_thinking=preserve_thinking
-    ) as (client, settings):
+    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+        client,
+        settings,
+    ):
 
         def process(media_path: Path) -> FileOutcome:
             verification, status, message = process_media(

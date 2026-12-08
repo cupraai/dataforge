@@ -86,12 +86,12 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
     @patch("routes.system.get_openai_model", return_value="qwen38")
     def test_returns_the_configured_and_served_model(self, _model, _base_url, _client) -> None:
         cases = (
-            (ServedModel("Qwen3.8-27B.gguf", ("low", "xhigh")), ["low", "xhigh"]),
-            (ServedModel("gemma", ()), []),
+            (ServedModel("Qwen3.8-27B.gguf", ("off", "low", "xhigh")), ["off", "low", "xhigh"]),
+            (ServedModel("gemma", ("off", "on")), ["off", "on"]),
             (ServedModel(problem="The server refused the API key"), None),
             (ServedModel(problem="The server did not answer", reachable=False), None),
         )
-        for served, efforts in cases:
+        for served, choices in cases:
             with (
                 self.subTest(served=served),
                 patch("routes.system.read_served_model", return_value=served) as read,
@@ -105,7 +105,7 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
                         "model": "qwen38",
                         "base_url": "http://127.0.0.1:8888/v1",
                         "served_model": served.model,
-                        "reasoning_efforts": efforts,
+                        "thinking_choices": choices,
                         "detail": served.problem,
                         "reachable": served.reachable,
                     },

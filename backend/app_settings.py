@@ -158,8 +158,8 @@ _RULES: dict[str, _Rule] = {
     "draft_caption_threshold": _Rule(
         "Draft caption threshold", "DRAFT_CAPTION_THRESHOLD", _Range(1)
     ),
-    **_sampling_rules("thinking", "Reasoning"),
-    **_sampling_rules("instruct", "Instruct"),
+    **_sampling_rules("thinking", "Thinking"),
+    **_sampling_rules("instruct", "Thinking off"),
     "image_max_pixels": _Rule("Image pixel budget", "IMAGE_MAX_PIXELS", _Range(1)),
     "video_keyframes_per_second": _Rule(
         "Keyframes per second", "VIDEO_KEYFRAMES_PER_SECOND", _Range(1)

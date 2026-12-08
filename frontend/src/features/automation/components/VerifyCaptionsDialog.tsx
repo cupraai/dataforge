@@ -3,9 +3,8 @@ import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useRef, useState } from "react";
-import { AutomationModeSelector } from "@/features/automation/components/AutomationModeSelector";
-import { ReasoningEffortSelector } from "@/features/automation/components/ReasoningEffortSelector";
-import { useReasoningEffort } from "@/features/automation/hooks/useReasoningEffort";
+import { ThinkingSelector } from "@/features/automation/components/ThinkingSelector";
+import { useThinking } from "@/features/automation/hooks/useThinking";
 import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
 import { SyspromptPlacementMenu } from "@/features/automation/components/SyspromptPlacementMenu";
 import { VisionModelBadge } from "@/features/automation/components/VisionModelBadge";
@@ -40,9 +39,8 @@ export function VerifyCaptionsDialog({
   onConfirm,
   onCancel,
 }: VerifyCaptionsDialogProps) {
-  const [mode, setMode] = useState(initialSettings.mode);
   const [instruction, setInstruction] = useState(initialSettings.instruction);
-  const effort = useReasoningEffort(initialSettings.reasoning_effort);
+  const thinking = useThinking(initialSettings.thinking);
   const [preserveThinking, setPreserveThinking] = useState(initialSettings.preserve_thinking);
   const [syspromptPlacement, setSyspromptPlacement] = useState(initialSettings.sysprompt_placement);
   const instructionRef = useRef<HTMLTextAreaElement>(null);
@@ -51,9 +49,8 @@ export function VerifyCaptionsDialog({
   return (
     <GuardedDialog
       unsavedChanges={
-        mode !== initialSettings.mode ||
         instruction !== initialSettings.instruction ||
-        effort.changed ||
+        thinking.changed ||
         preserveThinking !== initialSettings.preserve_thinking ||
         syspromptPlacement !== initialSettings.sysprompt_placement
       }
@@ -73,10 +70,9 @@ export function VerifyCaptionsDialog({
       busy={busy}
       onConfirm={() =>
         onConfirm({
-          mode,
-          instruction,
-          reasoning_effort: effort.value,
+          thinking: thinking.value,
           preserve_thinking: preserveThinking,
+          instruction,
           sysprompt_placement: syspromptPlacement,
         })
       }
@@ -89,14 +85,12 @@ export function VerifyCaptionsDialog({
         />
       }
     >
-      <AutomationModeSelector value={mode} disabled={busy} onChange={setMode} />
-
-      <ReasoningEffortSelector effort={effort} disabled={mode === "instruct" || busy} />
+      <ThinkingSelector thinking={thinking} disabled={busy} />
 
       <Checkbox
         label="Preserve thinking"
         checked={preserveThinking}
-        disabled={mode === "instruct" || busy}
+        disabled={thinking.value === "off" || busy}
         onChange={setPreserveThinking}
         hint="Keeps earlier reasoning in the prompt instead of dropping it."
       />
