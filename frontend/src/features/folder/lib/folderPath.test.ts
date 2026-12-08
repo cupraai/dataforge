@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { folderPathsEqual, normalizeFolderPath } from "./folderPath";
+import { folderPathsEqual, isInsideFolder, normalizeFolderPath } from "./folderPath";
 
 describe("folderPath", () => {
   it("preserves Windows drive roots when normalizing", () => {
@@ -21,6 +21,13 @@ describe("folderPath", () => {
     expect(normalizeFolderPath("/home/dev/Photos/")).toBe("/home/dev/Photos");
     expect(normalizeFolderPath("/")).toBe("/");
     expect(folderPathsEqual("/home/dev/Photos", "/home/dev/Photos/")).toBe(true);
+  });
+
+  it("folds case for Windows paths only, as their file systems do", () => {
+    expect(folderPathsEqual("C:\\Photos", "c:/photos")).toBe(true);
+    expect(folderPathsEqual("/home/dev/Photos", "/home/dev/photos")).toBe(false);
+    expect(isInsideFolder("/home/dev/photos/A", "/home/dev/Photos")).toBe(false);
+    expect(isInsideFolder("/home/dev/Photos/A", "/home/dev/Photos")).toBe(true);
   });
 
   it("still treats a forward-slash network share as Windows", () => {

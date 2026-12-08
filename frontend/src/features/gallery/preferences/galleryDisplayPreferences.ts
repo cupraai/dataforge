@@ -1,4 +1,4 @@
-import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
+import { folderCaseKey } from "@/features/folder/lib/folderPath";
 import { isGalleryDisplayMode, parseDisplayMode } from "@/features/gallery/lib/displayMode";
 import { isSortOption, parseSortOption, type SortOption } from "@/features/gallery/lib/query";
 import { putJson, requestJson } from "@/shared/api/http";
@@ -21,7 +21,7 @@ const CACHE_LIMIT = 50;
 type ViewCache = Record<string, GalleryView>;
 
 function cacheKeyFor(folderPath: string): string {
-  return normalizeFolderPath(folderPath).toLowerCase();
+  return folderCaseKey(folderPath);
 }
 
 function isGalleryView(value: unknown): value is GalleryView {

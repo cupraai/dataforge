@@ -1,12 +1,23 @@
 import type { Breadcrumb } from "@/shared/types";
 
-function normalizeSeparators(path: string): string {
-  return path.replace(/\//g, "\\");
+/** The crumbs the backend sends for a POSIX folder: `/` first, then one per segment. */
+function posixBreadcrumbs(path: string): Breadcrumb[] {
+  const crumbs: Breadcrumb[] = [{ name: "/", path: "/" }];
+  let current = "";
+  for (const segment of path.split("/").filter(Boolean)) {
+    current += `/${segment}`;
+    crumbs.push({ name: segment, path: current });
+  }
+  return crumbs;
 }
 
 export function buildBreadcrumbs(folderPath: string): Breadcrumb[] {
-  const normalized = normalizeSeparators(folderPath.trim());
-  if (!normalized) return [];
+  const trimmed = folderPath.trim();
+  if (!trimmed) return [];
+  // A single leading slash is a POSIX root; two are a Windows network share.
+  if (/^\/(?!\/)/.test(trimmed)) return posixBreadcrumbs(trimmed);
+
+  const normalized = trimmed.replace(/\//g, "\\");
 
   const driveMatch = normalized.match(/^([A-Za-z]:)(?:\\|$)/);
   if (driveMatch) {
