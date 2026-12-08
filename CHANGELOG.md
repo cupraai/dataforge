@@ -12,6 +12,7 @@ version heading when a minor or major version is cut.
 
 - Every **Files** filter can be inverted. **Invert** in the **Files** heading of the filter menu turns **Edited**, **Watermarked**, **Duplicates**, **Quality** and **Candidates** into the files they leave out, such as **Unedited** or **Not watermarked**, with their counts. With a filter already chosen, **Invert** flips it in one click. The inverted filters are in Quick actions too.
 - A **Watermarked** filter under **Files** shows only files with a copy in their folder's `watermarked` folder.
+- **Watermark** can tile the text and the image watermark across the whole picture: choose **Tiled** beside either one's **Position** frame. Each row of repeats starts a little further along than the row above, and **Size** and **Opacity** still apply. Videos and GIFs are tiled the same way as images.
 - The backend keeps its log in `logs/backend.log` in the data folder, and `logs/crash.log` records what every thread was doing if it crashes, so a failure can be traced after its console window is gone.
 
 ### Changed

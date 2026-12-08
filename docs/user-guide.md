@@ -532,7 +532,7 @@ Jobs are grouped as in the **Tools** menu.
 | **Resize** | Files in place, originals kept | Fits images and videos to a megapixel size on a pixel grid: only larger files, only smaller ones, or both. Can also set the videos' frame rate |
 | **Trim to length** | Videos in place, originals kept | Shortens videos to a longest length, keeping the start, middle, or end; see [Trim videos to a length](#trim-videos-to-a-length) |
 | **Split into clips** | MP4 clips in `clips/` | Cuts videos at scene changes or evenly; see [Split videos into clips](#split-videos-into-clips) |
-| **Watermark** | Copies in `watermarked/` | Text, a PNG such as a logo, or both, each with its own size, opacity, and position |
+| **Watermark** | Copies in `watermarked/` | Text, a PNG such as a logo, or both, each with its own size, opacity, and position. **Tiled** repeats the text or PNG across the whole picture, each row shifted along from the one above |
 
 - **Resize:** **Only larger media** (the default) shrinks files above the size, **Only smaller media** enlarges files below it, and **Both larger and smaller media** does both. Files the choice skips are only trimmed to the grid, and a file an earlier run shrank or enlarged keeps that size. The frame rate option **Keep** leaves each video's rate as it is.
 - **Watermark:** the PNG is kept for later runs. A run overwrites earlier copies, and captions are not copied. It can strip metadata from the copies.

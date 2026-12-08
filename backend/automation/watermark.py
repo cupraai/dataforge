@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import io
+import math
 import os
 import re
 import sys
 import tempfile
+from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +34,9 @@ from schemas import WatermarkImageInfo
 
 WatermarkSizeName = Literal["small", "medium", "large"]
 WatermarkOpacity = Literal[25, 50, 75, 100]
-WatermarkPosition = Literal["top_left", "top_right", "center", "bottom_left", "bottom_right"]
+WatermarkSpot = Literal["top_left", "top_right", "center", "bottom_left", "bottom_right"]
+#: ``tiled`` repeats the mark over the whole frame, each row shifted along from the one above.
+WatermarkPosition = WatermarkSpot | Literal["tiled"]
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,7 @@ WATERMARK_POSITIONS: tuple[WatermarkPosition, ...] = (
     "center",
     "bottom_left",
     "bottom_right",
+    "tiled",
 )
 
 #: Of the frame's shorter side, so wide and tall logos are equally prominent.
@@ -71,6 +76,12 @@ WATERMARK_MARGIN_SCALE = 0.02
 WATERMARK_MIN_FONT_PX = 12
 WATERMARK_MIN_MARGIN_PX = 8
 WATERMARK_IMAGE_MIN_PX = 16
+#: Tiled PNGs: the gap between repeats, of the fitted box, so density holds at every size.
+WATERMARK_IMAGE_TILE_GAP_SCALE = 0.5
+#: Tiled text: the gap between repeats, of the font size; a long text's width would space it out.
+WATERMARK_TEXT_TILE_GAP_SCALE = 3
+#: Tiled marks: each row starts this far along a repeat's step from the row above.
+WATERMARK_TILE_ROW_SHIFT = 1 / 3
 # White at half opacity vanishes over a bright sky.
 WATERMARK_STROKE_ALPHA_FACTOR = 0.7
 
@@ -129,6 +140,13 @@ class ImageMark:
     path: Path
     scale: float
     position: WatermarkPosition
+
+
+@dataclass(frozen=True)
+class FrameLayer:
+    """Every mark drawn by Pillow on a PNG the frame's size: how tiled marks reach ffmpeg."""
+
+    path: Path
 
 
 def list_watermark_files(folder: Path) -> list[Path]:
@@ -226,8 +244,7 @@ def resolve_watermark_position(position: str, *, subject: str = "Watermark") -> 
     for option in WATERMARK_POSITIONS:
         if position == option:
             return option
-    options = ", ".join(WATERMARK_POSITIONS)
-    raise ValueError(f"{subject} position must be one of: {options}")
+    raise ValueError(f"{subject} position must be one of: {', '.join(WATERMARK_POSITIONS)}")
 
 
 def resolve_watermark_image_scale(size: str) -> float:
@@ -238,7 +255,7 @@ def resolve_watermark_image_scale(size: str) -> float:
 
 
 def _pillow_anchor_and_xy(
-    width: int, height: int, margin: int, position: WatermarkPosition
+    width: int, height: int, margin: int, position: WatermarkSpot
 ) -> tuple[str, tuple[int, int]]:
     if position == "center":
         return "mm", (width // 2, height // 2)
@@ -248,7 +265,7 @@ def _pillow_anchor_and_xy(
     return anchor, (margin if left else width - margin, margin if top else height - margin)
 
 
-def _drawtext_xy(margin: str, position: WatermarkPosition) -> tuple[str, str]:
+def _drawtext_xy(margin: str, position: WatermarkSpot) -> tuple[str, str]:
     if position == "center":
         return "x=(w-tw)/2", "y=(h-th)/2"
     x = f"x={margin}" if position.endswith("left") else f"x=w-tw-({margin})"
@@ -257,7 +274,7 @@ def _drawtext_xy(margin: str, position: WatermarkPosition) -> tuple[str, str]:
 
 
 def _image_mark_xy(
-    frame: tuple[int, int], mark: tuple[int, int], margin: int, position: WatermarkPosition
+    frame: tuple[int, int], mark: tuple[int, int], margin: int, position: WatermarkSpot
 ) -> tuple[int, int]:
     (width, height), (mark_width, mark_height) = frame, mark
     if position == "center":
@@ -267,7 +284,34 @@ def _image_mark_xy(
     return x, y
 
 
-def _overlay_xy(margin: str, position: WatermarkPosition) -> tuple[str, str]:
+def _tile_origins(
+    frame: tuple[int, int], mark: tuple[int, int], gap: int
+) -> Iterator[tuple[int, int]]:
+    """Row 0 centres a mark on the frame; repeats run past every edge, so none is left bare."""
+    (width, height), (mark_width, mark_height) = frame, mark
+    step_x, step_y = mark_width + gap, mark_height + gap
+    shift = round(step_x * WATERMARK_TILE_ROW_SHIFT)
+    centre_x, centre_y = (width - mark_width) // 2, (height - mark_height) // 2
+
+    # The first row and column that still show a pixel.
+    row = -((centre_y + mark_height - 1) // step_y)
+    while (y := centre_y + row * step_y) < height:
+        start = centre_x + row * shift
+        x = start - (start + mark_width - 1) // step_x * step_x
+        while x < width:
+            yield x, y
+            x += step_x
+        row += 1
+
+
+def _spot(position: WatermarkPosition) -> WatermarkSpot:
+    """ffmpeg only places marks at a spot; tiled ones reach it drawn on a ``FrameLayer``."""
+    if position == "tiled":
+        raise ValueError("A tiled mark must be drawn on a frame layer first")
+    return position
+
+
+def _overlay_xy(margin: str, position: WatermarkSpot) -> tuple[str, str]:
     """``W``/``H`` are the frame, ``w``/``h`` the PNG."""
     if position == "center":
         return "x=(W-w)/2", "y=(H-h)/2"
@@ -337,8 +381,16 @@ def load_watermark_image(alpha: float) -> Image.Image:
     return mark
 
 
+def _margin_px(height: int) -> int:
+    return max(WATERMARK_MIN_MARGIN_PX, round(height * WATERMARK_MARGIN_SCALE))
+
+
+def _image_mark_box(frame: tuple[int, int], scale: float) -> int:
+    return max(WATERMARK_IMAGE_MIN_PX, round(min(frame) * scale))
+
+
 def _fit_image_mark(base_size: tuple[int, int], mark: ImageMark) -> Image.Image:
-    box = max(WATERMARK_IMAGE_MIN_PX, round(min(base_size) * mark.scale))
+    box = _image_mark_box(base_size, mark.scale)
     ratio = min(box / mark.image.width, box / mark.image.height)
     fitted = (
         max(1, round(mark.image.width * ratio)),
@@ -347,40 +399,69 @@ def _fit_image_mark(base_size: tuple[int, int], mark: ImageMark) -> Image.Image:
     return mark.image.resize(fitted, Image.Resampling.LANCZOS)
 
 
-def _composite_watermark(
-    base: Image.Image, *, text: TextMark | None, image: ImageMark | None
-) -> Image.Image:
-    margin = max(WATERMARK_MIN_MARGIN_PX, round(base.height * WATERMARK_MARGIN_SCALE))
-    merged = base
+def render_image_layer(frame: tuple[int, int], mark: ImageMark) -> Image.Image:
+    """The PNG on a transparent layer the frame's size, once or tiled across it."""
+    fitted = _fit_image_mark(frame, mark)
+    if mark.position == "tiled":
+        gap = round(_image_mark_box(frame, mark.scale) * WATERMARK_IMAGE_TILE_GAP_SCALE)
+        origins = list(_tile_origins(frame, fitted.size, gap))
+    else:
+        origins = [_image_mark_xy(frame, fitted.size, _margin_px(frame[1]), mark.position)]
 
-    # The PNG first, so the text stays legible; ffmpeg draws in this order too.
-    if image is not None:
-        fitted = _fit_image_mark(base.size, image)
-        overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
-        overlay.paste(fitted, _image_mark_xy(base.size, fitted.size, margin, image.position))
-        merged = Image.alpha_composite(merged, overlay)
+    layer = Image.new("RGBA", frame, (0, 0, 0, 0))
+    for origin in origins:
+        layer.paste(fitted, origin)
+    return layer
 
-    if text is not None:
-        font_px = max(WATERMARK_MIN_FONT_PX, round(base.height * text.size.font_scale))
-        font = ImageFont.truetype(str(text.font_path), font_px)
-        anchor, xy = _pillow_anchor_and_xy(base.width, base.height, margin, text.position)
 
-        text_alpha = round(255 * text.alpha)
-        stroke_alpha = round(text_alpha * WATERMARK_STROKE_ALPHA_FACTOR)
+def render_text_layer(frame: tuple[int, int], mark: TextMark) -> Image.Image:
+    """The text on a transparent layer the frame's size, once or tiled across it."""
+    width, height = frame
+    font = ImageFont.truetype(
+        str(mark.font_path), max(WATERMARK_MIN_FONT_PX, round(height * mark.size.font_scale))
+    )
+    text_alpha = round(255 * mark.alpha)
 
-        # Direct fill replaces alpha on RGBA; compositing blends.
-        overlay = Image.new("RGBA", base.size, (255, 255, 255, 0))
-        ImageDraw.Draw(overlay).text(
+    def draw(target: Image.Image, xy: tuple[int, int], anchor: str) -> None:
+        ImageDraw.Draw(target).text(
             xy,
-            text.text,
+            mark.text,
             font=font,
             anchor=anchor,
             fill=(255, 255, 255, text_alpha),
-            stroke_width=text.size.stroke_px,
-            stroke_fill=(0, 0, 0, stroke_alpha),
+            stroke_width=mark.size.stroke_px,
+            stroke_fill=(0, 0, 0, round(text_alpha * WATERMARK_STROKE_ALPHA_FACTOR)),
         )
-        merged = Image.alpha_composite(merged, overlay)
 
+    # Direct fill replaces alpha on RGBA; compositing blends.
+    layer = Image.new("RGBA", frame, (255, 255, 255, 0))
+    if mark.position != "tiled":
+        anchor, xy = _pillow_anchor_and_xy(width, height, _margin_px(height), mark.position)
+        draw(layer, xy, anchor)
+        return layer
+
+    box = ImageDraw.Draw(layer).textbbox(
+        (0, 0), mark.text, font=font, stroke_width=mark.size.stroke_px
+    )
+    # Rounded outward, so a fractional edge still fits on the tile.
+    left, top = math.floor(box[0]), math.floor(box[1])
+    right, bottom = math.ceil(box[2]), math.ceil(box[3])
+    tile = Image.new("RGBA", (right - left, bottom - top), (255, 255, 255, 0))
+    draw(tile, (-left, -top), "la")
+    for origin in _tile_origins(frame, tile.size, round(font.size * WATERMARK_TEXT_TILE_GAP_SCALE)):
+        layer.paste(tile, origin)
+    return layer
+
+
+def _composite_watermark(
+    base: Image.Image, *, text: TextMark | None, image: ImageMark | None
+) -> Image.Image:
+    merged = base
+    # The PNG first, so the text stays legible; ffmpeg draws in this order too.
+    if image is not None:
+        merged = Image.alpha_composite(merged, render_image_layer(base.size, image))
+    if text is not None:
+        merged = Image.alpha_composite(merged, render_text_layer(base.size, text))
     return merged
 
 
@@ -415,7 +496,7 @@ def build_drawtext_filter(mark: TextMark) -> str:
     """Every frame, hence no ``enable`` expression."""
     margin = _scaled_expression(WATERMARK_MIN_MARGIN_PX, WATERMARK_MARGIN_SCALE)
     stroke_alpha = mark.alpha * WATERMARK_STROKE_ALPHA_FACTOR
-    x_expr, y_expr = _drawtext_xy(margin, mark.position)
+    x_expr, y_expr = _drawtext_xy(margin, _spot(mark.position))
     return (
         "drawtext="
         f"fontfile='{escape_drawtext_path(mark.font_path)}'"
@@ -430,20 +511,26 @@ def build_drawtext_filter(mark: TextMark) -> str:
     )
 
 
-def build_image_scale_filter(mark: ImageMark) -> str:
-    """``ref`` is already rotated for display, so no probe is needed."""
+def build_image_scale_filter(mark: ImageMark | FrameLayer) -> str:
+    """``ref`` is already rotated for display, so a corner mark needs no probe."""
+    if isinstance(mark, FrameLayer):
+        # The layer is drawn at the probed size; this keeps it exact if the stream disagrees.
+        return "scale=w=rw:h=rh:flags=lanczos"
     box = _scaled_expression(WATERMARK_IMAGE_MIN_PX, mark.scale, "min(rw\\,rh)")
     return f"scale=w={box}:h={box}:force_original_aspect_ratio=decrease:flags=lanczos"
 
 
-def build_overlay_filter(mark: ImageMark) -> str:
-    margin = _scaled_expression(WATERMARK_MIN_MARGIN_PX, WATERMARK_MARGIN_SCALE, "H")
-    x_expr, y_expr = _overlay_xy(margin, mark.position)
+def build_overlay_filter(mark: ImageMark | FrameLayer) -> str:
+    if isinstance(mark, FrameLayer):
+        x_expr, y_expr = "x=0", "y=0"
+    else:
+        margin = _scaled_expression(WATERMARK_MIN_MARGIN_PX, WATERMARK_MARGIN_SCALE, "H")
+        x_expr, y_expr = _overlay_xy(margin, _spot(mark.position))
     # The PNG input loops forever; `shortest` ends with the source.
     return f"overlay={x_expr}:{y_expr}:format=auto:shortest=1"
 
 
-def build_mark_graph(text: TextMark | None, image: ImageMark | None) -> str:
+def build_mark_graph(text: TextMark | None, image: ImageMark | FrameLayer | None) -> str:
     """From the first video stream to ``[marked]``; the PNG is input 1."""
     if text is None and image is None:
         raise ValueError(NO_MARK_MESSAGE)
@@ -463,7 +550,55 @@ def build_mark_graph(text: TextMark | None, image: ImageMark | None) -> str:
     return ";".join(steps)
 
 
-def _image_input(image: ImageMark | None) -> list[str]:
+def decoded_frame_size(
+    source: Path, executable: str, *, scratch: Path, should_cancel: ShouldCancel | None = None
+) -> tuple[int, int]:
+    """Rotation applied, as the filtergraph receives it; container headers give the stored size."""
+    frame = scratch / "frame.bmp"
+    try:
+        run_ffmpeg(
+            [
+                executable,
+                *FFMPEG_QUIET_ARGS,
+                "-y",
+                "-i",
+                str(source),
+                *("-map", "0:v:0", "-frames:v", "1", "-update", "1", "-c:v", "bmp"),
+                str(frame),
+            ],
+            should_cancel=should_cancel,
+        )
+        with Image.open(frame) as opened:
+            return opened.size
+    except (OSError, UnidentifiedImageError) as exc:
+        raise RuntimeError(f"Could not read a frame of {source.name}: {exc}") from exc
+    finally:
+        unlink_quietly(frame)
+
+
+def _prepare_for_ffmpeg(
+    source: Path,
+    *,
+    text: TextMark | None,
+    image: ImageMark | None,
+    executable: str,
+    scratch: Path,
+    should_cancel: ShouldCancel | None,
+) -> tuple[TextMark | None, ImageMark | FrameLayer | None]:
+    """A tiled mark goes in drawn as for images, so both tile alike.
+
+    The other mark joins it on that one layer, which keeps the PNG under the text.
+    """
+    if all(mark is None or mark.position != "tiled" for mark in (text, image)):
+        return text, image
+    size = decoded_frame_size(source, executable, scratch=scratch, should_cancel=should_cancel)
+    layer = scratch / "layer.png"
+    blank = Image.new("RGBA", size, (0, 0, 0, 0))
+    _composite_watermark(blank, text=text, image=image).save(layer, compress_level=1)
+    return None, FrameLayer(layer)
+
+
+def _image_input(image: ImageMark | FrameLayer | None) -> list[str]:
     # A looped still gives the scale filter a frame for every source frame.
     return [] if image is None else ["-loop", "1", "-i", str(image.path)]
 
@@ -474,10 +609,19 @@ def watermark_video(
     *,
     text: TextMark | None,
     image: ImageMark | None,
+    scratch: Path,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
 ) -> None:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
+    text, layered = _prepare_for_ffmpeg(
+        source,
+        text=text,
+        image=image,
+        executable=executable,
+        scratch=scratch,
+        should_cancel=should_cancel,
+    )
 
     command = [
         executable,
@@ -485,10 +629,10 @@ def watermark_video(
         "-y",
         "-i",
         str(source),
-        *_image_input(image),
+        *_image_input(layered),
         # ffmpeg applies the display matrix; with two inputs it also leaves it on the frames.
         "-filter_complex",
-        f"{build_mark_graph(text, image)};[marked]sidedata=mode=delete:type=DISPLAYMATRIX[v]",
+        f"{build_mark_graph(text, layered)};[marked]sidedata=mode=delete:type=DISPLAYMATRIX[v]",
         # Not `-map 0`, which pulls in cover art and data streams.
         "-map",
         "[v]",
@@ -529,7 +673,7 @@ def build_gif_watermark_command(
     *,
     executable: str,
     text: TextMark | None,
-    image: ImageMark | None,
+    image: ImageMark | FrameLayer | None,
     loop: str,
 ) -> list[str]:
     """One shared palette drops colours that appear later; the flags keep per-frame delays."""
@@ -563,17 +707,26 @@ def watermark_gif(
     *,
     text: TextMark | None,
     image: ImageMark | None,
+    scratch: Path,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
 ) -> None:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
+    text, layered = _prepare_for_ffmpeg(
+        source,
+        text=text,
+        image=image,
+        executable=executable,
+        scratch=scratch,
+        should_cancel=should_cancel,
+    )
 
     command = build_gif_watermark_command(
         source,
         destination,
         executable=executable,
         text=text,
-        image=image,
+        image=layered,
         loop=gif_loop_argument(source),
     )
     run_ffmpeg(command, should_cancel=should_cancel)
@@ -596,11 +749,12 @@ def _watermark_file(
     *,
     text: TextMark | None,
     image: ImageMark | None,
+    scratch: Path,
     ffmpeg: str | None,
     should_cancel: ShouldCancel | None,
     strip_metadata: bool,
 ) -> str:
-    """Returns ``image`` or ``video``."""
+    """Returns ``image`` or ``video``; ``scratch`` takes the frames and layers ffmpeg needs."""
     temp_path = output_dir / f"{media_path.stem}{WATERMARK_TEMP_MARKER}{media_path.suffix}"
     is_gif = media_path.suffix.lower() == GIF_EXTENSION
 
@@ -611,6 +765,7 @@ def _watermark_file(
                 temp_path,
                 text=text,
                 image=image,
+                scratch=scratch,
                 ffmpeg=ffmpeg,
                 should_cancel=should_cancel,
             )
@@ -622,6 +777,7 @@ def _watermark_file(
                 temp_path,
                 text=text,
                 image=image,
+                scratch=scratch,
                 ffmpeg=ffmpeg,
                 should_cancel=should_cancel,
             )
@@ -721,6 +877,7 @@ def run_watermark_job(
                     output_dir,
                     text=text_mark,
                     image=image_mark,
+                    scratch=Path(scratch),
                     ffmpeg=resolved_ffmpeg,
                     should_cancel=should_cancel,
                     strip_metadata=strip_metadata,

@@ -128,7 +128,60 @@ describe("WatermarkDialog", () => {
     expect(names("Text", "Opacity")).toEqual(names("Image", "Opacity"));
     expect(names("Text", "Opacity")).toEqual(["25%", "50%", "75%", "100%"]);
     expect(names("Text", "Position")).toEqual(names("Image", "Position"));
-    expect(names("Text", "Position")).toHaveLength(5);
+    expect(names("Text", "Position")).toEqual([
+      "Top left",
+      "Top right",
+      "Center",
+      "Bottom left",
+      "Bottom right",
+      "Tiled",
+    ]);
+  });
+
+  it("tiles the text across the picture instead of placing it in one spot", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog({ text: "Sample Studio" });
+
+    const positions = group("Text", "Position");
+    await user.click(positions.getByRole("radio", { name: "Tiled" }));
+
+    expect(positions.getByRole("radio", { name: "Tiled" })).toBeChecked();
+    expect(positions.getByRole("radio", { name: "Bottom right" })).not.toBeChecked();
+    expect(group("Image", "Position").getByRole("radio", { name: "Top right" })).toBeChecked();
+    await confirm(user);
+    expect(onConfirm).toHaveBeenCalledWith({
+      ...DEFAULTS,
+      text: "Sample Studio",
+      position: "tiled",
+    });
+  });
+
+  it("tiles the PNG across the picture instead of placing it in one spot", async () => {
+    fetchInfo.mockResolvedValue(STORED);
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog({ text_enabled: false, image_enabled: true });
+    await waitFor(() => expect(preview()).not.toBeNull());
+
+    const positions = group("Image", "Position");
+    await user.click(positions.getByRole("radio", { name: "Tiled" }));
+
+    expect(positions.getByRole("radio", { name: "Tiled" })).toBeChecked();
+    expect(positions.getByRole("radio", { name: "Top right" })).not.toBeChecked();
+    expect(positions.getByText("Tiled")).toBeInTheDocument();
+    await confirm(user);
+    expect(onConfirm).toHaveBeenCalledWith({
+      ...DEFAULTS,
+      text_enabled: false,
+      image_enabled: true,
+      image_position: "tiled",
+    });
+  });
+
+  it("starts from a stored tiled PNG", () => {
+    renderDialog({ image_enabled: true, image_position: "tiled" });
+
+    expect(group("Image", "Position").getByRole("radio", { name: "Tiled" })).toBeChecked();
+    expect(group("Text", "Position").getByRole("radio", { name: "Bottom right" })).toBeChecked();
   });
 
   it("submits the text at full opacity in a corner of its own", async () => {

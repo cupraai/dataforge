@@ -941,6 +941,50 @@
     }
   }
 
+  // A second frame, holding a picture of the result. Its marks behave like the spots' radios:
+  // outlined, accent on hover, filled once chosen.
+  &__tiled {
+    // Anchors the visually hidden radio, like `.dialog__option`.
+    position: relative;
+    align-self: stretch;
+    width: 4.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+
+    &:has(.dialog__radio-input:disabled) {
+      cursor: default;
+    }
+    @include focus-ring-within("&:has(.dialog__radio-input:focus-visible)");
+  }
+
+  &__tiled-picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    rect {
+      fill: var(--bg-elevated);
+      stroke: var(--border);
+      transition:
+        fill var(--transition),
+        stroke var(--transition);
+    }
+  }
+
+  &__tiled:hover:not(:has(.dialog__radio-input:disabled)) &__tiled-picture rect {
+    stroke: var(--accent-border);
+  }
+
+  &__tiled:has(.dialog__radio-input:checked) &__tiled-picture rect {
+    fill: var(--accent);
+    stroke: var(--accent);
+  }
+
+  &__tiled:has(.dialog__radio-input:disabled) &__tiled-picture {
+    opacity: var(--disabled-opacity);
+  }
+
   &__position-name {
     color: var(--text-muted);
     font-size: var(--text-sm);
