@@ -681,7 +681,7 @@ def _apply_claimed(
                 timeout=VIDEO_EDIT_TIMEOUT_SECONDS,
                 cwd=Path(workspace),
             )
-            publish_with_spec(temp_path, media, spec)
+            publish_with_spec(media, spec)
         finally:
             unlink_quietly(temp_path)
 

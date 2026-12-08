@@ -8,6 +8,8 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { DialogShell } from "@/shared/ui/DialogShell";
 
 export const HEALTH_POLL_MS = 2_000;
+/** A server that accepts the connection but never answers is as down as one that refuses it. */
+export const HEALTH_TIMEOUT_MS = 5_000;
 
 function isUnreachable(error: unknown): boolean {
   return error instanceof NetworkError;
@@ -19,7 +21,21 @@ export function BackendUnavailable() {
   const connected = useOptionalStreamConnected();
   const { error, isFetching, refetch } = useQuery({
     queryKey: ["health"],
-    queryFn: ({ signal }) => requestJson<HealthResponse>("/api/health", { signal }),
+    queryFn: async ({ signal }) => {
+      // A plain timer rather than AbortSignal.timeout, which fake timers in tests cannot drive.
+      const timeout = new AbortController();
+      const timer = setTimeout(
+        () => timeout.abort(new DOMException("The API did not answer", "TimeoutError")),
+        HEALTH_TIMEOUT_MS,
+      );
+      try {
+        return await requestJson<HealthResponse>("/api/health", {
+          signal: AbortSignal.any([signal, timeout.signal]),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     // Two quick retries ride out a blip without leaving a dead app on screen for long.
     retry: (failureCount, failure) => isUnreachable(failure) && failureCount < 2,
     refetchInterval: (query) => (isUnreachable(query.state.error) ? HEALTH_POLL_MS : false),

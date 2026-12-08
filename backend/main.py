@@ -16,11 +16,12 @@ load_env_file()
 from api_errors import ApiError, ConflictError, api_error_handler, conflict_error_handler
 from automation.jobs import job_manager
 from comfy_preset_watch import run_comfy_preset_feed
+from data_dir import data_dir
 from db import init_db
 from external_jobs_feed import run_external_jobs_feed
 from folder_watch import run_folder_watch_feed
 from history_retention import run_history_retention
-from logging_config import configure_logging
+from logging_config import LOG_DIR_NAME, configure_logging, write_logs_to
 from request_guard import LocalRequestGuard, allowed_host_names
 from routes import router
 from server_settings import get_cors_origins
@@ -34,6 +35,7 @@ CORS_ORIGINS = get_cors_origins()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging()
+    write_logs_to(data_dir() / LOG_DIR_NAME)
     init_db()
     job_manager.initialize()
 

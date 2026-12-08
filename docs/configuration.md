@@ -358,6 +358,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 
 - `DATAFORGE_TAG_MIN_CONFIDENCE` accepts 0.1 to 1.
 - `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `INFO`; unknown names use `WARNING`. At `INFO` the console also logs every request, the UI's health checks included.
+- **Log files.** The backend also writes what the console shows to `logs/backend.log` in the data folder (`backend/data` unless `DATAFORGE_DATA_DIR` moves it), keeping two older files of 5 MB each. If the backend dies in native code, `logs/crash.log` holds a traceback of every thread, under the start time of the process that died.
 
 Launcher and test variables are listed in [Development](development.md#development-variables). ComfyUI, AI-Toolkit, and Fizgig variables are in their own guides.
 

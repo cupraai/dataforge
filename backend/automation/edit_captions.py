@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import textwrap
-from dataclasses import replace
 from pathlib import Path
 
 from automation.backup_captions import back_up_caption, caption_backup_dir
@@ -473,13 +472,13 @@ def run_edit_captions_job(
                     )
 
             try:
-                undo = save_caption_undoably(media_path, edited, base_revision=reference.revision)
+                save_caption_undoably(media_path, edited, base_revision=reference.revision)
             except CaptionConflictError as exc:
                 return FileOutcome.counted(CAPTION_CHANGED_STATUS, f"{exc}; that edit was kept")
             except (OSError, ValueError) as exc:
                 return FileOutcome.counted("write_error", exc)
 
-            return replace(FileOutcome.counted("success", description=edited.strip()), undo=undo)
+            return FileOutcome.counted("success", description=edited.strip())
 
         return run_caption_job(
             folder,

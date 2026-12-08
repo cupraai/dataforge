@@ -217,8 +217,9 @@ Every setting is optional, but at least one rule must be active. Unknown keys ar
 
 ### Caption backups
 
-**Undo a job.** **Set captions**, **Edit captions**, and **Find & replace** can be undone once with **Undo** on the finished job's notification.
+**Undo a job.** **Auto-caption**, **Set captions**, **Edit captions**, **Find & replace**, and **Restore captions** can be undone once with **Undo** on the job's notification.
 
+- Each caption is recorded before it is rewritten, so a job that failed, was cancelled, or was cut off by a crash or restart can be undone up to where it stopped.
 - Undo restores the exact previous captions and leaves alone any caption edited since the job.
 - A caption that could not be restored, for example because another program held it, keeps its undo, so **Retry** can try again.
 - Undo lasts until the job is deleted from the history.
@@ -459,7 +460,9 @@ Jobs run in the background, one per folder at a time. Different folders run side
 - Cancelling the running job therefore cancels the queue too; cancelling a queued job from the Jobs drawer removes only that one.
 - A queued job is checked again when it starts, so a folder an earlier step emptied fails it then.
 - Jobs that use [folder instructions](#folder-instructions) read the saved text when they start and lock the file while they run.
-- Restarting DataForge drops the queue.
+- Restarting DataForge drops the queue. A job the restart cut off is put right at the next start: an edit it was saving is finished, so the file keeps its original, and **Rename** gives every file its old name back.
+
+**Heavy jobs take turns.** **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** work the processor hard, so only a few run at once across all folders: two, or one per eight processor threads on a larger machine. The rest wait as **Queued**, saying "Waiting to start", and start in the order they were started. Other jobs never wait for them.
 
 **After a run.** A clean finish leaves no strip. After a failure, cancellation, warnings, or failed files, the strip stays until dismissed:
 

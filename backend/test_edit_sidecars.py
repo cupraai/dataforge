@@ -8,6 +8,8 @@ import os
 import sys
 import time
 import unittest
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +17,7 @@ import edit_sidecars
 from media_claims import claim
 from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, VideoEditSpec
 from testing_fixtures import (
+    ProcessKilled,
     TempMediaFolder,
     claimed_elsewhere,
     write_edit_backup,
@@ -29,7 +32,26 @@ def _publish(media: Path, data: bytes, spec: ImageEditSpec | VideoEditSpec) -> N
     temp = edit_sidecars.temp_path_for(media)
     temp.write_bytes(data)
     with claim([media], "render"):
-        edit_sidecars.publish_with_spec(temp, media, spec)
+        edit_sidecars.publish_with_spec(media, spec)
+
+
+@contextmanager
+def _killed_at_the_publish() -> Generator[None]:
+    """Dies as the file would move into place; ``finally`` cleanups do not run in a real kill."""
+    with (
+        patch("edit_sidecars.publish_replacing", side_effect=ProcessKilled),
+        patch("edit_sidecars.unlink_quietly"),
+        suppress(ProcessKilled),
+    ):
+        yield
+
+
+def _publish_killed_before_the_file_lands(media: Path, data: bytes, spec: ImageEditSpec) -> None:
+    """A render killed between writing its record and moving its file into place."""
+    temp = edit_sidecars.temp_path_for(media)
+    temp.write_bytes(data)
+    with claim([media], "render"), _killed_at_the_publish():
+        edit_sidecars.publish_with_spec(media, spec)
 
 
 def _replace_externally(media: Path, data: bytes) -> None:
@@ -91,7 +113,7 @@ class EditRecordTests(unittest.TestCase):
             temp.write_bytes(b"rendered")
 
             with self.assertRaises(RuntimeError):
-                edit_sidecars.publish_with_spec(temp, media, ImageEditSpec(rotate=90))
+                edit_sidecars.publish_with_spec(media, ImageEditSpec(rotate=90))
 
 
 class SidecarPathTests(unittest.TestCase):
@@ -225,12 +247,45 @@ class ExternalReplacementTests(unittest.TestCase):
     def test_an_in_app_rewrite_keeps_the_lineage(self) -> None:
         with TempMediaFolder() as root:
             media = self._edited(root)
-            _replace_externally(media, b"metadata stripped")
+            rewritten = root / "stripped.png"
+            rewritten.write_bytes(b"metadata stripped")
 
-            with claim([media], "render"):
-                edit_sidecars.refresh_published(media)
+            with claim([media], "strip"):
+                edit_sidecars.publish_rewrite(rewritten, media)
 
+            self.assertEqual(media.read_bytes(), b"metadata stripped")
             self.assertTrue(edit_sidecars.has_backup(media))
+            self.assertEqual(
+                edit_sidecars.read_spec(media, ImageEditSpec), ImageEditSpec(rotate=90)
+            )
+
+    def test_a_rewrite_of_a_replaced_file_does_not_claim_the_old_original(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _replace_externally(media, b"replacement")
+            rewritten = root / "stripped.png"
+            rewritten.write_bytes(b"replacement, stripped")
+
+            with claim([media], "strip"):
+                edit_sidecars.publish_rewrite(rewritten, media)
+
+            self.assertEqual(media.read_bytes(), b"replacement, stripped")
+            self.assertFalse(edit_sidecars.has_backup(media))
+
+    def test_a_rewrite_killed_before_the_file_lands_is_finished_by_the_next_edit(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            rewritten = root / "stripped.png"
+            rewritten.write_bytes(b"metadata stripped")
+            with claim([media], "strip"), _killed_at_the_publish():
+                edit_sidecars.publish_rewrite(rewritten, media)
+
+            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                start = edit_sidecars.begin_edit(media)
+
+            self.assertFalse(start.adopted)
+            self.assertEqual(media.read_bytes(), b"metadata stripped")
+            self.assertEqual(start.source.read_bytes(), b"pristine-original")
 
     def test_a_backup_without_a_record_is_trusted(self) -> None:
         """Nothing says the file changed, so the original stays the one to render from."""
@@ -243,6 +298,87 @@ class ExternalReplacementTests(unittest.TestCase):
 
             self.assertFalse(start.adopted)
             self.assertEqual(start.source, backup)
+
+
+class CutOffPublishTests(unittest.TestCase):
+    """A process killed mid-publish must never cost the file its original."""
+
+    def _edited(self, root: Path) -> Path:
+        media = write_media(root, "sunset.png")
+        write_edit_backup(media, b"pristine-original")
+        _publish(media, b"first render", ImageEditSpec(rotate=90))
+        return media
+
+    def test_the_cut_off_edit_still_reads_as_edited(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _publish_killed_before_the_file_lands(
+                media, b"second render", ImageEditSpec(rotate=180)
+            )
+
+            self.assertTrue(edit_sidecars.has_backup(media))
+            self.assertEqual(
+                edit_sidecars.original_path_for(media), edit_sidecars.backup_path_for(media)
+            )
+            self.assertEqual(
+                edit_sidecars.read_spec(media, ImageEditSpec), ImageEditSpec(rotate=180)
+            )
+
+    def test_the_next_edit_finishes_the_publish_instead_of_adopting_it(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _publish_killed_before_the_file_lands(
+                media, b"second render", ImageEditSpec(rotate=180)
+            )
+
+            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                start = edit_sidecars.begin_edit(media)
+
+            self.assertFalse(start.adopted)
+            self.assertEqual(media.read_bytes(), b"second render")
+            self.assertEqual(start.source.read_bytes(), b"pristine-original")
+            self.assertFalse(edit_sidecars.temp_path_for(media).exists())
+
+    def test_a_revert_after_the_cut_off_edit_restores_the_original(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _publish_killed_before_the_file_lands(
+                media, b"second render", ImageEditSpec(rotate=180)
+            )
+
+            with claim([media], "render"), self.assertLogs(edit_sidecars.logger, "WARNING"):
+                self.assertTrue(edit_sidecars.restore_backup(media))
+
+            self.assertEqual(media.read_bytes(), b"pristine-original")
+
+    def test_a_sweep_finishes_the_publish_whose_live_file_was_parked(self) -> None:
+        """Killed between parking the live file and moving the render in: only the stale copy."""
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _publish_killed_before_the_file_lands(
+                media, b"second render", ImageEditSpec(rotate=180)
+            )
+            os.replace(media, edit_sidecars.stale_path_for(media))
+
+            with self.assertLogs(edit_sidecars.logger, "WARNING"):
+                edit_sidecars.sweep_edit_temp_files(root)
+
+            self.assertEqual(media.read_bytes(), b"second render")
+            self.assertFalse(edit_sidecars.stale_path_for(media).exists())
+            self.assertTrue(edit_sidecars.has_backup(media))
+
+    def test_a_cut_off_publish_of_a_busy_file_is_left_to_its_owner(self) -> None:
+        with TempMediaFolder() as root:
+            media = self._edited(root)
+            _publish_killed_before_the_file_lands(
+                media, b"second render", ImageEditSpec(rotate=180)
+            )
+
+            with claimed_elsewhere(media):
+                edit_sidecars.sweep_edit_temp_files(root)
+
+            self.assertEqual(media.read_bytes(), b"first render")
+            self.assertTrue(edit_sidecars.temp_path_for(media).exists())
 
 
 class RestoreBackupTests(unittest.TestCase):

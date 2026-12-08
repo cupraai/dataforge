@@ -49,11 +49,11 @@ _JOB_SUMMARY_COLUMNS = ", ".join(_JOB_SUMMARY_COLUMN_NAMES)
 
 _IMMUTABLE_JOB_COLUMNS = frozenset({"id", "created_at"})
 
-# Undo records are large and read once, so they live in their own table.
-_UNDOABLE = "EXISTS (SELECT 1 FROM job_undo WHERE job_undo.job_id = jobs.id)"
+# Undo records are large and read once, so they live in their own table, a row per write.
+_UNDOABLE = "EXISTS (SELECT 1 FROM job_undo_records WHERE job_undo_records.job_id = jobs.id)"
 _SELECT_JOB = f"{_JOB_COLUMNS}, {_UNDOABLE}"
 _SELECT_JOB_SUMMARY = f"{_JOB_SUMMARY_COLUMNS}, {_UNDOABLE}"
-_DELETE_ORPHAN_UNDO = "DELETE FROM job_undo WHERE job_id NOT IN (SELECT id FROM jobs)"
+_DELETE_ORPHAN_UNDO = "DELETE FROM job_undo_records WHERE job_id NOT IN (SELECT id FROM jobs)"
 
 
 def init_jobs_table() -> None:
@@ -61,7 +61,11 @@ def init_jobs_table() -> None:
     with get_connection() as conn:
         conn.execute(f"CREATE TABLE IF NOT EXISTS jobs ({columns})")
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS job_undo (job_id TEXT PRIMARY KEY, records_json TEXT NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS job_undo_records"
+            " (id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, record_json TEXT NOT NULL)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_job_undo_records_job ON job_undo_records(job_id)"
         )
         conn.execute(
             """
@@ -331,7 +335,7 @@ def delete_job(job_id: str) -> bool:
             "DELETE FROM jobs WHERE id = ?",
             (job_id,),
         )
-        conn.execute("DELETE FROM job_undo WHERE job_id = ?", (job_id,))
+        conn.execute("DELETE FROM job_undo_records WHERE job_id = ?", (job_id,))
         conn.commit()
         return cursor.rowcount > 0
 
@@ -361,10 +365,11 @@ def delete_all_jobs() -> list[str]:
 
 
 def save_job_undo(job_id: str, records: list[dict[str, object]]) -> None:
+    """Committed before returning: a job journals each write this way before making it."""
     with get_connection() as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO job_undo (job_id, records_json) VALUES (?, ?)",
-            (job_id, json.dumps(records)),
+        conn.executemany(
+            "INSERT INTO job_undo_records (job_id, record_json) VALUES (?, ?)",
+            [(job_id, json.dumps(record)) for record in records],
         )
         conn.commit()
 
@@ -372,8 +377,10 @@ def save_job_undo(job_id: str, records: list[dict[str, object]]) -> None:
 def take_job_undo(job_id: str) -> list[dict[str, object]] | None:
     """Removed as read: an undo runs at most once."""
     with get_connection() as conn:
-        row = conn.execute(
-            "DELETE FROM job_undo WHERE job_id = ? RETURNING records_json", (job_id,)
-        ).fetchone()
+        rows = conn.execute(
+            "DELETE FROM job_undo_records WHERE job_id = ? RETURNING id, record_json", (job_id,)
+        ).fetchall()
         conn.commit()
-    return _decode_json(row[0], list) if row else None
+    if not rows:
+        return None
+    return [_decode_json(record, dict) for _, record in sorted(rows)]

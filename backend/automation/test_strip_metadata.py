@@ -17,14 +17,19 @@ from automation.strip_metadata import (
     run_strip_metadata_job,
     strip_file_metadata,
     strip_isobmff_metadata,
+    sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
 from comfy_metadata import _parse_isobmff_metadata, _parse_png_text_chunks, media_has_comfy_workflow
+from edit_sidecars import has_backup, read_spec
 from ffmpeg_run import FfmpegCancelled
+from schemas import ImageEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     make_minimal_mp4_bytes,
     png_chunk,
+    write_edit_backup,
+    write_edit_spec,
     write_gif,
     write_image,
     write_jpeg,
@@ -135,6 +140,50 @@ class StripMetadataFileTests(unittest.TestCase):
         self.assertEqual(result["stats"]["success"], 2)
         self.assertEqual(result["stats"]["image_success"], 1)
         self.assertEqual(result["stats"]["video_success"], 1)
+
+    def test_a_half_written_copy_from_a_killed_strip_is_cleared_first(self) -> None:
+        """It ends on a media suffix, so it would be listed, stripped and trained on."""
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", text_chunks={"comment": "secret"})
+            leftover = root / "photo.strip-meta.png"
+            leftover.write_bytes(b"half-written")
+
+            result = run_strip_metadata_job(root)
+
+            self.assertFalse(leftover.exists())
+            self.assertEqual(result["total"], 1)
+
+    def test_a_locked_leftover_does_not_keep_the_others(self) -> None:
+        with TempMediaFolder() as root:
+            locked = root / "a.strip-meta.png"
+            other = root / "b.strip-meta.png"
+            for leftover in (locked, other):
+                leftover.write_bytes(b"half-written")
+            real_unlink = Path.unlink
+
+            def unlink(path: Path, missing_ok: bool = False) -> None:
+                if path == locked:
+                    raise PermissionError("in use by another process")
+                real_unlink(path, missing_ok=missing_ok)
+
+            with patch.object(Path, "unlink", unlink):
+                sweep_strip_leftovers(root)
+
+            self.assertTrue(locked.exists())
+            self.assertFalse(other.exists())
+
+    def test_an_edited_file_keeps_its_original_and_edit(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png", text_chunks={"comment": "secret"})
+            write_edit_backup(media, b"pristine-original")
+            write_edit_spec(media, ImageEditSpec(rotate=90))
+
+            result = run_strip_metadata_job(root)
+
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(_parse_png_text_chunks(media.read_bytes()), {})
+            self.assertTrue(has_backup(media))
+            self.assertEqual(read_spec(media, ImageEditSpec), ImageEditSpec(rotate=90))
 
 
 class StripJpegMetadataTests(unittest.TestCase):

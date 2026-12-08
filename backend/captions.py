@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -213,6 +215,68 @@ def build_caption_response(media_path: Path) -> dict[str, object]:
     }
 
 
+def _caption_bytes(text: str, trailing_newline: bool) -> bytes:
+    """Encoded as a text-mode write would, so its revision is known before the write."""
+    normalized = text.strip()
+    content = normalized + ("\n" if normalized and trailing_newline else "")
+    return content.replace("\n", os.linesep).encode("utf-8")
+
+
+class CaptionUndo(NamedTuple):
+    """What a job's write replaced, and the revision that write leaves."""
+
+    media_path: Path
+    caption_path: Path
+    #: ``None``: undoing deletes the file.
+    previous: bytes | None
+    revision: str | None
+
+
+#: Takes each undoable write's record before the write lands, so a crash cannot outrun it.
+type CaptionJournal = Callable[[CaptionUndo], None]
+
+_journal: ContextVar[CaptionJournal | None] = ContextVar("caption_journal", default=None)
+
+
+@contextmanager
+def journal_caption_writes(journal: CaptionJournal) -> Generator[None]:
+    """Undoable writes made inside, on this thread, are recorded through ``journal`` first."""
+    token = _journal.set(journal)
+    try:
+        yield
+    finally:
+        _journal.reset(token)
+
+
+def _replace_caption(
+    media_path: Path,
+    caption_path: Path,
+    data: bytes,
+    *,
+    base_revision: str | None,
+    journal: CaptionJournal | None,
+) -> CaptionUndo:
+    """The caller holds the caption's claim."""
+    if not media_path.is_file():
+        raise CaptionConflictError(f"{media_path.name} was moved or deleted")
+    try:
+        previous: bytes | None = caption_path.read_bytes()
+    except FileNotFoundError:
+        previous = None
+    except OSError as exc:
+        raise PermissionError(
+            f"{caption_path.name} could not be read, so it was not replaced"
+        ) from exc
+    if (None if previous is None else caption_revision(previous)) != base_revision:
+        raise CaptionConflictError(f"The caption of {media_path.name} changed since it was loaded")
+
+    undo = CaptionUndo(media_path, caption_path, previous, caption_revision(data))
+    if journal is not None:
+        journal(undo)
+    write_bytes_atomic(caption_path, data)
+    return undo
+
+
 def save_caption(
     media_path: Path,
     text: str,
@@ -224,56 +288,54 @@ def save_caption(
     """Raises :class:`CaptionConflictError` if the caption changed since ``base_revision``."""
     caption_path = caption_path_for(media_path)
     with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
-        if not media_path.is_file():
-            raise CaptionConflictError(f"{media_path.name} was moved or deleted")
-        current = read_caption_file(caption_path)
-        if current.read_error == "access":
-            raise PermissionError(f"{caption_path.name} could not be read, so it was not replaced")
-        if current.revision != base_revision:
-            raise CaptionConflictError(
-                f"The caption of {media_path.name} changed since it was loaded"
-            )
-
-        normalized = text.strip()
-        write_text_atomic(
+        _replace_caption(
+            media_path,
             caption_path,
-            normalized + ("\n" if normalized and trailing_newline else ""),
+            _caption_bytes(text, trailing_newline),
+            base_revision=base_revision,
+            journal=None,
         )
         if resolve_issue:
             delete_issue_file(media_path)
         return build_caption_response(media_path)
 
 
-class CaptionUndo(NamedTuple):
-    """The replaced bytes and the revision the write left."""
-
-    media_path: Path
-    #: ``None``: undoing deletes the file.
-    previous: bytes | None
-    revision: str | None
-
-
-def save_caption_undoably(media_path: Path, text: str, *, base_revision: str | None) -> CaptionUndo:
-    """Keeps the replaced bytes for :func:`restore_caption`; they must be ``base_revision``."""
+def save_caption_undoably(
+    media_path: Path, text: str, *, base_revision: str | None, trailing_newline: bool = True
+) -> CaptionUndo:
+    """:func:`save_caption` for jobs; inside :func:`journal_caption_writes` it is journaled."""
     caption_path = caption_path_for(media_path)
-    try:
-        previous: bytes | None = caption_path.read_bytes()
-    except FileNotFoundError:
-        previous = None
-    if (None if previous is None else caption_revision(previous)) != base_revision:
-        raise CaptionConflictError(f"The caption of {media_path.name} changed since it was loaded")
-    written = save_caption(media_path, text, base_revision=base_revision)
-    revision = written["caption_revision"]
-    return CaptionUndo(media_path, previous, revision if isinstance(revision, str) else None)
+    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        return _replace_caption(
+            media_path,
+            caption_path,
+            _caption_bytes(text, trailing_newline),
+            base_revision=base_revision,
+            journal=_journal.get(),
+        )
+
+
+def put_back_caption_bytes(media_path: Path, caption_path: Path, data: bytes) -> CaptionUndo:
+    """Write ``data`` over whatever ``caption_path`` holds, undoably, as a restore does."""
+    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        current = read_caption_file(caption_path)
+        return _replace_caption(
+            media_path, caption_path, data, base_revision=current.revision, journal=_journal.get()
+        )
 
 
 def restore_caption(undo: CaptionUndo) -> bool:
-    """Put back what a job replaced; ``False`` when the caption changed since."""
-    caption_path = caption_path_for(undo.media_path)
+    """Put back what a job replaced; ``False`` when the caption changed since.
+
+    A write the job never got to leaves the caption as it was, which counts as restored.
+    """
+    caption_path = undo.caption_path
     with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
         current = read_caption_file(caption_path)
         if current.read_error == "access":
             raise PermissionError(f"{caption_path.name} could not be read, so it was not restored")
+        if current.revision == (None if undo.previous is None else caption_revision(undo.previous)):
+            return True
         if current.revision != undo.revision:
             return False
         if undo.previous is None:

@@ -129,10 +129,10 @@ class DeleteDuringRenderTests(unittest.TestCase):
             proceed = threading.Event()
             real_publish = edit_sidecars.publish_with_spec
 
-            def paused_publish(temp: Path, target: Path, spec: ImageEditSpec) -> None:
+            def paused_publish(target: Path, spec: ImageEditSpec) -> None:
                 publishing.set()
                 proceed.wait(timeout=5)
-                real_publish(temp, target, spec)
+                real_publish(target, spec)
 
             results: list[object] = []
 
