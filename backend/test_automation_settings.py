@@ -3,6 +3,10 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from automation_settings import (
     COMFY_RUN_JOB_TYPE,
     JOB_SETTINGS_MODELS,
@@ -122,13 +126,9 @@ class RememberJobSettingsTests(unittest.TestCase):
         self.assertNotIn("lora_name", stored.model_dump())
         self.assertNotIn("template", stored.model_dump())
 
-    def test_verify_defaults_match_auto_caption_and_saved_instruct_is_preserved(self) -> None:
+    def test_verify_defaults_match_auto_caption_and_saved_thinking_off_is_kept(self) -> None:
         defaults = get_automation_settings(folder_path=r"C:\Photos")
-        self.assertEqual(defaults.verify_captions.mode, defaults.auto_caption.mode)
-        self.assertEqual(
-            defaults.verify_captions.reasoning_effort,
-            defaults.auto_caption.reasoning_effort,
-        )
+        self.assertEqual(defaults.verify_captions.thinking, defaults.auto_caption.thinking)
         self.assertEqual(
             defaults.verify_captions.preserve_thinking,
             defaults.auto_caption.preserve_thinking,
@@ -136,13 +136,13 @@ class RememberJobSettingsTests(unittest.TestCase):
 
         remember_job_settings(
             "verify_captions",
-            VerifyCaptionsStartRequest(mode="instruct"),
+            VerifyCaptionsStartRequest(thinking="off"),
             folder_path=r"C:\Photos",
         )
 
         self.assertEqual(
-            get_automation_settings(folder_path=r"C:\Photos").verify_captions.mode,
-            "instruct",
+            get_automation_settings(folder_path=r"C:\Photos").verify_captions.thinking,
+            "off",
         )
 
     def test_an_unregistered_job_type_is_a_no_op(self) -> None:

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import unittest
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from pydantic import BaseModel, Field
 
 from db import get_connection, set_preference

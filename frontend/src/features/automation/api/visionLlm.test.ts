@@ -12,38 +12,38 @@ describe("fetchVisionLlmInfo", () => {
     requestJsonMock.mockReset();
   });
 
-  it("reads the configured and served model with its levels", async () => {
+  it("reads the configured and served model with its thinking choices", async () => {
     requestJsonMock.mockResolvedValue({
       model: "qwen38",
       base_url: "http://127.0.0.1:8888/v1",
       served_model: "Qwen3.8-27B",
-      reasoning_efforts: ["low", "medium", "xhigh"],
+      thinking_choices: ["off", "low", "medium", "xhigh"],
     });
 
     await expect(fetchVisionLlmInfo()).resolves.toEqual({
       model: "qwen38",
       baseUrl: "http://127.0.0.1:8888/v1",
       servedModel: "Qwen3.8-27B",
-      reasoningEfforts: ["low", "medium", "xhigh"],
+      thinkingChoices: ["off", "low", "medium", "xhigh"],
       detail: null,
       reachable: true,
     });
     expect(requestJsonMock).toHaveBeenCalledWith("/api/system/vision-llm");
   });
 
-  it("keeps a model without levels apart from one whose levels are unknown", async () => {
-    requestJsonMock.mockResolvedValueOnce({ model: "gemma", reasoning_efforts: [] });
+  it("keeps a model that cannot think apart from one whose choices are unknown", async () => {
+    requestJsonMock.mockResolvedValueOnce({ model: "plain", thinking_choices: ["off"] });
     requestJsonMock.mockResolvedValueOnce({
       model: "qwen38",
       detail: "The server did not answer",
       reachable: false,
     });
 
-    await expect(fetchVisionLlmInfo()).resolves.toMatchObject({ reasoningEfforts: [] });
+    await expect(fetchVisionLlmInfo()).resolves.toMatchObject({ thinkingChoices: ["off"] });
     await expect(fetchVisionLlmInfo()).resolves.toMatchObject({
       model: "qwen38",
       servedModel: null,
-      reasoningEfforts: null,
+      thinkingChoices: null,
       detail: "The server did not answer",
       reachable: false,
     });
@@ -56,7 +56,7 @@ describe("visionModelLabel", () => {
       model: "qwen38",
       baseUrl: "",
       servedModel: null,
-      reasoningEfforts: null,
+      thinkingChoices: null,
       detail: null,
       reachable: true,
     };
@@ -71,7 +71,7 @@ describe("visionModelLabel", () => {
     const info = {
       model: "qwen38",
       baseUrl: "",
-      reasoningEfforts: null,
+      thinkingChoices: null,
       detail: null,
       reachable: true,
     };

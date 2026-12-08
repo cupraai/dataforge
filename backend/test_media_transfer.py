@@ -8,6 +8,10 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from fastapi import HTTPException
 
 from candidate_pairing import candidate_path_for, candidate_sidecar_path

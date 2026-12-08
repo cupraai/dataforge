@@ -32,7 +32,6 @@ _JOB_SCHEMA: tuple[tuple[str, str], ...] = (
     ("created_at", "TEXT NOT NULL"),
     ("started_at", "TEXT"),
     ("finished_at", "TEXT"),
-    ("auto_caption_mode", "TEXT"),
     ("external_ref", "TEXT"),
     ("workflow", "TEXT"),
     ("workflow_edited", "INTEGER NOT NULL DEFAULT 0"),

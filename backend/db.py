@@ -1,16 +1,26 @@
+import os
 import sqlite3
+import sys
 import threading
 from contextlib import contextmanager
 from pathlib import Path
 
 from data_dir import data_path
 
+DB_PATH_ENV = "DATAFORGE_DB_PATH"
+_TEST_RUNNERS = frozenset({"unittest", "pytest"})
+
 _connections: list[sqlite3.Connection] = []
 _connections_lock = threading.Lock()
 
 
 def get_db_path() -> Path:
-    return data_path("app.db", "DATAFORGE_DB_PATH")
+    return data_path("app.db", DB_PATH_ENV)
+
+
+def _started_by_test_runner() -> bool:
+    spec = getattr(sys.modules.get("__main__"), "__spec__", None)
+    return spec is not None and spec.name.split(".")[0] in _TEST_RUNNERS
 
 
 def close_all_connections() -> None:
@@ -24,6 +34,12 @@ def close_all_connections() -> None:
 
 @contextmanager
 def get_connection():
+    # Keeps a test module run on its own away from the user's data.
+    if DB_PATH_ENV not in os.environ and _started_by_test_runner():
+        raise RuntimeError(
+            "Tests must not open the app database; call "
+            "testing_fixtures.isolate_test_database() before importing app modules"
+        )
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)

@@ -45,8 +45,7 @@ describe("loadAutomationSettings", () => {
   it("maps every job's block", async () => {
     respondWith({
       auto_caption: {
-        mode: "instruct",
-        reasoning_effort: "xhigh",
+        thinking: "off",
         preserve_thinking: false,
         caption_audio: true,
       },
@@ -59,14 +58,12 @@ describe("loadAutomationSettings", () => {
         case_sensitive: true,
       },
       verify_captions: {
-        mode: "thinking",
-        reasoning_effort: "low",
+        thinking: "low",
         preserve_thinking: false,
         instruction: "Studio shots.",
       },
       edit_captions: {
-        mode: "thinking",
-        reasoning_effort: "xhigh",
+        thinking: "xhigh",
         preserve_thinking: false,
         instruction: "Rewrite in present tense.",
       },
@@ -86,8 +83,7 @@ describe("loadAutomationSettings", () => {
     const settings = await loadAutomationSettings(FOLDER);
 
     expect(settings.auto_caption).toEqual({
-      mode: "instruct",
-      reasoning_effort: "xhigh",
+      thinking: "off",
       preserve_thinking: false,
       caption_audio: true,
     });
@@ -95,8 +91,7 @@ describe("loadAutomationSettings", () => {
     expect(settings.replace_captions.mode).toBe("append");
     expect(settings.verify_captions.instruction).toBe("Studio shots.");
     expect(settings.edit_captions).toEqual({
-      mode: "thinking",
-      reasoning_effort: "xhigh",
+      thinking: "xhigh",
       preserve_thinking: false,
       instruction: "Rewrite in present tense.",
     });

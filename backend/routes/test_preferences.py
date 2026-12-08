@@ -401,8 +401,8 @@ class AutomationPreferencesEndpointTests(unittest.TestCase):
     def test_read_returns_the_documented_defaults(self) -> None:
         body = client.get(f"/api/preferences/automation?path={quote(r'C:\Photos')}").json()
 
-        self.assertEqual(body["auto_caption"]["mode"], "thinking")
-        self.assertEqual(body["verify_captions"]["mode"], "thinking")
+        for job_type in ("auto_caption", "verify_captions", "edit_captions"):
+            self.assertEqual(body[job_type]["thinking"], "max")
         self.assertEqual(body["find_duplicates"]["threshold"], "near")
         self.assertEqual(
             body["watermark"],

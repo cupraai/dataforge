@@ -16,6 +16,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
+- **Auto-caption**, **Verify captions**, and **Edit captions** replace **Mode** and **Reasoning effort** with a single **Thinking** row that offers only what the loaded model supports, such as **Off** and **On** for Gemma 4 or **None** to **Max** for Inkling 2. Each starts at the strongest choice the model offers. Gemma 4 now actually thinks with **On**. The sampling profiles in Settings are now called **Thinking** and **Thinking off**.
 - The Auto wand and **Auto-adjust** look more natural. When they find a face, the face sets the exposure: a well-lit face in a dark scene is no longer brightened and flattened, and a backlit face is lifted. Flat or hazy pictures get deeper blacks, clean whites, and more contrast, and dull colors are livened up. Vivid clothing, such as a red dress, keeps its color; only orange skin is toned down. Skin no longer turns pale or clipped, bright, airy pictures are no longer darkened, and candlelight, sunsets, and neon keep their color.
 - **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** take turns: only a few run at once across all folders, two or one per eight processor threads, and the rest wait as queued. Other jobs never wait for them.
 - The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.

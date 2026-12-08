@@ -1,7 +1,7 @@
-"""The model a vision server answers with, and the reasoning levels its chat template accepts.
+"""The model a vision server answers with, and the thinking choices its chat template offers.
 
 Read through llama.cpp's ``/v1/models`` and ``/props``, which Unsloth Studio serves as well. Other
-servers do not report a template, so their levels stay unknown and every level is sent as chosen.
+servers do not report a template, so their choices stay unknown and each is sent as chosen.
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ import httpx
 import openai
 
 from automation.llm import ModelSettings, model_client
-from chat_template import nearest_effort, template_efforts
+from chat_template import supported_thinking, template_thinking
 from openai_settings import get_openai_model
-from schemas import ReasoningEffort
+from schemas import Thinking
 
 logger = logging.getLogger(__name__)
 
@@ -27,14 +27,14 @@ PROBE_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
 
 @dataclass(frozen=True)
 class ServedModel:
-    """``efforts`` follows ``template_efforts``: ``()`` has no levels, ``None`` is unknown.
+    """``thinking`` follows ``template_thinking``: ``None`` is unknown.
 
     ``problem`` says why no model could be named, for the user to fix; ``reachable`` is false
     only when the server did not answer at all, which no job could get past.
     """
 
     model: str | None = None
-    efforts: tuple[ReasoningEffort, ...] | None = None
+    thinking: tuple[Thinking, ...] | None = None
     problem: str | None = None
     reachable: bool = True
 
@@ -111,31 +111,26 @@ def read_served_model(client: Any, configured: str) -> ServedModel:
     except Exception as exc:
         logger.debug("Could not read the chat template of %s: %s", model, exc)
         return ServedModel(model)
-    return ServedModel(model, template_efforts(template) if template else None)
+    return ServedModel(model, template_thinking(template) if template else None)
 
 
-def resolve_reasoning_effort(client: Any, effort: str, *, mode: str, model: str) -> str | None:
-    """The level a job sends: the nearest the template accepts, or ``None`` if it reads none."""
-    if mode == "instruct":
-        return effort
+def resolve_thinking(client: Any, thinking: str, *, model: str) -> str:
+    """What a job sends: ``thinking``, or the template's strongest choice if it lacks that one."""
     served = read_served_model(client, model)
-    if served.efforts is None:
-        return effort
-    if not served.efforts:
-        logger.info("%s has no reasoning effort levels, so none is sent", served.model)
-        return None
-    resolved = nearest_effort(effort, served.efforts)
-    if resolved != effort:
-        logger.info("%s has no %s reasoning effort; sending %s", served.model, effort, resolved)
+    if served.thinking is None:
+        return thinking
+    resolved = supported_thinking(thinking, served.thinking)
+    if resolved != thinking:
+        logger.info("%s does not offer %s thinking; sending %s", served.model, thinking, resolved)
     return resolved
 
 
 @contextmanager
 def model_session(
-    model: str | None, *, mode: str, reasoning_effort: str, preserve_thinking: bool
+    model: str | None, *, thinking: str, preserve_thinking: bool
 ) -> Generator[tuple[Any, ModelSettings]]:
     """A job's client, and the settings each of its requests sends."""
     resolved_model = model if model is not None else get_openai_model()
     with model_client() as client:
-        effort = resolve_reasoning_effort(client, reasoning_effort, mode=mode, model=resolved_model)
-        yield client, ModelSettings(resolved_model, mode, effort, preserve_thinking)
+        resolved = resolve_thinking(client, thinking, model=resolved_model)
+        yield client, ModelSettings(resolved_model, resolved, preserve_thinking)

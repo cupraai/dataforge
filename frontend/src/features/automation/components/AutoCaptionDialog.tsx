@@ -5,10 +5,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { previewAutoCaption } from "@/features/automation/api/jobs";
 import { autoCaptionPlan } from "@/features/automation/lib/autoCaptionPlan";
-import { AutomationModeSelector } from "@/features/automation/components/AutomationModeSelector";
 import { InstructionFileSource } from "@/features/automation/components/InstructionFileSource";
-import { ReasoningEffortSelector } from "@/features/automation/components/ReasoningEffortSelector";
-import { useReasoningEffort } from "@/features/automation/hooks/useReasoningEffort";
+import { ThinkingSelector } from "@/features/automation/components/ThinkingSelector";
+import { useThinking } from "@/features/automation/hooks/useThinking";
 import { VisionModelBadge } from "@/features/automation/components/VisionModelBadge";
 import { VisionJobFooter } from "@/features/automation/components/VisionJobFooter";
 import { useVisionLlmInfo } from "@/features/automation/hooks/useVisionLlmInfo";
@@ -46,9 +45,8 @@ export function AutoCaptionDialog({
   onConfirm,
   onCancel,
 }: AutoCaptionDialogProps) {
-  const [mode, setMode] = useState(initialSettings.mode);
   const [captionAudio, setCaptionAudio] = useState(initialSettings.caption_audio);
-  const effort = useReasoningEffort(initialSettings.reasoning_effort);
+  const thinking = useThinking(initialSettings.thinking);
   const [preserveThinking, setPreserveThinking] = useState(initialSettings.preserve_thinking);
   const { state, instructions } = useFolderInstructions(folderPath);
   const vision = useVisionLlmInfo();
@@ -66,9 +64,8 @@ export function AutoCaptionDialog({
       // A workflow step runs later, so only starting now needs the server and the prompt.
       confirmDisabled={!vision.ready || (!editingStep && (vision.unreachable || !promptReady))}
       unsavedChanges={
-        mode !== initialSettings.mode ||
         captionAudio !== initialSettings.caption_audio ||
-        effort.changed ||
+        thinking.changed ||
         preserveThinking !== initialSettings.preserve_thinking
       }
       scope={scope}
@@ -84,10 +81,9 @@ export function AutoCaptionDialog({
       busy={busy}
       onConfirm={() =>
         onConfirm({
-          mode,
-          caption_audio: captionAudio,
-          reasoning_effort: effort.value,
+          thinking: thinking.value,
           preserve_thinking: preserveThinking,
+          caption_audio: captionAudio,
         })
       }
       onClose={onCancel}
@@ -109,14 +105,12 @@ export function AutoCaptionDialog({
         )}
       </div>
 
-      <AutomationModeSelector value={mode} disabled={busy} onChange={setMode} />
-
-      <ReasoningEffortSelector effort={effort} disabled={mode === "instruct" || busy} />
+      <ThinkingSelector thinking={thinking} disabled={busy} />
 
       <Checkbox
         label="Preserve thinking"
         checked={preserveThinking}
-        disabled={mode === "instruct" || busy}
+        disabled={thinking.value === "off" || busy}
         onChange={setPreserveThinking}
         hint="Keeps earlier reasoning in the prompt instead of dropping it."
       />

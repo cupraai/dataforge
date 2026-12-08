@@ -113,7 +113,6 @@ from filesystem import normalize_user_path, path_leaf_name
 from path_resolve import resolve_path
 from revisions import next_revision
 from schemas import (
-    AutomationMode,
     ComfyRunMode,
     JobEvent,
     JobHistoryStatus,
@@ -187,8 +186,6 @@ class Job:
     created_at: str = field(default_factory=_utc_now)
     started_at: str | None = None
     finished_at: str | None = None
-    #: The model mode of any caption-writing job, despite the name.
-    auto_caption_mode: str | None = None
     external_ref: str | None = None
     #: The ComfyUI preset or training model the run used.
     workflow: str | None = None
@@ -225,7 +222,6 @@ class Job:
             started_at=_stored_text(data, "started_at"),
             finished_at=_stored_text(data, "finished_at"),
             job_type=_stored_literal(data, "job_type", JOB_TYPES),
-            auto_caption_mode=_stored_text(data, "auto_caption_mode"),
             external_ref=_stored_text(data, "external_ref"),
             workflow=_stored_text(data, "workflow"),
             workflow_edited=data.get("workflow_edited") is True,
@@ -251,7 +247,6 @@ class Job:
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
-            "auto_caption_mode": self.auto_caption_mode,
             "external_ref": self.external_ref,
             "workflow": self.workflow,
             "workflow_edited": self.workflow_edited,
@@ -424,7 +419,6 @@ class JobSpec:
     generating_failure_message: Callable[[dict[str, int]], str | None] | None = None
     resume: Callable[[Job], dict[str, object] | None] | None = None
     external_ref: Callable[[dict[str, object]], str | None] | None = None
-    default_caption_mode: AutomationMode | None = None
     workflow: Callable[[dict[str, object]], tuple[str | None, bool]] | None = None
     #: Whether a run with these params makes new files; never otherwise.
     generates: Callable[[dict[str, object]], bool] | None = None
@@ -462,7 +456,6 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_auto_caption_job,
         failure_message=auto_caption_failure_message,
         validate=_validate_auto_caption,
-        default_caption_mode="thinking",
         instruction_files=lambda _params: frozenset({SYSPROMPT_FILENAME}),
     ),
     "strip_metadata": JobSpec(
@@ -536,7 +529,6 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_edit_captions_job,
         failure_message=edit_captions_failure_message,
         validate=_validate_edit_captions,
-        default_caption_mode="instruct",
         instruction_files=_placed_sysprompt,
     ),
     "watermark": JobSpec(
@@ -1033,12 +1025,10 @@ class JobManager:
         spec = JOB_SPECS[job_type]
         job_id = uuid.uuid4().hex
         workflow, workflow_edited = spec.workflow(params) if spec.workflow else (None, False)
-        default_mode = spec.default_caption_mode
         job = Job(
             id=job_id,
             folder=str(folder),
             job_type=job_type,
-            auto_caption_mode=str(params.get("mode", default_mode)) if default_mode else None,
             external_ref=spec.external_ref(params) if spec.external_ref else None,
             workflow=workflow,
             workflow_edited=workflow_edited,

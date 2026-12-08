@@ -107,8 +107,7 @@ describe("EditCaptionsDialog", () => {
     const onConfirm = renderDialog(
       {
         instruction: "  Replace dog with cat.  ",
-        mode: "thinking",
-        reasoning_effort: "low",
+        thinking: "low",
         preserve_thinking: false,
       },
       vi.fn(),
@@ -133,8 +132,7 @@ describe("EditCaptionsDialog", () => {
       "C:/datasets/photos",
       {
         instruction: "Replace dog with cat.",
-        mode: "thinking",
-        reasoning_effort: "low",
+        thinking: "low",
         preserve_thinking: false,
         vision: false,
         sysprompt_placement: "off",
@@ -168,7 +166,7 @@ describe("EditCaptionsDialog", () => {
       finish({ samples: [{ name: "one.png", before: "a red dog", after: "a dog", error: null }] });
     });
     expect(await screen.findByText("one.png")).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: /Reasoning/ }));
+    await user.click(screen.getByRole("radio", { name: "Medium" }));
     expect(screen.queryByText("one.png")).not.toBeInTheDocument();
   });
 
@@ -225,15 +223,14 @@ describe("EditCaptionsDialog", () => {
 
   it("starts from the settings the last run used", () => {
     renderDialog({
-      mode: "thinking",
-      reasoning_effort: "xhigh",
+      thinking: "low",
       preserve_thinking: false,
       instruction: "Rewrite in present tense.",
     });
 
     expect(instructionField()).toHaveValue("Rewrite in present tense.");
     expect(screen.getByLabelText("Preserve thinking")).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /Reasoning/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Low" })).toBeChecked();
   });
 
   it("ticks the backup box however the last run was started", () => {
@@ -246,8 +243,7 @@ describe("EditCaptionsDialog", () => {
   it("submits the instruction, the model controls and the backup choice", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog({
-      mode: "thinking",
-      reasoning_effort: "low",
+      thinking: "low",
       preserve_thinking: true,
       instruction: "Rewrite in present tense.",
     });
@@ -256,9 +252,8 @@ describe("EditCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "thinking",
+      thinking: "low",
       instruction: "Rewrite in present tense.",
-      reasoning_effort: "low",
       preserve_thinking: true,
       vision: false,
       sysprompt_placement: "off",
@@ -269,7 +264,7 @@ describe("EditCaptionsDialog", () => {
   it("submits a cleared Preserve thinking box", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog({
-      mode: "thinking",
+      thinking: "medium",
       preserve_thinking: true,
       instruction: "Rewrite in present tense.",
     });
@@ -278,9 +273,8 @@ describe("EditCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "thinking",
+      thinking: "medium",
       instruction: "Rewrite in present tense.",
-      reasoning_effort: "medium",
       preserve_thinking: false,
       vision: false,
       sysprompt_placement: "off",
@@ -303,9 +297,8 @@ describe("EditCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "instruct",
+      thinking: "high",
       instruction: "Add the clothing colours.",
-      reasoning_effort: "medium",
       preserve_thinking: true,
       vision: true,
       sysprompt_placement: "off",
@@ -320,9 +313,8 @@ describe("EditCaptionsDialog", () => {
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
-      mode: "instruct",
+      thinking: "high",
       instruction: "Drop the colours.",
-      reasoning_effort: "medium",
       preserve_thinking: true,
       vision: false,
       sysprompt_placement: "off",
@@ -352,11 +344,12 @@ describe("EditCaptionsDialog", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("disables the reasoning controls in instruct mode", () => {
-    renderDialog({ mode: "instruct" });
+  it("disables Preserve thinking while thinking is off", () => {
+    renderDialog({ thinking: "off" });
 
+    expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
     expect(screen.getByLabelText("Preserve thinking")).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Medium/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Medium" })).toBeEnabled();
   });
 
   it("confirms without writing preferences of its own", async () => {

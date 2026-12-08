@@ -760,7 +760,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         model: "qwen38",
         base_url: "http://127.0.0.1:8888/v1",
         served_model: null,
-        reasoning_efforts: null,
+        thinking_choices: null,
         detail: null,
         reachable: true,
       });
@@ -793,8 +793,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({
         folder_path: url.searchParams.get("path") ?? "",
         auto_caption: {
-          mode: "thinking",
-          reasoning_effort: "medium",
+          thinking: "max",
           preserve_thinking: true,
           caption_audio: false,
         },
@@ -808,15 +807,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         },
         backup_captions: {},
         verify_captions: {
-          mode: "instruct",
-          reasoning_effort: "medium",
+          thinking: "max",
           preserve_thinking: true,
           instruction: "",
           sysprompt_placement: "off",
         },
         edit_captions: {
-          mode: "instruct",
-          reasoning_effort: "medium",
+          thinking: "max",
           preserve_thinking: true,
           instruction: "",
           vision: false,

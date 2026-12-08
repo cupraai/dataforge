@@ -11,9 +11,8 @@ import { CaptionBackupOption } from "@/features/automation/components/CaptionBac
 import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
 import { SyspromptPlacementMenu } from "@/features/automation/components/SyspromptPlacementMenu";
 import { appendSnippet } from "@/features/automation/lib/appendSnippet";
-import { AutomationModeSelector } from "@/features/automation/components/AutomationModeSelector";
-import { ReasoningEffortSelector } from "@/features/automation/components/ReasoningEffortSelector";
-import { useReasoningEffort } from "@/features/automation/hooks/useReasoningEffort";
+import { ThinkingSelector } from "@/features/automation/components/ThinkingSelector";
+import { useThinking } from "@/features/automation/hooks/useThinking";
 import { VisionModelBadge } from "@/features/automation/components/VisionModelBadge";
 import { VisionJobFooter } from "@/features/automation/components/VisionJobFooter";
 import { useVisionLlmInfo } from "@/features/automation/hooks/useVisionLlmInfo";
@@ -50,9 +49,8 @@ export function EditCaptionsDialog({
   onConfirm,
   onCancel,
 }: EditCaptionsDialogProps) {
-  const [mode, setMode] = useState(initialSettings.mode);
   const [instruction, setInstruction] = useState(initialSettings.instruction);
-  const effort = useReasoningEffort(initialSettings.reasoning_effort);
+  const thinking = useThinking(initialSettings.thinking);
   const [preserveThinking, setPreserveThinking] = useState(initialSettings.preserve_thinking);
   const [vision, setVision] = useState(initialSettings.vision);
   const [syspromptPlacement, setSyspromptPlacement] = useState(initialSettings.sysprompt_placement);
@@ -65,8 +63,7 @@ export function EditCaptionsDialog({
 
   const settings = {
     instruction: instruction.trim(),
-    mode,
-    reasoning_effort: effort.value,
+    thinking: thinking.value,
     preserve_thinking: preserveThinking,
     vision,
     sysprompt_placement: syspromptPlacement,
@@ -135,9 +132,8 @@ export function EditCaptionsDialog({
       // A workflow step runs later, so only starting now needs the server to answer.
       confirmDisabled={!server.ready || (!editingStep && server.unreachable) || preview.isFetching}
       unsavedChanges={
-        mode !== initialSettings.mode ||
         instruction !== initialSettings.instruction ||
-        effort.changed ||
+        thinking.changed ||
         preserveThinking !== initialSettings.preserve_thinking ||
         vision !== initialSettings.vision ||
         syspromptPlacement !== initialSettings.sysprompt_placement ||
@@ -171,15 +167,13 @@ export function EditCaptionsDialog({
     >
       <div className="edit-captions-dialog__body dialog-preview-split">
         <div className="dialog-preview-split__form">
-          <AutomationModeSelector value={mode} disabled={controlsBusy} onChange={setMode} />
-
-          <ReasoningEffortSelector effort={effort} disabled={mode === "instruct" || controlsBusy} />
+          <ThinkingSelector thinking={thinking} disabled={controlsBusy} />
 
           <div className="field edit-captions-dialog__toggles">
             <Checkbox
               label="Preserve thinking"
               checked={preserveThinking}
-              disabled={mode === "instruct" || controlsBusy}
+              disabled={thinking.value === "off" || controlsBusy}
               onChange={setPreserveThinking}
               hint="Keeps earlier reasoning in the prompt."
             />

@@ -12,7 +12,7 @@ Environment variables cover startup options and supply defaults for Settings; se
 - [Media input budgets](#media-input-budgets)
   - [Defaults and sampling rules](#defaults-and-sampling-rules) · [Audio](#audio)
 - [Sampling](#sampling)
-  - [Reasoning effort levels](#reasoning-effort-levels)
+  - [Thinking choices](#thinking-choices)
 - [Job dialog options](#job-dialog-options)
 - [How settings are loaded](#how-settings-are-loaded)
 - [Server, storage, and logging](#server-storage-and-logging)
@@ -29,7 +29,7 @@ Environment variables cover startup options and supply defaults for Settings; se
 | **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, and word suggestions |
 | **Notifications** | **Show desktop notifications** and **Send to the desktop** |
 | **Vision model > Server** | Connection and limits |
-| **Vision model > Sampling** | Separate Reasoning and Instruct profiles |
+| **Vision model > Sampling** | Separate profiles for thinking and for thinking off |
 | **Vision model > Media input** | Image and video budgets |
 | **Tagging** | Turning [tagging](user-guide.md#tags) on, its status, files still waiting, minimum confidence, **Re-tag everything**, and your own vocabulary terms |
 | **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files and steps, AI-Toolkit URL, and Fizgig URL |
@@ -61,7 +61,7 @@ Auto-caption and Verify captions need an OpenAI-compatible chat-completions serv
 3. Select **Test connection**. It tests the entered address and key and lists the model ids the server reports.
 4. Choose the server's model id, then **Save**. The default `Qwen/Qwen4-35B-A3B` is only an id, not a model download.
 5. Open your dataset, select a few files, and choose **Auto-caption**, **Edit captions**, or **Verify captions** from **Tools**.
-   - The dialog asks the server which model it has loaded; until it answers, the model name and the reasoning levels show as loading.
+   - The dialog asks the server which model it has loaded; until it answers, the model name and the thinking choices show as loading.
    - For Auto-caption, use **Create instructions** to write a system prompt if the folder has none to inherit.
 
 - **Test connection** only checks the server's model list; it does not prove that image or audio input works.
@@ -80,19 +80,20 @@ llama-server --port 8888 -m <model.gguf> --mmproj <mmproj.gguf>
 
 **Qwen4 35B A3B is the recommended starting point**, and **Qwen3.8 27B** is the recommended dense model. For llama.cpp, try the `UD-Q4_K_XL` GGUF quantization of [Qwen4 35B A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) or [Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF). Quantization reduces the memory the weights need; leave room for context and media input as well.
 
-| Model | When to choose it | Mode |
-| --- | --- | --- |
-| [Qwen4 35B A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) | Default recommendation for image and video captioning; mixture-of-experts (MoE) | Start in Reasoning |
-| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Recommended dense model | Start in Reasoning |
-| [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | Smaller MoE model for limited memory | Reasoning; cannot be fully turned off |
-| [Qwen3-Omni 30B A3B Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | Captions video audio as well as frames | Instruct |
-| [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it) / [26B A4B](https://huggingface.co/google/gemma-4-26B-A4B-it) | Alternative dense / MoE models | Start with Instruct |
+| Model | When to choose it |
+| --- | --- |
+| [Qwen4 35B A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) | Default recommendation for image and video captioning; mixture-of-experts (MoE) |
+| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Recommended dense model |
+| [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | Smaller MoE model for limited memory |
+| [Qwen3-Omni 30B A3B Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | Captions video audio as well as frames |
+| [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it) / [26B A4B](https://huggingface.co/google/gemma-4-26B-A4B-it) | Alternative dense / MoE models |
 
-- **Qwen4 35B A3B.** Activates about 3B of its 35B parameters per token, so most can be offloaded to system memory. Its chat template supports low, high, and xhigh effort; high is its own default.
-- **Qwen3.8 27B.** Its chat template supports low, medium, and xhigh effort.
-- **Inkling 2 Mini.** Activates about 3.4B of its 26.4B parameters per token. Reasoning cannot be fully turned off, so cap the output tokens. llama.cpp needs b12600 or newer.
+- **Qwen4 35B A3B.** Activates about 3B of its 35B parameters per token, so most can be offloaded to system memory.
+- **Inkling 2 Mini.** Activates about 3.4B of its 26.4B parameters per token. Thinking cannot be turned off, so cap the output tokens. llama.cpp needs b12600 or newer.
 - **Qwen3-Omni 30B A3B Instruct.** Turn on **Caption audio**; the server must accept `input_audio` parts.
-- **Gemma 4.** Start with repeat penalty `1.1`. Its chat template leaves thinking off unless the server turns it on, and ignores effort.
+- **Gemma 4.** Start with repeat penalty `1.1`.
+
+[Thinking choices](#thinking-choices) lists what each of these models offers.
 
 Community variants of [Qwen4 35B A3B](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF), [Qwen3.8 27B](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), and [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) aim to reduce refusals. Check their captions on a small, representative selection before a full run.
 
@@ -197,11 +198,11 @@ As these show, the floor can exceed the budget and change the aspect ratio. To s
 
 ## Sampling
 
-Tune sampling last, once the connection and media budgets work. Reasoning and Instruct each have their own profile under **Settings > Vision model > Sampling**; top-k is shared and lives under **Server**.
+Tune sampling last, once the connection and media budgets work. Thinking and thinking off each have their own profile under **Settings > Vision model > Sampling**; top-k is shared and lives under **Server**.
 
 **Defaults**
 
-| Setting | Reasoning variable | Reasoning default | Instruct variable | Instruct default |
+| Setting | Thinking variable | Thinking default | Thinking off variable | Thinking off default |
 | --- | --- | --- | --- | --- |
 | Temperature | `OPENAI_THINKING_TEMPERATURE` | `1.0` | `OPENAI_INSTRUCT_TEMPERATURE` | `0.7` |
 | Top-p | `OPENAI_THINKING_TOP_P` | `0.95` | `OPENAI_INSTRUCT_TOP_P` | `0.8` |
@@ -225,42 +226,45 @@ At 1, the repeat penalty is also left out of the request.
 
 - Min-p and top-k are sent in `extra_body`.
 - The repeat penalty is sent as `repeat_penalty`, the llama.cpp name. A server expecting `repetition_penalty` may reject or ignore it; DataForge does not rename it.
-- Instruct sends `chat_template_kwargs.enable_thinking=false`.
-- Reasoning sends effort both as `reasoning_effort` and in `chat_template_kwargs`, along with `preserve_thinking`.
+- Thinking **Off** sends `chat_template_kwargs.enable_thinking=false`.
+- Every other choice sends `enable_thinking=true` and `preserve_thinking` in `chat_template_kwargs`. A level is also sent as `reasoning_effort`, both at the top level and in `chat_template_kwargs`; **Extra high** is sent as `xhigh`.
 
 Whether these controls work depends on the server and its chat template.
 
-### Reasoning effort levels
+### Thinking choices
 
-DataForge knows `low`, `medium`, `high`, `xhigh`, and `max`, but each template defines its own subset and may reject the others, failing the request.
+The **Thinking** row in Auto-caption, Verify captions, and Edit captions sets how much the model thinks before answering:
 
-- **llama.cpp or Unsloth Studio.** DataForge reads the loaded model and its template from the server's `/props` and tries each level on it, so the job dialogs name that model and offer only the levels it accepts. Levels that produce the same prompt show once.
-- **Missing levels.** Jobs move a level the template lacks to the nearest one it has, and send no level to a template that ignores it.
-- **No levels.** When the loaded model's template has no effort levels, the dialog shows a disabled **None** and sends no level.
-- **Other servers** do not report a template, so every level is offered and sent as chosen.
+- **Off** answers without thinking, and **On** thinks at the model's own default.
+- **None**, **Low**, **Medium**, **High**, **Extra high**, and **Max** are effort levels, weakest first. **None** still thinks, briefly.
 
-With the models' own templates:
+With llama.cpp or Unsloth Studio, the dialogs offer only what the loaded model's chat template supports. Other servers do not report a template, so they get **Off**, **Low**, **Medium**, and **High**.
 
-- **Qwen4** accepts only `low`, `high`, and `xhigh`; a template that lacks `medium` gets the nearest level only on llama.cpp or Unsloth Studio.
-- **Qwen3.8** accepts only `low`, `medium`, and `xhigh`: low asks for brief thinking, medium adds nothing, and xhigh asks the model to check assumptions and alternatives.
-- **Gemma 4** supports thinking but ignores the effort value. It thinks only when the server sets `enable_thinking` to true, because Reasoning does not send it.
+Every job starts at **Max**. When the model lacks a choice, its strongest one runs instead.
+
+| Model | Offered |
+| --- | --- |
+| Qwen4 | Off, Low, High, Extra high |
+| Qwen3.8 | Off, Low, Medium, Extra high |
+| Inkling 2 | None, Low, Medium, High, Max |
+| Qwen3-Omni Instruct | Off |
+| Gemma 4 | Off, On |
 
 ## Job dialog options
 
-These are choices in each job's dialog, not environment variables. Most are remembered per folder, and a new folder starts from your latest choices. **Reasoning** lets the model think before answering; **Instruct** answers directly.
+These are choices in each job's dialog, not environment variables. Most are remembered per folder, and a new folder starts from your latest choices.
 
 | Option | Jobs | Default | Effect |
 | --- | --- | --- | --- |
-| **Mode** | Auto-caption, Verify captions, Edit captions | Reasoning for Auto-caption and Verify captions; Instruct for Edit captions | Picks the sampling profile and thinking controls |
-| **Reasoning effort** | All three | `medium` | Also `low`, `high`, `xhigh`, and `max` |
+| **Thinking** | Auto-caption, Verify captions, Edit captions | **Max** | How much the model thinks before answering; picks the sampling profile |
 | **Preserve thinking** | All three | On | Keeps earlier reasoning in multi-turn prompts |
 | **Caption audio** | Auto-caption | Off | Sends audio alongside video frames |
 | **Instruction** | Verify captions, Edit captions | — | Verify captions: optional dataset facts for the checker. Edit captions: describes the rewrite |
 | **Send media** | Edit captions | Off | Sends each file's image or video keyframes so the edit can check and add visible details |
 | **System prompt** | Verify captions, Edit captions | Off | **Before** or **After** adds the folder's [system prompt](user-guide.md#folder-instructions) before or after the instruction |
 
-- **Reasoning effort** applies in Reasoning mode only. With llama.cpp or Unsloth Studio, only the loaded model's levels are offered; a model without levels shows a disabled **None**.
-- **Preserve thinking** works when the template supports it. Current jobs use single-turn prompts.
+- **Thinking** offers only what the loaded model supports; see [Thinking choices](#thinking-choices).
+- **Preserve thinking** works when the template supports it, and is unavailable with thinking off. Current jobs use single-turn prompts.
 - **Instruction** is required in Edit captions.
 
 **Not remembered; reset every run:**

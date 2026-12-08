@@ -91,8 +91,6 @@ type WatermarkSizeName = Literal["small", "medium", "large"]
 type WatermarkOpacity = Literal[25, 50, 75, 100]
 type WatermarkPosition = Literal["top_left", "top_right", "center", "bottom_left", "bottom_right"]
 
-type AutomationMode = Literal["thinking", "instruct"]
-
 #: Which sampler input a workflow's text reached; anything not named negative counts as positive.
 type ComfyPromptRole = Literal["positive", "negative"]
 #: Whether a sampling pass ran, a switch routed around it, or it is bypassed in the editor.
@@ -122,8 +120,8 @@ type TrainingModel = Literal[
     "h3_ref2va",
 ]
 
-#: Union of the levels chat templates define; each template accepts only its own subset.
-type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
+#: ``off`` and ``on`` switch thinking; the rest are effort levels, weakest first.
+type Thinking = Literal["off", "on", "none", "low", "medium", "high", "xhigh", "max"]
 #: Where a caption job puts the folder's .sysprompt, relative to the user's own text.
 type SyspromptPlacement = Literal["off", "before", "after"]
 
@@ -569,8 +567,8 @@ class VisionLlmInfoResponse(BaseModel):
     base_url: str = ""
     #: A single-model server answers any id with its one model; ``None`` when it cannot tell.
     served_model: str | None = None
-    #: Weakest first. Empty when the chat template reads no level; ``None`` when unknown.
-    reasoning_efforts: list[ReasoningEffort] | None = None
+    #: What the chat template offers, weakest first; ``None`` when unknown.
+    thinking_choices: list[Thinking] | None = None
     #: Why no served model could be named, such as a refused API key.
     detail: str | None = None
     #: False only when the server did not answer, so no job can start.
@@ -1085,8 +1083,7 @@ class JobSelectionRequest(BaseModel):
 
 
 class AutoCaptionJobSettings(BaseModel):
-    mode: AutomationMode = "thinking"
-    reasoning_effort: ReasoningEffort = "medium"
+    thinking: Thinking = "max"
     preserve_thinking: bool = Field(
         default=True,
         description="Keep earlier assistant reasoning in the rendered prompt.",
@@ -1623,8 +1620,7 @@ class ComfyLorasResponse(BaseModel):
 
 
 class VerifyCaptionsJobSettings(BaseModel):
-    mode: AutomationMode = "thinking"
-    reasoning_effort: ReasoningEffort = "medium"
+    thinking: Thinking = "max"
     preserve_thinking: bool = Field(
         default=True,
         description="Keep earlier assistant reasoning in the rendered prompt.",
@@ -1641,8 +1637,7 @@ class VerifyCaptionsStartRequest(JobSelectionRequest, VerifyCaptionsJobSettings)
 
 
 class EditCaptionsJobSettings(BaseModel):
-    mode: AutomationMode = "instruct"
-    reasoning_effort: ReasoningEffort = "medium"
+    thinking: Thinking = "max"
     preserve_thinking: bool = Field(
         default=True,
         description="Keep earlier assistant reasoning in the rendered prompt.",
@@ -1931,7 +1926,6 @@ class JobResponse(BaseModel):
     created_at: str
     started_at: str | None = None
     finished_at: str | None = None
-    auto_caption_mode: str | None = None
     external_ref: str | None = Field(
         default=None,
         description="The AI-Toolkit training name of the run this job co-tracks.",

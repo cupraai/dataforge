@@ -11,7 +11,7 @@ import type { ServiceState } from "@/features/automation/components/ServiceStatu
 export interface VisionLlmState {
   /** False until an answer is in: the dialogs wait instead of showing guesses that change. */
   ready: boolean;
-  /** Null when the backend could not be asked, which offers every level. */
+  /** Null when the backend could not be asked. */
   info: VisionLlmInfo | null;
   /** The server did not answer, so no job can start. */
   unreachable: boolean;
@@ -45,7 +45,7 @@ export function useVisionLlmInfo(): VisionLlmState {
       info: null,
       unreachable: false,
       service: "warning",
-      issue: `Could not check the vision server, so every reasoning level is offered. ${formatApiError(error)}`,
+      issue: `Could not check the vision server. ${formatApiError(error)}`,
     };
   }
   if (unreachable) return { ready, info: data, unreachable, service: "offline", issue: null };
@@ -54,8 +54,6 @@ export function useVisionLlmInfo(): VisionLlmState {
     info: data,
     unreachable,
     service: data.detail ? "warning" : "ready",
-    issue: data.detail
-      ? `${data.detail}, so every reasoning level is offered. Check the vision server in Settings.`
-      : null,
+    issue: data.detail ? `${data.detail}. Check the vision server in Settings.` : null,
   };
 }

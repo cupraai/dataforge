@@ -19,7 +19,7 @@ const SERVED: VisionLlmInfo = {
   model: "qwen38",
   baseUrl: "http://127.0.0.1:8888/v1",
   servedModel: "Qwen3.8-27B",
-  reasoningEfforts: ["low", "medium", "xhigh"],
+  thinkingChoices: ["off", "low", "medium", "xhigh"],
   detail: null,
   reachable: true,
 };
@@ -133,7 +133,7 @@ describe("useVisionLlmInfo", () => {
     fetchVisionLlmInfo.mockResolvedValue({
       ...SERVED,
       servedModel: null,
-      reasoningEfforts: null,
+      thinkingChoices: null,
       detail: "The server refused the API key",
     });
     const { wrapper } = queryWrapper();
@@ -142,8 +142,7 @@ describe("useVisionLlmInfo", () => {
 
     await waitFor(() => expect(result.current.service).toBe("warning"));
     expect(result.current.issue).toBe(
-      "The server refused the API key, so every reasoning level is offered. " +
-        "Check the vision server in Settings.",
+      "The server refused the API key. " + "Check the vision server in Settings.",
     );
   });
 

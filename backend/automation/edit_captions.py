@@ -38,22 +38,19 @@ from captions import (
     save_caption_undoably,
 )
 from constants import CAPTION_EDIT_PREVIEW_LIMIT, MEDIA_EXTENSIONS
-from openai_settings import (
-    DEFAULT_PRESERVE_THINKING,
-    DEFAULT_REASONING_EFFORT,
-)
+from openai_settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from schemas import (
-    AutomationMode,
     CaptionEditPreviewSample,
     EditCaptionsPreviewResponse,
     SyspromptPlacement,
+    Thinking,
 )
 from sysprompt import load_placed_sysprompt, place_sysprompt
 
 REJECTED = "rejected"
 UNCHANGED = "unchanged"
 
-INSTRUCT_SETTINGS = ModelSettings(mode="instruct")
+INSTRUCT_SETTINGS = ModelSettings(thinking="off")
 
 # Omit one and the progress bar stops short of ``total``.
 PROCESSED_STAT_KEYS = (
@@ -328,8 +325,7 @@ def preview_caption_edits(
     folder: Path,
     *,
     instruction: str = "",
-    mode: AutomationMode = "instruct",
-    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+    thinking: Thinking = DEFAULT_THINKING,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     vision: bool = False,
     sysprompt_placement: SyspromptPlacement = "off",
@@ -346,9 +342,10 @@ def preview_caption_edits(
     )
     samples: list[CaptionEditPreviewSample] = []
 
-    with model_session(
-        None, mode=mode, reasoning_effort=reasoning_effort, preserve_thinking=preserve_thinking
-    ) as (client, settings):
+    with model_session(None, thinking=thinking, preserve_thinking=preserve_thinking) as (
+        client,
+        settings,
+    ):
         # A shared caption is edited once.
         for target in caption_targets(media_files):
             media_path = target.primary
@@ -401,8 +398,7 @@ def run_edit_captions_job(
     instruction: str = "",
     backup: bool = True,
     model: str | None = None,
-    mode: AutomationMode = "instruct",
-    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+    thinking: Thinking = DEFAULT_THINKING,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     vision: bool = False,
     sysprompt_placement: SyspromptPlacement = "off",
@@ -427,9 +423,10 @@ def run_edit_captions_job(
         except OSError as exc:
             raise ValueError(f"Could not create the .backup folder: {exc}") from exc
 
-    with model_session(
-        model, mode=mode, reasoning_effort=reasoning_effort, preserve_thinking=preserve_thinking
-    ) as (client, settings):
+    with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
+        client,
+        settings,
+    ):
 
         def process(target: CaptionTarget) -> FileOutcome:
             media_path = target.primary

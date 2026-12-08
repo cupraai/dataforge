@@ -424,43 +424,45 @@ class RunChatCompletionTests(unittest.TestCase):
         {"role": "user", "content": "Go."},
     ]
 
-    def test_each_mode_sends_its_own_sampling_profile(self) -> None:
-        for mode in ("thinking", "instruct"):
-            with self.subTest(mode=mode):
+    def test_thinking_off_and_on_send_their_own_sampling_profiles(self) -> None:
+        for thinking, profile in (("high", "thinking"), ("off", "instruct")):
+            with self.subTest(thinking=thinking):
                 client = FakeChatClient("A red hatchback.")
 
-                run_chat_completion(client, self.MESSAGES, ModelSettings(mode=mode))
+                run_chat_completion(client, self.MESSAGES, ModelSettings(thinking=thinking))
 
                 sent = client.last
                 self.assertEqual(
-                    sent["temperature"], getattr(SETTING_DEFAULTS, f"{mode}_temperature")
+                    sent["temperature"], getattr(SETTING_DEFAULTS, f"{profile}_temperature")
                 )
-                self.assertEqual(sent["top_p"], getattr(SETTING_DEFAULTS, f"{mode}_top_p"))
+                self.assertEqual(sent["top_p"], getattr(SETTING_DEFAULTS, f"{profile}_top_p"))
                 self.assertEqual(
-                    sent["presence_penalty"], getattr(SETTING_DEFAULTS, f"{mode}_presence_penalty")
+                    sent["presence_penalty"],
+                    getattr(SETTING_DEFAULTS, f"{profile}_presence_penalty"),
                 )
                 self.assertEqual(sent["model"], SETTING_DEFAULTS.vision_model)
                 self.assertEqual(sent["max_tokens"], SETTING_DEFAULTS.vision_max_tokens)
 
-    def test_only_instruct_prefills_an_empty_thinking_block(self) -> None:
+    def test_only_thinking_off_prefills_an_empty_thinking_block(self) -> None:
         thinking = FakeChatClient("A red hatchback.")
-        instruct = FakeChatClient("A red hatchback.")
+        direct = FakeChatClient("A red hatchback.")
 
-        run_chat_completion(thinking, self.MESSAGES, ModelSettings(mode="thinking"))
-        run_chat_completion(instruct, self.MESSAGES, ModelSettings(mode="instruct"))
+        run_chat_completion(thinking, self.MESSAGES, ModelSettings(thinking="on"))
+        run_chat_completion(direct, self.MESSAGES, ModelSettings(thinking="off"))
 
         self.assertEqual(thinking.last["messages"], self.MESSAGES)
         self.assertEqual(
-            instruct.last["messages"][-1], {"role": "assistant", "content": INSTRUCT_THINK_PREFILL}
+            direct.last["messages"][-1], {"role": "assistant", "content": INSTRUCT_THINK_PREFILL}
         )
 
-    def test_only_instruct_falls_back_to_the_reasoning_text(self) -> None:
-        for mode, expected in (("instruct", "A red hatchback."), ("thinking", None)):
-            with self.subTest(mode=mode):
+    def test_only_thinking_off_falls_back_to_the_reasoning_text(self) -> None:
+        for thinking, expected in (("off", "A red hatchback."), ("low", None)):
+            with self.subTest(thinking=thinking):
                 client = FakeChatClient("", reasoning_content="A red hatchback.")
 
                 self.assertEqual(
-                    run_chat_completion(client, self.MESSAGES, ModelSettings(mode=mode)), expected
+                    run_chat_completion(client, self.MESSAGES, ModelSettings(thinking=thinking)),
+                    expected,
                 )
 
 
@@ -524,7 +526,7 @@ class EmptyCompletionDiagnosticsTests(unittest.TestCase):
         )
 
         with self.assertLogs("automation.llm", level="ERROR") as logs:
-            self.assertIsNone(run_chat_completion(client, [], ModelSettings(mode="thinking")))
+            self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
 
         self.assertIn("finish_reason=stop", logs.output[0])
         self.assertIn("prompt_tokens=997", logs.output[0])
@@ -560,7 +562,7 @@ class DescribeExceptionTests(unittest.TestCase):
         client = FakeChatClient(raises=RuntimeError("boom"))
 
         with self.assertLogs("automation.llm", level="ERROR") as logs:
-            self.assertIsNone(run_chat_completion(client, [], ModelSettings(mode="thinking")))
+            self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
 
         self.assertIn("RuntimeError: boom", logs.output[0])
 

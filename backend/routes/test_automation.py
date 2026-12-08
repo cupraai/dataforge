@@ -105,8 +105,7 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
     "auto_caption": (
         "auto-caption",
         {
-            "mode": "instruct",
-            "reasoning_effort": "low",
+            "thinking": "off",
             "preserve_thinking": False,
             "caption_audio": True,
         },
@@ -127,9 +126,8 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
     "verify_captions": (
         "verify-captions",
         {
-            "mode": "thinking",
             "instruction": "Studio product shots.",
-            "reasoning_effort": "low",
+            "thinking": "low",
             "preserve_thinking": False,
             "sysprompt_placement": "after",
         },
@@ -137,8 +135,7 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
     "edit_captions": (
         "edit-captions",
         {
-            "mode": "thinking",
-            "reasoning_effort": "low",
+            "thinking": "low",
             "preserve_thinking": False,
             "instruction": "Rewrite in present tense.",
             "vision": True,
@@ -291,8 +288,7 @@ class JobStartEndpointTests(unittest.TestCase):
             response = _post("auto-caption", root)
             wait_for_job(response.json()["id"])
 
-        self.assertEqual(response.json()["auto_caption_mode"], "thinking")
-        self.assertEqual(received["reasoning_effort"], "medium")
+        self.assertEqual(received["thinking"], "max")
         self.assertIs(received["preserve_thinking"], True)
         self.assertIs(received["caption_audio"], False)
 
@@ -522,8 +518,7 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
                     root,
                     {
                         "instruction": "  Rewrite in present tense.  ",
-                        "mode": "thinking",
-                        "reasoning_effort": "low",
+                        "thinking": "low",
                         "preserve_thinking": False,
                     },
                 )
@@ -535,8 +530,7 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
             self.assertTrue(all(sample["after"] == edited for sample in samples))
             self.assertEqual(model.call_count, 3)
             settings = model.call_args.kwargs["settings"]
-            self.assertEqual(settings.mode, "thinking")
-            self.assertEqual(settings.effort, "low")
+            self.assertEqual(settings.thinking, "low")
             self.assertFalse(settings.preserve_thinking)
             self.assertIn("# Edit to apply\nRewrite in present tense.", model.call_args.args[1])
             queue.assert_not_called()

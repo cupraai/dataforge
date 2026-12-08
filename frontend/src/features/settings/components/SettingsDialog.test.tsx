@@ -369,8 +369,8 @@ describe("SettingsDialog", () => {
 
     expect(screen.getByRole("tab", { name: "Sampling" })).toHaveFocus();
     expect(screen.getAllByRole("spinbutton", { name: "Temperature" })).toHaveLength(2);
-    expect(screen.getByRole("heading", { name: "Reasoning" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Instruct" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Thinking" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Thinking off" })).toBeVisible();
   });
 
   it("shows the page holding a refused value, wherever the user is", async () => {

@@ -487,7 +487,7 @@ class AutoCaptionAudioPromptTests(unittest.TestCase):
 
 
 class AutoCaptionAudioRequestTests(unittest.TestCase):
-    def _caption(self, media, *, audio_wav: bytes | None = None, mode: str = "thinking"):
+    def _caption(self, media, *, audio_wav: bytes | None = None, thinking: str = "medium"):
         client = FakeChatClient(POLISHED_CAPTION)
         complete_caption(
             client,
@@ -497,7 +497,7 @@ class AutoCaptionAudioRequestTests(unittest.TestCase):
             frames=MediaFrames(
                 images=[Image.new("RGB", (128, 128), color="blue") for _ in range(3)]
             ),
-            settings=ModelSettings(mode=mode),
+            settings=ModelSettings(thinking=thinking),
             audio_wav=audio_wav,
         )
         return client
@@ -545,10 +545,10 @@ class AutoCaptionAudioRequestTests(unittest.TestCase):
 
         self.assertNotIn("audio", _user_text(client).lower())
 
-    def test_instruct_prefill_stays_the_last_message(self) -> None:
+    def test_thinking_off_prefill_stays_the_last_message(self) -> None:
         with TempMediaFolder() as root:
             client = self._caption(
-                write_mp4_video(root, "clip.mp4"), audio_wav=FAKE_WAV, mode="instruct"
+                write_mp4_video(root, "clip.mp4"), audio_wav=FAKE_WAV, thinking="off"
             )
 
         messages = client.last["messages"]

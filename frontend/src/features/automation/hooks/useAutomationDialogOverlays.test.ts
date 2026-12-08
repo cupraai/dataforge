@@ -28,8 +28,7 @@ vi.mock("@/features/automation/preferences/automationPreferences", async (import
     loadAutomationSettings: vi.fn<typeof loadAutomationSettings>(async (folderPath: string) => ({
       ...actual.emptyAutomationSettings(folderPath),
       verify_captions: {
-        mode: "instruct" as const,
-        reasoning_effort: "medium" as const,
+        thinking: "off" as const,
         preserve_thinking: true,
         instruction: "Outdoor portraits.",
         sysprompt_placement: "off" as const,
@@ -538,9 +537,8 @@ describe("useAutomationDialogOverlays", () => {
 
     await act(async () => {
       result.current.dialogs.autoCaption.onConfirm({
-        mode: "instruct",
+        thinking: "off",
         caption_audio: true,
-        reasoning_effort: "xhigh",
         preserve_thinking: false,
       });
     });
@@ -550,9 +548,8 @@ describe("useAutomationDialogOverlays", () => {
       "auto_caption",
       "C:\\Photos",
       {
-        mode: "instruct",
+        thinking: "off",
         caption_audio: true,
-        reasoning_effort: "xhigh",
         preserve_thinking: false,
       },
       undefined,
@@ -567,8 +564,7 @@ describe("useAutomationDialogOverlays", () => {
     });
     expect(result.current.dialogs.verifyCaptions.open).toBe(true);
     expect(result.current.dialogs.verifyCaptions.initialSettings).toEqual({
-      mode: "instruct",
-      reasoning_effort: "medium",
+      thinking: "off",
       preserve_thinking: true,
       instruction: "Outdoor portraits.",
       sysprompt_placement: "off",
@@ -576,9 +572,8 @@ describe("useAutomationDialogOverlays", () => {
 
     await act(async () => {
       result.current.dialogs.verifyCaptions.onConfirm({
-        mode: "thinking",
+        thinking: "low",
         instruction: "Outdoor portraits.",
-        reasoning_effort: "low",
         preserve_thinking: true,
         sysprompt_placement: "off",
       });
@@ -589,9 +584,8 @@ describe("useAutomationDialogOverlays", () => {
       "verify_captions",
       "C:\\Photos",
       {
-        mode: "thinking",
+        thinking: "low",
         instruction: "Outdoor portraits.",
-        reasoning_effort: "low",
         preserve_thinking: true,
         sysprompt_placement: "off",
       },
@@ -888,9 +882,8 @@ describe("useAutomationDialogOverlays edit captions", () => {
 
     await act(async () => {
       result.current.dialogs.editCaptions.onConfirm({
-        mode: "thinking",
+        thinking: "low",
         instruction: "Rewrite in present tense.",
-        reasoning_effort: "low",
         preserve_thinking: false,
         vision: true,
         sysprompt_placement: "off",
@@ -903,9 +896,8 @@ describe("useAutomationDialogOverlays edit captions", () => {
       "edit_captions",
       "C:\\Photos",
       {
-        mode: "thinking",
+        thinking: "low",
         instruction: "Rewrite in present tense.",
-        reasoning_effort: "low",
         preserve_thinking: false,
         vision: true,
         sysprompt_placement: "off",

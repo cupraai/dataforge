@@ -12,8 +12,7 @@ CONNECT_TIMEOUT_SECONDS = 10.0
 # 1.0 disables the penalty and omits the key.
 NEUTRAL_REPEAT_PENALTY = 1.0
 
-# The chat template raises on anything but its own levels.
-DEFAULT_REASONING_EFFORT = "medium"
+DEFAULT_THINKING = "max"
 DEFAULT_PRESERVE_THINKING = True
 
 
@@ -71,18 +70,17 @@ def get_openai_timeout() -> float:
     return timeout if timeout > 0 else DEFAULT_TIMEOUT_SECONDS
 
 
-def get_sampling_profile(mode: str) -> SamplingProfile:
-    return _profile(effective_settings(), "instruct" if mode == "instruct" else "thinking")
+def get_sampling_profile(thinking: str) -> SamplingProfile:
+    """Thinking off samples with the instruct profile, any thinking with the thinking one."""
+    return _profile(effective_settings(), "instruct" if thinking == "off" else "thinking")
 
 
 def build_sampling_extra_body(
-    mode: str,
+    thinking: str,
     *,
-    effort: str | None = DEFAULT_REASONING_EFFORT,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
 ) -> dict[str, object]:
-    """``effort=None`` leaves the level to the template, for models that have none."""
-    profile = get_sampling_profile(mode)
+    profile = get_sampling_profile(thinking)
 
     extra: dict[str, object] = {
         "top_k": get_top_k(),
@@ -90,13 +88,18 @@ def build_sampling_extra_body(
     }
     if profile.repeat_penalty != NEUTRAL_REPEAT_PENALTY:
         extra["repeat_penalty"] = profile.repeat_penalty
-    if mode == "instruct":
+    if thinking == "off":
+        # Qwen4's template raises on a level beside thinking off.
         extra["chat_template_kwargs"] = {"enable_thinking": False}
     else:
-        kwargs: dict[str, object] = {"preserve_thinking": preserve_thinking}
-        if effort is not None:
-            kwargs["reasoning_effort"] = effort
-            extra["reasoning_effort"] = effort
+        # Gemma 4's template thinks only when asked.
+        kwargs: dict[str, object] = {
+            "enable_thinking": True,
+            "preserve_thinking": preserve_thinking,
+        }
+        if thinking != "on":
+            kwargs["reasoning_effort"] = thinking
+            extra["reasoning_effort"] = thinking
         extra["chat_template_kwargs"] = kwargs
 
     return extra

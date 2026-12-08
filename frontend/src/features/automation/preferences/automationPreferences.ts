@@ -6,7 +6,7 @@ import { DEFAULT_TRAINING_MODEL } from "@/features/automation/lib/training";
 import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
 import type {
   AutomationSettingsResponse,
-  ReasoningEffort,
+  Thinking,
   WatermarkOpacity,
   WatermarkPosition,
   WatermarkSizeName,
@@ -33,7 +33,7 @@ export type JobSettingsByType = {
   comfy_showcase: AutomationSettings["comfy_showcase"];
 };
 
-const DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium";
+const DEFAULT_THINKING: Thinking = "max";
 const DEFAULT_PRESERVE_THINKING = true;
 const DEFAULT_WATERMARK_SIZE: WatermarkSizeName = "medium";
 const DEFAULT_WATERMARK_OPACITY: WatermarkOpacity = 50;
@@ -51,8 +51,7 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
   return {
     folder_path: normalizeFolderPath(folderPath),
     auto_caption: {
-      mode: "thinking",
-      reasoning_effort: DEFAULT_REASONING_EFFORT,
+      thinking: DEFAULT_THINKING,
       preserve_thinking: DEFAULT_PRESERVE_THINKING,
       caption_audio: false,
     },
@@ -66,15 +65,13 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
     },
     backup_captions: {},
     verify_captions: {
-      mode: "thinking",
-      reasoning_effort: DEFAULT_REASONING_EFFORT,
+      thinking: DEFAULT_THINKING,
       preserve_thinking: DEFAULT_PRESERVE_THINKING,
       instruction: "",
       sysprompt_placement: "off",
     },
     edit_captions: {
-      mode: "instruct",
-      reasoning_effort: DEFAULT_REASONING_EFFORT,
+      thinking: DEFAULT_THINKING,
       preserve_thinking: DEFAULT_PRESERVE_THINKING,
       instruction: "",
       vision: false,

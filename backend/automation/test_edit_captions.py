@@ -523,7 +523,7 @@ class EditCaptionsRequestTests(unittest.TestCase):
             client,
             build_edit_system_prompt(INSTRUCTION),
             ORIGINAL,
-            settings=ModelSettings(mode="thinking", effort="low"),
+            settings=ModelSettings(thinking="low"),
         )
 
         user_message = client.last["messages"][1]
@@ -532,10 +532,10 @@ class EditCaptionsRequestTests(unittest.TestCase):
         self.assertIn(ORIGINAL, user_message["content"])
         self.assertEqual(client.last["extra_body"]["reasoning_effort"], "low")
 
-    def test_a_run_sends_the_level_the_served_template_accepts(self) -> None:
-        cases = ((("low", "xhigh"), "max", "xhigh"), ((), "medium", None))
-        for efforts, chosen, sent in cases:
-            with self.subTest(efforts=efforts), TempMediaFolder() as root:
+    def test_a_run_sends_the_choice_the_served_template_offers(self) -> None:
+        cases = ((("low", "xhigh"), "max", "xhigh"), (("off", "on"), "medium", None))
+        for offered, chosen, sent in cases:
+            with self.subTest(offered=offered), TempMediaFolder() as root:
                 _captioned(root, "photo.png")
                 client = FakeChatClient(EDITED)
 
@@ -543,11 +543,11 @@ class EditCaptionsRequestTests(unittest.TestCase):
                     patch("automation.served_model.model_client") as factory,
                     patch(
                         "automation.served_model.read_served_model",
-                        return_value=ServedModel("served", efforts),
+                        return_value=ServedModel("served", offered),
                     ),
                 ):
                     factory.return_value.__enter__.return_value = client
-                    _run(root, mode="thinking", reasoning_effort=chosen)
+                    _run(root, thinking=chosen)
 
                 self.assertEqual(client.last["extra_body"].get("reasoning_effort"), sent)
                 kwargs = client.last["extra_body"]["chat_template_kwargs"]

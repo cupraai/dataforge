@@ -109,13 +109,22 @@ describe("stepSummary", () => {
       stepSummary({
         job_type: "auto_caption",
         settings: {
-          mode: "thinking",
-          reasoning_effort: "xhigh",
+          thinking: "xhigh",
           preserve_thinking: true,
           caption_audio: true,
         },
       }),
-    ).toBe("Thinking, extra high effort · with audio");
+    ).toBe("Thinking extra high · with audio");
+    expect(
+      stepSummary({
+        job_type: "auto_caption",
+        settings: {
+          thinking: "none",
+          preserve_thinking: true,
+          caption_audio: false,
+        },
+      }),
+    ).toBe("Thinking none");
     expect(
       stepSummary({
         job_type: "split_video",
@@ -135,8 +144,7 @@ describe("stepSummary", () => {
     const summary = stepSummary({
       job_type: "edit_captions",
       settings: {
-        mode: "instruct",
-        reasoning_effort: "medium",
+        thinking: "off",
         preserve_thinking: true,
         instruction: "Rewrite every caption in the present tense and drop camera jargon entirely.",
         vision: false,
@@ -145,6 +153,6 @@ describe("stepSummary", () => {
       },
     });
 
-    expect(summary).toMatch(/^Instruct · "Rewrite every caption in the present te…"$/);
+    expect(summary).toMatch(/^Thinking off · "Rewrite every caption in the present te…"$/);
   });
 });

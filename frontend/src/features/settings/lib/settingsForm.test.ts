@@ -69,9 +69,9 @@ describe("settings form", () => {
   it.each([
     ["draft_caption_threshold", "12.5", "Draft threshold needs a whole number of at least 1."],
     ["thumbnail_cache_max_mb", "-1", "Cache limit needs a whole number of at least 0."],
-    ["instruct_temperature", "", "Instruct temperature needs a number from 0 to 2."],
-    ["instruct_temperature", "2.5", "Instruct temperature needs a number from 0 to 2."],
-    ["instruct_top_p", "0", "Instruct top-p needs a number from 0.01 to 1."],
+    ["instruct_temperature", "", "Thinking off temperature needs a number from 0 to 2."],
+    ["instruct_temperature", "2.5", "Thinking off temperature needs a number from 0 to 2."],
+    ["instruct_top_p", "0", "Thinking off top-p needs a number from 0.01 to 1."],
     ["vision_model", "   ", "Model needs a value."],
   ] as const)("refuses %s = %j before sending", (key, value, error) => {
     const draft = editDraftValue(draftFromSettings(saved), key, value);

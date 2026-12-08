@@ -201,12 +201,12 @@ const SECTIONS: Section[] = [
         columns: true,
         groups: [
           {
-            title: "Reasoning",
+            title: "Thinking",
             icon: iconBrain,
             rows: samplingRows("thinking"),
           },
           {
-            title: "Instruct",
+            title: "Thinking off",
             icon: iconZap,
             rows: samplingRows("instruct"),
           },

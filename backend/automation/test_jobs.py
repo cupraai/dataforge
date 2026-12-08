@@ -45,19 +45,17 @@ class JobManagerQueueTests(unittest.TestCase):
 
             # The patch outlives the job so its worker never reaches a real server.
             with patch("automation.auto_caption.complete_caption", return_value=None):
-                job = job_manager.queue_job("auto_caption", root, mode="instruct")
+                job = job_manager.queue_job("auto_caption", root, thinking="off")
                 status = job.status
                 wait_for_job(job.id)
 
             self.assertIn(status, {"queued", "running"})
             self.assertEqual(job.job_type, "auto_caption")
-            self.assertEqual(job.auto_caption_mode, "instruct")
 
             stored = get_job_from_store(job.id)
             self.assertIsNotNone(stored)
             assert stored is not None
             self.assertEqual(stored["folder"], str(root.resolve()))
-            self.assertEqual(stored.get("auto_caption_mode"), "instruct")
 
     def test_get_active_job_for_folder_prefers_memory(self) -> None:
         with TempMediaFolder() as root:
@@ -205,13 +203,12 @@ class JobManagerExecutionTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             with patch("automation.auto_caption.complete_caption", return_value=None):
-                job = job_manager.queue_job("auto_caption", root, mode="thinking")
+                job = job_manager.queue_job("auto_caption", root, thinking="medium")
                 finished = wait_for_job(job.id)
 
             self.assertEqual(finished.status, "failed")
             self.assertEqual(finished.stats.get("api_error"), 1)
             self.assertIn("Failed auto-caption", finished.error or "")
-            self.assertEqual(finished.auto_caption_mode, "thinking")
 
             stored = get_job_from_store(job.id)
             self.assertIsNotNone(stored)
@@ -612,7 +609,7 @@ class JobManagerLifecycleTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             with patch("automation.auto_caption.complete_caption", return_value=None):
-                job = job_manager.queue_job("auto_caption", root, mode="thinking")
+                job = job_manager.queue_job("auto_caption", root, thinking="medium")
                 wait_for_job(job.id)
 
             self.assertTrue(job_manager.delete_job(job.id))

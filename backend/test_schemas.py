@@ -96,22 +96,20 @@ class JobResponseSchemaTests(unittest.TestCase):
             self.assertEqual(_job(status=status).status, status)
 
 
-class ReasoningEffortSchemaTests(unittest.TestCase):
+class ThinkingSchemaTests(unittest.TestCase):
     """Chat templates raise on an unrecognised effort, so the API must reject it first."""
 
-    def test_accepts_every_level_a_template_defines(self) -> None:
-        for effort in ("low", "medium", "high", "xhigh", "max"):
-            self.assertEqual(
-                AutoCaptionStartRequest(reasoning_effort=effort).reasoning_effort, effort
-            )
+    def test_accepts_off_on_and_every_level_a_template_defines(self) -> None:
+        for thinking in ("off", "on", "none", "low", "medium", "high", "xhigh", "max"):
+            self.assertEqual(AutoCaptionStartRequest(thinking=thinking).thinking, thinking)
 
     def test_defaults_to_medium(self) -> None:
-        self.assertEqual(AutoCaptionStartRequest().reasoning_effort, "medium")
+        self.assertEqual(AutoCaptionStartRequest().thinking, "max")
 
     def test_rejects_a_level_no_template_defines(self) -> None:
-        for effort in ("none", "minimal", "extreme"):
-            with self.subTest(effort=effort), self.assertRaises(ValidationError):
-                AutoCaptionStartRequest(reasoning_effort=effort)
+        for thinking in ("minimal", "extreme", "instruct"):
+            with self.subTest(thinking=thinking), self.assertRaises(ValidationError):
+                AutoCaptionStartRequest(thinking=thinking)
 
 
 class TrainingModelSchemaTests(unittest.TestCase):

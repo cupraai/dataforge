@@ -12,7 +12,7 @@ export interface SettingField {
   step?: number;
 }
 
-function sampling(mode: "Reasoning" | "Instruct") {
+function sampling(mode: "Thinking" | "Thinking off") {
   const field = (label: string, step: number): SettingField => ({
     label,
     kind: "decimal",
@@ -28,8 +28,8 @@ function sampling(mode: "Reasoning" | "Instruct") {
   };
 }
 
-const THINKING = sampling("Reasoning");
-const INSTRUCT = sampling("Instruct");
+const THINKING = sampling("Thinking");
+const INSTRUCT = sampling("Thinking off");
 
 export const SETTING_FIELDS: Record<AppSettingKey, SettingField> = {
   vision_base_url: { label: "Server URL", kind: "url" },

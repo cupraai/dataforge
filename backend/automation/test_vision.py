@@ -76,7 +76,7 @@ class RetryReencodeWorkaroundTests(unittest.TestCase):
             MediaFrames(images=[Image.new("RGB", (64, 64), color="blue")]),
             "Caption it.",
             media_kind="image",
-            settings=ModelSettings(mode="instruct"),
+            settings=ModelSettings(thinking="off"),
             attempt=attempt,
         )
         return image_urls(client.last["messages"])

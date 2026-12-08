@@ -10,7 +10,7 @@ from app_settings import NO_API_KEY, SETTING_DEFAULTS
 from openai_settings import (
     CONNECT_TIMEOUT_SECONDS,
     DEFAULT_PRESERVE_THINKING,
-    DEFAULT_REASONING_EFFORT,
+    DEFAULT_THINKING,
     DEFAULT_TIMEOUT_SECONDS,
     NEUTRAL_REPEAT_PENALTY,
     SamplingProfile,
@@ -44,12 +44,13 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_openai_model(), DEFAULT_OPENAI_MODEL)
             self.assertEqual(get_max_tokens(), DEFAULT_MAX_TOKENS)
             self.assertEqual(get_top_k(), DEFAULT_TOP_K)
-            self.assertEqual(get_sampling_profile("thinking"), THINKING_DEFAULTS)
-            self.assertEqual(get_sampling_profile("instruct"), INSTRUCT_DEFAULTS)
+            self.assertEqual(get_sampling_profile("high"), THINKING_DEFAULTS)
+            self.assertEqual(get_sampling_profile("off"), INSTRUCT_DEFAULTS)
 
-    def test_unknown_mode_falls_back_to_the_thinking_profile(self) -> None:
+    def test_every_choice_but_off_samples_with_the_thinking_profile(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(get_sampling_profile("unsupported"), THINKING_DEFAULTS)
+            for thinking in ("on", "none", "low", "max"):
+                self.assertEqual(get_sampling_profile(thinking), THINKING_DEFAULTS, thinking)
 
     def test_reads_environment_overrides(self) -> None:
         with patch.dict(
@@ -79,7 +80,7 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_max_tokens(), 2048)
             self.assertEqual(get_top_k(), 40)
             self.assertEqual(
-                get_sampling_profile("thinking"),
+                get_sampling_profile("medium"),
                 SamplingProfile(
                     temperature=0.5,
                     presence_penalty=0.25,
@@ -89,7 +90,7 @@ class OpenAISettingsTests(unittest.TestCase):
                 ),
             )
             self.assertEqual(
-                get_sampling_profile("instruct"),
+                get_sampling_profile("off"),
                 SamplingProfile(
                     temperature=0.2,
                     presence_penalty=1.0,
@@ -119,20 +120,20 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_max_tokens(), DEFAULT_MAX_TOKENS)
             self.assertEqual(get_top_k(), DEFAULT_TOP_K)
             self.assertEqual(
-                get_sampling_profile("thinking").temperature,
+                get_sampling_profile("medium").temperature,
                 THINKING_DEFAULTS.temperature,
             )
-            self.assertEqual(get_sampling_profile("instruct").top_p, INSTRUCT_DEFAULTS.top_p)
+            self.assertEqual(get_sampling_profile("off").top_p, INSTRUCT_DEFAULTS.top_p)
 
     def test_extra_body_omits_repeat_penalty_at_the_neutral_value(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            for mode in ("thinking", "instruct"):
-                extra = build_sampling_extra_body(mode)
-                self.assertNotIn("repeat_penalty", extra, mode)
+            for thinking in ("medium", "off"):
+                extra = build_sampling_extra_body(thinking)
+                self.assertNotIn("repeat_penalty", extra, thinking)
                 self.assertEqual(extra["top_k"], DEFAULT_TOP_K)
                 self.assertIn("min_p", extra)
 
-    def test_extra_body_includes_configured_repeat_penalty_per_mode(self) -> None:
+    def test_extra_body_includes_the_repeat_penalty_of_each_profile(self) -> None:
         with patch.dict(
             os.environ,
             {
@@ -141,56 +142,56 @@ class OpenAISettingsTests(unittest.TestCase):
             },
             clear=True,
         ):
-            self.assertEqual(build_sampling_extra_body("thinking")["repeat_penalty"], 1.1)
-            self.assertEqual(build_sampling_extra_body("instruct")["repeat_penalty"], 1.2)
+            self.assertEqual(build_sampling_extra_body("medium")["repeat_penalty"], 1.1)
+            self.assertEqual(build_sampling_extra_body("off")["repeat_penalty"], 1.2)
 
-    def test_extra_body_disables_thinking_only_for_instruct(self) -> None:
+    def test_off_turns_thinking_off_without_a_level(self) -> None:
+        # Qwen4's template raises on a level beside thinking off.
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(
-                build_sampling_extra_body("instruct")["chat_template_kwargs"],
-                {"enable_thinking": False},
-            )
-            # Instruct has no reasoning to size, so the effort keys stay out entirely.
-            self.assertNotIn("reasoning_effort", build_sampling_extra_body("instruct"))
+            extra = build_sampling_extra_body("off")
+            self.assertEqual(extra["chat_template_kwargs"], {"enable_thinking": False})
+            self.assertNotIn("reasoning_effort", extra)
 
-    def test_thinking_sends_reasoning_defaults_both_ways(self) -> None:
-        # Sent even at the default, since the template falls back to xhigh.
+    def test_a_level_turns_thinking_on_and_is_sent_both_ways(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            extra = build_sampling_extra_body("thinking")
+            extra = build_sampling_extra_body(DEFAULT_THINKING)
             self.assertEqual(
                 extra["chat_template_kwargs"],
                 {
-                    "reasoning_effort": DEFAULT_REASONING_EFFORT,
+                    "enable_thinking": True,
                     "preserve_thinking": DEFAULT_PRESERVE_THINKING,
+                    "reasoning_effort": DEFAULT_THINKING,
                 },
             )
-            self.assertEqual(extra["reasoning_effort"], DEFAULT_REASONING_EFFORT)
+            self.assertEqual(extra["reasoning_effort"], DEFAULT_THINKING)
 
-    def test_thinking_carries_each_supported_effort(self) -> None:
+    def test_each_level_is_sent_as_the_effort(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            for effort in ("low", "medium", "high", "xhigh", "max"):
-                extra = build_sampling_extra_body("thinking", effort=effort)
+            for level in ("none", "low", "medium", "high", "xhigh", "max"):
+                extra = build_sampling_extra_body(level)
                 kwargs = extra["chat_template_kwargs"]
                 assert isinstance(kwargs, dict)
-                self.assertEqual(kwargs["reasoning_effort"], effort)
-                self.assertEqual(extra["reasoning_effort"], effort)
+                self.assertEqual(kwargs["reasoning_effort"], level)
+                self.assertEqual(extra["reasoning_effort"], level)
 
-    def test_a_model_without_levels_gets_no_effort_key(self) -> None:
+    def test_on_turns_thinking_on_and_leaves_the_level_to_the_template(self) -> None:
+        # Gemma 4's template thinks only when asked, and has no levels.
         with patch.dict(os.environ, {}, clear=True):
-            extra = build_sampling_extra_body("thinking", effort=None)
+            extra = build_sampling_extra_body("on")
             self.assertNotIn("reasoning_effort", extra)
             self.assertEqual(
-                extra["chat_template_kwargs"], {"preserve_thinking": DEFAULT_PRESERVE_THINKING}
+                extra["chat_template_kwargs"],
+                {"enable_thinking": True, "preserve_thinking": DEFAULT_PRESERVE_THINKING},
             )
 
     def test_thinking_carries_preserve_thinking_off(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            kwargs = build_sampling_extra_body("thinking", preserve_thinking=False)[
+            kwargs = build_sampling_extra_body("high", preserve_thinking=False)[
                 "chat_template_kwargs"
             ]
             assert isinstance(kwargs, dict)
             self.assertIs(kwargs["preserve_thinking"], False)
-            self.assertEqual(kwargs["reasoning_effort"], DEFAULT_REASONING_EFFORT)
+            self.assertEqual(kwargs["reasoning_effort"], "high")
 
     def test_neutral_repeat_penalty_is_explicitly_omitted(self) -> None:
         with patch.dict(
@@ -198,7 +199,7 @@ class OpenAISettingsTests(unittest.TestCase):
             {"OPENAI_INSTRUCT_REPEAT_PENALTY": str(NEUTRAL_REPEAT_PENALTY)},
             clear=True,
         ):
-            self.assertNotIn("repeat_penalty", build_sampling_extra_body("instruct"))
+            self.assertNotIn("repeat_penalty", build_sampling_extra_body("off"))
 
     def test_create_openai_client_uses_resolved_settings(self) -> None:
         with (
