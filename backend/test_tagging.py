@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -14,6 +15,7 @@ from testing_fixtures import (
     forget_preferences,
     forget_saved_settings,
     isolate_test_database,
+    playable_video_bytes,
     write_media,
     write_safetensors,
     write_wav,
@@ -98,6 +100,8 @@ class TaggingTestCase(unittest.TestCase):
         self.addCleanup(forget_preferences, FOLDER_FAVORITES_KEY)
         self.addCleanup(forget_saved_settings)
         self.addCleanup(_forget_tagging_switch)
+        # Fixtures are written moments before each test tags them.
+        self.enterContext(patch("tagging_worker.WRITE_SETTLE_SECONDS", 0.0))
 
         temp = TempMediaFolder()
         self.root = temp.__enter__().resolve()
@@ -280,6 +284,25 @@ class TaggingWorkerTests(TaggingTestCase):
         self.assertEqual(self.models[0].tagged, 0)
         self.assertIn("broken.png", folder_tag_rows(self.root))
         self.assertEqual(worker.step(), IDLE_SECONDS)
+
+    def test_a_video_still_being_written_waits_until_it_settles(self) -> None:
+        self.enterContext(patch("tagging_worker.WRITE_SETTLE_SECONDS", 60.0))
+        finished = playable_video_bytes()
+        clip = self.root / "clip.mp4"
+        clip.write_bytes(finished[: finished.index(b"moov") - 4])
+        add_folder_favorite(str(self.root))
+        worker = self.make_worker()
+
+        with self.assertNoLogs("automation.vision"):
+            self.assertEqual(worker.step(), IDLE_SECONDS)
+        self.assertEqual(folder_tag_rows(self.root), {})
+
+        clip.write_bytes(finished)
+        an_hour_ago = time.time_ns() - 3_600_000_000_000
+        os.utime(clip, ns=(an_hour_ago, an_hour_ago))
+        self.run_until_idle(worker)
+
+        self.assertEqual(self.listed(self.root)["clip.mp4"], [{"label": "dog", "confidence": 0.9}])
 
     def test_pushes_the_folder_being_tagged_and_then_idle_but_not_every_file(self) -> None:
         for index in range(3):
