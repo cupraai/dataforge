@@ -29,6 +29,13 @@ describe("folderExpansion", () => {
     expect(readFolderExpanded("C:\\Photos\\Album\\\\")).toBe(true);
   });
 
+  it("keeps POSIX folders that differ only in case apart", () => {
+    writeFolderExpanded("/home/dev/Album", true);
+
+    expect(readFolderExpanded("/home/dev/Album/")).toBe(true);
+    expect(readFolderExpanded("/home/dev/album")).toBe(false);
+  });
+
   it("stores one entry per folder however often it is toggled", () => {
     writeFolderExpanded("C:\\Photos\\Album", true);
     writeFolderExpanded("C:\\Photos\\Album", true);

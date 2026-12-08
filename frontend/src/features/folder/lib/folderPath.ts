@@ -19,9 +19,21 @@ export function normalizeFolderPath(path: string): string {
   return trimmed.replace(/\\+$/, "");
 }
 
-/** One spelling per folder, for comparisons and cache keys: `/` separators, lowercased. */
+/** A drive-letter or network-share path, as `normalizeFolderPath` spells it. */
+function isWindowsFolderPath(normalized: string): boolean {
+  return /^(?:[A-Za-z]:|\\\\)/.test(normalized);
+}
+
+/** One spelling per folder; only a Windows path folds case, as POSIX names are case-sensitive. */
+export function folderCaseKey(path: string): string {
+  const normalized = normalizeFolderPath(path);
+  return isWindowsFolderPath(normalized) ? normalized.toLowerCase() : normalized;
+}
+
+/** One spelling per folder, for comparisons: `/` separators, Windows paths lowercased. */
 export function folderKey(path: string): string {
-  return normalizeFolderPath(path).replace(/\\/g, "/").toLowerCase();
+  const key = folderCaseKey(path);
+  return isWindowsFolderPath(key) ? key.replace(/\\/g, "/") : key;
 }
 
 export function foldersMatch(a: string | null | undefined, b: string | null | undefined): boolean {

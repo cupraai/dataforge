@@ -1,11 +1,11 @@
-import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
+import { folderCaseKey } from "@/features/folder/lib/folderPath";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 
 const CACHE_KEY = "folder-grid-expanded";
 const CACHE_LIMIT = 50;
 
 function cacheKeyFor(folderPath: string): string {
-  return normalizeFolderPath(folderPath).toLowerCase();
+  return folderCaseKey(folderPath);
 }
 
 function parseCache(value: unknown): string[] | null {

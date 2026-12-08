@@ -16,6 +16,7 @@ isolate_test_database()
 from automation import jobs_store
 from automation.jobs import JOB_SPECS, Job, job_manager
 from automation.jobs_store import get_job as get_job_from_store
+from filesystem import normalize_user_path
 from notifications_store import (
     clear_notifications_for_tests,
     init_notifications_table,
@@ -852,7 +853,8 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         with patch.dict(JOB_SPECS, {"batch_rename": spec}):
             job_manager.initialize()
 
-        self.assertEqual(repaired, [Path(r"C:\Photos")])
+        # The store normalizes folders; on POSIX this Windows path resolves under the cwd.
+        self.assertEqual(repaired, [normalize_user_path(r"C:\Photos")])
 
     def test_a_failed_repair_does_not_stop_the_start(self) -> None:
         cut_off = Job(

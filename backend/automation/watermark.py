@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+import os
 import re
+import sys
 import tempfile
 from contextlib import suppress
 from dataclasses import dataclass
@@ -82,9 +84,14 @@ MAX_WATERMARK_IMAGE_PIXELS = 40_000_000
 WATERMARK_TEMP_MARKER = ".watermark-tmp"
 WATERMARK_STALE_MARKER = ".watermark-stale"
 
+_WINDOWS_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+
 FONT_CANDIDATES: tuple[str, ...] = (
-    r"C:\Windows\Fonts\segoeui.ttf",
-    r"C:\Windows\Fonts\arial.ttf",
+    *(
+        (str(_WINDOWS_FONTS / "segoeui.ttf"), str(_WINDOWS_FONTS / "arial.ttf"))
+        if sys.platform == "win32"
+        else ()
+    ),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
