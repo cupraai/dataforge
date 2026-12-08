@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import logging
+import multiprocessing
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import Mock, patch
+
+import uvicorn
 
 ROOT = Path(__file__).resolve().parent.parent
 DEV_SERVER_PATH = ROOT / "scripts" / "dev_server.py"
@@ -82,3 +89,92 @@ class DevServerReloadSettingsTests(unittest.TestCase):
                     log_level=level,
                 )
                 self.assertEqual(kwargs["log_level"], level)
+
+
+class StuckWorker:
+    """A worker that never exits on its own, like one hung in the GPU driver."""
+
+    pid = 4321
+
+    def __init__(self, *, dies_when_killed: bool) -> None:
+        self.dies_when_killed = dies_when_killed
+        self.killed = False
+
+    def join(self, timeout: float | None = None) -> None:
+        pass
+
+    def is_alive(self) -> bool:
+        return not (self.killed and self.dies_when_killed)
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def terminate(self) -> None:
+        pass
+
+
+class BoundedWorkerExitTests(unittest.TestCase):
+    """uvicorn's reloader waits forever for its worker; one stuck exiting must not hold the port."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.dev_server = _load_dev_server()
+
+    def setUp(self) -> None:
+        for name in ("WORKER_EXIT_SECONDS", "WORKER_KILL_SECONDS"):
+            patcher = patch.object(self.dev_server, name, 0)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_worker_stuck_exiting_is_killed(self) -> None:
+        worker = StuckWorker(dies_when_killed=True)
+
+        with self.assertLogs("uvicorn.error", logging.WARNING):
+            self.assertTrue(self.dev_server.wait_for_worker_exit(worker))
+
+        self.assertTrue(worker.killed)
+
+    def test_a_worker_that_survives_a_kill_is_left_behind(self) -> None:
+        worker = StuckWorker(dies_when_killed=False)
+
+        with self.assertLogs("uvicorn.error", logging.WARNING) as logs:
+            self.assertFalse(self.dev_server.wait_for_worker_exit(worker))
+
+        self.assertIn("leaving it behind", logs.output[-1])
+
+    def test_a_real_worker_is_killed_once_its_time_is_up(self) -> None:
+        process = multiprocessing.get_context("spawn").Process(target=time.sleep, args=(60,))
+        process.start()
+        self.addCleanup(process.join, 5)
+        self.addCleanup(process.kill)
+        started = time.monotonic()
+
+        # A kill takes a moment to land.
+        with (
+            patch.object(self.dev_server, "WORKER_KILL_SECONDS", 5),
+            self.assertLogs("uvicorn.error", logging.WARNING),
+        ):
+            self.assertTrue(self.dev_server.wait_for_worker_exit(process))
+
+        self.assertFalse(process.is_alive())
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_reload_starts_a_new_worker_past_one_that_will_not_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as reload_dir:
+            config = uvicorn.Config(
+                "main:app", reload=True, reload_dirs=[reload_dir], log_config=None
+            )
+            reloader = self.dev_server.BoundedReload(config, target=lambda **_: None, sockets=[])
+        reloader.process = StuckWorker(dies_when_killed=False)
+        fresh = Mock()
+
+        with (
+            patch.object(self.dev_server.os, "kill"),
+            patch.object(self.dev_server, "get_subprocess", return_value=fresh),
+            patch("sys.stdout", new_callable=io.StringIO),
+            self.assertLogs("uvicorn.error", logging.WARNING),
+        ):
+            reloader.restart()
+
+        self.assertIs(reloader.process, fresh)
+        fresh.start.assert_called_once_with()

@@ -4,12 +4,18 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
+import signal
 import sys
+from contextlib import suppress
+from multiprocessing.context import SpawnProcess
 from pathlib import Path
 from typing import Any
 
 import uvicorn
+from uvicorn._subprocess import get_subprocess
+from uvicorn.supervisors import ChangeReload
 
 # Before any backend import: older interpreters die on PEP 695 with a bare SyntaxError.
 from py_version import require_python
@@ -35,6 +41,79 @@ RELOAD_DELAY = 1.0
 
 # Cap how long a reload waits for open connections; SSE streams otherwise never close.
 GRACEFUL_SHUTDOWN_SECONDS = 2
+
+# Past the graceful cap and the lifespan's own second, a worker still running is stuck exiting.
+WORKER_EXIT_SECONDS = GRACEFUL_SHUTDOWN_SECONDS + 8
+WORKER_KILL_SECONDS = 5
+
+logger = logging.getLogger("uvicorn.error")
+
+
+def wait_for_worker_exit(process: SpawnProcess) -> bool:
+    """False when the worker outlives a kill too, and is left behind.
+
+    A worker that used CUDA can hang in the GPU driver while exiting, and Windows then cannot
+    finish killing it either (seen for hours). Waiting on it would keep the port with no server.
+    """
+    process.join(WORKER_EXIT_SECONDS)
+    if not process.is_alive():
+        return True
+    logger.warning(
+        "API worker %s did not exit within %s s; killing it", process.pid, WORKER_EXIT_SECONDS
+    )
+    process.kill()
+    process.join(WORKER_KILL_SECONDS)
+    if not process.is_alive():
+        return True
+    logger.warning(
+        "API worker %s survived a kill, likely stuck in a driver; leaving it behind", process.pid
+    )
+    return False
+
+
+class BoundedReload(ChangeReload):
+    """uvicorn's reloader, except that it stops waiting for a worker that will not exit.
+
+    uvicorn 0.55 joins the old worker with no timeout. The signalling is copied from its
+    ``restart`` and ``shutdown``.
+    """
+
+    def restart(self) -> None:
+        if sys.platform == "win32":
+            self.is_restarting = True
+            if self.process.pid is not None:
+                os.kill(self.process.pid, signal.CTRL_C_EVENT)
+            # The worker only handles the Ctrl+C event after a write to the console.
+            sys.stdout.write(" ")
+            sys.stdout.flush()
+        else:
+            self.process.terminate()
+        wait_for_worker_exit(self.process)
+
+        self.process = get_subprocess(config=self.config, target=self.target, sockets=self.sockets)
+        self.process.start()
+
+    def shutdown(self) -> None:
+        # On Windows the console's Ctrl+C has reached the worker already.
+        if sys.platform == "win32":
+            self.should_exit.set()
+        else:
+            self.process.terminate()
+        wait_for_worker_exit(self.process)
+
+        for sock in self.sockets:
+            sock.close()
+
+
+def serve(kwargs: dict[str, Any]) -> None:
+    """``uvicorn.run``, with ``BoundedReload`` in place of its reloader."""
+    if not kwargs["reload"]:
+        uvicorn.run(**kwargs)
+        return
+    config = uvicorn.Config(**kwargs)
+    server = uvicorn.Server(config=config)
+    with suppress(KeyboardInterrupt):
+        BoundedReload(config, target=server.run, sockets=[config.bind_socket()]).run()
 
 def _parse_args(
     argv: list[str] | None, *, default_port: int, default_reload: bool
@@ -119,4 +198,4 @@ if __name__ == "__main__":
         reload=options.reload,
         log_level=resolve_log_level(),
     )
-    uvicorn.run(**kwargs)
+    serve(kwargs)
