@@ -45,12 +45,25 @@ LOADING_DETAIL = "The first load downloads the model, about 500 MB."
 #: Files that fail in a row before the model, not the files, is taken to be the problem.
 MAX_CONSECUTIVE_FAILURES = 3
 
+#: A file modified more recently may still be being written, as ComfyUI writes its videos.
+WRITE_SETTLE_SECONDS = 10.0
+
 
 @dataclass(frozen=True)
 class PendingFile:
     folder: Path
     entry: ScannedEntry
     media_type: str
+
+
+def _may_still_be_written(path: Path, now: float) -> bool:
+    """Asks the file itself: on Windows a scan's size and mtime lag while it is being written."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return True
+    # Either side of now, so a file dated in the future is not put off until then.
+    return abs(now - mtime) < WRITE_SETTLE_SECONDS
 
 
 def pending_in_folder(folder: Path) -> list[PendingFile]:
@@ -64,13 +77,15 @@ def pending_in_folder(folder: Path) -> list[PendingFile]:
     if gone:
         forget_media_tags(folder, gone)
 
+    now = time.time()
     pending: list[PendingFile] = []
     for entry in scan.media:
         media_type = get_media_type(entry.path)
         if media_type is None or media_type in {"audio", "model"}:
             continue
         row = rows.get(entry.name)
-        if row is None or row.queued_for_retag or not row.matches(entry.mtime_ns, entry.size):
+        changed = row is None or row.queued_for_retag or not row.matches(entry.mtime_ns, entry.size)
+        if changed and not _may_still_be_written(entry.path, now):
             pending.append(PendingFile(folder, entry, media_type))
     return pending
 
