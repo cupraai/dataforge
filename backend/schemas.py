@@ -89,7 +89,10 @@ type ModelKind = Literal[
 type WatermarkSizeName = Literal["small", "medium", "large"]
 #: Shared by the text and the PNG mark.
 type WatermarkOpacity = Literal[25, 50, 75, 100]
-type WatermarkPosition = Literal["top_left", "top_right", "center", "bottom_left", "bottom_right"]
+#: ``tiled`` repeats the mark over the whole frame, each row shifted along from the one above.
+type WatermarkPosition = Literal[
+    "top_left", "top_right", "center", "bottom_left", "bottom_right", "tiled"
+]
 
 #: Which sampler input a workflow's text reached; anything not named negative counts as positive.
 type ComfyPromptRole = Literal["positive", "negative"]

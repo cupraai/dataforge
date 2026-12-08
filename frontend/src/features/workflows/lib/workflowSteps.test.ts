@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { JOB_GROUPS } from "@/features/jobs/lib/jobMeta";
-import type { WorkflowStep } from "@/shared/types";
+import type { WatermarkJobSettings, WorkflowStep } from "@/shared/types";
 import { stepSummary } from "./stepSummary";
 import {
   addStepBlock,
@@ -138,6 +138,33 @@ describe("stepSummary", () => {
         },
       }),
     ).toBe("Every 4 s · at least 1 s");
+  });
+
+  it("says when a watermark step tiles a mark", () => {
+    const settings: WatermarkJobSettings = {
+      text_enabled: false,
+      text: "",
+      size: "medium",
+      opacity: 50,
+      position: "bottom_right",
+      image_enabled: true,
+      image_size: "medium",
+      image_opacity: 100,
+      image_position: "top_right",
+      strip_metadata: false,
+    };
+
+    const summary = (patch: Partial<WatermarkJobSettings>) =>
+      stepSummary({ job_type: "watermark", settings: { ...settings, ...patch } });
+    expect(summary({})).toBe("Image");
+    expect(summary({ image_position: "tiled" })).toBe("Tiled image");
+    expect(summary({ image_enabled: false, text_enabled: true })).toBe("Text");
+    expect(summary({ image_enabled: false, text_enabled: true, position: "tiled" })).toBe(
+      "Tiled text",
+    );
+    expect(summary({ text_enabled: true, text: "Sample", position: "tiled" })).toBe(
+      'Tiled "Sample" · Image',
+    );
   });
 
   it("shortens long text with an ellipsis", () => {

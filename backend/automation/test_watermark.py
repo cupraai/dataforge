@@ -6,6 +6,7 @@ isolate_test_database()
 
 import subprocess
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from automation.watermark import (
     WATERMARK_SIZES,
     WATERMARK_STALE_MARKER,
     WATERMARK_TEMP_MARKER,
+    FrameLayer,
     ImageMark,
     TextMark,
     build_drawtext_filter,
@@ -240,7 +242,8 @@ class WatermarkValidationTests(unittest.TestCase):
         self.assertEqual(resolve_watermark_alpha(75), 0.75)
 
     def test_resolves_known_positions(self) -> None:
-        for position in ("top_left", "top_right", "center", "bottom_left", "bottom_right"):
+        positions = ("top_left", "top_right", "center", "bottom_left", "bottom_right", "tiled")
+        for position in positions:
             with self.subTest(position=position):
                 self.assertEqual(resolve_watermark_position(position), position)
 
@@ -565,6 +568,7 @@ class WatermarkVideoTests(unittest.TestCase):
                 Path("out.mp4"),
                 text=text_mark("Sample Studio"),
                 image=None,
+                scratch=Path("scratch"),
                 ffmpeg="ffmpeg",
             )
 
@@ -906,13 +910,100 @@ def store_watermark_png(
     test.addCleanup(path.unlink, missing_ok=True)
 
 
-def red_box(image: Image.Image) -> tuple[int, int, int, int] | None:
+def red_mask(image: Image.Image) -> Image.Image:
     red, green, _blue = image.convert("RGB").split()
     # Text is white, so red-not-green pixels are the PNG's.
     return ImageChops.multiply(
         red.point(lambda value: 255 if value > 40 else 0),
         green.point(lambda value: 255 if value < 40 else 0),
-    ).getbbox()
+    )
+
+
+def red_box(image: Image.Image) -> tuple[int, int, int, int] | None:
+    return red_mask(image).getbbox()
+
+
+def white_mask(image: Image.Image) -> Image.Image:
+    """The text's fill; its outline is dark and the PNG's red is too dim to pass."""
+    return image.convert("L").point(lambda value: 255 if value > 160 else 0)
+
+
+def in_every_cell(mask: Image.Image, columns: int, rows: int) -> bool:
+    width, height = mask.size
+    return all(
+        mask.crop(
+            (
+                column * width // columns,
+                row * height // rows,
+                (column + 1) * width // columns,
+                (row + 1) * height // rows,
+            )
+        ).getbbox()
+        is not None
+        for column in range(columns)
+        for row in range(rows)
+    )
+
+
+def mark_rows(image: Image.Image) -> list[tuple[int, list[int]]]:
+    """Each band of PNGs as its top and the x where each whole PNG in it starts."""
+    mask = red_mask(image)
+    width, height = mask.size
+    pixels = mask.load()
+    assert pixels is not None
+
+    def lit(y: int) -> bool:
+        return any(pixels[x, y] for x in range(width))
+
+    rows: list[tuple[int, list[int]]] = []
+    y = 0
+    while y < height:
+        if not lit(y):
+            y += 1
+            continue
+        top = y
+        while y < height and lit(y):
+            y += 1
+        middle = (top + y) // 2
+        starts = [x for x in range(1, width) if pixels[x, middle] and not pixels[x - 1, middle]]
+        rows.append((top, starts))
+    return rows
+
+
+#: Wider than the space between letters, narrower than the gap between tiled repeats.
+LETTER_GAP_PX = 12
+
+
+def text_rows(image: Image.Image) -> list[tuple[int, list[tuple[int, int]]]]:
+    """Each band of text as its top and the x span of each repeat whose start shows."""
+    mask = white_mask(image)
+    width, height = mask.size
+    pixels = mask.load()
+    assert pixels is not None
+
+    def lit_row(y: int) -> bool:
+        return any(pixels[x, y] for x in range(width))
+
+    rows: list[tuple[int, list[tuple[int, int]]]] = []
+    y = 0
+    while y < height:
+        if not lit_row(y):
+            y += 1
+            continue
+        top = y
+        while y < height and lit_row(y):
+            y += 1
+        clusters: list[list[int]] = []
+        for x in range(width):
+            if not any(pixels[x, row] for row in range(top, y)):
+                continue
+            if clusters and x - clusters[-1][-1] <= LETTER_GAP_PX:
+                clusters[-1].append(x)
+            else:
+                clusters.append([x])
+        # The first repeat may run in from the left edge.
+        rows.append((top, [(cluster[0], cluster[-1]) for cluster in clusters[1:]]))
+    return rows
 
 
 def box_centre(box: tuple[int, int, int, int]) -> tuple[float, float]:
@@ -1115,10 +1206,109 @@ class WatermarkPngValidationTests(unittest.TestCase):
                     )
 
 
-def image_mark(position: str = "bottom_right", scale: float = 0.15) -> ImageMark:
+class WatermarkTiledPngTests(unittest.TestCase):
+    def test_repeats_the_png_across_the_whole_picture(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=400, height=300)
+
+            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                self.assertTrue(in_every_cell(red_mask(output), 4, 3))
+                # One repeat sits on the centre, so the pattern is balanced.
+                self.assertEqual(output.convert("RGB").getpixel((200, 150)), (255, 0, 0))
+
+    def test_each_row_starts_further_along_than_the_one_above(self) -> None:
+        store_watermark_png(self, size=(40, 20))
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=400, height=300)
+
+            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                rows = mark_rows(output)
+
+        # 45x22 PNGs (15% of 300) with 22px gaps (half the box): a 67x44 step, a 22px shift.
+        whole_rows = rows[1:-1]
+        self.assertGreaterEqual(len(whole_rows), 4)
+        for (top, starts), (next_top, next_starts) in pairwise(whole_rows):
+            self.assertEqual(next_top - top, 44)
+            self.assertEqual({b - a for a, b in pairwise(starts)}, {67})
+            self.assertEqual((next_starts[0] - starts[0]) % 67, 22)
+
+    def test_size_and_opacity_still_apply(self) -> None:
+        store_watermark_png(self, size=(40, 20))
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=400, height=300)
+
+            run_watermark_job(
+                root,
+                text_enabled=False,
+                image_enabled=True,
+                image_position="tiled",
+                image_size="large",
+                image_opacity=25,
+            )
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                centre = output.convert("RGB").getpixel((200, 150))
+                rows = mark_rows(output.point(lambda value: min(255, value * 4)))
+
+        self.assertAlmostEqual(centre[0], 64, delta=2)
+        # 22% of 300px: 66px wide, plus a 33px gap.
+        starts = rows[1][1]
+        self.assertEqual(starts[1] - starts[0], 99)
+
+
+class WatermarkTiledTextTests(unittest.TestCase):
+    def test_repeats_the_text_across_the_whole_picture(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=400, height=300)
+
+            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                self.assertTrue(in_every_cell(white_mask(output), 4, 3))
+
+    def test_each_row_starts_further_along_than_the_one_above(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=600, height=400)
+
+            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                rows = text_rows(output)
+
+        whole_rows = rows[1:-1]
+        self.assertGreaterEqual(len(whole_rows), 3)
+        steps = {b[0] - a[0] for _top, spans in whole_rows for a, b in pairwise(spans)}
+        self.assertEqual(len(steps), 1, steps)
+        step = steps.pop()
+        # 18px text (4.5% of 400) and three times that between repeats, give or take its outline.
+        for _top, spans in whole_rows:
+            for a, b in pairwise(spans):
+                self.assertAlmostEqual(b[0] - a[1], 54, delta=8)
+        self.assertEqual(len({b[0] - a[0] for a, b in pairwise(whole_rows)}), 1)
+        for (_top, spans), (_next_top, next_spans) in pairwise(whole_rows):
+            self.assertEqual((next_spans[0][0] - spans[0][0]) % step, round(step / 3))
+
+    def test_opacity_still_applies(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", width=400, height=300)
+
+            run_watermark_job(root, text="Sample", opacity=25, position="tiled")
+
+            with Image.open(watermarked(root, "photo.png")) as output:
+                self.assertAlmostEqual(max(output.convert("L").tobytes()), 64, delta=2)
+
+
+def image_mark(
+    position: str = "bottom_right", scale: float = 0.15, path: Path = Path("mark.png")
+) -> ImageMark:
     return ImageMark(
         image=Image.new("RGBA", (4, 2)),
-        path=Path("mark.png"),
+        path=path,
         scale=scale,
         position=resolve_watermark_position(position),
     )
@@ -1148,6 +1338,14 @@ class WatermarkGraphTests(unittest.TestCase):
             with self.subTest(position=position):
                 self.assertIn(f"overlay={expected}:", build_mark_graph(None, image_mark(position)))
 
+    def test_a_frame_layer_is_laid_over_the_whole_frame(self) -> None:
+        self.assertEqual(
+            build_mark_graph(None, FrameLayer(Path("layer.png"))),
+            "[0:v:0]split[base][ref];"
+            "[1:v][ref]scale=w=rw:h=rh:flags=lanczos[mark];"
+            "[base][mark]overlay=x=0:y=0:format=auto:shortest=1[marked]",
+        )
+
     def test_text_is_drawn_after_the_png(self) -> None:
         graph = build_mark_graph(text_mark(), image_mark())
         self.assertIn("[imaged]", graph)
@@ -1167,7 +1365,12 @@ class WatermarkGraphTests(unittest.TestCase):
             side_effect=lambda command, **_: commands.append(command),
         ):
             watermark_module.watermark_video(
-                Path("in.mp4"), Path("out.mp4"), text=None, image=image_mark(), ffmpeg="ffmpeg"
+                Path("in.mp4"),
+                Path("out.mp4"),
+                text=None,
+                image=image_mark(),
+                scratch=Path("scratch"),
+                ffmpeg="ffmpeg",
             )
 
         command = commands[0]
@@ -1193,7 +1396,9 @@ class WatermarkGraphTests(unittest.TestCase):
         self.assertIn("mark.png", command)
 
 
-def make_black_mp4(root: Path, name: str, *, rotation: int | None = None) -> Path:
+def make_black_mp4(
+    root: Path, name: str, *, rotation: int | None = None, size: str = "160x120"
+) -> Path:
     executable = ffmpeg_path()
     assert executable is not None
     plain = root / f"plain-{name}"
@@ -1201,7 +1406,7 @@ def make_black_mp4(root: Path, name: str, *, rotation: int | None = None) -> Pat
         [
             executable,
             *("-nostdin", "-v", "error", "-y"),
-            *("-f", "lavfi", "-i", "color=black:size=160x120:rate=10:duration=0.5"),
+            *("-f", "lavfi", "-i", f"color=black:size={size}:rate=10:duration=0.5"),
             *("-c:v", "libx264", "-pix_fmt", "yuv420p", str(plain)),
         ],
         check=True,
@@ -1295,6 +1500,79 @@ class WatermarkPngEncodeTests(unittest.TestCase):
             # Scaled after the rotation.
             self.assertGreater(box[2] - box[0], box[3] - box[1])
 
+    def test_a_tiled_video_matches_a_tiled_image_of_its_size(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            make_black_mp4(root, "clip.mp4")
+            Image.new("RGB", (160, 120)).save(root / "still.png")
+
+            result = run_watermark_job(
+                root, text_enabled=False, image_enabled=True, image_position="tiled"
+            )
+
+            self.assertEqual(result["processed"], 2)
+            with TempMediaFolder() as scratch:
+                rows = mark_rows(first_frame(watermarked(root, "clip.mp4"), scratch))
+            with Image.open(watermarked(root, "still.png")) as still:
+                expected_rows = mark_rows(still)
+            self.assertGreaterEqual(len(expected_rows), 5)
+            self.assertEqual(len(rows), len(expected_rows))
+            # Chroma subsampling moves an edge by a pixel at most.
+            for (top, starts), (expected_top, expected_starts) in zip(
+                rows, expected_rows, strict=True
+            ):
+                self.assertLessEqual(abs(top - expected_top), 1)
+                self.assertEqual(len(starts), len(expected_starts))
+                for x, expected_x in zip(starts, expected_starts, strict=True):
+                    self.assertLessEqual(abs(x - expected_x), 1)
+
+    def test_a_rotated_video_tiles_the_upright_frame(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            make_black_mp4(root, "portrait.mp4", rotation=90)
+
+            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+
+            with TempMediaFolder() as scratch:
+                frame = first_frame(watermarked(root, "portrait.mp4"), scratch)
+            self.assertEqual(frame.size, (120, 160))
+            self.assertTrue(in_every_cell(red_mask(frame), 2, 2))
+            # 18px repeats and 9px gaps; a layer drawn for the stored 160x120 would be squashed.
+            for _top, starts in mark_rows(frame)[1:-1]:
+                self.assertTrue(all(abs(b - a - 27) <= 1 for a, b in pairwise(starts)), starts)
+
+    def test_tiles_every_gif_frame(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            write_flat_gif(
+                root,
+                "loop.gif",
+                colours=[(20, 20, 20), (30, 30, 30), (40, 40, 40)],
+                durations=[100, 100, 100],
+                loop=0,
+            )
+
+            run_watermark_job(root, text_enabled=False, image_enabled=True, image_position="tiled")
+
+            frames, delays, _ = read_gif(watermarked(root, "loop.gif"))
+            self.assertEqual(delays, [100, 100, 100])
+            for frame in frames:
+                self.assertTrue(in_every_cell(red_mask(frame), 2, 2))
+
+    def test_a_tiled_video_ffmpeg_cannot_read_is_an_ffmpeg_error(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            (root / "broken.mp4").write_bytes(b"not a video")
+
+            result = run_watermark_job(
+                root, text_enabled=False, image_enabled=True, image_position="tiled"
+            )
+
+            stats = result["stats"]
+            assert isinstance(stats, dict)
+            self.assertEqual(stats["ffmpeg_error"], 1)
+            self.assertFalse(watermarked(root, "broken.mp4").exists())
+
     def test_marks_every_gif_frame_and_keeps_the_frame_count(self) -> None:
         store_watermark_png(self)
         with TempMediaFolder() as root:
@@ -1328,6 +1606,75 @@ class WatermarkPngEncodeTests(unittest.TestCase):
 
             frames, _, _ = read_gif(watermarked(root, "clear.gif"))
             self.assertEqual([frame.getpixel((5, 5))[3] for frame in frames], [0, 0])
+
+
+@unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
+class WatermarkTiledTextEncodeTests(unittest.TestCase):
+    """Tiled text reaches ffmpeg drawn by Pillow, so videos must match stills."""
+
+    def test_a_tiled_video_matches_a_tiled_image_of_its_size(self) -> None:
+        with TempMediaFolder() as root:
+            make_black_mp4(root, "clip.mp4", size="320x240")
+            Image.new("RGB", (320, 240)).save(root / "still.png")
+
+            result = run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+
+            self.assertEqual(result["processed"], 2)
+            with TempMediaFolder() as scratch:
+                rows = text_rows(first_frame(watermarked(root, "clip.mp4"), scratch))
+            with Image.open(watermarked(root, "still.png")) as still:
+                expected_rows = text_rows(still)
+            self.assertGreaterEqual(len(expected_rows), 4)
+            self.assertEqual(len(rows), len(expected_rows))
+            # Compression moves an edge by a pixel at most.
+            for (top, spans), (expected_top, expected_spans) in zip(
+                rows, expected_rows, strict=True
+            ):
+                self.assertLessEqual(abs(top - expected_top), 1)
+                self.assertEqual(len(spans), len(expected_spans))
+                for (x, _end), (expected_x, _expected_end) in zip(
+                    spans, expected_spans, strict=True
+                ):
+                    self.assertLessEqual(abs(x - expected_x), 1)
+
+    def test_the_png_keeps_its_corner_under_tiled_text(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            make_black_mp4(root, "clip.mp4")
+
+            run_watermark_job(
+                root,
+                text="Sample",
+                opacity=100,
+                position="tiled",
+                image_enabled=True,
+                image_position="top_right",
+            )
+
+            with TempMediaFolder() as scratch:
+                frame = first_frame(watermarked(root, "clip.mp4"), scratch)
+            self.assertTrue(in_every_cell(white_mask(frame), 2, 2))
+            box = red_box(frame)
+            assert box is not None
+            self.assertGreater(box_centre(box)[0], 80)
+            self.assertLess(box_centre(box)[1], 60)
+
+    def test_tiles_every_gif_frame(self) -> None:
+        with TempMediaFolder() as root:
+            write_flat_gif(
+                root,
+                "loop.gif",
+                colours=[(20, 20, 20), (30, 30, 30), (40, 40, 40)],
+                durations=[100, 100, 100],
+                loop=0,
+            )
+
+            run_watermark_job(root, text="Sample", opacity=100, position="tiled")
+
+            frames, delays, _ = read_gif(watermarked(root, "loop.gif"))
+            self.assertEqual(delays, [100, 100, 100])
+            for frame in frames:
+                self.assertTrue(in_every_cell(white_mask(frame), 2, 2))
 
 
 if __name__ == "__main__":

@@ -32,13 +32,52 @@ const OPACITIES: ReadonlyArray<RadioTileOption<`${WatermarkOpacity}`>> = [
   { value: "100", title: "100%" },
 ];
 
-const POSITIONS: ReadonlyArray<{ value: WatermarkPosition; title: string }> = [
+interface PositionOption {
+  value: WatermarkPosition;
+  title: string;
+}
+
+const POSITIONS: readonly PositionOption[] = [
   { value: "top_left", title: "Top left" },
   { value: "top_right", title: "Top right" },
   { value: "center", title: "Center" },
   { value: "bottom_left", title: "Bottom left" },
   { value: "bottom_right", title: "Bottom right" },
+  { value: "tiled", title: "Tiled" },
 ];
+
+/**
+ * The Tiled choice's picture of the result, in px of its 74x44 inside: 12x6 marks a 24px step
+ * apart, each row 8px (a third of a step) further right than the one above, as the job lays them.
+ * The middle row runs off both sides alike and the outer rows mirror each other, so it sits level.
+ */
+const TILE_MARK = { width: 12, height: 6 };
+const TILE_ROWS: ReadonlyArray<{ y: number; xs: readonly number[] }> = [
+  { y: 7, xs: [11, 35, 59] },
+  { y: 19, xs: [-5, 19, 43, 67] },
+  { y: 31, xs: [3, 27, 51] },
+];
+// Inset half the 1px outline, so it lands on whole pixels.
+const OUTLINE_INSET = 0.5;
+
+function TiledPicture() {
+  return (
+    <svg className="watermark-dialog__tiled-picture" viewBox="0 0 74 44" aria-hidden="true">
+      {TILE_ROWS.flatMap(({ y, xs }) =>
+        xs.map((x) => (
+          <rect
+            key={`${x},${y}`}
+            x={x + OUTLINE_INSET}
+            y={y + OUTLINE_INSET}
+            width={TILE_MARK.width - 2 * OUTLINE_INSET}
+            height={TILE_MARK.height - 2 * OUTLINE_INSET}
+            rx={TILE_MARK.height / 2 - OUTLINE_INSET}
+          />
+        )),
+      )}
+    </svg>
+  );
+}
 
 type WatermarkSettings = JobSettingsByType["watermark"];
 type Mark = "text" | "image";
@@ -53,7 +92,7 @@ interface WatermarkDialogProps {
   onCancel: () => void;
 }
 
-/** Five spots on a frame: tiles for them would not fit the column. */
+/** Five spots on a frame and a second frame that tiles the mark: tiles would not fit the column. */
 function PositionPicker({
   value,
   disabled,
@@ -65,30 +104,39 @@ function PositionPicker({
 }) {
   const name = useId();
   const current = POSITIONS.find((option) => option.value === value);
+  const radio = (option: PositionOption) => (
+    <input
+      type="radio"
+      name={name}
+      className="dialog__radio-input"
+      value={option.value}
+      checked={value === option.value}
+      onChange={() => onChange(option.value)}
+      disabled={disabled}
+      aria-label={option.title}
+    />
+  );
   return (
     <FieldGroup label="Position" role="radiogroup">
       <div className="watermark-dialog__position">
         <div className="watermark-dialog__frame">
-          {POSITIONS.map((option) => (
+          {POSITIONS.filter((option) => option.value !== "tiled").map((option) => (
             <label
               key={option.value}
               className="watermark-dialog__spot"
               data-position={option.value}
             >
-              <input
-                type="radio"
-                name={name}
-                className="dialog__radio-input"
-                value={option.value}
-                checked={value === option.value}
-                onChange={() => onChange(option.value)}
-                disabled={disabled}
-                aria-label={option.title}
-              />
+              {radio(option)}
               <span className="dialog__radio" aria-hidden="true" />
             </label>
           ))}
         </div>
+        {POSITIONS.filter((option) => option.value === "tiled").map((option) => (
+          <label key={option.value} className="watermark-dialog__tiled">
+            {radio(option)}
+            <TiledPicture />
+          </label>
+        ))}
         <span
           className={classNames(
             "watermark-dialog__position-name",

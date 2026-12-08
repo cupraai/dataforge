@@ -1,6 +1,12 @@
 import { THINKING_LABELS } from "@/features/automation/lib/thinking";
 import { SYSPROMPT_FILENAME } from "@/shared/constants";
-import type { ResizeMode, SyspromptPlacement, Thinking, WorkflowStep } from "@/shared/types";
+import type {
+  ResizeMode,
+  SyspromptPlacement,
+  Thinking,
+  WatermarkPosition,
+  WorkflowStep,
+} from "@/shared/types";
 
 const SUMMARY_TEXT_LIMIT = 40;
 
@@ -35,6 +41,12 @@ function frameRate(rate: number | null | undefined): string | null {
 
 function join(parts: Array<string | null | false | undefined>): string {
   return parts.filter(Boolean).join(" · ");
+}
+
+/** A watermark's mark, lowercase so "Tiled" can lead; a quoted text keeps its own case. */
+function watermarkMark(label: string, position: WatermarkPosition): string {
+  if (position === "tiled") return `Tiled ${label}`;
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 /** One line saying what a step will do with its settings, for step cards and the run dialog. */
@@ -94,8 +106,8 @@ export function stepSummary(step: WorkflowStep): string {
       const s = step.settings;
       return (
         join([
-          s.text_enabled && (s.text ? quoted(s.text) : "Text"),
-          s.image_enabled && "Image",
+          s.text_enabled && watermarkMark(s.text ? quoted(s.text) : "text", s.position),
+          s.image_enabled && watermarkMark("image", s.image_position),
           s.strip_metadata && "strips metadata",
         ]) || "Nothing enabled"
       );
