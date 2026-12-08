@@ -35,7 +35,7 @@ from captions import (
     ReferenceCaption,
     caption_targets,
     load_reference_caption,
-    save_caption,
+    save_caption_undoably,
 )
 from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from ffmpeg_bin import ffmpeg_path
@@ -385,7 +385,7 @@ def _caption_outcome(
             return FileOutcome.cancelled()
 
         try:
-            save_caption(
+            save_caption_undoably(
                 media_path, clean_text, base_revision=base_revision, trailing_newline=False
             )
         except CaptionConflictError as exc:

@@ -24,7 +24,7 @@ from captions import read_caption, save_caption, save_issue_findings
 from comfy_candidates import write_candidate_sidecar
 from constants import CAPTION_BACKUP_DIR_NAME, SYSPROMPT_FILENAME
 from duplicates import DuplicateFinding, save_duplicate_finding
-from edit_sidecars import edit_spec_path, refresh_published
+from edit_sidecars import edit_spec_path, publish_rewrite
 from file_write import copy_file_atomic, write_text_atomic
 from folder_instructions import save_instruction_file
 from media_claims import claim
@@ -38,9 +38,23 @@ def _snapshot(folder: Path) -> dict[Path, bytes]:
     }
 
 
-def _failed_text_write(path: Path, *args, **kwargs) -> None:
-    path.write_bytes(b"partial")
-    raise OSError(errno.ENOSPC, "Disk is full")
+_write_text = Path.write_text
+_write_bytes = Path.write_bytes
+
+
+def _failing_atomic_writes():
+    """The disk fills up halfway through every atomic write's temporary file."""
+
+    def failing(real):
+        def write(path: Path, data, *args, **kwargs):
+            if not path.name.startswith(".write-"):
+                return real(path, data, *args, **kwargs)
+            _write_bytes(path, b"partial")
+            raise OSError(errno.ENOSPC, "Disk is full")
+
+        return write
+
+    return patch.multiple(Path, write_text=failing(_write_text), write_bytes=failing(_write_bytes))
 
 
 def _save_landscape_caption(media: Path) -> None:
@@ -50,8 +64,10 @@ def _save_landscape_caption(media: Path) -> None:
 def _record_edit(media: Path) -> None:
     if not edit_spec_path(media).exists():
         write_edit_spec(media, ImageEditSpec(rotate=90))
+    rewritten = media.with_name(f"rewritten{media.suffix}")
+    rewritten.write_bytes(media.read_bytes())
     with claim([media], "strip"):
-        refresh_published(media)
+        publish_rewrite(rewritten, media)
 
 
 def _failed_copy(source, destination, *args, **kwargs) -> None:
@@ -90,9 +106,8 @@ class SidecarWriteSafetyTests(unittest.TestCase):
             writer(media)
             before = _snapshot(root)
 
-            with patch.object(Path, "write_text", _failed_text_write):
-                with self.assertRaises(OSError):
-                    writer(media)
+            with _failing_atomic_writes(), self.assertRaises(OSError):
+                writer(media)
 
             self.assertEqual(_snapshot(root), before)
 
@@ -120,7 +135,7 @@ class CaptionBackupWriteSafetyTests(unittest.TestCase):
             write_txt_caption(media, "An updated landscape.")
             before = _snapshot(root)
 
-            with patch("shutil.copy2", _failed_copy):
+            with _failing_atomic_writes():
                 result = run_restore_captions_job(root)
 
             self.assertEqual(result["stats"]["write_error"], 1)

@@ -5,7 +5,7 @@ import { BACKEND_UNREACHABLE, NetworkError } from "@/shared/api/http";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import { installFakeEventSource } from "@/test/fakeEventSource";
 import { queryWrapper } from "@/test/queryClient";
-import { BackendUnavailable } from "./BackendUnavailable";
+import { BackendUnavailable, HEALTH_TIMEOUT_MS } from "./BackendUnavailable";
 
 function answering() {
   return vi.fn<() => Promise<Response>>(async () => Response.json({ status: "ok" }));
@@ -15,6 +15,16 @@ function unreachable() {
   return vi.fn<() => Promise<never>>(async () => {
     throw new TypeError("Failed to fetch");
   });
+}
+
+/** A server whose port still accepts connections but whose process no longer answers. */
+function hanging() {
+  return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  );
 }
 
 function FolderProbe({ read }: { read: () => Promise<string> }) {
@@ -35,6 +45,7 @@ function renderGate(read?: () => Promise<string>) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -49,6 +60,18 @@ describe("BackendUnavailable", () => {
     expect(screen.getByRole("alertdialog", { name: BACKEND_UNREACHABLE.title })).toHaveAttribute(
       "open",
     );
+  });
+
+  it("covers the app when the API accepts requests but never answers them", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installFakeEventSource();
+    vi.stubGlobal("fetch", hanging());
+
+    renderGate();
+    // The first probe and both retries each wait out the timeout.
+    await act(() => vi.advanceTimersByTimeAsync(4 * HEALTH_TIMEOUT_MS));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(BACKEND_UNREACHABLE.title);
   });
 
   it("keeps the error up while re-probing an API that never answered", async () => {

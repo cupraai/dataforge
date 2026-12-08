@@ -9,16 +9,14 @@ from captions import CaptionUndo, restore_caption
 from media_claims import MediaBusyError
 
 
-def undo_records(undos: list[CaptionUndo]) -> list[dict[str, object]]:
+def undo_record(undo: CaptionUndo) -> dict[str, object]:
     """JSON, with the replaced bytes as base64."""
-    return [
-        {
-            "path": str(undo.media_path),
-            "previous": None if undo.previous is None else base64.b64encode(undo.previous).decode(),
-            "revision": undo.revision,
-        }
-        for undo in undos
-    ]
+    return {
+        "path": str(undo.media_path),
+        "caption": str(undo.caption_path),
+        "previous": None if undo.previous is None else base64.b64encode(undo.previous).decode(),
+        "revision": undo.revision,
+    }
 
 
 def _from_record(record: dict[str, object]) -> CaptionUndo:
@@ -26,6 +24,7 @@ def _from_record(record: dict[str, object]) -> CaptionUndo:
     revision = record.get("revision")
     return CaptionUndo(
         Path(str(record["path"])),
+        Path(str(record["caption"])),
         base64.b64decode(previous) if isinstance(previous, str) else None,
         revision if isinstance(revision, str) else None,
     )

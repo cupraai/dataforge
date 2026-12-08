@@ -28,7 +28,7 @@ from file_publish import (
 )
 from file_trash import delete_path
 from file_write import write_text_atomic
-from media_claims import holds_claim, is_claimed
+from media_claims import MediaBusyError, claim, holds_claim, is_claimed
 
 logger = logging.getLogger(__name__)
 
@@ -87,14 +87,23 @@ def _write_record(media: Path, record: EditRecord) -> None:
     write_text_atomic(edit_spec_path(media), json.dumps(record.model_dump(), indent=2))
 
 
+def _is_pending(media: Path, record: EditRecord) -> bool:
+    """The record already names the temp file: a publish was cut off before the file landed."""
+    try:
+        return fingerprint_of(temp_path_for(media)) == record.published
+    except OSError:
+        return False
+
+
 def _is_replaced(media: Path, record: EditRecord | None) -> bool:
-    """Without a record the backup is trusted."""
+    """Without a record the backup is trusted, and so is a publish the next sweep finishes."""
     if record is None:
         return False
     try:
-        return fingerprint_of(media) != record.published
+        published = fingerprint_of(media) == record.published
     except OSError:
         return False
+    return not published and not _is_pending(media, record)
 
 
 def _kept_backup(media: Path) -> Path | None:
@@ -148,15 +157,6 @@ def adopt_if_replaced(media: Path) -> bool:
     return True
 
 
-def refresh_published(media: Path) -> None:
-    """Record an in-app rewrite that kept its edit lineage; no edit state needs no claim."""
-    record = _read_record(media)
-    if record is None:
-        return
-    _require_claim(media)
-    _write_record(media, record.model_copy(update={"published": fingerprint_of(media)}))
-
-
 def _keep_creation_time(media: Path, temp_path: Path) -> None:
     """An edit rewrites the file the user already has, so only its modified date may move."""
     try:
@@ -165,17 +165,20 @@ def _keep_creation_time(media: Path, temp_path: Path) -> None:
         logger.warning("Could not keep the creation date of %s", media.name, exc_info=True)
 
 
-def publish_with_spec(temp_path: Path, media: Path, spec: BaseModel) -> None:
-    """The record goes first, so a failure leaves either the old or the new pair."""
-    _require_claim(media)
-    _keep_creation_time(media, temp_path)
+def _publish_recorded(media: Path, record: EditRecord) -> None:
+    """Publish ``temp_path_for(media)``, whose fingerprint ``record`` holds.
+
+    The record goes first, so a failure leaves either the old or the new pair, and a process
+    killed in between leaves a temp file the record names, which the next sweep publishes.
+    """
+    temp_path = temp_path_for(media)
     spec_path = edit_spec_path(media)
     try:
         previous = spec_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         previous = None
 
-    _write_record(media, EditRecord(spec=spec.model_dump(), published=fingerprint_of(temp_path)))
+    _write_record(media, record)
     try:
         publish_replacing(temp_path, media, stale_path_for(media))
     except Exception:
@@ -187,7 +190,60 @@ def publish_with_spec(temp_path: Path, media: Path, spec: BaseModel) -> None:
         raise
 
 
+def publish_with_spec(media: Path, spec: BaseModel) -> None:
+    """Publish the render waiting at ``temp_path_for(media)``, the name a sweep can finish."""
+    _require_claim(media)
+    temp_path = temp_path_for(media)
+    _keep_creation_time(media, temp_path)
+    _publish_recorded(
+        media, EditRecord(spec=spec.model_dump(), published=fingerprint_of(temp_path))
+    )
+
+
+def publish_rewrite(rewritten: Path, media: Path) -> None:
+    """Replace ``media`` with an in-app rewrite of it that keeps its edit lineage.
+
+    A file with no edit state, or one replaced outside DataForge, has no lineage to keep:
+    the rewrite simply replaces it, and an external replacement is adopted by the next edit.
+    """
+    record = _read_record(media)
+    if record is None or _is_replaced(media, record):
+        os.replace(rewritten, media)
+        return
+
+    _require_claim(media)
+    temp_path = temp_path_for(media)
+    os.replace(rewritten, temp_path)
+    try:
+        _publish_recorded(media, record.model_copy(update={"published": fingerprint_of(temp_path)}))
+    finally:
+        unlink_quietly(temp_path)
+
+
+def _finish_cut_off_publish(temp_path: Path) -> None:
+    """Publish a temp file its record already names; a busy file's temp is its owner's."""
+    media = temp_path.with_name(temp_path.name.removesuffix(EDIT_TEMP_SUFFIX))
+    try:
+        with claim([media], "render"):
+            record = _read_record(media)
+            if record is None or not _is_pending(media, record):
+                return
+            with suppress(OSError):
+                if fingerprint_of(media) == record.published:
+                    return
+            logger.warning("Finishing the interrupted edit of %s", media.name)
+            publish_replacing(temp_path, media, stale_path_for(media))
+    except MediaBusyError:
+        return
+    except OSError:
+        logger.warning("Could not finish the interrupted edit of %s", media.name, exc_info=True)
+
+
 def sweep_edit_temp_files(folder: Path) -> None:
+    """Finish publishes a killed process cut off, then drop the other leftovers."""
+    with suppress(OSError):
+        for temp_path in list(folder.glob(f"*{EDIT_TEMP_SUFFIX}")):
+            _finish_cut_off_publish(temp_path)
     sweep_publish_leftovers(
         folder, temp_suffix=EDIT_TEMP_SUFFIX, stale_suffix=EDIT_STALE_SUFFIX, is_busy=is_claimed
     )
@@ -203,8 +259,9 @@ class EditStart:
 
 def begin_edit(media: Path) -> EditStart:
     """The backup is a copy, never a rename, so a streamed path never vanishes."""
-    adopted = adopt_if_replaced(media)
+    # Sweep first: a publish cut off by a crash is finished here, never adopted.
     sweep_edit_temp_files(media.parent)
+    adopted = adopt_if_replaced(media)
 
     backup = backup_path_for(media)
     if not backup.exists():
@@ -220,6 +277,7 @@ def begin_edit(media: Path) -> EditStart:
 
 def restore_backup(media: Path) -> bool:
     """False when the live file was replaced outside DataForge and adopted."""
+    sweep_edit_temp_files(media.parent)
     if adopt_if_replaced(media):
         return False
 
@@ -227,7 +285,6 @@ def restore_backup(media: Path) -> bool:
     if not backup.is_file():
         raise ValueError(NO_BACKUP_MESSAGE)
 
-    sweep_edit_temp_files(media.parent)
     temp_path = temp_path_for(media)
 
     try:

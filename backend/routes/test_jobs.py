@@ -1,14 +1,22 @@
 from __future__ import annotations
 
 import unittest
+import uuid
+from contextlib import suppress
+from dataclasses import replace
+from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
+from automation.jobs import JOB_SPECS, Job, job_manager
 from automation.jobs_store import get_job as get_job_from_store
 from automation.jobs_store import save_job
-from captions import restore_caption
+from automation.set_captions import run_set_captions_job
+from captions import journal_caption_writes, restore_caption
+from file_write import write_bytes_atomic
 from routes._test_client import client
 from testing_fixtures import (
+    ProcessKilled,
     TempMediaFolder,
     reset_job_manager,
     wait_for_job,
@@ -364,6 +372,101 @@ class JobUndoTests(unittest.TestCase):
                 free.with_suffix(".txt").read_text(encoding="utf-8").strip(), "Edited by hand."
             )
             self.assertFalse(client.get(f"/api/jobs/{job_id}").json()["undoable"])
+
+    def _undo(self, job_id: str) -> dict[str, object]:
+        return client.post(f"/api/jobs/{job_id}/undo").json()
+
+    def _caption(self, media) -> str:
+        return media.with_suffix(".txt").read_text(encoding="utf-8").strip()
+
+    def test_a_job_that_failed_partway_can_undo_what_it_wrote(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "lake.png")
+            write_txt_caption(media, "A lake.")
+
+            def write_then_fail(folder, **params):
+                run_set_captions_job(folder, **params)
+                raise RuntimeError("The model server stopped answering")
+
+            spec = replace(JOB_SPECS["set_captions"], run=write_then_fail)
+            with patch.dict(JOB_SPECS, {"set_captions": spec}):
+                job_id = self._set_captions(root, "Replaced.")
+
+            job = client.get(f"/api/jobs/{job_id}").json()
+            self.assertEqual(job["status"], "failed")
+            self.assertTrue(job["undoable"])
+            self.assertEqual(self._undo(job_id)["restored"], [str(media)])
+            self.assertEqual(self._caption(media), "A lake.")
+
+    def test_a_job_the_server_died_in_can_undo_what_it_wrote(self) -> None:
+        """Each write is on record before it lands, even the one the server died during."""
+        with TempMediaFolder() as root:
+            first = write_media(root, "a-field.png")
+            write_txt_caption(first, "A field.")
+            second = write_media(root, "b-lake.png")
+            write_txt_caption(second, "A lake.")
+            job = Job(
+                id=uuid.uuid4().hex,
+                folder=str(root),
+                job_type="set_captions",
+                status="running",
+                started_at="2026-01-01T00:00:01.000Z",
+            )
+            save_job(job.to_dict())
+            landed: list[object] = []
+
+            def die_on_the_second_write(path, data) -> None:
+                if landed:
+                    raise ProcessKilled
+                landed.append(path)
+                write_bytes_atomic(path, data)
+
+            with (
+                journal_caption_writes(partial(job_manager._journal_caption_write, job.id)),
+                patch("captions.write_bytes_atomic", die_on_the_second_write),
+                suppress(ProcessKilled),
+            ):
+                run_set_captions_job(root, caption="Replaced.", overwrite=True)
+            self.assertEqual(self._caption(first), "Replaced.")
+
+            job_manager.initialize()
+
+            self.assertTrue(client.get(f"/api/jobs/{job.id}").json()["undoable"])
+            payload = self._undo(job.id)
+            self.assertCountEqual(payload["restored"], [str(first), str(second)])
+            self.assertEqual(self._caption(first), "A field.")
+            self.assertEqual(self._caption(second), "A lake.")
+
+    def test_an_auto_caption_run_can_be_undone(self) -> None:
+        with TempMediaFolder() as root:
+            write_sysprompt(root, "# Describe the scene.")
+            media = write_media(root, "photo.png")
+            write_txt_caption(media, "Draft.")
+
+            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
+                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                job_id = started.json()["id"]
+                wait_for_job(job_id)
+            self.assertEqual(self._caption(media), CAPTION)
+
+            self.assertEqual(self._undo(job_id)["restored"], [str(media)])
+            self.assertEqual(self._caption(media), "Draft.")
+
+    def test_a_restore_from_backup_can_be_undone(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "lake.png")
+            write_txt_caption(media, "A lake.")
+            backed_up = client.post(f"/api/automation/backup-captions?path={quote(str(root))}")
+            wait_for_job(backed_up.json()["id"])
+            write_txt_caption(media, "A lake at dawn.")
+
+            started = client.post(f"/api/automation/restore-captions?path={quote(str(root))}")
+            job_id = started.json()["id"]
+            wait_for_job(job_id)
+            self.assertEqual(self._caption(media), "A lake.")
+
+            self.assertEqual(self._undo(job_id)["restored"], [str(media)])
+            self.assertEqual(self._caption(media), "A lake at dawn.")
 
     def test_a_job_that_wrote_nothing_has_nothing_to_undo(self) -> None:
         with TempMediaFolder() as root:

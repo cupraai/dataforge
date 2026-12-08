@@ -5,6 +5,7 @@ from schemas import HealthResponse
 router = APIRouter()
 
 
+# Async, so it answers from the event loop even while every worker thread is busy.
 @router.get("/health", response_model=HealthResponse)
-def health() -> HealthResponse:
+async def health() -> HealthResponse:
     return HealthResponse()

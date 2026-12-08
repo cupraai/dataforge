@@ -12,15 +12,20 @@ version heading when a minor or major version is cut.
 
 - Every **Files** filter can be inverted. **Invert** in the **Files** heading of the filter menu turns **Edited**, **Watermarked**, **Duplicates**, **Quality** and **Candidates** into the files they leave out, such as **Unedited** or **Not watermarked**, with their counts. With a filter already chosen, **Invert** flips it in one click. The inverted filters are in Quick actions too.
 - A **Watermarked** filter under **Files** shows only files with a copy in their folder's `watermarked` folder.
+- The backend keeps its log in `logs/backend.log` in the data folder, and `logs/crash.log` records what every thread was doing if it crashes, so a failure can be traced after its console window is gone.
 
 ### Changed
 
 - The Auto wand and **Auto-adjust** look more natural. When they find a face, the face sets the exposure: a well-lit face in a dark scene is no longer brightened and flattened, and a backlit face is lifted. Flat or hazy pictures get deeper blacks, clean whites, and more contrast, and dull colors are livened up. Vivid clothing, such as a red dress, keeps its color; only orange skin is toned down. Skin no longer turns pale or clipped, bright, airy pictures are no longer darkened, and candlelight, sunsets, and neon keep their color.
+- **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** take turns: only a few run at once across all folders, two or one per eight processor threads, and the rest wait as queued. Other jobs never wait for them.
 - The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.
 - The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
 
 ### Fixed
 
+- A backend that stopped while saving an edit, such as during **Auto-adjust**, **Resize** or **Strip metadata**, could make the next edit of that file throw away its original. The interrupted edit is now finished at the next start or edit, and the original is kept. A **Rename** cut off the same way gives every file its old name back.
+- Caption jobs that failed or were cut off by a crash could not be undone, because their undo was only saved when they finished. Every caption rewrite is now recorded before it happens, so **Undo** works however the job ended, and **Auto-caption** and **Restore captions** can now be undone too.
+- When the backend stopped answering without closing its connection, the app waited forever instead of showing **Backend unreachable**. It now shows it within about 20 seconds.
 - A job dialog opened while the backend was restarting showed the default settings instead of the folder's saved ones, and starting the job saved those defaults over them. The dialog now stays closed and an error says the settings could not be loaded.
 
 ## 0.17.0 - 2026-12-03

@@ -647,6 +647,10 @@ def claimed_elsewhere(*paths: Path, activity: ClaimActivity = "render") -> Gener
         worker.join(timeout=5)
 
 
+class ProcessKilled(BaseException):
+    """The server dying mid-job: no ``except Exception`` catches it."""
+
+
 @contextmanager
 def unreadable_files() -> Generator[None]:
     """Every open fails as a locked or offline file does. ``Path.open`` goes through ``io.open``."""

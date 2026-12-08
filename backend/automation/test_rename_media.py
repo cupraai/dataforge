@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import time
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from unittest import mock
 
@@ -11,10 +12,12 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from automation.rename_media import (
+    RENAME_JOURNAL_NAME,
     build_target_name,
     list_rename_media,
     normalize_name_stem,
     normalize_start_number,
+    restore_interrupted_rename,
     run_rename_media_job,
     sequence_padding,
     validate_rename_media_folder,
@@ -31,6 +34,7 @@ from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
 from media_rename import rename_media_group
 from schemas import ComfyCandidateSidecar
 from testing_fixtures import (
+    ProcessKilled,
     TempMediaFolder,
     claimed_elsewhere,
     write_issue_sidecar,
@@ -508,6 +512,96 @@ class RenameMediaInterruptionTests(unittest.TestCase):
             self.assertEqual(
                 media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "Caption one."
             )
+
+
+def _killed_after(renames: int):
+    """Lets ``renames`` group renames through, then dies on the next."""
+    done = {"count": 0}
+
+    def rename(source: Path, target: Path) -> None:
+        if done["count"] == renames:
+            raise ProcessKilled
+        done["count"] += 1
+        rename_media_group(source, target)
+
+    return mock.patch("automation.rename_media.rename_media_group", rename)
+
+
+class RenameMediaRestartTests(unittest.TestCase):
+    """A rename the server died in must give every file its name back."""
+
+    def _captioned_in_order(self, root: Path, *names: str) -> None:
+        now = time.time()
+        for index, name in enumerate(names):
+            media = write_media(root, name)
+            write_txt_caption(media, f"Caption of {name}.")
+            os.utime(media, (now - 30 + index, now - 30 + index))
+
+    def _assert_original_names(self, root: Path, *names: str) -> None:
+        expected = {name for media in names for name in (media, f"{Path(media).stem}.txt")}
+        self.assertEqual({path.name for path in root.iterdir()}, expected)
+        for media in names:
+            caption = (root / f"{Path(media).stem}.txt").read_text(encoding="utf-8").strip()
+            self.assertEqual(caption, f"Caption of {media}.")
+
+    def _kill(self, root: Path, renames: int) -> None:
+        with _killed_after(renames), suppress(ProcessKilled):
+            run_rename_media_job(root, stem="sample")
+        self.assertTrue((root / RENAME_JOURNAL_NAME).is_file())
+
+    def test_a_rename_killed_in_the_first_pass_is_undone(self) -> None:
+        with TempMediaFolder() as root:
+            self._captioned_in_order(root, "a.png", "b.png", "c.png")
+            self._kill(root, renames=2)
+
+            with self.assertLogs("automation.rename_media", "WARNING"):
+                restore_interrupted_rename(root)
+
+            self._assert_original_names(root, "a.png", "b.png", "c.png")
+
+    def test_a_rename_killed_in_the_second_pass_is_undone(self) -> None:
+        """The targets reuse original names, so only the journal knows which file is which."""
+        with TempMediaFolder() as root:
+            self._captioned_in_order(root, "x.png", "sample_001.png", "sample_002.png")
+            # All three to temporary names, then x.png onto sample_001.png.
+            self._kill(root, renames=4)
+
+            with self.assertLogs("automation.rename_media", "WARNING"):
+                restore_interrupted_rename(root)
+
+            self._assert_original_names(root, "x.png", "sample_001.png", "sample_002.png")
+
+    def test_the_next_rename_puts_the_names_back_first(self) -> None:
+        with TempMediaFolder() as root:
+            self._captioned_in_order(root, "a.png", "b.png")
+            self._kill(root, renames=3)
+
+            with self.assertLogs("automation.rename_media", "WARNING"):
+                result = run_rename_media_job(root, stem="sample")
+
+            self.assertEqual(result["stats"]["success"], 2)
+            self.assertEqual(
+                (root / "sample_001.txt").read_text(encoding="utf-8").strip(), "Caption of a.png."
+            )
+            self.assertFalse((root / RENAME_JOURNAL_NAME).exists())
+
+    def test_a_finished_or_cancelled_rename_leaves_no_journal(self) -> None:
+        with TempMediaFolder() as root:
+            self._captioned_in_order(root, "a.png", "b.png")
+            run_rename_media_job(root, stem="sample", should_cancel=lambda: True)
+            self.assertFalse((root / RENAME_JOURNAL_NAME).exists())
+
+            run_rename_media_job(root, stem="sample")
+            self.assertFalse((root / RENAME_JOURNAL_NAME).exists())
+            self.assertTrue((root / "sample_002.png").is_file())
+
+    def test_a_folder_without_a_journal_is_left_alone(self) -> None:
+        with TempMediaFolder() as root:
+            self._captioned_in_order(root, "a.png")
+
+            restore_interrupted_rename(root)
+
+            self._assert_original_names(root, "a.png")
 
 
 class SharedStemRenameTests(unittest.TestCase):

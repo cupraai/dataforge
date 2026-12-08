@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import zlib
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
@@ -13,7 +14,7 @@ from PIL import Image, UnidentifiedImageError
 from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
 from automation.selection import filter_media_list, list_folder_media, require_folder
 from constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
-from edit_sidecars import refresh_published
+from edit_sidecars import publish_rewrite, sweep_edit_temp_files
 from ffmpeg_bin import ffmpeg_path, require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
 from image_io import JPEG_SUFFIXES
@@ -114,15 +115,31 @@ def validate_strip_metadata_folder(folder: Path) -> None:
         raise ValueError("No JPG, PNG, WebP, BMP, MP4, MOV or M4V files found in folder")
 
 
+def _strip_temp_path(path: Path) -> Path:
+    return path.with_name(f"{path.stem}{STRIP_TEMP_MARKER}{path.suffix}")
+
+
 def _replace_with_bytes(path: Path, data: bytes) -> None:
     """A failed write leaves the original in place."""
-    temp_path = path.with_name(f"{path.stem}{STRIP_TEMP_MARKER}{path.suffix}")
+    temp_path = _strip_temp_path(path)
     try:
         temp_path.write_bytes(data)
-        temp_path.replace(path)
-    except OSError:
+        publish_rewrite(temp_path, path)
+    finally:
         temp_path.unlink(missing_ok=True)
-        raise
+
+
+def sweep_strip_leftovers(folder: Path) -> None:
+    """A killed strip leaves a half-written copy that would list and train as media."""
+    sweep_edit_temp_files(folder)
+    try:
+        leftovers = list(folder.glob(f"*{STRIP_TEMP_MARKER}.*"))
+    except OSError:
+        return
+    # One the indexer holds open must not keep the rest.
+    for leftover in leftovers:
+        with suppress(OSError):
+            leftover.unlink(missing_ok=True)
 
 
 def iter_png_chunks(data: bytes) -> Iterator[tuple[bytes, bytes]]:
@@ -277,7 +294,7 @@ def strip_isobmff_metadata(
     """Without re-encoding any stream."""
     executable = require_ffmpeg(ffmpeg, "ffmpeg is required to strip video metadata")
 
-    temp_path = path.with_name(f"{path.stem}{STRIP_TEMP_MARKER}{path.suffix}")
+    temp_path = _strip_temp_path(path)
     command = [
         executable,
         *FFMPEG_QUIET_ARGS,
@@ -303,11 +320,9 @@ def strip_isobmff_metadata(
 
     try:
         run_ffmpeg(command, should_cancel=should_cancel)
-    except (RuntimeError, FfmpegCancelled):
+        publish_rewrite(temp_path, path)
+    finally:
         temp_path.unlink(missing_ok=True)
-        raise
-
-    temp_path.replace(path)
 
 
 def strip_file_metadata(
@@ -318,14 +333,11 @@ def strip_file_metadata(
 
     if suffix in ISOBMFF_EXTENSIONS:
         strip_isobmff_metadata(path, ffmpeg=ffmpeg, should_cancel=should_cancel)
-        # An in-app rewrite, so the next edit keeps its original.
-        refresh_published(path)
         return "video"
 
     strip = _IMAGE_STRIPPERS.get(suffix)
     if strip is not None:
         _strip_image_bytes(path, strip)
-        refresh_published(path)
     elif suffix != STRIP_BMP_SUFFIX:
         raise UnidentifiedImageError(f"Cannot strip metadata from {suffix} files")
 
@@ -342,6 +354,7 @@ def run_strip_metadata_job(
     selected_paths: list[Path] | None = None,
 ) -> dict[str, object]:
     validate_strip_metadata_folder(folder)
+    sweep_strip_leftovers(folder)
 
     media_files = filter_media_list(list_strip_metadata_files(folder), selected_paths)
     resolved_ffmpeg = ffmpeg or ffmpeg_path()

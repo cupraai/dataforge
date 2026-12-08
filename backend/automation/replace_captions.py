@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 import regex
@@ -269,13 +268,13 @@ def run_replace_captions_job(
                 return FileOutcome.counted("write_error", f"Could not back up the caption: {exc}")
 
         try:
-            undo = save_caption_undoably(target.primary, edited, base_revision=reference.revision)
+            save_caption_undoably(target.primary, edited, base_revision=reference.revision)
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
         except Exception as exc:
             return FileOutcome.counted("write_error", exc)
 
-        return replace(FileOutcome.counted("success", description=edited.strip()), undo=undo)
+        return FileOutcome.counted("success", description=edited.strip())
 
     return run_caption_job(
         folder,

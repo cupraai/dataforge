@@ -309,10 +309,7 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "a dog")
 
-            with patch(
-                "captions.save_caption",
-                side_effect=OSError("disk full"),
-            ):
+            with patch("captions.write_bytes_atomic", side_effect=OSError("disk full")):
                 result = run_replace_captions_job(root, search="dog", replacement="cat")
 
             self.assertEqual(result["stats"]["write_error"], 1)

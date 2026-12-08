@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 import unittest
 import uuid
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 from testing_fixtures import isolate_test_database
@@ -487,6 +489,98 @@ class FolderQueueTests(unittest.TestCase):
             wait_for_job(running.id)
 
 
+def _no_validation(*_args: object, **_params: object) -> None:
+    return None
+
+
+class ComputeSlotTests(unittest.TestCase):
+    """CPU-heavy jobs share a few slots across folders; the rest never wait for one."""
+
+    def setUp(self) -> None:
+        reset_job_manager()
+
+    def _specs(self, first, later):
+        specs = {
+            "find_duplicates": replace(
+                JOB_SPECS["find_duplicates"], run=first, validate=_no_validation
+            ),
+            "check_quality": replace(
+                JOB_SPECS["check_quality"], run=later, validate=_no_validation
+            ),
+            "set_captions": replace(JOB_SPECS["set_captions"], run=later, validate=_no_validation),
+        }
+        return patch.dict(JOB_SPECS, specs)
+
+    def _later(self, ran: list[str]):
+        def later(_folder, **_params):
+            ran.append("later")
+            return _finished(success=1)
+
+        return later
+
+    def test_a_compute_job_waits_for_a_free_slot_even_in_another_folder(self) -> None:
+        first = _Gate()
+        ran: list[str] = []
+        with (
+            TempMediaFolder() as root,
+            TempMediaFolder() as other,
+            self._specs(first, self._later(ran)),
+            patch.object(job_manager.compute_slots, "slots", 1),
+        ):
+            running = job_manager.queue_job("find_duplicates", root)
+            first.started.wait(5)
+            waiting = job_manager.queue_job("check_quality", other)
+
+            time.sleep(0.3)
+            self.assertEqual(job_manager.get_job(waiting.id).status, "queued")
+            self.assertEqual(ran, [])
+
+            first.release.set()
+            wait_for_job(running.id)
+            self.assertEqual(wait_for_job(waiting.id).status, "completed")
+
+        self.assertEqual(ran, ["later"])
+
+    def test_other_jobs_do_not_wait_for_a_compute_slot(self) -> None:
+        first = _Gate()
+        ran: list[str] = []
+        with (
+            TempMediaFolder() as root,
+            TempMediaFolder() as other,
+            self._specs(first, self._later(ran)),
+            patch.object(job_manager.compute_slots, "slots", 1),
+        ):
+            running = job_manager.queue_job("find_duplicates", root)
+            first.started.wait(5)
+
+            elsewhere = job_manager.queue_job("set_captions", other, caption="x", overwrite=True)
+            self.assertEqual(wait_for_job(elsewhere.id).status, "completed")
+            first.release.set()
+            wait_for_job(running.id)
+
+        self.assertEqual(ran, ["later"])
+
+    def test_a_job_cancelled_while_waiting_for_a_slot_never_runs(self) -> None:
+        first = _Gate()
+        ran: list[str] = []
+        with (
+            TempMediaFolder() as root,
+            TempMediaFolder() as other,
+            self._specs(first, self._later(ran)),
+            patch.object(job_manager.compute_slots, "slots", 1),
+        ):
+            running = job_manager.queue_job("find_duplicates", root)
+            first.started.wait(5)
+            waiting = job_manager.queue_job("check_quality", other)
+
+            job_manager.cancel_job(waiting.id)
+            self.assertEqual(wait_for_job(waiting.id).status, "cancelled")
+            first.release.set()
+            wait_for_job(running.id)
+
+        self.assertEqual(ran, [])
+
+
 class JobManagerLifecycleTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()
@@ -738,6 +832,49 @@ class JobOutcomeNotificationTests(unittest.TestCase):
             'Auto-caption failed in "Photos": Job interrupted when the server restarted.',
         )
         self.assertEqual(stored["job_id"], self.job_id)
+
+    def test_a_restart_repairs_the_folder_of_a_job_it_cut_off(self) -> None:
+        repaired: list[Path] = []
+        started = Job(
+            id=self.job_id,
+            folder=r"C:\Photos",
+            job_type="batch_rename",
+            status="running",
+            started_at="2026-01-01T00:00:01.000Z",
+        )
+        never_started = Job(
+            id=uuid.uuid4().hex, folder=r"C:\Videos", job_type="batch_rename", status="queued"
+        )
+        jobs_store.save_job(started.to_dict())
+        jobs_store.save_job(never_started.to_dict())
+        spec = replace(JOB_SPECS["batch_rename"], recover=repaired.append)
+
+        with patch.dict(JOB_SPECS, {"batch_rename": spec}):
+            job_manager.initialize()
+
+        self.assertEqual(repaired, [Path(r"C:\Photos")])
+
+    def test_a_failed_repair_does_not_stop_the_start(self) -> None:
+        cut_off = Job(
+            id=self.job_id,
+            folder=r"C:\Photos",
+            job_type="batch_rename",
+            status="running",
+            started_at="2026-01-01T00:00:01.000Z",
+        )
+        jobs_store.save_job(cut_off.to_dict())
+
+        def fail(_folder: Path) -> None:
+            raise OSError("The drive is gone")
+
+        spec = replace(JOB_SPECS["batch_rename"], recover=fail)
+        with (
+            patch.dict(JOB_SPECS, {"batch_rename": spec}),
+            self.assertLogs("automation.jobs", "ERROR"),
+        ):
+            job_manager.initialize()
+
+        self.assertEqual(len(list_notifications()), 1)
 
     def test_a_job_resumed_after_a_restart_is_not_announced(self) -> None:
         resumed = Job(id=self.job_id, folder=r"C:\Photos", job_type="train_lora", status="running")

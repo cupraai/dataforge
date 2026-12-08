@@ -8,6 +8,7 @@ from pathlib import Path
 from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
 from automation.selection import filter_media_list, list_folder_media, require_folder
 from constants import IMAGE_EDIT_EXTENSIONS, VIDEO_EDIT_EXTENSIONS
+from edit_sidecars import sweep_edit_temp_files
 from ffmpeg_run import FfmpegCancelled, ShouldCancel
 from image_edit import apply_image_edit, revert_image_edit
 from image_edit import is_identity_spec as is_identity_image_spec
@@ -71,6 +72,8 @@ def run_edit_spec_job(
     should_cancel: ShouldCancel | None = None,
 ) -> dict[str, object]:
     """``by_kind`` counts successes per kind; ``edit`` then returns ``image`` or ``video``."""
+    # A file whose last publish a crash cut off would otherwise read as already done.
+    sweep_edit_temp_files(folder)
     skip_errors: tuple[type[Exception], ...] = (skipped,) if skipped is not None else ()
 
     def process(media_path: Path) -> FileOutcome:

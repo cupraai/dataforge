@@ -1,13 +1,20 @@
-"""Background jobs: one per folder at a time, the rest queued; a bad finish cancels the queue."""
+"""Background jobs: one per folder at a time, the rest queued; a bad finish cancels the queue.
+
+Jobs that work the CPU hard also share a few slots across all folders.
+"""
 
 from __future__ import annotations
 
+import logging
+import os
 import threading
 import uuid
-from collections.abc import Callable, Sequence
-from contextlib import suppress
+from collections import deque
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from time import monotonic
 from typing import get_args
@@ -24,7 +31,7 @@ from automation.backup_captions import (
     validate_backup_captions_folder,
     validate_restore_captions_folder,
 )
-from automation.caption_undo import undo_caption_writes, undo_records
+from automation.caption_undo import undo_caption_writes, undo_record
 from automation.check_caption_rules import (
     run_check_caption_rules_job,
     validate_check_caption_rules_folder,
@@ -65,6 +72,7 @@ from automation.job_messages import (
 from automation.job_runner import ProgressCallback
 from automation.rename_media import (
     normalize_start_number,
+    restore_interrupted_rename,
     run_rename_media_job,
     validate_rename_media_folder,
 )
@@ -79,7 +87,11 @@ from automation.resize import run_resize_job, validate_resize_folder
 from automation.set_captions import run_set_captions_job, validate_set_captions_folder
 from automation.showcase_plan import plan_showcase
 from automation.split_video import run_split_video_job, validate_split_video_folder
-from automation.strip_metadata import run_strip_metadata_job, validate_strip_metadata_folder
+from automation.strip_metadata import (
+    run_strip_metadata_job,
+    sweep_strip_leftovers,
+    validate_strip_metadata_folder,
+)
 from automation.train_lora import run_train_lora_job, validate_train_lora_folder
 from automation.trim_video import run_trim_video_job, validate_trim_video_folder
 from automation.verify_captions import run_verify_captions_job, validate_verify_captions_folder
@@ -93,7 +105,9 @@ from automation.watermark import (
     run_watermark_job,
     validate_watermark_folder,
 )
+from captions import CaptionUndo, journal_caption_writes
 from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
+from edit_sidecars import sweep_edit_temp_files
 from external.ostris_training import DEFAULT_TRAINING_MODEL
 from filesystem import normalize_user_path, path_leaf_name
 from path_resolve import resolve_path
@@ -116,6 +130,13 @@ JOB_TYPES: tuple[JobType, ...] = get_args(JobType.__value__)
 
 # Mid-run frames go out at most this often; a status change always goes out.
 JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
+
+# Each such job keeps several cores busy; more at once only slow each other and the app.
+COMPUTE_JOB_SLOTS = max(2, (os.cpu_count() or 1) // 8)
+# How often a job waiting for a slot checks whether it was cancelled.
+COMPUTE_SLOT_POLL_SECONDS = 0.2
+
+logger = logging.getLogger(__name__)
 
 
 class JobUndoError(ConflictError):
@@ -409,6 +430,10 @@ class JobSpec:
     generates: Callable[[dict[str, object]], bool] | None = None
     #: The folder instruction files a run with these params reads; none otherwise.
     instruction_files: Callable[[dict[str, object]], frozenset[str]] | None = None
+    #: Works this machine's CPU hard, so it waits for one of the shared compute slots.
+    local_compute: bool = False
+    #: Repairs the folder after a run the server's restart cut off.
+    recover: Callable[[Path], None] | None = None
 
     def failure(self, stats: dict[str, int], generates: bool = False) -> str | None:
         message = (
@@ -445,6 +470,7 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_strip_metadata_job,
         failure_message=strip_metadata_error_message,
         validate=_folder_only(validate_strip_metadata_folder),
+        recover=sweep_strip_leftovers,
     ),
     "set_captions": JobSpec(
         thread_prefix="set-captions",
@@ -463,18 +489,21 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_find_duplicates_job,
         failure_message=find_duplicates_error_message,
         validate=_validate_find_duplicates,
+        local_compute=True,
     ),
     "check_quality": JobSpec(
         thread_prefix="check-quality",
         run=run_check_quality_job,
         failure_message=check_quality_error_message,
         validate=_folder_only(validate_check_quality_folder),
+        local_compute=True,
     ),
     "batch_rename": JobSpec(
         thread_prefix="rename-media",
         run=run_rename_media_job,
         failure_message=rename_media_error_message,
         validate=_validate_rename_media,
+        recover=restore_interrupted_rename,
     ),
     "backup_captions": JobSpec(
         thread_prefix="backup-captions",
@@ -515,30 +544,38 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         run=run_watermark_job,
         failure_message=watermark_error_message,
         validate=_validate_watermark,
+        local_compute=True,
     ),
     "auto_adjust": JobSpec(
         thread_prefix="auto-adjust",
         run=run_auto_adjust_job,
         failure_message=auto_adjust_error_message,
         validate=_with_selection(validate_auto_adjust_folder),
+        local_compute=True,
+        recover=sweep_edit_temp_files,
     ),
     "resize": JobSpec(
         thread_prefix="resize",
         run=run_resize_job,
         failure_message=resize_error_message,
         validate=_with_selection(validate_resize_folder),
+        local_compute=True,
+        recover=sweep_edit_temp_files,
     ),
     "split_video": JobSpec(
         thread_prefix="split-video",
         run=run_split_video_job,
         failure_message=split_video_error_message,
         validate=_with_selection(validate_split_video_folder),
+        local_compute=True,
     ),
     "trim_video": JobSpec(
         thread_prefix="trim-video",
         run=run_trim_video_job,
         failure_message=trim_video_error_message,
         validate=_with_selection(validate_trim_video_folder),
+        local_compute=True,
+        recover=sweep_edit_temp_files,
     ),
     "comfy_run": JobSpec(
         thread_prefix="comfy-run",
@@ -591,8 +628,47 @@ def _queue_stop_reason(previous: Job | None) -> str:
     return f"Not run: {label} before it {verb}."
 
 
+class ComputeSlots:
+    """First come, first served across folders; a cancelled waiter gives up its turn."""
+
+    def __init__(self, slots: int) -> None:
+        self.slots = slots
+        self._running = 0
+        self._waiting: deque[object] = deque()
+        self._changed = threading.Condition()
+
+    @contextmanager
+    def held(self, cancel_event: threading.Event) -> Generator[None]:
+        """Holds a slot; once cancelled it holds none, and the job notices the cancel itself."""
+        if not self._acquire(cancel_event):
+            yield
+            return
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._running -= 1
+                self._changed.notify_all()
+
+    def _acquire(self, cancel_event: threading.Event) -> bool:
+        turn = object()
+        with self._changed:
+            self._waiting.append(turn)
+            try:
+                while self._waiting[0] is not turn or self._running >= self.slots:
+                    if cancel_event.is_set():
+                        return False
+                    self._changed.wait(COMPUTE_SLOT_POLL_SECONDS)
+                self._running += 1
+                return True
+            finally:
+                self._waiting.remove(turn)
+                self._changed.notify_all()
+
+
 class JobManager:
     def __init__(self) -> None:
+        self.compute_slots = ComputeSlots(COMPUTE_JOB_SLOTS)
         self._jobs: dict[str, Job] = {}
         #: Per folder, the jobs waiting behind its active one, in start order.
         self._queues: dict[str, list[_QueuedRun]] = {}
@@ -607,8 +683,11 @@ class JobManager:
 
         for job_id in jobs_store.recover_stale_jobs():
             stored = jobs_store.get_job(job_id)
+            if stored is None:
+                continue
+            self._recover_folder(Job.from_dict(stored))
             # A job already finished is not announced again.
-            if stored is not None and job_id not in resumed_ids:
+            if job_id not in resumed_ids:
                 self._notify_outcome(stored)
 
         for job, params in resumable:
@@ -863,6 +942,27 @@ class JobManager:
                 resumable.append((job, params))
         return resumable
 
+    def _journal_caption_write(self, job_id: str, undo: CaptionUndo) -> None:
+        """Stored before the caption is written, so a failed or cut-off job can still be undone."""
+        with self._lock:
+            if job_id in self._deleted_ids:
+                return
+        jobs_store.save_job_undo(job_id, [undo_record(undo)])
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is not None:
+                job.undoable = True
+
+    def _recover_folder(self, job: Job) -> None:
+        """A queued job never started, so it left nothing half done."""
+        spec = JOB_SPECS.get(job.job_type)
+        if spec is None or spec.recover is None or job.started_at is None:
+            return
+        try:
+            spec.recover(Path(job.folder))
+        except Exception:
+            logger.exception("Could not repair %s after its interrupted job", job.folder)
+
     def _resume_job(self, job: Job, params: dict[str, object]) -> None:
         cancel_event = threading.Event()
 
@@ -992,24 +1092,27 @@ class JobManager:
 
     def _execute(self, run: _QueuedRun, *, revalidate: bool) -> None:
         job_id, cancel_event = run.job_id, run.cancel_event
-        if not self._begin_job(job_id, cancel_event):
-            return
+        # Waits as ``queued``; the folder queue behind it waits too.
+        slot = self.compute_slots.held(cancel_event) if run.spec.local_compute else nullcontext()
+        with slot, journal_caption_writes(partial(self._journal_caption_write, job_id)):
+            if not self._begin_job(job_id, cancel_event):
+                return
 
-        try:
-            # The folder may have changed while the job waited.
-            if revalidate:
-                run.spec.validate(run.folder, **run.params)
-            result = run.spec.run(
-                run.folder,
-                on_progress=self._progress_callback(job_id),
-                should_cancel=cancel_event.is_set,
-                **run.params,
-            )
-        except Exception as exc:
-            self._fail_job(job_id, str(exc))
-            return
+            try:
+                # The folder may have changed while the job waited.
+                if revalidate:
+                    run.spec.validate(run.folder, **run.params)
+                result = run.spec.run(
+                    run.folder,
+                    on_progress=self._progress_callback(job_id),
+                    should_cancel=cancel_event.is_set,
+                    **run.params,
+                )
+            except Exception as exc:
+                self._fail_job(job_id, str(exc))
+                return
 
-        self._complete_job(job_id, result, cancel_event.is_set(), run.spec)
+            self._complete_job(job_id, result, cancel_event.is_set(), run.spec)
 
     def _advance_queue(self, folder: str, finished_id: str) -> _QueuedRun | None:
         """The folder's next run, or ``None``; anything but a clean finish cancels the queue."""
@@ -1120,10 +1223,6 @@ class JobManager:
             job.stats = dict(stats) if isinstance(stats, dict) else {}
             results = result.get("results")
             job.results = list(results) if isinstance(results, list) else []
-            undos = result.get("caption_undo")
-            if isinstance(undos, list) and undos:
-                jobs_store.save_job_undo(job_id, undo_records(undos))
-                job.undoable = True
             job.current_file = None
             job.current_name = None
             job.finished_at = _utc_now()

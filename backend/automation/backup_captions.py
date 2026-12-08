@@ -13,20 +13,20 @@ from automation.job_runner import (
 from automation.selection import filter_media_list, list_folder_media, require_folder
 from captions import (
     CAPTION_READ_ERROR,
+    CaptionConflictError,
     CaptionTarget,
     caption_path_for,
     is_caption_sidecar_name,
     load_backup_caption,
     load_reference_caption,
+    put_back_caption_bytes,
 )
 from constants import (
     CAPTION_BACKUP_DIR_NAME,
-    CAPTION_CLAIM_WAIT_SECONDS,
     CAPTION_SIDECAR_EXTENSIONS,
     MEDIA_EXTENSIONS,
 )
 from file_write import copy_file_atomic
-from media_claims import claim
 
 
 def caption_backup_dir(folder: Path) -> Path:
@@ -222,14 +222,13 @@ def run_restore_captions_job(
     sidecars = _select_backup_sidecars(folder, selected_paths)
 
     def process(sidecar: Path) -> FileOutcome:
-        if _media_for(folder, sidecar) is None:
+        media = _media_for(folder, sidecar)
+        if media is None:
             return FileOutcome.counted("orphaned", "No media file for this sidecar")
 
-        live = folder / sidecar.name
         try:
-            with claim([live], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
-                copy_file_atomic(sidecar, live)
-        except OSError as exc:
+            put_back_caption_bytes(media, folder / sidecar.name, sidecar.read_bytes())
+        except (CaptionConflictError, OSError) as exc:
             return FileOutcome.counted("write_error", exc)
 
         return FileOutcome.counted("success")
