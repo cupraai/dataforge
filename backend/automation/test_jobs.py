@@ -111,31 +111,7 @@ class JobManagerExecutionTests(unittest.TestCase):
         self.assertEqual(finished.status, "failed")
         self.assertEqual(finished.error, "AI-Toolkit refused the job")
 
-    def test_startup_reattaches_to_a_training_run_left_active(self) -> None:
-        received: dict[str, object] = {}
-
-        def attach(folder, **params):
-            received.update(params)
-            return {"folder": str(folder), "total": 0, "processed": 0, "stats": {}, "results": []}
-
-        with TempMediaFolder() as root, _with_runner("train_lora", attach):
-            left = Job(
-                id="left-running",
-                folder=str(root.resolve()),
-                status="running",
-                job_type="train_lora",
-                external_ref="sample_train_v1",
-            )
-            jobs_store.save_job(left.to_dict())
-
-            job_manager.initialize()
-            finished = wait_for_job(left.id)
-
-        self.assertEqual(finished.status, "completed")
-        self.assertEqual(received["lora_name"], "sample_train_v1")
-        self.assertIs(received["attach_only"], True)
-
-    def test_records_the_workflow_a_comfy_or_training_run_used(self) -> None:
+    def test_records_the_workflow_a_comfy_run_used(self) -> None:
         def finish(folder, **_params):
             return {"folder": str(folder), "total": 0, "processed": 0, "stats": {}, "results": []}
 
@@ -143,10 +119,8 @@ class JobManagerExecutionTests(unittest.TestCase):
             return None
 
         cases = [
-            ("comfy_run", {"preset": "upscale_2x"}, ("upscale_2x", False)),
-            ("train_lora", {"model": "qwen_image_2"}, ("qwen_image_2", False)),
-            ("train_lora", {"model": "krea2_turbo", "template": "job: x"}, ("krea2_turbo", True)),
-            ("strip_metadata", {}, (None, False)),
+            ("comfy_run", {"preset": "upscale_2x"}, "upscale_2x"),
+            ("strip_metadata", {}, None),
         ]
         for job_type, params, expected in cases:
             with self.subTest(job_type=job_type, params=params):
@@ -157,9 +131,9 @@ class JobManagerExecutionTests(unittest.TestCase):
                     finished = wait_for_job(job_manager.queue_job(job_type, root, **params).id)
                     stored = get_job_from_store(finished.id)
 
-                self.assertEqual((finished.workflow, finished.workflow_edited), expected)
+                self.assertEqual(finished.workflow, expected)
                 assert stored is not None
-                self.assertEqual((stored["workflow"], stored["workflow_edited"]), expected)
+                self.assertEqual(stored["workflow"], expected)
 
     def test_a_comfy_run_that_generates_is_recorded_and_reports_as_generations(self) -> None:
         def fail_one(folder, **_params):
@@ -874,18 +848,6 @@ class JobOutcomeNotificationTests(unittest.TestCase):
             job_manager.initialize()
 
         self.assertEqual(len(list_notifications()), 1)
-
-    def test_a_job_resumed_after_a_restart_is_not_announced(self) -> None:
-        resumed = Job(id=self.job_id, folder=r"C:\Photos", job_type="train_lora", status="running")
-        jobs_store.save_job(resumed.to_dict())
-
-        with (
-            patch.object(job_manager, "_resumable_jobs", return_value=[(resumed, {})]),
-            patch.object(job_manager, "_resume_job"),
-        ):
-            job_manager.initialize()
-
-        self.assertEqual(list_notifications(), [])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   describeLora,
   loraLabel,
-  savesOfRun,
   sheetLayoutText,
   showcaseItemTitle,
   showcaseTotals,
@@ -34,17 +33,6 @@ describe("showcase helpers", () => {
     expect(saves.map((name) => loraLabel(name, saves))).toEqual(["step 1000", "final"]);
     expect(loraLabel("a/run.safetensors", ["a/run.safetensors"])).toBe("run");
     expect(loraLabel("v6.safetensors", ["v6.safetensors", "v7.safetensors"])).toBe("v6");
-  });
-
-  it("orders a run's saves by step with the final save last", () => {
-    const loras = ["run.safetensors", "run_000001500.safetensors", "run_000000500.safetensors"].map(
-      describeLora,
-    );
-    expect(savesOfRun(loras, "run")).toEqual([
-      "run_000000500.safetensors",
-      "run_000001500.safetensors",
-      "run.safetensors",
-    ]);
   });
 
   it("counts only items that are on, once per LoRA compared", () => {

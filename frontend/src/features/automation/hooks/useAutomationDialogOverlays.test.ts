@@ -171,43 +171,6 @@ describe("useAutomationDialogOverlays scope", () => {
     expect(startJob).not.toHaveBeenCalled();
   });
 
-  it("submits whole-folder training without a filtered path list", async () => {
-    const startJob = vi
-      .fn<
-        (
-          jobType: JobType,
-          folder: string,
-          body?: JobStartBody,
-          paths?: string[],
-        ) => Promise<unknown>
-      >()
-      .mockResolvedValue({ id: "job-1" });
-    const { result } = renderHookWithQueryClient(() =>
-      useAutomationDialogOverlays({
-        folderPath: "C:\\Photos",
-        folderLabel: "Photos",
-        startingJobType: null,
-        itemCount: 1,
-        folderItemCount: 3,
-        scopeKind: "visible",
-        startJob,
-        getJobPaths: () => ["C:\\Photos\\one.png"],
-      }),
-    );
-    await act(async () => result.current.openDialogForJobType("train_lora"));
-    expect(result.current.dialogs.trainLora.scope.kind).toBe("folder");
-    expect(result.current.dialogs.trainLora.scope.itemCount).toBe(3);
-    await act(async () =>
-      result.current.dialogs.trainLora.onConfirm({
-        loraName: "sample_train_v1",
-        triggerWord: "",
-        prompts: ["a lake"],
-        model: "h3_fl2va",
-        template: null,
-      }),
-    );
-    expect(startJob.mock.calls[0][3]).toBeUndefined();
-  });
   it("reports the selection when one is narrowing the jobs", () => {
     const { result } = setupOverlays(null, {
       itemCount: 23,
@@ -229,21 +192,6 @@ describe("useAutomationDialogOverlays scope", () => {
       itemCount: 2473,
       kind: "folder" as const,
     });
-  });
-
-  /** train_lora drops selected paths; a selection here would promise a narrowing it never does. */
-  it("keeps LoRA training on the folder and says why while a selection is active", () => {
-    const { result } = setupOverlays(null, {
-      itemCount: 23,
-      folderItemCount: 2473,
-      selectionActive: true,
-    });
-
-    expect(result.current.dialogs.trainLora.scope).toMatchObject({
-      itemCount: 2473,
-      kind: "folder" as const,
-    });
-    expect(result.current.dialogs.trainLora.scope.note).toMatch(/whole folder/i);
   });
 
   it("names generation's destination and never sends the selection", async () => {
@@ -486,12 +434,6 @@ describe("useAutomationDialogOverlays scope", () => {
       undefined,
     );
     expect(result.current.dialogs.comfyRun.embedded).toBeUndefined();
-  });
-
-  it("always explains that search and filters do not narrow LoRA training", () => {
-    const { result } = setupOverlays(null, { itemCount: 2473, folderItemCount: 2473 });
-
-    expect(result.current.dialogs.trainLora.scope.note).toContain("Search, filters, and selection");
   });
 });
 
@@ -748,39 +690,6 @@ describe("useAutomationDialogOverlays", () => {
     expect(result.current.dialogs.setCaptions.busy).toBe(true);
     expect(result.current.dialogs.batchRename.busy).toBe(false);
   });
-
-  it("opens the LoRA training dialog and starts the job after confirm", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("train_lora");
-    });
-    expect(result.current.dialogs.trainLora.open).toBe(true);
-
-    await act(async () => {
-      result.current.dialogs.trainLora.onConfirm({
-        loraName: "sample_train_v1",
-        triggerWord: "",
-        prompts: ["a mountain lake at sunrise"],
-        model: "h3_fl2va",
-        template: null,
-      });
-    });
-
-    expect(result.current.dialogs.trainLora.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "train_lora",
-      "C:\\Photos",
-      {
-        lora_name: "sample_train_v1",
-        trigger_word: "",
-        prompts: ["a mountain lake at sunrise"],
-        model: "h3_fl2va",
-        template: null,
-      },
-      undefined,
-    );
-  });
 });
 
 describe("useAutomationDialogOverlays saved settings", () => {
@@ -793,7 +702,6 @@ describe("useAutomationDialogOverlays saved settings", () => {
     ["editCaptions", "edit_captions"],
     ["findDuplicates", "find_duplicates"],
     ["batchRename", "batch_rename"],
-    ["trainLora", "train_lora"],
     ["watermark", "watermark"],
     ["resize", "resize"],
     ["splitVideo", "split_video"],

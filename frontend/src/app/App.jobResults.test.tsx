@@ -7,7 +7,6 @@ import { renderApp } from "@/test/renderApp";
 import type { Job } from "@/shared/types";
 
 const failedJob: Job = {
-  workflow_edited: false,
   generates: false,
   undoable: false,
   id: "job-auto-caption",

@@ -2,7 +2,6 @@ import { CAPTION_RULES_FILENAME, CLIPS_DIR_NAME, JOB_TYPE_LABELS } from "@/share
 import type { ReactNode } from "react";
 import type { AppIcon } from "@/shared/icons";
 import {
-  iconAiToolkit,
   iconArchive,
   iconArchiveRestore,
   iconComfyUi,
@@ -50,7 +49,6 @@ interface JobTypeMeta {
   icon: AppIcon;
   startUi: JobStartUi;
   group: JobGroup;
-  menuLabel?: string;
   menuDescription?: string;
   /** Replaces menuDescription in the workflow step library. */
   stepDescription?: string;
@@ -222,14 +220,6 @@ export const JOB_TYPE_META = {
       reason: "No ComfyUI preset loads a model to add LoRAs to. Add one to the presets folder.",
     },
   },
-  train_lora: {
-    type: "train_lora" as const,
-    group: "integrations" as const,
-    icon: iconAiToolkit,
-    startUi: "dialog" as const,
-    menuLabel: "LoRA training",
-    menuDescription: "Train a LoRA on this folder with Ostris AI-Toolkit.",
-  },
 } satisfies Record<JobType, JobTypeMeta>;
 
 type JobTypeWithStartUi<Ui extends JobStartUi> = {
@@ -258,11 +248,6 @@ export function jobTypeLabelFor(type: JobType): string {
   return JOB_TYPE_LABELS[type];
 }
 
-/** The name a job is offered under in menus, e.g. "LoRA training". */
-export function jobMenuLabelFor(type: JobType): string {
-  return jobTypeMeta(type).menuLabel ?? jobTypeLabelFor(type);
-}
-
 /** What a job does as a workflow step. */
 export function jobStepDescriptionFor(type: JobType): string | undefined {
   const meta = jobTypeMeta(type);
@@ -275,8 +260,6 @@ export interface JobStartContext {
   starting: boolean;
   /** Files in scope: the visible selection, or the visible results. */
   itemCount: number;
-  /** Every file in the folder; LoRA training ignores the scope. */
-  folderCount: number;
   availability: JobAvailability;
 }
 
@@ -291,11 +274,7 @@ export function jobStartBlock(type: JobType, context: JobStartContext): JobStart
   const requirement = jobTypeMeta(type).requires;
   const reason = requirement && !context.availability[requirement.flag] ? requirement.reason : null;
   // Even an empty folder can take new files.
-  const emptyScope = MAY_GENERATE_JOBS.has(type)
-    ? false
-    : type === "train_lora"
-      ? context.folderCount === 0
-      : context.itemCount === 0;
+  const emptyScope = !MAY_GENERATE_JOBS.has(type) && context.itemCount === 0;
   return {
     blocked: !context.hasFolder || context.starting || emptyScope || reason !== null,
     reason,

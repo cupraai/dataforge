@@ -248,7 +248,7 @@ const SECTIONS: Section[] = [
           {
             title: "Ostris AI-Toolkit",
             icon: iconAiToolkit,
-            hint: "Runs Train LoRA. Enter the server's origin, not a page within it.",
+            hint: "Shows its training runs in the jobs drawer. Enter the server's origin, not a page within it.",
             rows: [["ai_toolkit_base_url"]],
             probe: "ai_toolkit",
           },

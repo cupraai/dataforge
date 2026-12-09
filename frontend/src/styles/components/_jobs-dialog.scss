@@ -479,14 +479,6 @@ $jobs-content-pad-top: 0.75rem;
     font-weight: var(--font-medium);
   }
 
-  &__workflow-edited {
-    @include count-pill($accent: false, $height: 1rem);
-    flex-shrink: 0;
-    padding-inline: 0.4375rem;
-    background: var(--warning-soft);
-    color: var(--warning);
-  }
-
   &__live {
     margin-top: 0.75rem;
   }

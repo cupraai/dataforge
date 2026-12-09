@@ -222,21 +222,4 @@
     padding-top: 0;
     border-top: 0;
   }
-
-  &__warning {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-    color: var(--warning);
-    @include icon-scope-sm;
-
-    > span {
-      color: var(--text-muted);
-    }
-
-    .lucide {
-      flex: none;
-      margin-top: 0.125rem;
-    }
-  }
 }

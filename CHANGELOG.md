@@ -26,6 +26,7 @@ version heading when a minor or major version is cut.
 ### Removed
 
 - Background tagging. **Settings > Tagging** and its vocabulary, tags on large cards and in the viewer, tag search, the tag cloud in statistics, and the sidebar and header markers for a folder being tagged are gone. Setup no longer installs the tagger or its model, so `-SkipTagging` and `--skip-tagging` are gone too. The feature is kept on the `feature/auto-tagging` branch.
+- **LoRA training**. Its dialog, the training templates and template editor, and its job history are gone; start runs in AI-Toolkit or Fizgig, and the jobs drawer still follows and stops them, with their samples and loss. **LoRA showcase** no longer offers **Every save of** a recent training run, or warns that a LoRA was trained on the folder. The feature is kept on the `feature/train-lora` branch.
 
 ### Fixed
 

@@ -32,7 +32,7 @@ The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/)
 - **Video editor:** cut videos, stills, sound, and titles together on a multi-track timeline with dissolves, fades, and per-clip color, then export an MP4. See the [Video editor guide](docs/video-editor.md).
 - **Automate:** queue jobs to run one after another in a folder, or save a chain of jobs with their own settings as a [workflow](docs/user-guide.md#workflows) and run it from the toolbar.
 - **ComfyUI:** **Run ComfyUI workflow** edits files into candidates you review before accepting, one by one or in bulk, or makes new files in the folder, optionally from a start image. **LoRA showcase** renders a trained LoRA across several prompts and can compare saves on one sheet.
-- **Train:** start and monitor LoRA training on the current folder through Ostris AI-Toolkit, then inspect the resulting `.safetensors` files in the gallery.
+- **Train:** follow and stop the training runs you start in Ostris AI-Toolkit or Fizgig from the jobs drawer, with their samples and loss, then inspect the resulting `.safetensors` files in the gallery.
 
 AI is optional. Browsing, manual captioning, editing, and most bulk tools work without a model. Install and run the services you want separately, then connect them in **Settings**:
 
@@ -40,7 +40,7 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 | --- | --- | --- | --- |
 | OpenAI-compatible vision server | `http://127.0.0.1:8888/v1` | Auto-caption, Verify captions, Edit captions | [Configuration](docs/configuration.md#connect-a-vision-model) |
 | ComfyUI | `http://127.0.0.1:9000` | Run ComfyUI workflow, LoRA showcases, generative fill | [ComfyUI](docs/comfyui.md) |
-| AI-Toolkit | `http://127.0.0.1:8675` | LoRA training | [LoRA training](docs/ai-toolkit.md) |
+| AI-Toolkit | `http://127.0.0.1:8675` | Following its training runs in the jobs drawer | [AI-Toolkit](docs/ai-toolkit.md) |
 | Fizgig | `http://127.0.0.1:8081` | Following its training runs in the jobs drawer | [Fizgig](docs/fizgig.md) |
 
 <a id="your-data-stays-local"></a>
@@ -62,7 +62,7 @@ A few operations cannot be undone: accepting a ComfyUI result (it replaces the s
 | [Video editor](docs/video-editor.md) | Edit timelines, manage projects, preview, export, and editor shortcuts |
 | [Configuration](docs/configuration.md) | Recommended models, Settings, input budgets, and environment variables |
 | [ComfyUI](docs/comfyui.md) | Process media, review results, generate media, showcase LoRAs, write presets, and set up generative fill |
-| [AI-Toolkit](docs/ai-toolkit.md) | Choose a template, start training, and monitor LoRA runs |
+| [AI-Toolkit](docs/ai-toolkit.md) | Follow and stop AI-Toolkit training runs from the jobs drawer |
 | [Fizgig](docs/fizgig.md) | Follow and stop Fizgig training runs from the jobs drawer |
 | [Development](docs/development.md) | Hot reload, generated code, checks, CI, and versioning |
 

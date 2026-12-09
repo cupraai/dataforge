@@ -46,7 +46,7 @@ Vite proxies `/api` to the backend.
 | `-NoReload` | `--no-reload` | Turn off API reload |
 | `-Detach` | `--detach` | Exit once ready |
 
-- **No reload.** Use it during long jobs, because a reload triggers job recovery and restarts resumable workers.
+- **No reload.** Use it during long jobs, because a reload interrupts every running job.
 - **Detach.** Stop the servers later with `stop.bat` or `./scripts/stop.sh`.
 
 **Consoles and stopping**
@@ -86,7 +86,6 @@ DataForge/
 ├── docs/                   User and contributor documentation
 ├── comfy_workflows/        ComfyUI presets
 ├── comfy_fill_templates/   Generative fill workflows
-├── ostris_templates/       AI-Toolkit training templates
 ├── sample_media/           Example dataset
 ├── .agents/skills/         Shared agent skills (.claude/skills/ links to them)
 └── .github/workflows/      CI: backend, frontend, and end-to-end jobs
@@ -209,7 +208,7 @@ The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 **End-to-end suite**
 
 - **Ports.** It drives Chromium against its own backend on port 18090 and Vite on 18091.
-- **Coverage.** The gallery, inspector, toolbar, captioning jobs, caption backups, folder instructions, review queues, media editing and generative fill, the video editor and preview playback, the workflow inspector, notifications, quick actions, and LoRA training.
+- **Coverage.** The gallery, inspector, toolbar, captioning jobs, caption backups, folder instructions, review queues, media editing and generative fill, the video editor and preview playback, the workflow inspector, notifications, quick actions, and the jobs drawer.
 
 Results do not depend on what runs on the machine:
 

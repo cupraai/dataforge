@@ -92,7 +92,6 @@ from automation.strip_metadata import (
     sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
-from automation.train_lora import run_train_lora_job, validate_train_lora_folder
 from automation.trim_video import run_trim_video_job, validate_trim_video_folder
 from automation.verify_captions import run_verify_captions_job, validate_verify_captions_folder
 from automation.watermark import (
@@ -108,7 +107,6 @@ from automation.watermark import (
 from captions import CaptionUndo, journal_caption_writes
 from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from edit_sidecars import sweep_edit_temp_files
-from external.ostris_training import DEFAULT_TRAINING_MODEL
 from filesystem import normalize_user_path, path_leaf_name
 from path_resolve import resolve_path
 from revisions import next_revision
@@ -186,11 +184,8 @@ class Job:
     created_at: str = field(default_factory=_utc_now)
     started_at: str | None = None
     finished_at: str | None = None
-    external_ref: str | None = None
-    #: The ComfyUI preset or training model the run used.
+    #: The ComfyUI preset the run used.
     workflow: str | None = None
-    #: Started from an edited template.
-    workflow_edited: bool = False
     #: Stamped on every change, so a client can tell which copy is newer.
     revision: int = 0
     #: Its caption writes can still be undone; computed, never a column.
@@ -222,9 +217,7 @@ class Job:
             started_at=_stored_text(data, "started_at"),
             finished_at=_stored_text(data, "finished_at"),
             job_type=_stored_literal(data, "job_type", JOB_TYPES),
-            external_ref=_stored_text(data, "external_ref"),
             workflow=_stored_text(data, "workflow"),
-            workflow_edited=data.get("workflow_edited") is True,
             revision=_stored_int(data, "revision"),
             undoable=data.get("undoable") is True,
             workflow_run=_stored_workflow_run(data),
@@ -247,9 +240,7 @@ class Job:
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
-            "external_ref": self.external_ref,
             "workflow": self.workflow,
-            "workflow_edited": self.workflow_edited,
             "revision": self.revision,
             "undoable": self.undoable,
             "workflow_run": self.workflow_run,
@@ -375,30 +366,15 @@ def _comfy_source(params: dict[str, object]) -> dict[str, object] | None:
     return source if isinstance(source, dict) else None
 
 
-def _train_lora_external_ref(params: dict[str, object]) -> str | None:
-    return str(params.get("lora_name", "")).strip() or None
+def _comfy_workflow(params: dict[str, object]) -> str | None:
+    return str(params.get("preset", "")).strip() or None
 
 
-def _resume_train_lora(job: Job) -> dict[str, object] | None:
-    if not job.external_ref:
-        return None
-    return {"lora_name": job.external_ref, "attach_only": True}
-
-
-def _comfy_workflow(params: dict[str, object]) -> tuple[str | None, bool]:
-    return str(params.get("preset", "")).strip() or None, False
-
-
-def _comfy_run_workflow(params: dict[str, object]) -> tuple[str | None, bool]:
+def _comfy_run_workflow(params: dict[str, object]) -> str | None:
     source = _comfy_source(params)
     if source is not None:
-        return path_leaf_name(str(source.get("path", ""))) or None, False
+        return path_leaf_name(str(source.get("path", ""))) or None
     return _comfy_workflow(params)
-
-
-def _train_lora_workflow(params: dict[str, object]) -> tuple[str | None, bool]:
-    model = str(params.get("model") or DEFAULT_TRAINING_MODEL)
-    return model, params.get("template") is not None
 
 
 def _validate_edit_captions(folder: Path, **params: object) -> None:
@@ -417,9 +393,7 @@ class JobSpec:
     failure_message: Callable[[dict[str, int]], str | None] | None = None
     #: Replaces ``failure_message`` for a run that made new files.
     generating_failure_message: Callable[[dict[str, int]], str | None] | None = None
-    resume: Callable[[Job], dict[str, object] | None] | None = None
-    external_ref: Callable[[dict[str, object]], str | None] | None = None
-    workflow: Callable[[dict[str, object]], tuple[str | None, bool]] | None = None
+    workflow: Callable[[dict[str, object]], str | None] | None = None
     #: Whether a run with these params makes new files; never otherwise.
     generates: Callable[[dict[str, object]], bool] | None = None
     #: The folder instruction files a run with these params reads; none otherwise.
@@ -438,8 +412,7 @@ class JobSpec:
         return message(stats) if message else None
 
     def resolve_status(self, job: Job, cancelled: bool) -> tuple[JobStatus, str | None]:
-        """A training run the user stopped from AI-Toolkit itself."""
-        if cancelled or job.stats.get("stopped"):
+        if cancelled:
             return "cancelled", None
         message = self.failure(job.stats, job.generates)
         return ("failed", message) if message else ("completed", None)
@@ -577,7 +550,6 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         validate=_validate_comfy_run,
         workflow=_comfy_run_workflow,
         generates=_comfy_run_generates,
-        # No resume: prompt ids are never persisted and ComfyUI history is bounded.
     ),
     "comfy_showcase": JobSpec(
         thread_prefix="comfy-showcase",
@@ -586,14 +558,6 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         validate=_validate_comfy_showcase,
         workflow=_comfy_workflow,
         generates=lambda _params: True,
-    ),
-    "train_lora": JobSpec(
-        thread_prefix="train-lora",
-        run=run_train_lora_job,
-        validate=validate_train_lora_folder,
-        resume=_resume_train_lora,
-        external_ref=_train_lora_external_ref,
-        workflow=_train_lora_workflow,
     ),
 }
 
@@ -670,20 +634,12 @@ class JobManager:
         self._published: dict[str, tuple[float, str]] = {}
 
     def initialize(self) -> None:
-        resumable = self._resumable_jobs()
-        resumed_ids = {job.id for job, _ in resumable}
-
         for job_id in jobs_store.recover_stale_jobs():
             stored = jobs_store.get_job(job_id)
             if stored is None:
                 continue
             self._recover_folder(Job.from_dict(stored))
-            # A job already finished is not announced again.
-            if job_id not in resumed_ids:
-                self._notify_outcome(stored)
-
-        for job, params in resumable:
-            self._resume_job(job, params)
+            self._notify_outcome(stored)
 
     def get_job(self, job_id: str) -> Job | None:
         with self._lock:
@@ -918,22 +874,6 @@ class JobManager:
                 self._publish_removed(removed)
             return len(stored_ids)
 
-    def _resumable_jobs(self) -> list[tuple[Job, dict[str, object]]]:
-        stored_jobs: list[dict[str, object]] = []
-        with suppress(Exception):
-            stored_jobs = jobs_store.list_active_jobs()
-
-        resumable: list[tuple[Job, dict[str, object]]] = []
-        for stored in stored_jobs:
-            job = Job.from_dict(stored)
-            spec = JOB_SPECS.get(job.job_type)
-            if spec is None or spec.resume is None:
-                continue
-            params = spec.resume(job)
-            if params is not None:
-                resumable.append((job, params))
-        return resumable
-
     def _journal_caption_write(self, job_id: str, undo: CaptionUndo) -> None:
         """Stored before the caption is written, so a failed or cut-off job can still be undone."""
         with self._lock:
@@ -954,22 +894,6 @@ class JobManager:
             spec.recover(Path(job.folder))
         except Exception:
             logger.exception("Could not repair %s after its interrupted job", job.folder)
-
-    def _resume_job(self, job: Job, params: dict[str, object]) -> None:
-        cancel_event = threading.Event()
-
-        job.status = "queued"
-        job.error = None
-        job.finished_at = None
-
-        with self._lock:
-            self._jobs[job.id] = job
-            self._cancel_flags[job.id] = cancel_event
-
-        self._persist(job)
-        self._spawn_worker(
-            _QueuedRun(JOB_SPECS[job.job_type], job.id, Path(job.folder), cancel_event, params)
-        )
 
     def _spawn_worker(self, run: _QueuedRun, *, revalidate: bool = False) -> None:
         thread = threading.Thread(
@@ -1024,14 +948,11 @@ class JobManager:
     ) -> tuple[Job, _QueuedRun]:
         spec = JOB_SPECS[job_type]
         job_id = uuid.uuid4().hex
-        workflow, workflow_edited = spec.workflow(params) if spec.workflow else (None, False)
         job = Job(
             id=job_id,
             folder=str(folder),
             job_type=job_type,
-            external_ref=spec.external_ref(params) if spec.external_ref else None,
-            workflow=workflow,
-            workflow_edited=workflow_edited,
+            workflow=spec.workflow(params) if spec.workflow else None,
             workflow_run=workflow_run,
             generates=spec.generates(params) if spec.generates else False,
             instruction_files=(

@@ -9,9 +9,9 @@ import type { JobType, Workflow, WorkflowStep } from "@/shared/types";
 
 export type WorkflowJobType = WorkflowStep["job_type"];
 
-/** LoRA training ignores the scope; a showcase makes files outside it. A generating preset
- * cannot be a ComfyUI step either, which the step dialog and the server enforce. */
-const NOT_A_STEP: ReadonlySet<JobType> = new Set<JobType>(["train_lora", ...GENERATING_JOBS]);
+/** A showcase makes files outside the scope. A generating preset cannot be a ComfyUI step
+ * either, which the step dialog and the server enforce. */
+const NOT_A_STEP: ReadonlySet<JobType> = GENERATING_JOBS;
 
 export function isWorkflowJobType(type: JobType): type is WorkflowJobType {
   return !NOT_A_STEP.has(type);

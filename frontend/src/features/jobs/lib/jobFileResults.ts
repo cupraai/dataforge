@@ -1,8 +1,5 @@
 import type { JobFileResult } from "@/shared/types";
 
-/** Training samples are media the run produced, not an outcome for a file it read. */
-const SAMPLE_STATUS = "sample";
-
 /** The one file a cancel interrupted. The rest of a cancelled run has no row at all. */
 const CANCELLED_STATUS = "cancelled";
 
@@ -122,7 +119,6 @@ function resultRank(result: JobFileResult): number {
 
 export function sortResultsForDisplay(results: JobFileResult[]): JobFileResult[] {
   return results
-    .filter((result) => result.status !== SAMPLE_STATUS)
     .map((result, index) => ({ result, index }))
     .sort((a, b) => resultRank(a.result) - resultRank(b.result) || a.index - b.index)
     .map((entry) => entry.result);

@@ -3,7 +3,7 @@ import type { AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 
-/** `placeholder` is a dashed outline for something absent, such as "+3 more" or a missing file. */
+/** `placeholder` is a dashed outline for something absent, such as a missing file. */
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger" | "placeholder";
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {

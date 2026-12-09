@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { trainLoraBody, type TrainLoraSettings } from "@/features/automation/api/jobs";
 import type { ComfyRunSettings } from "@/features/automation/components/ComfyRunDialog";
 import type { ReplaceCaptionsSettings } from "@/features/automation/components/ReplaceCaptionsDialog";
 import {
@@ -56,8 +55,8 @@ type UseAutomationDialogOverlaysOptions = {
   stepMode?: { confirmLabel: string; note: string };
 };
 
-/** Jobs the selection cannot narrow: they read the whole folder, or no files at all. */
-const FOLDER_WIDE_JOBS: ReadonlySet<JobType> = new Set<JobType>(["train_lora", ...GENERATING_JOBS]);
+/** Jobs the selection cannot narrow: they read no files at all. */
+const FOLDER_WIDE_JOBS: ReadonlySet<JobType> = GENERATING_JOBS;
 
 /** Opens on an empty scope: generating needs none, and the dialog refuses an edit itself. */
 const OPENS_WITHOUT_FILES: ReadonlySet<JobType> = new Set<JobType>([
@@ -138,17 +137,6 @@ export function useAutomationDialogOverlays({
   const scope = useMemo<DialogScopeInfo>(
     () => ({ ...(snapshot?.scope ?? { itemCount, folderLabel, kind: scopeKind }), queuedAfter }),
     [folderLabel, itemCount, queuedAfter, scopeKind, snapshot],
-  );
-
-  const trainLoraScope = useMemo<DialogScopeInfo>(
-    () => ({
-      itemCount: folderItemCount,
-      folderLabel,
-      kind: "folder",
-      note: "AI-Toolkit trains on the whole folder. Search, filters, and selection do not limit training.",
-      queuedAfter,
-    }),
-    [folderItemCount, folderLabel, queuedAfter],
   );
 
   const generateScope = useMemo<DialogScopeInfo>(
@@ -244,12 +232,6 @@ export function useAutomationDialogOverlays({
         onConfirm: (stem: string, startNumber: number) =>
           startJobFromDialog("batch_rename", { stem, start_number: startNumber }),
       },
-      trainLora: {
-        ...shared("train_lora"),
-        scope: trainLoraScope,
-        onConfirm: (draft: TrainLoraSettings) =>
-          startJobFromDialog("train_lora", trainLoraBody(draft)),
-      },
       watermark: {
         ...shared("watermark"),
         onConfirm: (settings: JobSettingsByType["watermark"]) =>
@@ -293,7 +275,6 @@ export function useAutomationDialogOverlays({
       comfyShowcase: {
         ...shared("comfy_showcase"),
         scope: generateScope,
-        folderPath: folderPath ?? "",
         folderItems,
         // Stays open until the job is accepted: a refusal must not cost a list of prompts.
         onConfirm: (body: ComfyShowcaseJobSettings) => {
@@ -365,7 +346,6 @@ export function useAutomationDialogOverlays({
     stepMode?.confirmLabel,
     stepScope,
     stepSettings,
-    trainLoraScope,
     generateScope,
     embedded,
     snapshot,

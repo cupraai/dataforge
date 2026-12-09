@@ -13,7 +13,6 @@ vi.mock("@/features/jobs/api/jobs", () => ({
 const fetchResults = vi.mocked(fetchJobResults);
 
 const finishedJob: Job = {
-  workflow_edited: false,
   generates: false,
   undoable: false,
   id: "job-1",

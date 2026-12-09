@@ -23,33 +23,21 @@ vi.mock("@/features/jobs/api/jobs", async (importOriginal) => ({
 const fetchSamples = vi.mocked(fetchTrainingSamples);
 const fetchJobsMock = vi.mocked(fetchJobs);
 
-const trainingJob: Job = {
-  workflow_edited: false,
+const captionJob: Job = {
   generates: false,
   undoable: false,
-  id: "job-1",
+  id: "job-2",
   folder: "C:\\datasets\\landscapes",
   folder_name: "landscapes",
-  job_type: "train_lora",
-  external_ref: "sample_train_v1",
+  job_type: "auto_caption",
   status: "running",
   effective_status: "running",
-  total: 1000,
-  processed: 500,
-  stats: { step: 500 },
-  created_at: "2026-01-01T00:00:00.000Z",
-  revision: 1,
-  started_at: "2026-01-01T00:00:01.000Z",
-};
-
-const captionJob: Job = {
-  ...trainingJob,
-  id: "job-2",
-  job_type: "auto_caption",
-  external_ref: null,
   total: 10,
   processed: 3,
   stats: {},
+  created_at: "2026-01-01T00:00:00.000Z",
+  revision: 1,
+  started_at: "2026-01-01T00:00:01.000Z",
 };
 
 const externalJob = makeExternalJob({
@@ -413,24 +401,15 @@ describe("JobsDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows a co-tracked training run only as an external card, never twice", () => {
-    const { baseElement } = renderDrawer([trainingJob], [externalJob]);
-
-    expect(screen.getByLabelText("external job sample_train_v1")).toBeInTheDocument();
-    expect(screen.queryByLabelText("DataForge jobs")).not.toBeInTheDocument();
-    expect(baseElement.querySelectorAll(".job-card")).toHaveLength(1);
-    expect(screen.getByText(/1 running/)).toBeInTheDocument();
-  });
-
-  it("still lists other job types in the DataForge section", () => {
-    renderDrawer([trainingJob, captionJob], [externalJob]);
+  it("lists DataForge's own jobs in their own section beside external runs", () => {
+    renderDrawer([captionJob], [externalJob]);
 
     const local = screen.getByLabelText("DataForge jobs");
     expect(local.querySelectorAll(".job-card")).toHaveLength(1);
     expect(within(local).getByLabelText("Auto-caption job for landscapes")).toBeInTheDocument();
   });
 
-  it("gives each trainer its own section, and never takes a Fizgig run for the job", () => {
+  it("gives each trainer its own section", () => {
     const fizgigRun = makeExternalJob({
       provider: "fizgig",
       id: "run:0123456789ab",
@@ -438,15 +417,13 @@ describe("JobsDialog", () => {
       dataset_folder: "C:\\datasets\\portraits",
     });
 
-    renderDrawer([trainingJob], [externalJob, fizgigRun]);
+    renderDrawer([], [externalJob, fizgigRun]);
 
     const toolkit = screen.getByRole("region", { name: "AI-Toolkit jobs" });
     const fizgig = screen.getByRole("region", { name: "Fizgig jobs" });
     expect(within(toolkit).getAllByRole("article")).toHaveLength(1);
     expect(within(fizgig).getAllByRole("article")).toHaveLength(1);
     expect(within(fizgig).getByText("Fizgig")).toBeInTheDocument();
-    // The local job is AI-Toolkit's run, so it shows once, as that run.
-    expect(screen.queryByLabelText("DataForge jobs")).not.toBeInTheDocument();
   });
 
   it("stops the run on its own trainer", async () => {
@@ -458,23 +435,6 @@ describe("JobsDialog", () => {
     await user.click(screen.getByRole("button", { name: "Stop job sample_train_v1" }));
 
     expect(jobsContext.stopExternalJob).toHaveBeenCalledExactlyOnceWith(fizgigRun);
-  });
-
-  it("keeps a finished training job visible after AI-Toolkit drops it", () => {
-    const finished: Job = { ...trainingJob, status: "completed", processed: 1000 };
-
-    renderDrawer([finished], []);
-
-    expect(screen.getByLabelText("LoRA training job for landscapes")).toBeInTheDocument();
-    expect(screen.queryByText("No automation jobs yet.")).not.toBeInTheDocument();
-    // Deleting every job is left to Settings, away from the cards it would wipe.
-    expect(screen.queryByRole("button", { name: "Delete all jobs" })).not.toBeInTheDocument();
-  });
-
-  it("shows a training job when AI-Toolkit has not listed the run yet", () => {
-    renderDrawer([trainingJob], []);
-
-    expect(screen.getByLabelText("LoRA training job for landscapes")).toBeInTheDocument();
   });
 
   it("stands down while a sample lightbox is open above it", async () => {

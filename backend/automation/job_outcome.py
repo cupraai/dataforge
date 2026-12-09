@@ -15,7 +15,6 @@ _NEVER_WARN: frozenset[str] = frozenset(
         "set_captions",
         "batch_rename",
         "backup_captions",
-        "train_lora",
         "watermark",
         "auto_adjust",
         "resize",

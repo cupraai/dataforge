@@ -69,7 +69,6 @@ describe("loadAutomationSettings", () => {
       },
       batch_rename: { stem: "shot", start_number: 7 },
       find_duplicates: { threshold: "loose" },
-      train_lora: { trigger_word: "mtnstyle", prompts: ["a lake"], model: "h3_fl2va" },
       watermark: {
         text: "Sample Studio",
         size: "large",
@@ -97,11 +96,6 @@ describe("loadAutomationSettings", () => {
     });
     expect(settings.batch_rename).toEqual({ stem: "shot", start_number: 7 });
     expect(settings.find_duplicates).toEqual({ threshold: "loose" });
-    expect(settings.train_lora).toEqual({
-      trigger_word: "mtnstyle",
-      prompts: ["a lake"],
-      model: "h3_fl2va",
-    });
     expect(settings.watermark).toEqual({
       text: "Sample Studio",
       size: "large",

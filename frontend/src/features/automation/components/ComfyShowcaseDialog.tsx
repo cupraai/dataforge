@@ -14,7 +14,7 @@ import {
   useShowcaseDraft,
   type ShowcaseDraft,
 } from "@/features/automation/hooks/useShowcaseDraft";
-import { useShowcaseLoras, useTrainedHere } from "@/features/automation/hooks/useShowcaseLoras";
+import { useShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
 import { presetTakes } from "@/features/automation/lib/presetTakes";
 import {
   sheetLayoutText,
@@ -23,20 +23,18 @@ import {
 } from "@/features/automation/lib/showcase";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import { MAX_COMFY_GENERATE_PREFIX_LENGTH, MAX_SHOWCASE_ITEMS } from "@/shared/constants";
-import { iconPlus, iconTriangleAlert } from "@/shared/icons";
+import { iconPlus } from "@/shared/icons";
 import type { ComfyPresetSummary, ComfyShowcaseJobSettings, GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import { Field, TextInput } from "@/shared/ui/Field";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { Icon } from "@/shared/ui/Icon";
 
 interface ComfyShowcaseDialogProps {
   scope: DialogScopeInfo;
   initialSettings: JobSettingsByType["comfy_showcase"];
   busy?: boolean;
-  folderPath: string;
   /** The open folder's media, offered as start files. */
   folderItems: readonly GalleryItem[];
   onConfirm: (settings: ComfyShowcaseJobSettings) => void;
@@ -54,7 +52,6 @@ export function ComfyShowcaseDialog({
   scope,
   initialSettings,
   busy = false,
-  folderPath,
   folderItems,
   onConfirm,
   onCancel,
@@ -63,7 +60,6 @@ export function ComfyShowcaseDialog({
   const { draft } = state;
   const presets = useComfyPresetList("showcase");
   const loras = useShowcaseLoras();
-  const trainedHere = useTrainedHere(folderPath);
   const [problem, setProblem] = useState<{ message: string; draft: ShowcaseDraft } | null>(null);
   const errorId = useId();
   const subjectsId = useId();
@@ -146,15 +142,6 @@ export function ComfyShowcaseDialog({
             disabled={busy}
             onChange={(subjects) => state.update({ subjects })}
           />
-          {trainedHere && (
-            <p className="comfy-showcase__warning" role="note">
-              <Icon icon={iconTriangleAlert} />
-              <span>
-                <strong>{trainedHere}</strong> trained on this folder, and AI-Toolkit trains on
-                every file in it and its subfolders.
-              </span>
-            </p>
-          )}
 
           <div className="comfy-showcase__items-head">
             <h3 id={itemsId} className="comfy-preset-layout__heading">

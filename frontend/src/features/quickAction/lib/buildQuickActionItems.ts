@@ -3,23 +3,17 @@ import {
   folderPathsEqual,
   normalizeFolderPath,
 } from "@/features/folder/lib/folderPath";
-import {
-  isTrainLoraCoTrackedByExternal,
-  jobIcon,
-  jobTypeLabel,
-  statusLabel,
-} from "@/features/jobs/lib/jobs";
+import { jobIcon, jobTypeLabel, statusLabel } from "@/features/jobs/lib/jobs";
 import {
   JOB_TYPE_META,
   JOB_TYPES,
-  jobMenuLabelFor,
   jobStartBlock,
   jobTypeIconFor,
   jobTypeLabelFor,
   type JobStartContext,
 } from "@/features/jobs/lib/jobMeta";
 import { candidateCountPhrase } from "@/features/gallery/lib/settleAllCandidates";
-import { externalJobStatusLabel } from "@/features/jobs/lib/externalJobs";
+import { EXTERNAL_TRAINER_LABELS, externalJobStatusLabel } from "@/features/jobs/lib/externalJobs";
 import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/gallery/lib/sidecarSweep";
 import {
   FILE_FILTER_CHOICES,
@@ -158,21 +152,19 @@ export function buildJobItems(
       id: quickActionFolderId(job.dataset_folder),
       section: "jobs",
       label: job.dataset_folder_name || folderLeafName(job.dataset_folder),
-      detail: `${jobTypeLabelFor("train_lora")} · ${externalJobStatusLabel(job)}`,
+      detail: `${EXTERNAL_TRAINER_LABELS[job.provider]} · ${externalJobStatusLabel(job)}`,
       icon: iconBrain,
       run: () => onNavigate(job.dataset_folder),
     }));
 
-  const localItems = jobs
-    .filter((job) => !isTrainLoraCoTrackedByExternal(job, externalJobs))
-    .map<QuickActionItem>((job) => ({
-      id: quickActionFolderId(job.folder),
-      section: "jobs",
-      label: job.folder_name || folderLeafName(job.folder),
-      detail: `${jobTypeLabel(job)} · ${statusLabel(job)}`,
-      icon: jobIcon(job),
-      run: () => onNavigate(job.folder),
-    }));
+  const localItems = jobs.map<QuickActionItem>((job) => ({
+    id: quickActionFolderId(job.folder),
+    section: "jobs",
+    label: job.folder_name || folderLeafName(job.folder),
+    detail: `${jobTypeLabel(job)} · ${statusLabel(job)}`,
+    icon: jobIcon(job),
+    run: () => onNavigate(job.folder),
+  }));
 
   return [...externalItems, ...localItems];
 }
@@ -199,7 +191,7 @@ export function buildRunJobItems({
     id: quickActionRunWorkflowId(workflow.name),
     section: "run",
     label: `Run workflow: ${workflow.name}`,
-    detail: workflow.steps.map((step) => jobMenuLabelFor(step.job_type)).join(" → "),
+    detail: workflow.steps.map((step) => jobTypeLabelFor(step.job_type)).join(" → "),
     icon: iconWorkflow,
     keywords: "workflow chain",
     disabled: !startContext.hasFolder || startContext.starting || !onRunWorkflow,
@@ -211,10 +203,9 @@ export function buildRunJobItems({
     return {
       id: quickActionRunJobId(type),
       section: "run",
-      label: jobMenuLabelFor(type),
+      label: jobTypeLabelFor(type),
       detail: reason ? `${description} ${reason}` : description,
       icon: jobTypeIconFor(type),
-      keywords: jobTypeLabelFor(type),
       disabled: blocked,
       run: () => onRequestStart(type),
     };

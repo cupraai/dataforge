@@ -14,20 +14,8 @@ import type {
   ReplaceCaptionsPreviewRequest,
   ReplaceCaptionsPreviewResponse,
   RestoreCaptionsPreviewResponse,
-  TrainingModel,
-  TrainingTemplateCheckResponse,
-  TrainingTemplateResponse,
-  TrainLoraStartRequest,
   WatermarkImageInfo,
 } from "@/shared/types";
-
-export interface TrainLoraSettings {
-  loraName: string;
-  triggerWord: string;
-  prompts: string[];
-  model: TrainingModel;
-  template: string | null;
-}
 
 function jobUrl(jobType: JobType, folderPath: string): string {
   const params = new URLSearchParams({ path: folderPath });
@@ -123,33 +111,4 @@ export async function uploadWatermarkImage(file: File): Promise<WatermarkImageIn
   const body = new FormData();
   body.append("file", file, file.name);
   return requestJson<WatermarkImageInfo>(WATERMARK_IMAGE_URL, { method: "PUT", body });
-}
-
-export async function fetchTrainingTemplate(model: TrainingModel): Promise<string> {
-  const params = new URLSearchParams({ model });
-  const response = await requestJson<TrainingTemplateResponse>(
-    `/api/automation/train-lora/template?${params}`,
-  );
-  return response.yaml;
-}
-
-export async function checkTrainingTemplate(
-  template: string,
-  signal?: AbortSignal,
-): Promise<TrainingTemplateCheckResponse> {
-  return postJson<TrainingTemplateCheckResponse>(
-    "/api/automation/train-lora/template/check",
-    { template },
-    { signal },
-  );
-}
-
-export function trainLoraBody(settings: TrainLoraSettings): TrainLoraStartRequest {
-  return {
-    lora_name: settings.loraName,
-    trigger_word: settings.triggerWord,
-    prompts: settings.prompts,
-    model: settings.model,
-    template: settings.template,
-  };
 }

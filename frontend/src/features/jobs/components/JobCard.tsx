@@ -36,12 +36,10 @@ import {
   type JobOutcomeMix,
 } from "@/features/jobs/lib/jobInsights";
 import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
-import { useTrainingSamples } from "@/features/jobs/hooks/useTrainingSamples";
 import { openableCardProps } from "@/features/jobs/lib/cardClick";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
-import { TrainingSamples } from "./TrainingSamples";
 import { JobStatusBadge } from "./JobStatusBadge";
 import { JobFileResults } from "./JobFileResults";
 import { ComfyProcessLog } from "@/features/automation/components/ComfyProcessLog";
@@ -68,7 +66,6 @@ interface JobCardProps {
   onCancel?: (jobId: string) => void;
   onDelete?: (jobId: string) => void;
   cancelling?: boolean;
-  onLightboxOpenChange?: (open: boolean) => void;
   /** Where a queued job stands in its folder's queue. */
   queueSpot?: QueueSpot | null;
 }
@@ -121,7 +118,6 @@ export function JobCard({
   onCancel,
   onDelete,
   cancelling = false,
-  onLightboxOpenChange,
   onOpenItem,
   onRetryFailed,
   followUps = [],
@@ -137,7 +133,6 @@ export function JobCard({
   const folderLabel = job.folder_name || job.folder;
   const label = jobTypeLabel(job);
   const timeLabel = useJobTimeLabel(job);
-  const sampleRound = useTrainingSamples(job);
   const when = jobWhenLabel(job, nowMs);
   const workflow = jobWorkflow(job);
   const runLabel = workflowRunLabel(job);
@@ -225,11 +220,10 @@ export function JobCard({
 
       {workflow && (
         <p className="job-card__workflow">
-          <span className="job-card__workflow-kind">{workflow.kind}</span>
-          <Tooltip content={workflow.name} whenTruncated>
-            <span className="job-card__workflow-name">{workflow.name}</span>
+          <span className="job-card__workflow-kind">Workflow</span>
+          <Tooltip content={workflow} whenTruncated>
+            <span className="job-card__workflow-name">{workflow}</span>
           </Tooltip>
-          {workflow.edited && <span className="job-card__workflow-edited">Edited</span>}
         </p>
       )}
 
@@ -313,7 +307,6 @@ export function JobCard({
         </div>
       )}
 
-      <TrainingSamples round={sampleRound} compact onLightboxOpenChange={onLightboxOpenChange} />
       <ComfyProcessLog job={job} />
       <JobFileResults job={job} onOpenItem={onOpenItem} onRetryFailed={onRetryFailed} />
     </article>

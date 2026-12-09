@@ -389,13 +389,7 @@ The default endpoints are local. A remote endpoint receives the following; its o
 
 **AI-Toolkit, at `OSTRIS_BASE_URL`**
 
-| Job | Sends |
-| --- | --- |
-| LoRA training | Dataset folder path and training configuration, including prompts |
-
-- **No media upload.** LoRA training sends the path, not the media.
-- **Dataset access.** AI-Toolkit must be able to read the supplied dataset path.
-- **Outputs.** Its configuration controls where outputs go, and DataForge needs filesystem access to its state and samples to display them.
+Nothing from your datasets. DataForge reads the current run and its queue, and **Stop** asks AI-Toolkit to save a checkpoint. Samples, the loss graph, and stopping read AI-Toolkit's training folder and database directly.
 
 **Fizgig, at `FIZGIG_BASE_URL`**
 

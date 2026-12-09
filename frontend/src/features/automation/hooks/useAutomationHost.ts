@@ -131,7 +131,6 @@ export function useAutomationHost({
       hasFolder: Boolean(folder),
       starting: automation.startingJobType !== null,
       itemCount: jobItemCount,
-      folderCount: items.length,
       availability: {
         syspromptApplies,
         hasCaptionBackup,
@@ -145,7 +144,6 @@ export function useAutomationHost({
       comfyShowcasePresetsAvailable,
       folder,
       hasCaptionBackup,
-      items.length,
       jobItemCount,
       syspromptApplies,
     ],

@@ -64,11 +64,8 @@ describe("jobOutcomeMix", () => {
     expect(jobOutcomeMix(finished({ status: "failed", total: 10, processed: 0 }))).toBeNull();
   });
 
-  it("reports nothing for running jobs or training steps", () => {
+  it("reports nothing for running jobs", () => {
     expect(jobOutcomeMix(job({ status: "running", total: 5, processed: 2 }))).toBeNull();
-    expect(
-      jobOutcomeMix(finished({ job_type: "train_lora", total: 1000, processed: 1000 })),
-    ).toBeNull();
   });
 });
 
@@ -127,14 +124,6 @@ describe("jobThroughputLabel", () => {
     expect(jobThroughputLabel(finished({ processed: 400 }))).toBe("4 files/s");
   });
 
-  it("uses training's own step speed", () => {
-    expect(
-      jobThroughputLabel(
-        finished({ job_type: "train_lora", processed: 1000, stats: { speed_ms_per_step: 1240 } }),
-      ),
-    ).toBe("1.2 s/step");
-  });
-
   it("counts a ComfyUI run by what it did: files edited, or generations made", () => {
     const run = { job_type: "comfy_run" as const, processed: 4 };
     expect(jobThroughputLabel(finished(run))).toBe("25 s/file");
@@ -149,22 +138,7 @@ describe("jobThroughputLabel", () => {
 
 describe("jobWorkflow", () => {
   it("names the ComfyUI preset a run used", () => {
-    expect(jobWorkflow(job({ job_type: "comfy_run", workflow: "upscale_2x" }))).toEqual({
-      kind: "Workflow",
-      name: "upscale_2x",
-      edited: false,
-    });
-  });
-
-  it("names a training run's template by its model, and says when it was edited", () => {
-    const training = job({ job_type: "train_lora", workflow: "qwen_image_2" });
-
-    expect(jobWorkflow(training)).toEqual({
-      kind: "Template",
-      name: "Qwen Image 2.1",
-      edited: false,
-    });
-    expect(jobWorkflow({ ...training, workflow_edited: true })?.edited).toBe(true);
+    expect(jobWorkflow(job({ job_type: "comfy_run", workflow: "upscale_2x" }))).toBe("upscale_2x");
   });
 
   it("says nothing for runs from before the field existed or other job types", () => {

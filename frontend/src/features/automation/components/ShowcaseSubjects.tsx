@@ -58,25 +58,10 @@ export function ShowcaseSubjects({
           loading={loras.loading}
           emptyText={loras.note ?? "ComfyUI lists no LoRA by that name."}
           disabled={disabled || full}
-          footer={(close) => (
-            <>
-              <Button icon={iconRefresh} size="xs" variant="text" onClick={loras.refresh}>
-                Refresh
-              </Button>
-              {loras.runs.map((run) => (
-                <Button
-                  key={run.name}
-                  size="xs"
-                  variant="text"
-                  onClick={() => {
-                    onChange(run.saves.slice(-MAX_SHOWCASE_SUBJECT_LORAS));
-                    close();
-                  }}
-                >
-                  Every save of {run.name}
-                </Button>
-              ))}
-            </>
+          footer={() => (
+            <Button icon={iconRefresh} size="xs" variant="text" onClick={loras.refresh}>
+              Refresh
+            </Button>
           )}
         />
       </div>

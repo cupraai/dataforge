@@ -95,7 +95,6 @@ function folderLeafName(path: string): string {
 function createMockJob(folderPath: string, jobType: Job["job_type"]): Job {
   const now = new Date().toISOString();
   return {
-    workflow_edited: false,
     undoable: false,
     generates: false,
     id: `job-${jobType}-${folderPath}`,
@@ -797,7 +796,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           min_seconds: 1,
           max_seconds: 10,
         },
-        train_lora: { trigger_word: "", prompts: [], model: "krea2_turbo" },
         watermark: {
           text_enabled: true,
           text: "",
@@ -1254,11 +1252,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     if (url.pathname === "/api/automation/restore-captions" && method === "POST") {
       const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
       return jsonResponse(createMockJob(folderPath, "restore_captions"));
-    }
-
-    if (url.pathname === "/api/automation/train-lora" && method === "POST") {
-      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
-      return jsonResponse(createMockJob(folderPath, "train_lora"));
     }
 
     if (

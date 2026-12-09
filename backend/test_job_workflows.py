@@ -102,9 +102,6 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertIn("Rename must be the last step", refused.text)
         self.assertEqual(accepted.status_code, 200)
 
-    def test_training_is_not_a_step(self) -> None:
-        self.assertEqual(self._put([{"job_type": "train_lora"}]).status_code, 422)
-
     def test_a_workflow_needs_a_step(self) -> None:
         self.assertEqual(self._put([]).status_code, 422)
 

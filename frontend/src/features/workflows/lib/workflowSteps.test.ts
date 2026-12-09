@@ -23,15 +23,14 @@ const rename: WorkflowStep = {
 };
 
 describe("workflow steps", () => {
-  it("uses the Tools groups with LoRA training and the showcase excluded", () => {
-    const excluded = new Set(["train_lora", "comfy_showcase"]);
+  it("uses the Tools groups with the showcase excluded", () => {
+    const excluded = new Set(["comfy_showcase"]);
     expect(WORKFLOW_STEP_GROUPS).toEqual(
       JOB_GROUPS.map(({ label, types }) => ({
         label,
         types: types.filter((type) => !excluded.has(type)),
       })),
     );
-    expect(isWorkflowJobType("train_lora")).toBe(false);
     // What it makes lies outside the scope fixed for the steps after it.
     expect(isWorkflowJobType("comfy_showcase")).toBe(false);
     // Only with a preset that edits files, which its step dialog lists alone.

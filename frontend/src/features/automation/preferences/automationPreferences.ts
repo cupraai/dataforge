@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { folderKey } from "@/features/folder/lib/folderPath";
 import { NetworkError, requestJson } from "@/shared/api/http";
 import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
-import { DEFAULT_TRAINING_MODEL } from "@/features/automation/lib/training";
 import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
 import type {
   AutomationSettingsResponse,
@@ -24,7 +23,6 @@ export type JobSettingsByType = {
   batch_rename: AutomationSettings["batch_rename"];
   find_duplicates: AutomationSettings["find_duplicates"];
   check_quality: AutomationSettings["check_quality"];
-  train_lora: AutomationSettings["train_lora"];
   watermark: AutomationSettings["watermark"];
   resize: AutomationSettings["resize"];
   split_video: AutomationSettings["split_video"];
@@ -86,7 +84,6 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
       min_seconds: 1,
       max_seconds: 10,
     },
-    train_lora: { trigger_word: "", prompts: [], model: DEFAULT_TRAINING_MODEL },
     watermark: {
       text_enabled: true,
       text: "",

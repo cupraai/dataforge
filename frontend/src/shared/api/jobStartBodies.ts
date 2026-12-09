@@ -15,7 +15,6 @@ import type {
   SetCaptionsStartRequest,
   SplitVideoStartRequest,
   StripMetadataStartRequest,
-  TrainLoraStartRequest,
   TrimVideoStartRequest,
   EditCaptionsStartRequest,
   VerifyCaptionsStartRequest,
@@ -33,7 +32,6 @@ export interface JobStartBodies {
   check_caption_rules: CheckCaptionRulesStartRequest;
   edit_captions: EditCaptionsStartRequest;
   batch_rename: BatchRenameStartRequest;
-  train_lora: TrainLoraStartRequest;
   watermark: WatermarkStartRequest;
   comfy_run: ComfyRunStartRequest;
   comfy_showcase: ComfyShowcaseStartRequest;

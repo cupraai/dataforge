@@ -6,7 +6,6 @@ import {
   jobTimingCounts,
   formatDuration,
   formatElapsed,
-  isTrainLoraCoTrackedByExternal,
   jobElapsedSeconds,
   runningJobCount,
   jobErrorMessage,
@@ -530,76 +529,13 @@ describe("cancelled presentation", () => {
   });
 });
 
-describe("isTrainLoraCoTrackedByExternal", () => {
-  const trainingJob = makeJob({
-    job_type: "train_lora",
-    external_ref: "sample_train_v1",
-    status: "running",
-  });
+describe("runningJobCount", () => {
+  it("counts the local jobs still going and every external run", () => {
+    const running = makeJob({ status: "running" });
+    const queued = makeJob({ status: "queued" });
+    const done = makeJob({ status: "completed" });
 
-  const externalJob = makeExternalJob({ name: "sample_train_v1" });
-
-  it("matches a train_lora job to an AI-Toolkit run by external_ref name", () => {
-    expect(isTrainLoraCoTrackedByExternal(trainingJob, [externalJob])).toBe(true);
-    expect(
-      isTrainLoraCoTrackedByExternal(trainingJob, [{ ...externalJob, name: "other_train" }]),
-    ).toBe(false);
-    expect(isTrainLoraCoTrackedByExternal(trainingJob, [])).toBe(false);
-  });
-
-  it("never takes another trainer's run of the same name for the job's own", () => {
-    const fizgigRun = { ...externalJob, provider: "fizgig" as const };
-
-    expect(isTrainLoraCoTrackedByExternal(trainingJob, [fizgigRun])).toBe(false);
-    expect(runningJobCount([trainingJob], [fizgigRun])).toBe(2);
-  });
-
-  it("ignores non-training jobs and missing external refs", () => {
-    expect(
-      isTrainLoraCoTrackedByExternal(makeJob({ job_type: "auto_caption" }), [externalJob]),
-    ).toBe(false);
-    expect(
-      isTrainLoraCoTrackedByExternal(makeJob({ job_type: "train_lora", external_ref: null }), [
-        externalJob,
-      ]),
-    ).toBe(false);
-  });
-
-  it("counts a co-tracked run once in the running total", () => {
-    const queued = makeJob({ job_type: "auto_caption", status: "queued" });
-    const done = makeJob({ job_type: "auto_caption", status: "completed" });
-
-    expect(runningJobCount([trainingJob, queued, done], [externalJob])).toBe(2);
-    expect(runningJobCount([trainingJob, queued, done], [])).toBe(2);
-  });
-});
-
-describe("train_lora remaining time", () => {
-  it("uses Ostris sec/iter from stats with the same thresholds as the external card", () => {
-    const job = makeJob({
-      job_type: "train_lora",
-      external_ref: "sample_train_v1",
-      status: "running",
-      processed: 100,
-      total: 200,
-      stats: { step: 100, total_steps: 200, speed_ms_per_step: 2000 },
-      started_at: "2026-01-01T12:00:00.000Z",
-    });
-
-    // 100 steps left * 2s = 200s → ~4 min left (matches ExternalJobCard).
-    expect(jobRemainingTimeLabel(job, Date.parse("2026-01-01T12:10:00.000Z"))).toBe("~4 min left");
-  });
-
-  it("shows under a minute left when less than 60 seconds remain at the Ostris rate", () => {
-    const job = makeJob({
-      job_type: "train_lora",
-      status: "running",
-      processed: 190,
-      total: 200,
-      stats: { speed_ms_per_step: 2000 },
-      started_at: "2026-01-01T12:00:00.000Z",
-    });
-
-    expect(jobRemainingTimeLabel(job)).toBe("<1 min left");
+    expect(runningJobCount([running, queued, done], [makeExternalJob()])).toBe(3);
+    expect(runningJobCount([done], [])).toBe(0);
   });
 });

@@ -98,26 +98,6 @@ async function openVideoProject(page: Page, extraHistory = 0) {
     .click();
 }
 
-// Before the app loads: its first poll decides whether the training action is offered.
-async function mockAiToolkit(page: Page) {
-  await page.route("**/api/external/jobs", (route) =>
-    route.fulfill({
-      json: {
-        jobs: [],
-        trainers: [{ provider: "ai_toolkit", available: true }],
-        active_count: 0,
-        revision: 1,
-      },
-    }),
-  );
-}
-
-async function openTrainingDialog(page: Page) {
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^LoRA training/ }).click();
-  return page.getByRole("dialog", { name: "Start LoRA training?" });
-}
-
 async function openUnsavedVideoProject(page: Page, extraHistory = 0) {
   await openVideoProject(page, extraHistory);
   const started = page.waitForRequest(
@@ -407,31 +387,6 @@ test("keeping nested edits after autosave preserves the editor's Back and Forwar
   }
 });
 
-test("repeated Back followed by Keep editing preserves both nested training drafts", async ({
-  page,
-}) => {
-  await mockAiToolkit(page);
-  const { parent, previous } = await openParentFolder(page);
-  await openFolderCard(page, previous);
-  await page.getByRole("button", { name: path.basename(parent), exact: true }).click();
-  const currentUrl = page.url();
-  await openTrainingDialog(page);
-  await page.getByLabel("LoRA name", { exact: true }).fill("sample_draft");
-  await page.getByRole("button", { name: "Edit template", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: /^Edit the .* training template$/ });
-  const yaml = editor.getByRole("textbox", { name: /training template$/ });
-  await yaml.fill("steps: 250\n");
-  await browserBack(page);
-  await expect(confirmation(page)).toBeVisible();
-  await browserBack(page);
-  await confirmation(page).getByRole("button", { name: "Keep editing", exact: true }).click();
-  await expect(page).toHaveURL(currentUrl);
-  await expect(yaml).toContainText("steps: 250");
-  await expect(
-    page.locator(".train-lora-dialog").getByLabel("LoRA name", { exact: true }),
-  ).toHaveValue("sample_draft");
-});
-
 test("failed project navigation gives only the save failure dialog keyboard control", async ({
   page,
 }, testInfo) => {
@@ -594,33 +549,6 @@ test("browser Back keeps instructions and the URL until discard is confirmed", a
   await confirmation(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect.poll(() => new URL(page.url()).searchParams.get("path")).toBe(previous);
-});
-
-test("browser Back protects drafts in both levels of the training form", async ({ page }) => {
-  await mockAiToolkit(page);
-  await openParentFolder(page);
-  const currentUrl = page.url();
-  const parent = await openTrainingDialog(page);
-  await parent.getByLabel("LoRA name", { exact: true }).fill("sample_draft");
-  await parent.getByRole("button", { name: "Edit template" }).click();
-  const editor = page.getByRole("dialog", { name: /^Edit the .* training template$/ });
-  const yaml = editor.getByRole("textbox", { name: /training template$/ });
-  await yaml.fill("steps: 250\n");
-  await browserBack(page);
-  await expect(confirmation(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(currentUrl);
-  await expect(yaml).toContainText("steps: 250");
-  await expect(yaml).toBeFocused();
-  await editor.getByRole("button", { name: "Close", exact: true }).click();
-  await confirmation(page).getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(parent.getByLabel("LoRA name", { exact: true })).toHaveValue("sample_draft");
-  await expect(parent.getByRole("button", { name: "Edit template" })).toBeFocused();
-  await parent.getByRole("button", { name: "Edit template" }).click();
-  await browserBack(page);
-  await confirmation(page).getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(editor).toHaveCount(0);
-  await expect(parent).toHaveCount(0);
 });
 
 test("browser Back protects nested video project settings", async ({ page }) => {

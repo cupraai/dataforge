@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { externalJob, externalJobsListing } from "@/test/fixtures";
+import { externalJob } from "@/test/fixtures";
 import {
   externalJobKey,
   externalJobProgressPercent,
   externalJobRemainingTimeLabel,
   externalJobShowsSamples,
   externalJobStatusLabel,
-  externalTrainerAvailable,
   groupByTrainer,
 } from "./externalJobs";
 import { trainingRemainingTimeLabel } from "./jobs";
@@ -52,13 +51,6 @@ describe("externalJobs utils", () => {
     expect(externalJobKey(runningJob)).not.toBe(
       externalJobKey({ ...runningJob, provider: "fizgig" }),
     );
-  });
-
-  it("reads one trainer's availability from the listing", () => {
-    const listing = externalJobsListing([], { available: ["fizgig"] });
-
-    expect(externalTrainerAvailable(listing, "ai_toolkit")).toBe(false);
-    expect(externalTrainerAvailable(listing, "fizgig")).toBe(true);
   });
 
   it("groups runs per trainer in the order the server lists them", () => {

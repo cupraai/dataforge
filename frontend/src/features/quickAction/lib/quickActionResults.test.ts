@@ -59,9 +59,9 @@ describe("rankQuickActionItems", () => {
   });
 
   it("matches hidden keywords", () => {
-    const items = [item("lora", "LoRA training", { keywords: "train_lora" })];
+    const items = [item("rename", "Rename", { keywords: "batch_rename" })];
 
-    expect(flattenGroups(rankQuickActionItems(items, "train_lora"))).toHaveLength(1);
+    expect(flattenGroups(rankQuickActionItems(items, "batch_rename"))).toHaveLength(1);
   });
 
   it("splits label words on path separators, so a path segment matches", () => {

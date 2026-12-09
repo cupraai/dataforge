@@ -14,7 +14,6 @@ import type { ResizeDialog } from "@/features/automation/components/ResizeDialog
 import type { RestoreCaptionsDialog } from "@/features/automation/components/RestoreCaptionsDialog";
 import type { SetCaptionsDialog } from "@/features/automation/components/SetCaptionsDialog";
 import type { SplitVideoDialog } from "@/features/automation/components/SplitVideoDialog";
-import type { TrainLoraDialog } from "@/features/automation/components/TrainLoraDialog";
 import type { TrimVideoDialog } from "@/features/automation/components/TrimVideoDialog";
 import type { VerifyCaptionsDialog } from "@/features/automation/components/VerifyCaptionsDialog";
 import type { WatermarkDialog } from "@/features/automation/components/WatermarkDialog";
@@ -39,7 +38,6 @@ export type AutomationDialogsState = {
   findDuplicates: SettingsDialogSlot<ComponentProps<typeof FindDuplicatesDialog>>;
   checkQuality: SettingsDialogSlot<ComponentProps<typeof CheckQualityDialog>>;
   batchRename: SettingsDialogSlot<ComponentProps<typeof BatchRenameDialog>>;
-  trainLora: SettingsDialogSlot<ComponentProps<typeof TrainLoraDialog>>;
   watermark: SettingsDialogSlot<ComponentProps<typeof WatermarkDialog>>;
   comfyRun: SettingsDialogSlot<ComponentProps<typeof ComfyRunDialog>>;
   comfyShowcase: SettingsDialogSlot<ComponentProps<typeof ComfyShowcaseDialog>>;

@@ -1,9 +1,4 @@
-import type {
-  ExternalJob,
-  ExternalJobStatus,
-  ExternalJobsResponse,
-  ExternalTrainer,
-} from "@/shared/types";
+import type { ExternalJob, ExternalJobStatus, ExternalTrainer } from "@/shared/types";
 import { trainingRemainingTimeLabel } from "./jobs";
 
 export const EXTERNAL_TRAINER_LABELS: Record<ExternalTrainer, string> = {
@@ -22,13 +17,6 @@ const STATUS_LABELS: Record<ExternalJobStatus, string> = {
 /** Names one run across trainers: ids are only unique within their trainer. */
 export function externalJobKey(job: Pick<ExternalJob, "provider" | "id">): string {
   return `${job.provider}:${job.id}`;
-}
-
-export function externalTrainerAvailable(
-  response: ExternalJobsResponse,
-  trainer: ExternalTrainer,
-): boolean {
-  return response.trainers.some((state) => state.provider === trainer && state.available);
 }
 
 /** Jobs per trainer, in the order the server lists the trainers. */

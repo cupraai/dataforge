@@ -72,7 +72,6 @@ const DIALOGS: { title: string; generates: boolean; start: string; dialog: React
       <ComfyShowcaseDialog
         scope={SCOPE}
         initialSettings={SETTINGS.comfy_showcase}
-        folderPath="/renders"
         folderItems={[]}
         onConfirm={noop}
         onCancel={noop}

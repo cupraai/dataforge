@@ -1,26 +1,19 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
 import { iconMessageCheck } from "@/shared/icons";
 import type { Job } from "@/shared/types";
 import { JobCard } from "./JobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
 
-vi.mock("@/features/jobs/api/externalJobs", () => ({
-  fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
-}));
-
 vi.mock("@/features/jobs/api/jobs", () => ({
   fetchJobResults: vi.fn<typeof fetchJobResults>(),
 }));
 
-const fetchSamples = vi.mocked(fetchTrainingSamples);
 const fetchResults = vi.mocked(fetchJobResults);
 
 const runningJob: Job = {
-  workflow_edited: false,
   generates: false,
   undoable: false,
   id: "job-1",
@@ -42,7 +35,6 @@ const runningJob: Job = {
 };
 
 beforeEach(() => {
-  fetchSamples.mockResolvedValue({ samples: [], unit: "step", position: null, available: true });
   fetchResults.mockResolvedValue([]);
 });
 
@@ -150,88 +142,12 @@ describe("JobCard", () => {
     expect(container.querySelector(".job-card__remaining")).toHaveTextContent("Took 1 min 15s");
   });
 
-  it("keeps showing a finished training run's samples", async () => {
-    fetchResults.mockResolvedValue([
-      {
-        path: "C:\\AI-Toolkit\\output\\sample_train_v1\\samples\\1__000001000_0.jpg",
-        name: "1__000001000_0.jpg",
-        status: "sample",
-        description: "a mountain lake at sunrise",
-        shared_with: [],
-      },
-    ]);
-
-    const finishedTrainingJob: Job = {
-      ...runningJob,
-      job_type: "train_lora",
-      external_ref: "sample_train_v1",
-      status: "completed",
-      effective_status: "completed",
-      total: 1000,
-      processed: 1000,
-    };
-
-    const { container } = renderWithQueryClient(<JobCard job={finishedTrainingJob} />);
-
-    expect(await screen.findByAltText("a mountain lake at sunrise")).toBeInTheDocument();
-    expect(container.querySelector(".training-samples--compact")).toBeInTheDocument();
-    expect(fetchSamples).not.toHaveBeenCalled();
-  });
-
-  it("dates a stopped run's samples by the step they were taken at", async () => {
-    fetchResults.mockResolvedValue([
-      {
-        path: "C:\\AI-Toolkit\\output\\sample_train_v1\\samples\\1__000001000_0.jpg",
-        name: "1__000001000_0.jpg",
-        status: "sample",
-        description: "a mountain lake at sunrise",
-        shared_with: [],
-      },
-    ]);
-    const stoppedTrainingJob: Job = {
-      ...runningJob,
-      job_type: "train_lora",
-      external_ref: "sample_train_v1",
-      status: "cancelled",
-      effective_status: "cancelled",
-      total: 2000,
-      processed: 1130,
-      stats: { step: 1130, total_steps: 2000, samples: 1, sample_step: 1000, stopped: 1 },
-    };
-
-    renderWithQueryClient(<JobCard job={stoppedTrainingJob} />);
-
-    expect(await screen.findByText("Samples at step 1000")).toBeInTheDocument();
-  });
-
-  it("shows no samples strip for other job types", () => {
-    const { container } = renderWithQueryClient(<JobCard job={runningJob} />);
-
-    expect(container.querySelector(".training-samples")).not.toBeInTheDocument();
-    expect(fetchSamples).not.toHaveBeenCalled();
-  });
-
-  it("says which workflow a ComfyUI run used, and which template a training run used", () => {
+  it("says which workflow a ComfyUI run used", () => {
     const comfy: Job = { ...runningJob, job_type: "comfy_run", workflow: "upscale_2x" };
-    const { rerender } = renderWithQueryClient(<JobCard job={comfy} />);
+    renderWithQueryClient(<JobCard job={comfy} />);
 
     expect(screen.getByText("Workflow")).toBeInTheDocument();
     expect(screen.getByText("upscale_2x")).toBeInTheDocument();
-
-    rerender(
-      <JobCard
-        job={{
-          ...runningJob,
-          job_type: "train_lora",
-          workflow: "krea2_turbo",
-          workflow_edited: true,
-          undoable: false,
-        }}
-      />,
-    );
-    expect(screen.getByText("Template")).toBeInTheDocument();
-    expect(screen.getByText("Krea 2 Turbo")).toBeInTheDocument();
-    expect(screen.getByText("Edited")).toBeInTheDocument();
   });
 
   it("names the file it is working on", () => {

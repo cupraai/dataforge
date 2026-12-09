@@ -5,7 +5,7 @@ import type { AutomationActions } from "@/features/automation/lib/automationActi
 import {
   JOB_TYPE_META,
   JOB_TYPES,
-  jobMenuLabelFor,
+  jobTypeLabelFor,
   type JobStartContext,
 } from "@/features/jobs/lib/jobMeta";
 import {
@@ -43,7 +43,6 @@ function renderActions(
       hasFolder: true,
       starting: false,
       itemCount: 1,
-      folderCount: 1,
       availability: {
         syspromptApplies: true,
         hasCaptionBackup: true,
@@ -108,18 +107,6 @@ describe("Workspace tools", () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     expect(screen.queryByRole("tooltip")).toBeNull();
-  });
-
-  it("shows training progress as steps alongside its status badge", () => {
-    renderActions({
-      job: job({ job_type: "train_lora", status: "running", processed: 250, total: 1000 }),
-    });
-    expect(screen.getByText("250 of 1000 steps")).toBeVisible();
-    expect(screen.getByText("Running")).toBeVisible();
-    expect(screen.getByRole("progressbar", { name: "Job progress" })).toHaveAttribute(
-      "aria-valuenow",
-      "25",
-    );
   });
 
   it("shows the running file and keeps the start actions beside Cancel for queueing", async () => {
@@ -299,14 +286,14 @@ describe("Workspace tools", () => {
     for (const type of JOB_TYPES) {
       await user.click(screen.getByRole("button", { name: "Tools" }));
       const drawer = screen.getByRole("menu", { name: "Tools" });
-      const label = within(drawer).getByText(jobMenuLabelFor(type), { exact: true });
+      const label = within(drawer).getByText(jobTypeLabelFor(type), { exact: true });
       await user.click(label.closest("button")!);
       expect(onRequestStart).toHaveBeenLastCalledWith(type);
     }
     for (const type of JOB_TYPES) {
       // The palette offers the job under the same name and the same rule.
       const command = commands.find((item) => item.id === quickActionRunJobId(type))!;
-      expect(command.label).toBe(jobMenuLabelFor(type));
+      expect(command.label).toBe(jobTypeLabelFor(type));
       expect(command.disabled).toBe(false);
       command.run();
       expect(onRequestStart).toHaveBeenLastCalledWith(type);
@@ -327,7 +314,7 @@ describe("Workspace tools", () => {
       "Files",
       "Integrations",
     ]);
-    for (const name of [/^Run ComfyUI workflow/, /^LoRA training/]) {
+    for (const name of [/^Run ComfyUI workflow/, /^LoRA showcase/]) {
       expect(within(sections.at(-1)!).getByRole("menuitem", { name })).toBeInTheDocument();
     }
   });
@@ -387,7 +374,7 @@ describe("Workspace tools", () => {
           syspromptApplies: true,
           hasCaptionBackup: false,
           comfyRunPresetsAvailable: false,
-          comfyShowcasePresetsAvailable: false,
+          comfyShowcasePresetsAvailable: true,
         },
       },
     );
@@ -416,15 +403,15 @@ describe("Workspace tools", () => {
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("menuitem", { name: "Backup captions" })).toHaveFocus();
 
-    // LoRA training is the only enabled integration, so Right from Files lands on it.
+    // LoRA showcase is the only enabled integration, so Right from Files lands on it.
     focusTool("Rename");
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("menuitem", { name: "LoRA training" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "LoRA showcase" })).toHaveFocus();
     // The last group wraps to Captions.
     await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("menuitem", { name: "Find & replace" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Auto-caption" })).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("menuitem", { name: "LoRA training" })).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "LoRA showcase" })).toHaveFocus();
   });
 
   it("shows why unavailable tools are disabled in Tools and Quick actions", async () => {
@@ -449,16 +436,14 @@ describe("Workspace tools", () => {
       ["restore_captions", "No caption backup in this folder."],
     ] as const;
     for (const [type, reason] of unavailable) {
-      const item = within(drawer).getByText(jobMenuLabelFor(type)).closest("button");
+      const item = within(drawer).getByText(jobTypeLabelFor(type)).closest("button");
       expect(item).toBeDisabled();
       const command = commands.find((item) => item.id === quickActionRunJobId(type))!;
       expect(command.disabled).toBe(true);
       expect(command.detail).toContain(reason);
     }
-    // AI-Toolkit is checked in the dialog instead, which opens but cannot start without it.
-    expect(within(drawer).getByText(jobMenuLabelFor("train_lora")).closest("button")).toBeEnabled();
     // A disabled button gets no pointer events, so the hover lands on the tooltip wrapper.
-    const blocked = within(drawer).getByText(jobMenuLabelFor("comfy_run")).closest("button")!;
+    const blocked = within(drawer).getByText(jobTypeLabelFor("comfy_run")).closest("button")!;
     await user.hover(blocked.parentElement!);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("No ComfyUI workflow presets");
   });

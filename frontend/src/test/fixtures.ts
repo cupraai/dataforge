@@ -63,7 +63,6 @@ export function job(options: Partial<Job> = {}): Job {
   const folder = options.folder ?? HOME_PATH;
   const status = options.status ?? "queued";
   return {
-    workflow_edited: false,
     undoable: false,
     generates: false,
     id: "job-1",
