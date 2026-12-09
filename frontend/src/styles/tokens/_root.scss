@@ -62,6 +62,16 @@
   --media-panel: rgba(17, 19, 24, 0.78);
   --media-key-bg: rgba(255, 255, 255, 0.1);
   --media-key-border: rgba(255, 255, 255, 0.2);
+  // Ideogram bounding boxes, one hue per element in turn: saturated enough for any photo.
+  --bbox-1: #ff6b6b;
+  --bbox-2: #4dabf7;
+  --bbox-3: #51cf66;
+  --bbox-4: #ffd43b;
+  --bbox-5: #cc5de8;
+  --bbox-6: #ff922b;
+  --bbox-7: #22b8cf;
+  --bbox-8: #f783ac;
+  --bbox-tag-text: #111318;
   --media-accent: #a5b8ff;
   --media-success: #86efac;
   --media-danger: #fca5a5;

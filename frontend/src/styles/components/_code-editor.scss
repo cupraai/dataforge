@@ -128,8 +128,66 @@
   }
 
   .cm-lineNumbers .cm-gutterElement {
+    padding: 0 0.25rem 0 0.75rem;
     text-align: right;
     @include tabular-nums;
+  }
+
+  .cm-foldGutter .cm-gutterElement {
+    padding: 0 0.375rem 0 0.125rem;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--code-text);
+    }
+  }
+
+  // A chevron drawn in currentColor: the editor font has no reliable glyph for it.
+  .cm-fold-marker {
+    display: inline-block;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    vertical-align: 0.25em;
+    transform: rotate(45deg);
+
+    &--folded {
+      vertical-align: 0.125em;
+      transform: rotate(-45deg);
+    }
+  }
+
+  // Open folds show while the pointer is over the gutter; folded ones always do.
+  .cm-gutters:not(:hover) .cm-fold-marker:not(.cm-fold-marker--folded) {
+    visibility: hidden;
+  }
+
+  // Numbers an Ideogram element like its box over the image (--bbox-color is set per marker).
+  .cm-bbox-marker {
+    display: inline-block;
+    min-width: 1rem;
+    margin-right: 0.375rem;
+    padding: 0 0.25rem;
+    border-radius: var(--radius-xs);
+    background: var(--bbox-color);
+    color: var(--bbox-tag-text);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    line-height: 1rem;
+    text-align: center;
+    vertical-align: 0.0625rem;
+    @include tabular-nums;
+  }
+
+  .cm-foldPlaceholder {
+    margin: 0 0.125rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--code-gutter-border);
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--code-muted);
+    cursor: pointer;
   }
 
   // Beat CodeMirror base theme (.cm-light/.cm-dark + deep focused path).

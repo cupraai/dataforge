@@ -54,12 +54,17 @@ export function stepSummary(step: WorkflowStep): string {
   switch (step.job_type) {
     case "auto_caption": {
       const s = step.settings;
-      return join([thinking(s.thinking), s.caption_audio && "with audio"]);
+      return join([
+        s.caption_format === "ideogram" && "Ideogram JSON",
+        thinking(s.thinking),
+        s.caption_audio && "with audio",
+      ]);
     }
     case "set_captions": {
       const s = step.settings;
       return join([
         s.caption ? quoted(s.caption) : "Empty caption",
+        s.caption_format === "ideogram" && "Ideogram JSON",
         s.overwrite ? "replaces existing captions" : "only where missing",
       ]);
     }

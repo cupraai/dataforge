@@ -454,6 +454,103 @@ class AutoCaptionJobRunTests(unittest.TestCase):
         self.assertEqual(data, {"description": "Leftover JSON.", "mood": "calm"})
 
 
+class AutoCaptionIdeogramTests(unittest.TestCase):
+    def test_a_new_caption_is_a_json_file_with_the_caption_as_its_description(self) -> None:
+        with TempMediaFolder() as root:
+            write_sysprompt(root, "# Describe the scene.")
+            media = write_media(root, "photo.png")
+
+            with patch("automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION):
+                result = run_auto_caption_job(root, caption_format="ideogram")
+
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertFalse(media.with_suffix(".txt").exists())
+            caption = json.loads(media.with_suffix(".json").read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            caption,
+            {
+                "high_level_description": POLISHED_CAPTION,
+                "compositional_deconstruction": {"background": "", "elements": []},
+            },
+        )
+
+    def test_the_description_is_the_draft_and_the_rest_of_the_json_is_kept(self) -> None:
+        with TempMediaFolder() as root:
+            write_sysprompt(root, "# Describe the scene.")
+            media = write_media(root, "photo.png")
+            layout = {"background": "A beach.", "elements": [{"type": "obj", "desc": "A dog."}]}
+            media.with_suffix(".json").write_text(
+                json.dumps(
+                    {"high_level_description": "A dog.", "compositional_deconstruction": layout}
+                ),
+                encoding="utf-8",
+            )
+
+            with patch(
+                "automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION
+            ) as mock_complete:
+                result = run_auto_caption_job(root, caption_format="ideogram")
+
+            caption = json.loads(media.with_suffix(".json").read_text(encoding="utf-8"))
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertEqual(mock_complete.call_args.args[3], "A dog.")
+        self.assertEqual(caption["high_level_description"], POLISHED_CAPTION)
+        self.assertEqual(caption["compositional_deconstruction"], layout)
+
+    def test_a_prose_txt_caption_is_the_draft_and_becomes_json_in_place(self) -> None:
+        with TempMediaFolder() as root:
+            write_sysprompt(root, "# Describe the scene.")
+            media = write_media(root, "photo.png")
+            write_txt_caption(media, "A dog.")
+
+            with patch("automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION):
+                run_auto_caption_job(root, caption_format="ideogram")
+
+            caption = json.loads(media.with_suffix(".txt").read_text(encoding="utf-8"))
+            self.assertFalse(media.with_suffix(".json").exists())
+
+        self.assertEqual(caption["high_level_description"], POLISHED_CAPTION)
+
+    def test_a_long_description_is_left_alone_and_broken_json_is_never_overwritten(self) -> None:
+        with TempMediaFolder() as root:
+            write_sysprompt(root, "# Describe the scene.")
+            long_one = write_media(root, "long.png")
+            long_one.with_suffix(".json").write_text(
+                json.dumps({"high_level_description": "word " * 200}), encoding="utf-8"
+            )
+            broken = write_media(root, "broken.png")
+            broken.with_suffix(".json").write_text(
+                '{"high_level_description": "A', encoding="utf-8"
+            )
+
+            preview = preview_auto_caption(root, caption_format="ideogram")
+            with patch("automation.auto_caption.complete_caption") as mock_complete:
+                result = run_auto_caption_job(root, caption_format="ideogram")
+
+            self.assertEqual(
+                broken.with_suffix(".json").read_text(encoding="utf-8"),
+                '{"high_level_description": "A',
+            )
+
+        self.assertEqual(preview["long_enough"], 1)
+        self.assertEqual(preview["unreadable"], 1)
+        self.assertEqual(result["stats"]["skipped_long"], 1)
+        self.assertEqual(result["stats"]["json_error"], 1)
+        mock_complete.assert_not_called()
+
+    def test_text_format_still_reads_a_json_caption_whole(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            media.with_suffix(".json").write_text(
+                json.dumps({"high_level_description": "A dog."}), encoding="utf-8"
+            )
+
+            self.assertEqual(preview_auto_caption(root)["drafts"], 1)
+            self.assertEqual(preview_auto_caption(root, caption_format="ideogram")["drafts"], 1)
+
+
 class AutoCaptionAudioPromptTests(unittest.TestCase):
     def test_video_prompt_asks_about_audio_only_when_enabled(self) -> None:
         with TempMediaFolder() as root:

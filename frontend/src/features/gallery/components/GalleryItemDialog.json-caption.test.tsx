@@ -99,6 +99,59 @@ describe("GalleryItemDialog JSON captions", () => {
     expect(within(dialog).getByText(/^Invalid JSON: /)).toBeInTheDocument();
   });
 
+  it("names what an Ideogram caption lacks", async () => {
+    const { dialog } = await renderCaption('{"high_level_description": "A lighthouse at dusk."}', {
+      caption_extension: ".json",
+    });
+
+    expect(
+      within(dialog).getByText("Ideogram: Missing compositional_deconstruction"),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about a complete Ideogram caption", async () => {
+    const { dialog } = await renderCaption(
+      '{"high_level_description": "A lighthouse.", ' +
+        '"compositional_deconstruction": {"background": "", "elements": []}}',
+      { caption_extension: ".json" },
+    );
+
+    expect(within(dialog).queryByText(/^Ideogram: /)).not.toBeInTheDocument();
+  });
+
+  it("draws an Ideogram caption's boxes over the image until they are turned off", async () => {
+    const user = userEvent.setup();
+    const { dialog } = await renderCaption(
+      '{"high_level_description": "A lighthouse.", "compositional_deconstruction": ' +
+        '{"background": "", "elements": [{"type": "obj", "bbox": [100, 200, 600, 400], ' +
+        '"desc": "Lighthouse"}, {"type": "obj", "desc": "Gulls"}]}}',
+      { caption_extension: ".json" },
+    );
+    const toggle = within(dialog).getByRole("checkbox", { name: "Show bounding boxes" });
+
+    expect(toggle).toBeChecked();
+    const boxes = dialog.querySelectorAll<HTMLElement>(".ideogram-boxes__box");
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]).toHaveTextContent(/^1$/);
+    expect(boxes[0].style).toMatchObject({ top: "10%", left: "20%", width: "20%", height: "50%" });
+
+    await user.click(toggle);
+
+    expect(toggle).not.toBeChecked();
+    expect(dialog.querySelector(".ideogram-boxes")).toBeNull();
+  });
+
+  it("offers no box toggle for a caption without boxes", async () => {
+    const { dialog } = await renderCaption(
+      '{"high_level_description": "A lighthouse.", ' +
+        '"compositional_deconstruction": {"background": "", "elements": []}}',
+      { caption_extension: ".json" },
+    );
+
+    expect(within(dialog).queryByRole("checkbox", { name: "Show bounding boxes" })).toBeNull();
+    expect(dialog.querySelector(".ideogram-boxes")).toBeNull();
+  });
+
   it("leaves a prose caption unchecked", async () => {
     const { dialog } = await renderCaption("[style] A lighthouse at dusk", {
       caption_extension: ".txt",

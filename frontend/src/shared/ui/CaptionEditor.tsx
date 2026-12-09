@@ -4,6 +4,7 @@ import { classNames } from "@/shared/lib/classNames";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { leaveModEnterToHost } from "@/shared/lib/codeEditorCommitKey";
 import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
+import { ideogramBoxMarkers } from "@/shared/lib/codeEditorIdeogramMarkers";
 import { literalMatchHighlight, queryMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
@@ -27,6 +28,8 @@ export type CaptionEditorProps = Omit<
   completions?: readonly VocabularyEntry[];
   /** A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. */
   json?: boolean;
+  /** With `json`: numbers each boxed Ideogram element in its box's colour on the image. */
+  boxMarkers?: boolean;
 };
 
 const NO_HIGHLIGHT_TERMS: readonly string[] = [];
@@ -41,6 +44,7 @@ export function CaptionEditor({
   highlightTerms = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
   json = false,
+  boxMarkers = false,
   value,
   onChange,
   ...props
@@ -59,11 +63,12 @@ export function CaptionEditor({
       leaveModEnterToHost,
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
+      json && boxMarkers ? ideogramBoxMarkers : [],
       ...(completions.length > 0 && !json
         ? [vocabularyCompletion(completions, captionSuggestions)]
         : []),
     ],
-    [searchQuery, searchRegex, highlightTerms, completions, captionSuggestions, json],
+    [searchQuery, searchRegex, highlightTerms, completions, captionSuggestions, json, boxMarkers],
   );
 
   return (

@@ -1,0 +1,44 @@
+@use "../abstracts/mixins" as *;
+
+// An Ideogram caption's bounding boxes, placed over the painted image by IdeogramBoxOverlay.
+// Each box sets --bbox-color from the --bbox-N palette.
+.ideogram-boxes {
+  position: absolute;
+  pointer-events: none;
+
+  &__box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--bbox-color);
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--bbox-color) 12%, transparent);
+    // A dark halo keeps the outline readable on light and busy pictures.
+    box-shadow:
+      0 0 0 1px var(--media-scrim),
+      inset 0 0 0 1px var(--media-scrim);
+  }
+
+  // Sits on the box's top-left corner, outside it, so it hides none of what the box marks.
+  &__tag {
+    position: absolute;
+    bottom: calc(100% + 2px);
+    left: -2px;
+    min-width: 1rem;
+    padding: 0 0.25rem;
+    border-radius: var(--radius-xs);
+    background: var(--bbox-color);
+    box-shadow: 0 0 0 1px var(--media-scrim);
+    color: var(--bbox-tag-text);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    line-height: 1rem;
+    text-align: center;
+    @include tabular-nums;
+  }
+
+  &__box--tag-inside &__tag {
+    top: 2px;
+    bottom: auto;
+    left: 2px;
+  }
+}

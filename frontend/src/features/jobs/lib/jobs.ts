@@ -292,7 +292,7 @@ const TIMING_SPLITS: Partial<Record<JobType, TimingSplit>> = {
       "write_error",
       "caption_changed",
     ],
-    fast: ["no_caption", "skipped_long"],
+    fast: ["no_caption", "skipped_long", "json_error"],
   },
   edit_captions: {
     slow: [

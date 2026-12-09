@@ -7,13 +7,19 @@ from automation.selection import filter_media_list, list_folder_media, require_f
 from captions import (
     CAPTION_CHANGED_STATUS,
     CAPTION_READ_ERROR,
-    NO_CAPTION_STATUS,
     CaptionConflictError,
     CaptionTarget,
     load_reference_caption,
     save_caption_undoably,
 )
 from constants import MEDIA_EXTENSIONS
+from ideogram_caption import (
+    JSON_ERROR,
+    IdeogramCaptionError,
+    ideogram_description,
+    with_ideogram_description,
+)
+from schemas import CaptionFormat
 
 
 def list_set_captions_media(folder: Path) -> list[Path]:
@@ -32,6 +38,7 @@ def run_set_captions_job(
     *,
     caption: str,
     overwrite: bool = False,
+    caption_format: CaptionFormat = "text",
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
@@ -40,18 +47,31 @@ def run_set_captions_job(
 
     media_files = filter_media_list(list_set_captions_media(folder), selected_paths)
     text = (caption or "").strip()
+    ideogram = caption_format == "ideogram"
 
     def process(target: CaptionTarget) -> FileOutcome:
         reference = load_reference_caption(target.primary)
+        current = reference.text
+        if ideogram:
+            # A JSON caption counts as captioned only once its description is filled in.
+            try:
+                current = ideogram_description(current) or None
+            except IdeogramCaptionError as exc:
+                return FileOutcome.counted(JSON_ERROR, exc)
         if not overwrite:
             # Unreadable is not absent: it may be another encoding.
             if reference.status == CAPTION_READ_ERROR:
                 return FileOutcome.counted(CAPTION_READ_ERROR, "Existing caption could not be read")
-            if reference.status != NO_CAPTION_STATUS:
+            if current is not None:
                 return FileOutcome.counted("skipped", "Existing caption present")
 
         try:
-            save_caption_undoably(target.primary, text, base_revision=reference.revision)
+            save_caption_undoably(
+                target.primary,
+                with_ideogram_description(reference.text, text) if ideogram else text,
+                base_revision=reference.revision,
+                new_extension=".json" if ideogram else ".txt",
+            )
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
         except Exception as exc:
@@ -72,6 +92,7 @@ def run_set_captions_job(
             "skipped": 0,
             CAPTION_READ_ERROR: 0,
             "write_error": 0,
+            JSON_ERROR: 0,
             CAPTION_CHANGED_STATUS: 0,
             "cancelled": 0,
         },
@@ -83,6 +104,7 @@ def run_set_captions_job(
             "skipped",
             CAPTION_READ_ERROR,
             "write_error",
+            JSON_ERROR,
             CAPTION_CHANGED_STATUS,
         ),
     )

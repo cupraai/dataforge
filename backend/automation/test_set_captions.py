@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -122,6 +123,61 @@ class SetCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(result["results"][0]["status"], "write_error")
             self.assertIn("disk full", str(result["results"][0]["message"]))
+
+
+class SetCaptionsIdeogramTests(unittest.TestCase):
+    def test_new_captions_are_json_files_with_the_text_as_their_description(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+
+            result = run_set_captions_job(root, caption="A dog.", caption_format="ideogram")
+
+            caption = json.loads(media.with_suffix(".json").read_text(encoding="utf-8"))
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertEqual(
+            caption,
+            {
+                "high_level_description": "A dog.",
+                "compositional_deconstruction": {"background": "", "elements": []},
+            },
+        )
+
+    def test_an_empty_description_is_filled_and_a_written_one_needs_overwrite(self) -> None:
+        with TempMediaFolder() as root:
+            empty = write_media(root, "empty.png")
+            empty.with_suffix(".json").write_text(
+                json.dumps({"style_description": {"medium": "illustration"}}), encoding="utf-8"
+            )
+            written = write_media(root, "written.png")
+            written.with_suffix(".json").write_text(
+                json.dumps({"high_level_description": "A cat."}), encoding="utf-8"
+            )
+
+            first = run_set_captions_job(root, caption="A dog.", caption_format="ideogram")
+            filled = json.loads(empty.with_suffix(".json").read_text(encoding="utf-8"))
+            kept = json.loads(written.with_suffix(".json").read_text(encoding="utf-8"))
+            run_set_captions_job(root, caption="A dog.", caption_format="ideogram", overwrite=True)
+            replaced = json.loads(written.with_suffix(".json").read_text(encoding="utf-8"))
+
+        self.assertEqual(first["stats"], {**first["stats"], "success": 1, "skipped": 1})
+        self.assertEqual(filled["high_level_description"], "A dog.")
+        self.assertEqual(filled["style_description"], {"medium": "illustration"})
+        self.assertEqual(kept["high_level_description"], "A cat.")
+        self.assertEqual(replaced["high_level_description"], "A dog.")
+
+    def test_broken_json_is_never_overwritten(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            media.with_suffix(".json").write_text("{oops", encoding="utf-8")
+
+            result = run_set_captions_job(
+                root, caption="A dog.", caption_format="ideogram", overwrite=True
+            )
+
+            self.assertEqual(media.with_suffix(".json").read_text(encoding="utf-8"), "{oops")
+
+        self.assertEqual(result["stats"]["json_error"], 1)
 
 
 if __name__ == "__main__":

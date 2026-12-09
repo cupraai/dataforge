@@ -118,7 +118,11 @@ Click a file to edit its caption in the inspector.
 **JSON captions.** Structured captions, such as Ideogram 4 or MOSS-Image JSON prompts, open in a JSON editor with syntax highlighting and matched brackets. A caption is JSON when it is a `<stem>.json` file, or when its text starts with `{`.
 
 - While the JSON does not parse, a note under the editor says where it breaks. It still autosaves, so nothing is lost mid-edit.
-- When `scene.txt` and `scene.json` both exist, the `.txt` is the caption. A new caption is always a `.txt`; caption jobs write into whichever file is the caption.
+- Click the arrow beside a line number to fold the object or list that starts on it; folds show while the pointer is over the line numbers.
+- Cards and list rows show only the `high_level_description` of an Ideogram caption.
+- An image whose Ideogram caption has `bbox` elements shows each box over the picture, in its own colour and numbered in the order of `elements`; the editor puts the same numbered colour chip in front of each boxed element. **Show bounding boxes** under the caption heading turns them off or on for every image; the choice is saved.
+- In an Ideogram caption, a note names what Ideogram would read differently: a missing `high_level_description` or `compositional_deconstruction` (without them Ideogram reads the JSON as plain text), or top-level keys out of order.
+- When `scene.txt` and `scene.json` both exist, the `.txt` is the caption. A new caption is a `.txt`, except one a job writes as [Ideogram JSON](#job-reference), which is a `.json`; caption jobs write into whichever file is the caption.
 | The folder has a [backup](#caption-backups) of this caption | **Compare** or **Restore** it |
 
 **Compare** shows struck-through words that would go and highlighted words that would return; **Restore** loads the backup. `Escape` returns to editing.
@@ -473,6 +477,7 @@ Jobs are grouped as in the **Tools** menu.
 | **Edit captions** | `.txt` captions | A model rewrites captions to your instruction. Backs up first by default. **Dry run** previews it |
 
 - **Auto-caption:** **Caption audio** also sends the video's audio to a compatible model. The dialog previews how many captions the job will write or skip based on the [draft threshold](configuration.md#vision-model-settings).
+- **Ideogram JSON:** **Auto-caption** and **Set captions** have a **Format** choice. **Ideogram JSON** writes the caption text into the `high_level_description` of an [Ideogram JSON caption](https://docs.ideogram.ai/prompting/json-prompting) (Ideogram 4.0, 4.5 and 4.6) and keeps the rest of its JSON. A missing `compositional_deconstruction` is added with an empty `background` and `elements`. A new caption is a `<stem>.json` file; an existing `.txt` caption is written in place. Auto-caption expands the description as it would a draft, and Set captions counts a caption with an empty description as missing. A caption that starts with `{` but is not valid JSON is never overwritten: it is reported as **Invalid JSON**.
 - **Find & replace:** regex `^` and `$` match at each line.
 - **Edit captions:** the model sees the media only with **Send media**. See [Saved instructions and dry run](#edit-captions-saved-instructions-and-dry-run).
 - **One run per caption.** Jobs that change captions run once per caption, so `scene.jpg` and `scene.png` sharing `scene.txt` are changed once, and the result names both.

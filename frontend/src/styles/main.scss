@@ -90,6 +90,7 @@
 @use "components/video-frame-bar";
 @use "components/video-editor";
 @use "components/zoomable-image";
+@use "components/ideogram-boxes";
 @use "layout/workspace";
 
 // Must load after the component layer: equal specificity, source order wins.
