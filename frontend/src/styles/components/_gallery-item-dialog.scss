@@ -431,13 +431,13 @@
   }
 }
 
-// The expanded focus view: media left, caption column right, details and tags under the media.
+// The expanded focus view: media left, caption column right, details under the media.
 @media (min-width: 1000px) {
   .gallery-item-dialog:not(.gallery-item-dialog--inline) {
     .gallery-item-dialog__panel {
       display: grid;
       grid-template-columns: minmax(0, 1fr) clamp(380px, 30vw, 480px);
-      grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
       width: min(1600px, 96vw);
       height: 90vh;
     }
@@ -481,7 +481,7 @@
 
     .gallery-item-dialog__footer {
       grid-column: 2;
-      grid-row: 2 / 6;
+      grid-row: 2 / 5;
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -496,13 +496,6 @@
       border-top: 1px solid var(--border);
       border-bottom: 0;
       background: var(--bg-card);
-    }
-
-    .media-tags {
-      grid-column: 1;
-      grid-row: 5;
-      border-top: 1px solid var(--border);
-      border-bottom: 0;
     }
 
     .gallery-item-dialog__caption-toolbar,

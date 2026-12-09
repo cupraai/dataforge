@@ -13,7 +13,6 @@ from db import get_db_path
 from env_file import loaded_env_file
 from ffmpeg_bin import locate_ffmpeg
 from schemas import AboutResponse
-from tagger import get_models_dir, personal_vocabulary_path
 from thumbnails import get_thumbnail_cache_dir
 
 PYPROJECT = Path(__file__).resolve().parent / "pyproject.toml"
@@ -38,7 +37,5 @@ def describe_installation() -> AboutResponse:
         database_path=str(get_db_path()),
         thumbnail_cache_dir=str(get_thumbnail_cache_dir()),
         workflows_dir=str(get_comfy_workflows_dir()),
-        tag_vocabulary_path=str(personal_vocabulary_path()),
-        tagging_models_dir=str(get_models_dir()),
         watermark_image_path=str(watermark_image_path()),
     )

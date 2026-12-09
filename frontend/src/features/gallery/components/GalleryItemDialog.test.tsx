@@ -77,64 +77,6 @@ describe("GalleryItemDialog", () => {
     expect(within(dialog).queryByText("Frames")).not.toBeInTheDocument();
   });
 
-  it("lists every tag with its confidence, and says why a file has none", async () => {
-    // The mirror, which is what paints while the mock's partial UI settings fail to parse.
-    localStorage.setItem("tagging-enabled", "true");
-    const props = {
-      index: 0,
-      onClose: vi.fn<() => void>(),
-      onPrevious: vi.fn<() => void>(),
-      onNext: vi.fn<() => void>(),
-      onCaptionSaved: vi.fn<(path: string, update: CaptionSaveResponse) => void>(),
-    };
-    const tagged = makeItem("photo.png", {
-      tags: [
-        { label: "dog", confidence: 0.874 },
-        { label: "beach", confidence: 0.31 },
-      ],
-    });
-    const { rerender } = renderWithProviders(<GalleryItemDialog items={[tagged]} {...props} />);
-
-    const tags = await screen.findByRole("group", { name: "Tags" });
-    expect(
-      within(tags)
-        .getAllByRole("listitem")
-        .map((tag) => tag.textContent),
-    ).toEqual(["dog87%", "beach31%"]);
-
-    rerender(<GalleryItemDialog items={[makeItem("plain.png")]} {...props} />);
-    expect(await screen.findByRole("group", { name: "Tags" })).toHaveTextContent(
-      "None. Only favorite folders are tagged.",
-    );
-
-    // Audio is never tagged, so the row's hint would not apply.
-    rerender(
-      <GalleryItemDialog
-        items={[makeItem("voice.wav", { media_type: "audio", width: null, height: null })]}
-        {...props}
-      />,
-    );
-    await screen.findByRole("dialog", { name: "Viewing voice.wav" });
-    expect(screen.queryByRole("group", { name: "Tags" })).not.toBeInTheDocument();
-  });
-
-  it("has no tag row while tagging is off", async () => {
-    renderWithProviders(
-      <GalleryItemDialog
-        items={[makeItem("plain.png")]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "Viewing plain.png" });
-    expect(within(dialog).getByText("plain.png")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("group", { name: "Tags" })).not.toBeInTheDocument();
-  });
-
   it("opens the workflow prompts from the ComfyUI badge", async () => {
     const user = userEvent.setup();
     vi.spyOn(captionsApi, "fetchComfyWorkflow").mockResolvedValue({ has_workflow: true });

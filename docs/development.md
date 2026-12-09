@@ -19,7 +19,7 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 
 ## Stack
 
-- **Backend:** Python 3.13.x, FastAPI, SQLite, Pillow, ffmpeg, and the OpenAI client. Optional tagging uses PyTorch and Ultralytics YOLO-World.
+- **Backend:** Python 3.13.x, FastAPI, SQLite, Pillow, ffmpeg, and the OpenAI client.
 - **Frontend:** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, and TanStack Router for navigation.
 - **Integrations:** OpenAI-compatible model servers, ComfyUI, and AI-Toolkit; see [Configuration](configuration.md).
 
@@ -63,12 +63,10 @@ Vite proxies `/api` to the backend.
 | `DATAFORGE_PYTHON` | auto-detected | Interpreter for Unix setup |
 | `DATAFORGE_RELOAD` | on | Development API reload |
 | `DATAFORGE_DISABLE_DOTENV` | off | Skips loading `.env` in the Python backend |
-| `DATAFORGE_DISABLE_TAGGING` | off | Keeps the background tagger from starting |
 
 - **`DATAFORGE_PYTHON`:** set it in the shell when running `./scripts/setup.sh`.
 - **`DATAFORGE_RELOAD`:** `0`, `false`, `no`, `off`, or blank turns it off. Launcher options override the reload preference.
 - **`DATAFORGE_DISABLE_DOTENV`:** `1`, `true`, `yes`, or `on` turns it on. Used by tests and CI.
-- **`DATAFORGE_DISABLE_TAGGING`:** `1`, `true`, `yes`, or `on` turns it on. Set by the E2E backend.
 
 These are read at startup.
 
@@ -215,7 +213,7 @@ The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 
 Results do not depend on what runs on the machine:
 
-- **Local service fixtures.** `scripts/e2e_backend.py` clears app settings from the environment and uses temporary storage with tagging off.
+- **Local service fixtures.** `scripts/e2e_backend.py` clears app settings from the environment and uses temporary storage.
   - A stand-in model answers caption requests.
   - The ComfyUI stub handles generative fill, including cancellation, and reports the service offline for connection checks.
   - The AI-Toolkit stub returns HTTP 503.
@@ -275,8 +273,8 @@ DataForge setup                            title, plus dim context lines
   Portable Python 3.13.12 and Node.js 26.13.1
 
   ✓ Node.js 26.13.1             already in .node\
+  - FFmpeg                      no pinned ARM64 build; uses a 7.1.x on PATH or the bundled one
   ✓ Backend packages     33.2s  44 packages installed
-  - Tagging                     left out (-SkipTagging)
   ! Backend packages            backend\requirements.txt changed since the last install
       Run setup.bat if the API fails to import something.
 

@@ -10,9 +10,7 @@ import { useGalleryCardActions } from "@/features/gallery/hooks/useGalleryCardAc
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { ActiveFilters } from "@/features/gallery/components/ActiveFilters";
 import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner";
-import { folderPathsEqual, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { useTaggingFolder } from "@/features/tagging/hooks/useTaggingFolder";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import { parentFolderPath } from "@/features/folder/lib/folderPath";
 import { WorkspaceActions, WorkspaceActivity } from "@/app/components/WorkspaceActions";
 import { VideoEditorWorkspace } from "@/features/videoEditor/components/VideoEditorWorkspace";
 import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
@@ -57,8 +55,6 @@ export function AppContent() {
     sidecarSweep,
     settleAllCandidates,
   } = useAppWorkspace();
-  const taggingFolder = useTaggingFolder();
-  const { taggingEnabled } = useUiSettings();
   const { instructions } = useFolderInstructions(folder?.path ?? "");
 
   const {
@@ -188,7 +184,6 @@ export function AppContent() {
               folder={folder}
               folderNotFound={folderNotFound}
               refreshing={refreshing}
-              tagging={taggingFolder !== null && folderPathsEqual(folder.path, taggingFolder)}
               onNavigate={navigateTo}
               activity={<WorkspaceActivity panel={automation.actions} />}
               toolbarProps={{
@@ -205,7 +200,6 @@ export function AppContent() {
                 searchQuery: query.searchQuery,
                 searchRegex: query.searchRegex,
                 searchNames: query.searchNames,
-                searchTags: taggingEnabled,
                 sort: query.sort,
                 filter: query.filter,
                 filterCounts: query.filterCounts,

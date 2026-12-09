@@ -7,7 +7,7 @@ import { isAudio, isMotion, isVideo } from "@/features/gallery/lib/itemKind";
 import { SEARCH_REGEX_FLAGS, compileSearchRegex } from "@/features/gallery/lib/regexSearch";
 import { DEFAULT_GALLERY_SORT } from "@/shared/constants";
 import { durationSeconds } from "@/shared/lib/format";
-import type { GalleryItem, GallerySort, MediaTag, Subfolder } from "@/shared/types";
+import type { GalleryItem, GallerySort, Subfolder } from "@/shared/types";
 
 export type SortOption = GallerySort;
 
@@ -223,19 +223,15 @@ function matchesSearchQuery(
   matchNames: boolean,
   name: string,
   description?: string | null,
-  tags: readonly MediaTag[] = [],
 ): boolean {
   if (matcher) {
     if (matchNames && matcher(name)) return true;
-    if (description != null && matcher(description)) return true;
-    return tags.some((tag) => matcher(tag.label));
+    return description != null && matcher(description);
   }
 
   const needle = query.toLowerCase();
   if (matchNames && name.toLowerCase().includes(needle)) return true;
-  if (description?.toLowerCase().includes(needle)) return true;
-  // Tags describe the content like a caption does, so they are searched with it.
-  return tags.some((tag) => tag.label.includes(needle));
+  return description?.toLowerCase().includes(needle) ?? false;
 }
 
 /** Without matchNames only captions are searched; `regexMatches` keeps patterns off this thread. */
@@ -252,7 +248,7 @@ export function filterBySearch(
   const matcher = regex ? regexMatcher(trimmed, regexMatches) : null;
 
   return items.filter((item) =>
-    matchesSearchQuery(trimmed, matcher, matchNames, item.name, item.description, item.tags),
+    matchesSearchQuery(trimmed, matcher, matchNames, item.name, item.description),
   );
 }
 

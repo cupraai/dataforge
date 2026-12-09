@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import contextlib
 import ctypes
 import glob
-import importlib
 import json
 import os
 import platform
@@ -415,39 +413,6 @@ def _gpu_from_nvidia_smi() -> _GpuInfo | None:
     )
 
 
-def _gpu_from_torch() -> _GpuInfo | None:
-    try:
-        torch = importlib.import_module("torch")
-    except ImportError:
-        return None
-
-    if not torch.cuda.is_available():
-        return None
-
-    device = torch.cuda.get_device_properties(0)
-    total_bytes = int(device.total_memory)
-    used_bytes: int | None = None
-    try:
-        free, total = torch.cuda.mem_get_info(0)
-        total_bytes = int(total)
-        used_bytes = total_bytes - int(free)
-    except Exception:
-        pass
-
-    load_percent: float | None = None
-    # Needs pynvml, which a plain torch install does not bring.
-    with contextlib.suppress(Exception):
-        load_percent = float(torch.cuda.utilization(0))
-
-    return _GpuInfo(
-        name=device.name,
-        memory_total_bytes=total_bytes,
-        memory_used_bytes=used_bytes,
-        load_percent=load_percent,
-        temperature_celsius=None,
-    )
-
-
 def parse_ioreg_accelerators(data: bytes, memory_total_bytes: int) -> _GpuInfo | None:
     """The first named GPU in ``ioreg -a`` output. Apple GPUs share the system's memory."""
     try:
@@ -479,7 +444,7 @@ def parse_ioreg_accelerators(data: bytes, memory_total_bytes: int) -> _GpuInfo |
 
 
 def _gpu_from_ioreg(memory_total_bytes: int) -> _GpuInfo | None:
-    """The Mac's own GPU, which nvidia-smi and CUDA never see."""
+    """The Mac's own GPU, which nvidia-smi never sees."""
     if sys.platform != "darwin":
         return None
     try:
@@ -496,18 +461,9 @@ def _gpu_from_ioreg(memory_total_bytes: int) -> _GpuInfo | None:
     return parse_ioreg_accelerators(result.stdout, memory_total_bytes)
 
 
-def _gpu_info() -> _GpuInfo | None:
-    # Prefer nvidia-smi so VRAM used by external processes is included.
-    for resolver in (_gpu_from_nvidia_smi, _gpu_from_torch):
-        info = resolver()
-        if info is not None:
-            return info
-    return None
-
-
 def get_system_specs() -> SystemSpecs:
     total_bytes, available_bytes = _memory_bytes()
-    gpu = _gpu_info() or _gpu_from_ioreg(total_bytes)
+    gpu = _gpu_from_nvidia_smi() or _gpu_from_ioreg(total_bytes)
     board = _board_sensors()
     return SystemSpecs(
         cpu_name=_sanitize_cpu_name(_cpu_name()),

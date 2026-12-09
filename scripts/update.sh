@@ -17,8 +17,6 @@ SETUP_INPUTS=(
     scripts/setup.sh
     backend/requirements.txt
     backend/requirements-dev.txt
-    backend/requirements-tagging.txt
-    scripts/setup_tagging.py
 )
 # Commits listed under the pull step before the rest are summarised.
 SHOWN_COMMITS=10
@@ -46,7 +44,7 @@ running_server() {
 # The pull may rewrite this file, and bash reads a script as it runs. A function body is
 # parsed whole before it runs, and main never returns to the rest of the file.
 main() {
-    local before after commits count setup_changes running setup_args reason
+    local before after commits count setup_changes running reason
 
     console_title "DataForge update"
 
@@ -100,21 +98,14 @@ EOF
         exit 0
     fi
 
-    setup_args=()
     if [ -x "$DEV_VENV_PY" ]; then
         reason="$setup_changes changed"
-        if ! "$DEV_VENV_PY" -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
-            setup_args=(--skip-tagging)
-        fi
     else
         reason="no backend venv yet"
     fi
     console_step ok "Setup" "runs below: $reason"
-    if [ "${#setup_args[@]}" -gt 0 ]; then
-        console_note "The optional tagger stays left out, as before; ./scripts/setup.sh adds it."
-    fi
     console_blank
-    if ! bash "$DEV_SCRIPTS/setup.sh" "${setup_args[@]}"; then
+    if ! bash "$DEV_SCRIPTS/setup.sh"; then
         fail "The code was updated, but setup failed." \
             "Fix the reported problem and run ./scripts/setup.sh before starting DataForge."
     fi

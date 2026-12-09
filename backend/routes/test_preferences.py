@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import unittest
-from unittest.mock import patch
 from urllib.parse import quote
 
 from automation_settings import (
@@ -13,7 +12,7 @@ from automation_settings import (
 from db import get_connection
 from gallery_display_settings import GALLERY_DISPLAY_SETTINGS_KEY
 from routes._test_client import client
-from ui_settings import UI_SETTINGS_KEY, load_tagging_switch, tagging_enabled
+from ui_settings import UI_SETTINGS_KEY
 
 
 class UiPreferencesEndpointTests(unittest.TestCase):
@@ -22,7 +21,6 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         with get_connection() as conn:
             conn.execute("DELETE FROM preferences WHERE key = ?", (UI_SETTINGS_KEY,))
             conn.commit()
-        load_tagging_switch()
 
     def test_read_default_automation_specs_visibility(self) -> None:
         response = client.get("/api/preferences/ui")
@@ -53,16 +51,6 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         client.put("/api/preferences/ui", json={"hide_hidden_folders": True})
 
         self.assertTrue(client.get("/api/preferences/ui").json()["hide_hidden_folders"])
-
-    def test_tagging_is_off_by_default_and_turning_it_on_wakes_the_tagger(self) -> None:
-        self.assertFalse(client.get("/api/preferences/ui").json()["tagging_enabled"])
-
-        with patch("routes.preferences.wake_tagging_worker") as wake:
-            client.put("/api/preferences/ui", json={"tagging_enabled": True})
-
-        wake.assert_called_once()
-        self.assertTrue(client.get("/api/preferences/ui").json()["tagging_enabled"])
-        self.assertTrue(tagging_enabled())
 
     def test_desktop_notifications_are_off_by_default_and_the_choice_is_remembered(self) -> None:
         self.assertFalse(client.get("/api/preferences/ui").json()["desktop_notifications"])
@@ -124,7 +112,6 @@ class UiPreferencesEndpointTests(unittest.TestCase):
                 "large_caption_lines": 4,
                 "megapixels": True,
                 "large_aspect_ratio": True,
-                "large_tags": True,
                 "list_caption_preview": False,
                 "badges": "full",
                 "card_actions": ["open", "copy_caption", "delete"],
@@ -137,7 +124,6 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             "large_caption_lines": 6,
             "megapixels": False,
             "large_aspect_ratio": False,
-            "large_tags": False,
             "list_caption_preview": True,
             "badges": "hidden",
             "card_actions": ["open", "rename_file"],

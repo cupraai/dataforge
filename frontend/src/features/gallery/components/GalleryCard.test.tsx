@@ -23,7 +23,6 @@ const captionedItem: GalleryItem = {
   has_duplicate_file: false,
   quality_findings: [],
   has_backup: false,
-  tags: [],
   has_candidate: false,
   has_watermarked_copy: false,
   caption_status: "text",
@@ -117,46 +116,6 @@ describe("GalleryCard", () => {
     expect(media?.querySelector(".card__badge--issue")).toBeInTheDocument();
     expect(media?.querySelector(".card__badge--candidate")).toBeInTheDocument();
     expect(media?.querySelector(".card__badge--duplicate")).toBeInTheDocument();
-  });
-
-  it("lists every tag strongest first and counts the ones that wrapped out of sight", async () => {
-    const labels = ["dog", "beach", "sea", "sky", "sand", "person"];
-    const tagged = {
-      ...captionedItem,
-      tags: labels.map((label, index) => ({ label, confidence: 0.9 - index * 0.1 })),
-    };
-    // jsdom lays nothing out, so the last two tags stand in for the ones that wrapped.
-    const offsetTop = vi
-      .spyOn(HTMLElement.prototype, "offsetTop", "get")
-      .mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains("card__tag") &&
-          ["sand", "person"].includes(this.textContent ?? "")
-          ? 20
-          : 0;
-      });
-    const { container, rerender } = render(
-      <GalleryCard item={tagged} onSelect={vi.fn<(path: string) => void>()} showTags />,
-    );
-
-    const shown = [...container.querySelectorAll(".card__tag")].map((tag) => tag.textContent);
-    expect(shown).toEqual(labels);
-    const more = screen.getByText("+2 more");
-    await userEvent.setup().hover(more);
-    expect(await screen.findByText("sand, person")).toBeInTheDocument();
-    offsetTop.mockRestore();
-
-    rerender(<GalleryCard item={tagged} onSelect={vi.fn<(path: string) => void>()} />);
-    expect(container.querySelector(".card__tags")).toBeNull();
-
-    rerender(
-      <GalleryCard
-        item={tagged}
-        onSelect={vi.fn<(path: string) => void>()}
-        displayMode="small"
-        showTags
-      />,
-    );
-    expect(container.querySelector(".card__tags")).toBeNull();
   });
 
   it("adds the aspect ratio beside the megapixels when asked", () => {

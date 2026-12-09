@@ -23,6 +23,10 @@ version heading when a minor or major version is cut.
 - The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.
 - The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
 
+### Removed
+
+- Background tagging. **Settings > Tagging** and its vocabulary, tags on large cards and in the viewer, tag search, the tag cloud in statistics, and the sidebar and header markers for a folder being tagged are gone. Setup no longer installs the tagger or its model, so `-SkipTagging` and `--skip-tagging` are gone too. The feature is kept on the `feature/auto-tagging` branch.
+
 ### Fixed
 
 - A backend that stopped while saving an edit, such as during **Auto-adjust**, **Resize** or **Strip metadata**, could make the next edit of that file throw away its original. The interrupted edit is now finished at the next start or edit, and the original is kept. A **Rename** cut off the same way gives every file its old name back.

@@ -2,17 +2,14 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import time
 import unittest
-import venv
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import system_specs
-from system_specs import _gpu_from_nvidia_smi, _gpu_from_torch, get_system_specs
+from system_specs import _gpu_from_nvidia_smi, get_system_specs
 
 
 class NvidiaSmiGpuTests(unittest.TestCase):
@@ -69,60 +66,6 @@ class NvidiaSmiGpuTests(unittest.TestCase):
     @patch("system_specs.subprocess.run", side_effect=FileNotFoundError)
     def test_returns_none_when_smi_missing(self, _run_mock: MagicMock) -> None:
         self.assertIsNone(_gpu_from_nvidia_smi())
-
-
-class TorchGpuTests(unittest.TestCase):
-    def test_typechecks_without_optional_dependencies(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            venv.EnvBuilder(with_pip=False).create(directory)
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "ty",
-                    "check",
-                    "system_specs.py",
-                    "--python",
-                    directory,
-                    "--python-platform",
-                    "linux",
-                ],
-                cwd=Path(__file__).resolve().parent,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_returns_none_when_torch_is_not_installed(self) -> None:
-        with patch.dict("sys.modules", {"torch": None}):
-            self.assertIsNone(_gpu_from_torch())
-
-    def test_returns_none_when_cuda_unavailable(self) -> None:
-        torch_mock = MagicMock()
-        torch_mock.cuda.is_available.return_value = False
-        with patch.dict("sys.modules", {"torch": torch_mock}):
-            self.assertIsNone(_gpu_from_torch())
-
-    def test_reads_mem_get_info_when_available(self) -> None:
-        torch_mock = MagicMock()
-        torch_mock.cuda.is_available.return_value = True
-        props = MagicMock()
-        props.name = "Mock GPU"
-        props.total_memory = 8 * 1024**3
-        torch_mock.cuda.get_device_properties.return_value = props
-        torch_mock.cuda.mem_get_info.return_value = (3 * 1024**3, 8 * 1024**3)
-
-        with patch.dict("sys.modules", {"torch": torch_mock}):
-            info = _gpu_from_torch()
-
-        self.assertIsNotNone(info)
-        assert info is not None
-        self.assertEqual(info.name, "Mock GPU")
-        self.assertEqual(info.memory_total_bytes, 8 * 1024**3)
-        # torch reports 3 GB free of 8 GB, so 5 GB is in use.
-        self.assertEqual(info.memory_used_bytes, 5 * 1024**3)
 
 
 class CpuUsageTests(unittest.TestCase):
@@ -349,7 +292,7 @@ class WindowsSensorFileTests(unittest.TestCase):
 
 
 class SystemMemoryTests(unittest.TestCase):
-    @patch("system_specs._gpu_info", return_value=None)
+    @patch("system_specs._gpu_from_nvidia_smi", return_value=None)
     @patch("system_specs._memory_bytes", return_value=(32 * 1024**3, 24 * 1024**3))
     def test_reports_used_memory_rather_than_available(
         self,

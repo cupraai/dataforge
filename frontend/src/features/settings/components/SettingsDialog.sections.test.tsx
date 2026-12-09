@@ -167,11 +167,11 @@ describe("SettingsDialog sections", () => {
     expect(text).toContain("CPU: Intel Core i7-12700K 12-Core Processor (16 threads)");
     expect(text).toContain("RAM: 32.0 GB (8.0 GB in use)");
     expect(text).toContain("key not set");
-    expect(text).toContain("Tagging models: C:\\DataForge\\backend\\data\\models");
+    expect(text).toContain("Watermark image: C:\\DataForge\\backend\\data\\watermark.png");
 
     const locations = groupNamed("Locations");
     expect(
-      within(locations).getByText("C:\\DataForge\\backend\\data\\tag_vocabulary.txt"),
+      within(locations).getByText("C:\\DataForge\\backend\\data\\watermark.png"),
     ).toBeInTheDocument();
     expect(text).not.toContain("sk-");
   });

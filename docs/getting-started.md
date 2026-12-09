@@ -66,8 +66,7 @@ Run the commands below from that project folder.
 1. Run `setup.bat` once. It installs everything inside the project folder, so no global Python or Node is needed:
    - portable Python 3.13.12 in `.python/` and Node 26 LTS in `.node/`;
    - on x64, a checksum-verified FFmpeg 7.1.1 in `.ffmpeg/`;
-   - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files;
-   - the optional [tagger](user-guide.md#tags) for your GPU and its model, a few GB. Use `setup.bat -SkipTagging` to leave it out.
+   - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files.
 2. Run `start.bat`. It builds the UI when needed, starts the server, and opens `http://localhost:18081`.
 
 Keep the launcher window open while you use the app.
@@ -82,7 +81,6 @@ Keep the launcher window open while you use the app.
    ./scripts/start.sh
    ```
 
-- **Tagger.** Setup also installs the optional [tagger](user-guide.md#tags) and its model, a few GB; `./scripts/setup.sh --skip-tagging` leaves it out.
 - **UI build.** The first start builds the UI; later starts reuse it unless sources or dependencies changed.
 
 **Choosing a Python.** `.python-version` records 3.13.12, the release CI and Windows setup use.
@@ -150,7 +148,7 @@ Update with the app stopped.
 
 - **Needs** [Git](https://git-scm.com/downloads) on PATH.
 - **Pulls** the latest version of the current branch.
-- **Reruns setup** when the update changed a runtime or backend dependency. That setup leaves out the tagger unless it is already installed.
+- **Reruns setup** when the update changed a runtime or backend dependency.
 - **Stops without changing anything** on local commits, or on local edits the update would overwrite.
 
 **ZIP install.**

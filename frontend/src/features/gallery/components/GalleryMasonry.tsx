@@ -29,7 +29,6 @@ interface GalleryMasonryProps {
   captionLines: number;
   showMegapixels: boolean;
   showAspectRatio: boolean;
-  showTags: boolean;
   badges: CardBadgeMode;
   cardActions: readonly GalleryCardAction[];
 }
@@ -42,7 +41,6 @@ export function GalleryMasonry({
   captionLines,
   showMegapixels,
   showAspectRatio,
-  showTags,
   badges,
   cardActions,
 }: GalleryMasonryProps) {
@@ -75,10 +73,10 @@ export function GalleryMasonry({
         ? packColumnMasonry(items, {
             columnCount,
             gap: layout.gap,
-            heightOf: (item) => largeCardHeight(item, columnWidth, captionLines, showTags),
+            heightOf: (item) => largeCardHeight(item, columnWidth, captionLines),
           })
         : UNMEASURED,
-    [captionLines, columnCount, columnWidth, items, layout.gap, showTags],
+    [captionLines, columnCount, columnWidth, items, layout.gap],
   );
 
   const indexByPath = useMemo(
@@ -121,7 +119,6 @@ export function GalleryMasonry({
               captionLines={captionLines}
               showMegapixels={showMegapixels}
               showAspectRatio={showAspectRatio}
-              showTags={showTags}
               badges={badges}
               gap={layout.gap}
               onSelect={onSelect}
@@ -148,7 +145,6 @@ interface MasonryCardProps {
   captionLines: number;
   showMegapixels: boolean;
   showAspectRatio: boolean;
-  showTags: boolean;
   badges: CardBadgeMode;
   gap: number;
   onSelect: (path: string) => void;
@@ -168,7 +164,6 @@ function MasonryCard({
   captionLines,
   showMegapixels,
   showAspectRatio,
-  showTags,
   badges,
   gap,
   onSelect,
@@ -181,7 +176,7 @@ function MasonryCard({
   onCopyCaptionFailed,
   onAction,
 }: MasonryCardProps) {
-  const box = largeCardBox(card.item, columnWidth, captionLines, showTags);
+  const box = largeCardBox(card.item, columnWidth, captionLines);
 
   return (
     <div
@@ -205,7 +200,6 @@ function MasonryCard({
         captionLines={captionLines}
         showMegapixels={showMegapixels}
         showAspectRatio={showAspectRatio}
-        showTags={showTags}
         badges={badges}
         selectionMode={selectionMode}
         selected={selected}

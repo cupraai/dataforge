@@ -1,4 +1,4 @@
-"""The folder the app keeps its own files in: database, caches, models and the user's terms."""
+"""The folder the app keeps its own files in: database, logs and caches."""
 
 from __future__ import annotations
 

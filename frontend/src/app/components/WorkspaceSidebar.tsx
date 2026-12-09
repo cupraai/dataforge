@@ -14,7 +14,6 @@ import {
 } from "@/features/folder/lib/folderPreferences";
 import { folderLeafName, folderPathsEqual } from "@/features/folder/lib/folderPath";
 import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
-import { useTaggingFolder } from "@/features/tagging/hooks/useTaggingFolder";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import { useSidebarMotion } from "@/app/hooks/useSidebarMotion";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
@@ -28,7 +27,6 @@ import {
   iconFolderHeart,
   iconHeart,
   iconFolderPlus,
-  iconFolderSearch,
   iconFileCog,
   iconPanelLeftClose,
   iconPanelLeftOpen,
@@ -100,7 +98,6 @@ export function WorkspaceSidebar({
   };
   useEscapeKey(closeOverlay, overlay);
   const favorites = useFolderFavorites().data ?? [];
-  const taggingFolder = useTaggingFolder();
   const toggleFavorite = useToggleFolderFavorite();
   const { dragProps, dragMark } = useFavoriteDragOrder(favorites);
   const notify = useNotify();
@@ -177,7 +174,6 @@ export function WorkspaceSidebar({
     name: string,
     { className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> = {},
   ) => {
-    const tagging = taggingFolder !== null && folderPathsEqual(path, taggingFolder);
     return (
       <Tooltip content={path} placement="right" bubbleClassName="workspace-sidebar-path-tip">
         <button
@@ -188,7 +184,6 @@ export function WorkspaceSidebar({
           className={classNames(
             "workspace-sidebar__folder",
             folderPathsEqual(path, currentFolder ?? "") && "workspace-sidebar__folder--active",
-            tagging && "workspace-sidebar__folder--tagging",
             className,
           )}
           onClick={() => {
@@ -196,7 +191,7 @@ export function WorkspaceSidebar({
             setShowNarrow(false);
           }}
         >
-          <Icon icon={tagging ? iconFolderSearch : iconFolder} />
+          <Icon icon={iconFolder} />
           <span>{name}</span>
         </button>
       </Tooltip>

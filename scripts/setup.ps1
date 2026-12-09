@@ -5,23 +5,15 @@
 .DESCRIPTION
   No global Python or Node is needed: both come from official zips into .python\ and
   .node\, then the venv, npm packages and generated types. On x64 a verified FFmpeg 7.1
-  lands in .ffmpeg\. The optional tagger comes last; a failure there only warns.
+  lands in .ffmpeg\.
   Double-click setup.bat for the same.
-
-.PARAMETER SkipTagging
-  Leave out the tagging packages and model.
 
 .EXAMPLE
   .\scripts\setup.ps1
-
-.EXAMPLE
-  .\scripts\setup.ps1 -SkipTagging
 #>
 
 [CmdletBinding()]
-param(
-    [switch]$SkipTagging
-)
+param()
 
 $ErrorActionPreference = 'Stop'
 # PowerShell 5.1 defaults to TLS 1.0, which the download hosts reject.
@@ -328,13 +320,6 @@ function Get-PipDetail {
     return '{0} installed' -f (Format-ConsoleCount $count 'package')
 }
 
-function Get-LastLine {
-    param([string]$Output)
-    $lines = @($Output -split "`r?`n" | Where-Object { $_.Trim() })
-    if ($lines.Count -eq 0) { return '' }
-    return $lines[$lines.Count - 1].Trim()
-}
-
 function Get-FfmpegDetail {
     param([string]$Output)
     $lines = @($Output -split "`r?`n" | Where-Object { $_.Trim() })
@@ -429,15 +414,6 @@ try {
             -ArgumentList @((Join-Path $Root 'scripts\check_ffmpeg.py')) `
             -Detail { param($text) Get-FfmpegDetail $text } `
             -Failure 'FFmpeg 7.1.x is required. Install a matching binary on PATH and run setup again.')
-    if ($SkipTagging) {
-        Write-ConsoleStep -Label 'Tagging' -Status skip -Detail 'left out (-SkipTagging)'
-    } else {
-        # Optional: a failure only warns, since everything else works without the tagger.
-        [void](Invoke-ConsoleStep -Label 'Tagging' -FilePath $VenvPy `
-                -ArgumentList @((Join-Path $Root 'scripts\setup_tagging.py')) `
-                -Detail { param($text) Get-LastLine $text } `
-                -WarnOnly 'could not be set up; everything else works. Run setup again to retry.')
-    }
     Set-Content -LiteralPath (Join-Path $VenvDir '.dataforge-deps-stamp') -Value ((Get-Date).ToString('o')) -Encoding ASCII
 
     $FrontendDir = Join-Path $Root 'frontend'

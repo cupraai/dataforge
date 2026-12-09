@@ -235,7 +235,7 @@ check_backend_dependency_drift() {
     local name req stale=0
 
     if [ -f "$DEV_DEPS_STAMP" ]; then
-        for name in requirements.txt requirements-dev.txt requirements-tagging.txt; do
+        for name in requirements.txt requirements-dev.txt; do
             req="$DEV_BACKEND/$name"
             if [ -f "$req" ] && [ "$req" -nt "$DEV_DEPS_STAMP" ]; then
                 console_step warn "Backend packages" "backend/$name changed since the last install"

@@ -30,7 +30,6 @@ from folder_scan import (
 )
 from media_colors import ColorRow, folder_color_rows, forget_media_colors
 from media_dimensions import media_info
-from media_tags import TagRow, get_tag_min_confidence, listed_tag_rows, listed_tags
 from quality_findings import current_quality_findings
 from safetensors_header import model_info
 
@@ -145,20 +144,13 @@ def summarize_folder_contents(folder: Path) -> dict[str, int]:
     return result
 
 
-class _FolderTags(NamedTuple):
-    """Read once per listing, with the placeholder colours."""
-
-    rows: dict[str, TagRow]
-    min_confidence: float
-    colors: dict[str, ColorRow]
-
-
-def _folder_tags(scan: FolderScan) -> _FolderTags:
+def _folder_colors(scan: FolderScan) -> dict[str, ColorRow]:
+    """Read once per listing."""
     colors = folder_color_rows(scan.folder)
     gone = colors.keys() - {media.name for media in scan.media}
     if gone:
         forget_media_colors(scan.folder, gone)
-    return _FolderTags(listed_tag_rows(scan.folder), get_tag_min_confidence(), colors)
+    return colors
 
 
 def _placeholder_color(row: ColorRow | None, media: ScannedEntry) -> str | None:
@@ -172,7 +164,7 @@ def _iso_time(timestamp: float) -> str:
 
 
 def _build_model_item(media: ScannedEntry) -> dict:
-    """No caption, finding or tag lookups; the kind reads the cached header."""
+    """No caption or finding lookups; the kind reads the cached header."""
     info = model_info(media.path, media.mtime_ns, media.size)
     return {
         "name": media.name,
@@ -190,7 +182,7 @@ def _build_model_item(media: ScannedEntry) -> dict:
 
 
 def _build_media_item(
-    scan: FolderScan, media: ScannedEntry, media_type: str, tags: _FolderTags
+    scan: FolderScan, media: ScannedEntry, media_type: str, colors: dict[str, ColorRow]
 ) -> dict:
     if media_type == "model":
         return _build_model_item(media)
@@ -275,14 +267,9 @@ def _build_media_item(
         ),
         "modified_at": datetime.fromtimestamp(media.mtime, tz=UTC).isoformat(),
         "has_backup": f"{media.name}{EDIT_BACKUP_SUFFIX}" in scan.files,
-        "tags": listed_tags(
-            tags.rows.get(media.name), media.mtime_ns, media.size, tags.min_confidence
-        ),
         # Audio cards draw a waveform, never a picture for a colour to stand in for.
         "placeholder_color": (
-            None
-            if media_type == "audio"
-            else _placeholder_color(tags.colors.get(media.name), media)
+            None if media_type == "audio" else _placeholder_color(colors.get(media.name), media)
         ),
     }
 
@@ -292,10 +279,10 @@ def list_media_from_scan(scan: FolderScan) -> list[dict]:
         return []
 
     max_workers = min(16, len(scan.media))
-    tags = _folder_tags(scan)
+    colors = _folder_colors(scan)
 
     def build(media: ScannedEntry) -> dict:
-        return _build_media_item(scan, media, get_media_type(media.path) or "image", tags)
+        return _build_media_item(scan, media, get_media_type(media.path) or "image", colors)
 
     if max_workers <= 1:
         return [build(media) for media in scan.media]
@@ -305,9 +292,9 @@ def list_media_from_scan(scan: FolderScan) -> list[dict]:
 
 
 def media_items_named(scan: FolderScan, names: set[str]) -> list[dict]:
-    tags = _folder_tags(scan)
+    colors = _folder_colors(scan)
     return [
-        _build_media_item(scan, media, get_media_type(media.path) or "image", tags)
+        _build_media_item(scan, media, get_media_type(media.path) or "image", colors)
         for media in scan.media
         if media.name in names
     ]

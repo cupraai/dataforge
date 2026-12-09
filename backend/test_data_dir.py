@@ -26,7 +26,9 @@ class DataDirTests(unittest.TestCase):
         overrides = {DATA_DIR_ENV: "elsewhere", "DATAFORGE_DB_PATH": "jobs.db"}
         with patch.dict(os.environ, overrides, clear=True):
             self.assertEqual(data_path("app.db", "DATAFORGE_DB_PATH"), Path("jobs.db"))
-            self.assertEqual(data_path("models", "DATAFORGE_MODELS_DIR"), Path("elsewhere/models"))
+            self.assertEqual(
+                data_path("thumbnails", "DATAFORGE_THUMBNAIL_CACHE"), Path("elsewhere/thumbnails")
+            )
 
 
 if __name__ == "__main__":

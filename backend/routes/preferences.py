@@ -19,7 +19,6 @@ from schemas import (
     UiSettingsResponse,
     UiSettingsUpdate,
 )
-from tagging_worker import wake_tagging_worker
 from ui_settings import get_ui_settings, update_ui_settings
 
 router = APIRouter()
@@ -32,7 +31,7 @@ def read_ui_settings() -> UiSettingsResponse:
 
 @router.put("/preferences/ui", response_model=UiSettingsResponse)
 def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
-    saved = update_ui_settings(
+    return update_ui_settings(
         show_automation_specs=body.show_automation_specs,
         theme=body.theme,
         keep_candidate_metadata=body.keep_candidate_metadata,
@@ -40,13 +39,9 @@ def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
         gallery_cards=body.gallery_cards,
         editor=body.editor,
         hide_hidden_folders=body.hide_hidden_folders,
-        tagging_enabled=body.tagging_enabled,
         desktop_notifications=body.desktop_notifications,
         desktop_notification_level=body.desktop_notification_level,
     )
-    if body.tagging_enabled is not None:
-        wake_tagging_worker()
-    return saved
 
 
 @router.get("/preferences/gallery-display", response_model=GalleryDisplaySettingsResponse)

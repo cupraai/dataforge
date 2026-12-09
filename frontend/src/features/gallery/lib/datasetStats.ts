@@ -9,7 +9,6 @@ import { rangeValue, type GalleryRange, type RangeAxis } from "@/features/galler
 import type { GalleryItem } from "@/shared/types";
 
 const TOP_WORD_LIMIT = 32;
-const TOP_TAG_LIMIT = 32;
 
 const MEGAPIXEL_BUCKETS = [
   { label: "< 0.3 MP", max: 0.3 },
@@ -106,8 +105,6 @@ export interface DatasetStats {
   unknownCreationDate: number;
   captionLength: CaptionLengthStats | null;
   topWords: WordCount[];
-  /** How many files carry each tag, most common first. */
-  topTags: StatBucket[];
   mediaTypes: MediaTypeStats;
   megapixels: StatBucket[];
   aspectRatios: StatBucket[];
@@ -188,21 +185,6 @@ function countWords(captions: string[]): WordCount[] {
     .map(([word, count]) => ({ word, count }))
     .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, "en"))
     .slice(0, TOP_WORD_LIMIT);
-}
-
-function countTags(media: GalleryItem[]): StatBucket[] {
-  const counts = new Map<string, number>();
-
-  for (const item of media) {
-    for (const tag of item.tags) {
-      counts.set(tag.label, (counts.get(tag.label) ?? 0) + 1);
-    }
-  }
-
-  return [...counts.entries()]
-    .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "en"))
-    .slice(0, TOP_TAG_LIMIT);
 }
 
 function creationTimeline(
@@ -379,7 +361,6 @@ export function computeDatasetStats(
             buckets: bucketize(sortedLengths, LENGTH_BUCKETS),
           },
     topWords: countWords(captions),
-    topTags: countTags(media),
     mediaTypes: {
       images,
       videos,

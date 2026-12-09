@@ -15,19 +15,14 @@ export function matchRegexTexts(pattern: string, texts: readonly string[]): bool
   return texts.map((text) => compiled !== null && compiled.test(text));
 }
 
-/** Every string a regex search tests for `items`: names, captions and tag labels. */
+/** Every string a regex search tests for `items`: names and captions. */
 export function regexSearchTexts(
-  items: readonly {
-    name: string;
-    description?: string | null;
-    tags?: readonly { label: string }[];
-  }[],
+  items: readonly { name: string; description?: string | null }[],
 ): string[] {
   const texts = new Set<string>();
   for (const item of items) {
     texts.add(item.name);
     if (item.description != null) texts.add(item.description);
-    for (const tag of item.tags ?? []) texts.add(tag.label);
   }
   return [...texts];
 }

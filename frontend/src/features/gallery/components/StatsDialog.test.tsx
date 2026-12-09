@@ -446,39 +446,6 @@ describe("StatsDialog", () => {
     expect(within(durations).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("sizes tags by how many files carry them and sends one to the search", async () => {
-    const user = userEvent.setup();
-    const onSearchWord = vi.fn<(word: string) => void>();
-    const tag = (label: string) => ({ label, confidence: 0.8 });
-    renderDrawer({
-      onSearchWord,
-      items: [
-        mediaItem("one.png", HOME_PATH, { tags: [tag("dog"), tag("beach")] }),
-        mediaItem("two.png", HOME_PATH, { tags: [tag("dog")] }),
-        mediaItem("three.png", HOME_PATH),
-      ],
-    });
-
-    const cloud = screen.getByRole("figure", {
-      name: "Tags sized by how many files have them",
-    });
-    const weight = (name: string) =>
-      Number(within(cloud).getByRole("button", { name }).style.getPropertyValue("--cloud-weight"));
-    expect(weight("dog")).toBe(1);
-    expect(weight("beach")).toBe(0);
-    await user.hover(within(cloud).getByRole("button", { name: "beach" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("On 1 file");
-    await user.click(within(cloud).getByRole("button", { name: "dog" }));
-
-    expect(onSearchWord).toHaveBeenCalledWith("dog");
-  });
-
-  it("has no tag cloud for an untagged folder", () => {
-    renderDrawer();
-
-    expect(screen.queryByText("Most frequent tags")).not.toBeInTheDocument();
-  });
-
   it("leaves the word list read-only when nothing handles a search", () => {
     renderDrawer();
 

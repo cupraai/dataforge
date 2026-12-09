@@ -8,8 +8,6 @@ A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by 
   - [Layout](#layout) · [Find files](#find-files) · [Select, copy, move, rename, delete](#select-copy-move-rename-delete) · [Video playback](#video-playback)
 - [Captions](#captions)
   - [Edit a caption](#edit-a-caption) · [Folder instructions](#folder-instructions) · [Caption issues](#caption-issues) · [Caption rules](#caption-rules) · [Duplicates](#duplicates) · [Caption backups](#caption-backups)
-- [Tags](#tags)
-  - [Your own terms](#your-own-terms) · [Install tagging](#install-tagging)
 - [Edit media](#edit-media)
   - [Color](#color-in-the-editor) · [Effects](#effects-in-the-editor) · [Generative fill](#generative-fill) · [Edit audio](#edit-audio) · [Auto-adjust a batch](#auto-adjust-a-batch) · [Split videos into clips](#split-videos-into-clips) · [Trim videos to a length](#trim-videos-to-a-length)
 - [Video editor](#video-editor)
@@ -42,7 +40,7 @@ A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by 
 
 | Control | What it does |
 | --- | --- |
-| **Search** (`Ctrl+F` or `/`) | Matches file names, folder names, captions, and [tags](#tags) |
+| **Search** (`Ctrl+F` or `/`) | Matches file names, folder names, and captions |
 | **Filters** | Narrow by media type, caption state, issues, edits, duplicates, or ComfyUI results |
 | **Ranges** (in the filter menu) | Narrow by megapixels, video duration, or caption length in characters |
 | **Sort** | By name, date modified, caption length, megapixels, or duration |
@@ -62,7 +60,7 @@ A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by 
 - caption coverage and lengths, issues, and duplicates;
 - formats, durations, megapixels, and aspect ratios;
 - files whose size or length could not be read;
-- word and tag clouds of up to 32 terms each. Hover over a bubble for its count, or select it to search the gallery.
+- a word cloud of up to 32 terms. Hover over a bubble for its count, or select it to search the gallery.
 
 **Review** appears when there are findings. It opens caption issues, duplicate groups, or ComfyUI candidates for the same [scope as jobs](#scope); the bottom of the menu names that scope, as in **Tools** and **Workflows**. A duplicate group always opens with all its members.
 
@@ -231,42 +229,6 @@ Every setting is optional, but at least one rule must be active. Unknown keys ar
 - **Restore captions** reviews every caption that differs from its backup, with thumbnails and word-by-word changes, inline or side by side. Filter by changed, new, or unreadable, or by name or text; the restore still covers everything under **All**. It skips files whose media is gone and keeps the backups.
 
 Neither backup nor restore changes issue findings.
-
-## Tags
-
-DataForge can tag the images, GIFs, and videos in your **favorite folders** in the background, so you can search for what files show. Tagging is off by default.
-
-| Setting in **Settings > Tagging** | Effect |
-| --- | --- |
-| **Tag favorite folders** | Turns background tagging on |
-| Status | Shows the tagging status and the files still waiting |
-| **Minimum confidence** | Hides weaker tags immediately, without re-tagging |
-| **Re-tag everything** | Sends every tagged file back to the model |
-| **Vocabulary** | Your own terms; see [Your own terms](#your-own-terms) |
-
-- **What gets tagged.** Subfolders are tagged only if they are favorites too. Audio is skipped, and a changed file is tagged again.
-- **While tagging is off**, tags are hidden from cards, the viewer, search, and statistics, and kept for when you turn it back on.
-- **Re-tag everything** keeps a file's old tags until new ones replace them.
-- **Search** matches tags like caption text.
-- **Large cards** show the strongest tags; turn that off in **Settings > Appearance > Gallery**.
-- **While tagging**, the folder's sidebar favorite pulses green and its header shows a slow green sweep.
-
-### Your own terms
-
-Tags come from [YOLO-World](https://docs.ultralytics.com/models/yolo-world/), which looks for about 300 built-in everyday objects, people, and scenery. Add your own under **Settings > Tagging > Vocabulary**, one per line (`#` starts a comment).
-
-- They are saved to `backend/data/tag_vocabulary.txt`, which you can also edit directly. The file is not checked into Git and is picked up without a restart.
-- New terms apply to files tagged from then on; use **Re-tag everything** to apply them to files that already have tags.
-- Short, visible things such as `red dress` work best. The detector finds objects, not moods or styles, and near-synonyms like `woman` and `female` split one object's score.
-
-### Install tagging
-
-Setup installs tagging, a few GB the first time; skip it with `setup.bat -SkipTagging` or `./scripts/setup.sh --skip-tagging`.
-
-- Setup picks the PyTorch build for your GPU: CUDA, ROCm on Linux, or CPU.
-- It downloads the model into `backend/data/models/`: `yolov8x-worldv2` on NVIDIA GPUs, otherwise the faster, less precise `yolov8s-worldv2`.
-- If that fails, setup still finishes and **Settings > Tagging** says what is missing; run setup again to retry.
-- To install by hand, follow the header of `backend/requirements-tagging.txt`.
 
 ## Edit media
 
@@ -575,7 +537,7 @@ Jobs are grouped as in the **Tools** menu.
 
 ## Settings
 
-Open **Settings** from the folder sidebar or with `Ctrl+,`. It covers appearance, model connections and input budgets, tagging, integration URLs, cache limits, and history retention.
+Open **Settings** from the folder sidebar or with `Ctrl+,`. It covers appearance, model connections and input budgets, integration URLs, cache limits, and history retention.
 
 - **Save** applies field changes.
 - **Reset** then **Save** returns a field to its environment or default value.
@@ -663,13 +625,9 @@ For example, `scene.jpg` can have `scene.txt`, `scene.jpg.issue.json`, `scene.jp
 
 | Path | Holds | Made by | Removed when |
 | --- | --- | --- | --- |
-| Database, thumbnails | Settings, jobs, notifications, and tags | The app | Pruned by [retention](configuration.md#server-storage-and-logging) |
+| Database, thumbnails | Settings, jobs, and notifications | The app | Pruned by [retention](configuration.md#server-storage-and-logging) |
 | `fill_results/` | Generative fill results until you keep or discard them | Generative fill | Discard, or a day later |
 | `watermark.png` | The PNG chosen in the Watermark dialog | Watermark | Choosing another PNG replaces it |
-| `tag_vocabulary.txt` | Extra tag terms | You, or **Settings > Tagging > Vocabulary** | You delete it, or clear the list |
-| `models/` | The tagging model | The first tagging run | You delete it |
-
-`DATAFORGE_MODELS_DIR` moves the tagging model to another folder.
 
 **Hidden folders.** The gallery hides `.backup/` and common repository, environment, system, trash, and cache folders, such as `.git`, `node_modules`, `.venv`, `__pycache__`, `_latent_cache`, and `_t_e_cache`. **Hide hidden folders** also hides dot folders, folders Windows or Finder marks hidden, and folders a Linux `.hidden` file lists.
 

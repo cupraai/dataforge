@@ -29,7 +29,6 @@ const serverCopy = {
     large_caption_lines: 6,
     megapixels: false,
     large_aspect_ratio: false,
-    large_tags: false,
     list_caption_preview: false,
     badges: "compact",
     card_actions: ["open", "rename_file"],
@@ -41,7 +40,6 @@ const serverCopy = {
     caption_spellcheck_language: "de",
     caption_suggestions: false,
   },
-  tagging_enabled: true,
   desktop_notifications: true,
   desktop_notification_level: "errors",
 };
@@ -78,7 +76,6 @@ describe("useUiSettings", () => {
           largeCaptionLines: 6,
           megapixels: false,
           largeAspectRatio: false,
-          largeTags: false,
           listCaptionPreview: false,
           badges: "compact",
           cardActions: ["open", "rename_file"],
@@ -90,7 +87,6 @@ describe("useUiSettings", () => {
           captionSpellcheckLanguage: "de",
           captionSuggestions: false,
         },
-        taggingEnabled: true,
         desktopNotifications: true,
         desktopNotificationLevel: "errors",
       }),
@@ -103,7 +99,6 @@ describe("useUiSettings", () => {
     );
     expect(localStorage.getItem("automation-specs-visible")).toBe("true");
     expect(localStorage.getItem("keep-candidate-metadata")).toBe("false");
-    expect(localStorage.getItem("tagging-enabled")).toBe("true");
     expect(localStorage.getItem("desktop-notifications")).toBe("true");
     expect(localStorage.getItem("desktop-notification-level")).toBe("errors");
   });
@@ -123,7 +118,6 @@ describe("useUiSettings", () => {
       largeCaptionLines: 2,
       megapixels: false,
       largeAspectRatio: false,
-      largeTags: false,
       listCaptionPreview: true,
       badges: "hidden",
       cardActions: ["delete"],

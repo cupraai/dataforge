@@ -269,8 +269,6 @@ def isolate_environment(workspace: Path, run_dir: Path) -> None:
     # Inside the run's folder, not backend/data: unkept results belong to this run alone.
     os.environ["DATAFORGE_FILL_RESULTS"] = str(run_dir / "fill-results")
     os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(run_dir / "thumbnails")
-    # The fresh database's default favorite is the real home folder; never tag that.
-    os.environ["DATAFORGE_DISABLE_TAGGING"] = "1"
 
 
 def write_clip(path: Path, *, seconds: int = 2, fps: int = 10, size: int = 64) -> None:

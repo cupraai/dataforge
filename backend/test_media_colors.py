@@ -13,9 +13,8 @@ isolate_test_database()
 
 from db import get_connection
 from folder_scan import scan_folder
-from media_colors import average_color, folder_color_rows, remember_thumbnail_color
+from media_colors import average_color, folder_color_rows, folder_key, remember_thumbnail_color
 from media_listing import list_media_from_scan
-from media_tags import folder_key
 from routes._test_client import client
 
 

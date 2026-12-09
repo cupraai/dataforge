@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from automation.served_model import ServedModel
@@ -113,48 +111,6 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
                 self.assertEqual(read.call_args.args[1], "qwen38")
 
 
-class RetagEndpointTests(unittest.TestCase):
-    def test_queues_every_tagged_file_and_wakes_the_tagger(self) -> None:
-        with (
-            patch("tagging_worker.queue_all_for_retag", return_value=3),
-            patch("tagging_worker.wake_tagging_worker") as wake,
-        ):
-            response = client.post("/api/system/tagging/retag")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"queued": 3})
-        wake.assert_called_once()
-
-
-class TagVocabularyEndpointTests(unittest.TestCase):
-    def setUp(self) -> None:
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name) / "tag_vocabulary.txt"
-        patcher = patch("tagger.personal_vocabulary_path", return_value=self.path)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_saves_the_terms_and_counts_what_they_add(self) -> None:
-        self.assertEqual(client.get("/api/system/tagging/vocabulary").json()["text"], "")
-
-        body = client.put(
-            "/api/system/tagging/vocabulary", json={"text": "# mine\nzzz term one\nzzz term two"}
-        ).json()
-
-        self.assertEqual(body["text"], "# mine\nzzz term one\nzzz term two\n")
-        self.assertEqual(body["added_count"], 2)
-        self.assertGreater(body["default_count"], 100)
-        self.assertEqual(self.path.read_text(encoding="utf-8"), body["text"])
-
-    def test_refuses_an_oversized_list_with_a_reason(self) -> None:
-        response = client.put("/api/system/tagging/vocabulary", json={"text": "x" * 200_000})
-
-        self.assertEqual(response.status_code, 422)
-        self.assertIn("at most", response.json()["detail"])
-        self.assertFalse(self.path.exists())
-
-
 class AboutEndpointTests(unittest.TestCase):
     def test_reports_the_version_and_where_ffmpeg_came_from(self) -> None:
         with patch("about.locate_ffmpeg", return_value=("/opt/ffmpeg/bin/ffmpeg", "path")):
@@ -165,12 +121,7 @@ class AboutEndpointTests(unittest.TestCase):
         self.assertEqual(body["ffmpeg_source"], "path")
         self.assertTrue(body["database_path"])
         self.assertTrue(body["workflows_dir"])
-        for key in (
-            "tag_vocabulary_path",
-            "tagging_models_dir",
-            "watermark_image_path",
-        ):
-            self.assertTrue(body[key], key)
+        self.assertTrue(body["watermark_image_path"])
 
     def test_says_so_when_ffmpeg_is_missing(self) -> None:
         with patch("about.locate_ffmpeg", return_value=None):

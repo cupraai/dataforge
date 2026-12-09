@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Installs the backend venv, the frontend packages and the generated API types, using the
 # Python and Node on this machine. Windows twin: setup.ps1.
-#
-# Usage: ./scripts/setup.sh [--skip-tagging]
 
 set -eo pipefail
 
@@ -15,17 +13,6 @@ PYTHON_SERIES="${PYTHON_VERSION%.*}"
 NODE_VERSION_PIN="$(tr -d '\r\n' < "$DEV_ROOT/.node-version")"
 NODE_MAJOR="${NODE_VERSION_PIN%%.*}"
 NODE_RANGE="$NODE_MAJOR.x"
-
-SKIP_TAGGING=0
-for arg in "$@"; do
-    case "$arg" in
-        --skip-tagging) SKIP_TAGGING=1 ;;
-        *)
-            console_result fail "Unknown option: $arg" "Supported: --skip-tagging"
-            exit 1
-            ;;
-    esac
-done
 
 python_matches_pin() {
     "$1" "$DEV_SCRIPTS/py_version.py" >/dev/null 2>&1
@@ -156,20 +143,6 @@ console_run_step "FFmpeg check" \
     "$DEV_VENV_PY" "$DEV_SCRIPTS/check_ffmpeg.py" || fail "$CONSOLE_FAILURE"
 FFMPEG_VERSION="$(sed -n 's/^ffmpeg version n\{0,1\}\([0-9][0-9.]*\).*/\1/p' "$CONSOLE_OUTPUT")"
 console_done ok "$FFMPEG_VERSION at $(head -n 1 "$CONSOLE_OUTPUT")"
-
-# Optional: a failure only warns, since everything else works without the tagger.
-if [ "$SKIP_TAGGING" = "1" ]; then
-    console_step skip "Tagging" "left out (--skip-tagging)"
-else
-    console_start "Tagging"
-    console_run "$DEV_VENV_PY" "$DEV_SCRIPTS/setup_tagging.py"
-    if [ "$CONSOLE_EXIT" = "0" ]; then
-        console_done ok "$(grep -v '^[[:space:]]*$' "$CONSOLE_OUTPUT" | tail -n 1)"
-    else
-        console_done warn "could not be set up; everything else works. Run ./scripts/setup.sh to retry."
-        console_output "python scripts/setup_tagging.py" "$CONSOLE_EXIT" "$CONSOLE_OUTPUT"
-    fi
-fi
 
 # Dates the install for check_backend_dependency_drift; shared with the PowerShell side.
 date +%Y-%m-%dT%H:%M:%S%z > "$DEV_DEPS_STAMP"

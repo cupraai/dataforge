@@ -49,7 +49,6 @@ function item(
     has_duplicate_file: false,
     quality_findings: [],
     has_backup: false,
-    tags: [],
     has_candidate: false,
     has_watermarked_copy: false,
     caption_status: "none",
@@ -392,22 +391,6 @@ describe("filterBySearch", () => {
     expect(filterBySearch(bracketed, "[", false, true).map((entry) => entry.name)).toEqual([
       "[draft].png",
     ]);
-  });
-
-  it("matches tags like caption text, with or without name matching", () => {
-    const tagged = [
-      ...items,
-      item("street.jpg", "image", { tags: [{ label: "sports car", confidence: 0.8 }] }),
-    ];
-
-    for (const names of [true, false]) {
-      expect(filterBySearch(tagged, "Car", false, names).map((entry) => entry.name)).toEqual([
-        "street.jpg",
-      ]);
-      expect(filterBySearch(tagged, "^sports", true, names).map((entry) => entry.name)).toEqual([
-        "street.jpg",
-      ]);
-    }
   });
 
   it("ignores file names when name matching is off", () => {

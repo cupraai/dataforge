@@ -284,63 +284,6 @@ test("entering selection mode keeps the gallery in place", async ({ page }) => {
   expect(await offset()).toEqual(before);
 });
 
-test("large cards show whole tags only and count the rest", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
-  const tags = Array.from({ length: 12 }, (_, index) => ({
-    label: `tag number ${index + 1}`,
-    confidence: 0.9 - index * 0.05,
-  }));
-  // Tagging is off by default, which hides card tags; turned on here for this page only.
-  await page.route("**/api/preferences/ui", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), tagging_enabled: true } });
-  });
-  await page.route("**/api/folders/contents?**", async (route) => {
-    const folder = (await (await route.fetch()).json()) as FolderResponse;
-    const items = folder.items
-      .filter((item) => item.name === "photo.png" || item.name === "clip.mp4")
-      .map((item) => ({ ...item, tags }));
-    await route.fulfill({
-      json: { ...folder, items, item_count: items.length, subfolders: [], subfolder_count: 0 },
-    });
-  });
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
-  await expect(page.locator(".card--large .card__tags-more").first()).toBeVisible();
-
-  const cards = await page.locator(".card--large").evaluateAll((nodes) =>
-    nodes.map((card) => {
-      const list = card.querySelector(".card__tag-list")!.getBoundingClientRect();
-      const tags = Array.from(card.querySelectorAll(".card__tag"), (tag) =>
-        tag.getBoundingClientRect(),
-      );
-      const visible = tags.filter((tag) => tag.top < list.bottom - 0.5);
-      const cell = card.closest<HTMLElement>(".gallery-masonry-item")!;
-      return {
-        sticksOut: visible.filter((tag) => tag.right > list.right + 0.5).length,
-        hidden: tags.length - visible.length,
-        more: card.querySelector(".card__tags-more")?.textContent ?? "",
-        heightOff: Math.abs(card.getBoundingClientRect().height - parseFloat(cell.style.height)),
-      };
-    }),
-  );
-  expect(cards).toHaveLength(2);
-  for (const card of cards) {
-    expect(card.sticksOut).toBe(0);
-    expect(card.hidden).toBeGreaterThan(0);
-    expect(card.more).toBe(`+${card.hidden} more`);
-    expect(card.heightOff).toBeLessThan(1);
-  }
-
-  // The card itself has no tooltip; only the pill names the hidden tags.
-  const card = page.getByRole("button", { name: "View photo.png", exact: true });
-  await card.locator(".card__title").hover();
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-  await card.locator(".card__tags-more").hover();
-  await expect(page.getByRole("tooltip")).toHaveText(/^tag number \d+(, tag number \d+)*$/);
-  await card.locator(".card__title").hover();
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
-});
-
 test("hovering a card lifts it like the folder cards", async ({ page }) => {
   await openWorkspace(page);
   const card = page.getByRole("button", { name: "View photo.png", exact: true });
