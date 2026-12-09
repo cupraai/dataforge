@@ -26,7 +26,6 @@ import {
   iconMessageWarning,
   iconProportions,
   iconRulerDimensionLine,
-  iconTag,
   iconX,
   type AppIcon,
 } from "@/shared/icons";
@@ -272,17 +271,6 @@ function StatsContent({
             entries={wordEntries}
             label="Caption words sized by how often they appear"
             describe={(count) => `Appears ${count} ${count === 1 ? "time" : "times"}`}
-            onSelect={onSearchWord}
-          />
-        </Section>
-      )}
-
-      {stats.topTags.length > 0 && (
-        <Section title="Most frequent tags" icon={iconTag}>
-          <WordCloud
-            entries={stats.topTags}
-            label="Tags sized by how many files have them"
-            describe={(count) => `On ${count} ${count === 1 ? "file" : "files"}`}
             onSelect={onSearchWord}
           />
         </Section>

@@ -100,7 +100,6 @@ import { GalleryItemCaption } from "./GalleryItemCaption";
 import { FileRenameDialog } from "./FileRenameDialog";
 import { MediaInfoBar } from "./MediaInfoBar";
 import { ModelInfoStage, ModelMetadataList } from "./ModelInfoPanel";
-import { MediaTagList } from "./MediaTagList";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
 import { TransferMediaDialog } from "./TransferMediaDialog";
@@ -124,7 +123,6 @@ import { evenTrunc } from "@/features/gallery/lib/videoEdit";
 import { applyRememberedSound, rememberSound } from "@/features/gallery/lib/videoSound";
 import { useVideoEditorLauncher } from "@/features/videoEditor/context/VideoEditorContext";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
 import { trashName } from "@/shared/lib/platform";
 
 const noop = () => {};
@@ -225,7 +223,6 @@ export function GalleryItemDialog({
   });
   const { leaving, flushAndLeave: saveAndLeave } = saveLeave;
   const itemIsModel = item ? isModel(item) : false;
-  const { taggingEnabled } = useUiSettings();
   const { backup: backupCaption, pending: backupPending } = useCaptionBackup(
     item?.path,
     hasCaptionBackup && !itemIsModel,
@@ -1055,9 +1052,6 @@ export function GalleryItemDialog({
               hasComfyWorkflow={hasComfyWorkflow}
               onInspectComfyWorkflow={() => setComfyWorkflowOpen(true)}
             />
-            {taggingEnabled && !inline && !itemIsModel && !itemIsAudio && (
-              <MediaTagList tags={item.tags} />
-            )}
             {itemIsModel ? (
               <footer className="gallery-item-dialog__footer">
                 <ModelMetadataList item={item} />

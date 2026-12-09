@@ -23,7 +23,6 @@ from constants import (
 )
 from folder_instructions import find_instruction_file
 from folder_scan import FolderScan, ScannedEntry, folder_entries_in_order, scan_folder
-from media_tags import folder_tag_revisions, get_tag_min_confidence
 from sysprompt import load_sysprompt
 from video_project import is_draft_file
 
@@ -53,9 +52,7 @@ def _signed(kind: str, entry: ScannedEntry | None) -> EntrySignature | None:
     return None if entry is None else (kind, entry.name, entry.mtime_ns, entry.size)
 
 
-def _media_dependents(
-    scan: FolderScan, media: ScannedEntry, tag_revision: int | None
-) -> list[EntrySignature | None]:
+def _media_dependents(scan: FolderScan, media: ScannedEntry) -> list[EntrySignature | None]:
     """What changes a media file's listing besides the file; one slot each, ``None`` when absent.
 
     The folder fingerprint and the per-item signature both read this, so they cannot disagree.
@@ -75,21 +72,17 @@ def _media_dependents(
         _signed("candidate", scan.candidates.get(candidate_name) if candidate_name else None)
     )
     slots.append(_signed("watermarked", scan.watermarked.get(name)))
-    slots.append(None if tag_revision is None else ("tags", name, tag_revision, 0))
     return slots
 
 
-def entry_signatures_from_scan(
-    scan: FolderScan, tag_revisions: Mapping[str, int]
-) -> tuple[EntrySignature, ...]:
-    """The tagger writes no file the scan could see."""
+def entry_signatures_from_scan(scan: FolderScan) -> tuple[EntrySignature, ...]:
     signatures: list[EntrySignature] = []
 
     for kind, entry in folder_entries_in_order(scan):
         signatures.append((_entry_kind(kind, entry), entry.name, entry.mtime_ns, entry.size))
 
         if kind == "media":
-            dependents = _media_dependents(scan, entry, tag_revisions.get(entry.name))
+            dependents = _media_dependents(scan, entry)
             signatures.extend(slot for slot in dependents if slot is not None)
 
     # Drafts added or deleted outside the app count too.
@@ -109,8 +102,6 @@ class FolderFlags:
     has_caption_backup: bool
     sysprompt_file: FileIdentity | None
     caption_rules_file: FileIdentity | None
-    #: A new value re-reads the whole listing.
-    tag_min_confidence: float
 
 
 def _nearest_file_identity(folder: Path, filename: str) -> FileIdentity | None:
@@ -130,15 +121,12 @@ def read_folder_flags(folder: Path) -> FolderFlags:
         has_caption_backup=has_caption_backup(folder),
         sysprompt_file=_nearest_file_identity(folder, SYSPROMPT_FILENAME),
         caption_rules_file=_nearest_file_identity(folder, CAPTION_RULES_FILENAME),
-        tag_min_confidence=get_tag_min_confidence(),
     )
 
 
-def fingerprint_from_scan(
-    scan: FolderScan, flags: FolderFlags, tag_revisions: Mapping[str, int]
-) -> str:
+def fingerprint_from_scan(scan: FolderScan, flags: FolderFlags) -> str:
     payload = json.dumps(
-        [entry_signatures_from_scan(scan, tag_revisions), astuple(flags)],
+        [entry_signatures_from_scan(scan), astuple(flags)],
         separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -149,7 +137,7 @@ def compute_folder_fingerprint(folder: Path) -> str | None:
     if scan is None:
         return None
 
-    return fingerprint_from_scan(scan, read_folder_flags(folder), folder_tag_revisions(folder))
+    return fingerprint_from_scan(scan, read_folder_flags(folder))
 
 
 @dataclass(frozen=True)
@@ -178,10 +166,8 @@ def _child_files_signature(
 _ABSENT_SIDECAR = (-1, -1)
 
 
-def _item_signature(
-    scan: FolderScan, media: ScannedEntry, tag_revision: int | None
-) -> ItemSignature:
-    dependents = _media_dependents(scan, media, tag_revision)
+def _item_signature(scan: FolderScan, media: ScannedEntry) -> ItemSignature:
+    dependents = _media_dependents(scan, media)
     return (
         (media.mtime_ns, media.size),
         *(_ABSENT_SIDECAR if slot is None else (slot[2], slot[3]) for slot in dependents),
@@ -191,11 +177,7 @@ def _item_signature(
 def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
     """So a listing reports exactly the flags its fingerprint covers."""
     flags = read_folder_flags(scan.folder)
-    tag_revisions = folder_tag_revisions(scan.folder)
-    items = {
-        entry.name: _item_signature(scan, entry, tag_revisions.get(entry.name))
-        for entry in scan.media
-    }
+    items = {entry.name: _item_signature(scan, entry) for entry in scan.media}
 
     shell: list[EntrySignature] = []
     for entry in scan.dirs:
@@ -215,7 +197,7 @@ def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
         shell.append(("note", note.name, note.mtime_ns, note.size))
 
     return FolderSignature(
-        fingerprint=fingerprint_from_scan(scan, flags, tag_revisions),
+        fingerprint=fingerprint_from_scan(scan, flags),
         items=items,
         shell=tuple(shell),
         flags=flags,

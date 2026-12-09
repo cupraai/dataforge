@@ -18,8 +18,6 @@ export interface GalleryCardOptions {
   megapixels: boolean;
   /** Large cards only; shown beside the megapixels. */
   largeAspectRatio: boolean;
-  /** Large cards only; the strongest tags in one row under the caption. */
-  largeTags: boolean;
   listCaptionPreview: boolean;
   badges: CardBadgeMode;
   /** In catalog order, which is how the bar shows them. */
@@ -35,7 +33,6 @@ export const DEFAULT_CARD_OPTIONS: GalleryCardOptions = {
   largeCaptionLines: 4,
   megapixels: true,
   largeAspectRatio: true,
-  largeTags: true,
   listCaptionPreview: false,
   badges: "full",
   cardActions: [...DEFAULT_GALLERY_CARD_ACTIONS],
@@ -73,7 +70,6 @@ function parseCardOptions(value: unknown): GalleryCardOptions | null {
     ),
     megapixels: Boolean(flag("megapixels")),
     largeAspectRatio: Boolean(flag("largeAspectRatio")),
-    largeTags: Boolean(flag("largeTags")),
     listCaptionPreview: Boolean(flag("listCaptionPreview")),
     badges: oneOf(CARD_BADGE_MODES, parsed.badges, DEFAULT_CARD_OPTIONS.badges),
     cardActions: parseCardActions(parsed.cardActions),
@@ -96,7 +92,6 @@ export function cardOptionsFromWire(settings: GalleryCardSettings): GalleryCardO
       largeCaptionLines: settings.large_caption_lines,
       megapixels: settings.megapixels,
       largeAspectRatio: settings.large_aspect_ratio,
-      largeTags: settings.large_tags,
       listCaptionPreview: settings.list_caption_preview,
       badges: settings.badges,
       cardActions: settings.card_actions,
@@ -110,7 +105,6 @@ export function cardOptionsToWire(options: GalleryCardOptions): GalleryCardSetti
     large_caption_lines: options.largeCaptionLines,
     megapixels: options.megapixels,
     large_aspect_ratio: options.largeAspectRatio,
-    large_tags: options.largeTags,
     list_caption_preview: options.listCaptionPreview,
     badges: options.badges,
     card_actions: options.cardActions,

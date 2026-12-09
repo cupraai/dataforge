@@ -657,31 +657,6 @@
     @include line-clamp(var(--card-caption-lines));
   }
 
-  // One row: pills that do not fit are clipped, never wrapped, so the masonry height holds.
-  &__tags {
-    display: flex;
-    flex: none;
-    gap: 0.3125rem;
-    height: 1.25rem;
-    overflow: hidden;
-  }
-
-  // Tags that do not fit wrap onto a second line the fixed height hides: a tag is whole or gone.
-  &__tag-list {
-    display: flex;
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    gap: 0.3125rem;
-    min-width: 0;
-    height: 1.25rem;
-    overflow: hidden;
-  }
-
-  // Equal-width digits, so a larger count never narrows the badge and flips the count back.
-  &__tags-more {
-    @include tabular-nums;
-  }
-
   // Plain text where the caption would be: a pill inside a clickable card reads as a button.
   // The block padding and transparent border keep the height the masonry reserves for it.
   &__caption-status {

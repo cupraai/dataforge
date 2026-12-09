@@ -11,7 +11,6 @@ import type {
   InstructionFileResponse,
   DuplicateGroup,
   RestoreCaptionsPreviewResponse,
-  TaggingStatusResponse,
   VideoProjectSummary,
   Workflow,
 } from "@/shared/types";
@@ -51,8 +50,6 @@ export interface MockBackendOptions {
   comfyLoras?: string[];
   /** Favorite folder paths; the home folder alone when absent. */
   folderFavorites?: string[];
-  /** The background tagger's status; idle when absent. */
-  taggingStatus?: TaggingStatusResponse;
   /** Duplicate groups the resolver is served; none unless a test needs them. */
   duplicateGroups?: DuplicateGroup[];
   /** Video editor drafts keyed by folder path; none unless a test needs them. */
@@ -123,7 +120,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   const savedSnippets = new Map<string, { name: string; text: string }[]>();
   let showcaseSets: { name: string }[] = [];
   let workflows: Workflow[] = options.workflows ?? [];
-  let tagVocabulary = { text: "# mine\nred dress\n", default_count: 302, added_count: 1 };
   let thumbnailCache = {
     directory: "C:/DataForge/thumbnails",
     file_count: 1200,
@@ -601,8 +597,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         database_path: "C:\\DataForge\\backend\\data\\app.db",
         thumbnail_cache_dir: "C:\\DataForge\\backend\\data\\thumbnails",
         workflows_dir: "C:\\DataForge\\comfy_workflows",
-        tag_vocabulary_path: "C:\\DataForge\\backend\\data\\tag_vocabulary.txt",
-        tagging_models_dir: "C:\\DataForge\\backend\\data\\models",
         watermark_image_path: "C:\\DataForge\\backend\\data\\watermark.png",
       });
     }
@@ -728,31 +722,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         workflows = workflows.filter((saved) => saved.name.toLowerCase() !== key);
       }
       return jsonResponse({ workflows });
-    }
-
-    if (url.pathname === "/api/system/tagging/vocabulary") {
-      if (method === "PUT") {
-        const body = JSON.parse(init?.body as string) as { text: string };
-        tagVocabulary = { ...tagVocabulary, text: body.text, added_count: 2 };
-      }
-      return jsonResponse(tagVocabulary);
-    }
-
-    if (url.pathname === "/api/system/tagging/retag" && method === "POST") {
-      return jsonResponse({ queued: 12 });
-    }
-
-    if (url.pathname === "/api/system/tagging") {
-      return jsonResponse(
-        options.taggingStatus ?? {
-          state: "idle",
-          detail: "",
-          model: "yolov8x-worldv2.pt",
-          vocabulary_size: 280,
-          pending: 0,
-          folder: null,
-        },
-      );
     }
 
     if (url.pathname === "/api/system/vision-llm") {

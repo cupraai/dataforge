@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { FolderErrorState } from "@/features/folder/components/FolderErrorState";
 import { FolderLoadingState } from "@/features/folder/components/FolderLoadingState";
 import { FolderGrid } from "@/features/folder/components/FolderGrid";
@@ -75,13 +75,8 @@ export function AppFolderContent({
   fileDrop,
 }: AppFolderContentProps) {
   const { selectionMode, visibleSelectedCount } = useGallerySelectionContext();
-  const { galleryCards: savedCards, taggingEnabled } = useUiSettings();
+  const { galleryCards } = useUiSettings();
   const updateUiSettings = useUpdateUiSettings();
-  // Listings carry no tags while tagging is off; this hides them before the re-read lands.
-  const galleryCards = useMemo(
-    () => (taggingEnabled ? savedCards : { ...savedCards, largeTags: false }),
-    [savedCards, taggingEnabled],
-  );
   const showListHeader = displayMode === "list" && filteredItems.length > 0;
   // On the section, so the headings in its sticky header and the rows below share the widths.
   const [mediaSection, setMediaSection] = useState<HTMLElement | null>(null);
@@ -166,9 +161,9 @@ export function AppFolderContent({
                           )}
                           {displayMode !== "list" && (
                             <GalleryBadgeMenu
-                              value={savedCards.badges}
+                              value={galleryCards.badges}
                               onChange={(badges) =>
-                                updateUiSettings({ galleryCards: { ...savedCards, badges } })
+                                updateUiSettings({ galleryCards: { ...galleryCards, badges } })
                               }
                             />
                           )}

@@ -44,7 +44,6 @@ class DataFolderTests(unittest.TestCase):
     def test_the_app_keeps_its_files_in_a_temporary_folder(self) -> None:
         from db import get_db_path
         from image_fill import results_root
-        from tagger import get_models_dir, personal_vocabulary_path
         from thumbnails import get_thumbnail_cache_dir
 
         folder = data_dir()
@@ -54,8 +53,6 @@ class DataFolderTests(unittest.TestCase):
             get_db_path(),
             get_thumbnail_cache_dir(),
             results_root(),
-            get_models_dir(),
-            personal_vocabulary_path(),
         ):
             self.assertTrue(path.is_relative_to(folder), path)
 

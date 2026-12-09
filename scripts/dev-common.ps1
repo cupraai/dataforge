@@ -288,7 +288,7 @@ function Test-BackendDependencyDrift {
     $stamp = Join-Path $paths.Backend '.venv\.dataforge-deps-stamp'
     if (Test-Path $stamp) {
         $stampTime = (Get-Item $stamp).LastWriteTimeUtc
-        foreach ($name in @('requirements.txt', 'requirements-dev.txt', 'requirements-tagging.txt')) {
+        foreach ($name in @('requirements.txt', 'requirements-dev.txt')) {
             $req = Join-Path $paths.Backend $name
             if ((Test-Path $req) -and ((Get-Item $req).LastWriteTimeUtc -gt $stampTime)) {
                 Write-ConsoleStep -Label 'Backend packages' -Status warn `

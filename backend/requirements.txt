@@ -28,6 +28,3 @@ Jinja2==3.1.6
 opencv-python-headless>=4.14.0.94,<5
 # Settings > About > Performance: per-core load, drives, I/O rates and the backend process.
 psutil==7.2.2
-
-# torch is optional: it is only a fallback for GPU name/VRAM in the automation
-# panel (see system_specs.py), and nvidia-smi is tried first. No CUDA build needed.

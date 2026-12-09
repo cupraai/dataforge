@@ -26,7 +26,6 @@ from request_guard import LocalRequestGuard, allowed_host_names
 from routes import router
 from server_settings import get_cors_origins
 from static_site import mount_ui
-from tagging_worker import start_tagging_worker
 from thumbnails import prune_thumbnail_cache
 
 CORS_ORIGINS = get_cors_origins()
@@ -44,12 +43,10 @@ async def lifespan(_app: FastAPI):
     folder_watch = asyncio.create_task(run_folder_watch_feed())
     preset_watch = asyncio.create_task(run_comfy_preset_feed())
     retention = asyncio.create_task(run_history_retention())
-    stop_tagging = start_tagging_worker()
 
     try:
         yield
     finally:
-        stop_tagging()
         # Bounded: cancel does not interrupt the prune thread.
         tasks = (external_jobs, folder_watch, preset_watch, retention, prune)
         for task in tasks:

@@ -1,11 +1,12 @@
 """Each file's average colour, learned from its thumbnail and listed as the card's placeholder.
 
-Rows are keyed by file name and only listed while the file's stat matches, like the tags.
+Rows are keyed by file name and only listed while the file's stat matches.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import threading
 from collections import OrderedDict
@@ -17,7 +18,6 @@ from PIL import Image, UnidentifiedImageError
 
 from constants import AUDIO_EXTENSIONS
 from db import get_connection
-from media_tags import folder_key
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,11 @@ _MAX_REMEMBERED = 50_000
 
 _remembered: OrderedDict[tuple[str, int, int], None] = OrderedDict()
 _remembered_lock = threading.Lock()
+
+
+def folder_key(folder: Path) -> str:
+    """Case-folded like the OS compares paths."""
+    return os.path.normcase(str(folder))
 
 
 class ColorRow(NamedTuple):

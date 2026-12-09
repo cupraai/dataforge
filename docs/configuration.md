@@ -25,13 +25,12 @@ Environment variables cover startup options and supply defaults for Settings; se
 | Section | Contains |
 | --- | --- |
 | **Appearance > Color scheme** | Light, Dark, or System |
-| **Appearance > Gallery** | Caption length on large and small cards; megapixels, aspect ratio, and tags on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview |
+| **Appearance > Gallery** | Caption length on large and small cards; megapixels and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview |
 | **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, and word suggestions |
 | **Notifications** | **Show desktop notifications** and **Send to the desktop** |
 | **Vision model > Server** | Connection and limits |
 | **Vision model > Sampling** | Separate profiles for thinking and for thinking off |
 | **Vision model > Media input** | Image and video budgets |
-| **Tagging** | Turning [tagging](user-guide.md#tags) on, its status, files still waiting, minimum confidence, **Re-tag everything**, and your own vocabulary terms |
 | **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files and steps, AI-Toolkit URL, and Fizgig URL |
 | **Data & storage > History** | Job and notification retention; **Clear** for recent folders, recent quick actions, per-folder job options, and per-folder display modes |
 | **Data & storage > Storage** | Thumbnail-cache size and limit; **Clear cache** |
@@ -331,12 +330,11 @@ For a setting that also appears in **Settings**, the first of these wins:
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `DATAFORGE_DATA_DIR` | `backend/data/` | env | Folder for everything below and your own tag terms; each variable below moves one item |
+| `DATAFORGE_DATA_DIR` | `backend/data/` | env | Folder for everything below; each variable below moves one item |
 | `DATAFORGE_DB_PATH` | `backend/data/app.db` | env | SQLite file for settings, jobs, and notifications |
 | `DATAFORGE_THUMBNAIL_CACHE` | `backend/data/thumbnails/` | env | Thumbnail folder |
 | `DATAFORGE_THUMBNAIL_CACHE_MAX_MB` | `2048` | Settings > Data & storage > Storage | Cache limit in MiB |
 | `DATAFORGE_FILL_RESULTS` | `backend/data/fill_results/` | env | Generative fill results not yet kept and applied |
-| `DATAFORGE_MODELS_DIR` | `backend/data/models/` | env | Folder for the [tagging](user-guide.md#tags) model |
 
 - **Folders** are created as needed.
 - **Thumbnail cache limit.** Least recently used thumbnails go first. `0` means no limit.
@@ -353,14 +351,12 @@ For a setting that also appears in **Settings**, the first of these wins:
 - **Notifications.** The feed holds at most 50 either way. `0` turns off age pruning.
 - **Pruning** runs at startup, hourly, and after you save a retention change.
 
-**Tagging and logging**
+**Logging**
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `DATAFORGE_TAG_MIN_CONFIDENCE` | `0.25` | Settings > Tagging | Weaker tags are hidden from cards and search |
 | `DATAFORGE_LOG_LEVEL` | `WARNING` | env | Log level |
 
-- `DATAFORGE_TAG_MIN_CONFIDENCE` accepts 0.1 to 1.
 - `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `INFO`; unknown names use `WARNING`. At `INFO` the console also logs every request, the UI's health checks included.
 - **Log files.** The backend also writes what the console shows to `logs/backend.log` in the data folder (`backend/data` unless `DATAFORGE_DATA_DIR` moves it), keeping two older files of 5 MB each. If the backend dies in native code, `logs/crash.log` holds a traceback of every thread, under the start time of the process that died.
 

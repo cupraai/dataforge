@@ -39,8 +39,6 @@ export interface UiSettings {
   editor: EditorOptions;
   /** Leaves dot folders and folders the system marks hidden out of folder lists. */
   hideHiddenFolders: boolean;
-  /** Background tagging; while off, nothing about tags is shown. */
-  taggingEnabled: boolean;
   /** Mirrors notifications to the desktop while DataForge is in the background. */
   desktopNotifications: boolean;
   /** Which variants reach the desktop. */
@@ -50,7 +48,6 @@ export interface UiSettings {
 const AUTOMATION_SPECS_CACHE_KEY = "automation-specs-visible";
 const KEEP_CANDIDATE_METADATA_CACHE_KEY = "keep-candidate-metadata";
 const HIDE_HIDDEN_FOLDERS_CACHE_KEY = "hide-hidden-folders";
-const TAGGING_ENABLED_CACHE_KEY = "tagging-enabled";
 const DESKTOP_NOTIFICATIONS_CACHE_KEY = "desktop-notifications";
 const DESKTOP_NOTIFICATION_LEVEL_CACHE_KEY = "desktop-notification-level";
 /** `index.html` reads this key before first paint; rename both together. */
@@ -90,7 +87,6 @@ function readCachedUiSettings(): UiSettings {
     galleryCards: readCardOptions(),
     editor: readEditorOptions(),
     hideHiddenFolders: readStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY) === "true",
-    taggingEnabled: readStored(TAGGING_ENABLED_CACHE_KEY) === "true",
     desktopNotifications: readStored(DESKTOP_NOTIFICATIONS_CACHE_KEY) === "true",
     desktopNotificationLevel: parseDesktopNotificationLevel(
       readStored(DESKTOP_NOTIFICATION_LEVEL_CACHE_KEY),
@@ -105,7 +101,6 @@ function cacheUiSettings({
   galleryCards,
   editor,
   hideHiddenFolders,
-  taggingEnabled,
   desktopNotifications,
   desktopNotificationLevel,
 }: Partial<UiSettings>): void {
@@ -120,9 +115,6 @@ function cacheUiSettings({
   if (editor !== undefined) cacheEditorOptions(editor);
   if (hideHiddenFolders !== undefined) {
     writeStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY, String(hideHiddenFolders));
-  }
-  if (taggingEnabled !== undefined) {
-    writeStored(TAGGING_ENABLED_CACHE_KEY, String(taggingEnabled));
   }
   if (desktopNotifications !== undefined) {
     writeStored(DESKTOP_NOTIFICATIONS_CACHE_KEY, String(desktopNotifications));
@@ -141,7 +133,6 @@ function parseUiSettingsResponse(data: UiSettingsResponse): UiSettings {
     galleryCards: cardOptionsFromWire(data.gallery_cards),
     editor: editorOptionsFromWire(data.editor),
     hideHiddenFolders: data.hide_hidden_folders,
-    taggingEnabled: Boolean(data.tagging_enabled),
     desktopNotifications: Boolean(data.desktop_notifications),
     desktopNotificationLevel: parseDesktopNotificationLevel(data.desktop_notification_level),
   };
@@ -182,7 +173,6 @@ export function updateUiSettings(partial: Partial<UiSettings>): Promise<UiSettin
   if (partial.hideHiddenFolders !== undefined) {
     body.hide_hidden_folders = partial.hideHiddenFolders;
   }
-  if (partial.taggingEnabled !== undefined) body.tagging_enabled = partial.taggingEnabled;
   if (partial.desktopNotifications !== undefined) {
     body.desktop_notifications = partial.desktopNotifications;
   }

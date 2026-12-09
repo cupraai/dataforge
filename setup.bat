@@ -1,6 +1,6 @@
 @echo off
 :: Installs everything into this folder; needs no Python and no Node/npm on the machine.
-:: Thin shim, so the setup lives in one place (scripts\setup.ps1). Flags pass through: setup.bat -SkipTagging
+:: Thin shim, so the setup lives in one place (scripts\setup.ps1).
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup.ps1" %*
 set "ERR=%ERRORLEVEL%"
 echo.

@@ -1,6 +1,5 @@
-import { memo, useRef, type CSSProperties, type MouseEvent } from "react";
+import { memo, type CSSProperties, type MouseEvent } from "react";
 import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
-import { largeCardShowsTags } from "@/features/gallery/lib/cardGeometry";
 import { DEFAULT_CARD_OPTIONS } from "@/features/gallery/lib/cardOptions";
 import { getCardCaptionDisplay, getCardModifierClass } from "@/features/gallery/lib/captionStatus";
 import {
@@ -25,7 +24,6 @@ import {
   isVideo,
 } from "@/features/gallery/lib/itemKind";
 import { useHoverVideoPreview } from "@/features/gallery/hooks/useHoverVideoPreview";
-import { useWrappedCount } from "@/features/gallery/hooks/useWrappedCount";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
 import type {
   CardBadgeMode,
@@ -39,10 +37,8 @@ import { CardBadge } from "./CardBadge";
 import { hasQualityFindings, worstQualitySeverity } from "@/features/gallery/lib/quality";
 import { GalleryCardActions } from "./GalleryCardActions";
 import { GalleryCardMedia } from "./GalleryCardMedia";
-import { Badge } from "@/shared/ui/Badge";
 import { Icon } from "@/shared/ui/Icon";
 import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
-import { Tooltip } from "@/shared/ui/Tooltip";
 
 type GalleryCardMode = Exclude<GalleryDisplayMode, "list">;
 
@@ -56,8 +52,6 @@ interface GalleryCardProps {
   showMegapixels?: boolean;
   /** Adds the aspect ratio beside the megapixels. */
   showAspectRatio?: boolean;
-  /** Large cards only: the strongest tags in one row at the bottom. */
-  showTags?: boolean;
   badges?: CardBadgeMode;
   selectionMode?: boolean;
   selected?: boolean;
@@ -79,7 +73,6 @@ export const GalleryCard = memo(function GalleryCard({
     : DEFAULT_CARD_OPTIONS.largeCaptionLines,
   showMegapixels = true,
   showAspectRatio = false,
-  showTags = false,
   badges = DEFAULT_CARD_OPTIONS.badges,
   selectionMode = false,
   selected = false,
@@ -96,9 +89,6 @@ export const GalleryCard = memo(function GalleryCard({
   const itemIsAudio = isAudio(item);
   // The editable set is exactly what a <video> element can decode.
   const { previewing, hoverHandlers } = useHoverVideoPreview(isEditableVideo(item));
-  const tagsShown = displayMode === "large" && largeCardShowsTags(item, showTags);
-  const tagListRef = useRef<HTMLSpanElement>(null);
-  const hiddenTags = useWrappedCount(tagListRef, tagsShown ? item.tags : null);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const intent = selectionIntentFor(event, selectionMode);
@@ -268,31 +258,6 @@ export const GalleryCard = memo(function GalleryCard({
             <MiddleTruncate text={item.name} className="card__title" />
             {meta && <span className="card__meta">{meta}</span>}
           </span>
-          {tagsShown && (
-            <span className="card__tags">
-              {/* Every tag, strongest first: the ones that do not fit wrap out of sight. */}
-              <span ref={tagListRef} className="card__tag-list">
-                {item.tags.map((tag) => (
-                  <Badge key={tag.label} uppercase={false} className="card__tag">
-                    {tag.label}
-                  </Badge>
-                ))}
-              </span>
-              {hiddenTags > 0 && (
-                <Tooltip
-                  content={item.tags
-                    .slice(item.tags.length - hiddenTags)
-                    .map((tag) => tag.label)
-                    .join(", ")}
-                  placement="top"
-                >
-                  <Badge tone="placeholder" uppercase={false} className="card__tags-more">
-                    +{hiddenTags} more
-                  </Badge>
-                </Tooltip>
-              )}
-            </span>
-          )}
           {captionLines === 0 ? null : item.description ? (
             <p
               className="card__description"

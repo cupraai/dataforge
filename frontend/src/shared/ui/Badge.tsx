@@ -10,7 +10,7 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
   /** sm beside 2xs text such as card meta; md in rows of xs text. */
   size?: "sm" | "md";
-  /** Statuses are uppercase; names, such as tags, keep their own case. */
+  /** Statuses are uppercase; names keep their own case. */
   uppercase?: boolean;
   icon?: AppIcon;
   /** Spins the icon, for work in progress. */

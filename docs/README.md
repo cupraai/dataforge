@@ -30,7 +30,6 @@ New here? Start with [Getting started](getting-started.md), then use the [User g
 | --- | --- |
 | Browse, caption, review, or edit a dataset | [User guide](user-guide.md) |
 | Write a system prompt or caption rules | [Folder instructions](user-guide.md#folder-instructions), [Caption rules](user-guide.md#caption-rules) |
-| Search by what files show | [Tags](user-guide.md#tags) |
 | Remove or replace part of an image | [Generative fill](user-guide.md#generative-fill), [its ComfyUI setup](comfyui.md#generative-fill) |
 | Inspect LoRA or other `.safetensors` files | [Model files](user-guide.md#model-files) |
 | Edit and export a video project | [Video editor](video-editor.md) |

@@ -226,16 +226,6 @@ describe("Toolbar", () => {
     expect(screen.getByRole("searchbox", { name: "Search captions" })).toBeInTheDocument();
   });
 
-  it("names tags in the search label only while tagging is on", () => {
-    const { rerender } = render(<Toolbar {...defaultProps} searchNames={false} searchTags />);
-    expect(screen.getByRole("searchbox", { name: "Search captions and tags" })).toBeInTheDocument();
-
-    rerender(<Toolbar {...defaultProps} searchNames searchTags />);
-    expect(
-      screen.getByRole("searchbox", { name: "Search files and folders by name, caption or tag" }),
-    ).toBeInTheDocument();
-  });
-
   it("opens every filter group from the filter menu", async () => {
     const user = userEvent.setup();
     renderToolbar({ mediaTypeFilter: "video" });

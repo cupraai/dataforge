@@ -25,7 +25,7 @@ The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/)
 
 ## What it does
 
-- **Browse and organize:** live folder updates, search (including regex and [tags](docs/user-guide.md#tags)), filters, sorting, card and list views, and file operations. Folders also list their `.safetensors` [model files](docs/user-guide.md#model-files) with architecture, rank, and trigger words.
+- **Browse and organize:** live folder updates, search (including regex), filters, sorting, card and list views, and file operations. Folders also list their `.safetensors` [model files](docs/user-guide.md#model-files) with architecture, rank, and trigger words.
 - **Caption:** edit by hand with autosave and word completion, or use **Auto-caption**, **Edit captions**, **Find & replace**, and **Set captions** in bulk. Generate captions for images and videos, optionally including video audio. Back up captions and undo eligible caption edits.
 - **Review:** model checks, caption-rule linting, near-duplicate detection, and dataset statistics.
 - **Edit media:** crop, resize, color adjustment and Auto-adjust, effects, blur or black out regions, generative fill, video trim/speed/audio, and audio editing. The original is kept so you can revert. In bulk, split videos into clips or trim them to a length.

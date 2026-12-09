@@ -14,7 +14,6 @@ export function makeItem(name: string, overrides: Partial<GalleryItem> = {}): Ga
     has_duplicate_file: false,
     quality_findings: [],
     has_backup: false,
-    tags: [],
     has_candidate: false,
     has_watermarked_copy: false,
     caption_status: "text",

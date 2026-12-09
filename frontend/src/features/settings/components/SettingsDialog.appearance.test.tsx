@@ -67,7 +67,6 @@ describe("SettingsDialog: appearance", () => {
   });
 
   it("saves the gallery card options together as a UI preference", async () => {
-    localStorage.setItem("tagging-enabled", "true");
     const { onClose, user } = await openAppearance();
 
     await user.click(screen.getByRole("tab", { name: "Gallery" }));
@@ -77,7 +76,6 @@ describe("SettingsDialog: appearance", () => {
     await user.click(
       screen.getByRole("checkbox", { name: "Show the aspect ratio on large cards" }),
     );
-    await user.click(screen.getByRole("checkbox", { name: "Show tags on large cards" }));
     await user.click(screen.getByRole("checkbox", { name: "Show a caption preview" }));
 
     expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
@@ -93,23 +91,11 @@ describe("SettingsDialog: appearance", () => {
         large_caption_lines: 6,
         megapixels: false,
         large_aspect_ratio: false,
-        large_tags: false,
         list_caption_preview: true,
         badges: "full",
         card_actions: ["open", "copy_caption", "delete"],
       },
     });
-  });
-
-  it("leaves the card tag option out while tagging is off", async () => {
-    const { user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-
-    expect(screen.getByRole("checkbox", { name: "Show megapixels" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("checkbox", { name: "Show tags on large cards" }),
-    ).not.toBeInTheDocument();
   });
 
   it("saves the choice to hide hidden folders on its own", async () => {

@@ -26,9 +26,7 @@ $SetupInputs = @(
     '.node-version',
     'scripts/setup.ps1',
     'backend/requirements.txt',
-    'backend/requirements-dev.txt',
-    'backend/requirements-tagging.txt',
-    'scripts/setup_tagging.py'
+    'backend/requirements-dev.txt'
 )
 
 # Commits listed under the pull step before the rest are summarised.
@@ -49,12 +47,6 @@ function Get-GitHead {
     $head = (& git -C $Root rev-parse HEAD | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $head) { throw 'Could not read the current Git commit.' }
     return $head
-}
-
-function Test-TaggingInstalled {
-    # Single quotes in the Python: Windows PowerShell drops double quotes from native arguments.
-    & $VenvPy -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec(''torch'') is None)'
-    return $LASTEXITCODE -eq 0
 }
 
 Write-ConsoleTitle 'DataForge update'
@@ -118,18 +110,10 @@ try {
     if ($haveVenv -and $setupChanges.Count -eq 0) {
         Write-ConsoleStep -Label 'Setup' -Status skip -Detail 'not needed: no runtime or backend dependency changes'
     } else {
-        $setupArgs = @{}
-        if ($haveVenv -and -not (Test-TaggingInstalled)) {
-            # Kept as the user left it: setup.bat adds the tagger on request.
-            $setupArgs['SkipTagging'] = $true
-        }
         $reason = if ($haveVenv) { ($setupChanges -join ', ') + ' changed' } else { 'no backend venv yet' }
         Write-ConsoleStep -Label 'Setup' -Detail "runs below: $reason"
-        if ($setupArgs['SkipTagging']) {
-            Write-ConsoleNote 'The optional tagger stays left out, as before; setup.bat adds it.'
-        }
         Write-ConsoleBlank
-        & (Join-Path $PSScriptRoot 'setup.ps1') @setupArgs
+        & (Join-Path $PSScriptRoot 'setup.ps1')
         if ($LASTEXITCODE -ne 0) {
             Exit-Launcher 'The code was updated, but setup failed.' @(
                 'Fix the reported problem and run setup.bat before starting DataForge.'

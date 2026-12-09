@@ -131,9 +131,6 @@ VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES: dict[str, int] = {
 GIF_MP4_FRAME_RATE = 24.0
 GIF_MP4_EXTENSION = ".mp4"
 
-# The confidence setting cannot go lower.
-TAG_SCORE_FLOOR = 0.1
-
 # GIF excluded: a Pillow round-trip flattens the animation.
 IMAGE_EDIT_EXTENSIONS = NATIVE_IMAGE_EXTENSIONS
 

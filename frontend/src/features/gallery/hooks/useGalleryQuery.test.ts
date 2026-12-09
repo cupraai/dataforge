@@ -28,7 +28,6 @@ function item(
     has_duplicate_file: hasDuplicate,
     quality_findings: [],
     has_backup: false,
-    tags: [],
     has_candidate: hasCandidate,
     has_watermarked_copy: false,
     caption_status: hasDescription ? "text" : "none",

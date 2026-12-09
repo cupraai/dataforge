@@ -3,11 +3,6 @@ import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { VISION_MODEL_QUERY_KEY } from "@/features/automation/api/visionLlm";
-import {
-  fetchTagVocabulary,
-  saveTagVocabulary,
-  TAG_VOCABULARY_QUERY_KEY,
-} from "@/features/tagging/api/tagging";
 import { sameCardOptions } from "@/features/gallery/lib/cardOptions";
 import { formatApiError } from "@/shared/api/http";
 import { useTabList } from "@/shared/hooks/useTabList";
@@ -27,7 +22,6 @@ import {
   iconPalette,
   iconPlug,
   iconSettings,
-  iconTag,
   iconVideo,
   iconX,
   iconZap,
@@ -71,18 +65,9 @@ import { SettingsGroup } from "./SettingsGroup";
 import { PerformanceSection } from "./PerformanceSection";
 import { SettingsPageTabs } from "./SettingsPageTabs";
 import { StorageSection } from "./StorageSection";
-import { TaggingSection } from "./TaggingSection";
-import { TagVocabularySection } from "./TagVocabularySection";
 import { ThemePicker } from "./ThemePicker";
 
-type SectionId =
-  | "appearance"
-  | "notifications"
-  | "vision"
-  | "tagging"
-  | "integrations"
-  | "data"
-  | "about";
+type SectionId = "appearance" | "notifications" | "vision" | "integrations" | "data" | "about";
 
 type PageId =
   | "appearance"
@@ -92,8 +77,6 @@ type PageId =
   | "server"
   | "sampling"
   | "media"
-  | "tagging"
-  | "vocabulary"
   | "integrations"
   | "storage"
   | "data"
@@ -232,24 +215,6 @@ const SECTIONS: Section[] = [
             ],
           },
         ],
-      },
-    ],
-  },
-  {
-    id: "tagging",
-    label: "Tagging",
-    caption: "Tags for search",
-    icon: iconTag,
-    pages: [
-      {
-        id: "tagging",
-        label: "Tagging",
-        groups: [{ title: "Background tagging", icon: iconTag, rows: [["tag_min_confidence"]] }],
-      },
-      {
-        id: "vocabulary",
-        label: "Vocabulary",
-        groups: [],
       },
     ],
   },
@@ -429,30 +394,14 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
     galleryCards: savedCards,
     editor: savedEditor,
     hideHiddenFolders: savedHideHidden,
-    taggingEnabled: savedTagging,
     desktopNotifications: savedDesktop,
     desktopNotificationLevel: savedDesktopLevel,
   } = useUiSettings();
   const [cards, setCards] = useState(savedCards);
   const [hideHidden, setHideHidden] = useState(savedHideHidden);
-  const [tagging, setTagging] = useState(savedTagging);
   const [desktop, setDesktop] = useState(savedDesktop);
   const [desktopLevel, setDesktopLevel] = useState(savedDesktopLevel);
-  const vocabularyQuery = useQuery({
-    queryKey: TAG_VOCABULARY_QUERY_KEY,
-    queryFn: ({ signal }) => fetchTagVocabulary(signal),
-    enabled: tagging,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-  });
-  // Null until edited, so the draft follows the saved file until then.
-  const [vocabularyDraft, setVocabularyDraft] = useState<string | null>(null);
-  const savedVocabulary = vocabularyQuery.data ?? null;
-  const saveVocabulary = useMutation({
-    mutationFn: saveTagVocabulary,
-    onSuccess: (saved) => queryClient.setQueryData(TAG_VOCABULARY_QUERY_KEY, saved),
-  });
-  const saving = save.isPending || saveVocabulary.isPending;
+  const saving = save.isPending;
   const [editor, setEditor] = useState(savedEditor);
   const updateUiSettings = useUpdateUiSettings();
   const [section, setSection] = useState<SectionId>("appearance");
@@ -462,11 +411,8 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const [probes, setProbes] = useState<Partial<Record<ProbedService, ProbeState>>>({});
   const tabs = useTabList(SECTION_IDS, section, setSection, "vertical");
   const active = SECTIONS.find((entry) => entry.id === section) ?? SECTIONS[0];
-  // Turned off, tagging has no vocabulary to edit, so its tab goes too.
-  const pagesOf = (entry: Section) =>
-    tagging ? entry.pages : entry.pages.filter((page) => page.id !== "vocabulary");
   const pageOf = (entry: Section) =>
-    pagesOf(entry).find((page) => page.id === openPages[entry.id]) ?? entry.pages[0];
+    entry.pages.find((page) => page.id === openPages[entry.id]) ?? entry.pages[0];
   // Every page stays mounted, so data that is costly to read waits until its page is shown.
   const isShown = (page: Page) =>
     SECTIONS.some((entry) => entry.id === section && pageOf(entry).id === page.id);
@@ -477,12 +423,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const cardsEdited = !sameCardOptions(cards, savedCards);
   const hideHiddenEdited = hideHidden !== savedHideHidden;
   const editorEdited = !sameEditorOptions(editor, savedEditor);
-  const taggingEdited = tagging !== savedTagging;
   const desktopEdited = desktop !== savedDesktop || desktopLevel !== savedDesktopLevel;
-  const vocabularyEdited =
-    vocabularyDraft !== null &&
-    savedVocabulary !== null &&
-    vocabularyDraft !== savedVocabulary.text;
 
   useEffect(() => {
     previewThemePreference(themeEdited ? theme : null);
@@ -492,15 +433,8 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const editedKeys = state.status === "ready" ? editedSettingKeys(state.settings, state.draft) : [];
   const editedCount =
     editedKeys.length +
-    [
-      themeEdited,
-      cardsEdited,
-      hideHiddenEdited,
-      editorEdited,
-      taggingEdited,
-      desktopEdited,
-      vocabularyEdited,
-    ].filter(Boolean).length;
+    [themeEdited, cardsEdited, hideHiddenEdited, editorEdited, desktopEdited].filter(Boolean)
+      .length;
   const [confirmingJobDelete, setConfirmingJobDelete] = useState(false);
   const discard = useDiscardChanges({
     unsavedChanges: editedCount > 0,
@@ -515,8 +449,6 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
     if (page.id === "gallery") return cardsEdited || hideHiddenEdited;
     if (page.id === "editor") return editorEdited;
     if (page.id === "notifications") return desktopEdited;
-    if (page.id === "tagging" && taggingEdited) return true;
-    if (page.id === "vocabulary") return vocabularyEdited;
     return keysOf(page).some((key) => editedKeys.includes(key));
   };
   const isSectionEdited = (entry: Section) => entry.pages.some(isPageEdited);
@@ -577,23 +509,12 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
         const saved = await save.mutateAsync(built.update);
         setLoaded({ settings: saved, draft: draftFromSettings(saved) });
       }
-      if (vocabularyEdited) {
-        try {
-          await saveVocabulary.mutateAsync(vocabularyDraft);
-          setVocabularyDraft(null);
-        } catch (vocabularyError) {
-          setSection("tagging");
-          showPage("tagging", "vocabulary");
-          throw vocabularyError;
-        }
-      }
       if (themeEdited) setThemePreference(theme);
-      if (cardsEdited || hideHiddenEdited || editorEdited || taggingEdited || desktopEdited) {
+      if (cardsEdited || hideHiddenEdited || editorEdited || desktopEdited) {
         updateUiSettings({
           ...(cardsEdited && { galleryCards: cards }),
           ...(hideHiddenEdited && { hideHiddenFolders: hideHidden }),
           ...(editorEdited && { editor }),
-          ...(taggingEdited && { taggingEnabled: tagging }),
           ...(desktopEdited && {
             desktopNotifications: desktop,
             desktopNotificationLevel: desktopLevel,
@@ -687,12 +608,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
     if (page.id === "gallery") {
       return (
         <>
-          <GalleryCardSettings
-            value={cards}
-            taggingEnabled={tagging}
-            disabled={saving}
-            onChange={setCards}
-          />
+          <GalleryCardSettings value={cards} disabled={saving} onChange={setCards} />
           <SettingsGroup title="Folders" icon={iconFolder} hint="Which folders DataForge lists.">
             <Checkbox
               label="Hide hidden folders"
@@ -716,17 +632,6 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
           disabled={saving}
           onDesktopChange={setDesktop}
           onLevelChange={setDesktopLevel}
-        />
-      );
-    }
-    if (page.id === "vocabulary") {
-      return (
-        <TagVocabularySection
-          saved={savedVocabulary}
-          error={vocabularyQuery.isError ? formatApiError(vocabularyQuery.error) : null}
-          value={vocabularyDraft ?? savedVocabulary?.text ?? ""}
-          disabled={saving}
-          onChange={setVocabularyDraft}
         />
       );
     }
@@ -761,18 +666,6 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
         <StorageSection visible={isShown(page)} disabled={saving}>
           {renderRows(page.groups[0].rows)}
         </StorageSection>
-      );
-    }
-    if (page.id === "tagging") {
-      return (
-        <TaggingSection
-          visible={section === "tagging"}
-          enabled={tagging}
-          disabled={saving}
-          onEnabledChange={setTagging}
-        >
-          {renderRows(page.groups[0].rows)}
-        </TaggingSection>
       );
     }
     const groups = page.groups.map((group) => renderGroup(group));
@@ -860,10 +753,10 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
 
         {SECTIONS.map((entry) => (
           <div key={entry.id} {...tabs.panelProps(entry.id)} className="settings-dialog__pane">
-            {pagesOf(entry).length > 1 ? (
+            {entry.pages.length > 1 ? (
               <SettingsPageTabs
                 label={entry.label}
-                pages={pagesOf(entry)}
+                pages={entry.pages}
                 active={pageOf(entry).id}
                 isEdited={isPageEdited}
                 onSelect={(page) => showPage(entry.id, page)}

@@ -29,7 +29,6 @@ export function Gallery({
         captionLines={cardOptions.largeCaptionLines}
         showMegapixels={cardOptions.megapixels}
         showAspectRatio={cardOptions.largeAspectRatio}
-        showTags={cardOptions.largeTags}
         badges={cardOptions.badges}
         cardActions={cardOptions.cardActions}
       />
