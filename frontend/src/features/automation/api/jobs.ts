@@ -3,6 +3,7 @@ import { withJobPaths } from "@/features/jobs/api/jobPaths";
 import type { JobStartBodies } from "@/shared/api/jobStartBodies";
 import type {
   AutoCaptionPreviewResponse,
+  CaptionFormat,
   ComfyLogsResponse,
   ComfyPresetMapResponse,
   ComfyPresetsResponse,
@@ -61,12 +62,13 @@ export async function previewCaptionRestore(
 export async function previewAutoCaption(
   folderPath: string,
   paths: string[] | undefined,
+  captionFormat: CaptionFormat,
   signal?: AbortSignal,
 ): Promise<AutoCaptionPreviewResponse> {
   const params = new URLSearchParams({ path: folderPath });
   return postJson<AutoCaptionPreviewResponse>(
     `/api/automation/auto-caption/preview?${params}`,
-    { paths },
+    { paths, caption_format: captionFormat },
     { signal },
   );
 }

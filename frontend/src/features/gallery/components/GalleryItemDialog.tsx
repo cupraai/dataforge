@@ -113,6 +113,10 @@ import { ImageEditStage } from "./ImageEditStage";
 import { VideoEditPanel } from "./VideoEditPanel";
 import { AudioEditPanel } from "./AudioEditPanel";
 import { ZoomableImage } from "./ZoomableImage";
+import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
+import { useShowIdeogramBoxes } from "@/features/gallery/hooks/useShowIdeogramBoxes";
+import { ideogramBoxes, type IdeogramBox } from "@/shared/lib/ideogramCaption";
+import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import { useStagePaging } from "@/features/gallery/hooks/useStagePaging";
 import { AudioWaveform } from "./AudioWaveform";
 import { videoOriginalUrl } from "@/features/gallery/api/videoEdit";
@@ -124,6 +128,8 @@ import { applyRememberedSound, rememberSound } from "@/features/gallery/lib/vide
 import { useVideoEditorLauncher } from "@/features/videoEditor/context/VideoEditorContext";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { trashName } from "@/shared/lib/platform";
+
+const NO_BOXES: readonly IdeogramBox[] = [];
 
 const noop = () => {};
 
@@ -206,6 +212,14 @@ export function GalleryItemDialog({
   const hasComfyWorkflow = useComfyWorkflowFlag(item?.path);
 
   const captionEditor = useGalleryItemCaption({ item, onCaptionSaved });
+  const { showBoxes } = useShowIdeogramBoxes();
+  const captionBoxes = useMemo(
+    () =>
+      showBoxes && isJsonCaption(captionEditor.caption, item.caption_extension)
+        ? ideogramBoxes(captionEditor.caption)
+        : NO_BOXES,
+    [showBoxes, captionEditor.caption, item.caption_extension],
+  );
   const {
     caption,
     flushPendingSave,
@@ -961,7 +975,9 @@ export function GalleryItemDialog({
                 const img = event.currentTarget;
                 recordResolution(img.naturalWidth, img.naturalHeight, item.path);
               }}
-            />
+            >
+              {captionBoxes.length > 0 && <IdeogramBoxOverlay boxes={captionBoxes} />}
+            </ZoomableImage>
           )}
 
           {/* The edit panels portal their hint here, over the media they describe. */}

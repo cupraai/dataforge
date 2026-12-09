@@ -2,9 +2,10 @@ import { Checkbox } from "@/shared/ui/Checkbox";
 import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { previewAutoCaption } from "@/features/automation/api/jobs";
 import { autoCaptionPlan } from "@/features/automation/lib/autoCaptionPlan";
+import { CaptionFormatField } from "@/features/automation/components/CaptionFormatField";
 import { InstructionFileSource } from "@/features/automation/components/InstructionFileSource";
 import { ThinkingSelector } from "@/features/automation/components/ThinkingSelector";
 import { useThinking } from "@/features/automation/hooks/useThinking";
@@ -45,6 +46,7 @@ export function AutoCaptionDialog({
   onConfirm,
   onCancel,
 }: AutoCaptionDialogProps) {
+  const [captionFormat, setCaptionFormat] = useState(initialSettings.caption_format);
   const [captionAudio, setCaptionAudio] = useState(initialSettings.caption_audio);
   const thinking = useThinking(initialSettings.thinking);
   const [preserveThinking, setPreserveThinking] = useState(initialSettings.preserve_thinking);
@@ -53,10 +55,12 @@ export function AutoCaptionDialog({
   const promptReady = instructions !== null && instructionApplies(instructions.sysprompt);
   // What the run will do, before it starts: a fresh dataset is captioned from scratch.
   const plan = useQuery({
-    queryKey: ["auto-caption-preview", folderPath, selectedPaths],
-    queryFn: ({ signal }) => previewAutoCaption(folderPath, selectedPaths, signal),
+    queryKey: ["auto-caption-preview", folderPath, selectedPaths, captionFormat],
+    queryFn: ({ signal }) => previewAutoCaption(folderPath, selectedPaths, captionFormat, signal),
     retry: false,
     gcTime: 0,
+    // A format switch recounts in place instead of flashing back to the skeleton.
+    placeholderData: keepPreviousData,
   });
 
   return (
@@ -64,6 +68,7 @@ export function AutoCaptionDialog({
       // A workflow step runs later, so only starting now needs the server and the prompt.
       confirmDisabled={!vision.ready || (!editingStep && (vision.unreachable || !promptReady))}
       unsavedChanges={
+        captionFormat !== initialSettings.caption_format ||
         captionAudio !== initialSettings.caption_audio ||
         thinking.changed ||
         preserveThinking !== initialSettings.preserve_thinking
@@ -84,6 +89,7 @@ export function AutoCaptionDialog({
           thinking: thinking.value,
           preserve_thinking: preserveThinking,
           caption_audio: captionAudio,
+          caption_format: captionFormat,
         })
       }
       onClose={onCancel}
@@ -97,13 +103,26 @@ export function AutoCaptionDialog({
     >
       <div className="dialog-facts">
         {!editingStep && <InstructionFileSource state={state} kind="sysprompt" />}
-        {plan.data && (
-          <p className="dialog-facts__line" role="status">
+        {plan.isPending ? (
+          <p
+            className="dialog-facts__line dialog-facts__line--loading"
+            role="status"
+            aria-label="Counting captions..."
+          >
             <Icon icon={iconListChecks} className="dialog-facts__icon" />
-            <span>{autoCaptionPlan(plan.data)}</span>
+            <span className="dialog-facts__skeleton skeleton-shimmer" />
           </p>
+        ) : (
+          plan.data && (
+            <p className="dialog-facts__line" role="status">
+              <Icon icon={iconListChecks} className="dialog-facts__icon" />
+              <span>{autoCaptionPlan(plan.data)}</span>
+            </p>
+          )
         )}
       </div>
+
+      <CaptionFormatField value={captionFormat} disabled={busy} onChange={setCaptionFormat} />
 
       <ThinkingSelector thinking={thinking} disabled={busy} />
 

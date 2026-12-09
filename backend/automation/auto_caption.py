@@ -39,10 +39,17 @@ from captions import (
 )
 from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from ffmpeg_bin import ffmpeg_path
+from ideogram_caption import (
+    JSON_ERROR,
+    IdeogramCaptionError,
+    ideogram_description,
+    with_ideogram_description,
+)
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
     DEFAULT_THINKING,
 )
+from schemas import CaptionFormat
 from sysprompt import load_sysprompt
 
 
@@ -62,6 +69,7 @@ PROCESSED_STAT_KEYS = (
     "too_short",
     "skipped_long",
     "write_error",
+    JSON_ERROR,
     CAPTION_CHANGED_STATUS,
 )
 
@@ -251,13 +259,20 @@ def complete_caption(
     )
 
 
-def _draft_caption(reference: ReferenceCaption) -> tuple[str | None, str]:
+def _draft_caption(
+    reference: ReferenceCaption, caption_format: CaptionFormat = "text"
+) -> tuple[str | None, str]:
     """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not."""
     ref_caption, status, _revision = reference
     if status == NO_CAPTION_STATUS:
         return "", "ok"
     if status != "ok" or ref_caption is None:
         return None, status
+    if caption_format == "ideogram":
+        try:
+            ref_caption = ideogram_description(ref_caption)
+        except IdeogramCaptionError:
+            return None, JSON_ERROR
 
     if len(ref_caption) > get_draft_caption_threshold():
         return None, "skipped_long"
@@ -272,11 +287,14 @@ def process_media(
     *,
     settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
     caption_audio: bool = False,
+    caption_format: CaptionFormat = "text",
     should_cancel: ShouldCancel | None = None,
     reference: ReferenceCaption | None = None,
 ) -> tuple[str | None, str, str | None, bool]:
     """The flag is True only for motion media missing audio on an audio run."""
-    ref_caption, status = _draft_caption(reference or load_reference_caption(media_path))
+    ref_caption, status = _draft_caption(
+        reference or load_reference_caption(media_path), caption_format
+    )
     if status != "ok" or ref_caption is None:
         return None, status, None, False
 
@@ -333,14 +351,17 @@ def validate_auto_caption_folder(folder: Path, *, caption_audio: bool = False) -
 
 
 def preview_auto_caption(
-    folder: Path, *, selected_paths: list[Path] | None = None
+    folder: Path,
+    *,
+    selected_paths: list[Path] | None = None,
+    caption_format: CaptionFormat = "text",
 ) -> dict[str, int]:
     """What a run would do with each caption in scope, for the dialog."""
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
     counts = {"total": 0, "drafts": 0, "from_scratch": 0, "unreadable": 0, "long_enough": 0}
     for target in caption_targets(media_files):
         counts["total"] += 1
-        draft, status = _draft_caption(load_reference_caption(target.primary))
+        draft, status = _draft_caption(load_reference_caption(target.primary), caption_format)
         if status == "skipped_long":
             counts["long_enough"] += 1
         elif draft is None:
@@ -362,6 +383,7 @@ def _initial_job_stats(total: int) -> dict[str, int]:
         "too_short": 0,
         "skipped_long": 0,
         "write_error": 0,
+        JSON_ERROR: 0,
         CAPTION_CHANGED_STATUS: 0,
         AUDIO_ERROR: 0,
         "cancelled": 0,
@@ -375,7 +397,8 @@ def _caption_outcome(
     message: str | None,
     should_cancel: ShouldCancel | None,
     *,
-    base_revision: str | None,
+    reference: ReferenceCaption,
+    caption_format: CaptionFormat = "text",
 ) -> FileOutcome:
     if status == "cancelled":
         return FileOutcome.cancelled()
@@ -384,9 +407,14 @@ def _caption_outcome(
         if should_cancel and should_cancel():
             return FileOutcome.cancelled()
 
+        ideogram = caption_format == "ideogram"
         try:
             save_caption_undoably(
-                media_path, clean_text, base_revision=base_revision, trailing_newline=False
+                media_path,
+                with_ideogram_description(reference.text, clean_text) if ideogram else clean_text,
+                base_revision=reference.revision,
+                trailing_newline=False,
+                new_extension=".json" if ideogram else ".txt",
             )
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, f"{exc}; that edit was kept")
@@ -405,6 +433,7 @@ def run_auto_caption_job(
     thinking: str = DEFAULT_THINKING,
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING,
     caption_audio: bool = False,
+    caption_format: CaptionFormat = "text",
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
@@ -428,6 +457,7 @@ def run_auto_caption_job(
                 system_prompts,
                 settings=settings,
                 caption_audio=caption_audio,
+                caption_format=caption_format,
                 should_cancel=should_cancel,
                 reference=reference,
             )
@@ -438,7 +468,8 @@ def run_auto_caption_job(
                 status,
                 message,
                 should_cancel,
-                base_revision=reference.revision,
+                reference=reference,
+                caption_format=caption_format,
             )
             if not audio_missing or outcome.status == "cancelled":
                 return outcome

@@ -2,6 +2,7 @@ import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
+import { foldGutter } from "@codemirror/language";
 import { search } from "@codemirror/search";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -35,6 +36,15 @@ const CODE_MIRROR_BASIC_SETUP = {
   closeBrackets: false,
   autocompletion: false,
 } as const;
+
+// Its own markers: the default ones are glyphs the editor font may lack, with a title tooltip.
+const bracketFolding = foldGutter({
+  markerDOM(open) {
+    const marker = document.createElement("span");
+    marker.className = open ? "cm-fold-marker" : "cm-fold-marker cm-fold-marker--folded";
+    return marker;
+  },
+});
 
 function languageExtension(language: CodeEditorLanguage): Extension {
   if (language === "markdown") return markdown();
@@ -100,7 +110,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
     );
 
     const { lineWrap, lineNumbers } = useEditorOptions();
-    // Hand-typed JSON needs its brackets kept in pairs; prose and templates do not.
+    // Hand-typed JSON needs its brackets kept in pairs and folds; prose and templates do not.
     const brackets = language === "json";
     const basicSetup = useMemo(
       () => ({
@@ -160,6 +170,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       // search() must be permanent config; basicSetup only adds the keymap.
       const viewExtensions: Extension[] = [
         languageExtension(language),
+        brackets ? bracketFolding : [],
         getCodeEditorHighlightExtension(language),
         search(),
         lineWrap ? EditorView.lineWrapping : [],
@@ -181,6 +192,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
     }, [
       ariaInvalid,
       ariaLabel,
+      brackets,
       extraExtensions,
       id,
       language,

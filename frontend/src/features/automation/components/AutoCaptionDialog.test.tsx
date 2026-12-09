@@ -1,8 +1,9 @@
 import { instructionFile } from "@/test/instructionFixtures";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type * as FolderInstructionsApi from "@/shared/api/folderInstructions";
+import type * as JobsApi from "@/features/automation/api/jobs";
 import type { VisionLlmState } from "@/features/automation/hooks/useVisionLlmInfo";
 import type { VisionLlmInfo } from "@/features/automation/api/visionLlm";
 import type { FolderInstructionsResponse, InstructionFileResponse } from "@/shared/types";
@@ -23,6 +24,13 @@ const fetchFolderInstructions = vi.fn<(...args: unknown[]) => unknown>();
 vi.mock("@/shared/api/folderInstructions", async (importOriginal) => ({
   ...(await importOriginal<typeof FolderInstructionsApi>()),
   fetchFolderInstructions: (...args: unknown[]) => fetchFolderInstructions(...args),
+}));
+
+const previewAutoCaption = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+
+vi.mock("@/features/automation/api/jobs", async (importOriginal) => ({
+  ...(await importOriginal<typeof JobsApi>()),
+  previewAutoCaption: (...args: unknown[]) => previewAutoCaption(...args),
 }));
 
 const visionLlm = vi.hoisted(() => ({
@@ -73,6 +81,8 @@ function instructionsResponse(
 
 beforeEach(() => {
   visionLlm.state = { ready: true, info: null, unreachable: false, service: "ready", issue: null };
+  previewAutoCaption.mockReset();
+  previewAutoCaption.mockRejectedValue(new Error("No preview in this test"));
   fetchFolderInstructions.mockReset();
   fetchFolderInstructions.mockResolvedValue(
     instructionsResponse({ has_file: true, text: "Describe the scene." }),
@@ -313,10 +323,63 @@ describe("AutoCaptionDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off", caption_audio: true });
   });
 
+  it("submits the format choice beside the audio choice", async () => {
+    const user = userEvent.setup();
+    const onConfirm = renderDialog(false, undefined, { caption_audio: true });
+
+    expect(screen.getByRole("radio", { name: "Text" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+    await confirm(user);
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      ...DEFAULTS,
+      thinking: "high",
+      caption_audio: true,
+      caption_format: "ideogram",
+    });
+  });
+
+  it("previews the files the chosen format captions", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await waitFor(() =>
+      expect(previewAutoCaption).toHaveBeenLastCalledWith(
+        FOLDER,
+        undefined,
+        "text",
+        expect.anything(),
+      ),
+    );
+    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+
+    await waitFor(() =>
+      expect(previewAutoCaption).toHaveBeenLastCalledWith(
+        FOLDER,
+        undefined,
+        "ideogram",
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("holds the count's place with a skeleton until the preview answers", async () => {
+    let answer: (value: unknown) => void = () => {};
+    previewAutoCaption.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderDialog();
+
+    expect(screen.getByRole("status", { name: "Counting captions..." })).toBeInTheDocument();
+    answer({ total: 2, drafts: 2, from_scratch: 0, long_enough: 0, unreadable: 0 });
+
+    expect(await screen.findByText("2 drafts to expand.")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Counting captions..." })).not.toBeInTheDocument();
+  });
+
   it("disables its controls while the job is starting", () => {
     renderDialog(true);
 
     expect(audioCheckbox()).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Ideogram JSON" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Medium" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Starting..." })).toBeDisabled();
   });

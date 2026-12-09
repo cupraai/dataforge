@@ -52,8 +52,9 @@ export function emptyAutomationSettings(folderPath: string): AutomationSettings 
       thinking: DEFAULT_THINKING,
       preserve_thinking: DEFAULT_PRESERVE_THINKING,
       caption_audio: false,
+      caption_format: "text",
     },
-    set_captions: { caption: "" },
+    set_captions: { caption: "", caption_format: "text" },
     replace_captions: {
       mode: "replace",
       search: "",

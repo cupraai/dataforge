@@ -10,6 +10,8 @@ export interface EditorOptions {
   captionSpellcheckLanguage: SpellcheckLanguage;
   /** Caption editor only; Ctrl+Space still asks for suggestions when off. */
   captionSuggestions: boolean;
+  /** Draws an Ideogram JSON caption's bounding boxes over its image. */
+  showIdeogramBoxes: boolean;
 }
 
 export const SPELLCHECK_LANGUAGES = [
@@ -38,12 +40,18 @@ export const DEFAULT_EDITOR_OPTIONS: EditorOptions = {
   captionSpellcheck: true,
   captionSpellcheckLanguage: "en-US",
   captionSuggestions: true,
+  showIdeogramBoxes: true,
 };
 
 // Local mirror of the saved UI setting, so an editor opened before the server answers matches.
 const EDITOR_OPTIONS_CACHE_KEY = "editor-options";
 
-type EditorFlag = "lineWrap" | "lineNumbers" | "captionSpellcheck" | "captionSuggestions";
+type EditorFlag =
+  | "lineWrap"
+  | "lineNumbers"
+  | "captionSpellcheck"
+  | "captionSuggestions"
+  | "showIdeogramBoxes";
 
 function parseEditorOptions(value: unknown): EditorOptions | null {
   if (!value || typeof value !== "object") return null;
@@ -61,6 +69,7 @@ function parseEditorOptions(value: unknown): EditorOptions | null {
       SPELLCHECK_LANGUAGES.find((language) => language === parsed.captionSpellcheckLanguage) ??
       DEFAULT_EDITOR_OPTIONS.captionSpellcheckLanguage,
     captionSuggestions: flag("captionSuggestions"),
+    showIdeogramBoxes: flag("showIdeogramBoxes"),
   };
 }
 
@@ -81,6 +90,7 @@ export function editorOptionsFromWire(settings: EditorSettings): EditorOptions {
       captionSpellcheck: settings.caption_spellcheck,
       captionSpellcheckLanguage: settings.caption_spellcheck_language,
       captionSuggestions: settings.caption_suggestions,
+      showIdeogramBoxes: settings.show_ideogram_boxes,
     }) ?? DEFAULT_EDITOR_OPTIONS
   );
 }
@@ -92,6 +102,7 @@ export function editorOptionsToWire(options: EditorOptions): EditorSettings {
     caption_spellcheck: options.captionSpellcheck,
     caption_spellcheck_language: options.captionSpellcheckLanguage,
     caption_suggestions: options.captionSuggestions,
+    show_ideogram_boxes: options.showIdeogramBoxes,
   };
 }
 

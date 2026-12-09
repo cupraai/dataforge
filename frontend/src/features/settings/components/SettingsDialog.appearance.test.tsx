@@ -179,6 +179,7 @@ describe("SettingsDialog: appearance", () => {
         caption_spellcheck: true,
         caption_spellcheck_language: "de",
         caption_suggestions: false,
+        show_ideogram_boxes: true,
       },
     });
   });
