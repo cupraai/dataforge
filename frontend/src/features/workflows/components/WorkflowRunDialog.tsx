@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { jobMenuLabelFor, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { stepSummary } from "@/features/workflows/lib/stepSummary";
 import { iconInfo, iconWorkflow } from "@/shared/icons";
 import type { Workflow } from "@/shared/types";
@@ -75,7 +75,7 @@ export function WorkflowRunDialog({
                 <Icon icon={jobTypeIconFor(step.job_type)} />
               </span>
               <span className="workflow-timeline__text">
-                <span className="workflow-timeline__label">{jobMenuLabelFor(step.job_type)}</span>
+                <span className="workflow-timeline__label">{jobTypeLabelFor(step.job_type)}</span>
                 <span className="workflow-timeline__summary">{stepSummary(step)}</span>
               </span>
             </div>

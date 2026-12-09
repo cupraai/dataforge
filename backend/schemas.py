@@ -112,17 +112,6 @@ type ComfySourceKind = Literal["image", "video"]
 #: Whether Run ComfyUI workflow edits the scope's files or makes new ones.
 type ComfyRunMode = Literal["edit", "generate"]
 
-#: Keys of ``TRAINING_TEMPLATES``; ``h3_*`` are video, the rest image.
-type TrainingModel = Literal[
-    "krea2_raw",
-    "krea2_turbo",
-    "moss_image_sft",
-    "qwen_image_2",
-    "qwen_image_2_turbo",
-    "h3_fl2va",
-    "h3_ref2va",
-]
-
 #: ``off`` and ``on`` switch thinking; the rest are effort levels, weakest first.
 type Thinking = Literal["off", "on", "none", "low", "medium", "high", "xhigh", "max"]
 #: Where a caption job puts the folder's .sysprompt, relative to the user's own text.
@@ -142,7 +131,6 @@ type JobType = Literal[
     "batch_rename",
     "backup_captions",
     "restore_captions",
-    "train_lora",
     "watermark",
     "auto_adjust",
     "resize",
@@ -1632,25 +1620,6 @@ class EditCaptionsPreviewResponse(BaseModel):
     samples: list[CaptionEditPreviewSample] = Field(default_factory=list)
 
 
-class TrainLoraJobSettings(BaseModel):
-    trigger_word: str = ""
-    prompts: list[str] = Field(default_factory=list)
-    model: TrainingModel = "krea2_turbo"
-
-
-class TrainLoraStartRequest(JobSelectionRequest, TrainLoraJobSettings):
-    # Never remembered: it is the resume key.
-    lora_name: str = ""
-    # Never remembered: a per-run override kept in memory only.
-    template: str | None = Field(
-        default=None,
-        description=(
-            "Edited template YAML to use for this run only. Omit to use the shipped "
-            "template for the chosen model."
-        ),
-    )
-
-
 class AutoCaptionStep(BaseModel):
     job_type: Literal["auto_caption"] = "auto_caption"
     settings: AutoCaptionJobSettings = Field(default_factory=AutoCaptionJobSettings)
@@ -1822,29 +1791,12 @@ class AutomationSettingsResponse(BaseModel):
     batch_rename: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
     find_duplicates: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
     check_quality: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
-    train_lora: TrainLoraJobSettings = Field(default_factory=TrainLoraJobSettings)
     watermark: WatermarkJobSettings = Field(default_factory=WatermarkJobSettings)
     resize: ResizeJobSettings = Field(default_factory=ResizeJobSettings)
     split_video: SplitVideoJobSettings = Field(default_factory=SplitVideoJobSettings)
     trim_video: TrimVideoJobSettings = Field(default_factory=TrimVideoJobSettings)
     comfy_run: ComfyRunSettingsResponse = Field(default_factory=ComfyRunSettingsResponse)
     comfy_showcase: ComfyShowcaseJobSettings = Field(default_factory=ComfyShowcaseJobSettings)
-
-
-class TrainingTemplateResponse(BaseModel):
-    model: TrainingModel
-    yaml: str = Field(
-        description="The template exactly as shipped, comments and placeholders intact."
-    )
-
-
-class TrainingTemplateCheckRequest(BaseModel):
-    template: str
-
-
-class TrainingTemplateCheckResponse(BaseModel):
-    ok: bool
-    error: str | None = None
 
 
 class JobFileResult(BaseModel):
@@ -1877,14 +1829,8 @@ class JobResponse(BaseModel):
     created_at: str
     started_at: str | None = None
     finished_at: str | None = None
-    external_ref: str | None = Field(
-        default=None,
-        description="The AI-Toolkit training name of the run this job co-tracks.",
-    )
-    #: The ComfyUI preset name or the training model key the run used.
+    #: The ComfyUI preset name the run used.
     workflow: str | None = None
-    #: The training template was edited for this run instead of the shipped one.
-    workflow_edited: bool = False
     #: Of two copies of this job, the one with the higher revision is newer.
     revision: int = 0
     #: Its caption writes can still be taken back, once, with ``POST /jobs/{id}/undo``.

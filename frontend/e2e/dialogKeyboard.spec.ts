@@ -64,7 +64,6 @@ test("a job filter menu stays inside its modal and owns the first Escape", async
         total: 1,
         processed: 1,
         stats: {},
-        workflow_edited: false,
         generates: false,
         undoable: false,
         revision: 1,

@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { SavedStore } from "@/features/automation/components/SavedMenu";
 import { putJson, requestJson } from "@/shared/api/http";
-import { fetchJobs } from "@/features/jobs/api/jobs";
 import type {
   ComfyLorasResponse,
   ComfyShowcaseSet,
@@ -30,12 +29,3 @@ export const showcaseSetsStore: SavedStore<ComfyShowcaseSetsResponse, ComfyShowc
       method: "DELETE",
     }),
 };
-
-/** Training runs in any folder, newest first: the runs a showcase compares saves of. */
-export function trainingRunsQueryOptions() {
-  return queryOptions({
-    queryKey: ["jobs", "train_lora", "showcase"] as const,
-    queryFn: ({ signal }) => fetchJobs({ jobTypes: ["train_lora"], limit: 100, signal }),
-    staleTime: 30_000,
-  });
-}

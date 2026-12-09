@@ -3,12 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchComfyPresets } from "@/features/automation/api/jobs";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
-import type {
-  ComfyPresetSummary,
-  ComfyShowcaseJobSettings,
-  GalleryItem,
-  Job,
-} from "@/shared/types";
+import type { ComfyPresetSummary, ComfyShowcaseJobSettings, GalleryItem } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { ComfyShowcaseDialog } from "./ComfyShowcaseDialog";
@@ -53,26 +48,6 @@ function settings(
   };
 }
 
-function trainingJob(folder: string): Job {
-  return {
-    id: "train-1",
-    folder,
-    folder_name: "dataset",
-    job_type: "train_lora",
-    status: "completed",
-    effective_status: "completed",
-    total: 1000,
-    processed: 1000,
-    stats: {},
-    created_at: "2026-11-20T10:00:00Z",
-    revision: 1,
-    workflow_edited: false,
-    generates: false,
-    undoable: false,
-    external_ref: "subject",
-  };
-}
-
 function renderDialog(
   initialSettings = settings(),
   folderItems: GalleryItem[] = [],
@@ -82,7 +57,6 @@ function renderDialog(
     <ComfyShowcaseDialog
       scope={SCOPE}
       initialSettings={initialSettings}
-      folderPath={FOLDER}
       folderItems={folderItems}
       onConfirm={onConfirm}
       onCancel={vi.fn<() => void>()}
@@ -307,14 +281,5 @@ describe("ComfyShowcaseDialog", () => {
     await start(user);
 
     expect(onConfirm.mock.calls[0][0].make_sheet).toBe(true);
-  });
-
-  it("warns when a LoRA was trained on the folder the files would land in", async () => {
-    installMockBackend({ jobs: [trainingJob("/renders")] });
-    renderDialog(settings({ subject_loras: [FIRST] }));
-
-    expect(await screen.findByRole("note")).toHaveTextContent(
-      "subject trained on this folder, and AI-Toolkit trains on every file in it",
-    );
   });
 });

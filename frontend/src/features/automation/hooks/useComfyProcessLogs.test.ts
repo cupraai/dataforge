@@ -44,7 +44,7 @@ describe("useComfyProcessLogs", () => {
   it("stays quiet for a job ComfyUI is not running", async () => {
     const fetchMock = vi.spyOn(jobsApi, "fetchComfyLogs").mockResolvedValue(logs(["x"]));
     const { result } = renderHookWithQueryClient(() =>
-      useComfyProcessLogs(job({ job_type: "train_lora" })),
+      useComfyProcessLogs(job({ job_type: "auto_caption" })),
     );
 
     await advanceFakeClock(POLL_MS * 2);

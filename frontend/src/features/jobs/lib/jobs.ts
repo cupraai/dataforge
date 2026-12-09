@@ -88,34 +88,16 @@ export function upsertJob(jobs: Job[], job: Job): Job[] {
   return merged;
 }
 
-/** Train LoRA runs on AI-Toolkit, so only its run of the same name is the same run. */
-export function isTrainLoraCoTrackedByExternal(
-  job: Job,
-  externalJobs: ReadonlyArray<Pick<ExternalJob, "provider" | "name">>,
-): boolean {
-  if (job.job_type !== "train_lora") return false;
-
-  const ref = job.external_ref?.trim();
-  if (!ref) return false;
-
-  return externalJobs.some(
-    (external) => external.provider === "ai_toolkit" && external.name === ref,
-  );
-}
-
 export function isActiveJobStatus(status: JobStatus): boolean {
   return status === "queued" || status === "running";
 }
 
-/** Every external run is live; a local training run it already tracks is not counted again. */
+/** The local jobs still going, plus every external run, which is always live. */
 export function runningJobCount(
   jobs: readonly Job[],
-  externalJobs: ReadonlyArray<Pick<ExternalJob, "provider" | "name">>,
+  externalJobs: readonly ExternalJob[],
 ): number {
-  const local = jobs.filter(
-    (job) => isActiveJobStatus(job.status) && !isTrainLoraCoTrackedByExternal(job, externalJobs),
-  );
-  return local.length + externalJobs.length;
+  return jobs.filter((job) => isActiveJobStatus(job.status)).length + externalJobs.length;
 }
 
 export function isTerminalJobStatus(status: JobStatus): boolean {
@@ -425,11 +407,6 @@ export function formatDuration(totalSeconds: number): string {
   return `${hours} hr ${minutes} min`;
 }
 
-function jobSecondsPerStep(job: Job): number | null {
-  const speedMs = job.stats?.speed_ms_per_step;
-  return typeof speedMs === "number" && speedMs > 0 ? speedMs / 1000 : null;
-}
-
 export function trainingRemainingTimeLabel(
   step: number,
   totalSteps: number | null | undefined,
@@ -514,11 +491,6 @@ export function jobRemainingTimeLabel(
 
   if (job.status === "queued") {
     return null;
-  }
-
-  // Training remaining time uses Ostris sec/iter; wall-clock includes queue/load before step 1.
-  if (job.job_type === "train_lora") {
-    return trainingRemainingTimeLabel(job.processed, job.total, jobSecondsPerStep(job));
   }
 
   const remainingSeconds = jobRemainingSeconds(job, nowMs, tracker);

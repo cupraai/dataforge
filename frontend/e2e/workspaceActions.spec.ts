@@ -19,15 +19,7 @@ const specs: SystemSpecs = {
 const landscape =
   '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#53677f"/><circle cx="240" cy="45" r="22" fill="#e6c88e"/><path d="M0 160 95 40 210 170 260 85 320 150V200H0Z" fill="#293e48"/></svg>';
 
-const scenarios = [
-  "idle",
-  "running",
-  "completed",
-  "failed",
-  "cancelled",
-  "training",
-  "comfy",
-] as const;
+const scenarios = ["idle", "running", "completed", "failed", "cancelled", "comfy"] as const;
 
 for (const width of [1024, 1440]) {
   for (const scenario of scenarios) {
@@ -35,7 +27,7 @@ for (const width of [1024, 1440]) {
       page,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
-      const active = ["running", "training", "comfy"].includes(scenario);
+      const active = ["running", "comfy"].includes(scenario);
       const status: Job["status"] = active
         ? "running"
         : scenario === "failed"
@@ -50,12 +42,7 @@ for (const width of [1024, 1440]) {
               id: "layout-job",
               folder: WORKSPACE,
               folder_name: "Sample folder",
-              job_type:
-                scenario === "training"
-                  ? "train_lora"
-                  : scenario === "comfy"
-                    ? "comfy_run"
-                    : "auto_caption",
+              job_type: scenario === "comfy" ? "comfy_run" : "auto_caption",
               status,
               effective_status: status,
               warning: null,
@@ -72,14 +59,7 @@ for (const width of [1024, 1440]) {
                 scenario === "failed"
                   ? "Could not write the caption. Check folder permissions and retry."
                   : null,
-              external_ref: scenario === "training" ? "sample_train_v1" : null,
-              workflow:
-                scenario === "training"
-                  ? "krea2_turbo"
-                  : scenario === "comfy"
-                    ? "upscale_2x"
-                    : null,
-              workflow_edited: scenario === "training",
+              workflow: scenario === "comfy" ? "upscale_2x" : null,
               generates: false,
               undoable: false,
               created_at: "2026-01-01T00:00:00.000Z",
@@ -204,9 +184,6 @@ for (const width of [1024, 1440]) {
           await expect(page.getByRole("region", { name: "ComfyUI output" })).toContainText(
             "Sampling landscape",
           );
-        }
-        if (scenario === "training") {
-          await expect(page.getByRole("button", { name: /View training sample/ })).toHaveCount(4);
         }
         await page.screenshot({
           animations: "disabled",

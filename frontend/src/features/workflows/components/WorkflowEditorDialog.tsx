@@ -8,9 +8,9 @@ import { AutomationDialogOverlays } from "@/features/automation/components/Autom
 import { useAutomationDialogOverlays } from "@/features/automation/hooks/useAutomationDialogOverlays";
 import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
 import {
-  jobMenuLabelFor,
   jobStepDescriptionFor,
   jobTypeIconFor,
+  jobTypeLabelFor,
 } from "@/features/jobs/lib/jobMeta";
 import {
   deleteWorkflow,
@@ -270,7 +270,7 @@ export function WorkflowEditorDialog({
       WORKFLOW_STEP_GROUPS.map((group) => ({
         ...group,
         types: group.types.filter(
-          (type) => !query || jobMenuLabelFor(type).toLowerCase().includes(query),
+          (type) => !query || jobTypeLabelFor(type).toLowerCase().includes(query),
         ),
       })).filter((group) => group.types.length > 0),
     [query],
@@ -385,7 +385,7 @@ export function WorkflowEditorDialog({
             ) : (
               <ol className="workflow-timeline" aria-label="Steps">
                 {draft.steps.map((step, index) => {
-                  const label = jobMenuLabelFor(step.job_type);
+                  const label = jobTypeLabelFor(step.job_type);
                   return (
                     /* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions --
                        Alt+Arrow from the card's buttons moves the card */
@@ -513,7 +513,7 @@ export function WorkflowEditorDialog({
                   {group.types.map((type) => {
                     const unavailable =
                       type === "comfy_run" && !stepDialogs.comfyEditPresetsAvailable;
-                    const label = jobMenuLabelFor(type);
+                    const label = jobTypeLabelFor(type);
                     return (
                       <Tooltip
                         key={type}

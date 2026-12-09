@@ -402,9 +402,8 @@ A job runs on the first of these that applies:
 
 The dialog shows the count and freezes the file list when it opens, previews included. An empty scope cannot start a job.
 
-**Exceptions:**
+**Exception:**
 
-- **LoRA training** always uses the whole folder, and its dialog says so.
 - **Run ComfyUI workflow** set to **Generate** and **LoRA showcase** read no files from the scope; a start file is chosen in the dialog. Their dialogs name the folder the new files go to, and they run even in an empty folder.
 
 ### Running and history
@@ -456,7 +455,7 @@ A workflow is a saved chain of jobs, each with its own settings, such as Resize,
 
 **Limits.**
 
-- LoRA training and LoRA showcase cannot be steps, and **Run ComfyUI workflow** only to edit files.
+- LoRA showcase cannot be a step, and **Run ComfyUI workflow** only to edit files.
 - **Rename** can only be the last step, because the steps after it would look for the old file names.
 - A workflow holds up to 12 steps, and up to 50 workflows can be saved.
 
@@ -517,7 +516,6 @@ Jobs are grouped as in the **Tools** menu.
 | **Run ComfyUI workflow**, **Edit** | Results in `staging/` | Accepting a result replaces the source with no backup; see [ComfyUI](comfyui.md#review-candidates) |
 | **Run ComfyUI workflow**, **Generate** | New files in the folder | Never replaces a file; see [ComfyUI](comfyui.md#generate-media) |
 | **LoRA showcase** | New files in the folder | Renders several prompts with one LoRA, or compares LoRAs; see [Showcases](comfyui.md#showcases) |
-| **LoRA training** | Nothing in the folder | Starts and monitors a run in [AI-Toolkit](ai-toolkit.md) |
 
 #### Edit captions: saved instructions and dry run
 

@@ -48,7 +48,7 @@ interface StatsDialogProps {
   open: boolean;
   items: GalleryItem[];
   onClose: () => void;
-  /** Sends a frequent word or tag to the gallery search. Omitted, both lists stay read-only. */
+  /** Sends a frequent word to the gallery search. Omitted, the word cloud stays read-only. */
   onSearchWord?: (word: string) => void;
   /** A numeric bucket was picked; its range selects exactly the files it counts. */
   onFilterRange?: (axis: RangeAxis, range: GalleryRange) => void;

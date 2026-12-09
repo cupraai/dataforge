@@ -1,7 +1,7 @@
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Button } from "@/shared/ui/Button";
 import { Fragment } from "react";
-import { jobMenuLabelFor, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import type { WorkflowActions } from "@/features/workflows/hooks/useWorkflowHost";
 import { COLLAPSIBLE_LABEL_CLASS, useToolbarCompact } from "@/features/gallery/lib/toolbarCompact";
 import { ToolbarMenuChevron } from "@/features/gallery/components/ToolbarMenuChevron";
@@ -132,7 +132,7 @@ interface WorkflowRowProps {
 /** Runs the workflow on click, after its confirmation. */
 function WorkflowRow({ workflow, starting, disabled, onRun }: WorkflowRowProps) {
   const steps = workflow.steps.length;
-  const chain = workflow.steps.map((step) => jobMenuLabelFor(step.job_type)).join(", then ");
+  const chain = workflow.steps.map((step) => jobTypeLabelFor(step.job_type)).join(", then ");
   return (
     <div
       className={classNames(

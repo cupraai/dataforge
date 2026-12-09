@@ -24,13 +24,8 @@ from schemas import ExternalJobResponse, ExternalJobStatus
 
 OSTRIS_JOBS_PATH = "/api/jobs"
 OSTRIS_SETTINGS_PATH = "/api/settings"
-OSTRIS_GPU_PATH = "/api/gpu"
-OSTRIS_QUEUE_PATH = "/api/queue"
 OSTRIS_REQUEST_TIMEOUT_SECONDS = 3.0
-OSTRIS_TRAINING_TIMEOUT_SECONDS = 30.0
 OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS = 600.0
-OSTRIS_TRAIN_POLL_INTERVAL_SECONDS = 3.0
-DEFAULT_OSTRIS_GPU_IDS = "0"
 ACTIVE_OSTRIS_STATUSES = frozenset({"running", "queued", "stopping"})
 TERMINAL_OSTRIS_STATUSES = frozenset({"stopped", "completed", "error"})
 
@@ -265,39 +260,6 @@ def fetch_ostris_job_by_name(client: httpx.Client, name: str) -> dict[str, Any] 
 def fetch_ostris_training_folder(client: httpx.Client) -> str | None:
     training_folder = _get_dict(client, OSTRIS_SETTINGS_PATH).get("TRAINING_FOLDER")
     return training_folder if isinstance(training_folder, str) and training_folder else None
-
-
-def fetch_ostris_gpu_ids(client: httpx.Client) -> str:
-    """Ostris rewrites this to "mps" on macOS."""
-    gpus = _get_dict(client, OSTRIS_GPU_PATH).get("gpus")
-    if not isinstance(gpus, list) or not gpus:
-        return DEFAULT_OSTRIS_GPU_IDS
-
-    first = gpus[0]
-    index = first.get("index") if isinstance(first, dict) else None
-    return str(index) if isinstance(index, int) else DEFAULT_OSTRIS_GPU_IDS
-
-
-def create_ostris_job(
-    client: httpx.Client,
-    *,
-    name: str,
-    gpu_ids: str,
-    job_config: dict[str, Any],
-) -> httpx.Response:
-    return client.post(
-        OSTRIS_JOBS_PATH,
-        json={"name": name, "gpu_ids": gpu_ids, "job_config": job_config},
-    )
-
-
-def queue_ostris_job(client: httpx.Client, job_id: str) -> None:
-    _get_ok(client, f"{_ostris_job_path(job_id)}/start")
-
-
-def start_ostris_queue(client: httpx.Client, gpu_ids: str) -> None:
-    """Its GPU queue has to be running to pick it up."""
-    _get_ok(client, f"{OSTRIS_QUEUE_PATH}/{gpu_ids}/start")
 
 
 def mark_ostris_job_stopped(client: httpx.Client, job_id: str) -> None:

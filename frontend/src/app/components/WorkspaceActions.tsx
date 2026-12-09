@@ -6,7 +6,6 @@ import type { AutomationActions } from "@/features/automation/lib/automationActi
 import {
   JOB_GROUPS,
   JOB_TYPE_META,
-  jobMenuLabelFor,
   jobStartBlock,
   jobTypeIconFor,
   jobTypeLabelFor,
@@ -88,7 +87,7 @@ function ToolsGroup({
               className="workspace-tools__item"
               icon={jobTypeIconFor(type)}
               iconTile
-              label={jobMenuLabelFor(type)}
+              label={jobTypeLabelFor(type)}
               disabled={blocked}
               onSelect={() => {
                 onPick();

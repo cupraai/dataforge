@@ -18,8 +18,6 @@ export const jobKeys = {
     ["jobs", "samples", trainer, trainingName] as const,
   loss: (trainer: ExternalTrainer, trainingName: string) =>
     ["jobs", "loss", trainer, trainingName] as const,
-  finishedSamples: (jobId: string, position: number) =>
-    ["jobs", "finished-samples", jobId, position] as const,
 };
 
 /** Drops jobs from the live list before the server confirms; the snapshot undoes it. */

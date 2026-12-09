@@ -149,16 +149,6 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
         "check-quality",
         {"resolution": 768, "video_resolution": 384, "fps": 16, "min_seconds": 2, "max_seconds": 8},
     ),
-    "train_lora": (
-        "train-lora",
-        {
-            "lora_name": "sample_train_v1",
-            "trigger_word": "mtnstyle",
-            "prompts": ["a mountain lake at sunrise"],
-            "model": "h3_fl2va",
-            "template": "config:\n  process:\n    - datasets:\n        - {}\n      sample: {}\n",
-        },
-    ),
     "watermark": (
         "watermark",
         {
@@ -293,7 +283,6 @@ class JobStartEndpointTests(unittest.TestCase):
         self.assertIs(received["caption_audio"], False)
 
     def test_a_validator_refusal_becomes_a_400_with_its_reason(self) -> None:
-        training = {"lora_name": "sample_train_v1", "prompts": ["a lake"]}
         cases = [
             ("auto-caption", {}, ".sysprompt"),
             ("check-caption-rules", {}, ".captionrules"),
@@ -302,8 +291,6 @@ class JobStartEndpointTests(unittest.TestCase):
             ("restore-captions", {}, "No caption backup found"),
             ("edit-captions", {"instruction": "   "}, "instruction"),
             ("watermark", {"text": "  "}, "cannot be empty"),
-            ("train-lora", {**training, "lora_name": "..\\secrets"}, "LoRA name"),
-            ("train-lora", {**training, "template": "a: [1, 2"}, "not valid YAML"),
         ]
         for endpoint, body, reason in cases:
             with self.subTest(endpoint=endpoint, reason=reason), TempMediaFolder() as root:
@@ -410,28 +397,6 @@ class JobRunEndpointTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["job_type"], "restore_captions")
-
-    def test_train_lora_co_tracks_the_external_run(self) -> None:
-        def finished(folder: Path, **_params: object) -> dict[str, object]:
-            return {
-                "folder": str(folder),
-                "total": 1000,
-                "processed": 1000,
-                "stats": {"step": 1000, "stopped": 0},
-                "results": [],
-            }
-
-        with TempMediaFolder() as root, _patched_job_runner("train_lora", finished):
-            write_media(root, "photo.png")
-
-            response = _post(
-                "train-lora", root, {"lora_name": "sample_train_v1", "prompts": ["a lake"]}
-            )
-            job = wait_for_job(response.json()["id"])
-
-        self.assertEqual(response.json()["external_ref"], "sample_train_v1")
-        self.assertEqual(job.status, "completed")
-        self.assertEqual(job_manager.get_job(job.id).external_ref, "sample_train_v1")
 
 
 class ReplaceCaptionsPreviewEndpointTests(unittest.TestCase):
@@ -604,64 +569,6 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(response.json()["samples"], [])
                 model.assert_not_called()
-
-
-class TrainingTemplateEndpointTests(unittest.TestCase):
-    def test_returns_the_new_image_model_templates(self) -> None:
-        for model, architecture in (
-            ("krea2_raw", "krea2"),
-            ("moss_image_sft", "moss_image"),
-            ("qwen_image_2_turbo", "qwen_image_2:turbo"),
-        ):
-            with self.subTest(model=model):
-                response = client.get(
-                    "/api/automation/train-lora/template", params={"model": model}
-                )
-
-                self.assertEqual(response.status_code, 200, response.text)
-                self.assertEqual(response.json()["model"], model)
-                self.assertIn(f'arch: "{architecture}"', response.json()["yaml"])
-
-    def test_returns_the_template_as_written(self) -> None:
-        response = client.get("/api/automation/train-lora/template?model=h3_fl2va")
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertEqual(payload["model"], "h3_fl2va")
-        # The comments are half of what makes it editable.
-        self.assertIn('arch: "minimax_h3"', payload["yaml"])
-
-    def test_defaults_to_the_krea2_turbo_template(self) -> None:
-        response = client.get("/api/automation/train-lora/template")
-
-        self.assertEqual(response.json()["model"], "krea2_turbo")
-        self.assertIn("krea/Krea-2-Turbo", response.json()["yaml"])
-
-    def test_rejects_a_model_with_no_template(self) -> None:
-        response = client.get("/api/automation/train-lora/template?model=no_such_model")
-
-        self.assertEqual(response.status_code, 422)
-
-    def test_a_usable_edit_checks_out(self) -> None:
-        template = client.get("/api/automation/train-lora/template").json()["yaml"]
-
-        response = client.post(
-            "/api/automation/train-lora/template/check", json={"template": template}
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"ok": True, "error": None})
-
-    def test_a_broken_edit_answers_200_with_the_reason(self) -> None:
-        """An unparseable draft is an expected answer."""
-        response = client.post(
-            "/api/automation/train-lora/template/check", json={"template": "a: [1, 2"}
-        )
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()
-        self.assertFalse(payload["ok"])
-        self.assertIn("edited training template", payload["error"])
 
 
 def _png_bytes(size: tuple[int, int] = (40, 20)) -> bytes:

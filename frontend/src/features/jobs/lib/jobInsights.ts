@@ -1,6 +1,5 @@
 import { formatCount, formatModifiedAt, formatRelativeTime } from "@/shared/lib/format";
-import { trainingModelLabel } from "@/features/automation/lib/training";
-import type { Job, TrainingModel } from "@/shared/types";
+import type { Job } from "@/shared/types";
 import { cancelledCountFromStats, failedCountFromStats, SKIPPED_STATUSES } from "./jobFileResults";
 import { isUnseenJob, jobFinishedMs } from "./jobSeen";
 import {
@@ -27,18 +26,13 @@ function plural(count: number, one: string, many = `${one}s`): string {
 }
 
 export function jobUnitWord(job: Job, count: number): string {
-  const [one, many] =
-    job.job_type === "train_lora"
-      ? ["step", "steps"]
-      : job.generates
-        ? ["generation", "generations"]
-        : ["file", "files"];
+  const [one, many] = job.generates ? ["generation", "generations"] : ["file", "files"];
   return count === 1 ? one : many;
 }
 
 /** Per-file outcome from counters; `done` is the remainder, as sub-stats would double count. */
 export function jobOutcomeMix(job: Job): JobOutcomeMix | null {
-  if (!isTerminalJobStatus(job.status) || job.job_type === "train_lora") return null;
+  if (!isTerminalJobStatus(job.status)) return null;
 
   const failed = failedCountFromStats(job.stats);
   const notRun = cancelledCountFromStats(job.stats);
@@ -88,45 +82,19 @@ function formatRate(secondsPerUnit: number, unit: string): string {
   return `${Math.round(1 / secondsPerUnit)} ${unit}s/s`;
 }
 
-/** How fast the finished run went: training's own step speed, otherwise wall clock per unit. */
+/** How fast the finished run went, as wall clock per unit. */
 export function jobThroughputLabel(job: Job): string | null {
   if (!isTerminalJobStatus(job.status)) return null;
-
-  if (job.job_type === "train_lora") {
-    const speedMs = stat(job, "speed_ms_per_step");
-    return speedMs > 0 ? formatRate(speedMs / 1000, "step") : null;
-  }
 
   const elapsed = jobElapsedSeconds(job);
   if (elapsed === null || elapsed <= 0 || job.processed < 2) return null;
   return formatRate(elapsed / job.processed, jobUnitWord(job, 1));
 }
 
-export interface JobWorkflow {
-  /** What kind of recipe it was, e.g. "Workflow" or "Template". */
-  kind: string;
-  name: string;
-  /** Edited for this run only, so it differs from the file of that name. */
-  edited: boolean;
-}
-
-/** The ComfyUI preset or training template a run was built from, or null for other jobs. */
-export function jobWorkflow(job: Job): JobWorkflow | null {
-  if (!job.workflow) return null;
-
-  switch (job.job_type) {
-    case "comfy_run":
-    case "comfy_showcase":
-      return { kind: "Workflow", name: job.workflow, edited: false };
-    case "train_lora":
-      return {
-        kind: "Template",
-        name: trainingModelLabel(job.workflow as TrainingModel),
-        edited: job.workflow_edited,
-      };
-    default:
-      return null;
-  }
+/** The ComfyUI preset a run was built from, or null for other jobs. */
+export function jobWorkflow(job: Job): string | null {
+  if (job.job_type !== "comfy_run" && job.job_type !== "comfy_showcase") return null;
+  return job.workflow || null;
 }
 
 export interface JobWhen {

@@ -8,7 +8,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 from automation.jobs_store import get_job as get_job_from_store
-from automation.jobs_store import init_jobs_table, list_active_jobs, save_job
+from automation.jobs_store import init_jobs_table, save_job
 from db import close_all_connections
 from testing_fixtures import isolate_test_database
 
@@ -31,7 +31,7 @@ def _database_at(db_path: Path) -> Generator[None]:
 
 
 class JobsStoreTests(unittest.TestCase):
-    def test_round_trips_the_external_reference(self) -> None:
+    def test_round_trips_a_running_job(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "round-trip.db"
 
@@ -39,22 +39,20 @@ class JobsStoreTests(unittest.TestCase):
                 init_jobs_table()
                 save_job(
                     {
-                        "id": "train-1",
+                        "id": "comfy-1",
                         "folder": "C:\\datasets\\sample",
-                        "job_type": "train_lora",
+                        "job_type": "comfy_run",
                         "status": "running",
                         "created_at": "2026-01-01T00:00:00+00:00",
-                        "external_ref": "sample_train_v1",
+                        "workflow": "upscale_2x",
                     }
                 )
 
-                stored = get_job_from_store("train-1")
-                active = list_active_jobs()
+                stored = get_job_from_store("comfy-1")
 
             self.assertIsNotNone(stored)
             assert stored is not None
-            self.assertEqual(stored["external_ref"], "sample_train_v1")
-            self.assertEqual([job["id"] for job in active], ["train-1"])
+            self.assertEqual(stored["workflow"], "upscale_2x")
 
 
 if __name__ == "__main__":

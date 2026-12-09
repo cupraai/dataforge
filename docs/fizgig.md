@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) in the jobs drawer, beside its own jobs and AI-Toolkit's. You start and configure runs in Fizgig, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run Fizgig separately. To start a run from DataForge, use [AI-Toolkit](ai-toolkit.md).
+DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) in the jobs drawer, beside its own jobs and AI-Toolkit's. You start and configure runs in Fizgig, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run Fizgig separately.
 
 - [Connect Fizgig](#connect-fizgig)
   - [Variables](#variables) · [Shared paths](#shared-paths)

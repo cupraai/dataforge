@@ -30,7 +30,6 @@ from schemas import (
     ResizeStartRequest,
     SetCaptionsStartRequest,
     SplitVideoStartRequest,
-    TrainLoraStartRequest,
     TrimVideoStartRequest,
     VerifyCaptionsStartRequest,
     WatermarkStartRequest,
@@ -47,7 +46,6 @@ START_REQUESTS = {
     "batch_rename": BatchRenameStartRequest,
     "find_duplicates": FindDuplicatesStartRequest,
     "check_quality": CheckQualityStartRequest,
-    "train_lora": TrainLoraStartRequest,
     "watermark": WatermarkStartRequest,
     "resize": ResizeStartRequest,
     "split_video": SplitVideoStartRequest,
@@ -91,7 +89,7 @@ class RegistryShapeTests(unittest.TestCase):
     def test_the_destructive_fields_are_never_part_of_any_settings_model(self) -> None:
         stored = {name for model in JOB_SETTINGS_MODELS.values() for name in model.model_fields}
 
-        self.assertEqual(stored & {"overwrite", "backup", "lora_name", "template", "paths"}, set())
+        self.assertEqual(stored & {"overwrite", "backup", "paths"}, set())
 
     def test_backup_captions_registers_with_nothing_to_remember(self) -> None:
         # It is registered purely so every job travels the same path.
@@ -109,22 +107,13 @@ class RememberJobSettingsTests(unittest.TestCase):
         _clear()
 
     def test_it_stores_only_the_settings_slice_of_a_start_request(self) -> None:
-        body = TrainLoraStartRequest(
-            paths=[r"C:\Photos\one.png"],
-            lora_name="sample_v1",
-            trigger_word="mtnstyle",
-            prompts=["a mountain lake"],
-            model="h3_fl2va",
-        )
+        body = BatchRenameStartRequest(paths=[r"C:\Photos\one.png"], stem="shot", start_number=7)
 
-        remember_job_settings("train_lora", body, folder_path=r"C:\Photos")
+        remember_job_settings("batch_rename", body, folder_path=r"C:\Photos")
 
-        stored = get_automation_settings(folder_path=r"C:\Photos").train_lora
-        self.assertEqual(stored.trigger_word, "mtnstyle")
-        self.assertEqual(stored.model, "h3_fl2va")
-        self.assertEqual(stored.prompts, ["a mountain lake"])
-        self.assertNotIn("lora_name", stored.model_dump())
-        self.assertNotIn("template", stored.model_dump())
+        stored = get_automation_settings(folder_path=r"C:\Photos").batch_rename
+        self.assertEqual((stored.stem, stored.start_number), ("shot", 7))
+        self.assertNotIn("paths", stored.model_dump())
 
     def test_verify_defaults_match_auto_caption_and_saved_thinking_off_is_kept(self) -> None:
         defaults = get_automation_settings(folder_path=r"C:\Photos")

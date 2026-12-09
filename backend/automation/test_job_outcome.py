@@ -99,7 +99,7 @@ class WarningMessageTests(unittest.TestCase):
         )
 
     def test_types_that_cannot_skip_work_never_warn(self) -> None:
-        for job_type in ("strip_metadata", "batch_rename", "train_lora", "watermark"):
+        for job_type in ("strip_metadata", "batch_rename", "watermark"):
             with self.subTest(job_type=job_type):
                 self.assertIsNone(
                     warning_message(job_type, "completed", {"success": 1, "no_caption": 2})

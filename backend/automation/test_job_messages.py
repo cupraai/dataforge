@@ -115,17 +115,6 @@ class JobErrorResolutionTests(unittest.TestCase):
         self.assertIn("not valid JSON", error or "")
         self.assertEqual(spec.resolve_status(job, cancelled=True), ("cancelled", None))
 
-    def test_a_training_run_stopped_in_ai_toolkit_counts_as_cancelled(self) -> None:
-        spec = JOB_SPECS["train_lora"]
-
-        stopped = Job(id="job-1", folder="/tmp/folder", job_type="train_lora", stats={"stopped": 1})
-        finished = Job(
-            id="job-2", folder="/tmp/folder", job_type="train_lora", stats={"success": 1}
-        )
-
-        self.assertEqual(spec.resolve_status(stopped, cancelled=False), ("cancelled", None))
-        self.assertEqual(spec.resolve_status(finished, cancelled=False), ("completed", None))
-
 
 class EditCaptionsFailureMessageTests(unittest.TestCase):
     def test_warnings_are_not_errors(self) -> None:

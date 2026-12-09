@@ -1,18 +1,14 @@
 from __future__ import annotations
 
 import unittest
-from typing import get_args
 
 from pydantic import ValidationError
 
-from external.ostris_training import TRAINING_TEMPLATES
 from schemas import (
     AutoCaptionStartRequest,
     GalleryDisplaySettingsUpdate,
     GalleryItem,
     JobResponse,
-    TrainingModel,
-    TrainLoraStartRequest,
 )
 
 
@@ -83,7 +79,6 @@ class JobResponseSchemaTests(unittest.TestCase):
             "batch_rename",
             "backup_captions",
             "restore_captions",
-            "train_lora",
             "watermark",
             "auto_adjust",
             "resize",
@@ -110,20 +105,6 @@ class ThinkingSchemaTests(unittest.TestCase):
         for thinking in ("minimal", "extreme", "instruct"):
             with self.subTest(thinking=thinking), self.assertRaises(ValidationError):
                 AutoCaptionStartRequest(thinking=thinking)
-
-
-class TrainingModelSchemaTests(unittest.TestCase):
-    """The wire union and the template registry are two halves of one list."""
-
-    def test_every_wire_value_has_a_template(self) -> None:
-        self.assertEqual(set(get_args(TrainingModel.__value__)), set(TRAINING_TEMPLATES))
-
-    def test_defaults_to_krea2_turbo(self) -> None:
-        self.assertEqual(TrainLoraStartRequest().model, "krea2_turbo")
-
-    def test_rejects_a_model_with_no_template(self) -> None:
-        with self.assertRaises(ValidationError):
-            TrainLoraStartRequest(model="no_such_model")
 
 
 class GalleryDisplaySettingsUpdateSchemaTests(unittest.TestCase):

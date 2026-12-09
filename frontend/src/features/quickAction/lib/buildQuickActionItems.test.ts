@@ -957,7 +957,6 @@ describe("buildFilterItems", () => {
 
 function job(id: string, folder: string, overrides: Partial<Job> = {}): Job {
   return {
-    workflow_edited: false,
     generates: false,
     undoable: false,
     id,
@@ -1036,7 +1035,7 @@ describe("buildJobItems", () => {
     const items = buildJobItems([job("j1", folder)], [externalJob("ostris-1", folder)], vi.fn());
     const [surviving] = orderQuickActionItems(sections({ jobs: items }));
 
-    expect(surviving.detail).toBe("LoRA training · Running");
+    expect(surviving.detail).toBe("AI-Toolkit · Running");
   });
 
   it("matches its folder name, and nothing the row does not show", () => {

@@ -129,8 +129,8 @@ How the LoRAs are added:
 
 ### Run a showcase
 
-1. Open the folder the files should go to. Showcase results use the same [file naming and numbering as generation presets](#generate-media). If a LoRA was trained on this folder, the dialog warns you, because [training reads every file in it](ai-toolkit.md#start-a-run).
-2. Choose **LoRA showcase**, a preset, and under **LoRA to showcase** up to 8 LoRAs. **Every save of** a recent training run picks that run's saves in training order.
+1. Open the folder the files should go to. Showcase results use the same [file naming and numbering as generation presets](#generate-media).
+2. Choose **LoRA showcase**, a preset, and under **LoRA to showcase** up to 8 LoRAs.
 3. Add up to 50 items. Untick one to keep it without rendering it. Each item sets its own [custom inputs](#custom-inputs); an empty one runs the value the preset was saved with.
 4. Optionally set a **File name prefix**, turn on **Save as caption** beside **Prompt** for every item, or **Make a showcase sheet**, then start.
 

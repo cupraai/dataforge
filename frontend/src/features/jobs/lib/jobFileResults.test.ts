@@ -55,12 +55,6 @@ describe("jobFileResults", () => {
     ]);
   });
 
-  it("leaves training samples out of the list", () => {
-    const results = [makeResult("sample.jpg", "sample"), makeResult("done.png", "success")];
-
-    expect(sortResultsForDisplay(results).map((result) => result.name)).toEqual(["done.png"]);
-  });
-
   it("groups outcomes with the ones needing attention first", () => {
     const groups = groupResultsForDisplay(
       sortResultsForDisplay([

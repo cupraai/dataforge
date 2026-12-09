@@ -1,52 +1,30 @@
-"""Build and launch Ostris AI-Toolkit training jobs from a YAML template."""
+"""Samples and loss of Ostris AI-Toolkit runs, read from its training folder."""
 
 from __future__ import annotations
 
 import re
 import sqlite3
 from contextlib import closing
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import httpx
-import yaml
 
 from constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from external.ostris_jobs import (
     OSTRIS_REQUEST_TIMEOUT_SECONDS,
-    create_ostris_job,
     fetch_ostris_job_by_name,
     fetch_ostris_training_folder,
     job_sample_prompts,
     open_ostris_client,
-    queue_ostris_job,
-    start_ostris_queue,
 )
 from external.trainer_port import loss_points, loss_steps_per_point
 from schemas import TrainingLossResponse, TrainingSample, TrainingSamplesResponse
-
-TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "ostris_templates"
-
-DEFAULT_TRAINING_MODEL = "krea2_turbo"
-
-# An allowlist, so no requested string reaches the filesystem.
-TRAINING_TEMPLATES: dict[str, str] = {
-    "krea2_raw": "krea2_raw.yml",
-    "krea2_turbo": "krea2_turbo.yml",
-    "moss_image_sft": "moss_image_sft.yml",
-    "qwen_image_2": "qwen_image_2.yml",
-    "qwen_image_2_turbo": "qwen_image_2_turbo.yml",
-    "h3_fl2va": "h3_fl2va.yml",
-    "h3_ref2va": "h3_ref2va.yml",
-}
 
 SAMPLES_DIR_NAME = "samples"
 # AI-Toolkit's own loss graph reads this log (toolkit/logging_aitk.py).
 LOSS_LOG_NAME = "loss_log.db"
 LOSS_METRIC_KEY = "loss/loss"
-
-MAX_TEMPLATE_TEXT_LENGTH = 256 * 1024
 
 
 # "<epoch millis>__<step zero-padded to 9>_<prompt index>.<ext>".
@@ -62,126 +40,13 @@ def _sample_preference(path: Path) -> tuple[int, int, str]:
     return (1, 0, suffix)
 
 
-class OstrisTrainingError(Exception):
-    pass
-
-
-def _process_config(config: dict[str, Any], source: str = "training template") -> dict[str, Any]:
-    section = config.get("config")
-    process = section.get("process") if isinstance(section, dict) else None
-    if not isinstance(process, list) or not process or not isinstance(process[0], dict):
-        raise OstrisTrainingError(f"The {source} has no process configuration.")
-    return process[0]
-
-
-def read_training_template_text(model: str = DEFAULT_TRAINING_MODEL) -> str:
-    """Raw text: parsing and re-dumping would drop comments."""
-    filename = TRAINING_TEMPLATES.get(model)
-    if filename is None:
-        raise OstrisTrainingError(f'Unknown training model "{model}".')
-
-    try:
-        return (TEMPLATES_DIR / filename).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise OstrisTrainingError(f"Could not read the training template {filename}.") from exc
-
-
-def parse_training_template(raw: str, *, source: str = "training template") -> dict[str, Any]:
-    """Checks the shape ``build_training_config`` fills."""
-    if len(raw) > MAX_TEMPLATE_TEXT_LENGTH:
-        raise OstrisTrainingError(
-            f"The {source} is larger than {MAX_TEMPLATE_TEXT_LENGTH // 1024} KB."
-        )
-
-    try:
-        template = yaml.safe_load(raw)
-    except yaml.YAMLError as exc:
-        raise OstrisTrainingError(f"The {source} is not valid YAML: {exc}") from exc
-
-    if not isinstance(template, dict):
-        raise OstrisTrainingError(f"The {source} is not a mapping.")
-
-    process = _process_config(template, source)
-
-    datasets = process.get("datasets")
-    if not isinstance(datasets, list) or not datasets or not isinstance(datasets[0], dict):
-        raise OstrisTrainingError(f"The {source} has no dataset configuration.")
-
-    if not isinstance(process.get("sample"), dict):
-        raise OstrisTrainingError(f"The {source} has no sample configuration.")
-
-    return template
-
-
-def load_training_template(model: str = DEFAULT_TRAINING_MODEL) -> dict[str, Any]:
-    return parse_training_template(
-        read_training_template_text(model), source=TRAINING_TEMPLATES[model]
-    )
-
-
-def build_training_config(
-    template: dict[str, Any],
-    *,
-    name: str,
-    training_folder: str,
-    dataset_folder: str,
-    trigger_word: str = "",
-    prompts: list[str],
-    caption_ext: str,
-) -> dict[str, Any]:
-    """Every other setting is untouched."""
-    config = deepcopy(template)
-    process = _process_config(config)
-
-    config["config"]["name"] = name
-    process["training_folder"] = training_folder
-    process["trigger_word"] = trigger_word.strip() or None
-
-    process["datasets"][0]["folder_path"] = dataset_folder
-    process["datasets"][0]["caption_ext"] = caption_ext
-    process["sample"]["samples"] = [{"prompt": prompt} for prompt in prompts]
-
-    meta = config.get("meta")
-    if isinstance(meta, dict):
-        meta["name"] = name
-
-    return config
-
-
-def create_and_start_training(
-    client: httpx.Client,
-    *,
-    name: str,
-    gpu_ids: str,
-    config: dict[str, Any],
-) -> str:
-    """Create, queue and start the GPU queue; returns the job id."""
-    response = create_ostris_job(client, name=name, gpu_ids=gpu_ids, job_config=config)
-    if response.status_code == 409:
-        raise OstrisTrainingError(f'A training job named "{name}" already exists in AI-Toolkit.')
-    response.raise_for_status()
-
-    payload = response.json()
-    job_id = payload.get("id") if isinstance(payload, dict) else None
-    if not isinstance(job_id, str) or not job_id:
-        raise OstrisTrainingError("AI-Toolkit did not return an id for the new training job.")
-
-    queue_ostris_job(client, job_id)
-    start_ostris_queue(client, gpu_ids)
-    return job_id
-
-
-def training_samples_folder(training_folder: str, name: str) -> Path:
-    return Path(training_folder) / name / SAMPLES_DIR_NAME
-
-
 def list_training_samples(
     training_folder: str,
     name: str,
     prompts: list[str],
 ) -> tuple[list[dict[str, Any]], int | None]:
     """In prompt order, with their prompts attached."""
-    samples_folder = training_samples_folder(training_folder, name)
+    samples_folder = Path(training_folder) / name / SAMPLES_DIR_NAME
     try:
         entries = [entry for entry in samples_folder.iterdir() if entry.is_file()]
     except OSError:

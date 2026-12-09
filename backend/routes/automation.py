@@ -33,11 +33,6 @@ from external.comfy_workflows import (
     resolve_custom_inputs,
     with_run_values,
 )
-from external.ostris_training import (
-    OstrisTrainingError,
-    parse_training_template,
-    read_training_template_text,
-)
 from filesystem import path_leaf_name
 from routes._helpers import job_response, resolve_folder
 from schemas import (
@@ -78,11 +73,6 @@ from schemas import (
     SetCaptionsStartRequest,
     SplitVideoStartRequest,
     StripMetadataStartRequest,
-    TrainingModel,
-    TrainingTemplateCheckRequest,
-    TrainingTemplateCheckResponse,
-    TrainingTemplateResponse,
-    TrainLoraStartRequest,
     TrimVideoStartRequest,
     VerifyCaptionsStartRequest,
     WatermarkImageInfo,
@@ -476,33 +466,3 @@ def map_comfy_workflow(body: ComfyWorkflowMapRequest) -> ComfyPresetMapResponse:
         name=workflow.preset,
         branch=None if branch is None else ComfyOutputBranch.model_validate(asdict(branch)),
     )
-
-
-@router.post("/automation/train-lora", response_model=JobResponse)
-def start_train_lora_job(
-    path: str = FOLDER_QUERY, body: TrainLoraStartRequest = TrainLoraStartRequest()
-) -> JobResponse:
-    return _start_job("train_lora", path, body)
-
-
-@router.get("/automation/train-lora/template", response_model=TrainingTemplateResponse)
-def get_train_lora_template(
-    model: TrainingModel = Query("krea2_turbo", description="Which model's template to read"),
-) -> TrainingTemplateResponse:
-    try:
-        return TrainingTemplateResponse(model=model, yaml=read_training_template_text(model))
-    except OstrisTrainingError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-@router.post("/automation/train-lora/template/check", response_model=TrainingTemplateCheckResponse)
-def check_train_lora_template(
-    body: TrainingTemplateCheckRequest,
-) -> TrainingTemplateCheckResponse:
-    """Whether an edited template would start; a 200 either way."""
-    try:
-        parse_training_template(body.template, source="edited training template")
-    except OstrisTrainingError as exc:
-        return TrainingTemplateCheckResponse(ok=False, error=str(exc))
-
-    return TrainingTemplateCheckResponse(ok=True)

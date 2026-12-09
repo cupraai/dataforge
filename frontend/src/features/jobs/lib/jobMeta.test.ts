@@ -14,7 +14,6 @@ const ready: JobStartContext = {
   hasFolder: true,
   starting: false,
   itemCount: 1,
-  folderCount: 1,
   availability: {
     syspromptApplies: true,
     hasCaptionBackup: true,
@@ -37,7 +36,7 @@ describe("jobStartBlock", () => {
 
 describe("jobStartBlock scope", () => {
   it("lets generation start in an empty folder, which nothing else can run on", () => {
-    const empty = { ...ready, itemCount: 0, folderCount: 0 };
+    const empty = { ...ready, itemCount: 0 };
 
     // Run ComfyUI workflow opens anyway; its dialog refuses a preset that edits files.
     expect(JOB_TYPES.filter((type) => !jobStartBlock(type, empty).blocked)).toEqual([
@@ -98,7 +97,7 @@ describe("JOB_GROUPS", () => {
       "backup_captions",
       "restore_captions",
     ]);
-    expect(byId.integrations).toEqual(["comfy_run", "comfy_showcase", "train_lora"]);
+    expect(byId.integrations).toEqual(["comfy_run", "comfy_showcase"]);
   });
 });
 

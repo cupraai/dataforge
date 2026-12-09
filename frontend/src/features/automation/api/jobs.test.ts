@@ -9,7 +9,7 @@ vi.mock("@/shared/api/http", () => ({
   postJson: postJsonMock,
 }));
 
-import { startAutomationJob, trainLoraBody } from "./jobs";
+import { startAutomationJob } from "./jobs";
 import type { postJson } from "@/shared/api/http";
 
 describe("automation API", () => {
@@ -29,7 +29,6 @@ describe("automation API", () => {
       ["batch_rename", "batch-rename"],
       ["backup_captions", "backup-captions"],
       ["restore_captions", "restore-captions"],
-      ["train_lora", "train-lora"],
       ["watermark", "watermark"],
       ["auto_adjust", "auto-adjust"],
       ["resize", "resize"],
@@ -77,9 +76,9 @@ describe("automation API", () => {
     postJsonMock.mockResolvedValue({ id: "job-4", status: "queued" });
 
     // Job type selects the body shape; a camelCase slip must fail to compile.
-    await startAutomationJob("train_lora", "C:\\Photos", {
-      // @ts-expect-error -- the wire field is lora_name
-      loraName: "sample_train_v1",
+    await startAutomationJob("batch_rename", "C:\\Photos", {
+      // @ts-expect-error -- the wire field is start_number
+      startNumber: 7,
     });
     await startAutomationJob("batch_rename", "C:\\Photos", {
       // @ts-expect-error -- overwrite belongs to set_captions
@@ -94,23 +93,5 @@ describe("automation API", () => {
         overwrite: true,
       },
     );
-  });
-
-  it("maps the settings dialogs onto their wire fields", () => {
-    expect(
-      trainLoraBody({
-        loraName: "sample_train_v1",
-        triggerWord: "sampletoken",
-        prompts: ["a mountain lake at sunrise"],
-        model: "h3_fl2va",
-        template: null,
-      }),
-    ).toEqual({
-      lora_name: "sample_train_v1",
-      trigger_word: "sampletoken",
-      prompts: ["a mountain lake at sunrise"],
-      model: "h3_fl2va",
-      template: null,
-    });
   });
 });

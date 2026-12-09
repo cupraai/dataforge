@@ -294,7 +294,6 @@ JOB_TYPE_LABELS: dict[str, str] = {
     "check_caption_rules": "Lint captions",
     "edit_captions": "Edit captions",
     "replace_captions": "Find & replace",
-    "train_lora": "LoRA training",
     "batch_rename": "Rename",
     "strip_metadata": "Strip metadata",
     "find_duplicates": "Find duplicates",

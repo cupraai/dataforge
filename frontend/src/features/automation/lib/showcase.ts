@@ -41,14 +41,6 @@ export function loraLabel(name: string, compared: readonly string[]): string {
   return lora.stem;
 }
 
-/** A run's saves in training order, the final save last. */
-export function savesOfRun(loras: readonly ComfyLora[], run: string): string[] {
-  return loras
-    .filter((lora) => lora.run === run)
-    .sort((a, b) => (a.step ?? Infinity) - (b.step ?? Infinity))
-    .map((lora) => lora.name);
-}
-
 export interface ShowcaseTotals {
   items: number;
   loras: number;

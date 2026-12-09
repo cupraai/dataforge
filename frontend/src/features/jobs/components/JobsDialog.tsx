@@ -33,12 +33,7 @@ import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useTicker } from "@/shared/hooks/useTicker";
 import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import { classNames } from "@/shared/lib/classNames";
-import {
-  isActiveJobStatus,
-  isTrainLoraCoTrackedByExternal,
-  queueSpot,
-  runningJobCount,
-} from "@/features/jobs/lib/jobs";
+import { isActiveJobStatus, queueSpot, runningJobCount } from "@/features/jobs/lib/jobs";
 import {
   EXTERNAL_TRAINER_LABELS,
   externalJobKey,
@@ -201,9 +196,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
   const filtering = !isDefaultJobFilters(filters);
   const matches = (job: (typeof jobs)[number]) => matchesJobFilters(job, filters, currentFolder);
   // The live copy wins so progress keeps moving; re-filtering drops a job whose status moved on.
-  const localJobs = mergeJobLists(jobs.filter(matches), history.jobs).filter(
-    (job) => matches(job) && !isTrainLoraCoTrackedByExternal(job, externalJobs),
-  );
+  const localJobs = mergeJobLists(jobs.filter(matches), history.jobs).filter(matches);
   const sections = groupJobsForDrawer(localJobs, seenAtMs, nowMs);
   const hasLocalJobs = localJobs.length > 0;
   const hasExternalJobs = externalJobs.length > 0;
@@ -277,7 +270,6 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
         onDelete={(jobId) => {
           void deleteJob(jobId).finally(() => history.reload());
         }}
-        onLightboxOpenChange={setLightboxOpen}
       />
     );
   };

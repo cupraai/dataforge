@@ -7,7 +7,6 @@ const START_MS = Date.parse("2026-01-01T12:00:00.000Z");
 
 function makeJob(overrides: Partial<Job> = {}): Job {
   return {
-    workflow_edited: false,
     generates: false,
     undoable: false,
     id: "job-1",
@@ -108,34 +107,5 @@ describe("useJobTimeLabel", () => {
     expect(clearInterval.mock.calls.length).toBe(callsBefore);
 
     clearInterval.mockRestore();
-  });
-
-  it("estimates train_lora from the Ostris sec/iter the runner recorded", () => {
-    const trainingJob = makeJob({
-      job_type: "train_lora",
-      external_ref: "sample_train_v1",
-      processed: 100,
-      total: 200,
-      stats: { step: 100, total_steps: 200, speed_ms_per_step: 2000 },
-    });
-
-    const { result } = renderHook(() => useJobTimeLabel(trainingJob));
-
-    // 100 steps left * 2s = 200s.
-    expect(result.current).toBe("~4 min left");
-  });
-
-  it("waits for a reported speed rather than guessing from elapsed time", () => {
-    const trainingJob = makeJob({
-      job_type: "train_lora",
-      external_ref: "sample_train_v1",
-      processed: 1,
-      total: 1000,
-      stats: { step: 1, total_steps: 1000 },
-    });
-
-    const { result } = renderHook(() => useJobTimeLabel(trainingJob));
-
-    expect(result.current).toBe("Estimating...");
   });
 });
