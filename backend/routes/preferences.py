@@ -46,7 +46,7 @@ def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
 
 @router.get("/preferences/gallery-display", response_model=GalleryDisplaySettingsResponse)
 def read_gallery_display_settings(
-    path: str = Query(..., description="Folder path; its display mode and sort are returned"),
+    path: str = Query(..., description="Folder path; its display mode, sort and filters"),
 ) -> GalleryDisplaySettingsResponse:
     return get_gallery_display_settings(folder_path=path)
 
@@ -56,7 +56,13 @@ def write_gallery_display_settings(
     body: GalleryDisplaySettingsUpdate,
 ) -> GalleryDisplaySettingsResponse:
     return update_gallery_display_settings(
-        mode=body.mode, sort=body.sort, folder_path=body.folder_path
+        mode=body.mode,
+        sort=body.sort,
+        caption_filter=body.caption_filter,
+        media_type_filter=body.media_type_filter,
+        file_filter=body.file_filter,
+        ranges=body.ranges,
+        folder_path=body.folder_path,
     )
 
 

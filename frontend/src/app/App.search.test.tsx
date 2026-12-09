@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
@@ -186,6 +186,50 @@ describe("App: search and filters", () => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "View waves.mp4" })).not.toBeInTheDocument();
     });
+  });
+
+  it("remembers each folder's filters", async () => {
+    const user = userEvent.setup();
+    const pendingHome = {
+      ...homeFolder,
+      items: homeFolder.items.map((item) =>
+        item.name === "sunset.png" ? { ...item, has_candidate: true } : item,
+      ),
+    };
+    installMockBackend({
+      folderByPath: {
+        undefined: pendingHome,
+        [HOME_PATH]: pendingHome,
+      },
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Filter media" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Images \(\d+\)/ }));
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: /ComfyUI candidates \(\d+\)/ }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
+    });
+
+    // Neither filter follows into a folder that has none of its own.
+    await user.click(screen.getByRole("button", { name: /Vacation/ }));
+
+    expect(await screen.findByRole("button", { name: "View lake.png" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove media type filter" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove file filter" })).not.toBeInTheDocument();
+
+    act(() => window.history.back());
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Remove media type filter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove file filter" })).toBeInTheDocument();
   });
 
   it("shows caption filter empty state when subfolders are present", async () => {

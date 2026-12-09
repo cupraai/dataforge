@@ -357,6 +357,155 @@ class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
 
         self.assertEqual(json.loads(row[0])["sort_by_folder"], {})
 
+    def test_file_filter_is_stored_per_folder(self) -> None:
+        folder = r"C:\datasets\sample"
+        client.put(
+            "/api/preferences/gallery-display", json={"sort": "name-asc", "folder_path": folder}
+        )
+
+        response = client.put(
+            "/api/preferences/gallery-display",
+            json={"file_filter": "not-edited", "folder_path": folder},
+        )
+
+        self.assertEqual(response.json()["file_filter"], "not-edited")
+        self.assertEqual(response.json()["sort"], "name-asc")
+
+        def file_filter_of(folder: str) -> str:
+            return client.get(f"/api/preferences/gallery-display?path={quote(folder)}").json()[
+                "file_filter"
+            ]
+
+        self.assertEqual(file_filter_of(folder), "not-edited")
+        self.assertEqual(file_filter_of(r"C:\datasets\other"), "all")
+
+    def test_an_unknown_file_filter_leaves_the_folders_filter_alone(self) -> None:
+        folder = r"C:\Photos\A"
+        client.put(
+            "/api/preferences/gallery-display",
+            json={"file_filter": "duplicates", "folder_path": folder},
+        )
+
+        response = client.put(
+            "/api/preferences/gallery-display",
+            json={"file_filter": "not-a-real-filter", "folder_path": folder},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["file_filter"], "duplicates")
+
+    def test_the_default_file_filter_is_not_stored(self) -> None:
+        folder = r"C:\Photos\A"
+        for file_filter in ("candidates", "all"):
+            client.put(
+                "/api/preferences/gallery-display",
+                json={"file_filter": file_filter, "folder_path": folder},
+            )
+
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT value FROM preferences WHERE key = ?",
+                (GALLERY_DISPLAY_SETTINGS_KEY,),
+            ).fetchone()
+
+        self.assertEqual(json.loads(row[0])["file_filter_by_folder"], {})
+
+    def test_every_filter_axis_is_stored_per_folder(self) -> None:
+        folder = r"C:\datasets\sample"
+        client.put(
+            "/api/preferences/gallery-display",
+            json={
+                "caption_filter": "uncaptioned",
+                "media_type_filter": "video",
+                "file_filter": "duplicates",
+                "ranges": {"duration": {"min": 2, "max": 10}},
+                "folder_path": folder,
+            },
+        )
+
+        def view_of(folder: str) -> dict[str, object]:
+            return client.get(f"/api/preferences/gallery-display?path={quote(folder)}").json()
+
+        saved = view_of(folder)
+        self.assertEqual(saved["caption_filter"], "uncaptioned")
+        self.assertEqual(saved["media_type_filter"], "video")
+        self.assertEqual(saved["file_filter"], "duplicates")
+        self.assertEqual(
+            saved["ranges"],
+            {"megapixels": None, "duration": {"min": 2, "max": 10}, "caption_length": None},
+        )
+
+        other = view_of(r"C:\datasets\other")
+        self.assertEqual(other["caption_filter"], "all")
+        self.assertEqual(other["media_type_filter"], "all")
+        self.assertEqual(
+            other["ranges"], {"megapixels": None, "duration": None, "caption_length": None}
+        )
+
+    def test_saving_one_filter_keeps_the_others(self) -> None:
+        folder = r"C:\Photos\A"
+        client.put(
+            "/api/preferences/gallery-display",
+            json={"media_type_filter": "image", "folder_path": folder},
+        )
+
+        response = client.put(
+            "/api/preferences/gallery-display",
+            json={"caption_filter": "issue", "folder_path": folder},
+        )
+
+        self.assertEqual(response.json()["media_type_filter"], "image")
+        self.assertEqual(response.json()["caption_filter"], "issue")
+
+    def test_ranges_are_replaced_whole_and_unusable_ones_dropped(self) -> None:
+        folder = r"C:\Photos\A"
+        response = client.put(
+            "/api/preferences/gallery-display",
+            json={
+                "ranges": {
+                    "megapixels": {"min": None, "max": None},
+                    "duration": {"min": 8, "max": 2},
+                    "caption_length": {"min": 400},
+                },
+                "folder_path": folder,
+            },
+        )
+
+        self.assertEqual(
+            response.json()["ranges"],
+            {"megapixels": None, "duration": None, "caption_length": {"min": 400, "max": None}},
+        )
+
+        client.put("/api/preferences/gallery-display", json={"ranges": {}, "folder_path": folder})
+
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT value FROM preferences WHERE key = ?",
+                (GALLERY_DISPLAY_SETTINGS_KEY,),
+            ).fetchone()
+
+        self.assertEqual(json.loads(row[0])["ranges_by_folder"], {})
+
+    def test_an_unknown_caption_or_media_type_filter_is_ignored(self) -> None:
+        folder = r"C:\Photos\A"
+        client.put(
+            "/api/preferences/gallery-display",
+            json={
+                "caption_filter": "captioned",
+                "media_type_filter": "audio",
+                "folder_path": folder,
+            },
+        )
+
+        response = client.put(
+            "/api/preferences/gallery-display",
+            json={"caption_filter": "bogus", "media_type_filter": "bogus", "folder_path": folder},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["caption_filter"], "captioned")
+        self.assertEqual(response.json()["media_type_filter"], "audio")
+
     def test_ui_settings_no_longer_carry_a_sort(self) -> None:
         self.assertNotIn("sort", client.get("/api/preferences/ui").json())
 
@@ -458,6 +607,31 @@ class RememberedDataEndpointTests(unittest.TestCase):
             f"/api/preferences/gallery-display?path={quote(r'C:\datasets\third')}"
         ).json()
         self.assertEqual(read_back["sort"], "date-desc")
+
+    def test_a_folder_with_only_a_remembered_file_filter_counts_and_is_forgotten(self) -> None:
+        folder = r"C:\datasets\third"
+        client.put(
+            "/api/preferences/gallery-display",
+            json={"file_filter": "quality", "folder_path": folder},
+        )
+
+        self.assertEqual(
+            client.get("/api/preferences/remembered").json()["display_mode_folders"], 1
+        )
+
+        client.delete("/api/preferences/remembered/display-modes")
+        read_back = client.get(f"/api/preferences/gallery-display?path={quote(folder)}").json()
+        self.assertEqual(read_back["file_filter"], "all")
+
+    def test_a_folder_with_only_remembered_ranges_counts(self) -> None:
+        client.put(
+            "/api/preferences/gallery-display",
+            json={"ranges": {"megapixels": {"min": 1}}, "folder_path": r"C:\datasets\third"},
+        )
+
+        self.assertEqual(
+            client.get("/api/preferences/remembered").json()["display_mode_folders"], 1
+        )
 
     def test_forgetting_job_options_keeps_the_latest_choices(self) -> None:
         self._remember_two_folders()

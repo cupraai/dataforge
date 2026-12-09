@@ -22,6 +22,7 @@ version heading when a minor or major version is cut.
 - **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** take turns: only a few run at once across all folders, two or one per eight processor threads, and the rest wait as queued. Other jobs never wait for them.
 - The backend console shows only warnings and errors by default, so it no longer logs every request and health check. Set `DATAFORGE_LOG_LEVEL=INFO` for the previous output.
 - The default vision model id is now `Qwen/Qwen4-35B-A3B`, and [Configuration](docs/configuration.md#tested-models) recommends Qwen4 35B A3B, with an uncensored community variant. Qwen3.8 27B stays the recommended dense model. A model id saved in Settings is kept.
+- Each folder remembers its own filters, like its sort: media type, caption status, **Files**, and ranges. A folder you are checking for **Duplicates** opens with that filter again, and opening another folder no longer carries your filters over. The search still does.
 
 ### Removed
 

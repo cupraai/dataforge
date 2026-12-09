@@ -115,7 +115,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
   let folderFavorites: string[] | null = options.folderFavorites ?? null;
   let savedSettings = appSettings();
   let remembered = { job_option_folders: 3, display_mode_folders: 2 };
-  const galleryViews = new Map<string, { mode: string; sort: string }>();
+  const galleryViews = new Map<string, Record<string, unknown>>();
   const savedSnippets = new Map<string, { name: string; text: string }[]>();
   let showcaseSets: { name: string }[] = [];
   let workflows: Workflow[] = options.workflows ?? [];
@@ -746,12 +746,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     if (url.pathname === "/api/preferences/gallery-display") {
       const body = method === "PUT" && init?.body ? JSON.parse(init.body as string) : {};
       const folder = String(body.folder_path ?? url.searchParams.get("path") ?? "");
+      const { folder_path: _folder, ...change } = body as Record<string, unknown>;
       const view = {
         mode: "large",
         sort: FIXTURE_SORT,
+        caption_filter: "all",
+        media_type_filter: "all",
+        file_filter: "all",
+        ranges: {},
         ...galleryViews.get(folder),
-        ...(body.mode ? { mode: body.mode } : {}),
-        ...(body.sort ? { sort: body.sort } : {}),
+        ...Object.fromEntries(Object.entries(change).filter(([, value]) => value != null)),
       };
       galleryViews.set(folder, view);
       return jsonResponse({ ...view, folder_path: folder });

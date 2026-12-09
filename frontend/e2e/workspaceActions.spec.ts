@@ -1,7 +1,9 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { FolderResponse, Job, JobFileResult, SystemSpecs } from "../src/shared/types";
-import { WORKSPACE, openWorkspace, settleAnimations } from "./workspace";
+import { WORKSPACE, clearWorkspaceFilters, openWorkspace, settleAnimations } from "./workspace";
+
+test.afterEach(async ({ request }) => clearWorkspaceFilters(request));
 
 const specs: SystemSpecs = {
   cpu_name: "Intel Core i7-12700K",

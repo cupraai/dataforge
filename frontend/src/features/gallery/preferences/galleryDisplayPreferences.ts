@@ -1,6 +1,21 @@
 import { folderCaseKey } from "@/features/folder/lib/folderPath";
 import { isGalleryDisplayMode, parseDisplayMode } from "@/features/gallery/lib/displayMode";
-import { isSortOption, parseSortOption, type SortOption } from "@/features/gallery/lib/query";
+import {
+  isFileFilter,
+  isItemFilter,
+  isMediaTypeFilter,
+  isSortOption,
+  parseFileFilter,
+  parseItemFilter,
+  parseMediaTypeFilter,
+  parseRanges,
+  parseSortOption,
+  type FileFilter,
+  type GalleryRanges,
+  type ItemFilter,
+  type MediaTypeFilter,
+  type SortOption,
+} from "@/features/gallery/lib/query";
 import { putJson, requestJson } from "@/shared/api/http";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type {
@@ -9,11 +24,35 @@ import type {
   GalleryDisplaySettingsUpdate,
 } from "@/shared/types";
 
+/** Everything in the filter menu; search is not, and stays with the session. */
+export interface GalleryFilters {
+  filter: ItemFilter;
+  mediaTypeFilter: MediaTypeFilter;
+  fileFilter: FileFilter;
+  ranges: GalleryRanges;
+}
+
+export const NO_GALLERY_FILTERS: GalleryFilters = {
+  filter: "all",
+  mediaTypeFilter: "all",
+  fileFilter: "all",
+  ranges: {},
+};
+
 /** How one folder's gallery is shown; each folder remembers its own. */
-export interface GalleryView {
+export interface GalleryView extends GalleryFilters {
   mode: GalleryDisplayMode;
   sort: SortOption;
 }
+
+const WIRE_FIELDS = {
+  mode: "mode",
+  sort: "sort",
+  filter: "caption_filter",
+  mediaTypeFilter: "media_type_filter",
+  fileFilter: "file_filter",
+  ranges: "ranges",
+} as const satisfies Record<keyof GalleryView, keyof GalleryDisplaySettingsUpdate>;
 
 const CACHE_KEY = "gallery-views";
 const CACHE_LIMIT = 50;
@@ -24,23 +63,28 @@ function cacheKeyFor(folderPath: string): string {
   return folderCaseKey(folderPath);
 }
 
-function isGalleryView(value: unknown): value is GalleryView {
-  if (typeof value !== "object" || value === null) return false;
-  const { mode, sort } = value as Record<string, unknown>;
-  return (
-    typeof mode === "string" &&
-    isGalleryDisplayMode(mode) &&
-    typeof sort === "string" &&
-    isSortOption(sort)
-  );
+/** A mirrored view, or `null` for one with an unknown choice. */
+function parseView(value: unknown): GalleryView | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { mode, sort, filter, mediaTypeFilter, fileFilter, ranges } = value as Record<
+    string,
+    unknown
+  >;
+  if (typeof mode !== "string" || !isGalleryDisplayMode(mode)) return null;
+  if (typeof sort !== "string" || !isSortOption(sort)) return null;
+  if (typeof filter !== "string" || !isItemFilter(filter)) return null;
+  if (typeof mediaTypeFilter !== "string" || !isMediaTypeFilter(mediaTypeFilter)) return null;
+  if (typeof fileFilter !== "string" || !isFileFilter(fileFilter)) return null;
+  return { mode, sort, filter, mediaTypeFilter, fileFilter, ranges: parseRanges(ranges) };
 }
 
 function parseCache(value: unknown): ViewCache | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, GalleryView] =>
-      isGalleryView(entry[1]),
-    ),
+    Object.entries(value).flatMap(([key, entry]) => {
+      const view = parseView(entry);
+      return view ? [[key, view]] : [];
+    }),
   );
 }
 
@@ -73,7 +117,14 @@ function cacheGalleryView(folderPath: string, view: GalleryView): void {
 }
 
 function viewFromWire(data: GalleryDisplaySettingsResponse): GalleryView {
-  return { mode: parseDisplayMode(data.mode), sort: parseSortOption(data.sort) };
+  return {
+    mode: parseDisplayMode(data.mode),
+    sort: parseSortOption(data.sort),
+    filter: parseItemFilter(data.caption_filter),
+    mediaTypeFilter: parseMediaTypeFilter(data.media_type_filter),
+    fileFilter: parseFileFilter(data.file_filter),
+    ranges: parseRanges(data.ranges),
+  };
 }
 
 export async function fetchGalleryView(folderPath: string): Promise<GalleryView> {
@@ -93,7 +144,11 @@ export async function updateGalleryView(
 ): Promise<GalleryView> {
   cacheGalleryView(folderPath, view);
 
-  const body: GalleryDisplaySettingsUpdate = { ...change, folder_path: folderPath };
+  const body: GalleryDisplaySettingsUpdate = { folder_path: folderPath };
+  for (const [field, value] of Object.entries(change)) {
+    if (value === undefined) continue;
+    Object.assign(body, { [WIRE_FIELDS[field as keyof GalleryView]]: value });
+  }
   const saved = viewFromWire(
     await putJson<GalleryDisplaySettingsResponse>("/api/preferences/gallery-display", body),
   );

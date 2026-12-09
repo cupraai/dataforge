@@ -8,31 +8,13 @@ describe("gallery session preferences", () => {
     window.sessionStorage.clear();
   });
 
-  it("reads and writes the unified session query key", () => {
-    cacheGallerySessionQuery({
-      filter: "captioned",
-      mediaTypeFilter: "image",
-      searchQuery: "sunset",
-      searchRegex: true,
-      searchNames: false,
-    });
+  it("reads and writes the search under the session key", () => {
+    cacheGallerySessionQuery({ searchQuery: "sunset", searchRegex: true, searchNames: false });
 
     expect(window.sessionStorage.getItem(SESSION_QUERY_CACHE_KEY)).toBe(
-      JSON.stringify({
-        filter: "captioned",
-        mediaTypeFilter: "image",
-        fileFilter: "all",
-        ranges: {},
-        searchQuery: "sunset",
-        searchRegex: true,
-        searchNames: false,
-      }),
+      JSON.stringify({ searchQuery: "sunset", searchRegex: true, searchNames: false }),
     );
     expect(readGallerySessionQuery()).toEqual({
-      filter: "captioned",
-      mediaTypeFilter: "image",
-      fileFilter: "all",
-      ranges: {},
       searchQuery: "sunset",
       searchRegex: true,
       searchNames: false,
@@ -40,26 +22,14 @@ describe("gallery session preferences", () => {
   });
 
   it("merges partial updates with the current session query", () => {
-    cacheGallerySessionQuery({
-      filter: "uncaptioned",
-      mediaTypeFilter: "all",
-      // Also covers a non-default surviving a partial merge.
-      fileFilter: "duplicates",
-      searchQuery: "lake",
-      searchRegex: false,
-      searchNames: true,
-    });
+    cacheGallerySessionQuery({ searchQuery: "lake", searchRegex: true, searchNames: false });
 
     cacheGallerySessionQuery({ searchQuery: "mountain" });
 
     expect(readGallerySessionQuery()).toEqual({
-      filter: "uncaptioned",
-      mediaTypeFilter: "all",
-      fileFilter: "duplicates",
-      ranges: {},
       searchQuery: "mountain",
-      searchRegex: false,
-      searchNames: true,
+      searchRegex: true,
+      searchNames: false,
     });
   });
 
@@ -67,33 +37,19 @@ describe("gallery session preferences", () => {
     window.sessionStorage.setItem(SESSION_QUERY_CACHE_KEY, "{not-json");
 
     expect(readGallerySessionQuery()).toEqual({
-      filter: "all",
-      mediaTypeFilter: "all",
-      fileFilter: "all",
-      ranges: {},
       searchQuery: "",
       searchRegex: false,
       searchNames: true,
     });
   });
 
-  it("falls back when stored filter values are invalid", () => {
+  it("falls back when stored values have the wrong type", () => {
     window.sessionStorage.setItem(
       SESSION_QUERY_CACHE_KEY,
-      JSON.stringify({
-        filter: "bogus",
-        mediaTypeFilter: "bogus",
-        searchQuery: 42,
-        searchRegex: "",
-        searchNames: "yes",
-      }),
+      JSON.stringify({ searchQuery: 42, searchRegex: "", searchNames: "yes" }),
     );
 
     expect(readGallerySessionQuery()).toEqual({
-      filter: "all",
-      mediaTypeFilter: "all",
-      fileFilter: "all",
-      ranges: {},
       searchQuery: "",
       searchRegex: false,
       searchNames: true,
@@ -103,49 +59,9 @@ describe("gallery session preferences", () => {
   it("defaults searchNames to true when the stored key is missing", () => {
     window.sessionStorage.setItem(
       SESSION_QUERY_CACHE_KEY,
-      JSON.stringify({
-        filter: "all",
-        mediaTypeFilter: "all",
-        searchQuery: "",
-        searchRegex: false,
-      }),
+      JSON.stringify({ searchQuery: "", searchRegex: false }),
     );
 
     expect(readGallerySessionQuery().searchNames).toBe(true);
-  });
-
-  it("keeps ranges across partial updates", () => {
-    cacheGallerySessionQuery({ ranges: { duration: { min: 2, max: 4 } } });
-    cacheGallerySessionQuery({ searchQuery: "river" });
-
-    expect(readGallerySessionQuery().ranges).toEqual({ duration: { min: 2, max: 4 } });
-  });
-
-  it("drops stored ranges that are not numbers, empty or inverted", () => {
-    window.sessionStorage.setItem(
-      SESSION_QUERY_CACHE_KEY,
-      JSON.stringify({
-        ranges: {
-          megapixels: { min: "1", max: null },
-          duration: { min: 8, max: 2 },
-          caption_length: { min: 400, max: null },
-          unknown_axis: { min: 1 },
-        },
-      }),
-    );
-
-    expect(readGallerySessionQuery().ranges).toEqual({
-      caption_length: { min: 400, max: null },
-    });
-  });
-
-  it("reads and writes the file filter", () => {
-    cacheGallerySessionQuery({ fileFilter: "candidates" });
-
-    expect(readGallerySessionQuery().fileFilter).toBe("candidates");
-
-    cacheGallerySessionQuery({ searchQuery: "river" });
-
-    expect(readGallerySessionQuery().fileFilter).toBe("candidates");
   });
 });

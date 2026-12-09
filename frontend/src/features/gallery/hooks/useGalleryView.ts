@@ -4,21 +4,35 @@ import { folderKey } from "@/features/folder/lib/folderPath";
 import { DEFAULT_DISPLAY_MODE } from "@/features/gallery/lib/displayMode";
 import { DEFAULT_SORT, type SortOption } from "@/features/gallery/lib/query";
 import {
+  NO_GALLERY_FILTERS,
   fetchGalleryView,
   readCachedGalleryView,
   updateGalleryView,
+  type GalleryFilters,
   type GalleryView,
 } from "@/features/gallery/preferences/galleryDisplayPreferences";
 import type { GalleryDisplayMode } from "@/shared/types";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";
 
-const DEFAULT_VIEW: GalleryView = { mode: DEFAULT_DISPLAY_MODE, sort: DEFAULT_SORT };
+const DEFAULT_VIEW: GalleryView = {
+  mode: DEFAULT_DISPLAY_MODE,
+  sort: DEFAULT_SORT,
+  ...NO_GALLERY_FILTERS,
+};
+
+/** A function reads the view as it is at call time, so two quick edits both land. */
+export type FiltersUpdate =
+  | Partial<GalleryFilters>
+  | ((current: GalleryFilters) => Partial<GalleryFilters>);
 
 export const ALL_GALLERY_VIEWS_KEY = ["gallery-view"] as const;
 export const galleryViewKey = (folderPath: string) =>
   [...ALL_GALLERY_VIEWS_KEY, folderKey(folderPath)] as const;
 
-/** Display mode and sort, remembered per folder. Cached folders paint at once from the mirror. */
+// Ranges are objects: compared by value, so re-picking the same range saves nothing.
+const sameChoice = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** Display mode, sort and filters, remembered per folder; cached folders paint at once. */
 export function useGalleryView(folderPath: string | undefined) {
   const queryClient = useQueryClient();
   const path = folderPath ?? "";
@@ -45,12 +59,12 @@ export function useGalleryView(folderPath: string | undefined) {
       await queryClient.cancelQueries({ queryKey: galleryViewKey(path) });
       queryClient.setQueryData(galleryViewKey(path), next);
     },
-    // Only the fields this save changed: a reply can predate a quicker change to the other.
+    // Only the fields this save changed: a reply can predate a quicker change to another.
     // The choice stays applied and mirrored locally even when the save fails.
     onSuccess: (saved, { path, change }) => {
-      const confirmed: Partial<GalleryView> = {};
-      if (change.mode !== undefined) confirmed.mode = saved.mode;
-      if (change.sort !== undefined) confirmed.sort = saved.sort;
+      const confirmed = Object.fromEntries(
+        Object.keys(change).map((field) => [field, saved[field as keyof GalleryView]]),
+      ) as Partial<GalleryView>;
       queryClient.setQueryData<GalleryView>(galleryViewKey(path), (current) => ({
         ...(current ?? saved),
         ...confirmed,
@@ -59,18 +73,37 @@ export function useGalleryView(folderPath: string | undefined) {
   });
 
   const change = useCallback(
-    (partial: Partial<GalleryView>) => {
+    (update: Partial<GalleryView> | ((current: GalleryView) => Partial<GalleryView>)) => {
       if (!folderPath) return;
       // Read at call time: two quick changes must not overwrite each other's half.
       const current =
         queryClient.getQueryData<GalleryView>(galleryViewKey(folderPath)) ?? DEFAULT_VIEW;
-      mutate({ path: folderPath, next: { ...current, ...partial }, change: partial });
+      const partial = typeof update === "function" ? update(current) : update;
+      const changed = Object.entries(partial).some(
+        ([field, value]) => !sameChoice(value, current[field as keyof GalleryView]),
+      );
+      if (!changed) return;
+      const next = { ...current, ...partial };
+      // Shown at once, so a second change in the same tick builds on this one.
+      queryClient.setQueryData(galleryViewKey(folderPath), next);
+      mutate({ path: folderPath, next, change: partial });
     },
     [folderPath, mutate, queryClient],
   );
 
   const setDisplayMode = useCallback((mode: GalleryDisplayMode) => change({ mode }), [change]);
   const setSort = useCallback((sort: SortOption) => change({ sort }), [change]);
+  const setFilters = useCallback((update: FiltersUpdate) => change(update), [change]);
 
-  return { displayMode: view.mode, setDisplayMode, sort: view.sort, setSort };
+  return {
+    displayMode: view.mode,
+    setDisplayMode,
+    sort: view.sort,
+    setSort,
+    filter: view.filter,
+    mediaTypeFilter: view.mediaTypeFilter,
+    fileFilter: view.fileFilter,
+    ranges: view.ranges,
+    setFilters,
+  };
 }
