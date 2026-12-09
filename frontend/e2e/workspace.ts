@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import type { FolderResponse } from "../src/shared/types";
 import { runDirectory } from "./runDirectory";
 
@@ -17,6 +17,23 @@ export async function settleAnimations(page: Page) {
       if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
     }
   });
+}
+
+/**
+ * Filters are saved per folder on the backend every spec shares: a spec that picks one clears
+ * them afterwards, or later specs open a workspace that hides its media.
+ */
+export async function clearWorkspaceFilters(request: APIRequestContext) {
+  const response = await request.put("/api/preferences/gallery-display", {
+    data: {
+      caption_filter: "all",
+      media_type_filter: "all",
+      file_filter: "all",
+      ranges: {},
+      folder_path: WORKSPACE,
+    },
+  });
+  expect(response.ok()).toBe(true);
 }
 
 /** Opens the workspace trimmed to one image and one video, with no subfolders. */

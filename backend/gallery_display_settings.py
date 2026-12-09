@@ -1,4 +1,4 @@
-"""How each folder's gallery is shown: display mode and sort, remembered per folder."""
+"""How each folder's gallery is shown: mode, sort and filters, remembered per folder."""
 
 from __future__ import annotations
 
@@ -9,15 +9,30 @@ from pydantic import BaseModel, Field
 from constants import DEFAULT_GALLERY_SORT
 from filesystem import preference_folder_key
 from preferences import JsonPreference
-from schemas import GalleryDisplayMode, GalleryDisplaySettingsResponse, GallerySort
+from schemas import (
+    GalleryCaptionFilter,
+    GalleryDisplayMode,
+    GalleryDisplaySettingsResponse,
+    GalleryFileFilter,
+    GalleryMediaTypeFilter,
+    GalleryRanges,
+    GallerySort,
+)
 
 GALLERY_DISPLAY_SETTINGS_KEY = "gallery_display_settings"
 
 # PEP 695 aliases: ``get_args`` on the alias itself returns empty and would reject every value.
 VALID_MODES = frozenset(get_args(GalleryDisplayMode.__value__))
 VALID_SORTS = frozenset(get_args(GallerySort.__value__))
+VALID_CAPTION_FILTERS = frozenset(get_args(GalleryCaptionFilter.__value__))
+VALID_MEDIA_TYPE_FILTERS = frozenset(get_args(GalleryMediaTypeFilter.__value__))
+VALID_FILE_FILTERS = frozenset(get_args(GalleryFileFilter.__value__))
 DEFAULT_MODE: GalleryDisplayMode = "large"
 DEFAULT_SORT: GallerySort = DEFAULT_GALLERY_SORT
+DEFAULT_CAPTION_FILTER: GalleryCaptionFilter = "all"
+DEFAULT_MEDIA_TYPE_FILTER: GalleryMediaTypeFilter = "all"
+DEFAULT_FILE_FILTER: GalleryFileFilter = "all"
+NO_RANGES = GalleryRanges()
 
 __all__ = [
     "GALLERY_DISPLAY_SETTINGS_KEY",
@@ -34,6 +49,10 @@ class GalleryDisplayStoredSettings(BaseModel):
 
     mode_by_folder: dict[str, GalleryDisplayMode] = Field(default_factory=dict)
     sort_by_folder: dict[str, GallerySort] = Field(default_factory=dict)
+    caption_filter_by_folder: dict[str, GalleryCaptionFilter] = Field(default_factory=dict)
+    media_type_filter_by_folder: dict[str, GalleryMediaTypeFilter] = Field(default_factory=dict)
+    file_filter_by_folder: dict[str, GalleryFileFilter] = Field(default_factory=dict)
+    ranges_by_folder: dict[str, GalleryRanges] = Field(default_factory=dict)
 
 
 _settings: JsonPreference[GalleryDisplayStoredSettings] = JsonPreference(
@@ -48,6 +67,12 @@ def _response_for(
     return GalleryDisplaySettingsResponse(
         mode=stored.mode_by_folder.get(folder_key, DEFAULT_MODE),
         sort=stored.sort_by_folder.get(folder_key, DEFAULT_SORT),
+        caption_filter=stored.caption_filter_by_folder.get(folder_key, DEFAULT_CAPTION_FILTER),
+        media_type_filter=stored.media_type_filter_by_folder.get(
+            folder_key, DEFAULT_MEDIA_TYPE_FILTER
+        ),
+        file_filter=stored.file_filter_by_folder.get(folder_key, DEFAULT_FILE_FILTER),
+        ranges=stored.ranges_by_folder.get(folder_key, NO_RANGES),
         folder_path=folder_key,
     )
 
@@ -56,7 +81,7 @@ def get_gallery_display_settings(*, folder_path: str) -> GalleryDisplaySettingsR
     return _response_for(_settings.get(), preference_folder_key(folder_path))
 
 
-def _remembered[T: str](
+def _remembered[T](
     choices: dict[str, T], folder_key: str, value: T | None, default: T
 ) -> dict[str, T]:
     """``None`` leaves the folder's entry as it was."""
@@ -68,26 +93,57 @@ def _remembered[T: str](
     return updated
 
 
+def _known[T: str](value: str | None, valid: frozenset[str]) -> T | None:
+    return cast(T, value) if value in valid else None
+
+
 def update_gallery_display_settings(
     *,
     mode: str | None = None,
     sort: str | None = None,
+    caption_filter: str | None = None,
+    media_type_filter: str | None = None,
+    file_filter: str | None = None,
+    ranges: GalleryRanges | None = None,
     folder_path: str,
 ) -> GalleryDisplaySettingsResponse:
     """Unknown values are ignored."""
     stored = _settings.get()
     folder_key = preference_folder_key(folder_path)
-    valid_mode = cast(GalleryDisplayMode, mode) if mode in VALID_MODES else None
-    valid_sort = cast(GallerySort, sort) if sort in VALID_SORTS else None
 
     updated = stored.model_copy(
         update={
             "mode_by_folder": _remembered(
-                stored.mode_by_folder, folder_key, valid_mode, DEFAULT_MODE
+                stored.mode_by_folder,
+                folder_key,
+                _known(mode, VALID_MODES),
+                DEFAULT_MODE,
             ),
             "sort_by_folder": _remembered(
-                stored.sort_by_folder, folder_key, valid_sort, DEFAULT_SORT
+                stored.sort_by_folder,
+                folder_key,
+                _known(sort, VALID_SORTS),
+                DEFAULT_SORT,
             ),
+            "caption_filter_by_folder": _remembered(
+                stored.caption_filter_by_folder,
+                folder_key,
+                _known(caption_filter, VALID_CAPTION_FILTERS),
+                DEFAULT_CAPTION_FILTER,
+            ),
+            "media_type_filter_by_folder": _remembered(
+                stored.media_type_filter_by_folder,
+                folder_key,
+                _known(media_type_filter, VALID_MEDIA_TYPE_FILTERS),
+                DEFAULT_MEDIA_TYPE_FILTER,
+            ),
+            "file_filter_by_folder": _remembered(
+                stored.file_filter_by_folder,
+                folder_key,
+                _known(file_filter, VALID_FILE_FILTERS),
+                DEFAULT_FILE_FILTER,
+            ),
+            "ranges_by_folder": _remembered(stored.ranges_by_folder, folder_key, ranges, NO_RANGES),
         }
     )
     return _response_for(_settings.save(updated), folder_key)
@@ -95,8 +151,22 @@ def update_gallery_display_settings(
 
 def remembered_folder_count() -> int:
     stored = _settings.get()
-    return len(stored.mode_by_folder.keys() | stored.sort_by_folder.keys())
+    return len(
+        stored.mode_by_folder.keys()
+        | stored.sort_by_folder.keys()
+        | stored.caption_filter_by_folder.keys()
+        | stored.media_type_filter_by_folder.keys()
+        | stored.file_filter_by_folder.keys()
+        | stored.ranges_by_folder.keys()
+    )
 
 
 def forget_folder_views() -> None:
-    _settings.update(mode_by_folder={}, sort_by_folder={})
+    _settings.update(
+        mode_by_folder={},
+        sort_by_folder={},
+        caption_filter_by_folder={},
+        media_type_filter_by_folder={},
+        file_filter_by_folder={},
+        ranges_by_folder={},
+    )

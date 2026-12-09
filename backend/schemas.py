@@ -576,6 +576,27 @@ type GallerySort = Literal[
 ]
 
 
+type GalleryCaptionFilter = Literal["all", "captioned", "issue", "uncaptioned"]
+
+#: ``video`` means has motion, so it covers GIFs as well as MP4s.
+type GalleryMediaTypeFilter = Literal["all", "image", "video", "audio"]
+
+#: A Files filter; each kind is also offered inverted, with a ``not-`` prefix.
+type GalleryFileFilter = Literal[
+    "all",
+    "edited",
+    "watermarked",
+    "duplicates",
+    "quality",
+    "candidates",
+    "not-edited",
+    "not-watermarked",
+    "not-duplicates",
+    "not-quality",
+    "not-candidates",
+]
+
+
 type ThemePreference = Literal["system", "light", "dark"]
 
 #: Which notification variants reach the desktop: everything, warnings and errors, or errors.
@@ -914,18 +935,57 @@ class ThumbnailCacheCleared(BaseModel):
 type GalleryDisplayMode = Literal["large", "small", "list"]
 
 
+class GalleryRange(BaseModel):
+    """``min <= value < max``, the way Statistics buckets values; ``None`` leaves a side open."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    min: float | None = None
+    max: float | None = None
+
+
+class GalleryRanges(BaseModel):
+    """Megapixels, seconds of video, and characters of a text caption."""
+
+    megapixels: GalleryRange | None = None
+    duration: GalleryRange | None = None
+    caption_length: GalleryRange | None = None
+
+    @model_validator(mode="after")
+    def _drop_unusable(self) -> "GalleryRanges":
+        # An open or inverted range narrows nothing or everything; the gallery reads it as unset.
+        for axis in type(self).model_fields:
+            bounds = getattr(self, axis)
+            if bounds is None:
+                continue
+            if (bounds.min is None and bounds.max is None) or (
+                bounds.min is not None and bounds.max is not None and bounds.min >= bounds.max
+            ):
+                setattr(self, axis, None)
+        return self
+
+
 class GalleryDisplaySettingsResponse(BaseModel):
     """How one folder's gallery is shown; a folder never chosen for gets the defaults."""
 
     mode: GalleryDisplayMode = "large"
     sort: GallerySort = DEFAULT_GALLERY_SORT
+    caption_filter: GalleryCaptionFilter = "all"
+    media_type_filter: GalleryMediaTypeFilter = "all"
+    file_filter: GalleryFileFilter = "all"
+    ranges: GalleryRanges = Field(default_factory=GalleryRanges)
     folder_path: str
 
 
 class GalleryDisplaySettingsUpdate(BaseModel):
     mode: GalleryDisplayMode | None = None
-    # Deliberately not ``GallerySort``: an unknown sort is ignored instead of failing.
+    # Deliberately not the Literals: an unknown sort or filter is ignored instead of failing.
     sort: str | None = None
+    caption_filter: str | None = None
+    media_type_filter: str | None = None
+    file_filter: str | None = None
+    #: The whole set: an axis left out is cleared.
+    ranges: GalleryRanges | None = None
     folder_path: str
 
 

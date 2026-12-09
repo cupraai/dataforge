@@ -1,10 +1,15 @@
+import { useCallback, useState } from "react";
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { REGEX_SEARCH_BUDGET_MS } from "./useRegexSearch";
 import { FILTER_OPTIONS } from "@/features/gallery/lib/filters";
-import { readGallerySessionQuery } from "@/features/gallery/lib/sessionPreferences";
 import { DEFAULT_SORT, type SortOption } from "@/features/gallery/lib/query";
+import {
+  NO_GALLERY_FILTERS,
+  type GalleryFilters,
+} from "@/features/gallery/preferences/galleryDisplayPreferences";
 import { useGalleryQuery } from "./useGalleryQuery";
+import type { FiltersUpdate } from "./useGalleryView";
 import type { GalleryItem } from "@/shared/types";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 
@@ -64,10 +69,24 @@ const candidateItems = [
 /** The sort is the folder's, saved by `useGalleryView`; these tests only read it. */
 const ignoreSort = (_sort: SortOption) => {};
 
+/** The filters are the folder's too; plain state stands in for `useGalleryView`. */
+function useQueryInFolder(entries: GalleryItem[], sort: SortOption = DEFAULT_SORT) {
+  const [filters, setFilterState] = useState<GalleryFilters>(NO_GALLERY_FILTERS);
+  const setFilters = useCallback(
+    (update: FiltersUpdate) =>
+      setFilterState((current) => ({
+        ...current,
+        ...(typeof update === "function" ? update(current) : update),
+      })),
+    [],
+  );
+  return useGalleryQuery(entries, { sort, setSort: ignoreSort, ...filters, setFilters });
+}
+
 describe("useGalleryQuery", () => {
   it("orders by the folder's sort and follows a change to it", () => {
     const { result, rerender } = renderHookWithQueryClient(
-      ({ sort }: { sort: SortOption }) => useGalleryQuery(items, sort, ignoreSort),
+      ({ sort }: { sort: SortOption }) => useQueryInFolder(items, sort),
       { initialProps: { sort: "name-asc" as SortOption } },
     );
 
@@ -85,9 +104,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes caption filter counts by the active media type filter", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(items, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(items));
 
     expect(result.current.filterCounts).toEqual({
       all: 4,
@@ -109,9 +126,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes media type filter counts by the active caption filter", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(items, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(items));
 
     expect(result.current.mediaTypeFilterCounts).toEqual({
       all: 4,
@@ -137,9 +152,7 @@ describe("useGalleryQuery", () => {
       item("b.jpg", "image", false, false),
       item("d.mp4", "video", false, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(uncaptionedItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(uncaptionedItems));
 
     act(() => {
       result.current.setFilter("captioned");
@@ -154,9 +167,7 @@ describe("useGalleryQuery", () => {
       item("a.png", "image", true, false),
       item("b.jpg", "image", false, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(imageOnlyItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(imageOnlyItems));
 
     act(() => {
       result.current.setMediaTypeFilter("video");
@@ -173,9 +184,7 @@ describe("useGalleryQuery", () => {
       item("plain-pre.png", "image", true, true),
       item("clean.png", "image", true, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(issueItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(issueItems));
 
     expect(result.current.filterCounts.issue).toBe(3);
 
@@ -193,9 +202,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("reports active filters when search or filter state narrows the gallery", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(items, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(items));
 
     expect(result.current.hasActiveFilters).toBe(false);
     expect(result.current.hasActiveSearch).toBe(false);
@@ -214,18 +221,14 @@ describe("useGalleryQuery", () => {
   });
 
   it("counts duplicates as its own axis", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     expect(result.current.fileFilterCounts.duplicates).toBe(3);
     expect(result.current.fileFilter).toBe("all");
   });
 
   it("narrows the gallery to duplicates and back", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -245,9 +248,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("combines duplicates with the caption filter", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -262,9 +263,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("clears all three filter axes at once but leaves the search alone", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setMediaTypeFilter("image");
@@ -289,22 +288,38 @@ describe("useGalleryQuery", () => {
     expect(result.current.hasActiveSearch).toBe(true);
   });
 
-  it("persists the reset so a reload does not restore the cleared filters", () => {
+  it("hands every filter to the folder, and resets them in one save", () => {
+    const setFilters = vi.fn<(update: FiltersUpdate) => void>();
     const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
+      useGalleryQuery(crossItems, {
+        sort: DEFAULT_SORT,
+        setSort: ignoreSort,
+        ...NO_GALLERY_FILTERS,
+        fileFilter: "duplicates",
+        setFilters,
+      }),
     );
 
+    act(() => result.current.setFilter("uncaptioned"));
+    expect(setFilters).toHaveBeenLastCalledWith({ filter: "uncaptioned" });
+    act(() => result.current.setMediaTypeFilter("video"));
+    expect(setFilters).toHaveBeenLastCalledWith({ mediaTypeFilter: "video" });
+    act(() => result.current.setFileFilter("not-quality"));
+    expect(setFilters).toHaveBeenLastCalledWith({ fileFilter: "not-quality" });
+
+    act(() => result.current.resetFilters());
+    expect(setFilters).toHaveBeenLastCalledWith(NO_GALLERY_FILTERS);
+  });
+
+  it("edits one range from the folder's latest ranges, so quick edits both land", () => {
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
+
     act(() => {
-      result.current.setFileFilter("duplicates");
-    });
-    act(() => {
-      result.current.resetFilters();
+      result.current.setRange("megapixels", { min: 1 });
+      result.current.setRange("duration", { max: 4 });
     });
 
-    const stored = readGallerySessionQuery();
-    expect(stored.fileFilter).toBe("all");
-    expect(stored.filter).toBe("all");
-    expect(stored.mediaTypeFilter).toBe("all");
+    expect(result.current.ranges).toEqual({ megapixels: { min: 1 }, duration: { max: 4 } });
   });
 
   it("narrows the gallery and every menu count by a range", () => {
@@ -314,9 +329,7 @@ describe("useGalleryQuery", () => {
       { ...item("long.mp4", "video", true, false), duration: 9 },
       item("still.png", "image", true, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(clips, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(clips));
 
     act(() => {
       result.current.setRange("duration", { min: 2, max: 10 });
@@ -330,7 +343,7 @@ describe("useGalleryQuery", () => {
     expect(result.current.filterCounts).toMatchObject({ all: 2, captioned: 1, uncaptioned: 1 });
     expect(result.current.mediaTypeFilterCounts).toMatchObject({ all: 2, image: 0, video: 2 });
     expect(result.current.fileFilterCounts.all).toBe(2);
-    expect(readGallerySessionQuery().ranges).toEqual({ duration: { min: 2, max: 10 } });
+    expect(result.current.ranges).toEqual({ duration: { min: 2, max: 10 } });
 
     act(() => {
       result.current.setRange("duration", null);
@@ -341,9 +354,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("clears ranges with the other filters, leaving the search", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setRange("megapixels", { min: 1 });
@@ -354,14 +365,11 @@ describe("useGalleryQuery", () => {
     });
 
     expect(result.current.ranges).toEqual({});
-    expect(readGallerySessionQuery().ranges).toEqual({});
     expect(result.current.searchQuery).toBe("shot");
   });
 
   it("treats duplicates as an active filter on its own", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -371,9 +379,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes caption counts by the duplicates toggle", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     expect(result.current.filterCounts).toEqual({
       all: 6,
@@ -395,9 +401,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes media type counts by the duplicates toggle", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -407,9 +411,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes the duplicate count by the caption filter and media type", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFilter("uncaptioned");
@@ -427,9 +429,7 @@ describe("useGalleryQuery", () => {
 
   // Measured with the toggle off: the number beside it is what turning it on would find.
   it("holds the duplicate count steady while duplicates is on", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -439,9 +439,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("blames the combination when duplicates and a caption filter agree on nothing", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -459,9 +457,7 @@ describe("useGalleryQuery", () => {
       item("a.png", "image", true, false),
       item("b.jpg", "image", false, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(noDuplicates, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(noDuplicates));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -472,9 +468,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("keeps every caption count equal to what selecting it yields", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -496,9 +490,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("keeps the duplicate count equal to what turning it on yields", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(crossItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
     act(() => {
       result.current.setFilter("captioned");
@@ -517,18 +509,14 @@ describe("useGalleryQuery", () => {
   });
 
   it("counts candidates as their own axis", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     expect(result.current.fileFilterCounts.candidates).toBe(3);
     expect(result.current.fileFilter).toBe("all");
   });
 
   it("narrows the gallery to candidates and back", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -548,9 +536,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("combines candidates with the caption filter", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -572,9 +558,7 @@ describe("useGalleryQuery", () => {
       item("dup-only.png", "image", true, false, true, false),
       item("cand-only.png", "image", true, false, false, true),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(mixed, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(mixed));
 
     act(() => {
       result.current.setFileFilter("duplicates");
@@ -597,9 +581,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("treats candidates as an active filter on its own", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -609,9 +591,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes caption counts by the candidates filter", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     expect(result.current.filterCounts).toEqual({
       all: 6,
@@ -633,9 +613,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("scopes the candidate count by the caption filter and media type", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFilter("uncaptioned");
@@ -652,9 +630,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("holds the candidate count steady while candidates is on", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -664,9 +640,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("blames the combination when candidates and a caption filter agree on nothing", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -684,9 +658,7 @@ describe("useGalleryQuery", () => {
       item("a.png", "image", true, false),
       item("b.jpg", "image", false, false),
     ];
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(noCandidates, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(noCandidates));
 
     act(() => {
       result.current.setFileFilter("candidates");
@@ -697,9 +669,7 @@ describe("useGalleryQuery", () => {
   });
 
   it("keeps the candidate count equal to what turning it on yields", () => {
-    const { result } = renderHookWithQueryClient(() =>
-      useGalleryQuery(candidateItems, DEFAULT_SORT, ignoreSort),
-    );
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
 
     act(() => {
       result.current.setFilter("captioned");
@@ -730,9 +700,7 @@ describe("useGalleryQuery regex search", () => {
     vi.stubGlobal("Worker", SilentWorker);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const { result } = renderHookWithQueryClient(() =>
-        useGalleryQuery(items, DEFAULT_SORT, ignoreSort),
-      );
+      const { result } = renderHookWithQueryClient(() => useQueryInFolder(items));
       act(() => {
         result.current.setSearchRegex(true);
         result.current.setSearchQuery("^(a|aa)+$");

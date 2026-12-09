@@ -1,6 +1,9 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { GalleryView } from "@/features/gallery/preferences/galleryDisplayPreferences";
+import {
+  NO_GALLERY_FILTERS,
+  type GalleryView,
+} from "@/features/gallery/preferences/galleryDisplayPreferences";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { galleryViewKey, useGalleryView } from "./useGalleryView";
 
@@ -8,7 +11,8 @@ const loadMock = vi.fn<(...args: unknown[]) => unknown>();
 const updateMock = vi.fn<(...args: unknown[]) => unknown>();
 const readCachedMock = vi.fn<(...args: unknown[]) => unknown>();
 
-vi.mock("@/features/gallery/preferences/galleryDisplayPreferences", () => ({
+vi.mock("@/features/gallery/preferences/galleryDisplayPreferences", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   fetchGalleryView: (...args: unknown[]) => loadMock(...args),
   updateGalleryView: (...args: unknown[]) => updateMock(...args),
   readCachedGalleryView: (...args: unknown[]) => readCachedMock(...args),
@@ -16,7 +20,7 @@ vi.mock("@/features/gallery/preferences/galleryDisplayPreferences", () => ({
 
 const OUTPUT = "C:\\ComfyUI\\output";
 const DATASET = "C:\\datasets\\sample";
-const DEFAULTS: GalleryView = { mode: "large", sort: "date-desc" };
+const DEFAULTS: GalleryView = { mode: "large", sort: "date-desc", ...NO_GALLERY_FILTERS };
 
 function view(overrides: Partial<GalleryView> = {}): GalleryView {
   return { ...DEFAULTS, ...overrides };
@@ -67,6 +71,69 @@ describe("useGalleryView", () => {
     rerender({ folder: DATASET });
 
     await waitFor(() => expect(result.current.sort).toBe("name-asc"));
+  });
+
+  it("gives each folder its own filters and saves only the one changed", async () => {
+    readCachedMock.mockReturnValue(null);
+    loadMock.mockImplementation(async (folder) =>
+      folder === OUTPUT ? view({ fileFilter: "candidates" }) : DEFAULTS,
+    );
+    updateMock.mockImplementation(async (_folder, next) => next);
+
+    const { result, rerender } = renderHookWithQueryClient(
+      ({ folder }: { folder: string }) => useGalleryView(folder),
+      { initialProps: { folder: OUTPUT } },
+    );
+    await waitFor(() => expect(result.current.fileFilter).toBe("candidates"));
+
+    rerender({ folder: DATASET });
+    await waitFor(() => expect(loadMock).toHaveBeenCalledWith(DATASET));
+    expect(result.current.fileFilter).toBe("all");
+
+    act(() => result.current.setFilters({ fileFilter: "not-edited" }));
+
+    await waitFor(() => expect(result.current.fileFilter).toBe("not-edited"));
+    expect(updateMock).toHaveBeenCalledWith(DATASET, view({ fileFilter: "not-edited" }), {
+      fileFilter: "not-edited",
+    });
+  });
+
+  it("applies a filter update to the view as it is at call time", async () => {
+    readCachedMock.mockReturnValue(null);
+    loadMock.mockResolvedValue(view({ ranges: { megapixels: { min: 1 } } }));
+    updateMock.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHookWithQueryClient(() => useGalleryView(OUTPUT));
+    await waitFor(() => expect(result.current.ranges).toEqual({ megapixels: { min: 1 } }));
+
+    act(() => {
+      result.current.setFilters({ mediaTypeFilter: "video" });
+      result.current.setFilters((current) => ({
+        ranges: { ...current.ranges, duration: { max: 4 } },
+      }));
+    });
+
+    await waitFor(() => {
+      expect(result.current.mediaTypeFilter).toBe("video");
+      expect(result.current.ranges).toEqual({ megapixels: { min: 1 }, duration: { max: 4 } });
+    });
+    expect(updateMock).toHaveBeenLastCalledWith(
+      OUTPUT,
+      view({ mediaTypeFilter: "video", ranges: { megapixels: { min: 1 }, duration: { max: 4 } } }),
+      { ranges: { megapixels: { min: 1 }, duration: { max: 4 } } },
+    );
+  });
+
+  it("saves nothing when a choice is picked again", async () => {
+    readCachedMock.mockReturnValue(null);
+    loadMock.mockResolvedValue(view({ filter: "issue", ranges: { duration: { min: 2 } } }));
+
+    const { result } = renderHookWithQueryClient(() => useGalleryView(OUTPUT));
+    await waitFor(() => expect(result.current.filter).toBe("issue"));
+
+    act(() => result.current.setFilters({ filter: "issue", ranges: { duration: { min: 2 } } }));
+
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it("re-seeds on navigation instead of showing the previous folder's view", async () => {

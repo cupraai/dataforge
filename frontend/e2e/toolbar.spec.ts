@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { openWorkspace } from "./workspace";
+import { clearWorkspaceFilters, openWorkspace } from "./workspace";
+
+test.afterEach(async ({ request }) => clearWorkspaceFilters(request));
 
 test("search expands on focus, retains a query on blur, and collapses when cleared", async ({
   page,

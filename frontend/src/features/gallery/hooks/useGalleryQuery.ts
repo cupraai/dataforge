@@ -27,22 +27,24 @@ import {
 } from "@/features/gallery/lib/query";
 import { regexSearchTexts } from "@/features/gallery/lib/regexSearch";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
+import type { FiltersUpdate } from "@/features/gallery/hooks/useGalleryView";
+import {
+  NO_GALLERY_FILTERS,
+  type GalleryFilters,
+} from "@/features/gallery/preferences/galleryDisplayPreferences";
 import type { GalleryItem } from "@/shared/types";
 
-/** `sort` belongs to the open folder; the caller owns it with that folder's other view choices. */
+/** The open folder's remembered choices; the caller owns them with its other view choices. */
+export interface FolderQueryChoices extends GalleryFilters {
+  sort: SortOption;
+  setSort: (value: SortOption) => void;
+  setFilters: (update: FiltersUpdate) => void;
+}
+
 export function useGalleryQuery(
   items: GalleryItem[],
-  sort: SortOption,
-  setSort: (value: SortOption) => void,
+  { sort, setSort, filter, mediaTypeFilter, fileFilter, ranges, setFilters }: FolderQueryChoices,
 ) {
-  const [filter, setFilterState] = useState<ItemFilter>(() => readGallerySessionQuery().filter);
-  const [mediaTypeFilter, setMediaTypeFilterState] = useState<MediaTypeFilter>(
-    () => readGallerySessionQuery().mediaTypeFilter,
-  );
-  const [fileFilter, setFileFilterState] = useState<FileFilter>(
-    () => readGallerySessionQuery().fileFilter,
-  );
-  const [ranges, setRangesState] = useState<GalleryRanges>(() => readGallerySessionQuery().ranges);
   const [searchQuery, setSearchQueryState] = useState(() => readGallerySessionQuery().searchQuery);
   const [searchRegex, setSearchRegexState] = useState(() => readGallerySessionQuery().searchRegex);
   const [searchNames, setSearchNamesState] = useState(() => readGallerySessionQuery().searchNames);
@@ -50,50 +52,37 @@ export function useGalleryQuery(
   // Typing stays responsive in a large folder: the grid catches up with the query.
   const filterQuery = useDeferredValue(searchQuery);
 
-  const setFilter = useCallback((value: ItemFilter) => {
-    setFilterState(value);
-    cacheGallerySessionQuery({ filter: value });
-  }, []);
+  const setFilter = useCallback((value: ItemFilter) => setFilters({ filter: value }), [setFilters]);
 
-  const setMediaTypeFilter = useCallback((value: MediaTypeFilter) => {
-    setMediaTypeFilterState(value);
-    cacheGallerySessionQuery({ mediaTypeFilter: value });
-  }, []);
+  const setMediaTypeFilter = useCallback(
+    (value: MediaTypeFilter) => setFilters({ mediaTypeFilter: value }),
+    [setFilters],
+  );
 
-  const setFileFilter = useCallback((value: FileFilter) => {
-    setFileFilterState(value);
-    cacheGallerySessionQuery({ fileFilter: value });
-  }, []);
+  const setFileFilter = useCallback(
+    (value: FileFilter) => setFilters({ fileFilter: value }),
+    [setFilters],
+  );
 
   /** `null` removes the axis's range. */
-  const setRange = useCallback((axis: RangeAxis, range: GalleryRange | null) => {
-    setRangesState((current) => {
-      const next = { ...current };
-      if (range) next[axis] = range;
-      else delete next[axis];
-      cacheGallerySessionQuery({ ranges: next });
-      return next;
-    });
-  }, []);
+  const setRange = useCallback(
+    (axis: RangeAxis, range: GalleryRange | null) =>
+      setFilters((current) => {
+        const next = { ...current.ranges };
+        if (range) next[axis] = range;
+        else delete next[axis];
+        return { ranges: next };
+      }),
+    [setFilters],
+  );
 
-  const setRanges = useCallback((value: GalleryRanges) => {
-    setRangesState(value);
-    cacheGallerySessionQuery({ ranges: value });
-  }, []);
+  const setRanges = useCallback(
+    (value: GalleryRanges) => setFilters({ ranges: value }),
+    [setFilters],
+  );
 
   // Search is deliberately untouched: it has its own clear button and its own intent.
-  const resetFilters = useCallback(() => {
-    setFilterState("all");
-    setMediaTypeFilterState("all");
-    setFileFilterState("all");
-    setRangesState({});
-    cacheGallerySessionQuery({
-      filter: "all",
-      mediaTypeFilter: "all",
-      fileFilter: "all",
-      ranges: {},
-    });
-  }, []);
+  const resetFilters = useCallback(() => setFilters(NO_GALLERY_FILTERS), [setFilters]);
 
   const setSearchQuery = useCallback((value: string) => {
     setSearchQueryState(value);

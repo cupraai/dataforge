@@ -7,14 +7,28 @@ import { isAudio, isMotion, isVideo } from "@/features/gallery/lib/itemKind";
 import { SEARCH_REGEX_FLAGS, compileSearchRegex } from "@/features/gallery/lib/regexSearch";
 import { DEFAULT_GALLERY_SORT } from "@/shared/constants";
 import { durationSeconds } from "@/shared/lib/format";
-import type { GalleryItem, GallerySort, Subfolder } from "@/shared/types";
+import type {
+  GalleryCaptionFilter,
+  GalleryFileFilter,
+  GalleryItem,
+  GalleryMediaTypeFilter,
+  GalleryRange as WireGalleryRange,
+  GalleryRanges as WireGalleryRanges,
+  GallerySort,
+  Subfolder,
+} from "@/shared/types";
 
 export type SortOption = GallerySort;
 
-export type ItemFilter = "all" | "captioned" | "issue" | "uncaptioned";
+// Every filter is remembered per folder with its sort, so the wire types are the source.
+export type ItemFilter = GalleryCaptionFilter;
 
 /** video means has motion, so it covers GIFs as well as MP4s. */
-export type MediaTypeFilter = "all" | "image" | "video" | "audio";
+export type MediaTypeFilter = GalleryMediaTypeFilter;
+
+export type FileFilter = GalleryFileFilter;
+
+export type FileFilterKind = Exclude<FileFilter, "all" | `not-${string}`>;
 
 /** What a Files filter tests; each is offered as itself and, with a `not-` prefix, inverted. */
 export const FILE_FILTER_KINDS = [
@@ -23,23 +37,14 @@ export const FILE_FILTER_KINDS = [
   "duplicates",
   "quality",
   "candidates",
-] as const;
+] as const satisfies readonly FileFilterKind[];
 
-export type FileFilterKind = (typeof FILE_FILTER_KINDS)[number];
-
-export type FileFilter = "all" | FileFilterKind | `not-${FileFilterKind}`;
-
-/** Megapixels, seconds of video, and characters of a text caption. */
-export type RangeAxis = "megapixels" | "duration" | "caption_length";
-
-/** `min <= value < max`, the way Statistics buckets values; `null` leaves a side open. */
-export interface GalleryRange {
-  min?: number | null;
-  max?: number | null;
-}
+export type GalleryRange = WireGalleryRange;
 
 /** A file without an axis's value, e.g. a still for duration, never matches that axis. */
-export type GalleryRanges = Partial<Record<RangeAxis, GalleryRange | null>>;
+export type GalleryRanges = WireGalleryRanges;
+
+export type RangeAxis = keyof GalleryRanges;
 
 export const RANGE_AXES: readonly RangeAxis[] = ["megapixels", "duration", "caption_length"];
 
@@ -69,6 +74,18 @@ export function isMediaTypeFilter(value: string | null): value is MediaTypeFilte
 
 export function isFileFilter(value: string | null): value is FileFilter {
   return value !== null && FILE_FILTER_VALUES.has(value as FileFilter);
+}
+
+export function parseItemFilter(value: string): ItemFilter {
+  return isItemFilter(value) ? value : "all";
+}
+
+export function parseMediaTypeFilter(value: string): MediaTypeFilter {
+  return isMediaTypeFilter(value) ? value : "all";
+}
+
+export function parseFileFilter(value: string): FileFilter {
+  return isFileFilter(value) ? value : "all";
 }
 
 export function negateFileFilterKind(kind: FileFilterKind): `not-${FileFilterKind}` {

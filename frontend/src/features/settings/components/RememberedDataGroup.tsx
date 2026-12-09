@@ -85,7 +85,7 @@ export function RememberedDataGroup({ visible, disabled }: RememberedDataGroupPr
     },
     {
       id: "display-modes",
-      label: "Display and sort per folder",
+      label: "Display, sort and filters per folder",
       unit: ["folder", "folders"],
       count: server?.display_mode_folders ?? null,
       clear: async () => {
