@@ -768,8 +768,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           thinking: "max",
           preserve_thinking: true,
           caption_audio: false,
+          caption_format: "text",
         },
-        set_captions: { caption: "" },
+        set_captions: { caption: "", caption_format: "text" },
         replace_captions: {
           mode: "replace",
           search: "",

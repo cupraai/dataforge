@@ -32,6 +32,7 @@ import type {
   GalleryItem,
 } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
+import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import { formatDurationSeconds, formatMegapixels } from "@/shared/lib/format";
 import { CardBadge } from "./CardBadge";
 import { hasQualityFindings, worstQualitySeverity } from "@/features/gallery/lib/quality";
@@ -263,7 +264,7 @@ export const GalleryCard = memo(function GalleryCard({
               className="card__description"
               style={{ "--card-caption-lines": captionLines } as CSSProperties}
             >
-              {item.description}
+              {captionPreviewText(item.description)}
             </p>
           ) : captionDisplay ? (
             <div className={`card__caption-status card__caption-status--${captionDisplay.variant}`}>

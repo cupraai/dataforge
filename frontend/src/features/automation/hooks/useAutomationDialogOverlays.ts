@@ -20,6 +20,7 @@ import {
 } from "@/features/automation/lib/bulkScope";
 import type {
   AutoAdjustRunSettings,
+  CaptionFormat,
   ComfyShowcaseJobSettings,
   DuplicateThreshold,
   GalleryItem,
@@ -172,8 +173,8 @@ export function useAutomationDialogOverlays({
     return {
       setCaptions: {
         ...shared("set_captions"),
-        onConfirm: (caption: string, overwrite: boolean) =>
-          startJobFromDialog("set_captions", { caption, overwrite }),
+        onConfirm: (caption: string, overwrite: boolean, captionFormat: CaptionFormat) =>
+          startJobFromDialog("set_captions", { caption, overwrite, caption_format: captionFormat }),
       },
       replaceCaptions: {
         ...shared("replace_captions"),

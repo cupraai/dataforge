@@ -108,9 +108,13 @@ _NON_DEFAULT_STARTS: dict[str, tuple[str, dict[str, object]]] = {
             "thinking": "off",
             "preserve_thinking": False,
             "caption_audio": True,
+            "caption_format": "ideogram",
         },
     ),
-    "set_captions": ("set-captions", {"caption": "A mountain lake.", "overwrite": True}),
+    "set_captions": (
+        "set-captions",
+        {"caption": "A mountain lake.", "overwrite": True, "caption_format": "ideogram"},
+    ),
     "replace_captions": (
         "replace-captions",
         {
@@ -281,6 +285,19 @@ class JobStartEndpointTests(unittest.TestCase):
         self.assertEqual(received["thinking"], "max")
         self.assertIs(received["preserve_thinking"], True)
         self.assertIs(received["caption_audio"], False)
+
+    def test_an_ideogram_preview_reads_the_json_captions_description(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            media.with_suffix(".json").write_text(
+                json.dumps({"high_level_description": ""}), encoding="utf-8"
+            )
+
+            text = _post("auto-caption/preview", root, {}).json()
+            ideogram = _post("auto-caption/preview", root, {"caption_format": "ideogram"}).json()
+
+        self.assertEqual((text["drafts"], text["from_scratch"]), (1, 0))
+        self.assertEqual((ideogram["drafts"], ideogram["from_scratch"]), (0, 1))
 
     def test_a_validator_refusal_becomes_a_400_with_its_reason(self) -> None:
         cases = [

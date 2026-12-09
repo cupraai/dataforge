@@ -163,6 +163,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
                 "caption_spellcheck": True,
                 "caption_spellcheck_language": "en-US",
                 "caption_suggestions": True,
+                "show_ideogram_boxes": True,
             },
         )
 
@@ -173,6 +174,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             "caption_spellcheck": False,
             "caption_spellcheck_language": "de",
             "caption_suggestions": False,
+            "show_ideogram_boxes": False,
         }
 
         client.put("/api/preferences/ui", json={"editor": editor})

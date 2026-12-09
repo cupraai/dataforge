@@ -86,6 +86,8 @@ describe("useUiSettings", () => {
           captionSpellcheck: false,
           captionSpellcheckLanguage: "de",
           captionSuggestions: false,
+          // Absent from the server copy, so the default applies.
+          showIdeogramBoxes: true,
         },
         desktopNotifications: true,
         desktopNotificationLevel: "errors",

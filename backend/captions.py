@@ -72,13 +72,15 @@ def read_caption_file(path: Path) -> CaptionRead:
     return _caption_from_bytes(raw)
 
 
-def caption_path_for(media_path: Path) -> Path:
+def caption_path_for(
+    media_path: Path, *, new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0]
+) -> Path:
     """The existing caption file, else where a new one is created."""
     folder = media_path.parent
     name = resolve_caption_file_name(
         media_path.stem, lambda candidate: (folder / candidate).is_file()
     )
-    return folder / (name or f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}")
+    return folder / (name or f"{media_path.stem}{new_extension}")
 
 
 def caption_extension(caption_path: Path) -> CaptionSidecarExtension:
@@ -301,10 +303,15 @@ def save_caption(
 
 
 def save_caption_undoably(
-    media_path: Path, text: str, *, base_revision: str | None, trailing_newline: bool = True
+    media_path: Path,
+    text: str,
+    *,
+    base_revision: str | None,
+    trailing_newline: bool = True,
+    new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
 ) -> CaptionUndo:
     """:func:`save_caption` for jobs; inside :func:`journal_caption_writes` it is journaled."""
-    caption_path = caption_path_for(media_path)
+    caption_path = caption_path_for(media_path, new_extension=new_extension)
     with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
         return _replace_caption(
             media_path,

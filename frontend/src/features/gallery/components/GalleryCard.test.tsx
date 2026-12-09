@@ -51,6 +51,22 @@ describe("GalleryCard", () => {
     expect(screen.getByText("Golden hour over the harbour")).toBeInTheDocument();
   });
 
+  it("shows only the description of an Ideogram JSON caption", () => {
+    const item = {
+      ...captionedItem,
+      description:
+        '{"high_level_description": "Golden hour over the harbour", ' +
+        '"compositional_deconstruction": {"background": "", "elements": []}}',
+    };
+    const { container } = render(
+      <GalleryCard item={item} onSelect={vi.fn<(path: string) => void>()} />,
+    );
+
+    expect(container.querySelector(".card__description")).toHaveTextContent(
+      /^Golden hour over the harbour$/,
+    );
+  });
+
   it("clamps the caption to the configured line count", () => {
     render(
       <GalleryCard

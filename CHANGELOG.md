@@ -8,6 +8,12 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Added
+
+- **Auto-caption** and **Set captions** can write Ideogram JSON captions for Ideogram 4.0, 4.5 and 4.6. With **Format** set to **Ideogram JSON**, the caption goes into `high_level_description` and the rest of the JSON is kept, with an empty `compositional_deconstruction` added where it is missing. New captions are `.json` files. Cards show only an Ideogram caption's `high_level_description`, and the caption editor notes missing required fields or keys out of order.
+- The JSON caption editor can fold objects and lists.
+- An Ideogram caption's bounding boxes are drawn over its image, each in its own colour and numbered like its elements, with a matching chip in front of each element in the editor. **Show bounding boxes** above the caption editor turns them off; the choice is remembered.
+
 ## 0.18.0 - 2026-12-09
 
 ### Added

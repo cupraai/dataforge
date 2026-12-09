@@ -69,6 +69,17 @@
     white-space: nowrap;
   }
 
+  // Holds a text line's height, so the count replaces it without a jump.
+  &__line--loading {
+    min-height: 1lh;
+  }
+
+  &__skeleton {
+    width: 9rem;
+    height: 0.625rem;
+    border-radius: var(--radius-pill);
+  }
+
   &__line--problem {
     color: var(--danger);
 

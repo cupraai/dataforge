@@ -1,0 +1,37 @@
+{
+  "high_level_description": "A photograph of the sun setting behind a hazy mountain range over a calm lake at golden hour, its light reflected across the water.",
+  "style_description": {
+    "aesthetics": "serene, minimal, warm",
+    "lighting": "low sun on the horizon backlighting the mountains, soft orange glow across the sky, gentle reflections on the water",
+    "photo": "wide landscape shot at eye level, centered horizon, soft focus in the haze",
+    "medium": "photograph",
+    "color_palette": [
+      "#E9A866",
+      "#D9B48A",
+      "#FFE7A8",
+      "#3D3A44",
+      "#55453D",
+      "#C98A4E"
+    ]
+  },
+  "compositional_deconstruction": {
+    "background": "A clear sky fading from pale peach at the top to deep orange near the horizon, above a calm lake whose surface reflects the glow in soft ripples, darkening toward the bottom of the frame.",
+    "elements": [
+      {
+        "type": "obj",
+        "bbox": [345, 490, 420, 570],
+        "desc": "Small bright setting sun sitting in a dip of the mountain ridge at the center of the frame, ringed by a soft glow."
+      },
+      {
+        "type": "obj",
+        "bbox": [375, 0, 505, 1000],
+        "desc": "Layered mountain range in hazy blue-grey silhouette stretching across the horizon, with a thin dark band of trees along the shoreline beneath it."
+      },
+      {
+        "type": "obj",
+        "bbox": [515, 405, 780, 655],
+        "desc": "Golden reflection of the sun on the lake surface, a soft vertical streak of light broken by small ripples below the center of the frame."
+      }
+    ]
+  }
+}

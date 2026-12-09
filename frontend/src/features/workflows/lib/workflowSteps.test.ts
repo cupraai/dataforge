@@ -111,6 +111,7 @@ describe("stepSummary", () => {
           thinking: "xhigh",
           preserve_thinking: true,
           caption_audio: true,
+          caption_format: "text",
         },
       }),
     ).toBe("Thinking extra high · with audio");
@@ -121,9 +122,21 @@ describe("stepSummary", () => {
           thinking: "none",
           preserve_thinking: true,
           caption_audio: false,
+          caption_format: "text",
         },
       }),
     ).toBe("Thinking none");
+    expect(
+      stepSummary({
+        job_type: "auto_caption",
+        settings: {
+          thinking: "max",
+          preserve_thinking: true,
+          caption_audio: false,
+          caption_format: "ideogram",
+        },
+      }),
+    ).toBe("Ideogram JSON · Thinking max");
     expect(
       stepSummary({
         job_type: "split_video",

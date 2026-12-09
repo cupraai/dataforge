@@ -458,14 +458,14 @@ describe("useAutomationDialogOverlays", () => {
     expect(result.current.dialogs.setCaptions.open).toBe(true);
 
     await act(async () => {
-      result.current.dialogs.setCaptions.onConfirm("A sunny day", true);
+      result.current.dialogs.setCaptions.onConfirm("A sunny day", true, "ideogram");
     });
 
     expect(result.current.dialogs.setCaptions.open).toBe(false);
     expect(startJob).toHaveBeenCalledWith(
       "set_captions",
       "C:\\Photos",
-      { caption: "A sunny day", overwrite: true },
+      { caption: "A sunny day", overwrite: true, caption_format: "ideogram" },
       undefined,
     );
   });
@@ -482,6 +482,7 @@ describe("useAutomationDialogOverlays", () => {
         thinking: "off",
         caption_audio: true,
         preserve_thinking: false,
+        caption_format: "text",
       });
     });
 
@@ -493,6 +494,7 @@ describe("useAutomationDialogOverlays", () => {
         thinking: "off",
         caption_audio: true,
         preserve_thinking: false,
+        caption_format: "text",
       },
       undefined,
     );

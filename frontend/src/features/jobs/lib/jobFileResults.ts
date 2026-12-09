@@ -26,6 +26,7 @@ const STATUS_LABELS: Record<string, string> = {
   ffmpeg_error: "FFmpeg error",
   frame_error: "Frame error",
   hashed: "Hashed",
+  json_error: "Invalid JSON",
   no_caption: "No caption",
   orphaned: "No media file",
   parse_error: "Unreadable reply",

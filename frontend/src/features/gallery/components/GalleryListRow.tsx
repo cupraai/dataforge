@@ -5,6 +5,7 @@ import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
 import { iconAudioLines, iconCheck, iconImage, iconVideo } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
+import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import { Icon } from "@/shared/ui/Icon";
 import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
 import { GalleryCardMedia } from "./GalleryCardMedia";
@@ -82,7 +83,7 @@ export const GalleryListRow = memo(function GalleryListRow({
         />
         <MiddleTruncate text={item.name} className="gallery-list-row__name-text" />
         {captionPreview && item.description && (
-          <span className="gallery-list-row__caption">{item.description}</span>
+          <span className="gallery-list-row__caption">{captionPreviewText(item.description)}</span>
         )}
       </span>
       <span className="gallery-list-row__markers">

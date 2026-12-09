@@ -6,6 +6,13 @@ import {
   emptyAutomationSettings,
   type JobSettingsByType,
 } from "@/features/automation/preferences/automationPreferences";
+import type { CaptionFormat } from "@/shared/types";
+
+type ConfirmSetCaptions = (
+  caption: string,
+  overwrite: boolean,
+  captionFormat: CaptionFormat,
+) => void;
 
 const DEFAULTS: JobSettingsByType["set_captions"] =
   emptyAutomationSettings("C:/datasets/photos").set_captions;
@@ -16,7 +23,7 @@ describe("SetCaptionsDialog", () => {
       <SetCaptionsDialog
         scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
         initialSettings={DEFAULTS}
-        onConfirm={vi.fn<(caption: string, overwrite: boolean) => void>()}
+        onConfirm={vi.fn<ConfirmSetCaptions>()}
         onCancel={vi.fn<() => void>()}
       />,
     );
@@ -26,7 +33,7 @@ describe("SetCaptionsDialog", () => {
 
   it("submits the caption text and the overwrite choice", async () => {
     const user = userEvent.setup();
-    const onConfirm = vi.fn<(caption: string, overwrite: boolean) => void>();
+    const onConfirm = vi.fn<ConfirmSetCaptions>();
 
     render(
       <SetCaptionsDialog
@@ -41,12 +48,35 @@ describe("SetCaptionsDialog", () => {
     await user.click(screen.getByLabelText("Overwrite existing captions"));
     await user.click(screen.getByRole("button", { name: "Set captions" }));
 
-    expect(onConfirm).toHaveBeenCalledWith("a scenic mountain landscape", true);
+    expect(onConfirm).toHaveBeenCalledWith("a scenic mountain landscape", true, "text");
+  });
+
+  it("submits Ideogram JSON, which writes .json sidecars", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn<ConfirmSetCaptions>();
+
+    render(
+      <SetCaptionsDialog
+        scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
+        initialSettings={DEFAULTS}
+        onConfirm={onConfirm}
+        onCancel={vi.fn<() => void>()}
+      />,
+    );
+
+    expect(screen.getByText(/as a \.txt sidecar/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Caption text"), "A dog.");
+    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+
+    expect(screen.getByText(/as a \.json sidecar/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Set captions" }));
+
+    expect(onConfirm).toHaveBeenCalledWith("A dog.", false, "ideogram");
   });
 
   it("keeps Enter in the caption field instead of submitting", async () => {
     const user = userEvent.setup();
-    const onConfirm = vi.fn<(caption: string, overwrite: boolean) => void>();
+    const onConfirm = vi.fn<ConfirmSetCaptions>();
 
     render(
       <SetCaptionsDialog
@@ -70,8 +100,8 @@ describe("SetCaptionsDialog saved settings", () => {
     render(
       <SetCaptionsDialog
         scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
-        initialSettings={{ caption }}
-        onConfirm={vi.fn<(caption: string, overwrite: boolean) => void>()}
+        initialSettings={{ caption, caption_format: "ideogram" }}
+        onConfirm={vi.fn<ConfirmSetCaptions>()}
         onCancel={vi.fn<() => void>()}
       />,
     );
@@ -81,6 +111,7 @@ describe("SetCaptionsDialog saved settings", () => {
     renderWith("A mountain lake.");
 
     expect(screen.getByLabelText("Caption text")).toHaveValue("A mountain lake.");
+    expect(screen.getByRole("radio", { name: "Ideogram JSON" })).toBeChecked();
   });
 
   it("leaves overwrite off however the last run was started", () => {

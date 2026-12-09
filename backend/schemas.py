@@ -65,6 +65,9 @@ type CaptionReadError = Literal["encoding", "access"]
 #: Which file holds the caption: ``.txt`` wins when both exist.
 type CaptionSidecarExtension = Literal[".txt", ".json"]
 
+#: Where a caption job writes: the whole caption, or an Ideogram JSON caption's description.
+type CaptionFormat = Literal["text", "ideogram"]
+
 #: GIF renders as ``<img>``; ``model`` is a weights file, never captioned or shown as media.
 type MediaType = Literal["image", "video", "gif", "audio", "model"]
 
@@ -679,6 +682,8 @@ class EditorSettings(BaseModel):
     caption_spellcheck_language: SpellcheckLanguage = "en-US"
     #: Caption editor only; Ctrl+Space still asks for suggestions when off.
     caption_suggestions: bool = True
+    #: Draws an Ideogram JSON caption's bounding boxes over its image.
+    show_ideogram_boxes: bool = True
 
 
 class UiSettingsResponse(BaseModel):
@@ -1091,6 +1096,10 @@ class AutoCaptionJobSettings(BaseModel):
         default=False,
         description="Send each clip's audio track with its keyframes. Needs an omni model.",
     )
+    caption_format: CaptionFormat = Field(
+        default="text",
+        description="Write the whole caption, or an Ideogram JSON caption's description.",
+    )
 
 
 class AutoCaptionStartRequest(JobSelectionRequest, AutoCaptionJobSettings):
@@ -1099,6 +1108,10 @@ class AutoCaptionStartRequest(JobSelectionRequest, AutoCaptionJobSettings):
 
 class SetCaptionsJobSettings(BaseModel):
     caption: str = ""
+    caption_format: CaptionFormat = Field(
+        default="text",
+        description="Write the whole caption, or an Ideogram JSON caption's description.",
+    )
 
 
 class SetCaptionsRunSettings(SetCaptionsJobSettings):
@@ -1215,7 +1228,7 @@ class RestoreCaptionsPreviewRequest(JobSelectionRequest):
 
 
 class AutoCaptionPreviewRequest(JobSelectionRequest):
-    pass
+    caption_format: CaptionFormat = "text"
 
 
 class AutoCaptionPreviewResponse(BaseModel):

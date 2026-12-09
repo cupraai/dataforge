@@ -38,7 +38,10 @@ vi.mock("@codemirror/view", () => ({
   },
   Decoration: {
     mark: () => ({}),
+    widget: () => ({}),
+    none: {},
   },
+  WidgetType: class {},
   ViewPlugin: {
     fromClass: () => [],
   },
