@@ -52,6 +52,12 @@ class JobMessagesTests(unittest.TestCase):
                 {"api_error": 2, "frame_error": 1},
                 "Failed auto-caption for 2 files. Check that the local model server is running.",
             ),
+            (
+                auto_caption_failure_message,
+                {"success": 1, "too_short": 2, "parse_error": 1},
+                "Failed auto-caption for 3 files. The model's replies were too short or not in "
+                "the requested format, so their captions were left unchanged.",
+            ),
             (watermark_error_message, {"success": 4}, None),
             (
                 watermark_error_message,

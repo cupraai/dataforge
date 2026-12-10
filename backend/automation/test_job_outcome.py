@@ -40,6 +40,11 @@ class EffectiveStatusTests(unittest.TestCase):
             effective_status("verify_captions", "completed", {"parse_error": 1}), "failed"
         )
 
+    def test_auto_caption_counts_unusable_replies_as_failure(self) -> None:
+        for key in ("too_short", "parse_error"):
+            with self.subTest(key=key):
+                self.assertEqual(effective_status("auto_caption", "completed", {key: 3}), "failed")
+
     def test_a_clean_completion_stays_completed(self) -> None:
         self.assertEqual(effective_status("auto_caption", "completed", {"success": 3}), "completed")
 

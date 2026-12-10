@@ -647,6 +647,40 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
         self.assertEqual(result["stats"]["json_error"], 1)
         mock_request.assert_not_called()
 
+    def test_a_one_sentence_description_shorter_than_the_draft_threshold_is_written(self) -> None:
+        # The prompt asks for under 50 words, which is shorter than the default threshold.
+        short = "A dog runs along a sunny beach."
+        reply = json.dumps({**json.loads(IDEOGRAM_REPLY), "high_level_description": short})
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+
+            result, mock_request = self._run(root, reply=reply)
+            caption = _read_json_caption(media.with_suffix(".json"))
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertEqual(result["stats"]["too_short"], 0)
+        self.assertEqual(mock_request.call_count, 1)
+        self.assertEqual(caption["high_level_description"], short)
+
+    def test_every_field_filled_is_complete_however_short_the_description(self) -> None:
+        # What a run writes is left alone by the next run.
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            _write_json_caption(
+                media,
+                {
+                    "high_level_description": "A dog on a beach.",
+                    "style_description": PHOTO_STYLE,
+                    LAYOUT: {"background": "Sand.", "elements": [{"type": "obj", "desc": "A dog"}]},
+                },
+            )
+
+            self.assertEqual(preview_auto_caption(root, caption_format="ideogram")["complete"], 1)
+            result, mock_request = self._run(root)
+
+        self.assertEqual(result["stats"]["skipped_complete"], 1)
+        mock_request.assert_not_called()
+
     def test_a_reply_without_a_description_or_background_is_a_parse_error(self) -> None:
         replies = [
             "Sorry, I cannot help with that.",
