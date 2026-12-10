@@ -116,7 +116,7 @@ import { ZoomableImage } from "./ZoomableImage";
 import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
 import { useShowIdeogramBoxes } from "@/features/gallery/hooks/useShowIdeogramBoxes";
 import { ideogramBoxes, type IdeogramBox } from "@/shared/lib/ideogramCaption";
-import { isJsonCaption } from "@/shared/lib/jsonCaption";
+import { isJsonCaption, jsonCaptionError } from "@/shared/lib/jsonCaption";
 import { useStagePaging } from "@/features/gallery/hooks/useStagePaging";
 import { AudioWaveform } from "./AudioWaveform";
 import { videoOriginalUrl } from "@/features/gallery/api/videoEdit";
@@ -213,12 +213,32 @@ export function GalleryItemDialog({
 
   const captionEditor = useGalleryItemCaption({ item, onCaptionSaved });
   const { showBoxes } = useShowIdeogramBoxes();
-  const captionBoxes = useMemo(
+  const boxesShown = showBoxes && isJsonCaption(captionEditor.caption, item.caption_extension);
+  // `null` while the JSON does not parse, as when a key is half typed.
+  const parsedBoxes = useMemo(
     () =>
-      showBoxes && isJsonCaption(captionEditor.caption, item.caption_extension)
+      boxesShown && jsonCaptionError(captionEditor.caption) === null
         ? ideogramBoxes(captionEditor.caption)
-        : NO_BOXES,
-    [showBoxes, captionEditor.caption, item.caption_extension],
+        : null,
+    [boxesShown, captionEditor.caption],
+  );
+  // The last boxes that parsed stay up mid-edit instead of blinking out with every keystroke.
+  const [heldBoxes, setHeldBoxes] = useState({ path: item.path, boxes: NO_BOXES });
+  if (parsedBoxes !== null && (heldBoxes.path !== item.path || heldBoxes.boxes !== parsedBoxes)) {
+    setHeldBoxes({ path: item.path, boxes: parsedBoxes });
+  }
+  const captionBoxes = !boxesShown
+    ? NO_BOXES
+    : (parsedBoxes ?? (heldBoxes.path === item.path ? heldBoxes.boxes : NO_BOXES));
+  // The element the caption's cursor is in, kept with the file it was reported for.
+  const [activeElement, setActiveElement] = useState<{
+    path: string;
+    index: number | null;
+  } | null>(null);
+  const activeBox = activeElement?.path === item.path ? activeElement.index : null;
+  const handleActiveElementChange = useCallback(
+    (index: number | null) => setActiveElement({ path: item.path, index }),
+    [item.path],
   );
   const {
     caption,
@@ -976,7 +996,9 @@ export function GalleryItemDialog({
                 recordResolution(img.naturalWidth, img.naturalHeight, item.path);
               }}
             >
-              {captionBoxes.length > 0 && <IdeogramBoxOverlay boxes={captionBoxes} />}
+              {captionBoxes.length > 0 && (
+                <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
+              )}
             </ZoomableImage>
           )}
 
@@ -1088,6 +1110,7 @@ export function GalleryItemDialog({
                   onToggleComparison={() => setComparingBackup((current) => !current)}
                   onLeaveComparison={leaveComparison}
                   onResolveIssue={canResolveIssue ? handleResolveIssue : undefined}
+                  onActiveElementChange={handleActiveElementChange}
                   leaveFailure={
                     saveLeave.failed
                       ? {

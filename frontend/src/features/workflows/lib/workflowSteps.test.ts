@@ -132,11 +132,11 @@ describe("stepSummary", () => {
         settings: {
           thinking: "max",
           preserve_thinking: true,
-          caption_audio: false,
+          caption_audio: true,
           caption_format: "ideogram",
         },
       }),
-    ).toBe("Ideogram JSON · Thinking max");
+    ).toBe("Ideogram 4 · Thinking max");
     expect(
       stepSummary({
         job_type: "split_video",

@@ -17,6 +17,7 @@ from ideogram_caption import (
     JSON_ERROR,
     IdeogramCaptionError,
     ideogram_description,
+    is_ideogram_caption,
     with_ideogram_description,
 )
 from schemas import CaptionFormat
@@ -47,11 +48,14 @@ def run_set_captions_job(
 
     media_files = filter_media_list(list_set_captions_media(folder), selected_paths)
     text = (caption or "").strip()
-    ideogram = caption_format == "ideogram"
 
     def process(target: CaptionTarget) -> FileOutcome:
         reference = load_reference_caption(target.primary)
         current = reference.text
+        # An Ideogram caption keeps its JSON, unless the text set is a JSON caption itself.
+        ideogram = caption_format == "ideogram" or (
+            not text.startswith("{") and is_ideogram_caption(current)
+        )
         if ideogram:
             # A JSON caption counts as captioned only once its description is filled in.
             try:

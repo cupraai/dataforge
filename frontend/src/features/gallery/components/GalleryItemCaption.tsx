@@ -11,7 +11,11 @@ import {
   iconMessageWarning,
   iconPencilLine,
 } from "@/shared/icons";
-import { ideogramBoxes, ideogramCaptionIssues } from "@/shared/lib/ideogramCaption";
+import {
+  editsAsIdeogramCaption,
+  ideogramBoxes,
+  ideogramCaptionIssues,
+} from "@/shared/lib/ideogramCaption";
 import { useShowIdeogramBoxes } from "@/features/gallery/hooks/useShowIdeogramBoxes";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { isJsonCaption, jsonCaptionError } from "@/shared/lib/jsonCaption";
@@ -56,6 +60,8 @@ interface GalleryItemCaptionProps {
   onLeaveComparison: () => void;
   /** Set when the file has an issue to resolve. */
   onResolveIssue?: () => void;
+  /** The Ideogram element the caption's cursor is in, for the image's boxes. */
+  onActiveElementChange?: (index: number | null) => void;
   leaveFailure: LeaveFailure | null;
 }
 
@@ -74,6 +80,7 @@ export function GalleryItemCaption({
   onToggleComparison,
   onLeaveComparison,
   onResolveIssue,
+  onActiveElementChange,
   leaveFailure,
 }: GalleryItemCaptionProps) {
   const { caption, saveState, conflict } = editor;
@@ -91,9 +98,12 @@ export function GalleryItemCaption({
         ? ideogramNote(ideogramCaptionIssues(caption))
         : null;
   const { showBoxes, setShowBoxes } = useShowIdeogramBoxes();
-  // Boxes are drawn over still images only; the toggle shows where they can be.
+  // Boxes are drawn over still images only; the toggle shows where they can be. While a key is
+  // half typed the JSON does not parse, and a caption that names boxes keeps them up.
   const hasBoxes =
-    item.media_type === "image" && json && jsonError === null && ideogramBoxes(caption).length > 0;
+    item.media_type === "image" &&
+    json &&
+    (jsonError === null ? ideogramBoxes(caption).length > 0 : caption.includes('"bbox"'));
 
   return (
     <div className="gallery-item-dialog__caption-editor">
@@ -208,7 +218,9 @@ export function GalleryItemCaption({
         aria-label={`Caption for ${item.name}`}
         aria-invalid={saveState === "error" || conflict}
         json={json}
+        ideogram={json && editsAsIdeogramCaption(caption)}
         boxMarkers={hasBoxes && showBoxes}
+        onActiveElementChange={onActiveElementChange}
         onChange={editor.handleCaptionChange}
         editable={!leaving && !editor.captionLocked}
         autoFocus={autoFocus}

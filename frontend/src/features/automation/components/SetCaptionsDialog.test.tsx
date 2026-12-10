@@ -51,7 +51,7 @@ describe("SetCaptionsDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith("a scenic mountain landscape", true, "text");
   });
 
-  it("submits Ideogram JSON, which writes .json sidecars", async () => {
+  it("submits Ideogram 4, which writes .json sidecars", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn<ConfirmSetCaptions>();
 
@@ -66,7 +66,7 @@ describe("SetCaptionsDialog", () => {
 
     expect(screen.getByText(/as a \.txt sidecar/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Caption text"), "A dog.");
-    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+    await user.click(screen.getByRole("radio", { name: /^Ideogram 4/ }));
 
     expect(screen.getByText(/as a \.json sidecar/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Set captions" }));
@@ -111,7 +111,7 @@ describe("SetCaptionsDialog saved settings", () => {
     renderWith("A mountain lake.");
 
     expect(screen.getByLabelText("Caption text")).toHaveValue("A mountain lake.");
-    expect(screen.getByRole("radio", { name: "Ideogram JSON" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Ideogram 4/ })).toBeChecked();
   });
 
   it("leaves overwrite off however the last run was started", () => {

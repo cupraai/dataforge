@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import textwrap
 from pathlib import Path
 
@@ -38,6 +39,14 @@ from captions import (
     save_caption_undoably,
 )
 from constants import CAPTION_EDIT_PREVIEW_LIMIT, MEDIA_EXTENSIONS
+from ideogram_caption import (
+    JsonString,
+    ideogram_description,
+    ideogram_prose_fields,
+    is_ideogram_caption,
+    parse_prose_fields,
+    with_ideogram_prose,
+)
 from openai_settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from schemas import (
     CaptionEditPreviewSample,
@@ -88,8 +97,12 @@ def build_edit_system_prompt(
     media_kind: MediaKind | None = None,
     sysprompt: str | None = None,
     sysprompt_placement: SyspromptPlacement = "off",
+    ideogram: bool = False,
 ) -> str:
-    """Built once per job so the prefix cache stays warm."""
+    """Built once per job so the prefix cache stays warm.
+
+    ``ideogram`` is for an Ideogram JSON caption, which the model gets as its text fields.
+    """
     if media_kind is None:
         given = "The caption text is all you are given."
         keep_rule = (
@@ -104,6 +117,30 @@ def build_edit_system_prompt(
             "correct it."
         )
         add_rule = f"- Add only details the edit asks for that are clearly visible in {seen}."
+
+    if ideogram:
+        given = (
+            "The caption is an Ideogram JSON caption, given as an object from each of its text "
+            "fields (Description, the Style fields, Background, and Element N for each element's "
+            f"description) to that field's text. {given}"
+        )
+        output = textwrap.dedent(
+            """
+            # Output Format
+            Reply with the same JSON object and nothing else: the same keys, each holding that
+            field's edited text, or its text unchanged when the edit does not concern it. No code
+            fences, no markdown, no preamble, and no note about what you changed.
+            """
+        ).strip()
+    else:
+        output = textwrap.dedent(
+            """
+            # Output Format
+            Reply with the edited caption and nothing else: plain prose, no quotation marks
+            around it, no code fences, no markdown, no preamble, and no note about what you
+            changed. The first character of your reply is the first character of the caption.
+            """
+        ).strip()
 
     sections = [
         textwrap.dedent(
@@ -125,14 +162,7 @@ def build_edit_system_prompt(
                 "- When the edit does not apply to this caption, return the caption unchanged.",
             )
         ),
-        textwrap.dedent(
-            """
-            # Output Format
-            Reply with the edited caption and nothing else: plain prose, no quotation marks
-            around it, no code fences, no markdown, no preamble, and no note about what you
-            changed. The first character of your reply is the first character of the caption.
-            """
-        ).strip(),
+        output,
     ]
 
     return "\n\n".join(sections)
@@ -144,6 +174,7 @@ def build_edit_system_prompts(
     vision: bool,
     sysprompt: str | None = None,
     sysprompt_placement: SyspromptPlacement = "off",
+    ideogram: bool = False,
 ) -> dict[MediaKind, str]:
     def build(media_kind: MediaKind | None) -> str:
         return build_edit_system_prompt(
@@ -151,6 +182,7 @@ def build_edit_system_prompts(
             media_kind=media_kind,
             sysprompt=sysprompt,
             sysprompt_placement=sysprompt_placement,
+            ideogram=ideogram,
         )
 
     if not vision:
@@ -164,6 +196,8 @@ def build_edit_user_text(
     media_kind: MediaKind | None = None,
     frame_count: int = 1,
     seconds: float | None = None,
+    *,
+    ideogram: bool = False,
 ) -> str:
     """Set only when the media is sent with the caption."""
     if media_kind == "video":
@@ -172,6 +206,13 @@ def build_edit_user_text(
         media_line = "The image this caption describes is attached.\n"
     else:
         media_line = ""
+    if ideogram:
+        return (
+            f"Caption fields to edit:\n{caption.strip()}\n\n"
+            f"{media_line}"
+            "Apply the edit from the system instructions to these fields. "
+            "Output only the JSON object."
+        )
     return (
         f"Caption to edit:\n{caption.strip()}\n\n"
         f"{media_line}"
@@ -241,6 +282,7 @@ def edit_caption(
     frames: MediaFrames | None = None,
     media_kind: MediaKind = "image",
     attempt: int = 1,
+    ideogram: bool = False,
 ) -> str | None:
     """Text-only unless ``frames`` is given."""
     if frames is not None:
@@ -248,7 +290,9 @@ def edit_caption(
             client,
             system_prompt,
             frames,
-            build_edit_user_text(caption, media_kind, len(frames.images), frames.seconds),
+            build_edit_user_text(
+                caption, media_kind, len(frames.images), frames.seconds, ideogram=ideogram
+            ),
             media_kind=media_kind,
             settings=settings,
             attempt=attempt,
@@ -258,7 +302,7 @@ def edit_caption(
         client,
         [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": build_edit_user_text(caption)},
+            {"role": "user", "content": build_edit_user_text(caption, ideogram=ideogram)},
         ],
         settings,
     )
@@ -273,7 +317,9 @@ def process_media(
     settings: ModelSettings = INSTRUCT_SETTINGS,
     should_cancel: ShouldCancel | None = None,
     reference_caption: str | None = None,
+    ideogram_prompts: dict[MediaKind, str] | None = None,
 ) -> tuple[str | None, str, str | None]:
+    """An Ideogram caption is edited through its text fields, so its JSON stays as written."""
     ref_caption = reference_caption
     if ref_caption is None:
         ref_caption, status, _revision = load_reference_caption(media_path)
@@ -281,6 +327,16 @@ def process_media(
             return None, status, None
 
     media_kind = media_kind_for(media_path)
+    fields = ideogram_prose_fields(ref_caption) if is_ideogram_caption(ref_caption) else None
+    if fields is not None:
+        model_caption = json.dumps(
+            {label: string.value for label, string in fields.items()},
+            ensure_ascii=False,
+            indent=2,
+        )
+        prompts = ideogram_prompts or system_prompts
+    else:
+        model_caption, prompts = ref_caption, system_prompts
     frames: MediaFrames | None = None
     if vision:
         loaded = load_media_images(media_path)
@@ -291,18 +347,22 @@ def process_media(
     def attempt(number: int) -> ModelOutcome[str]:
         raw = edit_caption(
             client,
-            system_prompts[media_kind],
-            ref_caption,
+            prompts[media_kind],
+            model_caption,
             settings=settings,
             frames=frames,
             media_kind=media_kind,
             attempt=number,
+            ideogram=fields is not None,
         )
         if raw is None:
             return ModelOutcome(
                 status="api_error",
                 message="Model request failed or returned no content.",
             )
+
+        if fields is not None:
+            return _ideogram_outcome(ref_caption, fields, model_caption, raw, vision=vision)
 
         edited = clean_edited_caption(raw)
         reason = edit_rejection_reason(ref_caption, edited, vision=vision)
@@ -321,6 +381,52 @@ def process_media(
     return outcome.value, outcome.status, outcome.message
 
 
+def _job_prompts(
+    folder: Path, instruction: str, *, vision: bool, sysprompt_placement: SyspromptPlacement
+) -> tuple[dict[MediaKind, str], dict[MediaKind, str]]:
+    """The prompts for prose captions, then for Ideogram ones."""
+    sysprompt = load_placed_sysprompt(folder, sysprompt_placement)
+    prompts = (
+        build_edit_system_prompts(
+            instruction,
+            vision=vision,
+            sysprompt=sysprompt,
+            sysprompt_placement=sysprompt_placement,
+            ideogram=ideogram,
+        )
+        for ideogram in (False, True)
+    )
+    return next(prompts), next(prompts)
+
+
+def _ideogram_outcome(
+    caption: str,
+    fields: dict[str, JsonString],
+    model_caption: str,
+    raw: str,
+    *,
+    vision: bool,
+) -> ModelOutcome[str]:
+    """The caption with the model's edited fields written in place."""
+    edited = parse_prose_fields(clean_model_text(raw), fields)
+    if edited is None:
+        return ModelOutcome(
+            status=REJECTED, message="The model did not return the caption's fields as text."
+        )
+    reason = edit_rejection_reason(
+        model_caption, json.dumps(edited, ensure_ascii=False, indent=2), vision=vision
+    )
+    if reason is not None:
+        return ModelOutcome(status=REJECTED, message=reason)
+    values = {fields[label].path: value.strip() for label, value in edited.items()}
+    return ModelOutcome(status="success", value=with_ideogram_prose(caption, values))
+
+
+def _log_text(caption: str) -> str:
+    """What the job log shows of a written caption: an Ideogram caption's description."""
+    return ideogram_description(caption) if is_ideogram_caption(caption) else caption.strip()
+
+
 def preview_caption_edits(
     folder: Path,
     *,
@@ -334,11 +440,8 @@ def preview_caption_edits(
     """Up to three readable captions, without writing sidecars."""
     validate_edit_captions_folder(folder, instruction=instruction)
     media_files = filter_media_list(list_edit_captions_media(folder), selected_paths)
-    system_prompts = build_edit_system_prompts(
-        instruction,
-        vision=vision,
-        sysprompt=load_placed_sysprompt(folder, sysprompt_placement),
-        sysprompt_placement=sysprompt_placement,
+    system_prompts, ideogram_prompts = _job_prompts(
+        folder, instruction, vision=vision, sysprompt_placement=sysprompt_placement
     )
     samples: list[CaptionEditPreviewSample] = []
 
@@ -359,6 +462,7 @@ def preview_caption_edits(
                 vision=vision,
                 settings=settings,
                 reference_caption=original,
+                ideogram_prompts=ideogram_prompts,
             )
             samples.append(
                 CaptionEditPreviewSample(
@@ -408,11 +512,8 @@ def run_edit_captions_job(
 ) -> dict[str, object]:
     validate_edit_captions_folder(folder, instruction=instruction)
 
-    system_prompts = build_edit_system_prompts(
-        instruction,
-        vision=vision,
-        sysprompt=load_placed_sysprompt(folder, sysprompt_placement),
-        sysprompt_placement=sysprompt_placement,
+    system_prompts, ideogram_prompts = _job_prompts(
+        folder, instruction, vision=vision, sysprompt_placement=sysprompt_placement
     )
     media_files = filter_media_list(list_edit_captions_media(folder), selected_paths)
 
@@ -443,6 +544,7 @@ def run_edit_captions_job(
                 settings=settings,
                 should_cancel=should_cancel,
                 reference_caption=draft,
+                ideogram_prompts=ideogram_prompts,
             )
 
             if status == "cancelled":
@@ -475,7 +577,7 @@ def run_edit_captions_job(
             except (OSError, ValueError) as exc:
                 return FileOutcome.counted("write_error", exc)
 
-            return FileOutcome.counted("success", description=edited.strip())
+            return FileOutcome.counted("success", description=_log_text(edited))
 
         return run_caption_job(
             folder,

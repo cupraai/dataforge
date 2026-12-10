@@ -16,6 +16,21 @@
     box-shadow:
       0 0 0 1px var(--media-scrim),
       inset 0 0 0 1px var(--media-scrim);
+
+    @include motion-safe {
+      transition: opacity var(--duration-fast) var(--ease-standard);
+    }
+  }
+
+  // While the caption's cursor is in an element, its box leads and the rest step back.
+  &--focused .ideogram-boxes__box:not(.ideogram-boxes__box--active) {
+    opacity: 0.3;
+  }
+
+  &__box--active {
+    z-index: 1;
+    border-width: 3px;
+    background: color-mix(in srgb, var(--bbox-color) 22%, transparent);
   }
 
   // Sits on the box's top-left corner, outside it, so it hides none of what the box marks.

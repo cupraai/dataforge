@@ -113,6 +113,25 @@ class SetCaptionsJobTests(unittest.TestCase):
             self.assertEqual(caption.read_text(encoding="utf-8"), '{"a": 1}\n')
             self.assertFalse(media.with_suffix(".txt").exists())
 
+    def test_text_set_over_an_ideogram_caption_fills_its_description(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            caption = media.with_suffix(".json")
+            layout = {"background": "A wall.", "elements": []}
+            caption.write_text(
+                json.dumps(
+                    {"high_level_description": "Old.", "compositional_deconstruction": layout}
+                ),
+                encoding="utf-8",
+            )
+
+            run_set_captions_job(root, caption="New.", overwrite=True)
+
+            data = json.loads(caption.read_text(encoding="utf-8"))
+
+        self.assertEqual(data["high_level_description"], "New.")
+        self.assertEqual(data["compositional_deconstruction"], layout)
+
     def test_reports_write_errors(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png")

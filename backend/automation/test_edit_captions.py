@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -332,7 +333,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
             ):
                 _run(root)
 
-            self.assertEqual(build.call_count, 1)
+            # Once for prose captions and once for Ideogram ones.
+            self.assertEqual(
+                [call.kwargs["ideogram"] for call in build.call_args_list], [False, True]
+            )
 
     def test_the_job_reads_the_folder_prompt_only_when_placed(self) -> None:
         for placement, has_file, expected in (
@@ -624,6 +628,73 @@ class EditCaptionsVisionTests(unittest.TestCase):
         self.assertIsNotNone(
             edit_rejection_reason(original, "x" * (MAX_VISION_EDIT_CHARS + 1), vision=True)
         )
+
+
+IDEOGRAM_CAPTION = """{
+  "high_level_description": "A woman walked along the wet street.",
+  "compositional_deconstruction": {
+    "background": "A city street at night.",
+    "elements": [
+      {"type": "obj", "bbox": [100, 200, 900, 600], "desc": "A woman in a red coat walked."}
+    ]
+  }
+}"""
+
+
+class EditCaptionsIdeogramTests(unittest.TestCase):
+    def _media(self, root: Path) -> Path:
+        media = write_media(root, "photo.png")
+        media.with_suffix(".json").write_text(IDEOGRAM_CAPTION, encoding="utf-8")
+        return media
+
+    def test_the_model_edits_the_text_fields_and_the_json_stays_as_written(self) -> None:
+        reply = json.dumps(
+            {
+                "Description": "A woman walks along the wet street.",
+                "Background": "A city street at night.",
+                "Element 1": "A woman in a red coat walks.",
+            }
+        )
+        with TempMediaFolder() as root:
+            media = self._media(root)
+
+            with patch("automation.edit_captions.edit_caption", return_value=reply) as mock_edit:
+                result = _run(root)
+
+            text = media.with_suffix(".json").read_text(encoding="utf-8").rstrip("\n")
+
+        self.assertEqual(result["stats"]["success"], 1)
+        self.assertTrue(mock_edit.call_args.kwargs["ideogram"])
+        self.assertIn(
+            "# Output Format\nReply with the same JSON object", mock_edit.call_args.args[1]
+        )
+        self.assertEqual(
+            json.loads(mock_edit.call_args.args[2]),
+            {
+                "Description": "A woman walked along the wet street.",
+                "Background": "A city street at night.",
+                "Element 1": "A woman in a red coat walked.",
+            },
+        )
+        self.assertEqual(
+            text,
+            IDEOGRAM_CAPTION.replace("walked along", "walks along").replace(
+                "coat walked.", "coat walks."
+            ),
+        )
+
+    def test_a_reply_with_other_fields_is_rejected_and_the_caption_kept(self) -> None:
+        reply = json.dumps({"Description": "A woman walks.", "Mood": "calm"})
+        with TempMediaFolder() as root:
+            media = self._media(root)
+
+            with patch("automation.edit_captions.edit_caption", return_value=reply):
+                result = _run(root)
+
+            text = media.with_suffix(".json").read_text(encoding="utf-8")
+
+        self.assertEqual(result["stats"]["rejected"], 1)
+        self.assertEqual(text, IDEOGRAM_CAPTION)
 
 
 if __name__ == "__main__":

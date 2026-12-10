@@ -48,6 +48,8 @@ export function AutoCaptionDialog({
 }: AutoCaptionDialogProps) {
   const [captionFormat, setCaptionFormat] = useState(initialSettings.caption_format);
   const [captionAudio, setCaptionAudio] = useState(initialSettings.caption_audio);
+  // An Ideogram 4 run captions images alone, so there is no audio to send.
+  const ideogram = captionFormat === "ideogram";
   const thinking = useThinking(initialSettings.thinking);
   const [preserveThinking, setPreserveThinking] = useState(initialSettings.preserve_thinking);
   const { state, instructions } = useFolderInstructions(folderPath);
@@ -136,8 +138,8 @@ export function AutoCaptionDialog({
 
       <Checkbox
         label="Caption audio"
-        checked={captionAudio}
-        disabled={busy}
+        checked={captionAudio && !ideogram}
+        disabled={ideogram || busy}
         onChange={setCaptionAudio}
         hint="Describes what is heard as well as what is seen. Needs a model with audio support."
       />

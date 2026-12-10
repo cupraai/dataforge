@@ -323,12 +323,15 @@ describe("AutoCaptionDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off", caption_audio: true });
   });
 
-  it("submits the format choice beside the audio choice", async () => {
+  it("turns audio off for Ideogram 4, which skips videos, and keeps the choice", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog(false, undefined, { caption_audio: true });
 
-    expect(screen.getByRole("radio", { name: "Text" })).toBeChecked();
-    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+    expect(screen.getByRole("radio", { name: /^Prose/ })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: /^Ideogram 4/ }));
+
+    expect(audioCheckbox()).toBeDisabled();
+    expect(audioCheckbox()).not.toBeChecked();
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
@@ -351,7 +354,7 @@ describe("AutoCaptionDialog", () => {
         expect.anything(),
       ),
     );
-    await user.click(screen.getByRole("radio", { name: "Ideogram JSON" }));
+    await user.click(screen.getByRole("radio", { name: /^Ideogram 4/ }));
 
     await waitFor(() =>
       expect(previewAutoCaption).toHaveBeenLastCalledWith(
@@ -369,7 +372,15 @@ describe("AutoCaptionDialog", () => {
     renderDialog();
 
     expect(screen.getByRole("status", { name: "Counting captions..." })).toBeInTheDocument();
-    answer({ total: 2, drafts: 2, from_scratch: 0, long_enough: 0, unreadable: 0 });
+    answer({
+      total: 2,
+      drafts: 2,
+      from_scratch: 0,
+      long_enough: 0,
+      unreadable: 0,
+      complete: 0,
+      videos: 0,
+    });
 
     expect(await screen.findByText("2 drafts to expand.")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Counting captions..." })).not.toBeInTheDocument();
@@ -379,7 +390,7 @@ describe("AutoCaptionDialog", () => {
     renderDialog(true);
 
     expect(audioCheckbox()).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Ideogram JSON" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /^Ideogram 4/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Medium" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Starting..." })).toBeDisabled();
   });
