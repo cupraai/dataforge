@@ -382,7 +382,9 @@ def _validate_edit_captions(folder: Path, **params: object) -> None:
 
 
 def _validate_auto_caption(folder: Path, **params: object) -> None:
-    validate_auto_caption_folder(folder, caption_audio=bool(params.get("caption_audio", False)))
+    # An Ideogram 4 run captions images alone, so it never sends audio.
+    audio = bool(params.get("caption_audio", False)) and params.get("caption_format") != "ideogram"
+    validate_auto_caption_folder(folder, caption_audio=audio)
 
 
 @dataclass(frozen=True)

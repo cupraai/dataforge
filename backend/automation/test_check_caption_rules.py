@@ -62,6 +62,25 @@ class ValidateCheckCaptionRulesTests(unittest.TestCase):
 
 
 class CheckCaptionRulesJobTests(unittest.TestCase):
+    def test_an_ideogram_caption_is_checked_by_its_prose_not_its_keys(self) -> None:
+        rules = "trigger: sks\nwords:\n  max: 5\nflag:\n  - match: [float*, type]\n"
+        caption = (
+            '{"high_level_description": "sks dog on a beach.",'
+            '"compositional_deconstruction": {"background": "",'
+            '"elements": [{"type": "obj", "desc": "A ball floating."}]}}'
+        )
+        with TempMediaFolder() as root:
+            _write_rules(root, rules)
+            media = write_media(root, "dog.png")
+            media.with_suffix(".json").write_text(caption, encoding="utf-8")
+
+            run_check_caption_rules_job(root)
+
+            rules_hit = load_issue_summary(media).rules
+
+        # The trigger and word count read the description; "type" is a key, never prose.
+        self.assertEqual(rules_hit, ['Flagged "floating".'])
+
     def test_records_rule_hits_and_counts_the_flagged_files(self) -> None:
         with TempMediaFolder() as root:
             _write_rules(root)

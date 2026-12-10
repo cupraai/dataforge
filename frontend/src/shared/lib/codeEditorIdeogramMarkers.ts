@@ -15,7 +15,7 @@ type JsonNode = JsonTree["topNode"];
 
 const VALUE_NODES = new Set(["Object", "Array", "String", "Number", "True", "False", "Null"]);
 
-function values(node: JsonNode): JsonNode[] {
+export function values(node: JsonNode): JsonNode[] {
   const found: JsonNode[] = [];
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (VALUE_NODES.has(child.name)) found.push(child);
@@ -23,7 +23,7 @@ function values(node: JsonNode): JsonNode[] {
   return found;
 }
 
-function propertyValue(text: string, object: JsonNode, key: string): JsonNode | null {
+export function propertyValue(text: string, object: JsonNode, key: string): JsonNode | null {
   for (const property of object.getChildren("Property")) {
     const name = property.getChild("PropertyName");
     if (!name) continue;
@@ -36,12 +36,22 @@ function propertyValue(text: string, object: JsonNode, key: string): JsonNode | 
   return null;
 }
 
-/** Where each item of `compositional_deconstruction.elements` starts in a parsed JSON text. */
-export function ideogramElementStarts(tree: JsonTree, text: string): number[] {
+/** Where each item of `compositional_deconstruction.elements` is in a parsed JSON text. */
+export function ideogramElementRanges(
+  tree: JsonTree,
+  text: string,
+): { from: number; to: number }[] {
   const caption = tree.topNode.getChild("Object");
   const layout = caption && propertyValue(text, caption, "compositional_deconstruction");
   const elements = layout?.name === "Object" ? propertyValue(text, layout, "elements") : null;
-  return elements?.name === "Array" ? values(elements).map((element) => element.from) : [];
+  return elements?.name === "Array"
+    ? values(elements).map((element) => ({ from: element.from, to: element.to }))
+    : [];
+}
+
+/** Where each item of `compositional_deconstruction.elements` starts in a parsed JSON text. */
+export function ideogramElementStarts(tree: JsonTree, text: string): number[] {
+  return ideogramElementRanges(tree, text).map((range) => range.from);
 }
 
 class BoxMarker extends WidgetType {
@@ -63,9 +73,22 @@ class BoxMarker extends WidgetType {
   }
 }
 
-/** The boxes the image overlay draws, so a marker shows exactly when its box does. */
-function boxMarkers(state: EditorState): DecorationSet {
+function parses(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The boxes the image overlay draws, so a marker shows exactly when its box does; `null` while
+ * the JSON does not parse, as when a key is half typed.
+ */
+function boxMarkers(state: EditorState): DecorationSet | null {
   const text = state.doc.toString();
+  if (!parses(text)) return null;
   const boxed = new Set(ideogramBoxes(text).map((box) => box.index));
   if (boxed.size === 0) return Decoration.none;
 
@@ -84,13 +107,14 @@ export const ideogramBoxMarkers: Extension = ViewPlugin.fromClass(
     decorations: DecorationSet;
 
     constructor(view: EditorView) {
-      this.decorations = boxMarkers(view.state);
+      this.decorations = boxMarkers(view.state) ?? Decoration.none;
     }
 
     update(update: ViewUpdate) {
       // The parse can finish after the edit that started it.
       if (update.docChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-        this.decorations = boxMarkers(update.state);
+        // Mid-edit the markers stay where they were, moved along with the text.
+        this.decorations = boxMarkers(update.state) ?? this.decorations.map(update.changes);
       }
     }
   },

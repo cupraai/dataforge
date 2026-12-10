@@ -18,6 +18,9 @@ export function autoCaptionPlan(preview: AutoCaptionPreviewResponse): string {
   const skipped = [
     preview.long_enough > 0 &&
       count(preview.long_enough, "caption already long enough", "captions already long enough"),
+    preview.complete > 0 &&
+      count(preview.complete, "caption already complete", "captions already complete"),
+    preview.videos > 0 && count(preview.videos, "video", "videos"),
     preview.unreadable > 0 &&
       count(preview.unreadable, "unreadable caption", "unreadable captions"),
   ].filter(Boolean);

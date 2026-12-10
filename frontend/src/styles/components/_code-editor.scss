@@ -180,6 +180,18 @@
     @include tabular-nums;
   }
 
+  // Shows an Ideogram palette colour (--swatch-color is the caption's own hex value).
+  .cm-color-swatch {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-right: 0.25rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xs);
+    background: var(--swatch-color);
+    vertical-align: -0.0625rem;
+  }
+
   .cm-foldPlaceholder {
     margin: 0 0.125rem;
     padding: 0 0.25rem;

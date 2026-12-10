@@ -55,16 +55,17 @@ export function stepSummary(step: WorkflowStep): string {
     case "auto_caption": {
       const s = step.settings;
       return join([
-        s.caption_format === "ideogram" && "Ideogram JSON",
+        s.caption_format === "ideogram" && "Ideogram 4",
         thinking(s.thinking),
-        s.caption_audio && "with audio",
+        // An Ideogram 4 run never sends audio.
+        s.caption_audio && s.caption_format === "text" && "with audio",
       ]);
     }
     case "set_captions": {
       const s = step.settings;
       return join([
         s.caption ? quoted(s.caption) : "Empty caption",
-        s.caption_format === "ideogram" && "Ideogram JSON",
+        s.caption_format === "ideogram" && "Ideogram 4",
         s.overwrite ? "replaces existing captions" : "only where missing",
       ]);
     }

@@ -26,6 +26,7 @@ from automation.verify_captions import (
     run_verify_captions_job,
     split_fix_sentences,
     validate_verify_captions_folder,
+    verification_caption,
     verify_caption,
 )
 from automation.vision import (
@@ -64,6 +65,30 @@ def _fixes_json(*fixes: str, correct: bool | None = None) -> str:
 
 def _verdict_client(content: str | None = None) -> FakeChatClient:
     return FakeChatClient(_fixes_json(DEFAULT_FIX) if content is None else content)
+
+
+class VerificationCaptionTests(unittest.TestCase):
+    def test_an_ideogram_caption_is_checked_by_its_labelled_prose(self) -> None:
+        caption = json.dumps(
+            {
+                "high_level_description": "A dog on a beach.",
+                "compositional_deconstruction": {
+                    "background": "Sand.",
+                    "elements": [{"type": "obj", "bbox": [1, 2, 3, 4], "desc": "A brown dog."}],
+                },
+            }
+        )
+
+        self.assertEqual(
+            verification_caption(caption),
+            "An Ideogram JSON caption, as its labelled text fields:\n"
+            "Description: A dog on a beach.\nBackground: Sand.\nElement 1: A brown dog.",
+        )
+
+    def test_prose_and_other_json_are_checked_as_written(self) -> None:
+        for caption in ("A dog.", '{"desc": "A dog."}'):
+            with self.subTest(caption=caption):
+                self.assertEqual(verification_caption(caption), caption)
 
 
 class VerifyCaptionsParsingTests(unittest.TestCase):

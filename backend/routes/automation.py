@@ -120,7 +120,9 @@ def preview_auto_caption_job(
     try:
         selected_paths = resolve_selected_media(folder, body.paths)
         preview = preview_auto_caption(
-            folder, selected_paths=selected_paths, caption_format=body.caption_format
+            folder,
+            selected_paths=selected_paths,
+            caption_format=body.caption_format,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

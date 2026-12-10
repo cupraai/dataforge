@@ -1098,7 +1098,10 @@ class AutoCaptionJobSettings(BaseModel):
     )
     caption_format: CaptionFormat = Field(
         default="text",
-        description="Write the whole caption, or an Ideogram JSON caption's description.",
+        description=(
+            "Write prose, or fill every field of an image's Ideogram 4 JSON caption for a "
+            "photograph; videos are skipped then."
+        ),
     )
 
 
@@ -1110,7 +1113,7 @@ class SetCaptionsJobSettings(BaseModel):
     caption: str = ""
     caption_format: CaptionFormat = Field(
         default="text",
-        description="Write the whole caption, or an Ideogram JSON caption's description.",
+        description="Write prose, or write it as an Ideogram 4 JSON caption's description.",
     )
 
 
@@ -1243,6 +1246,10 @@ class AutoCaptionPreviewResponse(BaseModel):
     unreadable: int
     #: Left alone: already longer than the draft threshold.
     long_enough: int
+    #: Left alone by an Ideogram 4 run: every field is filled.
+    complete: int
+    #: Left alone by an Ideogram 4 run, which captions images only.
+    videos: int
 
 
 class CaptionBackupCompareSample(BaseModel):

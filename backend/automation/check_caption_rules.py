@@ -12,6 +12,7 @@ from captions import (
     save_issue_findings,
 )
 from constants import MEDIA_EXTENSIONS
+from ideogram_caption import DESCRIPTION_KEY, ideogram_prose_strings, is_ideogram_caption
 
 
 def list_check_caption_rules_media(folder: Path) -> list[Path]:
@@ -25,6 +26,16 @@ def validate_check_caption_rules_folder(folder: Path) -> None:
 
     if not list_check_caption_rules_media(folder):
         raise ValueError("No supported images or videos found in folder")
+
+
+def _check(checker: CaptionRuleChecker, caption: str) -> list[str]:
+    """An Ideogram caption's description is its caption; flags are looked for in all its prose."""
+    if not is_ideogram_caption(caption):
+        return checker.check(caption)
+    strings = ideogram_prose_strings(caption)
+    description = next((s.value for s in strings if s.path == (DESCRIPTION_KEY,)), "")
+    more = "\n".join(s.value for s in strings if s.path != (DESCRIPTION_KEY,))
+    return checker.check(description, more=more)
 
 
 def run_check_caption_rules_job(
@@ -46,7 +57,7 @@ def run_check_caption_rules_job(
         if status == CAPTION_READ_ERROR:
             return FileOutcome.counted(CAPTION_READ_ERROR, "Could not read the caption")
 
-        findings = [] if caption is None else cap_rule_findings(checker.check(caption))
+        findings = [] if caption is None else cap_rule_findings(_check(checker, caption))
         try:
             save_issue_findings(media_path, "rules", findings, revision=revision)
         except OSError as exc:

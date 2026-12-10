@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from "react";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { SaveState } from "@/shared/hooks/useDebouncedSave";
 import { classNames } from "@/shared/lib/classNames";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { leaveModEnterToHost } from "@/shared/lib/codeEditorCommitKey";
 import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
+import { ideogramActiveElement, ideogramEditing } from "@/shared/lib/codeEditorIdeogram";
 import { ideogramBoxMarkers } from "@/shared/lib/codeEditorIdeogramMarkers";
 import { literalMatchHighlight, queryMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
@@ -28,8 +30,12 @@ export type CaptionEditorProps = Omit<
   completions?: readonly VocabularyEntry[];
   /** A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. */
   json?: boolean;
+  /** With `json`: an Ideogram caption, which gets colour swatches and key completion. */
+  ideogram?: boolean;
   /** With `json`: numbers each boxed Ideogram element in its box's colour on the image. */
   boxMarkers?: boolean;
+  /** With `boxMarkers`: the element the cursor is in while the editor has focus. */
+  onActiveElementChange?: (index: number | null) => void;
 };
 
 const NO_HIGHLIGHT_TERMS: readonly string[] = [];
@@ -44,7 +50,9 @@ export function CaptionEditor({
   highlightTerms = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
   json = false,
+  ideogram = false,
   boxMarkers = false,
+  onActiveElementChange,
   value,
   onChange,
   ...props
@@ -58,17 +66,35 @@ export function CaptionEditor({
     }
   }, [onChange, value]);
 
+  // One listener per editor; it reads the latest callback.
+  const onActiveElementRef = useLatestRef(onActiveElementChange);
+  const activeElement = useMemo(
+    () => ideogramActiveElement(onActiveElementRef),
+    [onActiveElementRef],
+  );
+
   const extensions = useMemo(
     () => [
       leaveModEnterToHost,
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
-      json && boxMarkers ? ideogramBoxMarkers : [],
+      json && ideogram ? ideogramEditing : [],
+      json && boxMarkers ? [ideogramBoxMarkers, activeElement] : [],
       ...(completions.length > 0 && !json
         ? [vocabularyCompletion(completions, captionSuggestions)]
         : []),
     ],
-    [searchQuery, searchRegex, highlightTerms, completions, captionSuggestions, json, boxMarkers],
+    [
+      searchQuery,
+      searchRegex,
+      highlightTerms,
+      completions,
+      captionSuggestions,
+      json,
+      ideogram,
+      boxMarkers,
+      activeElement,
+    ],
   );
 
   return (

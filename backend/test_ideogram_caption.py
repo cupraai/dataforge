@@ -5,9 +5,28 @@ import unittest
 
 from ideogram_caption import (
     IdeogramCaptionError,
+    dump_ideogram_caption,
     ideogram_description,
+    ideogram_outline,
+    is_ideogram_caption,
+    json_strings,
+    map_ideogram_prose,
     with_ideogram_description,
+    with_ideogram_prose,
+    writes_ideogram,
 )
+
+# Written by hand: boxes on one line, as dump_ideogram_caption would not lay out this exact text.
+HAND_WRITTEN = """{
+  "high_level_description": "A red \\"open\\" sign.",
+  "style_description": {"medium": "photograph", "color_palette": ["#FF0000"]},
+  "compositional_deconstruction": {
+    "background": "A brick wall.",
+    "elements": [
+      {"type": "text", "bbox": [100, 200, 300, 800], "text": "OPEN", "desc": "Red neon text."}
+    ]
+  }
+}"""
 
 
 class IdeogramDescriptionTests(unittest.TestCase):
@@ -99,6 +118,97 @@ class WithIdeogramDescriptionTests(unittest.TestCase):
             caption,
             '{"high_level_description":"Un café.",'
             '"compositional_deconstruction":{"background":"","elements":[]}}',
+        )
+
+    def test_a_complete_caption_keeps_its_own_layout_of_lines(self) -> None:
+        caption = with_ideogram_description(HAND_WRITTEN, "A neon sign.")
+
+        self.assertEqual(
+            caption,
+            HAND_WRITTEN.replace('"A red \\"open\\" sign."', '"A neon sign."'),
+        )
+
+
+class DetectionTests(unittest.TestCase):
+    def test_a_json_object_with_a_description_is_an_ideogram_caption(self) -> None:
+        self.assertTrue(is_ideogram_caption('{"high_level_description": ""}'))
+        self.assertTrue(is_ideogram_caption(HAND_WRITTEN))
+
+    def test_prose_broken_json_and_other_json_are_not(self) -> None:
+        for text in (
+            None,
+            "A dog.",
+            '{"high_level_description": "A dog",',
+            '{"compositional_deconstruction": {"background": "", "elements": []}}',
+            '["high_level_description"]',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(is_ideogram_caption(text))
+
+    def test_a_job_writes_json_when_asked_to_or_when_the_caption_already_is(self) -> None:
+        self.assertTrue(writes_ideogram("ideogram", "A dog."))
+        self.assertTrue(writes_ideogram("text", HAND_WRITTEN))
+        self.assertFalse(writes_ideogram("text", "A dog."))
+        self.assertFalse(writes_ideogram("text", '{"other": "json"}'))
+
+
+class ProseTests(unittest.TestCase):
+    def test_string_values_come_with_their_path_and_place(self) -> None:
+        text = '{"a": ["x", {"b": "y"}], "c": 1.0, "d": "z"}'
+
+        strings = json_strings(text)
+
+        self.assertEqual(
+            [(string.path, string.value) for string in strings],
+            [(("a", 0), "x"), (("a", 1, "b"), "y"), (("d",), "z")],
+        )
+        self.assertEqual([text[s.start : s.end] for s in strings], ['"x"', '"y"', '"z"'])
+
+    def test_broken_json_is_refused(self) -> None:
+        with self.assertRaises(IdeogramCaptionError):
+            json_strings('{"a": "x",')
+
+    def test_prose_changes_leave_types_boxes_and_palettes_alone(self) -> None:
+        caption = map_ideogram_prose(HAND_WRITTEN, str.upper)
+
+        data = json.loads(caption)
+        element = data["compositional_deconstruction"]["elements"][0]
+        self.assertEqual(data["high_level_description"], 'A RED "OPEN" SIGN.')
+        self.assertEqual(data["style_description"]["medium"], "PHOTOGRAPH")
+        self.assertEqual(data["style_description"]["color_palette"], ["#FF0000"])
+        self.assertEqual(element["type"], "text")
+        self.assertEqual(element["desc"], "RED NEON TEXT.")
+        self.assertIn('"bbox": [100, 200, 300, 800]', caption)
+
+    def test_replaced_values_are_escaped_and_the_rest_is_kept(self) -> None:
+        caption = with_ideogram_prose(HAND_WRITTEN, {("high_level_description",): 'Say "hi"\n'})
+
+        self.assertEqual(json.loads(caption)["high_level_description"], 'Say "hi"\n')
+        self.assertEqual(caption.split("\n")[2:], HAND_WRITTEN.split("\n")[2:])
+
+    def test_the_outline_labels_each_prose_field(self) -> None:
+        self.assertEqual(
+            ideogram_outline(HAND_WRITTEN).split("\n"),
+            [
+                'Description: A red "open" sign.',
+                "Style medium: photograph",
+                "Background: A brick wall.",
+                "Element 1 text: OPEN",
+                "Element 1: Red neon text.",
+            ],
+        )
+
+
+class DumpTests(unittest.TestCase):
+    def test_boxes_and_palettes_stay_on_one_line(self) -> None:
+        caption = dump_ideogram_caption(
+            {"a": {"bbox": [1, 2, 3, 4], "elements": [{"type": "obj"}], "empty": {}}}
+        )
+
+        self.assertEqual(
+            caption,
+            '{\n  "a": {\n    "bbox": [1, 2, 3, 4],\n    "elements": [\n      {\n'
+            '        "type": "obj"\n      }\n    ],\n    "empty": {}\n  }\n}',
         )
 
 

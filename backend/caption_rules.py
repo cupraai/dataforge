@@ -163,12 +163,13 @@ class CaptionRuleChecker:
             else (rules.trigger, re.compile(_term_pattern(rules.trigger)))
         )
 
-    def check(self, caption: str) -> list[str]:
+    def check(self, caption: str, *, more: str = "") -> list[str]:
+        """``more`` is further prose, as an Ideogram caption's other fields, checked for flags."""
         text = caption.strip()
         return [
             *self._check_trigger(text),
             *self._check_words(text),
-            *self._check_flags(text),
+            *self._check_flags(f"{text}\n{more}" if more.strip() else text),
             *self._check_repeats(text),
         ]
 

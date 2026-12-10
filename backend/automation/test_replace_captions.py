@@ -21,6 +21,36 @@ from testing_fixtures import (
     write_txt_caption,
 )
 
+IDEOGRAM = (
+    '{"high_level_description": "A dog runs.", "style_description": {"medium": "photograph"},'
+    ' "compositional_deconstruction": {"background": "A dog park.",'
+    ' "elements": [{"type": "obj", "bbox": [1, 2, 3, 4], "desc": "A brown dog."}]}}'
+)
+
+
+class IdeogramReplacerTests(unittest.TestCase):
+    def test_a_replacement_reaches_every_text_field_and_no_key(self) -> None:
+        replace = build_caption_replacer(search="dog", replacement="sks dog")
+        keys = build_caption_replacer(search="desc", replacement="text")
+
+        self.assertEqual(replace(IDEOGRAM), IDEOGRAM.replace("dog", "sks dog"))
+        self.assertIsNone(keys(IDEOGRAM))
+
+    def test_added_text_goes_on_the_description(self) -> None:
+        prepend = build_caption_replacer(mode="prepend", replacement="sks, ")
+        append = build_caption_replacer(mode="append", replacement=" Daylight.")
+
+        self.assertEqual(prepend(IDEOGRAM), IDEOGRAM.replace('"A dog runs."', '"sks, A dog runs."'))
+        self.assertEqual(
+            json.loads(append(IDEOGRAM) or "")["high_level_description"], "A dog runs. Daylight."
+        )
+        self.assertIsNone(build_caption_replacer(mode="prepend", replacement="A dog")(IDEOGRAM))
+
+    def test_other_json_is_still_edited_as_text(self) -> None:
+        replace = build_caption_replacer(search="desc", replacement="text")
+
+        self.assertEqual(replace('{"desc": 1}'), '{"text": 1}')
+
 
 class CaptionReplacerTests(unittest.TestCase):
     def test_literal_search_ignores_regex_metacharacters(self) -> None:

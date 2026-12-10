@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { autoCaptionPlan } from "./autoCaptionPlan";
 
-const NONE = { total: 0, drafts: 0, from_scratch: 0, unreadable: 0, long_enough: 0 };
+const NONE = {
+  total: 0,
+  drafts: 0,
+  from_scratch: 0,
+  unreadable: 0,
+  long_enough: 0,
+  complete: 0,
+  videos: 0,
+};
 
 describe("autoCaptionPlan", () => {
   it("names a fresh dataset as captions to write, not a hidden prerequisite", () => {
@@ -12,10 +20,23 @@ describe("autoCaptionPlan", () => {
 
   it("separates drafts, new captions and what is left alone", () => {
     expect(
-      autoCaptionPlan({ total: 7, drafts: 1, from_scratch: 2, long_enough: 3, unreadable: 1 }),
+      autoCaptionPlan({
+        ...NONE,
+        total: 7,
+        drafts: 1,
+        from_scratch: 2,
+        long_enough: 3,
+        unreadable: 1,
+      }),
     ).toBe(
       "1 draft to expand, 2 captions to write from scratch. " +
         "Left alone: 3 captions already long enough, 1 unreadable caption.",
+    );
+  });
+
+  it("names what an Ideogram 4 run leaves alone", () => {
+    expect(autoCaptionPlan({ ...NONE, total: 4, drafts: 1, complete: 2, videos: 1 })).toBe(
+      "1 draft to expand. Left alone: 2 captions already complete, 1 video.",
     );
   });
 

@@ -286,7 +286,7 @@ class JobStartEndpointTests(unittest.TestCase):
         self.assertIs(received["preserve_thinking"], True)
         self.assertIs(received["caption_audio"], False)
 
-    def test_an_ideogram_preview_reads_the_json_captions_description(self) -> None:
+    def test_a_preview_reads_an_ideogram_captions_description_in_either_format(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
             media.with_suffix(".json").write_text(
@@ -296,7 +296,7 @@ class JobStartEndpointTests(unittest.TestCase):
             text = _post("auto-caption/preview", root, {}).json()
             ideogram = _post("auto-caption/preview", root, {"caption_format": "ideogram"}).json()
 
-        self.assertEqual((text["drafts"], text["from_scratch"]), (1, 0))
+        self.assertEqual((text["drafts"], text["from_scratch"]), (0, 1))
         self.assertEqual((ideogram["drafts"], ideogram["from_scratch"]), (0, 1))
 
     def test_a_validator_refusal_becomes_a_400_with_its_reason(self) -> None:

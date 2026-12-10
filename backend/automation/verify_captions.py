@@ -35,6 +35,7 @@ from captions import (
     save_issue_findings,
 )
 from constants import MAX_ISSUE_FIXES, MEDIA_EXTENSIONS
+from ideogram_caption import ideogram_outline, is_ideogram_caption
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
     DEFAULT_THINKING,
@@ -324,6 +325,13 @@ def build_verification_user_text(
     ).strip()
 
 
+def verification_caption(caption: str) -> str:
+    """What the model checks: an Ideogram caption's prose by field, not its JSON."""
+    if not is_ideogram_caption(caption):
+        return caption
+    return f"An Ideogram JSON caption, as its labelled text fields:\n{ideogram_outline(caption)}"
+
+
 def list_verify_captions_media(folder: Path) -> list[Path]:
     return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
 
@@ -369,13 +377,14 @@ def process_media(
         return None, frames.status, frames.message
 
     system_prompt = system_prompts[media_kind]
+    model_caption = verification_caption(ref_caption)
 
     def attempt(number: int) -> ModelOutcome[VerificationResult]:
         raw_caption = verify_caption(
             client,
             media_path,
             system_prompt,
-            ref_caption,
+            model_caption,
             frames=frames,
             settings=settings,
             attempt=number,

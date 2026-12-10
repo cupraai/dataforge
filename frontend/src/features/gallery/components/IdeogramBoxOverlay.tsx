@@ -5,6 +5,8 @@ import { ideogramBoxColor, type IdeogramBox } from "@/shared/lib/ideogramCaption
 
 interface IdeogramBoxOverlayProps {
   boxes: readonly IdeogramBox[];
+  /** The element being edited: its box stands out and the others step back. */
+  activeIndex?: number | null;
 }
 
 // Below this, on the 0-1000 grid, a tag above the box would leave the picture.
@@ -17,7 +19,7 @@ function percent(value: number): string {
  * Bounding boxes over the painted image. Render it inside `ZoomableImage`, after the image:
  * it sits in the zoom canvas, so it zooms and pans with the picture.
  */
-export function IdeogramBoxOverlay({ boxes }: IdeogramBoxOverlayProps) {
+export function IdeogramBoxOverlay({ boxes, activeIndex = null }: IdeogramBoxOverlayProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<ZoomRect | null>(null);
 
@@ -50,10 +52,12 @@ export function IdeogramBoxOverlay({ boxes }: IdeogramBoxOverlayProps) {
     };
   }, []);
 
+  const focused = boxes.some((box) => box.index === activeIndex);
+
   return (
     <div
       ref={ref}
-      className="ideogram-boxes"
+      className={classNames("ideogram-boxes", focused && "ideogram-boxes--focused")}
       hidden={frame === null}
       style={
         frame
@@ -68,6 +72,7 @@ export function IdeogramBoxOverlay({ boxes }: IdeogramBoxOverlayProps) {
           className={classNames(
             "ideogram-boxes__box",
             box.top < TAG_ROOM && "ideogram-boxes__box--tag-inside",
+            box.index === activeIndex && "ideogram-boxes__box--active",
           )}
           style={
             {

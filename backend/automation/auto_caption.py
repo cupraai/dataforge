@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 import textwrap
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import get_args
 
 from app_settings import effective_settings
 from automation.audio import AUDIO_MAX_SECONDS, extract_audio_wav
+from automation.ideogram_auto_caption import (
+    aspect_ratio,
+    build_ideogram_system_prompt,
+    build_ideogram_user_text,
+    fill_ideogram_caption,
+    needs_ideogram_fields,
+    parse_ideogram_reply,
+)
 from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
 from automation.llm import (
     DEFAULT_MODEL_SETTINGS,
@@ -40,10 +48,14 @@ from captions import (
 from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from ffmpeg_bin import ffmpeg_path
 from ideogram_caption import (
+    DESCRIPTION_KEY,
     JSON_ERROR,
     IdeogramCaptionError,
     ideogram_description,
+    is_ideogram_caption,
+    parse_ideogram_caption,
     with_ideogram_description,
+    writes_ideogram,
 )
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
@@ -60,6 +72,11 @@ def get_draft_caption_threshold() -> int:
 
 # Counted, not failed; the file is still captioned as silent.
 AUDIO_ERROR = "audio_error"
+#: An Ideogram reply that holds no usable caption.
+PARSE_ERROR = "parse_error"
+#: Left alone by an Ideogram 4 run: the caption has every field, or the media is not an image.
+SKIPPED_COMPLETE = "skipped_complete"
+SKIPPED_VIDEO = "skipped_video"
 
 PROCESSED_STAT_KEYS = (
     "success",
@@ -69,7 +86,10 @@ PROCESSED_STAT_KEYS = (
     "too_short",
     "skipped_long",
     "write_error",
+    SKIPPED_COMPLETE,
+    SKIPPED_VIDEO,
     JSON_ERROR,
+    PARSE_ERROR,
     CAPTION_CHANGED_STATUS,
 )
 
@@ -157,12 +177,16 @@ def build_system_prompt(
 class CaptionPrompts:
     from_draft: dict[MediaKind, str]
     from_scratch: dict[MediaKind, str]
+    #: Ideogram 4 prompts, keyed by whether there is a draft; empty unless asked for.
+    ideogram: dict[bool, str] = field(default_factory=dict)
 
     def for_caption(self, media_kind: MediaKind, *, has_draft: bool) -> str:
         return (self.from_draft if has_draft else self.from_scratch)[media_kind]
 
 
-def build_system_prompts(folder: Path, *, caption_audio: bool = False) -> CaptionPrompts:
+def build_system_prompts(
+    folder: Path, *, caption_audio: bool = False, ideogram: bool = False
+) -> CaptionPrompts:
     def prompts(from_draft: bool) -> dict[MediaKind, str]:
         return {
             kind: build_system_prompt(
@@ -171,7 +195,16 @@ def build_system_prompts(folder: Path, *, caption_audio: bool = False) -> Captio
             for kind in get_args(MediaKind)
         }
 
-    return CaptionPrompts(from_draft=prompts(True), from_scratch=prompts(False))
+    ideogram_prompts: dict[bool, str] = {}
+    if ideogram:
+        subject_prompt = _load_specific_sysprompt(folder)
+        ideogram_prompts = {
+            from_draft: build_ideogram_system_prompt(subject_prompt, from_draft=from_draft)
+            for from_draft in (True, False)
+        }
+    return CaptionPrompts(
+        from_draft=prompts(True), from_scratch=prompts(False), ideogram=ideogram_prompts
+    )
 
 
 def list_auto_caption_media(folder: Path) -> list[Path]:
@@ -260,24 +293,52 @@ def complete_caption(
 
 
 def _draft_caption(
-    reference: ReferenceCaption, caption_format: CaptionFormat = "text"
+    reference: ReferenceCaption,
+    caption_format: CaptionFormat = "text",
+    *,
+    media_kind: MediaKind = "image",
 ) -> tuple[str | None, str]:
-    """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not."""
+    """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not.
+
+    An Ideogram caption's draft is its description. An Ideogram 4 run captions images only, and
+    a long description still counts while the caption lacks a field, which the run then fills.
+    """
+    if caption_format == "ideogram":
+        return _ideogram_draft(reference, media_kind)
     ref_caption, status, _revision = reference
     if status == NO_CAPTION_STATUS:
         return "", "ok"
     if status != "ok" or ref_caption is None:
         return None, status
-    if caption_format == "ideogram":
-        try:
-            ref_caption = ideogram_description(ref_caption)
-        except IdeogramCaptionError:
-            return None, JSON_ERROR
-
+    if is_ideogram_caption(ref_caption):
+        ref_caption = ideogram_description(ref_caption)
     if len(ref_caption) > get_draft_caption_threshold():
         return None, "skipped_long"
-
     return ref_caption, "ok"
+
+
+def _ideogram_draft(reference: ReferenceCaption, media_kind: MediaKind) -> tuple[str | None, str]:
+    ref_caption, status, _revision = reference
+    if media_kind != "image":
+        return None, SKIPPED_VIDEO
+    if status == NO_CAPTION_STATUS:
+        return "", "ok"
+    if status != "ok" or ref_caption is None:
+        return None, status
+    try:
+        data = parse_ideogram_caption(ref_caption)
+    except IdeogramCaptionError:
+        return None, JSON_ERROR
+    if data is None:
+        description, missing = ref_caption.strip(), True
+    elif isinstance(data, dict):
+        description, missing = ideogram_description(ref_caption), needs_ideogram_fields(data)
+    else:
+        # Only an object can take Ideogram's fields.
+        return None, JSON_ERROR
+    if len(description) > get_draft_caption_threshold() and not missing:
+        return None, SKIPPED_COMPLETE
+    return description, "ok"
 
 
 def process_media(
@@ -291,14 +352,21 @@ def process_media(
     should_cancel: ShouldCancel | None = None,
     reference: ReferenceCaption | None = None,
 ) -> tuple[str | None, str, str | None, bool]:
-    """The flag is True only for motion media missing audio on an audio run."""
-    ref_caption, status = _draft_caption(
-        reference or load_reference_caption(media_path), caption_format
-    )
+    """The caption to write, as the file will hold it.
+
+    The flag is True only for motion media missing audio on an audio run.
+    """
+    reference = reference or load_reference_caption(media_path)
+    media_kind = media_kind_for(media_path)
+    ref_caption, status = _draft_caption(reference, caption_format, media_kind=media_kind)
     if status != "ok" or ref_caption is None:
         return None, status, None, False
 
-    media_kind = media_kind_for(media_path)
+    ideogram = caption_format == "ideogram"
+    # In the Prose format an Ideogram caption keeps its JSON, with the prose as its description.
+    keeps_json = not ideogram and is_ideogram_caption(reference.text)
+    # Only an Ideogram 4 run gets here with a description long enough to keep.
+    keep_description = len(ref_caption) > get_draft_caption_threshold()
     frames = load_media_images(media_path)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message, False
@@ -306,6 +374,34 @@ def process_media(
     # Decoded once so retries re-send the same bytes.
     audio_wav = extract_audio_wav(media_path) if caption_audio and media_kind == "video" else None
     audio_missing = caption_audio and media_kind == "video" and audio_wav is None
+
+    def ideogram_attempt(number: int) -> ModelOutcome[str]:
+        raw_caption = request_vision_text(
+            client,
+            system_prompts.ideogram[bool(ref_caption)],
+            frames,
+            build_ideogram_user_text(ref_caption, aspect_ratio(*frames.images[0].size)),
+            media_kind="image",
+            settings=settings,
+            attempt=number,
+        )
+        if raw_caption is None:
+            return ModelOutcome(status="api_error")
+
+        generated = parse_ideogram_reply(clean_model_text(raw_caption))
+        if generated is None:
+            return ModelOutcome(
+                status=PARSE_ERROR,
+                message="The reply was not an Ideogram JSON caption with a description and a "
+                "background.",
+            )
+        description = str(generated[DESCRIPTION_KEY])
+        if not keep_description and len(description) <= get_draft_caption_threshold():
+            return ModelOutcome(status="too_short", value=description)
+        caption = fill_ideogram_caption(
+            reference.text, generated, keep_description=keep_description
+        )
+        return ModelOutcome(status="success", value=caption)
 
     def attempt(number: int) -> ModelOutcome[str]:
         raw_caption = complete_caption(
@@ -324,10 +420,12 @@ def process_media(
         clean_text = clean_model_text(raw_caption)
         if len(clean_text.strip()) <= get_draft_caption_threshold():
             return ModelOutcome(status="too_short", value=clean_text)
+        if keeps_json:
+            clean_text = with_ideogram_description(reference.text, clean_text)
         return ModelOutcome(status="success", value=clean_text)
 
     outcome = call_with_retries(
-        attempt,
+        ideogram_attempt if ideogram else attempt,
         job_label="Auto-caption",
         media_name=media_path.name,
         should_cancel=should_cancel,
@@ -350,6 +448,14 @@ def validate_auto_caption_folder(folder: Path, *, caption_audio: bool = False) -
         raise ValueError("ffmpeg is required for audio captioning")
 
 
+#: The preview count each status that leaves a caption alone goes to.
+_PREVIEW_SKIPS = {
+    "skipped_long": "long_enough",
+    SKIPPED_COMPLETE: "complete",
+    SKIPPED_VIDEO: "videos",
+}
+
+
 def preview_auto_caption(
     folder: Path,
     *,
@@ -358,12 +464,18 @@ def preview_auto_caption(
 ) -> dict[str, int]:
     """What a run would do with each caption in scope, for the dialog."""
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
-    counts = {"total": 0, "drafts": 0, "from_scratch": 0, "unreadable": 0, "long_enough": 0}
+    counts = dict.fromkeys(
+        ("total", "drafts", "from_scratch", "unreadable", *_PREVIEW_SKIPS.values()), 0
+    )
     for target in caption_targets(media_files):
         counts["total"] += 1
-        draft, status = _draft_caption(load_reference_caption(target.primary), caption_format)
-        if status == "skipped_long":
-            counts["long_enough"] += 1
+        draft, status = _draft_caption(
+            load_reference_caption(target.primary),
+            caption_format,
+            media_kind=media_kind_for(target.primary),
+        )
+        if status in _PREVIEW_SKIPS:
+            counts[_PREVIEW_SKIPS[status]] += 1
         elif draft is None:
             counts["unreadable"] += 1
         elif not draft:
@@ -382,8 +494,11 @@ def _initial_job_stats(total: int) -> dict[str, int]:
         "frame_error": 0,
         "too_short": 0,
         "skipped_long": 0,
+        SKIPPED_COMPLETE: 0,
+        SKIPPED_VIDEO: 0,
         "write_error": 0,
         JSON_ERROR: 0,
+        PARSE_ERROR: 0,
         CAPTION_CHANGED_STATUS: 0,
         AUDIO_ERROR: 0,
         "cancelled": 0,
@@ -400,6 +515,7 @@ def _caption_outcome(
     reference: ReferenceCaption,
     caption_format: CaptionFormat = "text",
 ) -> FileOutcome:
+    """``clean_text`` is the caption as written, JSON and all for an Ideogram caption."""
     if status == "cancelled":
         return FileOutcome.cancelled()
 
@@ -407,11 +523,11 @@ def _caption_outcome(
         if should_cancel and should_cancel():
             return FileOutcome.cancelled()
 
-        ideogram = caption_format == "ideogram"
+        ideogram = writes_ideogram(caption_format, reference.text)
         try:
             save_caption_undoably(
                 media_path,
-                with_ideogram_description(reference.text, clean_text) if ideogram else clean_text,
+                clean_text,
                 base_revision=reference.revision,
                 trailing_newline=False,
                 new_extension=".json" if ideogram else ".txt",
@@ -421,7 +537,8 @@ def _caption_outcome(
         except (OSError, ValueError) as exc:
             return FileOutcome.counted("write_error", exc)
 
-        return FileOutcome.counted("success", description=clean_text)
+        description = ideogram_description(clean_text) if ideogram else clean_text
+        return FileOutcome.counted("success", description=description)
 
     return FileOutcome.counted(status, message)
 
@@ -438,9 +555,12 @@ def run_auto_caption_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
 ) -> dict[str, object]:
+    ideogram = caption_format == "ideogram"
+    # An Ideogram 4 run captions images alone, so there is no audio to send.
+    caption_audio = caption_audio and not ideogram
     validate_auto_caption_folder(folder, caption_audio=caption_audio)
 
-    system_prompts = build_system_prompts(folder, caption_audio=caption_audio)
+    system_prompts = build_system_prompts(folder, caption_audio=caption_audio, ideogram=ideogram)
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
     with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
         client,

@@ -9,6 +9,8 @@ const FAILED_STATUSES = new Set(["too_short", "rejected", "busy"]);
 export const SKIPPED_STATUSES: ReadonlySet<string> = new Set([
   "skipped",
   "skipped_long",
+  "skipped_complete",
+  "skipped_video",
   "no_caption",
   "already_backed_up",
   "orphaned",
@@ -36,7 +38,9 @@ const STATUS_LABELS: Record<string, string> = {
   rename_error: "Rename error",
   sheet_error: "Sheet error",
   skipped: "Skipped",
+  skipped_complete: "Caption complete",
   skipped_long: "Caption long enough",
+  skipped_video: "Video skipped",
   success: "Done",
   too_short: "Reply too short",
   unchanged: "Unchanged",

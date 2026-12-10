@@ -35,6 +35,7 @@ vi.mock("@codemirror/view", () => ({
     editorAttributes: { of: () => [] },
     editable: { of: () => [] },
     domEventHandlers: () => [],
+    updateListener: { of: () => [] },
   },
   Decoration: {
     mark: () => ({}),

@@ -279,6 +279,13 @@ export default defineConfig(({ mode }) => {
               res.writeHead(503, { "Content-Type": "application/json" });
               res.end("{}");
             });
+            // A reload cancels /api/events without an error event, and the browser's half stays
+            // open: EventSource reads as connected while no push arrives. Drop it too.
+            proxy.on("proxyRes", (proxyRes, _req, res) => {
+              proxyRes.on("close", () => {
+                if (!proxyRes.complete) res.destroy();
+              });
+            });
           },
         },
       },

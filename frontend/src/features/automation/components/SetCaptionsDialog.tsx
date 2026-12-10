@@ -52,9 +52,8 @@ export function SetCaptionsDialog({
       title="Set captions?"
       description={
         <>
-          Writes the provided caption text to each image and video's caption, as a{" "}
-          {captionFormat === "ideogram" ? ".json" : ".txt"} sidecar where none exists. Undo on the
-          job's notification puts back the previous captions, except ones edited since.
+          Writes the text to each image and video's caption, as a{" "}
+          {captionFormat === "ideogram" ? ".json" : ".txt"} sidecar where none exists.
         </>
       }
       panelClassName="set-captions-dialog"

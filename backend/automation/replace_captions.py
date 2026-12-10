@@ -19,6 +19,13 @@ from captions import (
     save_caption_undoably,
 )
 from constants import CAPTION_REGEX_TIMEOUT_SECONDS, MEDIA_EXTENSIONS
+from ideogram_caption import (
+    DESCRIPTION_KEY,
+    ideogram_prose_strings,
+    is_ideogram_caption,
+    map_ideogram_prose,
+    with_ideogram_prose,
+)
 
 REPLACE_MODES = ("replace", "prepend", "append")
 
@@ -61,14 +68,35 @@ def build_caption_replacer(
         raise ValueError(f"Unknown replace mode: {mode}")
 
     if mode == "replace":
-        return _build_replacer(
+        replacer = _build_replacer(
             search=search,
             replacement=replacement,
             use_regex=use_regex,
             case_sensitive=case_sensitive,
         )
+    else:
+        replacer = _build_affixer(mode=mode, addition=replacement, case_sensitive=case_sensitive)
+    return _keeping_ideogram_json(replacer, every_field=mode == "replace")
 
-    return _build_affixer(mode=mode, addition=replacement, case_sensitive=case_sensitive)
+
+def _keeping_ideogram_json(replacer: CaptionReplacer, *, every_field: bool) -> CaptionReplacer:
+    """An Ideogram caption's prose is edited in place, never its keys, boxes or palettes.
+
+    A replacement reaches every text field; added text goes on the description.
+    """
+
+    def edit(text: str) -> str | None:
+        if not is_ideogram_caption(text):
+            return replacer(text)
+        if every_field:
+            return _changed(text, map_ideogram_prose(text, lambda value: replacer(value) or value))
+        description = next(
+            (s.value for s in ideogram_prose_strings(text) if s.path == (DESCRIPTION_KEY,)), None
+        )
+        edited = None if description is None else replacer(description)
+        return None if edited is None else with_ideogram_prose(text, {(DESCRIPTION_KEY,): edited})
+
+    return edit
 
 
 def _build_replacer(
