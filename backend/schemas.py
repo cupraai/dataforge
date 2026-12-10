@@ -1528,6 +1528,8 @@ class ComfyPresetSummary(BaseModel):
     source_kind: ComfySourceKind | None = None
     #: A generation seeds its seed node, else every sampler, for source presets too.
     accepts_generation_seed: bool | None = None
+    #: What an edit runs with an empty seed, shown as its placeholder; null when unknown.
+    saved_seed: int | None = None
 
 
 class ComfyLogsResponse(BaseModel):

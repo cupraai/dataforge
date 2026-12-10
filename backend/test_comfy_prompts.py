@@ -1055,6 +1055,66 @@ class ComputedValueTests(unittest.TestCase):
         self.assertEqual((shown["Width"], shown["Height"], shown["Frames"]), ("576", "736", "90"))
 
 
+def _switched_graph(selected: object, on_true: dict, on_false: dict, slot: str) -> dict:
+    """A sampler whose `slot` comes through a switch between two nodes."""
+    graph = {
+        "1": LOADER,
+        "2": _encode("a quiet harbour"),
+        "3": _encode("blurry"),
+        "4": _sampler("2", "3"),
+        "5": _save("4", "harbour"),
+        "6": {"class_type": "PrimitiveBoolean", "inputs": {"value": selected}},
+        "7": on_true,
+        "8": on_false,
+        "9": {
+            "class_type": "ComfySwitchNode",
+            "inputs": {"switch": ["6", 0], "on_true": ["7", 0], "on_false": ["8", 0]},
+        },
+    }
+    if slot == "text":
+        graph["2"]["inputs"]["text"] = ["9", 0]
+    else:
+        graph["4"]["inputs"][slot] = ["9", 0]
+    return graph
+
+
+class SwitchPassThroughTests(unittest.TestCase):
+    """A switch passes on the input it selects, whichever side that is."""
+
+    def _branch(self, graph: dict):
+        with TempMediaFolder() as root:
+            return extract_workflow_prompts(_write(root, "harbour_00001_.png", graph)).branches[0]
+
+    def test_a_prompt_comes_through_the_selected_side(self) -> None:
+        for selected, expected in ((True, "a stormy harbour"), (False, "a quiet harbour at dawn")):
+            graph = _switched_graph(
+                selected,
+                {"class_type": "PrimitiveString", "inputs": {"value": "a stormy harbour"}},
+                {
+                    "class_type": "PrimitiveStringMultiline",
+                    "inputs": {"value": "a quiet harbour at dawn"},
+                },
+                "text",
+            )
+            # A preview that passes its value on sits between them, as in a magic prompt preset.
+            graph["10"] = {"class_type": "PreviewAny", "inputs": {"source": ["9", 0]}}
+            graph["2"]["inputs"]["text"] = ["10", 0]
+            with self.subTest(selected=selected):
+                texts = {prompt.role: prompt.text for prompt in self._branch(graph).prompts}
+                self.assertEqual(texts["positive"], expected)
+
+    def test_a_number_comes_through_the_selected_side(self) -> None:
+        for selected, expected in ((True, "30"), (False, "8")):
+            graph = _switched_graph(
+                selected,
+                {"class_type": "PrimitiveInt", "inputs": {"value": 30}},
+                {"class_type": "PrimitiveInt", "inputs": {"value": 8}},
+                "steps",
+            )
+            with self.subTest(selected=selected):
+                self.assertIn(("Steps", expected), _pairs(self._branch(graph).parameters))
+
+
 class MediaTiebreakTests(unittest.TestCase):
     """Same-named outputs are told apart by the file's size, aspect ratio and length."""
 

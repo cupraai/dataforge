@@ -222,6 +222,8 @@ export function useComfyPresetForm(
     updateDraft,
     promptBlocked,
     seedBlocked,
+    /** What an edit runs with an empty seed; null when unknown. */
+    savedSeed: selected?.saved_seed ?? null,
     customInputs,
     /** The inputs whose text parses, for drawing the map; the rest are drawn as saved. */
     mapInputs,

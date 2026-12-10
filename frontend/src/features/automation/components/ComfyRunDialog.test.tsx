@@ -576,6 +576,16 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     expect(screen.getByLabelText("Seed")).toHaveAttribute("placeholder", "Preset's own");
   });
 
+  it("shows the seed an empty field runs as its placeholder", async () => {
+    const listed = presets(["upscale-2x"]);
+    listed.presets[0] = { ...listed.presets[0], saved_seed: 815 };
+    fetchPresets.mockResolvedValue(listed);
+    renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    expect(screen.getByLabelText("Seed")).toHaveAttribute("placeholder", "815");
+  });
+
   it("groups the fields into inputs and output", async () => {
     renderDialog();
     await screen.findByRole("radiogroup", { name: "Workflow presets" });

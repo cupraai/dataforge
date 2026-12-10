@@ -674,6 +674,16 @@ class PresetDiscoveryTests(unittest.TestCase):
             },
         )
 
+    def test_listing_reports_the_seed_an_empty_field_runs(self) -> None:
+        self.write("seeded", graph(**{"5": node("KSampler", {"seed": 815}, "DataForge Seed")}))
+        self.write("plain", graph())
+        self.write("broken", "{not json")
+
+        self.assertEqual(
+            {preset.name: preset.saved_seed for preset in list_comfy_presets()},
+            {"seeded": 815, "plain": None, "broken": None},
+        )
+
     def test_a_missing_folder_lists_nothing(self) -> None:
         import os
 

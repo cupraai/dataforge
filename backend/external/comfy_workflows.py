@@ -105,6 +105,7 @@ class ComfyPreset:
     source_kind: ComfySourceKind | None = None
     #: A generation seeds every sampler of a source preset too.
     accepts_generation_seed: bool | None = None
+    saved_seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -508,6 +509,18 @@ def generation_seed_nodes(workflow: ComfyWorkflow) -> tuple[str, ...]:
     return workflow.seed_nodes or sampler_seed_nodes(workflow.prompt)
 
 
+def saved_seed(workflow: ComfyWorkflow) -> int | None:
+    """What an edit runs with an empty seed; None without seed nodes or when they disagree."""
+    seeds = {
+        workflow.prompt[node_id]["inputs"].get(_seed_key(workflow.prompt[node_id]) or "")
+        for node_id in workflow.seed_nodes
+    }
+    if len(seeds) != 1:
+        return None
+    seed = seeds.pop()
+    return seed if isinstance(seed, int) and not isinstance(seed, bool) else None
+
+
 def _preset_path(name: str) -> Path:
     """Refuses anything that is not a plain name."""
     if not name or name in {".", ".."} or "/" in name or "\\" in name:
@@ -555,6 +568,7 @@ def list_comfy_presets() -> list[ComfyPreset]:
                 accepts_generation_seed=(
                     None if workflow is None else bool(generation_seed_nodes(workflow))
                 ),
+                saved_seed=None if workflow is None else saved_seed(workflow),
             )
         )
 
