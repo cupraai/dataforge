@@ -34,6 +34,7 @@ import {
   isActiveJobStatus,
   isTerminalJobStatus,
   jobShowsErrorState,
+  jobShowsWarningState,
   queuedFolderJobs,
   runningJobCount,
   selectFolderJob,
@@ -91,6 +92,8 @@ interface JobsContextValue {
   unseenCount: number;
   /** Any unseen job failed or was interrupted. */
   unseenFailed: boolean;
+  /** Any unseen job finished with warnings. */
+  unseenWarning: boolean;
   drawerOpen: boolean;
   startingJob: StartingJob | null;
   cancellingJobId: string | null;
@@ -233,9 +236,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     };
   }, [drawerOpen]);
 
-  const { unseenCount, unseenFailed } = useMemo(() => {
+  const { unseenCount, unseenFailed, unseenWarning } = useMemo(() => {
     const unseen = jobs.filter((job) => isUnseenJob(job, seenAtMs));
-    return { unseenCount: unseen.length, unseenFailed: unseen.some(jobShowsErrorState) };
+    return {
+      unseenCount: unseen.length,
+      unseenFailed: unseen.some(jobShowsErrorState),
+      unseenWarning: unseen.some(jobShowsWarningState),
+    };
   }, [jobs, seenAtMs]);
 
   const { exports: allExports, cancel: cancelExport } = useVideoExports();
@@ -401,6 +408,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       seenAtMs,
       unseenCount,
       unseenFailed,
+      unseenWarning,
       drawerOpen,
       startingJob,
       cancellingJobId,
@@ -424,6 +432,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       seenAtMs,
       unseenCount,
       unseenFailed,
+      unseenWarning,
       drawerOpen,
       startingJob,
       cancellingJobId,

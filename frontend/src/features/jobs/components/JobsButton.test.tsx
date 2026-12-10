@@ -8,6 +8,7 @@ const jobsContext = {
   toggleDrawer: vi.fn<() => void>(),
   unseenCount: 0,
   unseenFailed: false,
+  unseenWarning: false,
 };
 
 vi.mock("@/features/jobs/context/JobsContext", () => ({
@@ -15,7 +16,12 @@ vi.mock("@/features/jobs/context/JobsContext", () => ({
 }));
 
 beforeEach(() => {
-  Object.assign(jobsContext, { activeCount: 0, unseenCount: 0, unseenFailed: false });
+  Object.assign(jobsContext, {
+    activeCount: 0,
+    unseenCount: 0,
+    unseenFailed: false,
+    unseenWarning: false,
+  });
 });
 
 describe("JobsButton", () => {
@@ -62,5 +68,29 @@ describe("JobsButton", () => {
     );
     expect(container.querySelector(".jobs-button__dot")).toBeNull();
     expect(container.querySelectorAll(".count-badge")).toHaveLength(1);
+  });
+
+  it("turns the robot amber when an unseen job finished with warnings", () => {
+    Object.assign(jobsContext, { unseenCount: 2, unseenWarning: true });
+    const { container } = render(<JobsButton />);
+
+    const button = screen.getByRole("button", {
+      name: "Open automation jobs (2 new, some with warnings)",
+    });
+    expect(button).toHaveClass("jobs-button--warning");
+    expect(button).not.toHaveClass("jobs-button--failed");
+    expect(container.querySelector(".count-badge--warning")).toBeInTheDocument();
+  });
+
+  it("lets a failure outrank a warning", () => {
+    Object.assign(jobsContext, { unseenCount: 2, unseenFailed: true, unseenWarning: true });
+    const { container } = render(<JobsButton />);
+
+    const button = screen.getByRole("button", {
+      name: "Open automation jobs (2 new, some failed, some with warnings)",
+    });
+    expect(button).toHaveClass("jobs-button--failed");
+    expect(button).not.toHaveClass("jobs-button--warning");
+    expect(container.querySelector(".count-badge--danger")).toBeInTheDocument();
   });
 });

@@ -517,6 +517,26 @@ describe("JobsProvider", () => {
 
       await waitFor(() => expect(latest.current?.unseenCount).toBe(2));
       expect(latest.current?.unseenFailed).toBe(true);
+      expect(latest.current?.unseenWarning).toBe(false);
+    });
+
+    it("flags unseen jobs that finished with warnings", async () => {
+      listJobs.mockResolvedValue(
+        listing([
+          job({
+            id: "new-warned",
+            status: "completed",
+            warning: "1 file was skipped.",
+            finished_at: "2026-03-10T11:00:00.000Z",
+            revision: 5,
+          }),
+        ]),
+      );
+      const latest = renderProvider();
+
+      await waitFor(() => expect(latest.current?.unseenCount).toBe(1));
+      expect(latest.current?.unseenWarning).toBe(true);
+      expect(latest.current?.unseenFailed).toBe(false);
     });
 
     it("keeps them unseen while the drawer is open and marks them seen on close", async () => {
