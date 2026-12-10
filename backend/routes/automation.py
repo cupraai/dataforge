@@ -392,6 +392,7 @@ def list_comfy_process_presets() -> ComfyPresetsResponse:
                 accepts_loras=preset.accepts_loras,
                 source_kind=preset.source_kind,
                 accepts_generation_seed=preset.accepts_generation_seed,
+                saved_seed=preset.saved_seed,
             )
             for preset in list_comfy_presets()
         ],

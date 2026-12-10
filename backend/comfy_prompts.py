@@ -10,7 +10,7 @@ from comfy_computed import math_expression, math_expression_output, resolution_s
 from comfy_editor_graph import EditorNode, flatten_editor_graph
 from comfy_embedded_generation import embedded_generation, generation_workflow
 from comfy_metadata import read_media_metadata_values
-from comfy_switches import BOOLEAN_SWITCHES, INDEXED_INPUT, INDEXED_SWITCHES
+from comfy_switches import BOOLEAN_SWITCHES, INDEXED_INPUT, INDEXED_SWITCHES, is_switch_side
 from external.comfy_workflows import ComfyWorkflow, ComfyWorkflowError
 from media_dimensions import MediaInfo, media_info
 from schemas import (
@@ -37,7 +37,16 @@ _NEGATIVE_INPUT_NAMES = frozenset({"negative", "negative_prompt", "text_negative
 _PROMPT_INPUT_NAMES = _POSITIVE_INPUT_NAMES | _NEGATIVE_INPUT_NAMES
 _SLOT_INPUT_NAMES = frozenset({"positive", "positive_prompt"}) | _NEGATIVE_INPUT_NAMES
 
-_STRING_PASSTHROUGH_INPUTS = ("_source", "value", "string", "text", "string_a", "text_a", "prompt")
+_STRING_PASSTHROUGH_INPUTS = (
+    "_source",
+    "source",
+    "value",
+    "string",
+    "text",
+    "string_a",
+    "text_a",
+    "prompt",
+)
 
 _SCALAR_INPUT_KEYS = {
     "PrimitiveInt": "value",
@@ -411,6 +420,16 @@ def _skipped_inputs(graph: dict[str, dict], node: object) -> set[str]:
                 key for key in inputs if INDEXED_INPUT.fullmatch(key) and key != f"input{chosen}"
             }
     return set()
+
+
+def _switch_passes(graph: dict[str, dict], node: object) -> list[str]:
+    """A switch's selected input, or every side when the selector cannot be read; empty for other
+    nodes."""
+    class_type = _node_class(node)
+    skipped = _skipped_inputs(graph, node)
+    return [
+        key for key in _node_inputs(node) if is_switch_side(class_type, key) and key not in skipped
+    ]
 
 
 def _live_nodes(graph: dict[str, dict], root: str) -> set[str]:
@@ -903,10 +922,13 @@ def _with_virtual_routes(graph: dict[str, dict], workflow: object) -> dict[str, 
     return resolved
 
 
-def _forwarded_input(node: object) -> object | None:
-    """The input a constant or route node passes on unchanged; None for any other."""
+def _forwarded_input(graph: dict[str, dict], node: object) -> object | None:
+    """The input a constant, route or switch node passes on unchanged; None for any other."""
     inputs = _node_inputs(node)
     class_type = _node_class(node)
+    passes = _switch_passes(graph, node)
+    if len(passes) == 1:
+        return inputs[passes[0]]
     key = _SCALAR_INPUT_KEYS.get(class_type)
     if key is not None:
         return inputs.get(key)
@@ -951,7 +973,7 @@ def _scalar_at(graph: dict[str, dict], value: object, hops: int = 0) -> ScalarVa
     computed = _computed_output(graph, node, reference[1], hops)
     if computed is not None or reference[1] != 0:
         return computed
-    resolved = _scalar_at(graph, _forwarded_input(node), hops + 1)
+    resolved = _scalar_at(graph, _forwarded_input(graph, node), hops + 1)
     if _node_class(node) == "FloatConstant" and isinstance(resolved, (int, float)):
         return round(resolved, 6)
     return resolved
@@ -964,7 +986,7 @@ def _scalar_chain(graph: dict[str, dict], value: object) -> list[str]:
         if reference is None or reference[1] != 0:
             break
         chain.append(reference[0])
-        value = _forwarded_input(graph.get(reference[0]))
+        value = _forwarded_input(graph, graph.get(reference[0]))
     return chain
 
 
@@ -976,7 +998,7 @@ def _resolve_string(graph: dict[str, dict], node_id: str, hops: int = 0) -> tupl
         return None
 
     inputs = _node_inputs(node)
-    for candidate in _STRING_PASSTHROUGH_INPUTS:
+    for candidate in _switch_passes(graph, node) or _STRING_PASSTHROUGH_INPUTS:
         value = inputs.get(candidate)
         if isinstance(value, str) and value.strip():
             return node_id, value

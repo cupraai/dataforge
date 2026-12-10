@@ -17,10 +17,11 @@ const PROMPT_PLACEHOLDERS: Record<ComfyRunMode, string> = {
   generate: "e.g. a lighthouse on a cliff at dusk\nEmpty runs the saved prompt.",
 };
 
-const SEED_PLACEHOLDERS: Record<ComfyRunMode, string> = {
-  edit: "Preset's own",
-  generate: "Random",
-};
+/** An edit runs the preset's saved seed; a generation draws a random one. */
+function seedPlaceholder(mode: ComfyRunMode, savedSeed: number | null): string {
+  if (mode === "generate") return "Random";
+  return savedSeed == null ? "Preset's own" : String(savedSeed);
+}
 
 function EmptyHint({ kind }: { kind: ComfyFormKind }) {
   return kind === "edit" ? (
@@ -194,7 +195,7 @@ export function ComfyPresetFields({
                         form.updateDraft({ seedText: event.target.value });
                         onEdited();
                       }}
-                      placeholder={SEED_PLACEHOLDERS[mode]}
+                      placeholder={seedPlaceholder(mode, form.savedSeed)}
                       spellCheck={false}
                       autoComplete="off"
                       disabled={busy}
