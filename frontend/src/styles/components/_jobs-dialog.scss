@@ -11,10 +11,6 @@ $jobs-content-pad-top: 0.75rem;
     transition: color var(--transition);
   }
 
-  &--failed {
-    @include tone-hover(danger);
-  }
-
   // The robot looks left, then right, and blinks. Parts are matched by Lucide's path data, so a
   // redrawn icon drops that part's motion instead of moving the wrong stroke.
   &--running &__icon {
@@ -42,6 +38,22 @@ $jobs-content-pad-top: 0.75rem;
   &--running[aria-expanded="true"] &__icon,
   &--running[aria-expanded="true"] &__icon > * {
     animation-play-state: paused;
+  }
+
+  // After the running rule so the tone wins over its accent. The open drawer keeps the tone too:
+  // unseen jobs are marked seen only when it closes.
+  @each $modifier, $tone in (failed: danger, warning: warning) {
+    &--#{$modifier} {
+      @include tone-hover($tone);
+
+      &[aria-expanded="true"] {
+        @include tone-tint($tone);
+      }
+    }
+
+    &--#{$modifier} &__icon {
+      color: var(--#{$tone});
+    }
   }
 }
 

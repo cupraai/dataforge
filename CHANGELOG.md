@@ -17,6 +17,10 @@ version heading when a minor or major version is cut.
 - The JSON caption editor can fold objects and lists.
 - An Ideogram caption's bounding boxes are drawn over its image, each in its own colour and numbered like its elements, with a matching chip in front of each element in the editor. While the cursor is in an element, its box stands out and the others fade. **Show bounding boxes** above the caption editor turns them off; the choice is remembered.
 
+### Changed
+
+- The **Jobs** robot turns red when a job failed and amber when a job finished with warnings since you last opened the drawer, like the notifications bell.
+
 ### Fixed
 
 - **Auto-caption** shows **Failed** with the reason when the model's replies were too short or not in the requested format, instead of **Completed** with a green check while no caption was written.
