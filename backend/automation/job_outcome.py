@@ -36,7 +36,7 @@ def _count(stats: dict[str, int], *keys: str) -> int:
 #: Stat keys that demote a completed job to a failure.
 _FAILURE_KEYS: dict[str, tuple[str, ...]] = {
     "verify_captions": ("api_error", "parse_error", "read_error", "frame_error"),
-    "auto_caption": ("api_error", "read_error", "frame_error"),
+    "auto_caption": ("api_error", "read_error", "frame_error", "parse_error", "too_short"),
 }
 
 

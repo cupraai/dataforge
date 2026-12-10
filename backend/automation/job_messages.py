@@ -19,18 +19,28 @@ def _auto_caption_server_message(count: int) -> str:
 
 
 def auto_caption_failure_message(stats: dict[str, int]) -> str | None:
-    """Decode failures never reached the model server."""
+    """Decode failures never reached the model server; bad replies came from a running one."""
     api_errors = _count(stats, "api_error")
     if api_errors:
         return _auto_caption_server_message(api_errors)
 
     media_errors = _count(stats, "read_error", "frame_error")
-    if media_errors == 0:
+    if media_errors:
+        return _plural(
+            media_errors,
+            "Failed auto-caption for 1 file. It could not be read or decoded into frames.",
+            "Failed auto-caption for {n} files. They could not be read or decoded into frames.",
+        )
+
+    reply_errors = _count(stats, "parse_error", "too_short")
+    if reply_errors == 0:
         return None
     return _plural(
-        media_errors,
-        "Failed auto-caption for 1 file. It could not be read or decoded into frames.",
-        "Failed auto-caption for {n} files. They could not be read or decoded into frames.",
+        reply_errors,
+        "Failed auto-caption for 1 file. The model's reply was too short or not in the "
+        "requested format, so its caption was left unchanged.",
+        "Failed auto-caption for {n} files. The model's replies were too short or not in the "
+        "requested format, so their captions were left unchanged.",
     )
 
 

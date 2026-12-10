@@ -48,7 +48,6 @@ from captions import (
 from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from ffmpeg_bin import ffmpeg_path
 from ideogram_caption import (
-    DESCRIPTION_KEY,
     JSON_ERROR,
     IdeogramCaptionError,
     ideogram_description,
@@ -301,7 +300,8 @@ def _draft_caption(
     """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not.
 
     An Ideogram caption's draft is its description. An Ideogram 4 run captions images only, and
-    a long description still counts while the caption lacks a field, which the run then fills.
+    a caption with every field filled is complete however short its description: Ideogram's
+    description is a one-sentence summary, so the draft threshold does not measure it.
     """
     if caption_format == "ideogram":
         return _ideogram_draft(reference, media_kind)
@@ -336,7 +336,7 @@ def _ideogram_draft(reference: ReferenceCaption, media_kind: MediaKind) -> tuple
     else:
         # Only an object can take Ideogram's fields.
         return None, JSON_ERROR
-    if len(description) > get_draft_caption_threshold() and not missing:
+    if description and not missing:
         return None, SKIPPED_COMPLETE
     return description, "ok"
 
@@ -395,9 +395,7 @@ def process_media(
                 message="The reply was not an Ideogram JSON caption with a description and a "
                 "background.",
             )
-        description = str(generated[DESCRIPTION_KEY])
-        if not keep_description and len(description) <= get_draft_caption_threshold():
-            return ModelOutcome(status="too_short", value=description)
+        # No length floor: the prompt asks for a description under 50 words.
         caption = fill_ideogram_caption(
             reference.text, generated, keep_description=keep_description
         )
