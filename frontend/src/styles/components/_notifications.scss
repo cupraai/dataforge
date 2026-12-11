@@ -127,6 +127,32 @@
     // Swings from the bell's hanger, not its middle.
     transform-origin: 50% 10%;
     animation: bell-ring $attention ease-in-out;
+
+    // After the arrival ring, the bell sways now and then until the list is opened. Parts are
+    // matched by Lucide's path data, like the jobs robot; origins are SVG user units (the hanger).
+    > [d^="M3.262 15.326"],
+    > [d="M10.268 21a2 2 0 0 0 3.464 0"] {
+      transform-origin: 12px 2px;
+    }
+
+    > [d^="M3.262 15.326"] {
+      animation: bell-sway $loop-nudge ease-in-out $attention infinite;
+    }
+
+    > [d="M10.268 21a2 2 0 0 0 3.464 0"] {
+      animation: bell-clapper $loop-nudge ease-in-out $attention infinite;
+    }
+
+    @each $side, $d in (left: "M4 2C2.8 3.7 2 5.7 2 8", right: "M22 8c0-2.3-.8-4.3-2-6") {
+      > [d="#{$d}"] {
+        animation: bell-wave-#{$side} $loop-nudge ease-in-out $attention infinite;
+      }
+    }
+  }
+
+  // The open list already shows what is new, so the bell rests while it is open.
+  &--unread[aria-expanded="true"] &__icon > [d] {
+    animation: none;
   }
 
   // The open state keeps the tone too: unread marks clear only when the panel closes.

@@ -24,7 +24,8 @@
     transition: none;
   }
 
-  .workspace-sidebar__brand:hover svg {
+  .workspace-sidebar__brand:hover svg,
+  .workspace-sidebar__brand:hover::after {
     animation: none;
   }
 
@@ -64,7 +65,8 @@
   // Color and shape still mark these states; only the motion goes.
   .jobs-button--running .jobs-button__icon,
   .jobs-button--running .jobs-button__icon > [d],
-  .notifications-button--unread .notifications-button__icon {
+  .notifications-button--unread .notifications-button__icon,
+  .notifications-button--unread .notifications-button__icon > [d] {
     animation: none;
   }
 
