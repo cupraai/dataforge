@@ -5,6 +5,7 @@ import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { ApiError } from "@/shared/api/http";
 import { formatModifiedAt } from "@/shared/lib/format";
 import * as useCopyFeedbackModule from "@/shared/hooks/useCopyFeedback";
 import * as captionsApi from "@/features/gallery/api/captions";
@@ -714,6 +715,28 @@ describe("GalleryItemDialog", () => {
       expect(props.onNext).toHaveBeenCalledTimes(1);
     });
 
+    it("shows how a caption that changed elsewhere differs before Reload or Overwrite", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(captionsApi, "saveCaption").mockRejectedValue(
+        new ApiError(409, "The caption changed since it was loaded", "caption_conflict"),
+      );
+      renderKeyboardDialog();
+
+      const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+      const caption = within(dialog).getByRole("textbox", { name: "Caption for sunset.png" });
+      await waitFor(() => expect(caption).toHaveValue("Golden hour over the lake"));
+      await user.click(caption);
+      await user.keyboard(" at dusk");
+      await user.keyboard("{Control>}{Enter}{/Control}");
+
+      const compare = await within(dialog).findByRole("region", {
+        name: "Your caption compared with the file on disk for sunset.png",
+      });
+      expect(compare).toHaveTextContent("Only in yours");
+      expect(compare).toHaveTextContent("dusk");
+      expect(within(dialog).getByRole("button", { name: "Overwrite" })).toBeInTheDocument();
+    });
+
     it("keeps typing in the next item's caption after Ctrl+Enter from the editor", async () => {
       const user = userEvent.setup();
       const props = renderKeyboardDialog();
@@ -991,6 +1014,143 @@ describe("GalleryItemDialog", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a file's findings above its caption and marks them resolved with R", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = installMockBackend();
+    const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[
+          makeItem("sunset.png", {
+            has_issue_file: true,
+            issue_fixes: ['Replace "lake" with "river".'],
+            rule_findings: ["Caption is under 8 words."],
+          }),
+        ]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={onCaptionSaved}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    const findings = within(dialog).getByRole("region", {
+      name: "Caption findings for sunset.png",
+    });
+    // Collapsed, the first finding still shows, so a review pass needs no click to read it.
+    expect(findings).toHaveTextContent('Replace "lake" with "river".');
+    expect(findings).not.toHaveTextContent("Caption is under 8 words.");
+
+    await user.click(
+      within(findings).getByRole("button", { name: /1 suggested change · 1 rule hit/ }),
+    );
+    expect(findings).toHaveTextContent("Caption is under 8 words.");
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard("r");
+
+    await waitFor(() => expect(onCaptionSaved).toHaveBeenCalled());
+    const resolve = fetchMock.mock.calls.find(
+      ([input, init]) => String(input).startsWith("/api/caption?") && init?.method === "PUT",
+    );
+    expect(JSON.parse(String(resolve?.[1]?.body))).toMatchObject({ resolve_issue: true });
+  });
+
+  it("offers Reload and Overwrite when the caption changed elsewhere before Resolve", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    vi.spyOn(captionsApi, "saveCaption").mockRejectedValue(
+      new ApiError(409, "The caption changed since it was loaded", "caption_conflict"),
+    );
+    renderWithProviders(
+      <GalleryItemDialog
+        items={[makeItem("sunset.png", { has_issue_file: true, issue_fixes: ["Shorter."] })]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    const findings = within(dialog).getByRole("region", {
+      name: "Caption findings for sunset.png",
+    });
+
+    await user.click(within(findings).getByRole("button", { name: "Resolve" }));
+
+    expect(await within(findings).findByRole("alert")).toHaveTextContent(
+      "Reload or overwrite it, then resolve.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Overwrite" })).toBeInTheDocument();
+  });
+
+  describe("quality card", () => {
+    const noisy = () =>
+      makeItem("sunset.png", {
+        quality_findings: [
+          { check: "noise", severity: "warning", message: "Noisy." },
+          { check: "dark", severity: "error", message: "Too dark to train." },
+        ],
+      });
+
+    it("shows the file's quality findings above the caption, in the tone of the worst", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <GalleryItemDialog
+          items={[noisy()]}
+          index={0}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        />,
+      );
+
+      const card = await screen.findByRole("region", { name: "Quality findings for sunset.png" });
+      expect(card).toHaveClass("findings-card--error");
+      // Collapsed, it reads the worst finding, which sets the card's tone.
+      expect(within(card).getByText("Too dark to train.")).toBeInTheDocument();
+
+      await user.click(within(card).getByRole("button", { name: /2 quality findings/ }));
+      expect(within(card).getByText(/Noisy/)).toBeInTheDocument();
+    });
+
+    it("keeps the file, clearing its findings, and opens the review from the card", async () => {
+      const user = userEvent.setup();
+      const { requestsTo } = installMockBackend();
+      const onReviewQuality = vi.fn<(item: GalleryItem) => void>();
+      const onCopied = vi.fn<() => void | Promise<void>>();
+      renderWithProviders(
+        <GalleryItemDialog
+          items={[noisy()]}
+          index={0}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+          onReviewQuality={onReviewQuality}
+          onCopied={onCopied}
+        />,
+      );
+      const card = await screen.findByRole("region", { name: "Quality findings for sunset.png" });
+
+      await user.click(within(card).getByRole("button", { name: "Review" }));
+      await waitFor(() => expect(onReviewQuality).toHaveBeenCalled());
+
+      await user.click(within(card).getByRole("button", { name: "Keep" }));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("region", { name: "Quality findings for sunset.png" }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(requestsTo("/api/quality/dismiss", "POST")).toHaveLength(1);
+      expect(onCopied).toHaveBeenCalled();
+    });
+  });
+
   it("keeps file actions in the header and only caption actions by the caption", async () => {
     installMockBackend({ captionBackups: { [`${HOME_PATH}\\sunset.png`]: "An older caption" } });
     renderWithProviders(
@@ -1019,25 +1179,29 @@ describe("GalleryItemDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await within(dialog).findByRole("button", { name: /with its backup$/ });
     const actionRow = within(dialog).getByRole("button", {
-      name: "Resolve caption issue for sunset.png",
+      name: "Compare the caption for sunset.png with its backup",
     }).parentElement!;
     const labels = () =>
       [...actionRow.querySelectorAll("button")].map((button) => button.textContent);
 
     // They lead the header, ahead of the file actions every item has.
     const preview = within(dialog).getByRole("button", { name: "Open in image preview" });
-    for (const name of [
-      "Review candidate for sunset.png",
-      "Resolve duplicate for sunset.png",
-      "Review quality of sunset.png",
-    ]) {
+    for (const name of ["Review candidate for sunset.png", "Resolve duplicate for sunset.png"]) {
       const button = within(dialog).getByRole("button", { name });
       expect(button.closest("header")).not.toBeNull();
       expect(
         button.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
-    expect(labels()).toEqual(["Resolve", "Compare", "Copy"]);
+    expect(labels()).toEqual(["Compare", "Copy"]);
+    // The issue's own actions sit on its card, above the caption label.
+    const card = within(dialog).getByRole("region", { name: "Caption findings for sunset.png" });
+    expect(
+      within(card).getByRole("button", { name: "Review caption issue for sunset.png" }),
+    ).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Resolve" })).toBeInTheDocument();
+    const label = within(dialog).getByText("Caption", { selector: "label" });
+    expect(card.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // The comparison hides the caption the issue is about, and Restoring takes Copy's slot.
     await userEvent

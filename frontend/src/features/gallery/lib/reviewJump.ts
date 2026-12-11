@@ -1,9 +1,24 @@
+import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { isCaptionable } from "@/features/gallery/lib/itemKind";
 import type { GalleryItem } from "@/shared/types";
 
 /** A model file takes no caption, so the jump never stops on one. */
 export function isUncaptionedItem(item: GalleryItem): boolean {
   return !item.has_description && isCaptionable(item);
+}
+
+/** What a review pass has left in view, such as "4 uncaptioned · 2 with issues"; null when done. */
+export function reviewProgressLabel(items: readonly GalleryItem[]): string | null {
+  let uncaptioned = 0;
+  let issues = 0;
+  for (const item of items) {
+    if (isUncaptionedItem(item)) uncaptioned += 1;
+    if (isResolvableIssueItem(item)) issues += 1;
+  }
+  const parts = [];
+  if (uncaptioned > 0) parts.push(`${uncaptioned} uncaptioned`);
+  if (issues > 0) parts.push(`${issues} with issues`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** The nearest other match, wrapping; -1 when none. The current item never counts. */

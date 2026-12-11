@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { VideoEditPanel } from "./VideoEditPanel";
 import { stageHintSlot } from "@/test/stageHintSlot";
@@ -49,6 +50,8 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     outputWidth: 1920,
     outputHeight: 1080,
     outputSeconds: 12,
+    undoDraft: vi.fn<() => boolean>(),
+    redoDraft: vi.fn<() => boolean>(),
     toggleEditMode: vi.fn<() => void>(),
     exitEditMode: vi.fn<() => void>(),
     setTrimStart: vi.fn<(seconds: number) => void>(),
@@ -145,7 +148,7 @@ describe("VideoEditPanel", () => {
       fireEvent.click(tool("Crop"));
       expect(edit.setCropActive).toHaveBeenLastCalledWith(true);
 
-      fireEvent.click(tool("Size"));
+      fireEvent.click(tool("Volume"));
       expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
     });
 
@@ -177,14 +180,14 @@ describe("VideoEditPanel", () => {
       renderPanel(makeEdit({ draft }));
 
       expect(screen.getByRole("tab", { name: "Speed, changed" })).toBeInTheDocument();
-      expect(tool("Size")).toBeInTheDocument();
+      expect(tool("Crop")).toBeInTheDocument();
     });
 
     it.each([
       ["Trim", { trimEnd: 8 }],
-      ["Crop", { crop: { x: 0, y: 0, width: 0.5, height: 1 } }],
+      ["Crop & size", { crop: { x: 0, y: 0, width: 0.5, height: 1 } }],
       ["Speed", { speed: 2 }],
-      ["Size", { scale: 0.5 }],
+      ["Crop & size", { scale: 0.5 }],
       ["Blur", { masks: [newMaskDraft("blur", 0.12, 0)] }],
       ["Color", { adjust: { ...RESTING_ADJUST, definition: 0.4 } }],
     ])("marks %s when it holds a value", (label, overrides) => {
@@ -198,7 +201,7 @@ describe("VideoEditPanel", () => {
     it("stays visible whichever tool is open", () => {
       renderPanel(makeEdit({ outputWidth: 960, outputHeight: 540, outputSeconds: 4 }));
 
-      const shown = () => screen.getByText(/960 x 540/);
+      const shown = () => screen.getByText("960 × 540");
       expect(shown()).toBeInTheDocument();
       fireEvent.click(tool("Crop"));
       expect(shown()).toBeInTheDocument();
@@ -207,8 +210,8 @@ describe("VideoEditPanel", () => {
     it("reports the source and what it will become", () => {
       renderPanel(makeEdit({ outputWidth: 960, outputHeight: 540, outputSeconds: 4 }));
 
-      expect(screen.getByText(/1920 x 1080/)).toBeInTheDocument();
-      expect(screen.getByText(/960 x 540/)).toBeInTheDocument();
+      expect(screen.getByText("1920 × 1080")).toBeInTheDocument();
+      expect(screen.getByText("960 × 540")).toBeInTheDocument();
       expect(screen.getByText(/0:04.000/)).toBeInTheDocument();
     });
 
@@ -304,11 +307,11 @@ describe("VideoEditPanel", () => {
       expect(screen.getByRole("radio", { name: "2x" })).toBeChecked();
       expect(screen.getByRole("radio", { name: "1x" })).not.toBeChecked();
 
-      fireEvent.click(tool("Size"));
+      fireEvent.click(tool("Crop"));
       expect(screen.getByRole("radio", { name: "50%" })).toBeChecked();
     });
 
-    it("offers a free rectangle and a shape for each orientation, and no fields", () => {
+    it("offers a free rectangle and a shape for each orientation, and no position fields", () => {
       renderPanel(makeEdit());
 
       fireEvent.click(tool("Crop"));
@@ -317,8 +320,8 @@ describe("VideoEditPanel", () => {
         .getAllByRole("radio")
         .map(optionText);
       expect(shapes).toEqual([
-        "Free",
         "Original",
+        "Free",
         "1:1",
         "4:3",
         "3:4",
@@ -333,16 +336,41 @@ describe("VideoEditPanel", () => {
     it("sets both output dimensions, either one moving the other", () => {
       const edit = makeEdit({ outputWidth: 1920, outputHeight: 1080 });
       renderPanel(edit);
+      const output = (side: "W" | "H") =>
+        within(screen.getByRole("group", { name: "Output" })).getByLabelText(side);
 
-      fireEvent.click(tool("Size"));
-      expect(screen.getByLabelText("W")).toHaveValue(1920);
-      expect(screen.getByLabelText("H")).toHaveValue(1080);
+      fireEvent.click(tool("Crop"));
+      expect(output("W")).toHaveValue(1920);
+      expect(output("H")).toHaveValue(1080);
 
-      fireEvent.change(screen.getByLabelText("H"), { target: { value: "540" } });
+      fireEvent.change(output("H"), { target: { value: "540" } });
       expect(edit.setScale).toHaveBeenLastCalledWith(0.5);
 
-      fireEvent.change(screen.getByLabelText("W"), { target: { value: "480" } });
+      fireEvent.change(output("W"), { target: { value: "480" } });
       expect(edit.setScale).toHaveBeenLastCalledWith(0.25);
+    });
+
+    it("sizes the crop in even pixels, as the encoder and the frame's readout do", async () => {
+      const user = userEvent.setup();
+      // 0.5003 of 1920 is 960.6: the frame truncates it to 960, never rounds it to 961.
+      const draft = { ...emptyDraft(12), crop: { x: 0, y: 0, width: 0.5003, height: 1 } };
+      const edit = makeEdit({ draft, aspectId: "free", aspectRatio: null });
+      renderPanel(edit);
+      fireEvent.click(tool("Crop"));
+      const crop = within(screen.getByRole("group", { name: "Crop" }));
+
+      expect(crop.getByLabelText("W")).toHaveValue(960);
+
+      // An odd side snaps to even, and a third of the height reads back exactly.
+      await user.clear(crop.getByLabelText("H"));
+      await user.type(crop.getByLabelText("H"), "360");
+      await user.tab();
+      const set = vi.mocked(edit.setCrop).mock.lastCall?.[0];
+      expect(Math.trunc((set!.height * 1080) / 2) * 2).toBe(360);
+      await user.clear(crop.getByLabelText("W"));
+      await user.type(crop.getByLabelText("W"), "641");
+      await user.tab();
+      expect(vi.mocked(edit.setCrop).mock.lastCall?.[0].width).toBeCloseTo(642 / 1920, 5);
     });
 
     it("offers every speed from a quarter to quadruple", () => {

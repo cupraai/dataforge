@@ -27,12 +27,8 @@ export const ADJUST_GESTURES: readonly StageGesture[] = [
 // The tools more than one editor shares, worded once.
 
 export const CROP_HINT: ToolHintEntry = {
-  message: "Drag the frame or its handles on the picture, or pick a ratio.",
+  message: "Drag the frame or its handles, or pick a ratio; Scale or Output sets the saved size.",
   gestures: HANDLE_GESTURES,
-};
-
-export const SIZE_HINT: ToolHintEntry = {
-  message: "Pick a scale, or type a width or height; the other follows.",
 };
 
 export const EFFECTS_HINT: ToolHintEntry = {

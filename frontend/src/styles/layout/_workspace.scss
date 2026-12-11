@@ -463,6 +463,9 @@
   &__dismiss {
     margin-left: auto;
   }
+  &__announce {
+    @include visually-hidden;
+  }
   &__message {
     display: flex;
     align-items: center;

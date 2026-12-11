@@ -1,7 +1,7 @@
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
-import { useCallback, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { dismissDuplicateGroup, resolveDuplicateGroup } from "@/features/gallery/api/duplicates";
 import {
   KEEPER_REASON_LABEL,
@@ -10,6 +10,7 @@ import {
   duplicateGridColumns,
 } from "@/features/gallery/lib/duplicates";
 import { useDeleteLeftoversNotice } from "@/features/gallery/hooks/useDeleteLeftoversNotice";
+import { useDeleteUndoNotice } from "@/features/gallery/hooks/useDeleteUndoNotice";
 import { isVideo } from "@/features/gallery/lib/itemKind";
 import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
 import { formatApiError } from "@/shared/api/http";
@@ -29,6 +30,15 @@ import type { DuplicateGroup, GalleryItem } from "@/shared/types";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { trashName } from "@/shared/lib/platform";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
+import { isEditableTarget } from "@/shared/lib/isEditableTarget";
+import {
+  matchesShortcut,
+  pressedDigit,
+  queueIndexAfter,
+  queueStepFor,
+  SHORTCUTS,
+} from "@/shared/lib/shortcuts";
 
 type PendingAction = "resolve" | "dismiss" | null;
 
@@ -40,6 +50,8 @@ interface DuplicateResolverDialogProps {
   deletesToTrash: boolean;
   /** After each settled group, with the files it deleted; none when it was dismissed. */
   onResolved: (deletedPaths: string[]) => void;
+  /** After an Undo put deleted files back. */
+  onRestored: () => void;
 }
 
 export function DuplicateResolverDialog({
@@ -49,10 +61,12 @@ export function DuplicateResolverDialog({
   onIndexChange,
   deletesToTrash,
   onResolved,
+  onRestored,
 }: DuplicateResolverDialogProps) {
   // Frozen at mount: resolving a group removes files and would reshuffle it under the index.
   const [queue] = useState(() => groups);
   const notifyDeleteLeftovers = useDeleteLeftoversNotice();
+  const notifyDeleteUndo = useDeleteUndoNotice();
   const group = queue[index];
 
   const [keepPath, setKeepPath] = useState<string | null>(null);
@@ -129,12 +143,13 @@ export function DuplicateResolverDialog({
         discard.map((member) => member.path),
       );
 
+      // What did go to the trash keeps its Undo and its leftovers warning either way.
+      notifyDeleteLeftovers(result.deletes);
+      notifyDeleteUndo(result.deletes, onRestored);
       if (result.failed.length > 0) {
         setError(`Could not delete ${result.failed.join(", ")}.`);
         return;
       }
-
-      notifyDeleteLeftovers(result.leftovers);
       settle(
         group.group,
         discard.map((member) => member.path),
@@ -144,7 +159,16 @@ export function DuplicateResolverDialog({
     } finally {
       setPending(null);
     }
-  }, [busy, discard, group, notifyDeleteLeftovers, selectedPath, settle]);
+  }, [
+    busy,
+    discard,
+    group,
+    notifyDeleteLeftovers,
+    notifyDeleteUndo,
+    onRestored,
+    selectedPath,
+    settle,
+  ]);
 
   const handleDismiss = useCallback(async () => {
     if (!group || busy) return;
@@ -175,6 +199,46 @@ export function DuplicateResolverDialog({
     }
     setConfirmOpen(true);
   }, [deletesToTrash, handleResolve]);
+
+  // Like the other review queues: arrows page, Ctrl+Enter resolves; a digit picks the keeper.
+  const parentSuspended = useContext(DialogSuspendedContext);
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (!group || busy || confirmOpen || discardChanges.confirming || parentSuspended) return;
+      if (event.defaultPrevented || isEditableTarget(event)) return;
+      if (matchesShortcut(event, SHORTCUTS.resolveOrAccept)) {
+        if (alreadySettled || discard.length === 0) return;
+        event.preventDefault();
+        requestResolve();
+        return;
+      }
+      if (matchesShortcut(event, SHORTCUTS.pickKeeper)) {
+        const member = group.members[(pressedDigit(event) ?? 0) - 1];
+        if (!member || alreadySettled) return;
+        event.preventDefault();
+        setKeepPath(member.path);
+        return;
+      }
+      const step = queueStepFor(event);
+      if (!step) return;
+      event.preventDefault();
+      goTo(queueIndexAfter(step, index, queue.length));
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [
+    alreadySettled,
+    busy,
+    confirmOpen,
+    discard.length,
+    discardChanges.confirming,
+    goTo,
+    group,
+    index,
+    parentSuspended,
+    queue.length,
+    requestResolve,
+  ]);
 
   if (!group) return null;
 
@@ -213,10 +277,11 @@ export function DuplicateResolverDialog({
             role="radiogroup"
             aria-label="Which file to keep"
           >
-            {group.members.map((member) => (
+            {group.members.map((member, memberIndex) => (
               <MemberCard
                 key={member.path}
                 member={member}
+                number={memberIndex + 1}
                 selected={member.path === selectedPath}
                 suggestedReason={suggestion?.path === member.path ? suggestion.reason : null}
                 disabled={busy || alreadySettled}
@@ -289,12 +354,15 @@ export function DuplicateResolverDialog({
 
 function MemberCard({
   member,
+  number,
   selected,
   suggestedReason,
   disabled,
   onSelect,
 }: {
   member: GalleryItem;
+  /** Its digit key, counted from 1. */
+  number: number;
   selected: boolean;
   suggestedReason: KeeperReason | null;
   disabled: boolean;
@@ -351,6 +419,11 @@ function MemberCard({
             {selected ? "Keep" : "Delete"}
           </span>
         </span>
+        {number <= 9 && (
+          <span className="duplicate-resolver-dialog__number" aria-hidden="true">
+            {number}
+          </span>
+        )}
         {/* On the media, so a suggested card's picture stays as tall as the rest of its row. */}
         {suggestedReason && (
           <span className="duplicate-resolver-dialog__suggestion">
@@ -386,6 +459,12 @@ function MemberCard({
         </span>
         {modified && <span className="duplicate-resolver-dialog__meta-value">{modified}</span>}
       </span>
+      {/* Its words, not just its length: a better caption on a copy should not go unnoticed. */}
+      {member.description && (
+        <Tooltip content={member.description} whenTruncated>
+          <span className="duplicate-resolver-dialog__caption">{member.description}</span>
+        </Tooltip>
+      )}
     </button>
   );
 }

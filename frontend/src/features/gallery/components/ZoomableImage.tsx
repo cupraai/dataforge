@@ -2,6 +2,8 @@ import type { ImgHTMLAttributes, ReactNode } from "react";
 import { useRef } from "react";
 import { useImageZoom } from "@/features/gallery/hooks/useImageZoom";
 import { classNames } from "@/shared/lib/classNames";
+import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
+import { ZoomBadge } from "./ZoomBadge";
 
 interface ZoomableImageProps {
   src: string;
@@ -9,6 +11,8 @@ interface ZoomableImageProps {
   imgClassName?: string;
   className?: string;
   zoomable?: boolean;
+  /** Also zoom with the keyboard (1, 0, + and -); for the one image a view is about. */
+  zoomKeys?: boolean;
   onLoad?: ImgHTMLAttributes<HTMLImageElement>["onLoad"];
   children?: ReactNode;
 }
@@ -19,14 +23,19 @@ export function ZoomableImage({
   imgClassName,
   className,
   zoomable = true,
+  zoomKeys = false,
   onLoad,
   children,
 }: ZoomableImageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const { zoomed, canvasStyle, handleClick, handleMouseMove, toggleZoom } = useImageZoom(
-    src,
-    zoomable,
-  );
+  const zoom = useImageZoom({
+    resetKey: src,
+    enabled: zoomable,
+    measureRef: rootRef,
+    keys: zoomKeys,
+  });
+  const { zoomed, panning, canvasStyle, toggleZoom, percent } = zoom;
+  useNonPassiveWheel(rootRef, zoom.handleWheel, zoomable);
 
   if (!zoomable) {
     return (
@@ -48,9 +57,13 @@ export function ZoomableImage({
   return (
     <div
       ref={rootRef}
-      className={classNames("zoomable-image", zoomed && "zoomable-image--zoomed", className)}
-      onClick={handleClick}
-      onMouseMove={handleMouseMove}
+      className={classNames(
+        "zoomable-image",
+        zoomed && "zoomable-image--zoomed",
+        panning && "zoomable-image--panning",
+        className,
+      )}
+      {...zoom.pointerHandlers}
       role="button"
       tabIndex={0}
       aria-label={zoomed ? `Zoom out ${alt}` : `Zoom in ${alt}`}
@@ -58,7 +71,7 @@ export function ZoomableImage({
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        toggleZoom(rootRef.current);
+        toggleZoom();
       }}
     >
       <div className="zoomable-image__canvas" style={canvasStyle}>
@@ -71,6 +84,7 @@ export function ZoomableImage({
         />
         {children}
       </div>
+      {percent !== null && <ZoomBadge percent={percent} />}
     </div>
   );
 }

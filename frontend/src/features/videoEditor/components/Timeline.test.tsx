@@ -425,8 +425,25 @@ describe("Timeline", () => {
       transitions: [{ id: "mix", from_clip_id: "first", to_clip_id: "second" }],
     });
     const { onSelect } = renderTimeline({ project: doc });
+    const dissolve = screen.getByRole("button", { name: "Cross-dissolve, 0.50 seconds" });
 
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Cross-dissolve, 0.50 seconds" }));
+    fireEvent.pointerDown(dissolve);
+    fireEvent.click(dissolve);
+
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenLastCalledWith(new Set(), "mix");
+  });
+
+  it("selects a focused dissolve with the keyboard", async () => {
+    const user = userEvent.setup();
+    const doc = project({
+      clips: [clip("first", "v1", 0, 2), clip("second", "v1", 1.5, 2)],
+      transitions: [{ id: "mix", from_clip_id: "first", to_clip_id: "second" }],
+    });
+    const { onSelect } = renderTimeline({ project: doc });
+
+    screen.getByRole("button", { name: "Cross-dissolve, 0.50 seconds" }).focus();
+    await user.keyboard("{Enter}");
 
     expect(onSelect).toHaveBeenLastCalledWith(new Set(), "mix");
   });

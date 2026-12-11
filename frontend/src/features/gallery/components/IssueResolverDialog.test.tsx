@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { renderWithQueryClient as render } from "@/test/queryClient";
+import { renderWithProviders as render } from "@/test/renderWithProviders";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -578,6 +578,34 @@ describe("IssueResolverDialog", () => {
     });
 
     expect(resolvedPaths).toHaveLength(4);
+    expect(await screen.findByText("Resolved all 4 caption issues.")).toBeInTheDocument();
+  });
+
+  it("counts resolved files and says how many a closed pass left open", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn<() => void>();
+    function Harness() {
+      const [index, setIndex] = useState(0);
+      return (
+        <IssueResolverDialog
+          items={[makeIssueItem("car.png"), makeIssueItem("boat.png"), makeIssueItem("bus.png")]}
+          index={index}
+          onClose={onClose}
+          onIndexChange={setIndex}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+        />
+      );
+    }
+    render(<Harness />);
+
+    await user.click(await screen.findByRole("button", { name: "Resolve" }));
+    expect(await screen.findByText("1 resolved")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(
+      await screen.findByText("Resolved 1 of 3 caption issues. 2 still open."),
+    ).toBeInTheDocument();
   });
 
   it("resolves with Ctrl+Enter while the caption editor has focus", async () => {

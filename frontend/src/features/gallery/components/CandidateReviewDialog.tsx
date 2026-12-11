@@ -13,6 +13,7 @@ import {
 import { acceptCandidate, rejectCandidate } from "@/features/gallery/api/comfyCandidates";
 import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
 import { useImageZoom } from "@/features/gallery/hooks/useImageZoom";
+import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import {
   candidateStageAspect,
   differenceLabel,
@@ -488,9 +489,17 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
     after: null,
   });
   const [loadedSize, setLoadedSize] = useState<{ width: number; height: number } | null>(null);
-  const { zoomed, canvasStyle, handleClick, handleMouseMove, toggleZoom } = useImageZoom(
-    entry.path,
-  );
+  // The after pane is measured whichever pane is used, so both take the same transform; with a
+  // video after, the image pane measures itself.
+  const zoom = useImageZoom({ resetKey: entry.path, measureRef: rootRef });
+  const { zoomed, panning, canvasStyle, toggleZoom } = zoom;
+
+  // Either pane zooms both.
+  const compareRef = useRef<HTMLDivElement>(null);
+  useNonPassiveWheel(compareRef, (event) => {
+    const stage = (event.target as Element | null)?.closest?.<HTMLElement>(".zoomable-image");
+    if (stage) zoom.handleWheel(event, stage);
+  });
 
   // Drop with the entry like useImageZoom, or the next candidate keeps the old shape until decode.
   if (useChanged(entry.path)) {
@@ -584,11 +593,10 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
           className={classNames(
             "zoomable-image",
             zoomed && "zoomable-image--zoomed",
+            panning && "zoomable-image--panning",
             "candidate-review-dialog__stage",
           )}
-          // Measure the after pane either way, so both panes take the same transform.
-          onClick={(event) => handleClick(event, rootRef.current)}
-          onMouseMove={handleMouseMove}
+          {...zoom.pointerHandlers}
           role="button"
           tabIndex={0}
           aria-label={zoomed ? `Zoom out ${entry.name}` : `Zoom in ${entry.name}`}
@@ -596,7 +604,7 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
-            toggleZoom(rootRef.current);
+            toggleZoom(event.currentTarget);
           }}
           ref={side === "after" ? rootRef : undefined}
         >
@@ -624,6 +632,7 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
 
   return (
     <div
+      ref={compareRef}
       className="candidate-review-dialog__compare"
       style={{ "--stage-aspect": aspect } as CSSProperties}
     >

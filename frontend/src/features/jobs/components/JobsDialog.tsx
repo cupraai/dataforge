@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { useEffect, useMemo, useState } from "react";
 import { useJobs } from "@/features/jobs/context/JobsContext";
+import { useUndoJob } from "@/features/jobs/hooks/useJobUndoNotifications";
 import { useJobHistory } from "@/features/jobs/hooks/useJobHistory";
 import { JobTypeFilterMenu } from "@/features/jobs/components/JobTypeFilterMenu";
 import {
@@ -33,7 +34,12 @@ import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useTicker } from "@/shared/hooks/useTicker";
 import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import { classNames } from "@/shared/lib/classNames";
-import { isActiveJobStatus, queueSpot, runningJobCount } from "@/features/jobs/lib/jobs";
+import {
+  isActiveJobStatus,
+  queuedFolderJobs,
+  queueSpot,
+  runningJobCount,
+} from "@/features/jobs/lib/jobs";
 import {
   EXTERNAL_TRAINER_LABELS,
   externalJobKey,
@@ -166,6 +172,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
   }, [filters, currentFolder, setShownJobFilter]);
 
   const nowMs = useTicker(RETICK_MS);
+  const undoJobCaptions = useUndoJob();
 
   // Starting, finishing or deleting a job changes which stored page is right; progress does not.
   const refreshKey = useMemo(
@@ -270,6 +277,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
         onDelete={(jobId) => {
           void deleteJob(jobId).finally(() => history.reload());
         }}
+        onUndo={(jobId) => undoJobCaptions(jobId).finally(() => history.reload())}
       />
     );
   };
@@ -453,6 +461,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
       {cancelTarget && !closing && (
         <CancelJobDialog
           job={cancelTarget}
+          queuedCount={queuedFolderJobs(jobs, cancelTarget.folder).length}
           onConfirm={() => {
             setCancelTarget(null);
             cancelJob(cancelTarget.id).catch(() => {});

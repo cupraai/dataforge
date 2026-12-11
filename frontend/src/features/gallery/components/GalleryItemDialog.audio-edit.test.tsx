@@ -135,6 +135,19 @@ describe("GalleryItemDialog audio editing", () => {
     );
   });
 
+  it("leaves the file as it opened on an Undo before any change", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const { panel } = await openEditMode(user);
+    const trimEnd = () => within(panel).getByRole("slider", { name: "Trim end" });
+    await waitFor(() => expect(trimEnd()).toHaveAttribute("aria-valuenow", "8"));
+
+    await user.keyboard("{Control>}z{/Control}");
+
+    expect(trimEnd()).toHaveAttribute("aria-valuenow", "8");
+    expect(within(panel).getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
   it("keeps the whole length on coming back to a file through another kind of item", async () => {
     const user = userEvent.setup();
     const items = [

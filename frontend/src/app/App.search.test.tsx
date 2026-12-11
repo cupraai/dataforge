@@ -218,9 +218,9 @@ describe("App: search and filters", () => {
 
     expect(await screen.findByRole("button", { name: "View lake.png" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Remove media type filter" }),
+      screen.queryByRole("button", { name: /^Remove media type filter:/ }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Remove file filter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Remove file filter:/ })).not.toBeInTheDocument();
 
     act(() => window.history.back());
 
@@ -228,8 +228,8 @@ describe("App: search and filters", () => {
       expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Remove media type filter" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove file filter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remove media type filter:/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remove file filter:/ })).toBeInTheDocument();
   });
 
   it("shows caption filter empty state when subfolders are present", async () => {
@@ -444,7 +444,7 @@ describe("App: search and filters", () => {
     expect(document.querySelector(".gallery-section__count")).toHaveTextContent("0");
     expect(
       screen.getByText(
-        "This folder has no supported image/video files. Drop compatible files here to import them.",
+        "This folder has no supported image, video, or audio files. Drop compatible files here to import them.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tools" })).toBeInTheDocument();
@@ -481,7 +481,7 @@ describe("App: search and filters", () => {
     expect(screen.getByRole("button", { name: "View mid.mp4" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View long.mp4" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remove duration range" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Remove duration range:/ })).toHaveTextContent(
       "2 – 4 s",
     );
   });

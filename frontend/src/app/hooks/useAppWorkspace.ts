@@ -43,7 +43,7 @@ import { useOpenState } from "@/shared/hooks/useOpenState";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
-import { useNotify } from "@/shared/notifications/notifications";
+import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
 import type { GalleryItem, JobType } from "@/shared/types";
 import { useWorkspaceTransitions } from "@/app/hooks/useWorkspaceTransitions";
 
@@ -227,6 +227,9 @@ export function useAppWorkspace() {
   );
   const shortcuts = useOpenState();
   useGlobalShortcut(SHORTCUTS.shortcuts, shortcuts.show);
+  // Dialogs and editors hold the scroll lock, so their own Ctrl+Z wins.
+  const undoLast = useUndoLast();
+  useGlobalShortcut(SHORTCUTS.undoLast, () => undoLast());
 
   // Refresh on close: per-deletion reloads race the watcher's push against the frozen queue.
   const duplicateResolverOverlay = useDuplicateResolverOverlay(

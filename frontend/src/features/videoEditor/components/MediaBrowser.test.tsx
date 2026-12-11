@@ -96,7 +96,7 @@ describe("MediaBrowser", () => {
     installMockBackend();
     renderWithProviders(<Harness items={[makeItem("notes.txt")]} />);
 
-    expect(screen.getByText(/This folder has no MP4/)).toBeInTheDocument();
+    expect(screen.getByText(/This folder has no M4V, MOV, MP4 videos/)).toBeInTheDocument();
   });
 
   it("lists drafts from every folder, newest first, and opens one", async () => {

@@ -1,8 +1,6 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { swapsAxes } from "@/features/gallery/lib/imageEdit";
 import { classNames } from "@/shared/lib/classNames";
-import { iconMinimize2 } from "@/shared/icons";
-import { Button } from "@/shared/ui/Button";
 import { imageOriginalUrl } from "@/features/gallery/api/imageEdit";
 import { fillPreviewUrl } from "@/features/gallery/api/imageFill";
 import { useStageZoom } from "@/features/gallery/hooks/useStageZoom";
@@ -10,6 +8,7 @@ import { AdjustCanvas } from "./AdjustCanvas";
 import { CropOverlay } from "./CropOverlay";
 import { FillOverlay } from "./FillOverlay";
 import { MaskOverlay } from "./MaskOverlay";
+import { ZoomBadge } from "./ZoomBadge";
 import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
 import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
 
@@ -44,6 +43,7 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
     turned,
     resetKey: path,
     onAltWheel: fill.stepBrush,
+    naturalWidth: edit.sourceWidth,
   });
   const zoomed = zoom.view.scale > 1;
 
@@ -141,14 +141,7 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
           />
         )}
       </div>
-      {zoomed && (
-        <div className="image-edit-stage__zoom">
-          <span className="image-edit-stage__zoom-level">{Math.round(zoom.view.scale * 100)}%</span>
-          <Button icon={iconMinimize2} size="xs" onClick={zoom.reset}>
-            Fit
-          </Button>
-        </div>
-      )}
+      {zoomed && <ZoomBadge percent={zoom.percent} onFit={zoom.reset} />}
     </div>
   );
 }

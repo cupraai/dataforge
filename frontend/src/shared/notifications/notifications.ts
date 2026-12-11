@@ -24,12 +24,13 @@ export interface NotifyOptions {
   message: string;
   variant: NotificationVariant;
   action?: ToastAction;
-  /** Overrides the variant's duration, e.g. to leave an Undo time to be reached. */
-  durationMs?: number;
+  /**
+   * Reverses what the message reports. It becomes the toast's Undo, joins the session's undo
+   * stack for Ctrl+Z, and stays on the history row until it has run. Resolves false when it
+   * failed, having said why, so Ctrl+Z does not also report it undone.
+   */
+  undo?: () => Promise<boolean>;
 }
-
-/** Long enough to notice a mistake and reach the button. */
-export const UNDO_TOAST_DURATION_MS = 8000;
 
 /** The follow-up for a server notification, such as opening the file an export wrote. */
 export type NotificationActionFor = (record: NotificationRecord) => ToastAction | undefined;
@@ -45,9 +46,12 @@ export const variantIcons: Record<NotificationVariant, AppIcon> = {
 
 export const MAX_VISIBLE_TOASTS = 3;
 
-//: Long enough to read what went wrong; a success is an acknowledgement, not a message.
+/** Stays until dismissed: an error that fades while the user looks elsewhere goes unread. */
+const PERSISTENT_TOAST_MS = Number.POSITIVE_INFINITY;
+
+//: A success is an acknowledgement, not a message; an error waits to be read.
 export const NOTIFICATION_DURATION_MS: Record<NotificationVariant, number> = {
-  danger: 8000,
+  danger: PERSISTENT_TOAST_MS,
   warning: 6000,
   success: 4000,
 };
@@ -64,6 +68,8 @@ export interface NotificationsContextValue {
   refreshHistory: () => void;
   actionFor: NotificationActionFor;
   provideActions: (key: string, actionFor: NotificationActionFor | null) => void;
+  /** Runs the newest undo still on the session stack; false when there is none. */
+  undoLast: () => boolean;
 }
 
 export const NotificationsContext = createContext<NotificationsContextValue | null>(null);
@@ -78,6 +84,10 @@ function useNotifications() {
 
 export function useNotify() {
   return useNotifications().notify;
+}
+
+export function useUndoLast() {
+  return useNotifications().undoLast;
 }
 
 export function useNotificationHistory() {

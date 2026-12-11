@@ -47,6 +47,8 @@ function makeEdit(overrides: Partial<ImageEdit> = {}): ImageEdit {
     orientation: orientationOf(draft),
     outputWidth: output.width,
     outputHeight: output.height,
+    undoDraft: vi.fn<() => boolean>(),
+    redoDraft: vi.fn<() => boolean>(),
     toggleEditMode: vi.fn<() => void>(),
     exitEditMode: vi.fn<() => void>(),
     setCrop: vi.fn<(crop: CropRect) => void>(),
@@ -111,7 +113,7 @@ describe("ImageEditPanel", () => {
       renderPanel(makeEdit());
       const slot = () => screen.getByTestId("stage-hint-slot");
 
-      expect(slot()).toHaveTextContent("Drag the frame or its handles on the picture");
+      expect(slot()).toHaveTextContent("Drag the frame or its handles");
       expect(slot()).toHaveTextContent("Bigger steps");
 
       await user.click(tools().getByRole("tab", { name: "Blur" }));
@@ -149,18 +151,76 @@ describe("ImageEditPanel", () => {
     it("opens on the crop tool", () => {
       renderPanel(makeEdit());
 
-      expect(tools().getByRole("tab", { name: "Crop" })).toHaveAttribute("aria-selected", "true");
+      expect(tools().getByRole("tab", { name: "Crop & size" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       expect(screen.getByRole("radiogroup", { name: "Aspect" })).toBeInTheDocument();
     });
 
-    it("shows one tool's controls at a time", async () => {
+    it("sets the crop's exact width in pixels, the height following a locked aspect", async () => {
       const user = userEvent.setup();
+      const edit = makeEdit({ aspectId: "original", aspectRatio: 16 / 9 });
+      renderPanel(edit);
+
+      const width = within(screen.getByRole("group", { name: "Crop" })).getByRole("spinbutton", {
+        name: "W",
+      });
+      expect(width).toHaveValue(1920);
+      await user.clear(width);
+      await user.type(width, "960");
+      // Typing waits for blur, or the frame would collapse to 9 px on the way to 960.
+      expect(edit.setCrop).not.toHaveBeenCalled();
+      await user.tab();
+
+      expect(edit.selectAspect).not.toHaveBeenCalled();
+      expect(vi.mocked(edit.setCrop).mock.lastCall?.[0]).toMatchObject({
+        x: expect.closeTo(0.25, 6),
+        width: expect.closeTo(0.5, 6),
+        y: expect.closeTo(0.25, 6),
+        height: expect.closeTo(0.5, 6),
+      });
+    });
+
+    it("sets one crop side alone while the aspect is free", async () => {
+      const user = userEvent.setup();
+      const edit = makeEdit({ aspectId: "free", aspectRatio: null });
+      renderPanel(edit);
+
+      const height = within(screen.getByRole("group", { name: "Crop" })).getByRole("spinbutton", {
+        name: "H",
+      });
+      await user.clear(height);
+      await user.type(height, "540");
+      await user.tab();
+
+      expect(vi.mocked(edit.setCrop).mock.lastCall?.[0]).toMatchObject({
+        width: 1,
+        height: expect.closeTo(0.5, 6),
+      });
+    });
+
+    it("commits a typed crop side on Enter", async () => {
+      const user = userEvent.setup();
+      const edit = makeEdit({ aspectId: "free", aspectRatio: null });
+      renderPanel(edit);
+
+      const width = within(screen.getByRole("group", { name: "Crop" })).getByRole("spinbutton", {
+        name: "W",
+      });
+      await user.clear(width);
+      await user.type(width, "960{Enter}");
+
+      expect(vi.mocked(edit.setCrop).mock.lastCall?.[0]).toMatchObject({
+        width: expect.closeTo(0.5, 6),
+      });
+    });
+
+    it("shows the crop and the saved size in one tool", () => {
       renderPanel(makeEdit());
 
-      await user.click(tools().getByRole("tab", { name: "Size" }));
-
       expect(screen.getByRole("radiogroup", { name: "Scale" })).toBeInTheDocument();
-      expect(screen.queryByRole("radiogroup", { name: "Aspect" })).not.toBeInTheDocument();
+      expect(screen.getByRole("radiogroup", { name: "Aspect" })).toBeInTheDocument();
     });
 
     it("explains the open tool, and says nothing where the controls speak for themselves", async () => {
@@ -193,7 +253,7 @@ describe("ImageEditPanel", () => {
       await user.click(tools().getByRole("tab", { name: "Rotate" }));
       expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
 
-      await user.click(tools().getByRole("tab", { name: "Crop" }));
+      await user.click(tools().getByRole("tab", { name: "Crop & size" }));
       expect(edit.setCropActive).toHaveBeenLastCalledWith(true);
     });
 
@@ -206,16 +266,16 @@ describe("ImageEditPanel", () => {
       expect(edit.setMaskActive).toHaveBeenLastCalledWith(true);
       expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
 
-      await user.click(tools().getByRole("tab", { name: "Crop" }));
+      await user.click(tools().getByRole("tab", { name: "Crop & size" }));
       expect(edit.setMaskActive).toHaveBeenLastCalledWith(false);
     });
 
     it.each([
-      ["Crop", draftWith({ crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } })],
+      ["Crop & size", draftWith({ crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } })],
       ["Rotate", draftWith({ rotate: 90 })],
       ["Rotate", draftWith({ mirrorH: true })],
       ["Rotate", draftWith({ mirrorV: true })],
-      ["Size", draftWith({ scale: 0.5 })],
+      ["Crop & size", draftWith({ scale: 0.5 })],
       ["Blur", draftWith({ masks: [newMaskDraft("blur", 0.12, 0)] })],
       ["Color", draftWith({ adjust: { ...RESTING_ADJUST, tint: 0.2 } })],
     ])("says %s holds a value once it is off its default", (label, draft) => {
@@ -245,7 +305,7 @@ describe("ImageEditPanel", () => {
       const user = await openFill(edit);
 
       expect(edit.setFillActive).toHaveBeenLastCalledWith(true);
-      await user.click(tools().getByRole("tab", { name: "Crop" }));
+      await user.click(tools().getByRole("tab", { name: "Crop & size" }));
       expect(edit.setFillActive).toHaveBeenLastCalledWith(false);
     });
 
@@ -625,9 +685,12 @@ describe("ImageEditPanel", () => {
   describe("size", () => {
     async function openSize() {
       const user = userEvent.setup();
-      await user.click(tools().getByRole("tab", { name: /^Size/ }));
+      await user.click(tools().getByRole("tab", { name: /^Crop & size/ }));
       return user;
     }
+
+    const output = (side: "W" | "H") =>
+      within(screen.getByRole("group", { name: "Output" })).getByLabelText(side);
 
     it("sets a scale from a preset", async () => {
       const edit = makeEdit();
@@ -665,8 +728,8 @@ describe("ImageEditPanel", () => {
       renderPanel(makeEdit({ draft: draftWith({ scale: 0.5 }) }));
       await openSize();
 
-      expect(screen.getByLabelText("W")).toHaveValue(960);
-      expect(screen.getByLabelText("H")).toHaveValue(540);
+      expect(output("W")).toHaveValue(960);
+      expect(output("H")).toHaveValue(540);
     });
 
     it("resolves a typed width into the one scale the spec carries", async () => {
@@ -674,7 +737,7 @@ describe("ImageEditPanel", () => {
       renderPanel(edit);
       await openSize();
 
-      fireEvent.change(screen.getByLabelText("W"), { target: { value: "960" } });
+      fireEvent.change(output("W"), { target: { value: "960" } });
 
       expect(vi.mocked(edit.setScale).mock.calls[0][0]).toBeCloseTo(0.5);
     });
@@ -685,7 +748,7 @@ describe("ImageEditPanel", () => {
       renderPanel(edit);
       await openSize();
 
-      fireEvent.change(screen.getByLabelText("W"), { target: { value: "540" } });
+      fireEvent.change(output("W"), { target: { value: "540" } });
 
       expect(vi.mocked(edit.setScale).mock.calls[0][0]).toBeCloseTo(0.5);
     });
@@ -695,9 +758,9 @@ describe("ImageEditPanel", () => {
       renderPanel(edit);
       await openSize();
 
-      fireEvent.change(screen.getByLabelText("W"), { target: { value: "9" } });
+      fireEvent.change(output("W"), { target: { value: "9" } });
 
-      expect(screen.getByLabelText("W")).toHaveValue(9);
+      expect(output("W")).toHaveValue(9);
     });
 
     it("does not treat a cleared field as a scale of zero", async () => {
@@ -705,7 +768,7 @@ describe("ImageEditPanel", () => {
       renderPanel(edit);
       await openSize();
 
-      fireEvent.change(screen.getByLabelText("W"), { target: { value: "" } });
+      fireEvent.change(output("W"), { target: { value: "" } });
 
       expect(edit.setScale).not.toHaveBeenCalled();
     });
@@ -715,14 +778,24 @@ describe("ImageEditPanel", () => {
     it("says what the file measures now and what it will measure", () => {
       renderPanel(makeEdit({ draft: draftWith({ scale: 0.5 }) }));
 
-      expect(screen.getByText(/1920 x 1080/)).toBeInTheDocument();
-      expect(screen.getByText("960 x 540")).toBeInTheDocument();
+      const readout = screen.getByText("Size").parentElement!;
+      expect(within(readout).getByText("1920 × 1080")).toHaveClass("edit-panel__output-from");
+      expect(within(readout).getByText("960 × 540")).toHaveClass("edit-panel__output-value");
+      expect(readout).toHaveTextContent("0.52 MP");
+    });
+
+    it("shows an untouched size once, with nothing to compare it with", () => {
+      renderPanel(makeEdit());
+
+      const readout = screen.getByText("Size").parentElement!;
+      expect(within(readout).getByText("1920 × 1080")).toHaveClass("edit-panel__output-value");
+      expect(readout.querySelector(".edit-panel__output-from")).toBeNull();
     });
 
     it("swaps the axes under a quarter turn", () => {
       renderPanel(makeEdit({ draft: draftWith({ rotate: 90 }) }));
 
-      expect(screen.getByText("1080 x 1920")).toBeInTheDocument();
+      expect(screen.getByText("1080 × 1920")).toBeInTheDocument();
     });
 
     it("names the angle only once there is one", () => {

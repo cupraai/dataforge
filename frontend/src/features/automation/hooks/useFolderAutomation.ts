@@ -7,8 +7,15 @@ export function useFolderAutomation(
   folder: string | undefined,
   reloadFolder: () => Promise<unknown>,
 ) {
-  const { startJob, cancelJob, cancellingJobId, startingJob, runWorkflow, startingWorkflow } =
-    useJobs();
+  const {
+    startJob,
+    cancelJob,
+    cancellingJobId,
+    startingJob,
+    runWorkflow,
+    startingWorkflow,
+    openDrawer,
+  } = useJobs();
   const { job: folderJob, queuedJobs } = useFolderJob(folder);
 
   const handleTerminalJob = useCallback(
@@ -45,5 +52,6 @@ export function useFolderAutomation(
     startJob,
     runWorkflow,
     startingWorkflow,
+    openJobsDrawer: openDrawer,
   };
 }

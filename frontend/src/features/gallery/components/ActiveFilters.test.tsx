@@ -40,7 +40,7 @@ describe("ActiveFilters", () => {
     const user = userEvent.setup();
     const handlers = renderFilters();
 
-    await user.click(screen.getByRole("button", { name }));
+    await user.click(screen.getByRole("button", { name: new RegExp(`^${name}: `) }));
 
     const calls = Object.fromEntries(
       Object.entries(handlers).map(([key, mock]) => [key, mock.mock.calls]),
@@ -58,23 +58,31 @@ describe("ActiveFilters", () => {
   it("names an inverted file filter by its inverse", () => {
     renderFilters({}, "not-watermarked");
 
-    expect(screen.getByRole("button", { name: "Remove file filter" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Remove file filter:/ })).toHaveTextContent(
       "Not watermarked",
     );
+  });
+
+  it("names each chip with the value it shows, so voice control can target it", () => {
+    renderFilters({ duration: { min: 2, max: 4 } }, "not-watermarked");
+
+    for (const button of screen.getAllByRole("button", { name: /^Remove / })) {
+      expect(button.getAttribute("aria-label")).toContain(button.textContent.trim());
+    }
   });
 
   it("shows a chip per range that removes only that range", async () => {
     const user = userEvent.setup();
     const handlers = renderFilters({ duration: { min: 2, max: 4 }, megapixels: { min: 1 } });
 
-    expect(screen.getByRole("button", { name: "Remove duration range" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Remove duration range:/ })).toHaveTextContent(
       "2 – 4 s",
     );
-    expect(screen.getByRole("button", { name: "Remove megapixels range" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Remove megapixels range:/ })).toHaveTextContent(
       "≥ 1 MP",
     );
 
-    await user.click(screen.getByRole("button", { name: "Remove duration range" }));
+    await user.click(screen.getByRole("button", { name: /^Remove duration range:/ }));
 
     expect(handlers.onRangeChange).toHaveBeenCalledWith("duration", null);
     expect(handlers.onClearFilters).not.toHaveBeenCalled();
@@ -104,7 +112,7 @@ describe("ActiveFilters", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Remove caption length range" })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Remove caption length range:/ })).toHaveTextContent(
       "< 256 chars",
     );
   });

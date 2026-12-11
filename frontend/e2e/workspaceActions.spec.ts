@@ -296,7 +296,7 @@ test("sends only filtered media paths to bulk tools", async ({ page }, testInfo)
   await page.getByRole("menuitemradio", { name: /^Images/ }).click();
   await page.keyboard.press("Escape");
   const clearFilters = page.getByRole("button", { name: "Clear filters" });
-  const filterChip = page.getByRole("button", { name: "Remove media type filter" });
+  const filterChip = page.getByRole("button", { name: /^Remove media type filter:/ });
   // The summary lives in the Media header, so it stays as compact as that header's own buttons.
   const select = page.getByRole("button", { name: "Select", exact: true });
   const controlHeight = (await select.boundingBox())!.height;

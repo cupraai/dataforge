@@ -92,8 +92,8 @@ export function AppFolderContent({
   const showFilterEmptyState = !error && filteredItems.length === 0 && !showEmptyFolder;
   const emptyFolderDescription =
     subfolders.length > 0
-      ? "This folder has no supported image/video files. Drop compatible files here to import them."
-      : "This folder has no subfolders or supported image/video files. Drop compatible files here to import them.";
+      ? "This folder has no supported image, video, or audio files. Drop compatible files here to import them."
+      : "This folder has no subfolders or supported image, video, or audio files. Drop compatible files here to import them.";
 
   return (
     <>

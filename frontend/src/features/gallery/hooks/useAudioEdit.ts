@@ -32,6 +32,7 @@ import { createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects
 import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
+import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
 
 /** Settling time before a proxy render or a loudness measurement starts after a change. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -86,6 +87,9 @@ export interface AudioEdit {
   seekTo: (seconds: number) => void;
   togglePlay: () => void;
   resetDraft: () => void;
+  /** Steps back through the draft's changes since it was loaded or last applied. */
+  undoDraft: () => boolean;
+  redoDraft: () => boolean;
   apply: () => void;
   cancel: () => void;
   revert: () => void;
@@ -133,6 +137,14 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   const graphRef = useRef<PreviewGraph | null>(null);
 
   const ready = hasUsableDuration(duration) && loadedPath === path;
+  // The seed lands a render after ready; history from then on, or Undo would empty the draft.
+  const [seededPath, setSeededPath] = useState<string | null>(null);
+  const history = useDraftHistory(
+    draft,
+    setDraft,
+    ready && seededPath === path ? path : null,
+    savedSpec,
+  );
   const pause = useCallback(() => audioRef.current?.pause(), [audioRef]);
   const {
     applying,
@@ -181,6 +193,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     setProxy(null);
     setPreviewError(null);
     setLoudness(null);
+    setSeededPath(null);
   }
 
   const seedDraft = useCallback(
@@ -226,6 +239,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     if (!path || seededForRef.current === path) return;
     seededForRef.current = path;
     seedDraft(savedSpecRef.current, durationRef.current);
+    setSeededPath(path);
   }, [durationRef, editMode, path, ready, savedSpecRef, seedDraft]);
 
   const handleLoadedMetadata = useCallback(
@@ -563,6 +577,8 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     seekTo,
     togglePlay,
     resetDraft,
+    undoDraft: history.undo,
+    redoDraft: history.redo,
     apply,
     cancel,
     revert,

@@ -4,7 +4,7 @@ import type { Job } from "@/shared/types";
 
 interface CancelJobDialogProps {
   job: Job;
-  /** Jobs queued behind a running `job`; the server cancels them with it. */
+  /** Jobs queued in the folder; a running `job` takes them with it, a queued one none. */
   queuedCount?: number;
   onConfirm: () => void;
   onCancel: () => void;
@@ -20,12 +20,13 @@ export function CancelJobDialog({
   const label = jobTypeLabel(job);
   const folder = job.folder_name || job.folder;
   const waiting = job.status === "queued";
+  const takesQueue = job.status === "running" ? queuedCount : 0;
   const queue =
-    queuedCount === 0
+    takesQueue === 0
       ? ""
-      : queuedCount === 1
+      : takesQueue === 1
         ? " The job queued after it is cancelled too."
-        : ` The ${queuedCount} jobs queued after it are cancelled too.`;
+        : ` The ${takesQueue} jobs queued after it are cancelled too.`;
 
   return (
     <ConfirmDialog

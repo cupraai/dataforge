@@ -426,6 +426,52 @@ describe("GalleryItemDialog", () => {
     });
 
     describe("applying", () => {
+      it("applies with Ctrl+Enter instead of paging to the next file", async () => {
+        const user = userEvent.setup();
+        const { props } = renderDialog(imageItem(), {
+          items: [imageItem(), makeItem("beach.jpg")],
+        });
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        await user.keyboard("{Control>}{Enter}{/Control}");
+
+        await waitFor(() => expect(applyMock).toHaveBeenCalledOnce());
+        expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
+        expect(props.onNext).not.toHaveBeenCalled();
+      });
+
+      it("enters edit mode with E", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+
+        await user.keyboard("e");
+
+        expect(
+          await within(dialog).findByRole("button", { name: "Exit image editing for sunset.png" }),
+        ).toBeInTheDocument();
+      });
+
+      it("steps edits back and forward with Ctrl+Z and Ctrl+Shift+Z before Apply", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
+
+        await user.keyboard("{Control>}z{/Control}");
+        expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+
+        await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+        await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+        await waitFor(() => expect(applyMock).toHaveBeenCalledOnce());
+        expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
+      });
+
       it("posts the drafted spec and leaves the mode so the result is visible", async () => {
         const user = userEvent.setup();
         const { props } = renderDialog(imageItem());

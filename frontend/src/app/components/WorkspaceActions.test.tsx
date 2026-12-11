@@ -199,12 +199,12 @@ describe("Workspace tools", () => {
     const { update } = renderActions({
       job: job({ status: "running", processed: 3, total: 8 }),
     });
-    expect(screen.getByRole("status")).toHaveTextContent("3 of 8");
+    expect(screen.getByRole("status").closest(".collapse")).toHaveTextContent("3 of 8");
 
     update({ job: null });
     const strip = screen.getByRole("status").closest(".collapse")!;
     expect(strip).toHaveClass("collapse--exit");
-    expect(screen.getByRole("status")).toHaveTextContent("3 of 8");
+    expect(strip).toHaveTextContent("3 of 8");
     fireEvent.animationEnd(strip);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -220,7 +220,23 @@ describe("Workspace tools", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("points a completed job with failed files to automation jobs", () => {
+  it("announces the job's status but not its ticking counters", () => {
+    const { update } = renderActions({
+      job: job({ job_type: "auto_caption", status: "running", processed: 3, total: 8 }),
+    });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(`${jobTypeLabelFor("auto_caption")}: Running`);
+    expect(status).not.toHaveTextContent("3 of 8");
+
+    update({ job: job({ job_type: "auto_caption", status: "running", processed: 4, total: 8 }) });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `${jobTypeLabelFor("auto_caption")}: Running`,
+    );
+  });
+
+  it("opens the Jobs drawer from a completed job with failed files", async () => {
+    const user = userEvent.setup();
+    const onShowJobs = vi.fn<() => void>();
     renderActions({
       job: job({
         status: "completed",
@@ -228,9 +244,11 @@ describe("Workspace tools", () => {
         total: 3,
         stats: { success: 2, write_error: 1 },
       }),
+      onShowJobs,
     });
     expect(screen.getByText(/1 file failed/)).toBeVisible();
-    expect(screen.getByText(/Open automation jobs to view them and retry/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show in Jobs" }));
+    expect(onShowJobs).toHaveBeenCalledOnce();
   });
 
   it("offers Review only when a queue has findings", () => {

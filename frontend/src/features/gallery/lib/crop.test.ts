@@ -14,6 +14,8 @@ import {
   type CropRect,
   readoutTransform,
   type Orientation,
+  cropPixelSize,
+  cropWithPixelSide,
 } from "./crop";
 
 const HD = { width: 1920, height: 1080 };
@@ -188,9 +190,8 @@ describe("crop geometry", () => {
       expect(aspectIdForCrop({ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, HD)).toBe("16:9");
     });
 
-    it("reads a full frame as free rather than as its own aspect", () => {
-      // 1920x1080 is 16:9; calling that a lock would constrain handles the user never asked for.
-      expect(aspectIdForCrop(IDENTITY_CROP, HD)).toBe("free");
+    it("reads a full frame as Original, the default lock, even when it matches a preset", () => {
+      expect(aspectIdForCrop(IDENTITY_CROP, HD)).toBe("original");
     });
 
     it("reads a rectangle matching nothing on the list as free", () => {
@@ -327,5 +328,48 @@ describe("readoutTransform", () => {
       expect(cropAspectRatio("3:2", HD)).toBeCloseTo(3 / 2);
       expect(cropAspectRatio("free", HD)).toBeNull();
     });
+  });
+});
+
+describe("crop pixel sides", () => {
+  const source = { width: 2000, height: 1000 };
+  const half = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+
+  it("reads the crop in source pixels, swapped by a quarter turn", () => {
+    expect(cropPixelSize(half, source)).toEqual({ width: 1000, height: 500 });
+    expect(cropPixelSize(half, source, true)).toEqual({ width: 500, height: 1000 });
+  });
+
+  it("sets one side about the crop's centre", () => {
+    const wider = cropWithPixelSide(half, source, "width", 1200);
+    expect(wider.width).toBeCloseTo(0.6);
+    expect(wider.x).toBeCloseTo(0.2);
+    expect(wider.height).toBe(0.5);
+  });
+
+  it("keeps the crop inside the frame", () => {
+    const edge = { x: 0.8, y: 0, width: 0.2, height: 1 };
+    const grown = cropWithPixelSide(edge, source, "width", 1000);
+    expect(grown.x + grown.width).toBeCloseTo(1);
+    expect(cropWithPixelSide(half, source, "width", 9999).width).toBe(1);
+  });
+
+  it("carries the other side along under a locked ratio", () => {
+    // 2:1 stored, so 600 wide is 300 tall, about the same centre.
+    const locked = cropWithPixelSide(half, source, "width", 600, false, 2);
+    expect(cropPixelSize(locked, source)).toEqual({ width: 600, height: 300 });
+    expect(locked.x + locked.width / 2).toBeCloseTo(0.5);
+    expect(locked.y + locked.height / 2).toBeCloseTo(0.5);
+  });
+
+  it("shrinks both sides when a locked pair would not fit the frame", () => {
+    const square = cropWithPixelSide(half, source, "width", 1800, false, 1);
+    expect(cropPixelSize(square, source)).toEqual({ width: 1000, height: 1000 });
+  });
+
+  it("sets the shown width on the source's height after a quarter turn", () => {
+    const turned = cropWithPixelSide(half, source, "width", 800, true);
+    expect(turned.height).toBeCloseTo(0.8);
+    expect(turned.width).toBe(0.5);
   });
 });

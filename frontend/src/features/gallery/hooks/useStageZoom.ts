@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useRef,
   useState,
   type MouseEvent,
@@ -8,19 +7,22 @@ import {
   type RefObject,
 } from "react";
 import {
+  MIDDLE_BUTTON,
   UNZOOMED,
+  ZOOM_KEY_STEP,
+  cssPixelRatio,
   panBy,
   wheelPixels,
   wheelZoomFactor,
   zoomAt,
+  zoomPercent,
+  zoomToScale,
   type StageView,
 } from "@/features/gallery/lib/stageZoom";
+import { useZoomKeys } from "@/features/gallery/hooks/useZoomKeys";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { useLatestRef } from "@/shared/hooks/useLatestRef";
+import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import type { Size } from "@/features/gallery/lib/crop";
-
-/** The middle button, as `PointerEvent.button` numbers it. */
-const MIDDLE_BUTTON = 1;
 
 interface UseStageZoomOptions {
   stageRef: RefObject<HTMLElement | null>;
@@ -33,6 +35,8 @@ interface UseStageZoomOptions {
   resetKey: string;
   /** Alt+wheel: +1 for up (bigger), -1 for down. */
   onAltWheel?: (direction: 1 | -1) => void;
+  /** The picture's own pixel width, so 1 can show it at 100%; 0 when unknown. */
+  naturalWidth: number;
 }
 
 interface StageZoom {
@@ -48,6 +52,8 @@ interface StageZoom {
   };
   /** Back to the whole picture. */
   reset: () => void;
+  /** Against the picture's own pixels. */
+  percent: number;
 }
 
 /** Where a pan started, measured once: the frame cannot change size mid-drag. */
@@ -58,7 +64,10 @@ interface Pan {
   ratio: number;
 }
 
-/** Wheel zooms around the pointer, a middle-button drag pans, and Alt+wheel is handed back. */
+/**
+ * Wheel zooms around the pointer, a middle-button drag pans, Alt+wheel is handed back, and the
+ * viewer's zoom keys work while active.
+ */
 export function useStageZoom({
   stageRef,
   canvasRef,
@@ -66,11 +75,13 @@ export function useStageZoom({
   turned,
   resetKey,
   onAltWheel,
+  naturalWidth,
 }: UseStageZoomOptions): StageZoom {
   const [view, setView] = useState<StageView>(UNZOOMED);
   const [panning, setPanning] = useState(false);
+  // The canvas's unzoomed layout width, kept from the last measure for the percentage.
+  const [fitWidth, setFitWidth] = useState(0);
   const panRef = useRef<Pan | null>(null);
-  const onAltWheelRef = useLatestRef(onAltWheel);
 
   const activeChanged = useChanged(active);
   const fileChanged = useChanged(resetKey);
@@ -85,24 +96,22 @@ export function useStageZoom({
     const canvas = canvasRef.current;
     if (!stage || !canvas) return null;
     const rect = stage.getBoundingClientRect();
-    // Client pixels differ from CSS pixels under an emulated or scaled viewport.
-    const ratio = rect.width > 0 ? stage.offsetWidth / rect.width : 1;
+    const ratio = cssPixelRatio(stage, rect);
     const frame = turned
       ? { width: canvas.offsetHeight, height: canvas.offsetWidth }
       : { width: canvas.offsetWidth, height: canvas.offsetHeight };
+    setFitWidth(canvas.offsetWidth);
     return { frame, rect, ratio };
   }, [canvasRef, stageRef, turned]);
 
-  // Non-passive, unlike React's wheel listener, so the page cannot scroll.
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!active || !stage) return;
-    const onWheel = (event: WheelEvent) => {
+  useNonPassiveWheel(
+    stageRef,
+    (event) => {
       const pixels = wheelPixels(event);
       if (pixels === 0) return;
       event.preventDefault();
       if (event.altKey) {
-        onAltWheelRef.current?.(pixels < 0 ? 1 : -1);
+        onAltWheel?.(pixels < 0 ? 1 : -1);
         return;
       }
       const measured = measure();
@@ -113,10 +122,9 @@ export function useStageZoom({
         y: (event.clientY - (rect.top + rect.height / 2)) * measured.ratio,
       };
       setView((current) => zoomAt(current, wheelZoomFactor(pixels), point, measured.frame));
-    };
-    stage.addEventListener("wheel", onWheel, { passive: false });
-    return () => stage.removeEventListener("wheel", onWheel);
-  }, [active, measure, onAltWheelRef, stageRef]);
+    },
+    active,
+  );
 
   const onPointerDown = useCallback(
     (event: PointerEvent<HTMLElement>) => {
@@ -159,6 +167,27 @@ export function useStageZoom({
 
   const reset = useCallback(() => setView(UNZOOMED), []);
 
+  /** The scale that shows the picture's own pixels; the canvas's layout width is upright. */
+  const actualScale = (width: number) =>
+    naturalWidth > 0 && width > 0 ? naturalWidth / width : null;
+
+  /** Keys zoom about the stage's middle. */
+  const zoomKeyTo = (target: (current: StageView) => number) => {
+    const measured = measure();
+    if (!measured) return;
+    setView((current) => zoomToScale(current, target(current), { x: 0, y: 0 }, measured.frame));
+  };
+
+  useZoomKeys(active, {
+    zoomIn: () => zoomKeyTo((current) => current.scale * ZOOM_KEY_STEP),
+    zoomOut: () => zoomKeyTo((current) => current.scale / ZOOM_KEY_STEP),
+    actualSize: () => {
+      const scale = actualScale(canvasRef.current?.offsetWidth ?? 0);
+      if (scale !== null) zoomKeyTo(() => scale);
+    },
+    fit: reset,
+  });
+
   return {
     view,
     panning,
@@ -170,5 +199,6 @@ export function useStageZoom({
       onMouseDown,
     },
     reset,
+    percent: zoomPercent(view.scale, actualScale(fitWidth)),
   };
 }

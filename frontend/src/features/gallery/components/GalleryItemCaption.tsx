@@ -1,14 +1,16 @@
+import { useEffect, useMemo, useState } from "react";
+import { fetchCaption } from "@/features/gallery/api/captions";
 import type { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
 import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStatus";
 import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
+import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import {
   iconArchiveRestore,
   iconCircleAlert,
   iconCopy,
   iconFileDiff,
-  iconMessageWarning,
   iconPencilLine,
 } from "@/shared/icons";
 import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
@@ -21,6 +23,10 @@ import { CaptionEditor } from "@/shared/ui/CaptionEditor";
 import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
+import { CaptionFindings } from "./CaptionFindings";
+import { QualityFindings } from "./QualityFindings";
+
+const NO_PHRASES: readonly string[] = [];
 
 /** A leave whose caption save failed, waiting on the user. */
 interface LeaveFailure {
@@ -46,8 +52,21 @@ interface GalleryItemCaptionProps {
   showingBackupDiff: boolean;
   onToggleComparison: () => void;
   onLeaveComparison: () => void;
-  /** Set when the file has an issue to resolve. */
-  onResolveIssue?: () => void;
+  /** Set while the file has findings: a card above the label, their phrases marked in the text. */
+  findings?: {
+    resolving: boolean;
+    error: string | null;
+    onMarkResolved: () => void;
+    /** Opens the issue resolver on the file. */
+    onReview?: () => void;
+  };
+  /** Set while the file has quality findings: shown in the same place as caption findings. */
+  quality?: {
+    keeping: boolean;
+    error: string | null;
+    onKeep: () => void;
+    onReview?: () => void;
+  };
   /** The Ideogram element the caption's cursor is in, for the image's boxes. */
   onActiveElementChange?: (index: number | null) => void;
   leaveFailure: LeaveFailure | null;
@@ -67,11 +86,41 @@ export function GalleryItemCaption({
   showingBackupDiff,
   onToggleComparison,
   onLeaveComparison,
-  onResolveIssue,
+  findings,
+  quality,
   onActiveElementChange,
   leaveFailure,
 }: GalleryItemCaptionProps) {
   const { caption, saveState, conflict } = editor;
+  // Kept across files so a review pass reads every file's findings the same way.
+  const [findingsExpanded, setFindingsExpanded] = useState(false);
+  const [qualityExpanded, setQualityExpanded] = useState(false);
+  const { issue_fixes: issueFixes, rule_findings: ruleFindings } = item;
+  // On a conflict, what the file holds now, so Reload and Overwrite are not chosen blind.
+  const [diskCaption, setDiskCaption] = useState<{ path: string; text: string } | null>(null);
+  const itemPath = item.path;
+  useEffect(() => {
+    if (!conflict) return;
+    let current = true;
+    fetchCaption(itemPath)
+      .then((fresh) => {
+        if (current) setDiskCaption({ path: itemPath, text: fresh.description ?? "" });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [conflict, itemPath]);
+  const conflictDiskText =
+    conflict && diskCaption?.path === itemPath ? diskCaption.text.trim() : null;
+  const hasFindings = findings !== undefined;
+  const flaggedPhrases = useMemo(
+    () =>
+      hasFindings
+        ? flaggedCaptionPhrases([...cleanFindings(issueFixes), ...cleanFindings(ruleFindings)])
+        : NO_PHRASES,
+    [hasFindings, issueFixes, ruleFindings],
+  );
   const { copyState, copyLabel, copyText } = useCopyFeedback();
   const captionDisplay = getGalleryItemCaptionDisplay(item, mediaLabelFor(item));
   const placeholder =
@@ -83,6 +132,31 @@ export function GalleryItemCaption({
 
   return (
     <div className="gallery-item-dialog__caption-editor">
+      {/* Above the label: they are about the file, and the caption below is what they flag. */}
+      {quality && !showingBackupDiff && (
+        <QualityFindings
+          item={item}
+          expanded={qualityExpanded}
+          onToggle={() => setQualityExpanded((current) => !current)}
+          keeping={quality.keeping}
+          disabled={busy || leaving}
+          error={quality.error}
+          onKeep={quality.onKeep}
+          onReview={quality.onReview}
+        />
+      )}
+      {findings && !showingBackupDiff && (
+        <CaptionFindings
+          item={item}
+          expanded={findingsExpanded}
+          onToggle={() => setFindingsExpanded((current) => !current)}
+          resolving={findings.resolving}
+          disabled={busy || leaving || editor.captionLocked}
+          error={findings.error}
+          onMarkResolved={findings.onMarkResolved}
+          onReview={findings.onReview}
+        />
+      )}
       <div className="gallery-item-dialog__caption-toolbar">
         <div className="gallery-item-dialog__caption-heading">
           <label htmlFor="gallery-item-caption" className="gallery-item-dialog__caption-label">
@@ -91,18 +165,6 @@ export function GalleryItemCaption({
           <TokenEstimate text={caption} className="gallery-item-dialog__caption-tokens" />
         </div>
         <div className="gallery-item-dialog__caption-actions">
-          {onResolveIssue && !showingBackupDiff && (
-            <Button
-              variant="warning"
-              icon={iconMessageWarning}
-              onClick={onResolveIssue}
-              disabled={busy}
-              aria-label={`Resolve caption issue for ${item.name}`}
-              size="xs"
-            >
-              Resolve
-            </Button>
-          )}
           {(backupCaption !== null || showingBackupDiff) && (
             <Button
               icon={showingBackupDiff ? iconPencilLine : iconFileDiff}
@@ -183,6 +245,7 @@ export function GalleryItemCaption({
         saveState={conflict ? "error" : saveState}
         searchQuery={searchQuery}
         searchRegex={searchRegex}
+        highlightTerms={flaggedPhrases}
         aria-label={`Caption for ${item.name}`}
         aria-invalid={saveState === "error" || conflict}
         json={json}
@@ -205,6 +268,27 @@ export function GalleryItemCaption({
             <Button onClick={editor.replaceUnreadableCaption}>Replace caption</Button>
           ) : (
             <Button onClick={() => void editor.reloadCaption()}>Try again</Button>
+          )}
+        </div>
+      )}
+      {conflictDiskText !== null && !showingBackupDiff && (
+        <div
+          className="gallery-item-dialog__caption-compare"
+          role="region"
+          aria-label={`Your caption compared with the file on disk for ${item.name}`}
+          tabIndex={0}
+        >
+          {conflictDiskText === caption.trim() ? (
+            <p className="gallery-item-dialog__caption-compare-note">
+              The file on disk now matches your caption.
+            </p>
+          ) : (
+            <CaptionWordDiff
+              before={caption.trim()}
+              after={conflictDiskText}
+              legend={{ removed: "Only in yours", added: "On disk now" }}
+              addedVerb="on disk"
+            />
           )}
         </div>
       )}

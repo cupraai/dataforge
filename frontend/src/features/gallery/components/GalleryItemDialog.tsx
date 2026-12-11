@@ -1,3 +1,5 @@
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
@@ -49,23 +51,22 @@ import {
   iconChevronLeft,
   iconChevronRight,
   iconClapperboard,
-  iconCopyPlus,
   iconCopyCheck,
-  iconBadgeCheck,
+  iconCopyPlus,
+  iconExpand,
   iconFolderInput,
+  iconMinimize2,
+  iconPencilLine,
   iconSquareExclamationPoint,
   iconSquarePen,
   iconTrash2,
   iconVideo,
   iconX,
-  iconExpand,
-  iconMinimize2,
-  iconPencilLine,
 } from "@/shared/icons";
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
+import { reviewProgressLabel } from "@/features/gallery/lib/reviewJump";
 import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import {
   isAudio,
   isEditableAudio,
@@ -96,6 +97,8 @@ import { classNames } from "@/shared/lib/classNames";
 import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
+import { useIssueResolve } from "@/features/gallery/hooks/useIssueResolve";
+import { useQualityKeep } from "@/features/gallery/hooks/useQualityKeep";
 import { GalleryItemCaption } from "./GalleryItemCaption";
 import { FileRenameDialog } from "./FileRenameDialog";
 import { MediaInfoBar } from "./MediaInfoBar";
@@ -386,6 +389,12 @@ export function GalleryItemDialog({
         : imageEdit;
   // Pending work is unsaved too, though Apply would not write it.
   const unsavedEdits = editMode && (activeEdit.dirty || activeEdit.pending);
+  // Mirrors when the panels enable Apply; busy already keeps every key from the viewer.
+  const applyEditFromKeys = () => {
+    if (activeEdit.ready && !activeEdit.applying && activeEdit.dirty && !activeEdit.pending) {
+      activeEdit.apply();
+    }
+  };
   useDialogNavigationDraft({
     unsavedChanges: captionDirty,
     blocked: busy,
@@ -499,6 +508,10 @@ export function GalleryItemDialog({
     void leave(() => onResolveIssue({ ...item, description: caption }));
   }, [busy, caption, leave, item, onResolveIssue]);
 
+  // Keyed by path: a resolve that settles after paging must not show on the next file.
+  const hasIssue = item ? isResolvableIssueItem(item) : false;
+  const issueResolve = useIssueResolve(item, captionEditor.resolveIssue, busy);
+
   const handleReviewCandidate = useCallback(() => {
     if (!item || busy || !onReviewCandidate) return;
     void leave(() => onReviewCandidate(item));
@@ -508,6 +521,9 @@ export function GalleryItemDialog({
     if (!item || busy || !onResolveDuplicate) return;
     void leave(() => onResolveDuplicate(item));
   }, [busy, leave, item, onResolveDuplicate]);
+
+  // Keeping clears the sidecar; the folder's refresh drops the findings from the listing.
+  const qualityKeep = useQualityKeep(item, onCopied);
 
   const handleReviewQuality = useCallback(() => {
     if (!item || busy || !onReviewQuality) return;
@@ -521,6 +537,13 @@ export function GalleryItemDialog({
   const canEditImageItem = item ? isEditableImage(item) : false;
   const canEditAudioItem = item ? isEditableAudio(item) : false;
   const editing = editMode && (canEditVideoItem || canEditImageItem || canEditAudioItem);
+  // Open Fill owns Ctrl+Z for its strokes; text fields keep their own undo.
+  const draftHistoryKeys = {
+    enabled: editing && !busy && !(activeEdit === imageEdit && imageEdit.fillActive),
+    whenLocked: true,
+  };
+  useGlobalShortcut(SHORTCUTS.editUndo, () => activeEdit.undoDraft(), draftHistoryKeys);
+  useGlobalShortcut(SHORTCUTS.editRedo, () => activeEdit.redoDraft(), draftHistoryKeys);
   const inline =
     Boolean(onFocusViewChange) && !focusView && !narrow && !editing && !frameCapture.frameMode;
   // The docked panel is narrow; its actions match the step buttons beside the counter.
@@ -558,7 +581,19 @@ export function GalleryItemDialog({
     onDelete: fileActions.openDeleteConfirm,
     onMove: canTransfer ? openMovePicker : undefined,
     onToggleSelect,
+    onApplyEdit: editing ? applyEditFromKeys : undefined,
+    onMarkResolved:
+      hasIssue && !captionEditor.captionLocked ? () => void issueResolve.resolve() : undefined,
+    // Mirrors the Edit button: a video that cannot play has no picture to edit.
+    onEdit:
+      (canEditImageItem || canEditAudioItem || canEditVideoItem) &&
+      !(canEditVideoItem && playback.problem !== null)
+        ? toggleEditMode
+        : undefined,
+    onRename: onRenamed ? fileActions.openRename : undefined,
   });
+
+  const reviewLeft = useMemo(() => reviewProgressLabel(items), [items]);
 
   // In frame/edit mode Escape steps back to viewing; DialogShell stands down via escape="none".
   useEscapeKey(frameCapture.exitFrameMode, frameCapture.frameMode && !busy && !childOverlayOpen);
@@ -587,10 +622,8 @@ export function GalleryItemDialog({
   );
 
   const resolution = getResolution(item);
-  const canResolveIssue = isResolvableIssueItem(item) && Boolean(onResolveIssue);
   const canReviewCandidate = isCandidateItem(item) && Boolean(onReviewCandidate);
   const canResolveDuplicate = isDuplicateItem(item) && Boolean(onResolveDuplicate);
-  const canReviewQuality = hasQualityFindings(item) && Boolean(onReviewQuality);
   // Destination folder only; a missing onCopied costs the refresh, not the save.
   const canCaptureFrame = (itemIsVideo || itemIsGif) && Boolean(currentFolder);
   const editKind = canEditVideoItem
@@ -630,9 +663,18 @@ export function GalleryItemDialog({
                 size="xs"
               />
             )}
-            <span className="gallery-item-dialog__counter">
-              {index + 1} / {items.length}
-            </span>
+            <Tooltip
+              content={reviewLeft ? `Left in view: ${reviewLeft}` : ""}
+              disabled={!reviewLeft}
+            >
+              <span className="gallery-item-dialog__counter">
+                {index + 1} / {items.length}
+              </span>
+            </Tooltip>
+            {/* The docked header has no room; the tooltip carries it there. */}
+            {!inline && reviewLeft && (
+              <span className="gallery-item-dialog__review-left">{reviewLeft} left</span>
+            )}
             {selected && <span className="gallery-item-dialog__selected">Selected</span>}
             {inline && (
               <IconButton
@@ -645,7 +687,7 @@ export function GalleryItemDialog({
             )}
           </div>
           <div className="gallery-item-dialog__header-actions">
-            {(canReviewCandidate || canResolveDuplicate || canReviewQuality) && (
+            {(canReviewCandidate || canResolveDuplicate) && (
               <div className="gallery-item-dialog__review-actions">
                 {canReviewCandidate && (
                   <IconButton
@@ -666,17 +708,6 @@ export function GalleryItemDialog({
                     tooltip="Resolve duplicate"
                     tone="accent"
                     onClick={handleResolveDuplicate}
-                    disabled={busy}
-                  />
-                )}
-                {canReviewQuality && (
-                  <IconButton
-                    size={headerActionSize}
-                    icon={iconBadgeCheck}
-                    label={`Review quality of ${item.name}`}
-                    tooltip="Review quality"
-                    tone="accent"
-                    onClick={handleReviewQuality}
                     disabled={busy}
                   />
                 )}
@@ -701,6 +732,7 @@ export function GalleryItemDialog({
                 tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
                 tone="accent"
                 pressed={editMode}
+                shortcut={editMode ? undefined : SHORTCUTS.editItem}
                 onClick={toggleEditMode}
                 // Editing needs a picture to draw on; the notice over the video says why.
                 disabled={busy || (editKind === "video" && playback.problem !== null && !editMode)}
@@ -778,6 +810,7 @@ export function GalleryItemDialog({
                 icon={iconPencilLine}
                 label={`Rename ${item.name}`}
                 tooltip="Rename file"
+                shortcut={SHORTCUTS.renameItem}
                 tone="accent"
                 onClick={fileActions.openRename}
                 disabled={busy}
@@ -987,6 +1020,7 @@ export function GalleryItemDialog({
               key={gifCapture.previewUrl ? `${item.path}#frame` : item.path}
               className="gallery-item-dialog__media-wrap"
               imgClassName="gallery-item-dialog__img"
+              zoomKeys
               src={gifCapture.previewUrl ?? galleryItemMediaUrl(item)}
               alt={item.name}
               onLoad={(event) => {
@@ -1107,7 +1141,26 @@ export function GalleryItemDialog({
                   showingBackupDiff={showingBackupDiff}
                   onToggleComparison={() => setComparingBackup((current) => !current)}
                   onLeaveComparison={leaveComparison}
-                  onResolveIssue={canResolveIssue ? handleResolveIssue : undefined}
+                  findings={
+                    hasIssue
+                      ? {
+                          resolving: issueResolve.resolving,
+                          error: issueResolve.error,
+                          onMarkResolved: () => void issueResolve.resolve(),
+                          onReview: onResolveIssue ? handleResolveIssue : undefined,
+                        }
+                      : undefined
+                  }
+                  quality={
+                    qualityKeep.shown
+                      ? {
+                          keeping: qualityKeep.keeping,
+                          error: qualityKeep.error,
+                          onKeep: () => void qualityKeep.keep(),
+                          onReview: onReviewQuality ? handleReviewQuality : undefined,
+                        }
+                      : undefined
+                  }
                   onActiveElementChange={handleActiveElementChange}
                   leaveFailure={
                     saveLeave.failed

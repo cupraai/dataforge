@@ -193,7 +193,7 @@ test("cancels a running fill, and asks before leaving an undecided one", async (
   expect(pixel(path.join(folder, "scene.png"), 240, 160)).toEqual(BACKGROUND);
 });
 
-test("narrow: the fill row scrolls and its status stays on the stage", async ({
+test("narrow: the fill controls wrap and its status stays on the stage", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -210,10 +210,15 @@ test("narrow: the fill row scrolls and its status stays on the stage", async ({
   expect(statusBox.x).toBeGreaterThanOrEqual(stageBox.x);
   expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(stageBox.x + stageBox.width);
   expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(stageBox.y + stageBox.height);
+  // The groups wrap onto more rows, so the last control is on screen, not cut off.
   const controls = dialog.locator(".edit-panel__tool-controls");
   const overflow = await controls.evaluate((element) => element.scrollWidth > element.clientWidth);
-  expect(overflow).toBe(true);
-  // The page itself never scrolls sideways; only the tool row does.
+  expect(overflow).toBe(false);
+  const controlsBox = await controls.boundingBox();
+  const generateBox = await dialog.getByRole("button", { name: "Generate" }).boundingBox();
+  if (!controlsBox || !generateBox) throw new Error("The fill controls are not laid out");
+  expect(generateBox.x + generateBox.width).toBeLessThanOrEqual(controlsBox.x + controlsBox.width);
+  // The page itself never scrolls sideways.
   const pageOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );

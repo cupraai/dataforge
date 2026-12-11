@@ -1,4 +1,5 @@
 import { useTabList } from "@/shared/hooks/useTabList";
+import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
 import { Button } from "@/shared/ui/Button";
 import { useEffect, useMemo, useState } from "react";
 import { isIdentityCrop } from "@/features/gallery/lib/crop";
@@ -7,6 +8,7 @@ import {
   SPEED_PRESETS,
   TRIM_LENGTH_PRESETS,
   VOLUME_PRESETS,
+  evenTrunc,
   formatSpeed,
   formatVolume,
   hasTrimLength,
@@ -19,10 +21,9 @@ import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import {
   iconCrop,
   iconGauge,
-  iconMaximize2,
-  iconScissors,
   iconOpacity,
   iconPalette,
+  iconScissors,
   iconSwatchBook,
   iconVolume2,
 } from "@/shared/icons";
@@ -38,6 +39,7 @@ import {
   BlurTools,
   EditActions,
   OutputChange,
+  OutputNote,
   OutputPart,
   PresetChoices,
   SizeTools,
@@ -51,20 +53,18 @@ import {
   BLUR_HINT,
   EFFECTS_HINT,
   CROP_HINT,
-  SIZE_HINT,
   TRIM_HINT,
   type ToolHintEntry,
 } from "@/features/gallery/lib/toolHints";
 import { VideoEditTimeline } from "./VideoEditTimeline";
 
-type ToolId = "trim" | "crop" | "blur" | "speed" | "size" | "volume" | "effects" | "adjust";
+type ToolId = "trim" | "crop" | "blur" | "speed" | "volume" | "effects" | "adjust";
 
 const TOOLS: ReadonlyArray<EditTool<ToolId>> = [
   { id: "trim", label: "Trim", icon: iconScissors },
   { id: "speed", label: "Speed", icon: iconGauge },
   { id: "volume", label: "Volume", icon: iconVolume2 },
-  { id: "crop", label: "Crop", icon: iconCrop },
-  { id: "size", label: "Size", icon: iconMaximize2 },
+  { id: "crop", label: "Crop & size", icon: iconCrop },
   { id: "adjust", label: "Color", icon: iconPalette },
   { id: "effects", label: "Effects", icon: iconSwatchBook },
   { id: "blur", label: "Blur", icon: iconOpacity },
@@ -92,7 +92,6 @@ const HINTS: Partial<Record<ToolId, ToolHintEntry>> = {
   trim: TRIM_HINT,
   volume: { message: "Applies to the whole clip; Mute removes the sound." },
   crop: CROP_HINT,
-  size: SIZE_HINT,
   effects: EFFECTS_HINT,
   blur: BLUR_HINT,
 };
@@ -113,10 +112,9 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
   );
   const modified: Record<ToolId, boolean> = {
     trim: edit.draft.trimStart > 0 || (edit.ready && edit.draft.trimEnd < edit.duration),
-    crop: !isIdentityCrop(edit.draft.crop),
+    crop: !isIdentityCrop(edit.draft.crop) || edit.draft.scale !== 1 || edit.draft.fit !== null,
     blur: edit.draft.masks.length > 0,
     speed: edit.draft.speed !== 1 || edit.draft.frameRate !== null,
-    size: edit.draft.scale !== 1 || edit.draft.fit !== null,
     volume: edit.draft.volume !== 1,
     adjust: !isAdjustIdentity(edit.draft.adjust),
     effects: Boolean(edit.draft.effect),
@@ -230,25 +228,34 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
           )}
 
           {activeTool === "crop" && (
-            <AspectTools aspectId={edit.aspectId} disabled={locked} onSelect={edit.selectAspect} />
-          )}
-
-          {activeTool === "size" && (
-            <SizeTools
-              scale={edit.draft.scale}
-              fit={edit.draft.fit}
-              width={edit.outputWidth}
-              height={edit.outputHeight}
-              step={2}
-              disabled={locked}
-              onScale={edit.setScale}
-              onWidth={(width) =>
-                edit.setScale(scaleForTargetWidth(source, edit.draft.crop, width))
-              }
-              onHeight={(height) =>
-                edit.setScale(scaleForTargetHeight(source, edit.draft.crop, height))
-              }
-            />
+            <>
+              <AspectTools
+                aspectId={edit.aspectId}
+                crop={edit.draft.crop}
+                source={source}
+                ratio={edit.aspectRatio}
+                step={2}
+                round={evenTrunc}
+                disabled={locked}
+                onSelect={edit.selectAspect}
+                onCrop={edit.setCrop}
+              />
+              <SizeTools
+                scale={edit.draft.scale}
+                fit={edit.draft.fit}
+                width={edit.outputWidth}
+                height={edit.outputHeight}
+                step={2}
+                disabled={locked}
+                onScale={edit.setScale}
+                onWidth={(width) =>
+                  edit.setScale(scaleForTargetWidth(source, edit.draft.crop, width))
+                }
+                onHeight={(height) =>
+                  edit.setScale(scaleForTargetHeight(source, edit.draft.crop, height))
+                }
+              />
+            </>
           )}
 
           {activeTool === "blur" && (
@@ -272,13 +279,26 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
           {edit.ready ? (
             <>
               <OutputChange
-                from={`${edit.sourceWidth} x ${edit.sourceHeight}`}
-                to={`${edit.outputWidth} x ${edit.outputHeight}`}
+                icon={iconCrop}
+                label="Size"
+                from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
+                to={formatDimensions(edit.outputWidth, edit.outputHeight)}
+                detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
               />
-              {modified.blur && <OutputPart>{describeMasks(edit.draft.masks.length)}</OutputPart>}
-              {edit.draft.frameRate !== null && <OutputPart>{edit.draft.frameRate} fps</OutputPart>}
+              <OutputChange
+                icon={iconScissors}
+                label="Length"
+                from={formatFrameTime(edit.duration)}
+                to={formatFrameTime(edit.outputSeconds)}
+              />
+              {modified.blur && (
+                <OutputPart icon={iconOpacity}>{describeMasks(edit.draft.masks.length)}</OutputPart>
+              )}
+              {edit.draft.frameRate !== null && (
+                <OutputPart icon={iconGauge}>{edit.draft.frameRate} fps</OutputPart>
+              )}
               {modified.volume && (
-                <OutputPart>
+                <OutputPart icon={iconVolume2}>
                   {edit.draft.volume === 0 ? "Muted" : `Volume ${formatVolume(edit.draft.volume)}`}
                 </OutputPart>
               )}
@@ -287,13 +307,9 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
                 adjusted={modified.adjust}
                 previewAvailable={edit.adjust.previewAvailable}
               />
-              <OutputChange
-                from={formatFrameTime(edit.duration)}
-                to={formatFrameTime(edit.outputSeconds)}
-              />
             </>
           ) : (
-            <OutputPart>The timeline loads with the video.</OutputPart>
+            <OutputNote>The timeline loads with the video.</OutputNote>
           )}
         </p>
 

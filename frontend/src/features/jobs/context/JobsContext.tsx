@@ -99,6 +99,7 @@ interface JobsContextValue {
   cancellingJobId: string | null;
   /** `externalJobKey` of the external job whose stop is in flight. */
   stoppingExternalJobKey: string | null;
+  openDrawer: () => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
   /** The drawer's filter, or null when it shows every job; closing marks only shown jobs seen. */
@@ -396,6 +397,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     [removeAsync],
   );
 
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const toggleDrawer = useCallback(() => setDrawerOpen((current) => !current), []);
 
@@ -413,6 +415,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
+      openDrawer,
       closeDrawer,
       toggleDrawer,
       setShownJobFilter,
@@ -437,6 +440,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
+      openDrawer,
       closeDrawer,
       toggleDrawer,
       setShownJobFilter,

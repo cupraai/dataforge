@@ -58,6 +58,10 @@ export function ActiveFilters({
     fileFilter !== "all" ||
     activeRanges.length > 0;
   if (!anyFilter) return null;
+  const captionLabel = FILTER_OPTIONS.find((option) => option.value === filter)?.label;
+  const mediaTypeLabel = MEDIA_TYPE_FILTER_OPTIONS.find(
+    (option) => option.value === mediaTypeFilter,
+  )?.label;
 
   return (
     <div className="active-filters">
@@ -65,29 +69,29 @@ export function ActiveFilters({
         <Button
           iconEnd={iconX}
           onClick={() => onFilterChange("all")}
-          aria-label="Remove caption filter"
+          aria-label={`Remove caption filter: ${captionLabel}`}
           variant="primary"
           size="xs"
         >
-          {FILTER_OPTIONS.find((option) => option.value === filter)?.label}
+          {captionLabel}
         </Button>
       )}
       {mediaTypeFilter !== "all" && (
         <Button
           iconEnd={iconX}
           onClick={() => onMediaTypeFilterChange("all")}
-          aria-label="Remove media type filter"
+          aria-label={`Remove media type filter: ${mediaTypeLabel}`}
           variant="primary"
           size="xs"
         >
-          {MEDIA_TYPE_FILTER_OPTIONS.find((option) => option.value === mediaTypeFilter)?.label}
+          {mediaTypeLabel}
         </Button>
       )}
       {fileFilter !== "all" && (
         <Button
           iconEnd={iconX}
           onClick={() => onFileFilterChange("all")}
-          aria-label="Remove file filter"
+          aria-label={`Remove file filter: ${fileFilterLabel(fileFilter)}`}
           variant="primary"
           size="xs"
         >
@@ -99,7 +103,7 @@ export function ActiveFilters({
           iconEnd={iconX}
           key={axis}
           onClick={() => onRangeChange(axis, null)}
-          aria-label={`Remove ${RANGE_CHIP_NAMES[axis]} range`}
+          aria-label={`Remove ${RANGE_CHIP_NAMES[axis]} range: ${formatRange(axis, range)}`}
           variant="primary"
           size="xs"
         >

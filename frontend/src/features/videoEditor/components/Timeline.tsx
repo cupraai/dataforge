@@ -28,6 +28,7 @@ import {
   iconVolumeX,
 } from "@/shared/icons";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
+import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 import { filmstripUrl, waveformUrl } from "@/features/videoEditor/api/videoProjects";
@@ -296,25 +297,19 @@ export function Timeline({
   }, [engine, pxPerSecond]);
 
   // Ctrl/Cmd + wheel zooms; a plain wheel scrolls sideways while every track fits.
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-        const offset = event.clientX - scroller.getBoundingClientRect().left - TRACK_HEADER_PX;
-        zoomAnchorRef.current = { time: timeAt(event.clientX), offset: Math.max(0, offset) };
-        onZoom(pxPerSecond * (event.deltaY < 0 ? 1.25 : 0.8));
-        return;
-      }
-      const fits = scroller.scrollHeight <= scroller.clientHeight;
-      if (fits && event.deltaX === 0 && event.deltaY !== 0 && !event.shiftKey) {
-        event.preventDefault();
-        scroller.scrollLeft += event.deltaY;
-      }
-    };
-    scroller.addEventListener("wheel", wheel, { passive: false });
-    return () => scroller.removeEventListener("wheel", wheel);
+  useNonPassiveWheel(scrollRef, (event, scroller) => {
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const offset = event.clientX - scroller.getBoundingClientRect().left - TRACK_HEADER_PX;
+      zoomAnchorRef.current = { time: timeAt(event.clientX), offset: Math.max(0, offset) };
+      onZoom(pxPerSecond * (event.deltaY < 0 ? 1.25 : 0.8));
+      return;
+    }
+    const fits = scroller.scrollHeight <= scroller.clientHeight;
+    if (fits && event.deltaX === 0 && event.deltaY !== 0 && !event.shiftKey) {
+      event.preventDefault();
+      scroller.scrollLeft += event.deltaY;
+    }
   });
 
   function timeAt(clientX: number): number {
@@ -803,10 +798,10 @@ export function Timeline({
                         )}
                         style={{ left: at(start), width: overlap * pxPerSecond }}
                         aria-label={`Cross-dissolve, ${overlap.toFixed(2)} seconds`}
-                        onPointerDown={(event) => {
-                          event.stopPropagation();
-                          onSelect(new Set(), transition.id);
-                        }}
+                        // Kept from the track, which would start a marquee; the click selects, and
+                        // Enter and Space fire it too.
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() => onSelect(new Set(), transition.id)}
                       />
                     );
                   })}

@@ -3,13 +3,15 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
-import { fetchJobs } from "@/features/jobs/api/jobs";
+import { fetchJobs, undoJob } from "@/features/jobs/api/jobs";
 import type * as JobsApi from "@/features/jobs/api/jobs";
+import type * as notificationsApi from "@/shared/api/notifications";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
 import type { ExternalJob, Job, VideoProjectExportState } from "@/shared/types";
 import { externalJob as makeExternalJob } from "@/test/fixtures";
 import { JobsDialog } from "./JobsDialog";
 import { renderWithQueryClient } from "@/test/queryClient";
+import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 
 vi.mock("@/features/jobs/api/externalJobs", () => ({
   fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
@@ -18,6 +20,7 @@ vi.mock("@/features/jobs/api/externalJobs", () => ({
 vi.mock("@/features/jobs/api/jobs", async (importOriginal) => ({
   ...(await importOriginal<typeof JobsApi>()),
   fetchJobs: vi.fn<typeof fetchJobs>(),
+  undoJob: vi.fn<typeof undoJob>(),
 }));
 
 const fetchSamples = vi.mocked(fetchTrainingSamples);
@@ -64,6 +67,14 @@ const jobsContext = {
   setShownJobFilter: vi.fn<(isShown: ((job: Job) => boolean) | null) => void>(),
 };
 
+// The drawer's Undo reports through notifications; their feed is not under test here.
+vi.mock("@/shared/api/notifications", () => ({
+  fetchNotifications: vi.fn<typeof notificationsApi.fetchNotifications>(async () => []),
+  postNotification: vi.fn<typeof notificationsApi.postNotification>(() => new Promise(() => {})),
+  markNotificationsRead: vi.fn<typeof notificationsApi.markNotificationsRead>(async () => []),
+  clearNotifications: vi.fn<typeof notificationsApi.clearNotifications>(async () => []),
+}));
+
 vi.mock("@/features/jobs/context/JobsContext", () => ({
   useJobs: () => jobsContext,
 }));
@@ -76,11 +87,13 @@ function renderDrawer(
   jobsContext.jobs = jobs;
   jobsContext.externalJobs = externalJobs;
   return renderWithQueryClient(
-    <JobsDialog
-      currentFolder="C:\\datasets\\landscapes"
-      onOpenFolder={vi.fn<(folderPath: string) => void>()}
-      currentActions={currentActions}
-    />,
+    <NotificationsProvider>
+      <JobsDialog
+        currentFolder="C:\\datasets\\landscapes"
+        onOpenFolder={vi.fn<(folderPath: string) => void>()}
+        currentActions={currentActions}
+      />
+    </NotificationsProvider>,
   );
 }
 
@@ -388,10 +401,12 @@ describe("JobsDialog", () => {
     // Re-render the same tree, or the closing phase never starts.
     jobsContext.drawerOpen = false;
     rerender(
-      <JobsDialog
-        currentFolder="C:\\datasets\\landscapes"
-        onOpenFolder={vi.fn<(folderPath: string) => void>()}
-      />,
+      <NotificationsProvider>
+        <JobsDialog
+          currentFolder="C:\\datasets\\landscapes"
+          onOpenFolder={vi.fn<(folderPath: string) => void>()}
+        />
+      </NotificationsProvider>,
     );
 
     const panel = screen.getByRole("dialog");
@@ -489,6 +504,44 @@ describe("JobsDialog", () => {
 
     expect(jobsContext.cancelJob).toHaveBeenCalledWith("job-2");
     expect(screen.queryByRole("alertdialog", { name: "Cancel auto-caption job?" })).toBeNull();
+  });
+
+  it("warns that cancelling a running job also cancels the jobs queued behind it", async () => {
+    const user = userEvent.setup();
+    const queued = {
+      ...captionJob,
+      id: "job-3",
+      status: "queued" as const,
+      job_type: "resize" as const,
+    };
+    renderDrawer([captionJob, queued]);
+
+    const cancelButtons = screen.getAllByRole("button", { name: "Cancel job for landscapes" });
+    const running = cancelButtons.find((button) =>
+      button.closest(".job-card")?.textContent?.includes("Auto-caption"),
+    );
+    await user.click(running!);
+    const confirm = screen.getByRole("alertdialog", { name: "Cancel auto-caption job?" });
+    expect(confirm).toHaveTextContent("The job queued after it is cancelled too.");
+  });
+
+  it("undoes a finished caption job from its card", async () => {
+    const user = userEvent.setup();
+    vi.mocked(undoJob).mockResolvedValue({ restored: ["a.png"], changed: [], failed: [] });
+    renderDrawer([
+      { ...captionJob, status: "completed", effective_status: "completed", undoable: true },
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Undo job for landscapes" }));
+
+    expect(undoJob).toHaveBeenCalledWith("job-2");
+    expect(await screen.findByText("Restored 1 caption.")).toBeInTheDocument();
+  });
+
+  it("offers no Undo once a job can no longer be undone", () => {
+    renderDrawer([{ ...captionJob, status: "completed", effective_status: "completed" }]);
+
+    expect(screen.queryByRole("button", { name: "Undo job for landscapes" })).toBeNull();
   });
 
   it("keeps a running job when the cancel is declined", async () => {

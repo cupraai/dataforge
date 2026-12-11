@@ -6,6 +6,7 @@ import {
   revertImageEdit,
 } from "@/features/gallery/api/imageEdit";
 import {
+  ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
   type CropRect,
@@ -27,9 +28,11 @@ import {
 } from "@/features/gallery/lib/imageEdit";
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
+import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
 import type { GalleryItem, StyleEffect, ImageEditSpec, ImageFill } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
+import { formatDimensions } from "@/shared/lib/format";
 
 export interface UseImageEditOptions {
   item: GalleryItem | undefined;
@@ -74,6 +77,9 @@ export interface ImageEdit extends MaskRegionControls {
   /** Unsaved work Apply would not take: an Auto measurement, a fill run or an undecided result. */
   pending: boolean;
   resetDraft: () => void;
+  /** Steps back through the draft's changes since it was loaded or last applied. */
+  undoDraft: () => boolean;
+  redoDraft: () => boolean;
   apply: () => void;
   revert: () => void;
   handleLoad: (image: HTMLImageElement) => void;
@@ -87,7 +93,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const [draft, setDraft] = useState<ImageEditDraft>(emptyDraft);
   // On-disk spec, kept apart so dirty can compare and one can survive a re-seed alone.
   const [savedSpec, setSavedSpec] = useState<ImageEditSpec | null>(null);
-  const [aspectId, setAspectId] = useState("free");
+  const [aspectId, setAspectId] = useState(ORIGINAL_ASPECT_ID);
   const [cropActive, setCropActive] = useState(false);
   const [fillActive, setFillActive] = useState(false);
   // The saved spec has been read; editing before then would apply a draft missing it.
@@ -109,6 +115,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const path = item?.path;
   const sized = sourceWidth > 0 && sourceHeight > 0;
   const ready = sized && stateLoaded;
+  const history = useDraftHistory(draft, setDraft, ready ? (path ?? null) : null, savedSpec);
   const {
     applying,
     hasBackup,
@@ -125,7 +132,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     setDraft(emptyDraft());
     setSavedSpec(null);
     setStateLoaded(false);
-    setAspectId("free");
+    setAspectId(ORIGINAL_ASPECT_ID);
     clearMaskSelection();
   }
 
@@ -277,7 +284,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
 
     runEdit(
       (mediaPath) => applyImageEdit(mediaPath, spec),
-      (name) => `Edited ${name} - ${size.width} x ${size.height}.`,
+      (name) => `Edited ${name} - ${formatDimensions(size.width, size.height)}.`,
       () => setSavedSpec(spec),
     );
   }, [cancelAuto, draftRef, fillPendingRef, revert, runEdit, sourceRef]);
@@ -329,6 +336,8 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     undoFill,
     pending: adjust.autoPending || fill.pending,
     resetDraft,
+    undoDraft: history.undo,
+    redoDraft: history.redo,
     apply,
     revert,
     handleLoad,

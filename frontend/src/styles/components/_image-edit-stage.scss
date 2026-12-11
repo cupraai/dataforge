@@ -1,5 +1,4 @@
 @use "../abstracts/variables" as *;
-@use "../abstracts/mixins" as *;
 
 // Stage size comes from the dialog, never the media: an in-flow transformed <img> would size the
 // stage from itself. Both axes are containers so the image can fill either one.
@@ -40,28 +39,6 @@
 
   &--panning {
     cursor: grabbing;
-  }
-
-  // The zoom readout; a button, so it is the one part of the stage chrome that takes the pointer.
-  &__zoom {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.1875rem 0.1875rem 0.1875rem 0.625rem;
-    border-radius: var(--radius-pill);
-    @include media-glass;
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    @include tabular-nums;
-  }
-
-  &__zoom-level {
-    min-width: 2.75rem;
-    text-align: right;
   }
 
   &__img--covered {

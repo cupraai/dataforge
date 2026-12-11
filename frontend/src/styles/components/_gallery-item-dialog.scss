@@ -34,6 +34,14 @@
     flex-shrink: 0;
   }
 
+  &__review-left {
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+    @include truncate;
+  }
+
   &__header-actions {
     // A divider gets the same space on both sides: its padding inside, the gap plus a top-up
     // margin outside.

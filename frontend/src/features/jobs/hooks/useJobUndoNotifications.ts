@@ -7,7 +7,6 @@ import { failureMessage, pathBaseName } from "@/features/gallery/lib/mediaAction
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
 import {
-  UNDO_TOAST_DURATION_MS,
   useNotificationActions,
   useNotify,
   type ToastAction,
@@ -18,12 +17,11 @@ function captions(count: number): string {
   return count === 1 ? "1 caption" : `${formatCount(count)} captions`;
 }
 
-/** Offers to undo a caption job while the server can; failed restores offer a retry. */
-export function useJobUndoNotifications() {
-  const queryClient = useQueryClient();
+/** Restores what a caption job replaced and reports how it went; failed restores offer a retry. */
+export function useUndoJob() {
   const notify = useNotify();
 
-  const undo = useCallback(
+  return useCallback(
     async function attempt(jobId: string): Promise<void> {
       try {
         const { restored, changed, failed } = await undoJob(jobId);
@@ -40,7 +38,6 @@ export function useJobUndoNotifications() {
             variant: "danger",
             message: failureMessage("restore", failures),
             action: { label: "Retry", run: () => void attempt(jobId) },
-            durationMs: UNDO_TOAST_DURATION_MS,
           });
         }
       } catch (error) {
@@ -49,6 +46,12 @@ export function useJobUndoNotifications() {
     },
     [notify],
   );
+}
+
+/** Offers to undo a caption job while the server can. */
+export function useJobUndoNotifications() {
+  const queryClient = useQueryClient();
+  const undo = useUndoJob();
 
   // Read from the cache, not a render: the outcome's event can land before a re-render.
   const actionFor = useCallback(

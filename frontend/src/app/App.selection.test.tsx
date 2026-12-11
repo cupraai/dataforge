@@ -242,6 +242,29 @@ describe("App: select-all shortcut", () => {
   });
 });
 
+describe("App: Ctrl+Z", () => {
+  it("restores a file deleted to the Recycle Bin, once the toast is gone too", async () => {
+    const user = userEvent.setup();
+    const { requestsTo } = installMockBackend({ recycleOnDelete: true });
+    renderApp();
+    await waitForHomeFolder();
+
+    fireEvent.click(card("sunset.png"), { ctrlKey: true });
+    await user.click(screen.getByRole("button", { name: "Delete selected files" }));
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Deleted sunset.png.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    await waitFor(() => expect(screen.queryByText("Deleted sunset.png.")).not.toBeInTheDocument());
+    expect(requestsTo("/api/media/restore", "POST")).toHaveLength(0);
+
+    await user.keyboard("{Control>}z{/Control}");
+
+    expect(await screen.findByText("Undone: Deleted sunset.png.")).toBeInTheDocument();
+    await waitFor(() => expect(requestsTo("/api/media/restore", "POST")).toHaveLength(1));
+  });
+});
+
 describe("App: selection actions keep the mode", () => {
   it("stays in selection mode after deleting selected files", async () => {
     const user = userEvent.setup();

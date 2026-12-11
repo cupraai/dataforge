@@ -24,7 +24,7 @@
   }
 
   // Held to one height whichever tool is open, so switching never resizes the panel and nudges
-  // the picture: the controls scroll instead of wrapping. The hint is on the stage, not here.
+  // the picture; only a narrow host wraps the controls taller. The hint is on the stage.
   &__body {
     display: flex;
     align-items: flex-end;
@@ -42,31 +42,90 @@
     border-top: 1px solid var(--border);
   }
 
+  // What Apply writes: measurement pills, then a tag for each other change. Every item is
+  // one control tall, so the row lines up with Reset and Apply.
   &__output {
     @include tabular-nums;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    align-items: center;
+    gap: 0.375rem;
     min-width: 0;
+    min-height: var(--control-height-sm);
     margin: 0;
     font-size: var(--text-xs);
+    line-height: 1;
     color: var(--text-muted);
+  }
 
-    strong {
-      color: var(--text);
-      font-weight: var(--font-semibold);
-    }
+  &__output-readout,
+  &__output-part {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: var(--control-height-sm);
+    padding: 0 0.625rem 0 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+
+  &__output-readout {
+    background: var(--bg-soft);
+  }
+
+  &__output-icon {
+    color: var(--text-subtle);
+    @include icon-size-sm;
+  }
+
+  &__output-label {
+    @include visually-hidden;
+  }
+
+  &__output-from {
+    color: var(--text-subtle);
+    text-decoration: line-through;
   }
 
   &__output-arrow {
+    @include icon-size(0.75rem);
     color: var(--text-subtle);
   }
 
-  // Decorative: the halves are separate elements and a screen reader already pauses between them.
-  &__output-part + &__output-part::before {
-    content: "·";
-    margin-right: 0.75rem;
-    color: var(--text-subtle);
+  &__output-value {
+    color: var(--text);
+    font-weight: var(--font-semibold);
+  }
+
+  // Ruled off from the value it qualifies.
+  &__output-detail {
+    padding-left: 0.375rem;
+    border-left: 1px solid var(--border);
+  }
+
+  // A measurement the edit changes takes the accent, so it reads as the result.
+  &__output-readout--changed {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+
+    .edit-panel__output-icon,
+    .edit-panel__output-value {
+      color: var(--accent);
+    }
+
+    .edit-panel__output-detail {
+      border-left-color: var(--accent-border);
+    }
+  }
+
+  // Each other change the edit makes, led by the icon of the tool that made it.
+  &__output-part {
+    color: var(--text);
+
+    .edit-panel__output-icon {
+      color: var(--accent);
+    }
   }
 
   // A dial beside the presets, as wide as the row allows.
@@ -80,23 +139,16 @@
     }
   }
 
+  // Groups wrap to a second row in a narrow host (the quality review's pane) rather than
+  // running off its edge.
   &__tool-controls {
     display: flex;
     flex: 1 1 auto;
+    flex-wrap: wrap;
     align-self: stretch;
     align-items: flex-end;
     min-width: 0;
-    gap: 1.25rem;
-    // The padding keeps slider thumbs' detached focus rings clear of the scroll clip; the
-    // margin cancels it in layout.
-    margin: -0.125rem;
-    padding: 0.125rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
+    gap: 0.875rem 1.25rem;
   }
 
   &__group {
@@ -104,9 +156,10 @@
     flex-shrink: 0;
     flex-direction: column;
     gap: 0.4375rem;
+    max-width: 100%;
   }
 
-  // Takes the row's spare width; the row scrolls before it drops under its basis.
+  // Takes the row's spare width; the group wraps to its own row before it drops under its basis.
   &__group--grow {
     flex: 1 0 15rem;
     max-width: 36rem;
@@ -129,6 +182,15 @@
     min-height: var(--control-height-sm);
     align-items: center;
     gap: 0.375rem;
+  }
+
+  // A long track (the effect styles) wraps in a narrow host. A fixed radius keeps a second row
+  // from rounding the track into a stadium, and every track takes it so they match.
+  .segmented {
+    flex-wrap: wrap;
+    row-gap: var(--segmented-inset);
+    max-width: 100%;
+    border-radius: var(--radius-lg);
   }
 
   // Presets read as numbers; their widths stay put as the values change.
