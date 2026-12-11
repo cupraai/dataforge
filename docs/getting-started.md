@@ -18,14 +18,19 @@ DataForge runs on Windows 10/11, Linux, or macOS.
 
 ### Hardware
 
-| Need | Minimum | Practical starting point |
+| Need | Minimum | Recommended |
 | --- | --- | --- |
-| CPU | 64-bit dual-core | Quad-core |
-| Memory | About 8 GB RAM | 16 GB RAM |
-| Disk | About 2 GB for the app, plus datasets and thumbnail cache | An SSD |
-| GPU | None | — |
+| CPU | 64-bit dual-core | 8 cores, 16 threads |
+| Memory | About 8 GB RAM | 64 GB RAM |
+| Disk | About 2 GB for the app, plus datasets and thumbnail cache | NVMe SSD with about 100 GB free for models |
+| GPU | None | NVIDIA with 24 GB VRAM |
 
-DataForge itself needs no GPU. Model servers, ComfyUI, and trainers have their own requirements; for AI jobs, check the chosen model's memory needs, including context and media input.
+The minimum covers browsing, manual captioning, editing, and local checks; DataForge itself needs no GPU. The recommended column runs the full suite on one machine: Auto-caption with the [recommended model](configuration.md#tested-models) and ComfyUI processing and [generative fill](comfyui.md#generative-fill). Training in AI-Toolkit or Fizgig has its own requirements.
+
+- **Vision model.** Qwen4 35B A3B at `UD-Q4_K_XL` is about 37 GB with its projector. As a mixture-of-experts model, its experts can sit in system RAM while the GPU holds the rest, context, and media input.
+- **ComfyUI.** The generative fill models are about 18 GB. ComfyUI moves models between VRAM and RAM, so 64 GB RAM lets it share the machine with a loaded vision model.
+- **CPU.** Video exports, splitting, resizing, and the other [heavy jobs](user-guide.md#running-and-history) run FFmpeg and image work on the processor.
+- **Smaller setups.** With less VRAM or RAM, choose a smaller model or quantization, lower the [media input budgets](configuration.md#media-input-budgets), or stop the model server while ComfyUI runs.
 
 ### Software
 
