@@ -25,14 +25,14 @@ The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/)
 
 ## What it does
 
-- **Browse and organize:** live folder updates, search (including regex), filters, sorting, card and list views, and file operations. Folders also list their `.safetensors` [model files](docs/user-guide.md#model-files) with architecture, rank, and trigger words.
-- **Caption:** edit by hand with autosave and word completion, or use **Auto-caption**, **Edit captions**, **Find & replace**, and **Set captions** in bulk. Generate captions for images and videos, optionally including video audio. Back up captions and undo eligible caption edits.
-- **Review:** model checks, caption-rule linting, near-duplicate detection, and dataset statistics.
-- **Edit media:** crop, resize, color adjustment and Auto-adjust, effects, blur or black out regions, generative fill, video trim/speed/audio, and audio editing. The original is kept so you can revert. In bulk, split videos into clips or trim them to a length.
-- **Video editor:** cut videos, stills, sound, and titles together on a multi-track timeline with dissolves, fades, and per-clip color, then export an MP4. See the [Video editor guide](docs/video-editor.md).
-- **Automate:** queue jobs to run one after another in a folder, or save a chain of jobs with their own settings as a [workflow](docs/user-guide.md#workflows) and run it from the toolbar.
-- **ComfyUI:** **Run ComfyUI workflow** edits files into candidates you review before accepting, one by one or in bulk, or makes new files in the folder, optionally from a start image. **LoRA showcase** renders a trained LoRA across several prompts and can compare saves on one sheet.
-- **Train:** follow and stop the training runs you start in Ostris AI-Toolkit or Fizgig from the jobs drawer, with their samples and loss, then inspect the resulting `.safetensors` files in the gallery.
+- **Browse and organize.** Live folder updates, regex search, filters, sorting, card and list views, and file operations. Folders also list their `.safetensors` [model files](docs/user-guide.md#model-files) with architecture, rank, and trigger words.
+- **Caption.** Edit by hand with autosave and word completion, or in bulk with **Auto-caption**, **Edit captions**, **Find & replace**, and **Set captions**, with backups and undo.
+- **Review.** Model checks, caption-rule linting, near-duplicate detection, training-quality checks, and dataset statistics.
+- **Edit media.** Crop, resize, color and Auto-adjust, effects, masks, generative fill, and video and audio editing, keeping the original so you can revert. In bulk, split videos into clips or trim them to a length.
+- **Video editor.** Cut videos, stills, sound, and titles together on a multi-track timeline and export an MP4. See the [Video editor guide](docs/video-editor.md).
+- **Automate.** Queue jobs in a folder, or save a chain of jobs as a [workflow](docs/user-guide.md#workflows).
+- **ComfyUI.** **Run ComfyUI workflow** edits files into candidates you review before accepting, or makes new files in the folder. **LoRA showcase** renders a trained LoRA across several prompts and can compare saves on one sheet.
+- **Train.** Follow and stop Ostris AI-Toolkit or Fizgig training runs from the jobs drawer, with their samples and loss.
 
 AI is optional. Browsing, manual captioning, editing, and most bulk tools work without a model. Install and run the services you want separately, then connect them in **Settings**:
 
@@ -47,9 +47,9 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 
 ## Data and storage
 
-- **With the dataset:** captions, folder instructions, review findings, and edit originals.
-- **In `backend/data/`** (by default): app settings, job history, and thumbnails.
-- **Leaving your machine:** nothing by default, since every integration defaults to a local address. A remote endpoint receives that job's inputs; see [data sent to integrations](docs/configuration.md#data-sent-to-integrations).
+- **With the dataset.** Captions, folder instructions, review findings, and edit originals.
+- **In `backend/data/`** (by default). App settings, job history, and thumbnails.
+- **Leaving your machine.** Nothing by default, since every integration defaults to a local address. A remote endpoint receives that job's inputs; see [data sent to integrations](docs/configuration.md#data-sent-to-integrations).
 
 A few operations cannot be undone: accepting a ComfyUI result (it replaces the source without a backup), **Strip metadata**, and **Rename**. The guides point this out beside each one.
 
