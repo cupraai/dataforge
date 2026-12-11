@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ProgressBar } from "@/shared/ui/ProgressBar";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Button } from "@/shared/ui/Button";
@@ -8,6 +9,7 @@ import {
   iconHourglass,
   iconTrash2,
   iconTriangleAlert,
+  iconUndo2,
   iconWorkflow,
   type AppIcon,
 } from "@/shared/icons";
@@ -65,6 +67,8 @@ interface JobCardProps {
   onOpenFolder?: (folderPath: string) => void;
   onCancel?: (jobId: string) => void;
   onDelete?: (jobId: string) => void;
+  /** Restores the captions a finished caption job replaced; offered while the job is undoable. */
+  onUndo?: (jobId: string) => Promise<void>;
   cancelling?: boolean;
   /** Where a queued job stands in its folder's queue. */
   queueSpot?: QueueSpot | null;
@@ -117,6 +121,7 @@ export function JobCard({
   onOpenFolder,
   onCancel,
   onDelete,
+  onUndo,
   cancelling = false,
   onOpenItem,
   onRetryFailed,
@@ -144,6 +149,8 @@ export function JobCard({
     job.total > 0
       ? `${formatCount(job.processed)} of ${formatCount(job.total)} ${jobUnitWord(job, job.total)}`
       : null;
+  const [undoing, setUndoing] = useState(false);
+  const canUndo = !active && job.undoable && onUndo !== undefined;
   const hasFollowUps = !active && followUps.length > 0;
   const openFolder = onOpenFolder ? () => onOpenFolder(job.folder) : undefined;
 
@@ -202,6 +209,20 @@ export function JobCard({
               tone="warning"
               busy={cancelling}
               onClick={() => onCancel(job.id)}
+            />
+          )}
+
+          {canUndo && (
+            <IconButton
+              icon={iconUndo2}
+              label={`Undo job for ${folderLabel}`}
+              tooltip="Restore the captions this job replaced"
+              size="xs"
+              busy={undoing}
+              onClick={() => {
+                setUndoing(true);
+                void onUndo(job.id).finally(() => setUndoing(false));
+              }}
             />
           )}
 

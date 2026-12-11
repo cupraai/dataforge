@@ -2,11 +2,24 @@ import { Button } from "@/shared/ui/Button";
 import { useId, type ReactNode } from "react";
 import type { TabListState } from "@/shared/hooks/useTabList";
 import { TabList } from "@/shared/ui/TabList";
-import { CROP_ASPECTS } from "@/features/gallery/lib/crop";
+import {
+  CROP_ASPECTS,
+  cropPixelSize,
+  cropWithPixelSide,
+  type CropRect,
+  type Size,
+} from "@/features/gallery/lib/crop";
 import { SCALE_PRESETS, formatScale } from "@/features/gallery/lib/editSpec";
 import { MASK_MODES, MASK_STRENGTHS } from "@/features/gallery/lib/mask";
 import type { MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
-import { iconLoader2, iconPlus, iconTrash2, iconUndo2, type AppIcon } from "@/shared/icons";
+import {
+  iconArrowRight,
+  iconLoader2,
+  iconPlus,
+  iconTrash2,
+  iconUndo2,
+  type AppIcon,
+} from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
@@ -51,18 +64,60 @@ export function ToolTabs<T extends string>({
   );
 }
 
-export function OutputPart({ children }: { children: ReactNode }) {
-  return <span className="edit-panel__output-part">{children}</span>;
+/** One change the edit makes, as a chip after the readouts. */
+export function OutputPart({ icon, children }: { icon: AppIcon; children: ReactNode }) {
+  return (
+    <span className="edit-panel__output-part">
+      <Icon icon={icon} className="edit-panel__output-icon" />
+      {children}
+    </span>
+  );
 }
 
-/** "From to **to**", the shape every before-and-after readout in the bar takes. */
-export function OutputChange({ from, to }: { from: ReactNode; to: ReactNode }) {
+/** Plain text where the readouts go, such as while the media loads. */
+export function OutputNote({ children }: { children: ReactNode }) {
+  return <span>{children}</span>;
+}
+
+/**
+ * One measurement of what Apply writes, as a pill: its tool's icon, then the value, led by the
+ * original and an arrow only when the edit changes it, so an untouched file reads at a glance.
+ */
+export function OutputChange({
+  icon,
+  label,
+  from,
+  to,
+  detail,
+}: {
+  icon: AppIcon;
+  /** Read out in place of the icon. */
+  label: string;
+  from: string;
+  to: string;
+  /** After a rule, such as the megapixels of a size. */
+  detail?: string;
+}) {
+  const changed = from !== to;
   return (
-    <OutputPart>
-      {from}
-      <span className="edit-panel__output-arrow"> to </span>
-      <strong>{to}</strong>
-    </OutputPart>
+    <span
+      className={classNames(
+        "edit-panel__output-readout",
+        changed && "edit-panel__output-readout--changed",
+      )}
+    >
+      <Icon icon={icon} className="edit-panel__output-icon" />
+      <span className="edit-panel__output-label">{label}</span>
+      {changed && (
+        <>
+          <span className="edit-panel__output-from">{from}</span>
+          <Icon icon={iconArrowRight} className="edit-panel__output-arrow" />
+          <span className="edit-panel__output-label"> to </span>
+        </>
+      )}
+      <strong className="edit-panel__output-value">{to}</strong>
+      {detail && <span className="edit-panel__output-detail">{detail}</span>}
+    </span>
   );
 }
 
@@ -225,23 +280,107 @@ export function PresetChoices({
   );
 }
 
-export function AspectTools({
-  aspectId,
+/** Exact W and H in pixels; typing commits on blur or Enter where `commitOnBlur`. */
+function PixelFields({
+  label,
+  width,
+  height,
+  step,
   disabled,
-  onSelect,
+  commitOnBlur = false,
+  onWidth,
+  onHeight,
 }: {
-  aspectId: string;
+  label: string;
+  width: number;
+  height: number;
+  step: number;
   disabled: boolean;
-  onSelect: (aspectId: string) => void;
+  commitOnBlur?: boolean;
+  onWidth: (width: number) => void;
+  onHeight: (height: number) => void;
 }) {
   return (
-    <ToolChoices
-      label="Aspect"
-      value={aspectId}
-      options={CROP_ASPECTS.map((aspect) => ({ value: aspect.id, label: aspect.label }))}
-      disabled={disabled}
-      onChange={onSelect}
-    />
+    <ToolGroup label={label} className="edit-panel__fields">
+      <SizeNumberField
+        label="W"
+        className="edit-panel__field"
+        value={width}
+        min={step}
+        step={step}
+        disabled={disabled}
+        commitOnBlur={commitOnBlur}
+        onCommit={onWidth}
+      />
+      <SizeNumberField
+        label="H"
+        className="edit-panel__field"
+        value={height}
+        min={step}
+        step={step}
+        disabled={disabled}
+        commitOnBlur={commitOnBlur}
+        onCommit={onHeight}
+      />
+      <span className="edit-panel__unit" aria-hidden="true">
+        px
+      </span>
+    </ToolGroup>
+  );
+}
+
+/**
+ * The aspect choices and the crop's exact sides in source pixels as shown. A locked `ratio`
+ * carries the other side along, as a drag does. Video passes step 2 and `evenTrunc`.
+ */
+export function AspectTools({
+  aspectId,
+  crop,
+  source,
+  ratio,
+  quarterTurn = false,
+  step = 1,
+  round = Math.round,
+  disabled,
+  onSelect,
+  onCrop,
+}: {
+  aspectId: string;
+  crop: CropRect;
+  source: Size;
+  ratio: number | null;
+  quarterTurn?: boolean;
+  step?: number;
+  round?: (value: number) => number;
+  disabled: boolean;
+  onSelect: (aspectId: string) => void;
+  onCrop: (crop: CropRect) => void;
+}) {
+  const shown = cropPixelSize(crop, source, quarterTurn, round);
+  const setSide = (side: "width" | "height", pixels: number) =>
+    onCrop(
+      cropWithPixelSide(crop, source, side, Math.round(pixels / step) * step, quarterTurn, ratio),
+    );
+  return (
+    <>
+      <ToolChoices
+        label="Aspect"
+        value={aspectId}
+        options={CROP_ASPECTS.map((aspect) => ({ value: aspect.id, label: aspect.label }))}
+        disabled={disabled}
+        onChange={onSelect}
+      />
+      <PixelFields
+        label="Crop"
+        width={shown.width}
+        height={shown.height}
+        step={step}
+        disabled={disabled}
+        commitOnBlur
+        onWidth={(width) => setSide("width", width)}
+        onHeight={(height) => setSide("height", height)}
+      />
+    </>
   );
 }
 
@@ -284,29 +423,15 @@ export function SizeTools({
         disabled={disabled}
         onSelect={onScale}
       />
-      <ToolGroup label="Pixels" className="edit-panel__fields">
-        <SizeNumberField
-          label="W"
-          className="edit-panel__field"
-          value={width}
-          min={step}
-          step={step}
-          disabled={disabled}
-          onCommit={onWidth}
-        />
-        <SizeNumberField
-          label="H"
-          className="edit-panel__field"
-          value={height}
-          min={step}
-          step={step}
-          disabled={disabled}
-          onCommit={onHeight}
-        />
-        <span className="edit-panel__unit" aria-hidden="true">
-          px
-        </span>
-      </ToolGroup>
+      <PixelFields
+        label="Output"
+        width={width}
+        height={height}
+        step={step}
+        disabled={disabled}
+        onWidth={onWidth}
+        onHeight={onHeight}
+      />
     </>
   );
 }

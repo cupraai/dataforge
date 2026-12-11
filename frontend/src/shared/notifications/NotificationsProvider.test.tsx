@@ -10,7 +10,9 @@ import {
   NOTIFICATION_DURATION_MS,
   NOTIFICATION_EXIT_MS,
   useNotificationActions,
+  useNotificationHistory,
   useNotify,
+  useUndoLast,
   type NotificationActionFor,
 } from "./notifications";
 import { NotificationsProvider } from "./NotificationsProvider";
@@ -28,7 +30,7 @@ vi.mock("@/shared/api/notifications", () => ({
 const fetchNotifications = vi.mocked(notificationsApi.fetchNotifications);
 const postNotification = vi.mocked(notificationsApi.postNotification);
 
-const DANGER_MS = NOTIFICATION_DURATION_MS.danger;
+const WARNING_MS = NOTIFICATION_DURATION_MS.warning;
 
 function record(overrides: Partial<NotificationRecord> = {}): NotificationRecord {
   return {
@@ -142,21 +144,39 @@ describe("NotificationsProvider", () => {
     });
     expect(screen.getByRole("alert")).toHaveTextContent("Move failed");
 
+    // An error waits to be read: no countdown runs it out.
     act(() => {
-      vi.advanceTimersByTime(DANGER_MS);
+      vi.advanceTimersByTime(60_000);
     });
-    expect(screen.getByRole("alert")).toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("alert")).not.toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("alert").querySelector(".notifications__progress")).toBeNull();
+  });
+
+  it("dismisses a warning on its own once its time is up", () => {
+    renderWithQueryClient(
+      <NotificationsProvider>
+        <NotifyButton message="Some files were skipped" variant="warning" />
+      </NotificationsProvider>,
+    );
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: /^Notify / }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(WARNING_MS);
+    });
+    expect(screen.getByRole("status")).toHaveClass("notifications__toast--exiting");
 
     act(() => {
       vi.advanceTimersByTime(NOTIFICATION_EXIT_MS);
     });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("pauses auto-dismiss while the pointer is over the notification", () => {
     renderWithQueryClient(
       <NotificationsProvider>
-        <NotifyButton message="Could not delete sunset.png: Permission denied" />
+        <NotifyButton message="Skipped sunset.png: already in Archive" variant="warning" />
       </NotificationsProvider>,
     );
 
@@ -164,10 +184,10 @@ describe("NotificationsProvider", () => {
       fireEvent.click(screen.getByRole("button", { name: /^Notify / }));
     });
 
-    const toast = screen.getByRole("alert");
+    const toast = screen.getByRole("status");
 
     act(() => {
-      vi.advanceTimersByTime(DANGER_MS - 2000);
+      vi.advanceTimersByTime(WARNING_MS - 2000);
     });
     expect(toast).not.toHaveClass("notifications__toast--exiting");
 
@@ -178,9 +198,9 @@ describe("NotificationsProvider", () => {
     act(() => {
       vi.advanceTimersByTime(10000);
     });
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).not.toHaveClass("notifications__toast--exiting");
-    expect(screen.getByRole("alert")).toHaveClass("notifications__toast--paused");
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("status")).toHaveClass("notifications__toast--paused");
 
     act(() => {
       fireEvent.mouseLeave(toast);
@@ -189,23 +209,23 @@ describe("NotificationsProvider", () => {
     act(() => {
       vi.advanceTimersByTime(1999);
     });
-    expect(screen.getByRole("alert")).not.toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("status")).not.toHaveClass("notifications__toast--exiting");
 
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.getByRole("alert")).toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("status")).toHaveClass("notifications__toast--exiting");
 
     act(() => {
       vi.advanceTimersByTime(NOTIFICATION_EXIT_MS);
     });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("collapses an immediate repeat into a count and restarts its countdown", () => {
     renderWithQueryClient(
       <NotificationsProvider>
-        <NotifyButton message="Could not read the folder." />
+        <NotifyButton message="Some files were skipped." variant="warning" />
       </NotificationsProvider>,
     );
 
@@ -214,20 +234,20 @@ describe("NotificationsProvider", () => {
     });
 
     act(() => {
-      vi.advanceTimersByTime(DANGER_MS - 1000);
+      vi.advanceTimersByTime(WARNING_MS - 1000);
     });
 
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: /^Notify / }));
     });
 
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
     expect(screen.getByLabelText("Repeated 2 times")).toHaveTextContent("×2");
 
     act(() => {
-      vi.advanceTimersByTime(DANGER_MS - 1);
+      vi.advanceTimersByTime(WARNING_MS - 1);
     });
-    expect(screen.getByRole("alert")).not.toHaveClass("notifications__toast--exiting");
+    expect(screen.getByRole("status")).not.toHaveClass("notifications__toast--exiting");
   });
 
   it("keeps a repeat that carries its own action apart, so each Undo undoes its own change", () => {
@@ -274,36 +294,129 @@ describe("NotificationsProvider", () => {
     expect(first).not.toHaveBeenCalled();
   });
 
-  it("holds a toast for the duration its caller asks for", () => {
-    function LongToast() {
+  describe("the session undo stack", () => {
+    type OnUndo = (name: string) => Promise<boolean>;
+
+    function UndoableActions({ onUndo }: { onUndo: OnUndo }) {
       const notify = useNotify();
+      const undoLast = useUndoLast();
+      const offer = (name: string) =>
+        notify({ message: `Deleted ${name}.`, variant: "success", undo: () => onUndo(name) });
       return (
-        <button
-          type="button"
-          onClick={() =>
-            notify({ message: "Deleted sunset.png.", variant: "success", durationMs: 9000 })
-          }
-        >
-          Long
-        </button>
+        <>
+          <button type="button" onClick={() => offer("a.png")}>
+            Delete a
+          </button>
+          <button type="button" onClick={() => offer("b.png")}>
+            Delete b
+          </button>
+          <button type="button" onClick={() => undoLast()}>
+            Undo last
+          </button>
+        </>
       );
     }
-    renderWithQueryClient(
-      <NotificationsProvider>
-        <LongToast />
-      </NotificationsProvider>,
-    );
 
-    act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Long" }));
-    });
-    act(() => {
-      vi.advanceTimersByTime(NOTIFICATION_DURATION_MS.success + 1000);
+    function renderUndoable(onUndo: OnUndo, extra?: React.ReactNode) {
+      return renderWithQueryClient(
+        <NotificationsProvider>
+          <UndoableActions onUndo={onUndo} />
+          {extra}
+        </NotificationsProvider>,
+      );
+    }
+
+    const exiting = (text: string) =>
+      screen
+        .getByText(text)
+        .closest(".notifications__toast")
+        ?.classList.contains("notifications__toast--exiting");
+
+    it("undoes the newest operation first, each once, and says what it undid", async () => {
+      const onUndo = vi.fn<OnUndo>().mockResolvedValue(true);
+      renderUndoable(onUndo);
+
+      act(() => {
+        fireEvent.click(screen.getByRole("button", { name: "Delete a" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete b" }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Undo last" }));
+      });
+      expect(onUndo).toHaveBeenLastCalledWith("b.png");
+      expect(screen.getByText("Undone: Deleted b.png.")).toBeInTheDocument();
+      // Its toast closes, so no Undo is left on screen for what already ran.
+      expect(exiting("Deleted b.png.")).toBe(true);
+      expect(exiting("Deleted a.png.")).toBe(false);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Undo last" }));
+      });
+      expect(onUndo.mock.calls).toEqual([["b.png"], ["a.png"]]);
     });
 
-    expect(
-      screen.getByText("Deleted sunset.png.").closest(".notifications__toast"),
-    ).not.toHaveClass("notifications__toast--exiting");
+    it("does not report undone what failed and said so", async () => {
+      renderUndoable(vi.fn<OnUndo>().mockResolvedValue(false));
+
+      act(() => {
+        fireEvent.click(screen.getByRole("button", { name: "Delete a" }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Undo last" }));
+      });
+
+      expect(screen.queryByText("Undone: Deleted a.png.")).toBeNull();
+    });
+
+    function HistoryRow({ row }: { row: NotificationRecord }) {
+      const action = useNotificationHistory().actionFor(row);
+      return action ? (
+        <button type="button" onClick={action.run}>
+          Row undo
+        </button>
+      ) : null;
+    }
+
+    it("leaves Undo on the history row until it has run", async () => {
+      const onUndo = vi.fn<OnUndo>().mockResolvedValue(true);
+      postNotification.mockResolvedValue(
+        record({ id: "client-1", message: "Deleted a.png.", source: "client", job_id: null }),
+      );
+      const row = record({ id: "client-1", source: "client", job_id: null });
+      renderUndoable(onUndo, <HistoryRow row={row} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Delete a" }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Row undo" }));
+      });
+
+      expect(onUndo).toHaveBeenCalledWith("a.png");
+      expect(screen.queryByRole("button", { name: "Row undo" })).toBeNull();
+    });
+
+    it("takes Undo off a history row once its operation falls off the stack", async () => {
+      const onUndo = vi.fn<OnUndo>().mockResolvedValue(true);
+      postNotification
+        .mockResolvedValueOnce(record({ id: "client-1", source: "client", job_id: null }))
+        .mockResolvedValue(record({ id: "client-later", source: "client", job_id: null }));
+      const row = record({ id: "client-1", source: "client", job_id: null });
+      renderUndoable(onUndo, <HistoryRow row={row} />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Delete a" }));
+      });
+      expect(screen.getByRole("button", { name: "Row undo" })).toBeInTheDocument();
+      // The stack keeps 20 operations; the 21st pushes the first off.
+      for (let count = 0; count < 20; count += 1) {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "Delete b" }));
+        });
+      }
+
+      expect(screen.queryByRole("button", { name: "Row undo" })).toBeNull();
+    });
   });
 
   it("caps the visible stack so a burst cannot cover the screen", () => {
@@ -337,6 +450,30 @@ describe("NotificationsProvider", () => {
     expect(live).toHaveLength(MAX_VISIBLE_TOASTS);
     expect(live.some((toast) => toast.textContent?.includes("First."))).toBe(false);
     expect(live.at(-1)).toHaveTextContent("Fourth.");
+  });
+
+  it("keeps an error on screen while newer toasts take the room of older ones", () => {
+    renderWithQueryClient(
+      <NotificationsProvider>
+        <NotifyButton message="Could not save." />
+        {["One.", "Two.", "Three."].map((message) => (
+          <NotifyButton key={message} message={message} variant="success" />
+        ))}
+      </NotificationsProvider>,
+    );
+    const press = (message: string) =>
+      act(() => {
+        fireEvent.click(screen.getByRole("button", { name: `Notify ${message}` }));
+      });
+
+    for (const message of ["Could not save.", "One.", "Two.", "Three."]) press(message);
+
+    const live = screen
+      .queryAllByRole("alert")
+      .filter((toast) => !toast.classList.contains("notifications__toast--exiting"))
+      .map((toast) => toast.textContent);
+    expect(live.some((text) => text?.includes("Could not save."))).toBe(true);
+    expect(live.some((text) => text?.includes("One."))).toBe(false);
   });
 
   it("keeps the toast on screen when recording it in the feed fails", () => {

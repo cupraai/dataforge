@@ -37,10 +37,10 @@ import {
 import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import {
   iconAudioLines,
+  iconBroom,
   iconGauge,
   iconScissors,
   iconSlidersVertical,
-  iconBroom,
   iconVolume2,
 } from "@/shared/icons";
 import { RulerDial } from "@/shared/ui/RulerDial";
@@ -50,6 +50,7 @@ import {
   ApplyProgress,
   EditActions,
   OutputChange,
+  OutputNote,
   OutputPart,
   PresetChoices,
   ToolGroup,
@@ -362,27 +363,33 @@ export function AudioEditPanel({
           {edit.ready ? (
             <>
               <OutputChange
+                icon={iconScissors}
+                label="Length"
                 from={formatFrameTime(edit.duration)}
                 to={formatFrameTime(edit.outputSeconds)}
               />
               {modified.volume && draft.volume !== 1 && (
-                <OutputPart>Volume {formatVolume(draft.volume)}</OutputPart>
+                <OutputPart icon={iconVolume2}>Volume {formatVolume(draft.volume)}</OutputPart>
               )}
               {draft.level === "normalize" && (
-                <OutputPart>{edit.measuring ? "Measuring loudness..." : "Normalized"}</OutputPart>
+                <OutputPart icon={iconVolume2}>
+                  {edit.measuring ? "Measuring loudness..." : "Normalized"}
+                </OutputPart>
               )}
-              {draft.level === "limit" && <OutputPart>Peaks limited</OutputPart>}
-              {draft.pitch !== 0 && <OutputPart>Pitch {formatPitch(draft.pitch)}</OutputPart>}
-              {modified.eq && <OutputPart>EQ</OutputPart>}
-              {modified.clean && <OutputPart>Noise reduced</OutputPart>}
-              {edit.preparingPreview && <OutputPart>Preparing preview...</OutputPart>}
-              {edit.previewError && <OutputPart>Preview failed: {edit.previewError}</OutputPart>}
+              {draft.level === "limit" && <OutputPart icon={iconVolume2}>Peaks limited</OutputPart>}
+              {draft.pitch !== 0 && (
+                <OutputPart icon={iconGauge}>Pitch {formatPitch(draft.pitch)}</OutputPart>
+              )}
+              {modified.eq && <OutputPart icon={iconSlidersVertical}>EQ</OutputPart>}
+              {modified.clean && <OutputPart icon={iconBroom}>Noise reduced</OutputPart>}
+              {edit.preparingPreview && <OutputNote>Preparing preview...</OutputNote>}
+              {edit.previewError && <OutputNote>Preview failed: {edit.previewError}</OutputNote>}
               {edit.previewLimited && (modified.eq || draft.volume > 1) && (
-                <OutputPart>No live preview in this browser</OutputPart>
+                <OutputNote>No live preview in this browser</OutputNote>
               )}
             </>
           ) : (
-            <OutputPart>The timeline loads with the sound.</OutputPart>
+            <OutputNote>The timeline loads with the sound.</OutputNote>
           )}
         </p>
 

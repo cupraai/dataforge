@@ -121,6 +121,7 @@ export function useGalleryItemCaption({
     flushPendingSave,
     retrySave,
     resolveConflict,
+    markConflict,
     setBaseline,
     invalidateInFlight,
     hasUnsavedChanges,
@@ -283,6 +284,52 @@ export function useGalleryItemCaption({
     return flushPendingSave(true);
   }, [flushPendingSave, item, rememberServerRevision, resolveConflict]);
 
+  /** Saves the caption as it stands and clears the file's findings; null on success. */
+  const resolveIssue = useCallback(async (): Promise<string | null> => {
+    if (!item || captionLocked) return "The caption cannot be saved right now.";
+    const path = item.path;
+    if (autoSave && !(await flushPendingSave())) {
+      return "The caption could not be saved, so the issue was not resolved.";
+    }
+    // Paged away mid-save: the next file has nothing to report about this one.
+    if (itemPathRef.current !== path) return null;
+    const text = captionRef.current.trim();
+    let result: CaptionSaveResponse;
+    try {
+      result = await saveCaption(path, text, {
+        baseRevision: serverRevisionsRef.current.get(path) ?? null,
+        resolveIssue: true,
+      });
+    } catch (error) {
+      if (!isCaptionConflict(error)) return "The issue could not be resolved.";
+      // The editor's own Reload and Overwrite, with the word diff, settle it before a retry.
+      if (itemPathRef.current === path) {
+        markConflict({ path, text }, error instanceof Error ? error.message : "Caption changed");
+      }
+      return "The caption changed elsewhere. Reload or overwrite it, then resolve.";
+    }
+    rememberServerRevision(path, result);
+    if (itemPathRef.current === path) {
+      const saved = itemCaptionRevision(result);
+      armStaleRevisions(saved);
+      markRevision(saved);
+      setBaseline({ path, text });
+    }
+    onCaptionSaved(path, result);
+    return null;
+  }, [
+    armStaleRevisions,
+    autoSave,
+    captionLocked,
+    flushPendingSave,
+    item,
+    markConflict,
+    markRevision,
+    onCaptionSaved,
+    rememberServerRevision,
+    setBaseline,
+  ]);
+
   return {
     caption,
     saveState,
@@ -295,6 +342,7 @@ export function useGalleryItemCaption({
     flushPendingSave,
     reloadCaption,
     overwriteCaption,
+    resolveIssue,
     /** Why the caption file could not be shown; `null` once it can be, or is being replaced. */
     readError: captionLocked ? readError : null,
     captionLocked,

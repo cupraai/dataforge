@@ -38,6 +38,7 @@ import {
   iconWandSparkles,
   type AppIcon,
 } from "@/shared/icons";
+import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
@@ -131,21 +132,18 @@ export function AdjustTools({ controls, disabled }: AdjustToolsProps) {
   useEffect(() => {
     const strip = stripRef.current;
     if (!strip) return;
-    // A mouse wheel only scrolls vertically, and the strip scrolls sideways alone.
-    const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      if (strip.scrollWidth <= strip.clientWidth) return;
-      event.preventDefault();
-      strip.scrollLeft += event.deltaY;
-    };
     const observer = new ResizeObserver(measureOverflow);
     observer.observe(strip);
-    strip.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      observer.disconnect();
-      strip.removeEventListener("wheel", wheel);
-    };
+    return () => observer.disconnect();
   }, [measureOverflow]);
+
+  // A mouse wheel only scrolls vertically, and the strip scrolls sideways alone.
+  useNonPassiveWheel(stripRef, (event, strip) => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    if (strip.scrollWidth <= strip.clientWidth) return;
+    event.preventDefault();
+    strip.scrollLeft += event.deltaY;
+  });
 
   // scrollIntoView would also scroll the dialog; only the strip may move.
   useLayoutEffect(() => {

@@ -34,6 +34,7 @@
 @use "components/backend-unavailable";
 @use "components/breadcrumbs";
 @use "components/caption-diff";
+@use "components/findings-card";
 @use "components/caption-save-status";
 @use "components/code-editor";
 @use "components/comfy-process-log";
@@ -90,6 +91,7 @@
 @use "components/video-frame-bar";
 @use "components/video-editor";
 @use "components/zoomable-image";
+@use "components/zoom-badge";
 @use "components/ideogram-boxes";
 @use "layout/workspace";
 

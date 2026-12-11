@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import unittest
 from unittest.mock import patch
 from urllib.parse import quote
@@ -147,6 +148,41 @@ class ResolveDuplicateTests(unittest.TestCase):
             self.assertFalse(drop.is_file())
             # The survivor stops advertising a settled group.
             self.assertFalse(duplicate_file_path(keep).exists())
+
+    @unittest.skipUnless(os.name == "nt", "Recycle Bin is a Windows concern")
+    def test_reports_what_it_recycled_so_the_delete_can_be_undone(self) -> None:
+        with TempMediaFolder() as root:
+            keep = write_media(root, "keep.png")
+            drop = write_media(root, "drop.png")
+            save_duplicate_finding(keep, FINDING)
+            save_duplicate_finding(drop, FINDING)
+
+            payload = client.post(
+                "/api/duplicates/resolve",
+                json={"keep": str(keep), "discard": [str(drop)]},
+            ).json()
+            recycled = payload["deletes"][0]["recycled"]
+            restored = client.post(
+                "/api/media/restore", json={"path": recycled[0], "files": recycled[1:]}
+            )
+
+            self.assertEqual(restored.status_code, 200, restored.text)
+            self.assertTrue(drop.is_file())
+
+    def test_lists_each_delete_even_where_deletes_are_permanent(self) -> None:
+        with TempMediaFolder() as root, permanent_deletes():
+            keep = write_media(root, "keep.png")
+            drop = write_media(root, "drop.png")
+            save_duplicate_finding(keep, FINDING)
+            save_duplicate_finding(drop, FINDING)
+
+            payload = client.post(
+                "/api/duplicates/resolve",
+                json={"keep": str(keep), "discard": [str(drop)]},
+            ).json()
+
+            self.assertEqual([entry["path"] for entry in payload["deletes"]], [str(drop)])
+            self.assertEqual(payload["deletes"][0]["recycled"], [])
 
     def test_deletes_the_discards_sidecars_too(self) -> None:
         with TempMediaFolder() as root:

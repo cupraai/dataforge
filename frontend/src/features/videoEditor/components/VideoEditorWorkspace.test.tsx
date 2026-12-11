@@ -341,9 +341,12 @@ describe("VideoEditorWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Add title" }));
     await user.click(screen.getByRole("button", { name: "Add title" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No video track is free at 00:00:00:00 for a title.",
-    );
+    const refusal = (
+      await screen.findByText("No video track is free at 00:00:00:00 for a title.")
+    ).closest(".video-editor__toast");
+    // A refused edit warns politely; only failed requests interrupt as an alert.
+    expect(refusal).toHaveAttribute("role", "status");
+    expect(refusal).toHaveClass("video-editor__toast--warning");
     expect(screen.getAllByRole("button", { name: /^Title, / })).toHaveLength(1);
   });
   it("marks a range with I and O at the playhead, and Escape lets go of it", async () => {
@@ -837,11 +840,15 @@ describe("VideoEditorWorkspace", () => {
     await screen.findByRole("button", { name: "Back to gallery" });
 
     fireEvent.keyDown(document.body, { key: "Delete" });
-    expect(await screen.findByRole("alert")).toHaveTextContent("Select clips to delete");
+    const hint = (await screen.findByText(/^Select clips to delete/)).closest(
+      ".video-editor__toast",
+    );
+    expect(hint).toHaveAttribute("role", "status");
+    expect(hint).toHaveClass("video-editor__toast--info");
     await userEvent.setup().click(screen.getByRole("button", { name: "Dismiss" }));
 
     fireEvent.keyDown(document.body, { key: "Delete", shiftKey: true });
-    expect(await screen.findByRole("alert")).toHaveTextContent("Mark a range first");
+    expect(await screen.findByText(/^Mark a range first/)).toBeInTheDocument();
   });
 
   it("adds a cross-dissolve between two stills and removes it with Delete", async () => {

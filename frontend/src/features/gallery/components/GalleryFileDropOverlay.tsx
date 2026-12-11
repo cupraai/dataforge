@@ -54,8 +54,8 @@ export function GalleryFileDropOverlay({ visible, folderLabel }: GalleryFileDrop
           <Icon icon={iconFileDown} className="gallery-drop-overlay__icon" />
           <p className="gallery-drop-overlay__title">Drop files to import</p>
           <p className="gallery-drop-overlay__description">
-            Compatible images, videos, {CAPTION_SIDECAR_EXTENSION_LIST} captions, and .sysprompt
-            files will be imported into{" "}
+            Compatible images, videos, audio, {CAPTION_SIDECAR_EXTENSION_LIST} captions, and
+            .sysprompt files will be imported into{" "}
             <span className="gallery-drop-overlay__folder">{folderLabel}</span>.
           </p>
         </div>

@@ -20,6 +20,8 @@ export interface AutomationActions {
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;
   onRetryFailed?: (jobType: JobType, paths: string[]) => void;
   onCancelJob: () => void;
+  /** Opens the Jobs drawer, where a run's per-file results and retry live. */
+  onShowJobs?: () => void;
   cancellingJob?: boolean;
   /** What the review counts below cover; shown wherever a review queue is offered. */
   reviewScope?: ReviewScope;

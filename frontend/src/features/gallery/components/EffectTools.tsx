@@ -1,3 +1,4 @@
+import { iconPalette, iconSwatchBook } from "@/shared/icons";
 import type { StyleEffect } from "@/shared/types";
 import type { SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Slider } from "@/shared/ui/Slider";
@@ -75,13 +76,13 @@ export function LookOutput({
   return (
     <>
       {effect && (
-        <OutputPart>
+        <OutputPart icon={iconSwatchBook}>
           {formatEffect(effect)}
           {noPreview}
         </OutputPart>
       )}
       {adjusted && (
-        <OutputPart>
+        <OutputPart icon={iconPalette}>
           Adjusted
           {noPreview}
         </OutputPart>

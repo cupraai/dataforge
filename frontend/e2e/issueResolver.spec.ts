@@ -53,7 +53,7 @@ async function openIssueResolver(page: Page, rules: string[] = []) {
   );
   await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: "View landscape.png", exact: true }).click();
-  await page.getByRole("button", { name: "Resolve caption issue for landscape.png" }).click();
+  await page.getByRole("button", { name: "Review caption issue for landscape.png" }).click();
   const dialog = page.getByRole("dialog", { name: "Resolve caption issue for landscape.png" });
   await dialog.evaluate((element) =>
     Promise.all(

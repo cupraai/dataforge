@@ -56,6 +56,8 @@ export interface MockBackendOptions {
   videoProjects?: Record<string, VideoProjectSummary[]>;
   /** Paths of related files a delete of the keyed media path reports as left behind. */
   retainedOnDelete?: Record<string, string[]>;
+  /** Deletes go to a trash, as on Windows: they report what they recycled and can be restored. */
+  recycleOnDelete?: boolean;
   /** Saved workflows; none unless a test needs them. */
   workflows?: Workflow[];
 }
@@ -213,6 +215,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     return isDriveRoot(pathKey);
   };
 
+  const recycleBin = new Map<
+    string,
+    { folderData: FolderResponse; item: FolderResponse["items"][number]; index: number }
+  >();
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const requestUrl =
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -627,7 +633,12 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         kept: body.keep,
         deleted: body.discard ?? [],
         failed: [],
-        leftovers: [],
+        deletes: (body.discard ?? []).map((path: string) => ({
+          path,
+          deleted: [],
+          retained: [],
+          recycled: [],
+        })),
       });
     }
 
@@ -1107,6 +1118,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({ detail: "Media file not found" }, 404);
     }
 
+    if (url.pathname === "/api/media/restore" && method === "POST") {
+      const { path } = JSON.parse(String(init?.body ?? "{}")) as { path: string };
+      const entry = recycleBin.get(path);
+      if (!entry) return jsonResponse({ restored: [], missing: [path], failed: [] });
+      recycleBin.delete(path);
+      entry.folderData.items.splice(entry.index, 0, entry.item);
+      entry.folderData.item_count = entry.folderData.items.length;
+      return jsonResponse({ restored: [path], missing: [], failed: [] });
+    }
+
     if (url.pathname === "/api/media") {
       if (method === "DELETE") {
         const path = url.searchParams.get("path") ?? "";
@@ -1122,6 +1143,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           if (item.has_caption_file) {
             deleted.push(item.name.replace(/\.[^.]+$/, ".txt"));
           }
+          if (options.recycleOnDelete) recycleBin.set(path, { folderData, item, index });
           break;
         }
 
@@ -1130,8 +1152,8 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           path,
           deleted: deleted.filter((name) => !retained.some((kept) => kept.endsWith(name))),
           retained: retained.map((kept) => ({ path: kept, message: "The file is in use" })),
-          // As where deletes are permanent: nothing to undo.
-          recycled: [],
+          // Unless recycling: as where deletes are permanent, nothing to undo.
+          recycled: recycleBin.has(path) ? [path] : [],
         });
       }
 

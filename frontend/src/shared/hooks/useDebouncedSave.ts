@@ -198,6 +198,18 @@ export function useDebouncedSave<T>({
     setSaveError(null);
   }, []);
 
+  /** A save made outside the hook hit a conflict: shown, and resolved, like the hook's own. */
+  const markConflict = useCallback(
+    (payload: T, message: string) => {
+      failedSaveRef.current = payload;
+      blockedRef.current = true;
+      clearFeedbackTimer();
+      setSaveState("conflict");
+      setSaveError(message);
+    },
+    [clearFeedbackTimer],
+  );
+
   const setBaseline = useCallback((baseline: T) => {
     lastSavedRef.current = baseline;
     blockedRef.current = false;
@@ -256,6 +268,7 @@ export function useDebouncedSave<T>({
     flushPendingSave,
     retrySave,
     resolveConflict,
+    markConflict,
     setBaseline,
     invalidateInFlight,
     hasUnsavedChanges,

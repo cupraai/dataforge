@@ -176,7 +176,7 @@ test("the adjust preview matches the image Apply writes", async ({ page }) => {
   await page.getByRole("button", { name: "Edit adjust.png" }).click();
 
   const heights = new Set<number>();
-  for (const tool of ["Crop", "Size", "Rotate", "Blur", "Effects", "Color"]) {
+  for (const tool of ["Crop", "Rotate", "Blur", "Effects", "Color"]) {
     await page.getByRole("tab", { name: new RegExp(`^${tool}`) }).click();
     heights.add((await page.locator(".edit-panel").boundingBox())?.height ?? -1);
   }

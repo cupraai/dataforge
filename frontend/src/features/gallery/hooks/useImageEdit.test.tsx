@@ -633,7 +633,7 @@ describe("useImageEdit", () => {
       await act(async () => result.current.apply());
 
       expect(await screen.findByRole("status")).toHaveTextContent(
-        "Edited sunset.png - 1080 x 1920.",
+        "Edited sunset.png - 1080 × 1920.",
       );
     });
 

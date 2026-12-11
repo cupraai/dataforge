@@ -40,6 +40,11 @@ export const SHORTCUTS = {
   shortcuts: { group: "global", label: "Show keyboard shortcuts", chords: [{ key: "?" }] },
   confirm: { group: "global", label: "Confirm a dialog", chords: [{ key: "Enter" }] },
   close: { group: "global", label: "Close a dialog or viewer", chords: [{ key: "Escape" }] },
+  undoLast: {
+    group: "global",
+    label: "Undo the last delete or move",
+    chords: [{ key: "z", mod: true }],
+  },
 
   parentFolder: {
     group: "folders",
@@ -103,6 +108,10 @@ export const SHORTCUTS = {
   previousItem: { group: "viewer", label: "Previous item", chords: [{ key: "ArrowLeft" }] },
   nextItem: { group: "viewer", label: "Next item", chords: [{ key: "ArrowRight" }] },
   firstItem: { group: "viewer", label: "First item", chords: [{ key: "Home" }] },
+  zoomIn: { group: "viewer", label: "Zoom in", chords: [{ key: "+" }, { key: "=" }] },
+  zoomOut: { group: "viewer", label: "Zoom out", chords: [{ key: "-" }] },
+  zoomActualSize: { group: "viewer", label: "Zoom to 100%", chords: [{ key: "1" }] },
+  zoomFit: { group: "viewer", label: "Fit the image", chords: [{ key: "0" }] },
   lastItem: { group: "viewer", label: "Last item", chords: [{ key: "End" }] },
   saveAndNext: {
     group: "viewer",
@@ -139,7 +148,19 @@ export const SHORTCUTS = {
     label: "Select or deselect the item",
     chords: [{ key: "x" }],
   },
+  editItem: { group: "viewer", label: "Inspector: edit the file", chords: [{ key: "e" }] },
+  renameItem: { group: "viewer", label: "Inspector: rename the file", chords: [{ key: "F2" }] },
+  markResolved: {
+    group: "viewer",
+    label: "Mark the caption issue resolved",
+    chords: [{ key: "r" }],
+  },
 
+  pickKeeper: {
+    group: "review",
+    label: "Duplicates: keep the file with that number",
+    chords: [{ key: "Digits" }],
+  },
   resolveOrAccept: {
     group: "review",
     label: "Resolve the issue, accept the candidate or keep the file",
@@ -184,10 +205,28 @@ export const SHORTCUTS = {
     label: "Fill: smaller or bigger brush",
     chords: [{ key: "[" }, { key: "]" }],
   },
+  editUndo: {
+    group: "editors",
+    label: "Undo an edit before it is applied",
+    chords: [{ key: "z", mod: true }],
+  },
+  editRedo: {
+    group: "editors",
+    label: "Redo an edit",
+    chords: [
+      { key: "z", mod: true, shift: true },
+      { key: "y", mod: true },
+    ],
+  },
   fillUndoStroke: {
     group: "editors",
     label: "Fill: undo the last stroke",
     chords: [{ key: "z", mod: true }],
+  },
+  applyEdit: {
+    group: "editors",
+    label: "Apply the edit",
+    chords: [{ key: "Enter", mod: true }],
   },
 
   editorPlayPause: { group: "videoEditor", label: "Play or pause", chords: [{ key: " " }] },
@@ -377,6 +416,7 @@ const MAC_KEY_LABELS: Record<string, string> = {
 };
 
 const ARROW_KEYS = ["↑", "↓", "←", "→"];
+const DIGIT_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 export function isApplePlatform(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -398,7 +438,16 @@ function isLayoutSymbol(key: string): boolean {
   return key.length === 1 && !isLetter(key) && !isDigit(key) && key !== " ";
 }
 
+/** The digit 1 to 9 a key press names, by position too; null for any other key. */
+export function pressedDigit(event: KeyboardEvent): number | null {
+  const fromCode = /^Digit([1-9])$/.exec(event.code)?.[1];
+  const digit = fromCode ?? (/^[1-9]$/.test(event.key) ? event.key : null);
+  return digit === null ? null : Number(digit);
+}
+
 function keyMatches(event: KeyboardEvent, key: string): boolean {
+  // One chord for a numbered choice: any digit from 1 to 9.
+  if (key === "Digits") return pressedDigit(event) !== null;
   if (isLetter(key)) {
     // The typed letter wins, so QWERTZ Ctrl+Z never matches Ctrl+Y; `code` for non-Latin layouts.
     return isLetter(event.key)
@@ -433,6 +482,7 @@ export function formatChord(chord: KeyChord, apple = isApplePlatform()): string[
   if (chord.shift) parts.push(apple ? "⇧" : "Shift");
 
   if (chord.key === "Arrows") return [...parts, ...ARROW_KEYS];
+  if (chord.key === "Digits") return [...parts, "1–9"];
 
   const label =
     (apple ? MAC_KEY_LABELS[chord.key] : undefined) ??
@@ -455,13 +505,15 @@ function ariaKey(key: string): string {
 
 export function ariaKeyShortcuts(shortcut: ShortcutDefinition): string {
   return shortcut.chords
-    .flatMap((chord) => {
-      const tail = [chord.alt && "Alt", chord.shift && "Shift", ariaKey(chord.key)].filter(
-        (part): part is string => Boolean(part),
-      );
-      if (!chord.mod) return [tail.join("+")];
-      return [["Control", ...tail].join("+"), ["Meta", ...tail].join("+")];
-    })
+    .flatMap((chord) =>
+      (chord.key === "Digits" ? DIGIT_KEYS : [chord.key]).flatMap((key) => {
+        const tail = [chord.alt && "Alt", chord.shift && "Shift", ariaKey(key)].filter(
+          (part): part is string => Boolean(part),
+        );
+        if (!chord.mod) return [tail.join("+")];
+        return [["Control", ...tail].join("+"), ["Meta", ...tail].join("+")];
+      }),
+    )
     .join(" ");
 }
 

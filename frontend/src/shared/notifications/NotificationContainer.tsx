@@ -61,7 +61,11 @@ function NotificationToast({
         paused && "notifications__toast--paused",
       )}
       role={notificationRole(toast.variant)}
-      style={{ "--toast-duration": `${toast.durationMs}ms` } as CSSProperties}
+      style={
+        Number.isFinite(toast.durationMs)
+          ? ({ "--toast-duration": `${toast.durationMs}ms` } as CSSProperties)
+          : undefined
+      }
       onMouseEnter={hold}
       onMouseLeave={release}
       onFocus={hold}
@@ -104,7 +108,7 @@ function NotificationToast({
         variant="ghost"
         tooltip={false}
       />
-      {!toast.exiting && (
+      {!toast.exiting && Number.isFinite(toast.durationMs) && (
         <span className="notifications__progress" aria-hidden="true">
           <span key={toast.count} className="notifications__progress-fill" />
         </span>

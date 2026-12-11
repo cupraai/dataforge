@@ -159,6 +159,13 @@
     letter-spacing: var(--tracking-caps);
   }
 
+  &__resolved {
+    flex-shrink: 0;
+    color: var(--success);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+  }
+
   &__issue-stale {
     margin: 0;
     color: var(--text-muted);

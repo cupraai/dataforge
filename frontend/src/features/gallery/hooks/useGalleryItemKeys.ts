@@ -46,9 +46,20 @@ interface GalleryItemKeysOptions {
   /** Set only where the file can be moved. */
   onMove?: () => void;
   onToggleSelect?: (path: string) => void;
+  /** Set in edit mode, where Ctrl+Enter applies the edit rather than paging. */
+  onApplyEdit?: () => void;
+  /** Set while the file has caption findings to clear. */
+  onMarkResolved?: () => void;
+  /** Set where the file can be edited; E enters edit mode. */
+  onEdit?: () => void;
+  /** Set where the file can be renamed. */
+  onRename?: () => void;
 }
 
-/** The viewer's keys: paging, review jumps, save-and-next, delete, move and select. */
+/**
+ * The viewer's keys: paging, review jumps, save-and-next, resolve, edit and Apply, rename,
+ * delete, move and select.
+ */
 export function useGalleryItemKeys({
   items,
   index,
@@ -69,6 +80,10 @@ export function useGalleryItemKeys({
   onDelete,
   onMove,
   onToggleSelect,
+  onApplyEdit,
+  onMarkResolved,
+  onEdit,
+  onRename,
 }: GalleryItemKeysOptions) {
   const notify = useNotify();
 
@@ -106,6 +121,21 @@ export function useGalleryItemKeys({
       if (onToggleSelect && matchesShortcut(event, SHORTCUTS.toggleSelectItem)) {
         event.preventDefault();
         onToggleSelect(item.path);
+        return true;
+      }
+      if (onMarkResolved && matchesShortcut(event, SHORTCUTS.markResolved)) {
+        event.preventDefault();
+        onMarkResolved();
+        return true;
+      }
+      if (onEdit && matchesShortcut(event, SHORTCUTS.editItem)) {
+        event.preventDefault();
+        onEdit();
+        return true;
+      }
+      if (onRename && matchesShortcut(event, SHORTCUTS.renameItem)) {
+        event.preventDefault();
+        onRename();
         return true;
       }
       return false;
@@ -155,6 +185,18 @@ export function useGalleryItemKeys({
         return;
       }
 
+      // Edit and frame modes have no caption editor: save-and-next would only leave the edit.
+      if (
+        modeOwnsKeys &&
+        (matchesShortcut(event, SHORTCUTS.saveAndNext) ||
+          matchesShortcut(event, SHORTCUTS.saveAndNextUncaptioned))
+      ) {
+        if (onApplyEdit && matchesShortcut(event, SHORTCUTS.applyEdit)) {
+          event.preventDefault();
+          onApplyEdit();
+        }
+        return;
+      }
       // First: the caption editor, where this gets pressed, has already prevented the default.
       if (matchesShortcut(event, SHORTCUTS.saveAndNext)) {
         event.preventDefault();
@@ -212,7 +254,11 @@ export function useGalleryItemKeys({
     leave,
     modeOwnsKeys,
     notify,
+    onApplyEdit,
     onClose,
+    onMarkResolved,
+    onEdit,
+    onRename,
     onDelete,
     onFocusCaptionOf,
     onGoTo,

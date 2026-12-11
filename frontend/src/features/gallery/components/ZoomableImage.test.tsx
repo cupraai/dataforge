@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ZoomableImage } from "./ZoomableImage";
@@ -53,5 +53,50 @@ describe("ZoomableImage", () => {
 
     await user.click(container.querySelector(".zoomable-image")!);
     expect(container.querySelector(".zoomable-image--zoomed")).toBeNull();
+  });
+
+  it("zooms with the wheel about the pointer, and back out to fit", () => {
+    render(<ZoomableImage src="/media/sunset.png" alt="sunset.png" />);
+    const control = screen.getByRole("button", { name: "Zoom in sunset.png" });
+
+    fireEvent.wheel(control, { deltaY: -200, clientX: 80, clientY: 20 });
+    expect(control).toHaveClass("zoomable-image--zoomed");
+    expect(screen.getByRole("status")).toHaveTextContent("%");
+
+    fireEvent.wheel(control, { deltaY: 400 });
+    expect(control).not.toHaveClass("zoomable-image--zoomed");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("zooms with the keyboard where the view asks for it, but not while typing", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <ZoomableImage src="/media/sunset.png" alt="sunset.png" zoomKeys />
+        <input aria-label="Caption" />
+      </>,
+    );
+    const control = screen.getByRole("button", { name: "Zoom in sunset.png" });
+
+    await user.click(screen.getByRole("textbox", { name: "Caption" }));
+    await user.keyboard("+");
+    expect(control).not.toHaveClass("zoomable-image--zoomed");
+
+    await user.click(document.body);
+    await user.keyboard("+");
+    expect(control).toHaveClass("zoomable-image--zoomed");
+    await user.keyboard("0");
+    expect(control).not.toHaveClass("zoomable-image--zoomed");
+  });
+
+  it("leaves the keys alone unless the view asks for them", async () => {
+    const user = userEvent.setup();
+    render(<ZoomableImage src="/media/sunset.png" alt="sunset.png" />);
+
+    await user.keyboard("+");
+
+    expect(screen.getByRole("button", { name: "Zoom in sunset.png" })).not.toHaveClass(
+      "zoomable-image--zoomed",
+    );
   });
 });

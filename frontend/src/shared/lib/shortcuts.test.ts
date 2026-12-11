@@ -5,6 +5,7 @@ import {
   formatShortcut,
   matchesChord,
   matchesShortcut,
+  pressedDigit,
   SHORTCUTS,
 } from "./shortcuts";
 
@@ -146,5 +147,21 @@ describe("ariaKeyShortcuts", () => {
   it("lists every chord", () => {
     expect(ariaKeyShortcuts(SHORTCUTS.deleteSelection)).toBe("Delete Backspace");
     expect(ariaKeyShortcuts(SHORTCUTS.parentFolder)).toBe("Alt+ArrowUp");
+  });
+});
+
+describe("the Digits chord", () => {
+  it("matches 1 to 9, by position on layouts that type symbols there", () => {
+    expect(matchesShortcut(keydown({ key: "3", code: "Digit3" }), SHORTCUTS.pickKeeper)).toBe(true);
+    expect(matchesShortcut(keydown({ key: "&", code: "Digit1" }), SHORTCUTS.pickKeeper)).toBe(true);
+    expect(matchesShortcut(keydown({ key: "0", code: "Digit0" }), SHORTCUTS.pickKeeper)).toBe(
+      false,
+    );
+    expect(pressedDigit(keydown({ key: '"', code: "Digit3" }))).toBe(3);
+  });
+
+  it("reads as one range and announces every digit", () => {
+    expect(formatShortcut(SHORTCUTS.pickKeeper, false)).toBe("1–9");
+    expect(ariaKeyShortcuts(SHORTCUTS.pickKeeper)).toBe("1 2 3 4 5 6 7 8 9");
   });
 });

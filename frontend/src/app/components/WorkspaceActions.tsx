@@ -20,6 +20,7 @@ import {
   jobWarningMessage,
   workflowRunLabel,
   progressPercent,
+  statusLabel,
 } from "@/features/jobs/lib/jobs";
 import { CancelJobDialog } from "@/features/jobs/components/CancelJobDialog";
 import { WorkflowsMenu } from "@/features/workflows/components/WorkflowsMenu";
@@ -301,24 +302,28 @@ function JobActivity({
   job,
   queued,
   onDismiss,
+  onShowJobs,
 }: {
   job: Job;
   queued: readonly Job[];
   onDismiss: () => void;
+  onShowJobs?: () => void;
 }) {
   const timeLabel = useJobTimeLabel(job);
   const active = isActiveJobStatus(job.status);
   const tone = jobTone(job);
   const failedCount = active ? 0 : failedCountFromStats(job.stats);
   const failedNote =
-    failedCount > 0
-      ? `${failedCount} ${failedCount === 1 ? "file" : "files"} failed. Open automation jobs to view them and retry.`
-      : null;
+    failedCount > 0 ? `${failedCount} ${failedCount === 1 ? "file" : "files"} failed.` : null;
   const error = jobErrorMessage(job);
   const message = error ?? jobWarningMessage(job) ?? failedNote;
 
   return (
     <>
+      {/* Only the job and its status are announced; the counters tick too often to read out. */}
+      <span className="workspace-activity__announce" role="status">
+        {jobTypeLabelFor(job.job_type)}: {statusLabel(job)}
+      </span>
       <div className="workspace-activity__row">
         <span className="workspace-activity__job">
           <Icon icon={jobTypeIconFor(job.job_type)} />
@@ -376,6 +381,11 @@ function JobActivity({
         >
           <Icon icon={error ? iconCircleAlert : iconTriangleAlert} />
           {message}
+          {failedCount > 0 && onShowJobs && (
+            <Button variant="text" size="xs" onClick={onShowJobs}>
+              Show in Jobs
+            </Button>
+          )}
         </p>
       )}
     </>
@@ -394,12 +404,13 @@ export function WorkspaceActivity({ panel }: { panel: AutomationActions }) {
 
   return (
     <>
-      <Collapse open={visible} className="workspace-activity" role="status">
+      <Collapse open={visible} className="workspace-activity">
         {shownJob && (
           <JobActivity
             job={shownJob}
             queued={panel.queuedJobs}
             onDismiss={() => setDismissedJobIds(dismissJob(shownJob.id))}
+            onShowJobs={panel.onShowJobs}
           />
         )}
       </Collapse>

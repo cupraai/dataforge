@@ -12,11 +12,15 @@ import {
 } from "react";
 import {
   iconArrowLeft,
+  iconCircleAlert,
   iconClapperboard,
+  iconInfo,
   iconLoader2,
   iconTriangleAlert,
   iconX,
 } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { formatApiError } from "@/shared/api/http";
@@ -142,6 +146,11 @@ interface VideoEditorWorkspaceProps {
 }
 
 const MESSAGE_MS = 7000;
+const TOAST_ICONS = {
+  info: iconInfo,
+  warning: iconTriangleAlert,
+  error: iconCircleAlert,
+} as const;
 const ZOOM_STEP = 1.5;
 const EMPTY_FIT_SECONDS = 20;
 
@@ -286,7 +295,8 @@ function EditorSession({
   const [tool, setTool] = useState<TimelineTool>("select");
   const [snapping, setSnapping] = useState(true);
   const [pxPerSecond, setPxPerSecond] = useState(40);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<EditorNotice | null>(null);
+  const showRefusal = useCallback((text: string) => setMessage(notice.refusal(text)), []);
   const [previewMode, setPreviewMode] = useState<PreviewMode>("timeline");
   const [sourceItem, setSourceItem] = useState<GalleryItem | null>(null);
   const [sourceRange, setSourceRange] = useState<SourceRange>({ start: 0, end: null });
@@ -374,23 +384,23 @@ function EditorSession({
         setMessage(null);
         return true;
       }
-      setMessage(result.error);
+      showRefusal(result.error);
       return false;
     },
-    [state],
+    [showRefusal, state],
   );
 
   /** Previews while a control is held and records one undo step when it is let go. */
   const applyTransient = useCallback(
     (result: EditResult, final: boolean) => {
       if (!result.project) {
-        setMessage(result.error);
+        showRefusal(result.error);
         return;
       }
       if (final) state.commit(result.project);
       else state.preview(result.project);
     },
-    [state],
+    [showRefusal, state],
   );
 
   const deleteSelection = useCallback(() => {
@@ -399,7 +409,7 @@ function EditorSession({
       return;
     }
     if (selection.size === 0) {
-      setMessage("Select clips to delete, or mark a range and use Ripple delete.");
+      setMessage(notice.hint("Select clips to delete, or mark a range and use Ripple delete."));
       return;
     }
     if (apply(deleteClips(project, selection))) setSelection(new Set());
@@ -407,7 +417,7 @@ function EditorSession({
 
   const ripple = useCallback(() => {
     if (!range || range.end - range.start <= 0) {
-      setMessage("Mark a range first: drag with the Range tool, or press I and O.");
+      setMessage(notice.hint("Mark a range first: drag with the Range tool, or press I and O."));
       return;
     }
     if (apply(rippleDelete(project, range))) {
@@ -449,11 +459,11 @@ function EditorSession({
     (ownTracks: boolean) => {
       const tracks = ownTracks ? new Set(selectedClips.map((clip) => clip.track_id)) : undefined;
       if (ownTracks && selectedClips.length === 0) {
-        setMessage("Select a clip on each track to select forward on.");
+        setMessage(notice.hint("Select a clip on each track to select forward on."));
         return;
       }
       const ids = clipsFrom(project, engine.currentTime - 1e-6, tracks);
-      if (ids.size === 0) setMessage("No clip starts at or after the playhead.");
+      if (ids.size === 0) setMessage(notice.hint("No clip starts at or after the playhead."));
       setSelection(ids);
     },
     [engine, project, selectedClips, setSelection],
@@ -468,7 +478,7 @@ function EditorSession({
     (cut: boolean) => {
       const content = copyClips(project, selection, state.folder);
       if (!content) {
-        setMessage(`Select clips to ${cut ? "cut" : "copy"}.`);
+        setMessage(notice.hint(`Select clips to ${cut ? "cut" : "copy"}.`));
         return;
       }
       if (cut && !apply(deleteClips(project, selection))) return;
@@ -481,7 +491,7 @@ function EditorSession({
   /** Copies land at the playhead; a file new to this project is checked in this folder. */
   const paste = useCallback(async () => {
     if (!clipboard) {
-      setMessage("Copy clips first, then paste them at the playhead.");
+      setMessage(notice.hint("Copy clips first, then paste them at the playhead."));
       return;
     }
     const result = pasteClips(
@@ -512,11 +522,13 @@ function EditorSession({
     attributeDonor && selectedClips.length > 0 ? pastableGroups(attributeDonor, selectedClips) : [];
   const openPasteAttributes = useCallback(() => {
     if (!attributeDonor || selection.size === 0) {
-      setMessage("Copy a clip, select the clips to change, then paste its attributes.");
+      setMessage(
+        notice.hint("Copy a clip, select the clips to change, then paste its attributes."),
+      );
       return;
     }
     if (attributeGroups.length === 0) {
-      setMessage("The selected clips cannot take any of the copied clip's settings.");
+      setMessage(notice.hint("The selected clips cannot take any of the copied clip's settings."));
       return;
     }
     setAttributesOpen(true);
@@ -561,7 +573,7 @@ function EditorSession({
     async (clip: Clip) => {
       const location = clip.source_id ? locations.get(clip.source_id) : undefined;
       if (!location || location.missing) {
-        setMessage("Relink this clip's source before using Auto.");
+        setMessage(notice.hint("Relink this clip's source before using Auto."));
         return;
       }
       setAutoPending((current) => new Set(current).add(clip.id));
@@ -581,7 +593,11 @@ function EditorSession({
         const { adjust, autoAdjust } = withAuto(base, suggestion);
         apply(updateClip(latest, clip.id, { adjust, auto_adjust: autoAdjust }));
       } catch (caught) {
-        setMessage(`Auto could not read ${clipLabel(project, clip)}: ${formatApiError(caught)}`);
+        setMessage(
+          notice.error(
+            `Auto could not read ${clipLabel(project, clip)}: ${formatApiError(caught)}`,
+          ),
+        );
       } finally {
         setAutoPending((current) => {
           const next = new Set(current);
@@ -630,7 +646,9 @@ function EditorSession({
   const openDraft = useCallback(
     async (path: string) => {
       if (!(await state.flush())) {
-        setMessage("Save this project before opening another; it has unsaved changes.");
+        setMessage(
+          notice.hint("Save this project before opening another; it has unsaved changes."),
+        );
         return;
       }
       try {
@@ -646,7 +664,7 @@ function EditorSession({
         engine.seek(0);
         fittedRef.current = false;
       } catch (caught) {
-        setMessage(formatApiError(caught));
+        setMessage(notice.error(formatApiError(caught)));
       }
     },
     [engine, onOpenProject, setSelection, state],
@@ -655,7 +673,7 @@ function EditorSession({
   /** Saves a copy under a new id and name, then carries on editing the copy. */
   const duplicateProject = useCallback(async () => {
     if (!(await state.flush())) {
-      setMessage("Save this project before duplicating it; it has unsaved changes.");
+      setMessage(notice.hint("Save this project before duplicating it; it has unsaved changes."));
       return;
     }
     try {
@@ -669,7 +687,7 @@ function EditorSession({
       void queryClient.invalidateQueries({ queryKey: VIDEO_PROJECTS_QUERY_KEY });
       await openDraft(saved.path);
     } catch (caught) {
-      setMessage(formatApiError(caught));
+      setMessage(notice.error(formatApiError(caught)));
     }
   }, [openDraft, queryClient, state]);
 
@@ -1073,9 +1091,15 @@ function EditorSession({
           />
           <div className="video-editor__timeline-body">
             {message && (
-              <p className="video-editor__toast" role="alert">
-                <Icon icon={iconTriangleAlert} />
-                <span>{message}</span>
+              <p
+                className={classNames(
+                  "video-editor__toast",
+                  `video-editor__toast--${message.tone}`,
+                )}
+                role={message.tone === "error" ? "alert" : "status"}
+              >
+                <Icon icon={TOAST_ICONS[message.tone]} />
+                <span>{message.text}</span>
                 <IconButton
                   icon={iconX}
                   label="Dismiss"
@@ -1103,7 +1127,7 @@ function EditorSession({
               onRange={setRange}
               onPreview={state.preview}
               onCommit={state.commit}
-              onError={setMessage}
+              onError={showRefusal}
               onSeek={seekTimeline}
               onScrub={scrubTimeline}
               onDropSource={(path, time, trackId) => void addSource(path, time, trackId)}

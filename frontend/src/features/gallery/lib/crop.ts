@@ -35,8 +35,8 @@ export interface CropAspect {
 export const ORIGINAL_ASPECT_ID = "original";
 
 export const CROP_ASPECTS: readonly CropAspect[] = [
-  { id: "free", label: "Free", ratio: null },
   { id: ORIGINAL_ASPECT_ID, label: "Original", ratio: "source" },
+  { id: "free", label: "Free", ratio: null },
   { id: "1:1", label: "1:1", ratio: 1 },
   { id: "4:3", label: "4:3", ratio: 4 / 3 },
   { id: "3:4", label: "3:4", ratio: 3 / 4 },
@@ -166,11 +166,15 @@ export function cropAspectRatio(aspectId: string, source: Size): number | null {
   return Number.isFinite(own) && own > 0 ? own : null;
 }
 
-/** Restores the aspect lock from a stored spec so the first drag cannot break the ratio. */
+/**
+ * Restores the aspect lock from a stored spec so the first drag cannot break the ratio. An
+ * uncropped frame is the source's own shape, so it locks to Original, the editor's default.
+ */
 export function aspectIdForCrop(crop: CropRect, source: Size): string {
   const width = source.width * crop.width;
   const height = source.height * crop.height;
-  if (isIdentityCrop(crop) || !(width > 0) || !(height > 0)) return "free";
+  if (isIdentityCrop(crop)) return ORIGINAL_ASPECT_ID;
+  if (!(width > 0) || !(height > 0)) return "free";
 
   const ratio = width / height;
   const near = (candidate: number | null) =>
@@ -248,4 +252,56 @@ export function readoutTransform(
     `scaleX(${flipX}) scaleY(${flipY}) rotate(${-orientation.rotate}deg)` +
     ` translate(${x}px, ${-halfHeight}px)`
   );
+}
+
+/**
+ * The crop's size in source pixels as the picture is shown: a quarter turn swaps the sides. Video
+ * passes `evenTrunc`, as its encoder sizes the frame.
+ */
+export function cropPixelSize(
+  crop: CropRect,
+  source: Size,
+  quarterTurn = false,
+  round: (value: number) => number = Math.round,
+): Size {
+  const width = round(crop.width * source.width);
+  const height = round(crop.height * source.height);
+  return quarterTurn ? { width: height, height: width } : { width, height };
+}
+
+/** Over a typed side, so a truncating size (video's) reads back what was typed. */
+const TYPED_SIDE_MARGIN_PX = 1e-6;
+
+/**
+ * Sets one shown side of the crop to `pixels`, about its centre and within the frame. A locked
+ * `ratio` (stored width over height, as `cropAspectRatio` gives it) moves the other side too,
+ * shrinking both when the pair would not fit.
+ */
+export function cropWithPixelSide(
+  crop: CropRect,
+  source: Size,
+  side: "width" | "height",
+  pixels: number,
+  quarterTurn = false,
+  ratio: number | null = null,
+): CropRect {
+  if (!(source.width > 0 && source.height > 0) || !Number.isFinite(pixels)) return crop;
+  // The side as stored: a quarter turn shows the source's height as the width.
+  const storedWidth = (side === "width") !== quarterTurn;
+  const typed = pixels + TYPED_SIDE_MARGIN_PX;
+  let width = storedWidth ? typed : crop.width * source.width;
+  let height = storedWidth ? crop.height * source.height : typed;
+  if (ratio !== null && ratio > 0) {
+    if (storedWidth) height = width / ratio;
+    else width = height * ratio;
+    const fit = Math.min(1, source.width / width, source.height / height);
+    width *= fit;
+    height *= fit;
+  }
+  const fraction = { width: width / source.width, height: height / source.height };
+  return clampCrop({
+    x: crop.x + (crop.width - fraction.width) / 2,
+    y: crop.y + (crop.height - fraction.height) / 2,
+    ...fraction,
+  });
 }

@@ -1,5 +1,3 @@
-@use "../abstracts/mixins" as *;
-
 .zoomable-image {
   position: relative;
   display: inline-flex;
@@ -15,7 +13,11 @@
 
   // Zoom is a transform on the canvas; the layout must not change, or the measured boxes go stale.
   &--zoomed {
-    cursor: zoom-out;
+    cursor: grab;
+  }
+
+  &--panning {
+    cursor: grabbing;
   }
 
   &--static {

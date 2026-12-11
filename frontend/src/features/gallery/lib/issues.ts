@@ -12,6 +12,44 @@ export function countResolvableIssues(items: GalleryItem[]): number {
   return listResolvableIssueItems(items).length;
 }
 
+interface IssueGroup {
+  label: string;
+  entries: string[];
+  /** The findings describe an earlier caption; a rerun of their job brings them up to date. */
+  stale: boolean;
+}
+
+/** Without a record of the caption a check read, nothing can be said either way. */
+function checkedEarlierCaption(item: GalleryItem, checked: string | null | undefined): boolean {
+  return checked != null && checked !== item.caption_revision;
+}
+
+export function cleanFindings(findings: readonly string[] | undefined): string[] {
+  return (findings ?? []).map((finding) => finding.trim()).filter(Boolean);
+}
+
+/** The model's suggestions and the rule hits, each marked stale once the caption moved on. */
+export function issueGroups(
+  item: GalleryItem,
+  fixes: string[],
+  ruleHits: string[],
+  resolved: boolean,
+): IssueGroup[] {
+  const groups = [
+    {
+      label: resolved ? "Applied changes" : "Suggested changes",
+      entries: fixes,
+      stale: !resolved && checkedEarlierCaption(item, item.issue_fixes_revision),
+    },
+    {
+      label: "Rule hits",
+      entries: ruleHits,
+      stale: !resolved && checkedEarlierCaption(item, item.rule_findings_revision),
+    },
+  ];
+  return groups.filter((group) => group.entries.length > 0);
+}
+
 // The prompt asks for straight quotes; a model can still answer with typographic ones.
 const FIRST_QUOTED_SPAN = /["“”„‟]([^"“”„‟]+)["“”„‟]/;
 

@@ -53,12 +53,14 @@ The folder sidebar holds **Open video editor**, **Settings**, favorites, and rec
 
 - **Selection.** A selected file hidden by a filter stays selected, but no action touches it until it is visible again. Toolbar tools run on the selection.
 - **Copy and move** preview conflicts and ask before overwriting. If an overwrite fails, DataForge tries to restore the previous destination file.
-- **Rename** (a Tool) gives files sequential numbered names and has **no undo**. To rename one file, use the pencil in the inspector; the extension stays. Rename an empty folder from its empty view or Quick actions.
+- **Rename** (a Tool) gives files sequential numbered names and has **no undo**. To rename one file, use the pencil in the inspector (`F2`); the extension stays. Rename an empty folder from its empty view or Quick actions.
 - **Import.** Drag media and `.txt` captions into the app. An import takes only the files you drop.
 
 **Related files move too.** Copy, move, rename, and delete take a file's [related files](#files-dataforge-creates) along: caption, findings, edit original, caption backup, and staged ComfyUI result. Folder instructions stay with the folder.
 
 **Deleting** moves files to the Recycle Bin or Trash, and the notice offers **Undo**. On a Linux drive that has no Trash, such as some network shares, deleting is permanent. If a related file cannot be removed, the notice names it and offers **Retry**.
+
+**Ctrl+Z** in the gallery undoes the newest delete or move of the session, newest first, after its notice has gone. Each one's **Undo** also stays on its row in the notification history until it has run. Error notices stay until you dismiss them.
 
 **Busy files.** A file that another operation is changing, such as an edit render or a ComfyUI acceptance, is refused until that operation finishes. Bulk jobs report such files as busy and continue.
 
@@ -77,10 +79,9 @@ Click a file to edit its caption in the inspector; the review-pass keys (next un
 | Situation | What you can do |
 | --- | --- |
 | The save failed | Retry, discard the draft and continue, or keep editing |
-| The caption changed on disk since you opened it (**Changed elsewhere**) | **Reload** the file's text, or **Overwrite** it with yours |
+| The caption changed on disk since you opened it (**Changed elsewhere**) | Compare the word diff of yours against the file, then **Reload** the file's text or **Overwrite** it with yours |
 | The caption could not be opened, for example while another program has it locked | The editor stays read-only; **Retry** once it is free |
 | The caption is not UTF-8 text | The editor stays read-only; **Replace caption** writes new text over it |
-| You want the text you opened with | **Revert** |
 | The folder has a [backup](#caption-backups) of this caption | **Compare** or **Restore** it |
 
 **Completion.** Type two characters or press `Ctrl+Space` for word completions from the folder's captions. The token count marked `~` is an estimate from text length, not a model tokenizer.
@@ -120,7 +121,7 @@ Choose **Create instructions** or **Edit instructions** in the folder sidebar. T
 ### Caption issues
 
 1. Run **Verify captions** for a model check against the media, or **Lint captions** for a local rule check.
-2. Open **Review > Caption issues** to step through findings, correct each caption, and mark it resolved.
+2. Open **Review > Caption issues** to step through findings, correct each caption, and mark it resolved. Or work through them in the inspector: `I` jumps to the next file with findings, which show in a card above the caption label with the flagged phrases marked in the caption. **Resolve** (`R`) saves the caption and clears them; **Review** opens the issue resolver on that file.
 
 - Both checks write `.issue.json` findings and leave captions unchanged.
 - Model and rule findings are kept apart, and rerunning one check replaces only its own.
@@ -163,11 +164,11 @@ Every setting is optional, but at least one rule must be active. Unknown keys ar
 
 ### Duplicates
 
-**Find duplicates** groups visually similar files by perceptual hash, with exact, near, or loose matching. The resolver suggests a keeper, usually the largest file; keep one and delete the rest, or dismiss the group to keep all. **Delete all .duplicate.json files** clears findings without deleting media.
+**Find duplicates** groups visually similar files by perceptual hash, with exact, near, or loose matching. The resolver suggests a keeper, usually the largest file; keep one and delete the rest, or dismiss the group to keep all. Each copy shows its caption, and its number key picks it as the keeper. **Delete all .duplicate.json files** clears findings without deleting media.
 
 ### Caption backups
 
-**Undo a job.** **Auto-caption**, **Set captions**, **Edit captions**, **Find & replace**, and **Restore captions** can be undone once with **Undo** on the job's notification.
+**Undo a job.** **Auto-caption**, **Set captions**, **Edit captions**, **Find & replace**, and **Restore captions** can be undone once with **Undo** on the job's notification or on its card in the Jobs drawer.
 
 - Each caption is recorded before it is rewritten, so a job that failed, was cancelled, or was cut off by a crash or restart can be undone up to where it stopped.
 - Undo restores the exact previous captions and leaves alone any caption edited since the job.
@@ -196,7 +197,10 @@ Open a file's editor, make changes, then **Apply**.
 | Videos | MP4, MOV, M4V the browser can play | Trim, crop, resize, speed, frame rate, volume, mute, Color, Effects, masks |
 | Audio | WAV, MP3, FLAC, AAC, M4A, OGG, Opus | Trim, fades, volume, speed, pitch, EQ, noise reduction; see [Edit audio](#edit-audio) |
 
+- **Crop & size** holds the frame and the saved size together. The aspect starts at **Original**, so the frame keeps the file's shape until you pick another; **Free** unlocks it. **Crop** also takes exact **W** and **H** in source pixels, and under a locked aspect the other side follows. **Scale** or **Output** sets the saved size, keeping its shape.
+- **The footer** shows what **Apply** writes: the size (with megapixels) and, for videos and audio, the length. A changed value is tinted, with the original crossed out before it, and every other change has its own pill, marked with the icon of the tab it came from.
 - **Masks** blur, pixelate, or black out regions.
+- **Undo before Apply.** `Ctrl+Z` / `Ctrl+Shift+Z` step through the changes since the editor opened or last applied; one slider drag is one step.
 - **Save frame as JPG** writes a video or GIF frame beside the source, named with its timestamp or frame number.
 - **GIF to MP4** converts at 24 fps and asks before overwriting an MP4 of the same name.
 
@@ -323,7 +327,7 @@ Jobs run in the background, one per folder at a time; different folders run side
 
 **Heavy jobs take turns.** **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** share a limit across all folders: two at once, or one per eight processor threads on a larger machine. The rest wait as **Queued** and start in order. Other jobs never wait for them.
 
-**After a run.** After a failure, cancellation, warnings, or failed files, the progress strip stays with **Retry N failed**, **Run again**, and **Job details**. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
+**After a run.** After a failure, cancellation, warnings, or failed files, the progress strip stays until you dismiss it. When files failed, **Show in Jobs** opens the Jobs drawer, where **Per-file results** lists them and **Retry N failed** runs the job again on just those files. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
 
 ### Workflows
 
@@ -375,7 +379,7 @@ Jobs are grouped as in the **Tools** menu.
 | **Find duplicates** | `.duplicate.json` groups | Deletes media only when you confirm in the resolver; see [Duplicates](#duplicates) |
 | **Check quality** | `.quality.json` findings | Flags images and videos that would train badly at your training resolution, frame rate, and clip lengths |
 
-**Check quality** findings show a **Quality** badge and filter. **Review > Quality findings** explains each one: **Keep** the file to clear them, **Delete** it, or fix it with the viewer's **Edit** tools; an applied edit is checked again at once. Findings clear themselves once the file changes.
+**Check quality** findings show a **Quality** badge and filter, and a card above the caption in the inspector with **Review** and **Keep**. **Review > Quality findings** explains each one: **Keep** the file to clear them, **Delete** it, or fix it with the viewer's **Edit** tools; an applied edit is checked again at once. Findings clear themselves once the file changes.
 
 **Media**
 
@@ -502,6 +506,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `Alt+↑` | Go to the parent folder |
 | `Alt+Home` | Go to the home folder |
 | `Alt+N` | Create a folder |
+| `Alt+H` | Show or hide hidden folders |
 
 ### Gallery and selection
 
@@ -524,7 +529,12 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `I` / `Shift+I` | Inspector: next / previous file with an issue |
 | `M` | Inspector: move the file to another folder |
 | `X` | Inspector: select or deselect the file |
-| `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: mark resolved. Candidate review: accept |
+| `R` | Inspector: mark the file's caption issue resolved |
+| `E` / `F2` | Inspector: edit / rename the file |
+| Wheel, `+` / `-` | Inspector and Fill: zoom an image in / out around the pointer; click toggles zoom, drag pans |
+| `1` / `0` | Inspector and Fill: zoom an image to 100% / fit it |
+| `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept |
+| `1`–`9` | Duplicate resolver: keep the file with that number |
 | `Ctrl+Shift+Enter` | Inspector: save and go to the next uncaptioned file |
 | `Ctrl+Backspace` | Candidate review: reject |
 | `Delete` or `Backspace` | Inspector: delete the file, after confirmation |
@@ -539,9 +549,11 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `Delete` | Remove the focused mask |
 | `B` / `E` | Fill: paint or erase the selection |
 | `[` / `]` | Fill: smaller or bigger brush |
-| `Ctrl+Z` | Fill: undo the last stroke |
+| `Ctrl+Z` | Gallery: undo the last delete or move. Editing: undo the last change before Apply. Fill: undo the last stroke |
+| `Ctrl+Shift+Z`, `Ctrl+Y` | Editing: redo a change |
+| `Ctrl+Enter` | Apply the edit |
 | `Enter` | Fill: generate, from the instruction field |
-| Wheel / middle-drag | Fill: zoom around the pointer / pan; `Alt` + wheel sizes the brush |
+| Middle-drag / `Alt` + wheel | Fill: pan / size the brush |
 | Hold the picture | Fill: show a result's picture before it |
 | `Home` / `End` | Move a video trim handle to the start / end |
 

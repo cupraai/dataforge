@@ -3,7 +3,7 @@ import { restoreDeletedMedia } from "@/features/gallery/api/media";
 import { failureMessage, pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
-import { UNDO_TOAST_DURATION_MS, useNotify } from "@/shared/notifications/notifications";
+import { useNotify } from "@/shared/notifications/notifications";
 import type { MediaDeleteResponse } from "@/shared/types";
 import { trashName } from "@/shared/lib/platform";
 
@@ -17,6 +17,7 @@ export function useDeleteUndoNotice() {
       if (recycled.length === 0) return;
 
       const undo = async () => {
+        let threw = false;
         const missing: string[] = [];
         const failed: Array<{ path: string; error: unknown }> = [];
         try {
@@ -26,6 +27,7 @@ export function useDeleteUndoNotice() {
             failed.push(...result.failed.map(({ path, detail }) => ({ path, error: detail })));
           }
         } catch (error) {
+          threw = true;
           notify({
             variant: "danger",
             message: `Could not undo the delete: ${formatApiError(error)}`,
@@ -40,18 +42,14 @@ export function useDeleteUndoNotice() {
         if (failed.length > 0) {
           notify({ variant: "danger", message: failureMessage("restore", failed) });
         }
+        return !threw && missing.length === 0 && failed.length === 0;
       };
 
       const message =
         recycled.length === 1
           ? `Deleted ${pathBaseName(recycled[0].path)}.`
           : `Deleted ${formatCount(recycled.length)} files.`;
-      notify({
-        variant: "success",
-        message,
-        durationMs: UNDO_TOAST_DURATION_MS,
-        action: { label: "Undo", run: () => void undo() },
-      });
+      notify({ variant: "success", message, undo });
     },
     [notify],
   );

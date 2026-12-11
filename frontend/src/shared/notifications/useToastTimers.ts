@@ -40,6 +40,8 @@ export function useToastTimers(): ToastTimers {
 
       const remainingMs = Math.max(0, durationMs);
       timer.remainingMs = remainingMs;
+      // A persistent toast never expires; setTimeout would read Infinity as 0.
+      if (!Number.isFinite(remainingMs)) return;
 
       if (remainingMs === 0) {
         onExpire(id);

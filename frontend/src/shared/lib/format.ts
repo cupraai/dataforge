@@ -1,3 +1,8 @@
+/** Width by height, as the edit footer and the save notice show a size. */
+export function formatDimensions(width: number, height: number): string {
+  return `${width} × ${height}`;
+}
+
 export function formatMegapixels(width: number, height: number): string {
   const mp = (width * height) / 1_000_000;
   if (mp < 1) return `${mp.toFixed(2)} MP`;

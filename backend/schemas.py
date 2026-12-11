@@ -365,8 +365,8 @@ class DuplicateResolveResponse(BaseModel):
     kept: str
     deleted: list[str]
     failed: list[str] = Field(default_factory=list)
-    #: Deletes whose media went but some related file stayed.
-    leftovers: list[MediaDeleteResponse] = Field(default_factory=list)
+    #: Every delete that went through: what it recycled for an undo, and what it left behind.
+    deletes: list[MediaDeleteResponse] = Field(default_factory=list)
 
 
 class DuplicateDismissRequest(BaseModel):

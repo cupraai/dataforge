@@ -215,7 +215,7 @@ test("Invert turns the file filters around without moving the counts or the widt
 
   await unedited.click();
   await expect(unedited).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("button", { name: "Remove file filter" })).toHaveText("Unedited");
+  await expect(page.getByRole("button", { name: /^Remove file filter:/ })).toHaveText("Unedited");
 
   // With a filter in force, Invert flips it straight back.
   await invert.click();
@@ -223,5 +223,5 @@ test("Invert turns the file filters around without moving the counts or the widt
     "aria-checked",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Remove file filter" })).toHaveText("Edited");
+  await expect(page.getByRole("button", { name: /^Remove file filter:/ })).toHaveText("Edited");
 });

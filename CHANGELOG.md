@@ -15,15 +15,32 @@ version heading when a minor or major version is cut.
 - The caption editor helps with Ideogram captions and Ideogram 4.6 edit instructions (`instruction_caption`). A note names what Ideogram would read differently: missing required fields, keys out of order, `photo` beside `art_style`, palettes that are too long or not `#RRGGBB`, elements without a valid `type`, `desc`, `text` or `bbox`, instruction entries with a `type` Ideogram does not know in their list, and prompts past Ideogram's 10,000 characters. Each colour shows a swatch, and typing a quote or pressing `Ctrl+Space` completes Ideogram's keys and values. Cards show only the description or instruction, and the JSON editor can fold objects and lists.
 - An Ideogram caption's bounding boxes are drawn over its image, each in its own colour and numbered like its elements, with a matching chip in front of each element in the editor. While the cursor is in an element, its box stands out and the others fade. **Show bounding boxes** in **Settings > Appearance > Editor** turns them off.
 - The **Prompt** in the ComfyUI dialogs edits JSON prompts like the caption editor, with the same Ideogram help. **Save as caption** keeps a JSON prompt as a `.json` caption, and the workflow map and showcase items name an Ideogram prompt by its description or instruction. The **ComfyUI workflow** dialog shows JSON prompts laid out and highlighted, and each prompt has its own copy button.
+- When a caption changed elsewhere while you were editing it, the inspector shows a word diff of your text against the file before you choose **Reload** or **Overwrite**.
+- The crop tool takes exact width and height in pixels.
+- In the inspector, `E` opens the editor and `F2` renames the file.
+- Image, video and audio edits can be stepped back and forward with `Ctrl+Z` and `Ctrl+Shift+Z` before you apply them; a slider drag counts as one step.
+- Images zoom with the mouse wheel around the pointer and pan by dragging, and in the inspector and the Fill tool with `+`/`-`, `1` for 100% and `0` to fit; a badge shows the zoom level.
+- `Ctrl+Z` in the gallery undoes the session's latest delete or move, even after its notice has gone; Undo also stays on the notification history row until used.
+- Finished caption jobs offer **Undo** on their card in the Jobs drawer, beside **Delete**.
+- Resolving duplicates on a drive with a Recycle Bin offers **Undo**.
+- The duplicate resolver shows each copy's caption, and the number keys pick the keeper; `Ctrl+Enter` resolves the group and the arrow keys step between groups, as in the other review queues.
+- The issue resolver counts the issues you resolved, and closing it says how many are still open.
+- The inspector shows a file's caption findings in a card above the caption label, with the phrases they flag marked in the text, so a review pass with `I` needs no extra dialog. **Resolve**, or `R`, saves the caption and clears its findings. The focus view also counts the uncaptioned files and files with issues left in view.
 
 ### Changed
 
+- Error notices stay until you dismiss them, instead of fading after a few seconds.
+- A file's quality findings show in a card above the caption label in the inspector, with **Review** and **Keep**, instead of a header button. The caption's **Resolve** button, which opens the issue resolver, is now **Review** on the caption-issue card.
+- The editor's **Crop** and **Size** tools are one **Crop & size** tool, so the frame and the saved size are set in one place. Its aspect starts at **Original**, listed first, which keeps the frame and the typed crop sides in the file's shape until you pick another aspect.
+- The edit footer shows what Apply writes as one row of pills: the size (with megapixels) and length, with the original crossed out before a changed value and the pill tinted, then a pill for each other change, led by the icon of the tool that made it.
 - **Run ComfyUI workflow** remembers a generation's seed and its start file, so the next run of the same preset starts where the last one left off. A start file is offered again only while it is still in the open folder.
 - The **Jobs** robot turns red when a job failed and amber when a job finished with warnings since you last opened the drawer, like the notifications bell.
 - While notifications are unread, the bell sways gently every few seconds, its clapper swinging after it, until you open the list. Hovering the DataForge name winds the hammer up and strikes sparks.
 
 ### Fixed
 
+- The editor's tools fit narrow views such as the quality review: their controls wrap to a second row instead of running off the edge.
+- `Ctrl+Enter` while editing a file applies the edit, instead of leaving it for the next file and asking to discard the changes.
 - **Auto-caption** shows **Failed** with the reason when the model's replies were too short or not in the requested format, instead of **Completed** with a green check while no caption was written.
 - Generative fill finds model files in a ComfyUI subfolder whether the setting separates folders with `/` or `\`. Before, a Fill model, text encoder, VAE or Turbo LoRA named with the other slash made its preset unavailable.
 

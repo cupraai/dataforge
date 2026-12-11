@@ -464,9 +464,11 @@ describe("GalleryItemDialog", () => {
 
       // Crop tool still selected: an uncropped frame must not read "1:1".
       await waitFor(() => {
-        expect(within(dialog).getByRole("radio", { name: "Free" })).toBeChecked();
+        expect(within(dialog).getByRole("radio", { name: "Original" })).toBeChecked();
       });
-      expect(within(dialog).getByRole("tab", { name: /^Crop/ })).toHaveAccessibleName("Crop");
+      expect(within(dialog).getByRole("tab", { name: /^Crop/ })).toHaveAccessibleName(
+        "Crop & size",
+      );
     });
 
     it("puts the original back when every value is dialled to where it started", async () => {

@@ -11,7 +11,7 @@ import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStat
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import { matchesShortcut, queueIndexAfter, queueStepFor, SHORTCUTS } from "@/shared/lib/shortcuts";
-import { flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
+import { cleanFindings, flaggedCaptionPhrases, issueGroups } from "@/features/gallery/lib/issues";
 import { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
 import { useMediaResolution } from "@/features/gallery/hooks/useMediaResolution";
 import { useComfyWorkflowFlag } from "@/features/gallery/hooks/useComfyWorkflowFlag";
@@ -35,43 +35,7 @@ import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { PlaybackCheckedVideo } from "@/shared/ui/PlaybackCheckedVideo";
 import { Tooltip } from "@/shared/ui/Tooltip";
-
-interface IssueGroup {
-  label: string;
-  entries: string[];
-  /** The findings describe an earlier caption; a rerun of their job brings them up to date. */
-  stale: boolean;
-}
-
-/** Without a record of the caption a check read, nothing can be said either way. */
-function checkedEarlierCaption(item: GalleryItem, checked: string | null | undefined): boolean {
-  return checked != null && checked !== item.caption_revision;
-}
-
-function issueGroups(
-  item: GalleryItem,
-  fixes: string[],
-  ruleHits: string[],
-  resolved: boolean,
-): IssueGroup[] {
-  const groups = [
-    {
-      label: resolved ? "Applied changes" : "Suggested changes",
-      entries: fixes,
-      stale: !resolved && checkedEarlierCaption(item, item.issue_fixes_revision),
-    },
-    {
-      label: "Rule hits",
-      entries: ruleHits,
-      stale: !resolved && checkedEarlierCaption(item, item.rule_findings_revision),
-    },
-  ];
-  return groups.filter((group) => group.entries.length > 0);
-}
-
-function cleanFindings(findings: readonly string[] | undefined): string[] {
-  return (findings ?? []).map((finding) => finding.trim()).filter(Boolean);
-}
+import { useNotify } from "@/shared/notifications/notifications";
 
 interface IssueResolverDialogProps {
   items: GalleryItem[];
@@ -136,9 +100,30 @@ export function IssueResolverDialog({
   );
   const captionCompletions = useMemo(() => buildCaptionVocabulary(queue), [queue]);
 
+  const notify = useNotify();
+  // The queue closes on its last resolve too; the tally says what the pass left open.
+  const finish = useCallback(
+    (resolvedCount: number) => {
+      if (resolvedCount > 0) {
+        const open = queue.length - resolvedCount;
+        notify({
+          variant: "success",
+          message:
+            open > 0
+              ? `Resolved ${resolvedCount} of ${queue.length} caption issues. ${open} still open.`
+              : resolvedCount === 1
+                ? "Resolved the caption issue."
+                : `Resolved all ${resolvedCount} caption issues.`,
+        });
+      }
+      onClose();
+    },
+    [notify, onClose, queue.length],
+  );
+
   const closeDialog = useCallback(() => {
-    void requestDiscard(onClose);
-  }, [requestDiscard, onClose]);
+    void requestDiscard(() => finish(resolvedPaths.size));
+  }, [requestDiscard, finish, resolvedPaths.size]);
 
   const goTo = useCallback(
     (next: number) => {
@@ -188,7 +173,7 @@ export function IssueResolverDialog({
       if (index < queue.length - 1) {
         onIndexChange(index + 1);
       } else {
-        onClose();
+        finish(resolvedPaths.size + (resolvedPaths.has(item.path) ? 0 : 1));
       }
     } catch (error) {
       setSaveError(
@@ -205,9 +190,10 @@ export function IssueResolverDialog({
     index,
     item,
     onCaptionSaved,
-    onClose,
+    finish,
     onIndexChange,
     queue.length,
+    resolvedPaths,
     saving,
   ]);
 
@@ -269,6 +255,9 @@ export function IssueResolverDialog({
           <span className="issue-resolver-dialog__counter">
             {index + 1} / {queue.length}
           </span>
+          {resolvedPaths.size > 0 && queue.length > 1 && (
+            <span className="issue-resolver-dialog__resolved">{resolvedPaths.size} resolved</span>
+          )}
         </div>
         <div className="issue-resolver-dialog__header-actions">
           {!isMotion(item) && (

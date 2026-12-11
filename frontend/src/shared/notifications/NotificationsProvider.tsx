@@ -25,6 +25,20 @@ import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 const HISTORY_QUERY_KEY = ["notifications"] as const;
 
+/** Enough for a working session; the oldest reversible operations fall off first. */
+const UNDO_STACK_LIMIT = 20;
+
+/** Long enough to notice a mistake and reach the button. */
+const UNDO_TOAST_DURATION_MS = 8000;
+
+interface UndoEntry {
+  id: string;
+  message: string;
+  run: () => Promise<boolean>;
+  /** The toast offering it, closed once it runs from anywhere. */
+  toastId?: string;
+}
+
 const NO_HISTORY: NotificationRecord[] = [];
 
 function createToastId(): string {
@@ -53,16 +67,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const actionFor = useCallback(
-    (record: NotificationRecord) => {
-      for (const provider of providers.values()) {
-        const action = provider(record);
-        if (action) return action;
-      }
-      return undefined;
-    },
-    [providers],
-  );
+  // The session's reversible operations, newest last; each runs at most once.
+  const undoStackRef = useRef<UndoEntry[]>([]);
+  // History rows keep their Undo through the record the POST returned.
+  const [undoByRecord, setUndoByRecord] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const forgetRecordUndos = useCallback((entryIds: readonly string[]) => {
+    setUndoByRecord((current) => {
+      const next = new Map([...current].filter(([, id]) => !entryIds.includes(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, []);
 
   // Missed frames are not replayed, so re-read on mount, reconnect, focus and panel open.
   const historyQuery = useQuery({
@@ -114,15 +128,41 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     [applyToasts, removeToast, timers],
   );
 
+  /** Runs an undo once, closing its toast and history button; null when it already ran. */
+  const takeUndo = useCallback(
+    (entryId: string): Promise<boolean> | null => {
+      const entry = undoStackRef.current.find((candidate) => candidate.id === entryId);
+      if (!entry) return null;
+      undoStackRef.current = undoStackRef.current.filter((candidate) => candidate !== entry);
+      forgetRecordUndos([entryId]);
+      if (entry.toastId) dismiss(entry.toastId);
+      return entry.run();
+    },
+    [dismiss, forgetRecordUndos],
+  );
+
+  const actionFor = useCallback(
+    (record: NotificationRecord) => {
+      const undoId = undoByRecord.get(record.id);
+      if (undoId !== undefined) return { label: "Undo", run: () => void takeUndo(undoId) };
+      for (const provider of providers.values()) {
+        const action = provider(record);
+        if (action) return action;
+      }
+      return undefined;
+    },
+    [providers, takeUndo, undoByRecord],
+  );
+
   const pushToast = useCallback(
     (
       message: string,
       variant: NotificationVariant,
       action?: ToastAction,
       durationMs = NOTIFICATION_DURATION_MS[variant],
-    ) => {
+    ): string | undefined => {
       // An open panel already lists what arrives, so a toast would only cover the list.
-      if (panelOpenRef.current) return;
+      if (panelOpenRef.current) return undefined;
 
       // A toast with an action stands alone: merged, a repeat would run the first one's action.
       const existing = action
@@ -142,7 +182,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           ),
         );
         timers.schedule(existing.id, durationMs, dismiss);
-        return;
+        return existing.id;
       }
 
       const id = createToastId();
@@ -150,20 +190,41 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       applyToasts(next);
       timers.schedule(id, durationMs, dismiss);
 
-      const live = next.filter((toast) => !toast.exiting);
-      for (const stale of live.slice(0, Math.max(0, live.length - MAX_VISIBLE_TOASTS))) {
-        dismiss(stale.id);
-      }
+      // An error waits to be read, so the oldest of the others make room first.
+      const others = next.filter((toast) => !toast.exiting && toast.id !== id);
+      const excess = others.length + 1 - MAX_VISIBLE_TOASTS;
+      const evictable = [
+        ...others.filter((toast) => toast.variant !== "danger"),
+        ...others.filter((toast) => toast.variant === "danger"),
+      ];
+      for (const stale of evictable.slice(0, Math.max(0, excess))) dismiss(stale.id);
+      return id;
     },
     [applyToasts, dismiss, panelOpenRef, timers],
   );
 
   const notify = useCallback(
-    ({ message, variant, action, durationMs }: NotifyOptions) => {
+    ({ message, variant, action, undo }: NotifyOptions) => {
       const trimmed = message.trim();
       if (!trimmed) return;
 
-      pushToast(trimmed, variant, action, durationMs);
+      const entry: UndoEntry | null = undo
+        ? { id: createToastId(), message: trimmed, run: undo }
+        : null;
+      if (entry) {
+        const stack = [...undoStackRef.current, entry];
+        const dropped = stack.slice(0, Math.max(0, stack.length - UNDO_STACK_LIMIT));
+        undoStackRef.current = stack.slice(dropped.length);
+        if (dropped.length > 0) forgetRecordUndos(dropped.map((old) => old.id));
+        entry.toastId = pushToast(
+          trimmed,
+          variant,
+          { label: "Undo", run: () => void takeUndo(entry.id) },
+          UNDO_TOAST_DURATION_MS,
+        );
+      } else {
+        pushToast(trimmed, variant, action);
+      }
       // Only this tab shows the toast, so it is the one to mirror it while unseen.
       if (desktopWants(desktopRef.current, variant) && !document.hasFocus()) {
         showDesktopNotification(createToastId(), trimmed);
@@ -171,11 +232,26 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
       // The toast must outlive a failed POST: most danger toasts report the backend being down.
       void postNotification(trimmed, variant)
-        .then((record) => setHistory((current) => upsertNotification(current, record)))
+        .then((record) => {
+          setHistory((current) => upsertNotification(current, record));
+          if (!entry || !undoStackRef.current.includes(entry)) return;
+          setUndoByRecord((current) => new Map(current).set(record.id, entry.id));
+        })
         .catch(() => {});
     },
-    [desktopRef, pushToast, setHistory],
+    [desktopRef, forgetRecordUndos, pushToast, setHistory, takeUndo],
   );
+
+  const undoLast = useCallback(() => {
+    const entry = undoStackRef.current.at(-1);
+    const running = entry ? takeUndo(entry.id) : null;
+    if (!entry || !running) return false;
+    // Only once it worked: a failed undo has already said why.
+    void running.then((ok) => {
+      if (ok) pushToast(`Undone: ${entry.message}`, "success");
+    });
+    return true;
+  }, [pushToast, takeUndo]);
 
   useOptionalServerEvent((event) => {
     if (event.type !== "notification") return;
@@ -230,6 +306,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refreshHistory,
       actionFor,
       provideActions,
+      undoLast,
     }),
     [
       notify,
@@ -242,6 +319,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refreshHistory,
       actionFor,
       provideActions,
+      undoLast,
     ],
   );
 

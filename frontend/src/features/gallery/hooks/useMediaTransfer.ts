@@ -8,7 +8,7 @@ import {
 import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { failureMessage } from "@/features/gallery/lib/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
-import { UNDO_TOAST_DURATION_MS, useNotify } from "@/shared/notifications/notifications";
+import { useNotify } from "@/shared/notifications/notifications";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 export type MediaTransferPrompt = {
@@ -92,12 +92,14 @@ export function useMediaTransfer(options: UseMediaTransferOptions) {
   const undoMove = useCallback(
     async (transferred: ReadonlyArray<{ source: string; destination: string }>) => {
       const failures: Array<{ path: string; error: unknown }> = [];
+      let threw = false;
       try {
         for (const [folder, destinations] of movesBack(transferred)) {
           const { failed } = await transferSelectedMedia("move", folder, destinations, false);
           failures.push(...failed);
         }
       } catch (error) {
+        threw = true;
         notify({ variant: "danger", message: formatApiError(error) });
       } finally {
         // The files are back in a folder the gallery already shows: a refresh, like a copy.
@@ -106,6 +108,7 @@ export function useMediaTransfer(options: UseMediaTransferOptions) {
       if (failures.length > 0) {
         notify({ variant: "danger", message: failureMessage("move", failures) });
       }
+      return !threw && failures.length === 0;
     },
     [notify, optionsRef],
   );
@@ -145,8 +148,7 @@ export function useMediaTransfer(options: UseMediaTransferOptions) {
         notify({
           variant: "success",
           message: `Moved ${fileCount(transferred.length)} to ${target}.`,
-          durationMs: UNDO_TOAST_DURATION_MS,
-          action: { label: "Undo", run: () => void undoMove(transferred) },
+          undo: () => undoMove(transferred),
         });
       }
 

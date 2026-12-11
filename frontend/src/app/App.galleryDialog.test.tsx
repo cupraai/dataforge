@@ -238,7 +238,7 @@ describe("App: gallery item dialog", () => {
 
     const dialog = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
     await user.click(
-      within(dialog).getByRole("button", { name: "Resolve caption issue for sunset.png" }),
+      within(dialog).getByRole("button", { name: "Review caption issue for sunset.png" }),
     );
 
     const resolver = await screen.findByRole("dialog", {
@@ -256,7 +256,7 @@ describe("App: gallery item dialog", () => {
       );
     });
     expect(
-      within(reopened).queryByRole("button", { name: "Resolve caption issue for sunset.png" }),
+      within(reopened).queryByRole("button", { name: "Review caption issue for sunset.png" }),
     ).not.toBeInTheDocument();
   });
 
@@ -308,7 +308,7 @@ describe("App: gallery item dialog", () => {
 
     const dialog = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
     await user.click(
-      within(dialog).getByRole("button", { name: "Resolve caption issue for sunset.png" }),
+      within(dialog).getByRole("button", { name: "Review caption issue for sunset.png" }),
     );
 
     const resolver = await screen.findByRole("dialog", {
@@ -318,7 +318,7 @@ describe("App: gallery item dialog", () => {
 
     const reopened = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
     expect(
-      within(reopened).getByRole("button", { name: "Resolve caption issue for sunset.png" }),
+      within(reopened).getByRole("button", { name: "Review caption issue for sunset.png" }),
     ).toBeInTheDocument();
   });
 

@@ -13,6 +13,7 @@ import {
   CROP_HANDLES,
   CROP_READOUT_LINGER_MS,
   UPRIGHT,
+  cropPixelSize,
   isCornerHandle,
   moveCrop,
   readoutTransform,
@@ -128,14 +129,12 @@ export function CropOverlay({
 
   if (box.width <= 0 || box.height <= 0) return null;
 
-  const sourcePixels = {
-    width: round(sourceWidth * crop.width),
-    height: round(sourceHeight * crop.height),
-  };
-  const pixels =
-    orientation.rotate === 90 || orientation.rotate === 270
-      ? { width: sourcePixels.height, height: sourcePixels.width }
-      : sourcePixels;
+  const pixels = cropPixelSize(
+    crop,
+    { width: sourceWidth, height: sourceHeight },
+    orientation.rotate === 90 || orientation.rotate === 270,
+    round,
+  );
   const ratioLabel =
     aspectRatio === null ? exactAspectRatioLabel(pixels.width, pixels.height) : null;
   const style = {

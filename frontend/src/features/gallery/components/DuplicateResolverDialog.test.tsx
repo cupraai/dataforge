@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { dismissDuplicateGroup, resolveDuplicateGroup } from "@/features/gallery/api/duplicates";
 import type { DuplicateGroup } from "@/shared/types";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
+import * as mediaApi from "@/features/gallery/api/media";
 import { DuplicateResolverDialog } from "./DuplicateResolverDialog";
 
 vi.mock("@/features/gallery/api/duplicates", () => ({
@@ -45,6 +46,7 @@ function renderDialog(overrides: Partial<Parameters<typeof DuplicateResolverDial
     // Windows-like by default: the Recycle Bin path, where deleting is one click.
     deletesToTrash: true,
     onResolved: vi.fn<(deletedPaths: string[]) => void>(),
+    onRestored: vi.fn<() => void>(),
     ...overrides,
   };
   renderWithProviders(<DuplicateResolverDialog {...props} />);
@@ -57,7 +59,7 @@ beforeEach(() => {
     kept: "large.png",
     deleted: ["small.png"],
     failed: [],
-    leftovers: [],
+    deletes: [],
   });
   dismissGroup.mockResolvedValue({ cleared: ["small.png", "large.png"], failed: [] });
 });
@@ -116,6 +118,77 @@ describe("DuplicateResolverDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Skip" }));
     expect(onIndexChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it("picks the keeper with its number key and resolves with Ctrl+Enter", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    await user.keyboard("1");
+    const small = screen.getAllByRole("radio").find((c) => c.textContent?.includes("small.png"));
+    expect(small).toHaveAttribute("aria-checked", "true");
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() =>
+      expect(resolveGroup).toHaveBeenCalledWith(`${HOME_PATH}\\small.png`, [
+        `${HOME_PATH}\\large.png`,
+      ]),
+    );
+  });
+
+  it("shows each copy's caption, not only its length", () => {
+    renderDialog({
+      groups: [
+        group({
+          members: [
+            member("small.png", { description: "A red barn at dawn", has_description: true }),
+            member("large.png", { width: 2048, height: 2048, size: 9000 }),
+          ],
+        }),
+      ],
+    });
+
+    const small = screen.getAllByRole("radio").find((c) => c.textContent?.includes("small.png"));
+    expect(small).toHaveTextContent("A red barn at dawn");
+  });
+
+  it("offers Undo for the copies it sent to the Recycle Bin", async () => {
+    const user = userEvent.setup();
+    const small = `${HOME_PATH}\\small.png`;
+    resolveGroup.mockResolvedValue({
+      kept: "large.png",
+      deleted: ["small.png"],
+      failed: [],
+      deletes: [{ path: small, deleted: ["small.png"], retained: [], recycled: [small] }],
+    });
+    const restore = vi
+      .spyOn(mediaApi, "restoreDeletedMedia")
+      .mockResolvedValue({ restored: [small], missing: [], failed: [] });
+    const { onRestored } = renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    await waitFor(() => expect(restore).toHaveBeenCalledWith([small]));
+    await waitFor(() => expect(onRestored).toHaveBeenCalled());
+  });
+
+  it("still offers Undo for what went to the Recycle Bin when another delete failed", async () => {
+    const user = userEvent.setup();
+    const small = `${HOME_PATH}\\small.png`;
+    resolveGroup.mockResolvedValue({
+      kept: "large.png",
+      deleted: ["small.png"],
+      failed: ["tiny.png"],
+      deletes: [{ path: small, deleted: ["small.png"], retained: [], recycled: [small] }],
+    });
+    const props = renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Resolve" }));
+
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(screen.getByText("Could not delete tiny.png.")).toBeInTheDocument();
+    expect(props.onIndexChange).not.toHaveBeenCalled();
   });
 
   it("counts groups rather than files", () => {
@@ -188,7 +261,7 @@ describe("DuplicateResolverDialog", () => {
       kept: "large.png",
       deleted: [],
       failed: ["small.png"],
-      leftovers: [],
+      deletes: [],
     });
     const props = renderDialog();
 
@@ -310,6 +383,7 @@ describe("DuplicateResolverDialog", () => {
         onIndexChange={vi.fn<(index: number) => void>()}
         deletesToTrash
         onResolved={vi.fn<(deletedPaths: string[]) => void>()}
+        onRestored={vi.fn<() => void>()}
       />,
     );
 

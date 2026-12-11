@@ -1,4 +1,5 @@
 import { useCallback, useState, type RefObject } from "react";
+import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
 import {
   makeCompatibleCopy,
   probeVideoProjectSource,
@@ -27,7 +28,7 @@ interface ProjectSourcesOptions {
   apply: (result: EditResult) => boolean;
   setSelection: (ids: Set<string>) => void;
   setPreviewMode: (mode: PreviewMode) => void;
-  setMessage: (message: string | null) => void;
+  setMessage: (message: EditorNotice | null) => void;
   /** The file in the source monitor, and its marks. */
   sourceItem: GalleryItem | null;
   sourceRange: SourceRange;
@@ -68,7 +69,7 @@ export function useProjectSources({
       if (!sourceItem) return;
       const target = selectedClipsRef.current;
       if (mode !== "insert" && target.length !== 1) {
-        setMessage("Select the one clip on the timeline to replace.");
+        setMessage(notice.hint("Select the one clip on the timeline to replace."));
         return;
       }
       setBusy(true);
@@ -89,11 +90,11 @@ export function useProjectSources({
           if (apply(result)) {
             noteSource(result.project, info.path, info.name);
             setPreviewMode("timeline");
-            if (result.note) setMessage(result.note);
+            if (result.note) setMessage(notice.hint(result.note));
           }
         }
       } catch (caught) {
-        setMessage(formatApiError(caught));
+        setMessage(notice.error(formatApiError(caught)));
       } finally {
         setBusy(false);
       }
@@ -137,7 +138,7 @@ export function useProjectSources({
           setPreviewMode("timeline");
         }
       } catch (caught) {
-        setMessage(formatApiError(caught));
+        setMessage(notice.error(formatApiError(caught)));
       } finally {
         setBusy(false);
       }
@@ -151,7 +152,11 @@ export function useProjectSources({
       try {
         const info = await probeVideoProjectSource(path);
         if (project.sources.some((item) => item.id !== sourceId && item.name === info.name)) {
-          setMessage(`${info.name} is already a source of this project; relink to another file.`);
+          setMessage(
+            notice.refusal(
+              `${info.name} is already a source of this project; relink to another file.`,
+            ),
+          );
           return;
         }
         const relink = (source: VideoProjectSource): VideoProjectSource =>
@@ -175,7 +180,7 @@ export function useProjectSources({
           ),
         );
       } catch (caught) {
-        setMessage(formatApiError(caught));
+        setMessage(notice.error(formatApiError(caught)));
       } finally {
         setBusy(false);
       }
@@ -193,7 +198,7 @@ export function useProjectSources({
         const copy = await makeCompatibleCopy(status.path);
         await resolveSource(sourceId, copy.path);
       } catch (caught) {
-        setMessage(formatApiError(caught));
+        setMessage(notice.error(formatApiError(caught)));
       } finally {
         setConverting((current) => new Set([...current].filter((id) => id !== sourceId)));
       }

@@ -6,7 +6,12 @@ import {
   fetchVideoEditState,
   revertVideoEdit,
 } from "@/features/gallery/api/videoEdit";
-import { aspectIdForCrop, cropAspectRatio, type CropRect } from "@/features/gallery/lib/crop";
+import {
+  ORIGINAL_ASPECT_ID,
+  aspectIdForCrop,
+  cropAspectRatio,
+  type CropRect,
+} from "@/features/gallery/lib/crop";
 import {
   draftForDuration,
   draftFromSpec,
@@ -28,6 +33,7 @@ import { useMaskRegions, type MaskRegionControls } from "@/features/gallery/hook
 import { hasUsableDuration, formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
+import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
 import type { GalleryItem, StyleEffect, VideoEditSpec, VideoFrameRate } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
@@ -94,6 +100,9 @@ export interface VideoEdit extends MaskRegionControls {
   seekTo: (seconds: number) => void;
   togglePlay: () => void;
   resetDraft: () => void;
+  /** Steps back through the draft's changes since it was loaded or last applied. */
+  undoDraft: () => boolean;
+  redoDraft: () => boolean;
   apply: () => void;
   cancel: () => void;
   revert: () => void;
@@ -113,7 +122,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const [draft, setDraft] = useState<VideoEditDraft>(() => emptyDraft(Number.NaN));
   // Spec (no duration) so it survives the gap between an item swap and the new element reporting one.
   const [savedSpec, setSavedSpec] = useState<VideoEditSpec | null>(null);
-  const [aspectId, setAspectId] = useState("free");
+  const [aspectId, setAspectId] = useState(ORIGINAL_ASPECT_ID);
   const [cropActive, setCropActive] = useState(false);
   // Shared with the viewer's controls; remounts pick it up from the muted effect and
   // handleLoadedMetadata.
@@ -142,6 +151,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const ready =
     hasUsableDuration(duration) && sourceWidth > 0 && sourceHeight > 0 && loadedPath === path;
+  const history = useDraftHistory(draft, setDraft, ready ? (path ?? null) : null, savedSpec);
   const {
     applying,
     progress,
@@ -179,7 +189,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setDraft(emptyDraft(Number.NaN));
     setSourceFrameRate(null);
     setSavedSpec(null);
-    setAspectId("free");
+    setAspectId(ORIGINAL_ASPECT_ID);
     clearMaskSelection();
   }
   // Before the seeding effect below, which runs in the same commit.
@@ -487,6 +497,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     seekTo,
     togglePlay,
     resetDraft,
+    undoDraft: history.undo,
+    redoDraft: history.redo,
     apply,
     cancel,
     revert,

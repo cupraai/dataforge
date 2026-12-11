@@ -92,6 +92,8 @@ export function useDuplicateResolverOverlay(
     [onResolved],
   );
 
+  const handleRestored = useCallback(() => onResolved?.(), [onResolved]);
+
   return {
     openDuplicateResolver,
     overlay: {
@@ -102,6 +104,7 @@ export function useDuplicateResolverOverlay(
       onIndexChange: setIndex,
       deletesToTrash,
       onResolved: handleResolved,
+      onRestored: handleRestored,
     },
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
-import { isUncaptionedItem, nextIndexWhere } from "./reviewJump";
+import { isUncaptionedItem, nextIndexWhere, reviewProgressLabel } from "./reviewJump";
 
 const items = ["a", "b", "c", "d", "e"].map((name) =>
   mediaItem(`${name}.png`, HOME_PATH, { has_description: name === "a" || name === "d" }),
@@ -28,5 +28,20 @@ describe("nextIndexWhere", () => {
   it("reports -1 when nothing matches", () => {
     const none = items.map((item) => ({ ...item, has_description: true }));
     expect(nextIndexWhere(none, 0, isUncaptionedItem, 1)).toBe(-1);
+  });
+});
+
+describe("reviewProgressLabel", () => {
+  it("counts what a review pass has left", () => {
+    const withIssue = mediaItem("f.png", HOME_PATH, {
+      has_description: true,
+      has_issue_file: true,
+    });
+    expect(reviewProgressLabel([...items, withIssue])).toBe("3 uncaptioned · 1 with issues");
+  });
+
+  it("says nothing once every file is captioned and clean", () => {
+    const done = items.map((item) => ({ ...item, has_description: true }));
+    expect(reviewProgressLabel(done)).toBeNull();
   });
 });

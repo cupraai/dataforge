@@ -87,7 +87,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
 
     deleted: list[str] = []
     failed: list[str] = []
-    leftovers: list[MediaDeleteResponse] = []
+    deletes: list[MediaDeleteResponse] = []
     for path in discard_paths:
         try:
             result = delete_media_with_sidecars(path)
@@ -95,9 +95,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
             failed.append(path.name)
             continue
         deleted.append(path.name)
-        response = MediaDeleteResponse.model_validate(result)
-        if response.retained:
-            leftovers.append(response)
+        deletes.append(MediaDeleteResponse.model_validate(result))
 
     # Otherwise two files remain with no finding.
     if not failed:
@@ -107,7 +105,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return DuplicateResolveResponse(
-        kept=keep_path.name, deleted=deleted, failed=failed, leftovers=leftovers
+        kept=keep_path.name, deleted=deleted, failed=failed, deletes=deletes
     )
 
 

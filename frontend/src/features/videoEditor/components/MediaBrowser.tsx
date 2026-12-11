@@ -21,6 +21,7 @@ import { formatApiError } from "@/shared/api/http";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 import type { GalleryItem } from "@/shared/types";
+import { VIDEO_PROJECT_VIDEO_EXTENSIONS } from "@/shared/constants";
 import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
 import { galleryItemThumbnailPreviewUrl } from "@/features/gallery/lib/thumbnail";
 import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
@@ -32,6 +33,10 @@ import { ToolButton } from "./ToolButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
 export type MediaView = "grid" | "list";
+
+const EDITOR_VIDEO_FORMATS = VIDEO_PROJECT_VIDEO_EXTENSIONS.map((extension) =>
+  extension.slice(1).toUpperCase(),
+).join(", ");
 
 type MediaFilter = EditorMediaKind | "all";
 
@@ -205,7 +210,7 @@ function MediaList({
           title={usable.length === 0 ? "No usable media here" : "No matches"}
           description={
             usable.length === 0
-              ? "This folder has no MP4, MOV, M4V, image or WAV/MP3 files."
+              ? `This folder has no ${EDITOR_VIDEO_FORMATS} videos, images, or audio the editor can use.`
               : "Nothing matches the search and filter."
           }
         />
