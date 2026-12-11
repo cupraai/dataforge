@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import httpx
 
+from app_settings import update_app_settings
 from comfy_settings import FILL_TEMPLATES_DIR, FillSettings
 from external.comfy_workflows import (
     ComfyWorkflowError,
@@ -26,6 +27,7 @@ from image_fill_workflow import (
     fill_prompt_text,
     load_fill_template,
 )
+from schemas import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings, mock_comfy_client
 
 SETTINGS = FillSettings(
@@ -217,6 +219,39 @@ class PresetStateTests(unittest.TestCase):
         self.assertFalse(states["fast"].available)
         self.assertIn("loras", states["fast"].reason or "")
         self.assertIn("qwen_image_2.1_turbo_lora_avg_rank_178_bf16", states["fast"].reason or "")
+
+    def test_subfolder_files_match_whichever_separator_the_setting_uses(self) -> None:
+        # ComfyUI lists subfolder files with its host's separator.
+        for typed, listed in (("/", "\\"), ("\\", "/")):
+            with self.subTest(typed=typed):
+                update_app_settings(
+                    AppSettingsUpdate(
+                        fill_diffusion_model=f"QW21{typed}model.safetensors",
+                        fill_text_encoder=f"te{typed}encoder.safetensors",
+                        fill_vae=f"QW21{typed}vae.safetensors",
+                        fill_turbo_lora=f"QW21{typed}turbo.safetensors",
+                    )
+                )
+                models = {
+                    "UNETLoader": [f"QW21{listed}model.safetensors"],
+                    "CLIPLoader": [f"te{listed}encoder.safetensors"],
+                    "VAELoader": [f"QW21{listed}vae.safetensors"],
+                    "LoraLoaderModelOnly": [f"QW21{listed}turbo.safetensors"],
+                }
+
+                states = self.describe(object_info(models=models))
+
+                self.assertTrue(states["fast"].available, states["fast"].reason)
+                self.assertTrue(states["quality"].available, states["quality"].reason)
+
+    def test_a_separator_never_matches_a_different_file(self) -> None:
+        update_app_settings(AppSettingsUpdate(fill_turbo_lora="QW21/turbo.safetensors"))
+        models = {**DEFAULT_MODELS, "LoraLoaderModelOnly": ["QW22\\turbo.safetensors"]}
+
+        states = self.describe(object_info(models=models))
+
+        self.assertFalse(states["fast"].available)
+        self.assertIn("QW21/turbo.safetensors", states["fast"].reason or "")
 
     def test_newer_combo_descriptions_are_read_too(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:

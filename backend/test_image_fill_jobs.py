@@ -52,8 +52,11 @@ class FakeComfy:
         polls: int = 1,
         queue: Callable[[], dict] | None = None,
         output: Callable[[Image.Image], Image.Image] | None = None,
+        models: dict[str, tuple[str, list[str]]] | None = None,
     ) -> None:
         self.polls = polls
+        #: Loader class to its file input and listed files; ComfyUI describes others as `{}`.
+        self.models = models or {}
         self.queue = queue or (lambda: {"queue_running": [[0, "p-1", {}]], "queue_pending": []})
         self.output = output or (lambda source: Image.new("RGB", source.size, (255, 0, 255)))
         self.uploads: list[Image.Image] = []
@@ -68,6 +71,13 @@ class FakeComfy:
     def handler(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
         self.calls.append((method, path))
+        class_type = path.removeprefix("/object_info/")
+        if class_type in self.models:
+            key, files = self.models[class_type]
+            info = {"input": {"required": {key: [files, {}]}}}
+            return httpx.Response(200, json={class_type: info})
+        if path.startswith("/object_info/"):
+            return httpx.Response(200, json={})
         if path == "/upload/image":
             self.uploads.append(uploaded_image(request))
             return httpx.Response(200, json={"name": f"u{len(self.uploads)}.png", "subfolder": ""})
@@ -242,6 +252,30 @@ class SuccessTests(FillJobCase):
         titled = {node.get("_meta", {}).get("title"): node["inputs"] for node in prompt.values()}
         self.assertEqual(titled["DataForge Steps"]["value"], 8)
         self.assertEqual(by_class["KSampler"]["cfg"], 1.0)
+
+    def test_subfolder_files_are_sent_as_comfyui_lists_them(self) -> None:
+        update_app_settings(
+            AppSettingsUpdate(
+                fill_diffusion_model="QW21/model.safetensors",
+                fill_turbo_lora="QW21/turbo.safetensors",
+            )
+        )
+        fake = FakeComfy(
+            models={
+                "UNETLoader": ("unet_name", ["QW21\\model.safetensors"]),
+                "LoraLoaderModelOnly": ("lora_name", ["QW21\\turbo.safetensors"]),
+                "VAELoader": ("vae_name", ["QW21\\other_vae.safetensors"]),
+            }
+        )
+
+        operation = self.run_fill(fake, self.request(preset="fast"))
+
+        self.assertEqual(operation.status, "succeeded", operation.error)
+        by_class = {node["class_type"]: node["inputs"] for node in fake.prompts[0].values()}
+        self.assertEqual(by_class["UNETLoader"]["unet_name"], "QW21\\model.safetensors")
+        self.assertEqual(by_class["LoraLoaderModelOnly"]["lora_name"], "QW21\\turbo.safetensors")
+        # A file ComfyUI does not list is sent as set, so ComfyUI names it.
+        self.assertEqual(by_class["VAELoader"]["vae_name"], "qwen_image_2.1_vae_bf16.safetensors")
 
     def test_a_second_fill_is_generated_on_top_of_the_first(self) -> None:
         first = solid_asset(

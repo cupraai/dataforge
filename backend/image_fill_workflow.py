@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import httpx
@@ -141,6 +141,48 @@ def build_fill_prompt(
     return prompt
 
 
+def _comfy_spelling(wanted: str, options: list[str]) -> str | None:
+    """ComfyUI lists subfolder files with its host's separator; a setting may use either."""
+    if wanted in options:
+        return wanted
+    key = wanted.replace("\\", "/")
+    return next((option for option in options if option.replace("\\", "/") == key), None)
+
+
+def _loader_files(
+    template: FillTemplate,
+    nodes: dict[str, dict[str, Any] | None],
+    settings: FillSettings,
+) -> list[tuple[str, str, str, str | None]]:
+    """Setting, folder, the file as set, and as ComfyUI lists it (None when it is not listed)."""
+    files: list[tuple[str, str, str, str | None]] = []
+    for _, class_type in _loader_nodes(template.workflow.prompt):
+        key, setting, folder = _LOADERS[class_type]
+        wanted = getattr(settings, setting)
+        info = nodes.get(class_type)
+        options = combo_options(info, key) if info is not None else None
+        listed = wanted if options is None else _comfy_spelling(wanted, options)
+        files.append((setting, folder, wanted, listed))
+    return files
+
+
+def with_comfy_file_names(
+    client: httpx.Client, template: FillTemplate, settings: FillSettings
+) -> FillSettings:
+    """Each loader file as ComfyUI lists it; an unlisted one stays as set, for ComfyUI to name."""
+    classes = {class_type for _, class_type in _loader_nodes(template.workflow.prompt)}
+    try:
+        nodes = {class_type: fetch_node_info(client, class_type) for class_type in classes}
+    except ComfyError:
+        return settings
+    listed = {
+        setting: name
+        for setting, _, _, name in _loader_files(template, nodes, settings)
+        if name is not None
+    }
+    return replace(settings, **listed)
+
+
 def _missing_nodes_reason(missing: list[str]) -> str:
     names = ", ".join(sorted(missing))
     return f"Update ComfyUI for Qwen-Image 2.1 support: it lacks {names}."
@@ -160,12 +202,8 @@ def _preset_reason(
     if missing:
         return _missing_nodes_reason(missing)
 
-    for _, class_type in _loader_nodes(template.workflow.prompt):
-        key, setting, folder = _LOADERS[class_type]
-        wanted = getattr(settings, setting)
-        info = nodes[class_type]
-        options = combo_options(info, key) if info is not None else None
-        if options is not None and wanted not in options:
+    for _, folder, wanted, listed in _loader_files(template, nodes, settings):
+        if listed is None:
             return (
                 f'ComfyUI has no {folder} file "{wanted}". Download it, or choose another in '
                 "Settings > Integrations."
