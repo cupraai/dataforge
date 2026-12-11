@@ -46,6 +46,7 @@ from image_fill_workflow import (
     build_fill_prompt,
     fill_prompt_text,
     load_fill_template,
+    with_comfy_file_names,
 )
 from image_io import load_image_for_edit
 from media_claims import claim
@@ -237,6 +238,7 @@ def _generate(job: _Job, work: Path) -> FillAsset:
     _write_png(job.inputs.model_mask, mask_path)
 
     with open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS) as client:
+        settings = with_comfy_file_names(client, job.template, settings)
         image_ref = upload_media(client, image_path, name=image_path.name)
         mask_ref = upload_media(client, mask_path, name=mask_path.name)
         prompt = build_fill_prompt(

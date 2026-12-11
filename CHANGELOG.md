@@ -25,6 +25,7 @@ version heading when a minor or major version is cut.
 ### Fixed
 
 - **Auto-caption** shows **Failed** with the reason when the model's replies were too short or not in the requested format, instead of **Completed** with a green check while no caption was written.
+- Generative fill finds model files in a ComfyUI subfolder whether the setting separates folders with `/` or `\`. Before, a Fill model, text encoder, VAE or Turbo LoRA named with the other slash made its preset unavailable.
 
 ## 0.18.0 - 2026-12-09
 
