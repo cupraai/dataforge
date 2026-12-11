@@ -1472,7 +1472,6 @@ class ComfyRunStartRequest(JobSelectionRequest, ComfyRunJobSettings):
     #: Uses the file's embedded workflow for each generation. Its settings are not remembered.
     source: ComfyEmbeddedSource | None = None
     #: What a generation's source loader loads; none runs the workflow without the loader.
-    #: Never remembered.
     start_path: str | None = None
 
 
@@ -1480,6 +1479,8 @@ class ComfyRunPresetSettings(ComfyPresetSettings):
     """What Run ComfyUI workflow remembers for one preset."""
 
     mode: ComfyRunMode | None = None
+    #: The start file of its last generation; the dialog drops one not in the open folder.
+    start_path: str | None = None
 
 
 class ComfyRunSettingsResponse(ComfyGenerateOutputSettings):

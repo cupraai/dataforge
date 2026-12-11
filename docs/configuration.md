@@ -26,7 +26,7 @@ Environment variables cover startup options and supply defaults for Settings; se
 | --- | --- |
 | **Appearance > Color scheme** | Light, Dark, or System |
 | **Appearance > Gallery** | Caption length on large and small cards; megapixels and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview |
-| **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, and word suggestions |
+| **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, word suggestions, and whether Ideogram captions show their bounding boxes |
 | **Notifications** | **Show desktop notifications** and **Send to the desktop** |
 | **Vision model > Server** | Connection and limits |
 | **Vision model > Sampling** | Separate profiles for thinking and for thinking off |
@@ -276,7 +276,7 @@ These are choices in each job's dialog, not environment variables. Most are reme
 
 **ComfyUI jobs:**
 
-- **Run ComfyUI workflow** remembers the last preset globally, and per preset its prompt, inputs, and whether it last ran with **Edit** or **Generate**, with the seed only after **Edit**. The start file is never remembered. Overwrite permission, generations, prefix and caption are remembered per folder.
+- **Run ComfyUI workflow** remembers the last preset globally, and per preset its prompt, inputs, and whether it last ran with **Edit** or **Generate**, its seed, and the start file of its last generation (offered again only while that file is in the open folder). Overwrite permission, generations, prefix and caption are remembered per folder.
 - **LoRA showcase** remembers its whole last run per folder, seeds included; showcase sets are shared by every folder.
 - **Keep original metadata** is on by default and remembered across individual and bulk acceptance; see [candidate review](comfyui.md#review-candidates) for supported formats.
 

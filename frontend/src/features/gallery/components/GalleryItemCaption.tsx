@@ -11,14 +11,8 @@ import {
   iconMessageWarning,
   iconPencilLine,
 } from "@/shared/icons";
-import {
-  editsAsIdeogramCaption,
-  ideogramBoxes,
-  ideogramCaptionIssues,
-} from "@/shared/lib/ideogramCaption";
-import { useShowIdeogramBoxes } from "@/features/gallery/hooks/useShowIdeogramBoxes";
-import { Checkbox } from "@/shared/ui/Checkbox";
-import { isJsonCaption, jsonCaptionError } from "@/shared/lib/jsonCaption";
+import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
+import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
@@ -27,12 +21,6 @@ import { CaptionEditor } from "@/shared/ui/CaptionEditor";
 import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
-
-function ideogramNote(issues: string[]): string | null {
-  if (issues.length === 0) return null;
-  const [first, ...rest] = issues;
-  return `Ideogram: ${[first, ...rest.map((issue) => issue.charAt(0).toLowerCase() + issue.slice(1))].join(", ")}`;
-}
 
 /** A leave whose caption save failed, waiting on the user. */
 interface LeaveFailure {
@@ -90,20 +78,8 @@ export function GalleryItemCaption({
     captionDisplay.variant === "success" ? "Add a caption..." : captionDisplay.message;
   const canRestoreBackup = backupCaption !== null && backupCaption.trim() !== caption.trim();
   const json = isJsonCaption(caption, item.caption_extension);
-  const jsonError = json ? jsonCaptionError(caption) : null;
-  const jsonNote =
-    jsonError !== null
-      ? `Invalid JSON: ${jsonError}`
-      : json
-        ? ideogramNote(ideogramCaptionIssues(caption))
-        : null;
-  const { showBoxes, setShowBoxes } = useShowIdeogramBoxes();
-  // Boxes are drawn over still images only; the toggle shows where they can be. While a key is
-  // half typed the JSON does not parse, and a caption that names boxes keeps them up.
-  const hasBoxes =
-    item.media_type === "image" &&
-    json &&
-    (jsonError === null ? ideogramBoxes(caption).length > 0 : caption.includes('"bbox"'));
+  const jsonNote = json ? jsonCaptionNote(caption) : null;
+  const { showIdeogramBoxes } = useEditorOptions();
 
   return (
     <div className="gallery-item-dialog__caption-editor">
@@ -175,14 +151,6 @@ export function GalleryItemCaption({
           )}
         </div>
       </div>
-      {hasBoxes && !showingBackupDiff && (
-        <Checkbox
-          className="gallery-item-dialog__boxes-toggle"
-          label="Show bounding boxes"
-          checked={showBoxes}
-          onChange={setShowBoxes}
-        />
-      )}
       {showingBackupDiff && (
         <div
           className="gallery-item-dialog__caption-compare"
@@ -218,8 +186,8 @@ export function GalleryItemCaption({
         aria-label={`Caption for ${item.name}`}
         aria-invalid={saveState === "error" || conflict}
         json={json}
-        ideogram={json && editsAsIdeogramCaption(caption)}
-        boxMarkers={hasBoxes && showBoxes}
+        // The viewer draws boxes over still images only.
+        boxMarkers={item.media_type === "image" && showIdeogramBoxes}
         onActiveElementChange={onActiveElementChange}
         onChange={editor.handleCaptionChange}
         editable={!leaving && !editor.captionLocked}

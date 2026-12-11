@@ -909,14 +909,13 @@ class JobSettingsPersistenceTests(unittest.TestCase):
                             "prompt_text": body["prompt_text"],
                             "inputs": {},
                             "mode": None,
+                            "start_path": None,
                         }
                     },
                 },
             )
 
-    def test_a_comfy_generation_remembers_its_prompt_per_preset_and_its_output_not_seed(
-        self,
-    ) -> None:
+    def test_a_comfy_generation_remembers_its_prompt_and_seed_per_preset(self) -> None:
         with TempMediaFolder() as root:
             body = self._run("comfy_run", root)
 
@@ -930,11 +929,11 @@ class JobSettingsPersistenceTests(unittest.TestCase):
                     "caption_from_prompt": body["caption_from_prompt"],
                     "by_preset": {
                         body["preset"]: {
-                            # A remembered seed would repeat the last images.
-                            "seed": None,
+                            "seed": body["seed"],
                             "prompt_text": body["prompt_text"],
                             "inputs": body["inputs"],
                             "mode": None,
+                            "start_path": None,
                         }
                     },
                 },

@@ -15,6 +15,8 @@ export interface FieldControlProps {
 }
 
 interface FieldProps {
+  /** The control's id, for a caller that must find the control; one is made otherwise. */
+  id?: string;
   label: ReactNode;
   /** Beside the label, such as a menu that inserts into the control. */
   labelEnd?: ReactNode;
@@ -27,8 +29,17 @@ interface FieldProps {
 }
 
 /** A labelled form control in the app's field rhythm. */
-export function Field({ label, labelEnd, hint, error, className, children }: FieldProps) {
-  const id = useId();
+export function Field({
+  id: givenId,
+  label,
+  labelEnd,
+  hint,
+  error,
+  className,
+  children,
+}: FieldProps) {
+  const madeId = useId();
+  const id = givenId ?? madeId;
   const noteId = `${id}-note`;
   const note = error ?? hint;
   const labelElement = (

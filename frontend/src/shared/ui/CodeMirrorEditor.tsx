@@ -15,6 +15,7 @@ import {
   useRef,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
 } from "react";
 import { classNames } from "@/shared/lib/classNames";
 import { closeCodeEditorSearchPanel } from "@/shared/lib/codeEditorSearch";
@@ -53,6 +54,16 @@ function languageExtension(language: CodeEditorLanguage): Extension {
   return [];
 }
 
+/**
+ * A gutter click, such as a fold, would focus CodeMirror's scroller, which it makes focusable; the
+ * fold itself runs on click, which this leaves alone.
+ */
+function keepGutterClickUnfocused(event: MouseEvent<HTMLDivElement>) {
+  if (event.target instanceof Element && event.target.closest(".cm-gutters")) {
+    event.preventDefault();
+  }
+}
+
 function focusAtEnd(view: EditorView) {
   view.focus();
   view.dispatch({ selection: { anchor: view.state.doc.length } });
@@ -65,6 +76,8 @@ export interface CodeMirrorEditorProps {
   placeholder?: string;
   className?: string;
   editable?: boolean;
+  /** False keeps a read-only view out of the tab order and unfocused by clicks. */
+  focusable?: boolean;
   /** Focus the editor once it exists, with the cursor at the end of the text. */
   autoFocus?: boolean;
   /** Extra extensions merged after the built-in language/search setup. */
@@ -73,6 +86,7 @@ export interface CodeMirrorEditorProps {
   spellcheck?: boolean;
   spellcheckLanguage?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   "aria-invalid"?: boolean;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -87,11 +101,13 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       placeholder,
       className,
       editable = true,
+      focusable = true,
       autoFocus = false,
       extensions: extraExtensions,
       spellcheck = language === "markdown" || language === "plaintext",
       spellcheckLanguage = "en",
       "aria-label": ariaLabel,
+      "aria-describedby": ariaDescribedBy,
       "aria-invalid": ariaInvalid,
       onChange,
       onBlur,
@@ -151,9 +167,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
     );
 
     const extensions = useMemo(() => {
-      const attrs: Record<string, string> = {
-        tabindex: "0",
-      };
+      const attrs: Record<string, string> = focusable ? { tabindex: "0" } : {};
       if (spellcheck) {
         attrs.spellcheck = "true";
         attrs.lang = spellcheckLanguage;
@@ -162,6 +176,9 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       }
       if (ariaLabel) {
         attrs["aria-label"] = ariaLabel;
+      }
+      if (ariaDescribedBy) {
+        attrs["aria-describedby"] = ariaDescribedBy;
       }
       if (ariaInvalid) {
         attrs["aria-invalid"] = "true";
@@ -190,10 +207,12 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
 
       return viewExtensions;
     }, [
+      ariaDescribedBy,
       ariaInvalid,
       ariaLabel,
       brackets,
       extraExtensions,
+      focusable,
       id,
       language,
       lineWrap,
@@ -207,6 +226,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
         className={classNames("code-editor", className)}
         data-scroll-lock-allow
         onKeyDownCapture={handleKeyDownCapture}
+        onMouseDownCapture={focusable ? undefined : keepGutterClickUnfocused}
         onBlur={handleBlur}
       >
         <CodeMirror
@@ -220,6 +240,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
           value={value}
           placeholder={placeholder}
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           aria-invalid={ariaInvalid || undefined}
           editable={editable}
           extensions={extensions}

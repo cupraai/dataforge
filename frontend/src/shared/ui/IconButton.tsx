@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
-import { iconLoader2, type AppIcon } from "@/shared/icons";
+import type { CopyState } from "@/shared/hooks/useCopyFeedback";
+import { iconCheck, iconLoader2, iconX, type AppIcon } from "@/shared/icons";
 import type { AnchoredSide } from "@/shared/lib/anchoredPosition";
 import { classNames } from "@/shared/lib/classNames";
 import { ariaKeyShortcuts, type ShortcutDefinition } from "@/shared/lib/shortcuts";
@@ -32,9 +33,13 @@ interface IconButtonProps extends Omit<
   shape?: "square" | "round";
   pressed?: boolean;
   busy?: boolean;
+  /** A copy's outcome: the icon turns to a tick or a cross and the tooltip stays open on it. */
+  feedback?: CopyState;
   type?: "button" | "submit";
   ref?: Ref<HTMLButtonElement>;
 }
+
+const FEEDBACK_ICONS: Partial<Record<CopyState, AppIcon>> = { copied: iconCheck, error: iconX };
 
 export function IconButton({
   icon,
@@ -48,6 +53,7 @@ export function IconButton({
   shape = "square",
   pressed,
   busy = false,
+  feedback = "idle",
   type = "button",
   disabled,
   className,
@@ -70,19 +76,25 @@ export function IconButton({
         `icon-button--${variant}`,
         tone && `icon-button--${tone}`,
         shape === "round" && "icon-button--round",
+        feedback !== "idle" && `icon-button--${feedback}`,
         className,
       )}
       aria-label={label}
       disabled={disabled || busy}
     >
-      <Icon icon={busy ? iconLoader2 : icon} spin={busy} />
+      <Icon icon={busy ? iconLoader2 : (FEEDBACK_ICONS[feedback] ?? icon)} spin={busy} />
       {children}
     </button>
   );
 
   if (tooltip === false) return button;
   return (
-    <Tooltip content={tooltip ?? label} shortcut={shortcut} placement={tooltipPlacement}>
+    <Tooltip
+      content={tooltip ?? label}
+      shortcut={shortcut}
+      placement={tooltipPlacement}
+      open={feedback !== "idle"}
+    >
       {button}
     </Tooltip>
   );

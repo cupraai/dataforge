@@ -357,6 +357,21 @@ class RunJobTests(unittest.TestCase):
             caption = (workspace.folder / "txt2img_0002.txt").read_text(encoding="utf-8")
             self.assertEqual(caption.strip(), "a harbour")
 
+    def test_a_json_prompt_becomes_a_json_caption(self) -> None:
+        prompt = '{"high_level_description": "a harbour"}'
+        with Workspace() as workspace:
+            run_with(
+                comfy_handler(),
+                workspace.folder,
+                count=1,
+                prompt_text=prompt,
+                caption_from_prompt=True,
+            )
+
+            self.assertNotIn("txt2img_0001.txt", workspace.names())
+            caption = (workspace.folder / "txt2img_0001.json").read_text(encoding="utf-8")
+            self.assertEqual(caption.strip(), prompt)
+
     def test_an_empty_prompt_captions_with_the_text_the_preset_ran(self) -> None:
         with Workspace() as workspace:
             run_with(comfy_handler(), workspace.folder, count=1, caption_from_prompt=True)

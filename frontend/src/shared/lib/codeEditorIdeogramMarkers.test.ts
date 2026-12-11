@@ -1,17 +1,17 @@
 import { jsonLanguage } from "@codemirror/lang-json";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { ideogramElementStarts } from "./codeEditorIdeogramMarkers";
+import { ideogramElementRanges } from "./codeEditorIdeogramMarkers";
 
 // The setup file stubs the JSON language for component tests; this needs its parser.
 vi.unmock("@codemirror/lang-json");
 
 function starts(doc: string): string[] {
-  return ideogramElementStarts(jsonLanguage.parser.parse(doc), doc).map((from) =>
+  return ideogramElementRanges(jsonLanguage.parser.parse(doc), doc).map(({ from }) =>
     doc.slice(from, from + 6),
   );
 }
 
-describe("ideogramElementStarts", () => {
+describe("ideogramElementRanges", () => {
   it("finds each element of the layout in order, whatever its kind", () => {
     const doc = JSON.stringify(
       {

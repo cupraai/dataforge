@@ -114,9 +114,9 @@ import { VideoEditPanel } from "./VideoEditPanel";
 import { AudioEditPanel } from "./AudioEditPanel";
 import { ZoomableImage } from "./ZoomableImage";
 import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
-import { useShowIdeogramBoxes } from "@/features/gallery/hooks/useShowIdeogramBoxes";
+import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import { ideogramBoxes, type IdeogramBox } from "@/shared/lib/ideogramCaption";
-import { isJsonCaption, jsonCaptionError } from "@/shared/lib/jsonCaption";
+import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import { useStagePaging } from "@/features/gallery/hooks/useStagePaging";
 import { AudioWaveform } from "./AudioWaveform";
 import { videoOriginalUrl } from "@/features/gallery/api/videoEdit";
@@ -212,14 +212,12 @@ export function GalleryItemDialog({
   const hasComfyWorkflow = useComfyWorkflowFlag(item?.path);
 
   const captionEditor = useGalleryItemCaption({ item, onCaptionSaved });
-  const { showBoxes } = useShowIdeogramBoxes();
-  const boxesShown = showBoxes && isJsonCaption(captionEditor.caption, item.caption_extension);
+  const { showIdeogramBoxes } = useEditorOptions();
+  const boxesShown =
+    showIdeogramBoxes && isJsonCaption(captionEditor.caption, item.caption_extension);
   // `null` while the JSON does not parse, as when a key is half typed.
   const parsedBoxes = useMemo(
-    () =>
-      boxesShown && jsonCaptionError(captionEditor.caption) === null
-        ? ideogramBoxes(captionEditor.caption)
-        : null,
+    () => (boxesShown ? ideogramBoxes(captionEditor.caption) : null),
     [boxesShown, captionEditor.caption],
   );
   // The last boxes that parsed stay up mid-edit instead of blinking out with every keystroke.

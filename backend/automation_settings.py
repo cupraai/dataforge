@@ -121,14 +121,17 @@ def _remember_comfy_run_settings(body: BaseModel, folder_key: str) -> None:
             run.model_dump(include=set(_ComfyFolderSettings.model_fields))
         ),
     )
-    # A generation's seed never, or the next open repeats the last images.
-    seed = None if comfy_run_generates(run.preset, None, run.mode) else run.seed
-    payload = run.model_dump(mode="json", include=set(ComfyRunPresetSettings.model_fields))
     envelope = _COMFY_STORE.get()
+    payload = run.model_dump(mode="json", include=set(ComfyRunPresetSettings.model_fields))
+    # An edit loads no start file, so it keeps the one the preset last generated from.
+    if comfy_run_generates(run.preset, None, run.mode):
+        start_path = getattr(body, "start_path", None)
+    else:
+        start_path = envelope.by_preset.get(run.preset, {}).get("start_path")
     _COMFY_STORE.save(
         _ComfyPresetEnvelope(
             preset=run.preset,
-            by_preset={**envelope.by_preset, run.preset: {**payload, "seed": seed}},
+            by_preset={**envelope.by_preset, run.preset: {**payload, "start_path": start_path}},
         )
     )
 

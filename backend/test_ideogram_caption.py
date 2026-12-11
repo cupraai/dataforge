@@ -8,6 +8,7 @@ from ideogram_caption import (
     dump_ideogram_caption,
     ideogram_description,
     ideogram_outline,
+    ideogram_prompt_summary,
     is_ideogram_caption,
     json_strings,
     map_ideogram_prose,
@@ -27,6 +28,18 @@ HAND_WRITTEN = """{
     ]
   }
 }"""
+
+
+class IdeogramPromptSummaryTests(unittest.TestCase):
+    def test_names_a_prompt_by_its_description_or_edit_summary(self) -> None:
+        edit = {"instruction_caption": {"high_level_instruction": " Snow on the roof. "}}
+        self.assertEqual(ideogram_prompt_summary(json.dumps(edit)), "Snow on the roof.")
+        self.assertEqual(ideogram_prompt_summary('{"high_level_description": "A dog."}'), "A dog.")
+
+    def test_anything_else_is_named_by_its_own_text(self) -> None:
+        for text in ("A dog.", '{"instruction_caption": {}}', '{"caption": "x"}', "{broken", "[1]"):
+            with self.subTest(text=text):
+                self.assertEqual(ideogram_prompt_summary(text), text)
 
 
 class IdeogramDescriptionTests(unittest.TestCase):

@@ -576,6 +576,53 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     expect(screen.getByLabelText("Seed")).toHaveAttribute("placeholder", "Preset's own");
   });
 
+  it("notes a JSON prompt that will not parse, tied to the field", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    const prompt = screen.getByLabelText("Prompt");
+    await user.type(prompt, '{{"high_level_description": "a lake"');
+
+    const note = screen.getByText(/^Invalid JSON:/);
+    expect(prompt.getAttribute("aria-describedby")).toContain(note.closest("p")?.id);
+  });
+
+  it("notes what Ideogram would read differently in an Ideogram prompt", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    await user.type(screen.getByLabelText("Prompt"), '{{"high_level_description": "a lake"}');
+
+    expect(screen.getByText("Ideogram: Missing compositional_deconstruction")).toBeInTheDocument();
+  });
+
+  it("checks an Ideogram 4.6 edit instruction against its own format", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    await user.type(
+      screen.getByLabelText("Prompt"),
+      '{{"instruction_caption": {{"high_level_instruction": "Snow on the roof"}}',
+    );
+
+    expect(
+      screen.getByText(/^Ideogram: Missing content_change_instructions, missing content_that/),
+    ).toBeInTheDocument();
+  });
+
+  it("adds no note to a prose prompt", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    await user.type(screen.getByLabelText("Prompt"), "a lake at dawn");
+
+    expect(screen.queryByText(/Invalid JSON|Ideogram:/)).not.toBeInTheDocument();
+  });
+
   it("shows the seed an empty field runs as its placeholder", async () => {
     const listed = presets(["upscale-2x"]);
     listed.presets[0] = { ...listed.presets[0], saved_seed: 815 };
@@ -1218,6 +1265,36 @@ describe("ComfyRunDialog with a preset that loads a file", () => {
 
     await screen.findByRole("radiogroup", { name: "Workflow presets" });
     expect(within(whatItDoes()).getByRole("radio", { name: "Generate" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Start image: none" })).toBeInTheDocument();
+  });
+
+  it("starts from the start image it last generated from", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog(
+      settings({
+        preset: "i2v",
+        by_preset: { i2v: saved({ mode: "generate", start_path: START.path }) },
+      }),
+      { folderItems: [START] },
+    );
+
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+    expect(screen.getByRole("button", { name: "Start image: start.png" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start workflow" }));
+
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ startPath: START.path }));
+  });
+
+  it("drops a remembered start image that is not in the open folder", async () => {
+    renderDialog(
+      settings({
+        preset: "i2v",
+        by_preset: { i2v: saved({ mode: "generate", start_path: "C:\\elsewhere\\gone.png" }) },
+      }),
+      { folderItems: [START] },
+    );
+
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
     expect(screen.getByRole("button", { name: "Start image: none" })).toBeInTheDocument();
   });
 

@@ -115,14 +115,15 @@ Click a file to edit its caption in the inspector.
 | The caption is not UTF-8 text | The editor stays read-only; **Replace caption** writes new text over it |
 | You want the text you opened with | **Revert** |
 
-**JSON captions.** Structured captions, such as Ideogram 4 or MOSS-Image JSON prompts, open in a JSON editor with syntax highlighting and matched brackets. A caption is JSON when it is a `<stem>.json` file, or when its text starts with `{`. It is an **Ideogram caption** when it is a JSON object with a `high_level_description`; the other required fields are checked, not needed to be one.
+**JSON captions.** Structured captions, such as Ideogram 4 or MOSS-Image JSON prompts, open in a JSON editor with syntax highlighting and matched brackets. A caption is JSON when it is a `<stem>.json` file, or when its text starts with `{`. It is an **Ideogram caption** when it is a JSON object with a `high_level_description`, even while other required fields are missing; a note names those.
 
 - While the JSON does not parse, a note under the editor says where it breaks. It still autosaves, so nothing is lost mid-edit.
 - Click the arrow beside a line number to fold the object or list that starts on it; folds show while the pointer is over the line numbers.
 - Cards and list rows show only the `high_level_description` of an Ideogram caption.
-- An image whose Ideogram caption has `bbox` elements shows each box over the picture, in its own colour and numbered in the order of `elements`; the editor puts the same numbered colour chip in front of each boxed element. While the cursor is in an element, its box stands out and the others fade. **Show bounding boxes** under the caption heading turns them off or on for every image; the choice is saved.
+- An image whose Ideogram caption has `bbox` elements shows each box over the picture, in its own colour and numbered in the order of `elements`; the editor puts the same numbered colour chip in front of each boxed element. While the cursor is in an element, its box stands out and the others fade. **Show bounding boxes** in **Settings > Appearance > Editor** turns them off or on for every image.
 - In an Ideogram caption, a note names what Ideogram would read differently: a missing `compositional_deconstruction` (without it Ideogram reads the JSON as plain text), an empty description, top-level keys out of order, `photo` beside `art_style`, a palette over 16 colours (5 for an element) or with values that are not `#RRGGBB`, an element without a valid `type`, `desc`, `text` or `bbox`, or a prompt over Ideogram's 10,000 characters as compact JSON, past which the last elements are lost.
-- An Ideogram caption shows a swatch beside each `#RRGGBB` colour. Type a quote where a key goes, or press `Ctrl+Space`, for the keys that belong there; after `"type":` or `"medium":` it offers Ideogram's values.
+- An Ideogram caption shows a swatch beside each `#RRGGBB` colour. Type a quote where a key goes, or press `Ctrl+Space`, for the keys that belong there; after `"type":` or `"medium":` it offers Ideogram's values. A caption just started with `{` gets them too.
+- An Ideogram 4.6 [edit instruction](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md) (`instruction_caption`) is checked and completed the same way, against its own format. Cards and list rows show its `high_level_instruction`.
 - When `scene.txt` and `scene.json` both exist, the `.txt` is the caption. A new caption is a `.txt`, except one a job writes in an [Ideogram format](#job-reference), which is a `.json`; caption jobs write into whichever file is the caption.
 | The folder has a [backup](#caption-backups) of this caption | **Compare** or **Restore** it |
 

@@ -1,21 +1,98 @@
-/** Ideogram 4.x JSON captions: https://docs.ideogram.ai/prompting/json-prompting */
-const DESCRIPTION_KEY = "high_level_description";
-const STYLE_KEY = "style_description";
-const LAYOUT_KEY = "compositional_deconstruction";
-/** Ideogram reads its top-level keys in this order. */
-const TOP_LEVEL_KEYS = [DESCRIPTION_KEY, STYLE_KEY, LAYOUT_KEY];
-const LAYOUT_KEYS = ["background", "elements"];
+/**
+ * Ideogram's two JSON prompt formats, as captions and as ComfyUI prompts:
+ * - a caption, for text to image: https://docs.ideogram.ai/prompting/json-prompting
+ * - an edit instruction, for Ideogram 4.6 image to image:
+ *   https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md
+ */
+export const DESCRIPTION_KEY = "high_level_description";
+export const STYLE_KEY = "style_description";
+export const LAYOUT_KEY = "compositional_deconstruction";
+/** A caption's keys, in the order Ideogram reads them. */
+export const CAPTION_KEYS = [DESCRIPTION_KEY, STYLE_KEY, LAYOUT_KEY];
+/** A photograph takes `photo`, anything else `art_style`. */
+export const STYLE_KEYS = [
+  "aesthetics",
+  "lighting",
+  "photo",
+  "medium",
+  "art_style",
+  "color_palette",
+];
+export const LAYOUT_KEYS = ["background", "elements"];
+export const ELEMENT_KEYS = ["type", "bbox", "text", "desc", "color_palette"];
 const MAX_IMAGE_PALETTE = 16;
 const MAX_ELEMENT_PALETTE = 5;
-/** Ideogram 4.5 and 4.6 read this much of a prompt; past it the last elements are lost. */
-const PROMPT_CHAR_LIMIT = 10_000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+/** Ideogram 4.5 and 4.6 read this much of a prompt; past it the end is lost. */
+const PROMPT_CHAR_LIMIT = 10_000;
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export const INSTRUCTION_KEY = "instruction_caption";
+const SUMMARY_KEY = "high_level_instruction";
+/**
+ * An instruction's entry lists, in the order Ideogram reads them: what a note calls each, and the
+ * entry types Ideogram's edit model was trained on there.
+ */
+export const INSTRUCTION_LISTS = {
+  content_change_instructions: {
+    name: "Content change",
+    types: [
+      "object_reference:object_modify",
+      "object_reference:object_move",
+      "object_add",
+      "object_remove",
+      "character_reference:character_modify",
+      "character_reference:character_move",
+      "character_add",
+      "character_remove",
+      "text_reference:text_modify",
+      "text_reference:text_move",
+      "text_add",
+      "text_remove",
+      "style_reference",
+      "perspective_shift",
+      "spot_change",
+      "background_variation",
+      "color_palette",
+      "layout_reference",
+      "background_removal",
+      "ui_change",
+      "inpainting",
+      "upscale",
+      "resolution_changes",
+      "aspect_ratio_changes",
+      "general_edits",
+    ],
+  },
+  content_that_stay_the_same: {
+    name: "Kept content",
+    types: [
+      "object_reference:object_same",
+      "character_reference:character_same",
+      "text_reference:text_same",
+      "background_reference",
+      "layout_reference",
+      "style_reference",
+    ],
+  },
+  style_change_instructions: {
+    name: "Style change",
+    types: ["style_reference", "style_transfer", "color_palette"],
+  },
+  style_that_stay_the_same: { name: "Kept style", types: ["style_reference", "color_palette"] },
+} satisfies Record<string, { name: string; types: readonly string[] }>;
+export type InstructionList = keyof typeof INSTRUCTION_LISTS;
+export const INSTRUCTION_LIST_KEYS = Object.keys(INSTRUCTION_LISTS) as InstructionList[];
+/** An instruction's keys, in the order Ideogram reads them. */
+export const INSTRUCTION_KEYS = [SUMMARY_KEY, ...INSTRUCTION_LIST_KEYS];
+const ENTRY_KEYS = ["type", "desc"];
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
+function parseObject(text: string): JsonObject | null {
   if (!text.trimStart().startsWith("{")) return null;
   try {
     const data: unknown = JSON.parse(text);
@@ -25,19 +102,28 @@ function parseObject(text: string): Record<string, unknown> | null {
   }
 }
 
+const ROOT_KEYS = [...CAPTION_KEYS, INSTRUCTION_KEY];
+
 /**
- * Whether a caption is an Ideogram caption: a JSON object with a description. The other
- * required fields are checked by {@link ideogramCaptionIssues}, not needed to be detected.
+ * Whether the editor offers Ideogram's keys and swatches: JSON that names one of Ideogram's
+ * top-level keys, or no key yet, so a caption started from `{` gets them too. Read from the
+ * text, so a half-typed key that breaks the JSON keeps them.
  */
-export function isIdeogramCaption(text: string): boolean {
-  const data = parseObject(text);
-  return data !== null && DESCRIPTION_KEY in data;
+export function editsAsIdeogram(text: string): boolean {
+  if (!text.trimStart().startsWith("{")) return false;
+  return ROOT_KEYS.some((key) => text.includes(`"${key}"`)) || !/"\s*:/.test(text);
+}
+
+function outOfOrder(object: JsonObject, order: readonly string[]): boolean {
+  const present = Object.keys(object).filter((key) => order.includes(key));
+  return present.join() !== order.filter((key) => present.includes(key)).join();
 }
 
 function paletteIssue(value: unknown, limit: number, owner: string): string | null {
   if (!Array.isArray(value)) return `${owner} color_palette is not a list`;
-  if (value.length > limit)
+  if (value.length > limit) {
     return `${owner} color_palette has ${value.length} colors, over ${limit}`;
+  }
   const bad = value.find((color) => typeof color !== "string" || !HEX_COLOR.test(color));
   return bad === undefined
     ? null
@@ -87,7 +173,7 @@ function elementIssues(element: unknown, index: number): string[] {
   return issues;
 }
 
-function layoutIssues(data: Record<string, unknown>): string[] {
+function layoutIssues(data: JsonObject): string[] {
   if (!(LAYOUT_KEY in data)) return [`Missing ${LAYOUT_KEY}`];
   const layout = data[LAYOUT_KEY];
   if (!isObject(layout)) return [`${LAYOUT_KEY} is not an object`];
@@ -99,15 +185,7 @@ function layoutIssues(data: Record<string, unknown>): string[] {
   return [...issues, ...layout.elements.flatMap(elementIssues)];
 }
 
-/**
- * What Ideogram would read differently than intended: it takes JSON without the required fields
- * as plain text, and drops what runs past its prompt limit. Empty for anything that is not an
- * Ideogram caption, or does not parse.
- */
-export function ideogramCaptionIssues(text: string): string[] {
-  const data = parseObject(text);
-  if (data === null || !(DESCRIPTION_KEY in data)) return [];
-
+function captionIssues(data: JsonObject): string[] {
   const issues: string[] = [];
   const description = data[DESCRIPTION_KEY];
   if (typeof description !== "string" || !description.trim()) {
@@ -115,37 +193,87 @@ export function ideogramCaptionIssues(text: string): string[] {
   }
   if (STYLE_KEY in data) issues.push(...styleIssues(data[STYLE_KEY]));
   issues.push(...layoutIssues(data));
-
-  const present = Object.keys(data).filter((key) => TOP_LEVEL_KEYS.includes(key));
-  const expected = TOP_LEVEL_KEYS.filter((key) => present.includes(key));
-  if (present.join() !== expected.join()) {
-    issues.push(`Keys out of order: ${expected.join(", ")}`);
-  }
-  const length = JSON.stringify(data).length;
-  if (length > PROMPT_CHAR_LIMIT) {
-    issues.push(
-      `${length.toLocaleString("en-US")} characters as compact JSON, over Ideogram's ` +
-        `${PROMPT_CHAR_LIMIT.toLocaleString("en-US")}: the last elements may be lost`,
-    );
+  if (outOfOrder(data, CAPTION_KEYS)) {
+    issues.push(`Keys out of order: ${CAPTION_KEYS.filter((key) => key in data).join(", ")}`);
   }
   return issues;
 }
 
-/**
- * Whether the editor treats a caption as Ideogram's: detected, or still naming the description
- * while a key is half typed and the JSON does not parse.
- */
-export function editsAsIdeogramCaption(text: string): boolean {
-  return (
-    isIdeogramCaption(text) ||
-    (text.trimStart().startsWith("{") && text.includes(`"${DESCRIPTION_KEY}"`))
-  );
+function entryIssues(entry: unknown, index: number, list: InstructionList): string[] {
+  const name = `${INSTRUCTION_LISTS[list].name} ${index + 1}`;
+  if (!isObject(entry)) return [`${name} is not an object`];
+  const issues: string[] = [];
+  const types: readonly string[] = INSTRUCTION_LISTS[list].types;
+  if (typeof entry.type !== "string") issues.push(`${name} has no type`);
+  else if (!types.includes(entry.type)) {
+    issues.push(`${name} type ${JSON.stringify(entry.type)} is not one Ideogram knows there`);
+  }
+  if (typeof entry.desc !== "string" || !entry.desc.trim()) issues.push(`${name} has no desc`);
+  const extra = Object.keys(entry).filter((key) => !ENTRY_KEYS.includes(key));
+  if (extra.length > 0) issues.push(`${name} has ${extra.join(", ")}: only type and desc`);
+  else if (outOfOrder(entry, ENTRY_KEYS)) issues.push(`${name} keys out of order: type, desc`);
+  return issues;
 }
 
-/** What a preview shows of a caption: an Ideogram caption's description, else the caption as is. */
+function instructionIssues(data: JsonObject): string[] {
+  const issues: string[] = [];
+  const beside = Object.keys(data).filter((key) => key !== INSTRUCTION_KEY);
+  if (beside.length > 0) issues.push(`${beside.join(", ")} beside ${INSTRUCTION_KEY}`);
+  const instruction = data[INSTRUCTION_KEY];
+  if (!isObject(instruction)) return [...issues, `${INSTRUCTION_KEY} is not an object`];
+
+  const summary = instruction[SUMMARY_KEY];
+  if (!(SUMMARY_KEY in instruction)) issues.push(`Missing ${SUMMARY_KEY}`);
+  else if (typeof summary !== "string" || !summary.trim()) issues.push(`Empty ${SUMMARY_KEY}`);
+  for (const list of INSTRUCTION_LIST_KEYS) {
+    const entries = instruction[list];
+    if (!(list in instruction)) issues.push(`Missing ${list}`);
+    else if (!Array.isArray(entries)) issues.push(`${list} is not a list`);
+    else issues.push(...entries.flatMap((entry, index) => entryIssues(entry, index, list)));
+  }
+  const unknown = Object.keys(instruction).filter((key) => !INSTRUCTION_KEYS.includes(key));
+  if (unknown.length > 0) issues.push(`Unknown ${unknown.join(", ")} in ${INSTRUCTION_KEY}`);
+  if (outOfOrder(instruction, INSTRUCTION_KEYS)) {
+    issues.push(`Keys out of order: ${INSTRUCTION_KEYS.join(", ")}`);
+  }
+  return issues;
+}
+
+function lengthIssue(data: JsonObject, lost: string): string[] {
+  const length = JSON.stringify(data).length;
+  if (length <= PROMPT_CHAR_LIMIT) return [];
+  const count = (n: number) => n.toLocaleString("en-US");
+  return [
+    `${count(length)} characters as compact JSON, over Ideogram's ${count(PROMPT_CHAR_LIMIT)}: ` +
+      `${lost} may be lost`,
+  ];
+}
+
+/**
+ * What Ideogram would read differently than intended: it takes JSON without the required fields
+ * as plain text, and drops what runs past its prompt limit. Empty for anything that is not an
+ * Ideogram caption or edit instruction, or does not parse.
+ */
+export function ideogramIssues(text: string): string[] {
+  const data = parseObject(text);
+  if (data !== null && INSTRUCTION_KEY in data) {
+    return [...instructionIssues(data), ...lengthIssue(data, "the last entries")];
+  }
+  if (data !== null && DESCRIPTION_KEY in data) {
+    return [...captionIssues(data), ...lengthIssue(data, "the last elements")];
+  }
+  return [];
+}
+
+/**
+ * What a preview shows of a caption: an Ideogram caption's description or an edit instruction's
+ * summary, else the caption as is.
+ */
 export function captionPreviewText(text: string): string {
-  const description = parseObject(text)?.[DESCRIPTION_KEY];
-  return typeof description === "string" && description.trim() ? description.trim() : text;
+  const data = parseObject(text);
+  const instruction = data?.[INSTRUCTION_KEY];
+  const summary = isObject(instruction) ? instruction[SUMMARY_KEY] : data?.[DESCRIPTION_KEY];
+  return typeof summary === "string" && summary.trim() ? summary.trim() : text;
 }
 
 const BOX_COLORS = 8;
@@ -171,16 +299,18 @@ function gridValue(value: unknown): number | null {
     : null;
 }
 
-/** The boxed elements of a parsed Ideogram caption; a bbox is [y_min, x_min, y_max, x_max]. */
-export function ideogramBoxes(text: string): IdeogramBox[] {
+/**
+ * The boxed elements of an Ideogram caption; a bbox is [y_min, x_min, y_max, x_max]. `null` while
+ * the JSON does not parse, as when a key is half typed, so a viewer can keep the last boxes up.
+ */
+export function ideogramBoxes(text: string): IdeogramBox[] | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
-  if (!isObject(data) || !(DESCRIPTION_KEY in data)) return [];
-  const layout = data[LAYOUT_KEY];
+  const layout = isObject(data) && DESCRIPTION_KEY in data ? data[LAYOUT_KEY] : null;
   const elements = isObject(layout) ? layout.elements : null;
   if (!Array.isArray(elements)) return [];
 

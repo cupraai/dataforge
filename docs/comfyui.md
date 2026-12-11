@@ -84,6 +84,8 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 
 **Saved** beside **Prompt** in every ComfyUI dialog keeps prompts under a name, for any folder; inserting one adds it after the text already typed.
 
+A prompt that starts with `{` is edited as JSON, as in the caption editor. For an [Ideogram 4](https://docs.ideogram.ai/prompting/json-prompting) prompt, typing a quote offers its keys, colors show as swatches, and a line under **Prompt** names invalid JSON or what Ideogram would read differently. Ideogram 4.6 edit presets take an [instruction caption](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md) instead: a single `instruction_caption` object whose lists hold `type` and `desc` entries. Its keys and each list's `type` values are offered the same way, and the line names missing fields, out-of-order keys and types Ideogram does not know in that list. The workflow map and showcase items name an Ideogram prompt by its `high_level_description` or `high_level_instruction`.
+
 **File names**
 
 - **Pattern.** Files are named `<prefix>_0001.png` onwards, as `.png`, `.mp4`, `.mov` or `.gif`. A workflow that writes any other format fails that generation.
@@ -97,7 +99,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 - **Seed.** Leave it empty for a new random seed per generation. A number seeds the first generation and counts up for each one after, so running the same settings again repeats the images. Each file's row in the Jobs drawer names its seed.
 - **Where the seed goes.** The seed goes to the **DataForge Seed** node, or, when the preset has none, to every sampler that holds its own `seed` or `noise_seed`, edit presets included. A preset with neither repeats the same settings each time.
 - **Prompt.** An empty field runs the prompt saved in the preset.
-- **Save as caption** saves the prompt the run used, typed or saved, as each file's `.txt` caption. It is unavailable for presets without a **DataForge Prompt** node.
+- **Save as caption** saves the prompt the run used, typed or saved, as each file's `.txt` caption, or as a `.json` caption when the prompt is a JSON object. It is unavailable for presets without a **DataForge Prompt** node.
 - **What is kept.** The file is saved exactly as ComfyUI wrote it, including its embedded workflow, so the [ComfyUI badge](#inspect-embedded-workflows) can show how it was made. It must decode before it gets a name in the folder; video validation needs ffmpeg.
 - **Failures.** A generation that fails is reported and the rest continue. Files a failed batch already wrote are kept.
 - **Cancel.** Cancelling stops after the current generation is interrupted or removed from ComfyUI's queue.
@@ -106,7 +108,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 
 **Start files**
 
-- **One for the run.** The chosen file is uploaded to ComfyUI once and loaded by every generation of the run. It is not remembered for the next run.
+- **One for the run.** The chosen file is uploaded to ComfyUI once and loaded by every generation of the run. The next run of the same preset starts from it again while it is still in the open folder.
 - **Without one.** The run leaves out the loader and the nodes that only prepare its file. That works when the workflow takes the file through an optional input, such as `first_frame` on MiniMax H3's image-to-video node. Otherwise the job stops before generating anything and names the node that requires it.
 - **Two loaders.** A workflow with two untitled loaders, such as first and last frame, cannot run; title the one that takes the start file `DataForge Input`.
 
@@ -378,6 +380,7 @@ Click the **ComfyUI** badge in a file's detail view to inspect its embedded prom
 
 - **Formats.** This works for PNG, MP4, MOV, and M4V, including files made outside DataForge.
 - **Stripping metadata** removes the embedded workflow.
+- **Prompts.** A JSON prompt, such as an Ideogram caption, is shown laid out and highlighted, with foldable objects. The copy button beside each prompt's node name copies the prompt exactly as the workflow holds it.
 - **Copy workflow** copies the part of the workflow that leads to the selected output. Paste it onto the ComfyUI canvas to load it; this replaces the open tab's graph. It needs the editor workflow ComfyUI embeds alongside the prompt, so it is unavailable for files that carry only the API format.
 - **Generate with this workflow...** This opens **Run ComfyUI workflow** with the selected output and its prompt. Choose the number of generations and start the run directly from the embedded workflow. If the output's workflow loads an image or video, pick a [start file](#start-files) the same way. An output whose workflow has two untitled loaders cannot run, and a file's own workflow only generates.
 

@@ -4,7 +4,7 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder, type Extension } from "@codemirror/state";
 import {
   Decoration,
@@ -15,9 +15,25 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { ideogramElementRanges } from "@/shared/lib/codeEditorIdeogramMarkers";
-
-type JsonTree = ReturnType<typeof syntaxTree>;
-type JsonNode = JsonTree["topNode"];
+import {
+  completeTree,
+  propertyName,
+  type JsonNode,
+  type JsonTree,
+} from "@/shared/lib/codeEditorJsonTree";
+import {
+  CAPTION_KEYS,
+  DESCRIPTION_KEY,
+  ELEMENT_KEYS,
+  INSTRUCTION_KEY,
+  INSTRUCTION_KEYS,
+  INSTRUCTION_LIST_KEYS,
+  INSTRUCTION_LISTS,
+  LAYOUT_KEY,
+  LAYOUT_KEYS,
+  STYLE_KEY,
+  STYLE_KEYS,
+} from "@/shared/lib/ideogramCaption";
 
 const HEX_STRING = /^"#[0-9a-fA-F]{6}"$/;
 
@@ -81,44 +97,49 @@ const ideogramColorSwatches = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-const TOP_KEYS = ["high_level_description", "style_description", "compositional_deconstruction"];
-/** Ideogram's style keys; a photograph takes `photo`, anything else `art_style`. */
-const STYLE_KEYS = ["aesthetics", "lighting", "photo", "medium", "art_style", "color_palette"];
-const LAYOUT_KEYS = ["background", "elements"];
-const ELEMENT_KEYS = ["type", "bbox", "text", "desc", "color_palette"];
 const MEDIUMS = ["photograph", "illustration", "3d_render", "painting", "graphic_design"];
+/** Paths as {@link container} spells them: the keys leading to an object, `[]` for a list item. */
+const ELEMENT_PATH = `${LAYOUT_KEY}/elements/[]`;
+const entryPath = (list: string) => `${INSTRUCTION_KEY}/${list}/[]`;
 
+/** Keys by the path of the object they go in; the root's are {@link rootKeys}. */
 const KEYS_BY_PATH: Record<string, readonly string[]> = {
-  "": TOP_KEYS,
-  style_description: STYLE_KEYS,
-  compositional_deconstruction: LAYOUT_KEYS,
-  "compositional_deconstruction/elements/[]": ELEMENT_KEYS,
+  [STYLE_KEY]: STYLE_KEYS,
+  [LAYOUT_KEY]: LAYOUT_KEYS,
+  [ELEMENT_PATH]: ELEMENT_KEYS,
+  [INSTRUCTION_KEY]: INSTRUCTION_KEYS,
+  ...Object.fromEntries(INSTRUCTION_LIST_KEYS.map((list) => [entryPath(list), ["type", "desc"]])),
 };
 
-const VALUES_BY_KEY: Record<string, { path: string; values: readonly string[] }> = {
-  type: { path: "compositional_deconstruction/elements/[]", values: ["obj", "text"] },
-  medium: { path: "style_description", values: MEDIUMS },
+/** An empty root also offers the edit instruction, which stands alone. */
+function rootKeys(present: Set<string>): readonly string[] {
+  if (present.has(INSTRUCTION_KEY)) return [];
+  return CAPTION_KEYS.some((key) => present.has(key))
+    ? CAPTION_KEYS
+    : [...CAPTION_KEYS, INSTRUCTION_KEY];
+}
+
+const VALUES_BY_KEY: Record<string, { path: string; values: readonly string[] }[]> = {
+  type: [
+    { path: ELEMENT_PATH, values: ["obj", "text"] },
+    ...INSTRUCTION_LIST_KEYS.map((list) => ({
+      path: entryPath(list),
+      values: INSTRUCTION_LISTS[list].types,
+    })),
+  ],
+  medium: [{ path: STYLE_KEY, values: MEDIUMS }],
 };
 
 const KEY_DETAILS: Record<string, string> = {
-  high_level_description: "required",
-  compositional_deconstruction: "required",
+  [DESCRIPTION_KEY]: "required",
+  [LAYOUT_KEY]: "required",
+  [INSTRUCTION_KEY]: "edit with reference images",
+  ...Object.fromEntries(INSTRUCTION_KEYS.map((key) => [key, "required"])),
   photo: "photographs",
   art_style: "anything else",
   bbox: "[y_min, x_min, y_max, x_max]",
   text: "text elements",
 };
-
-function keyName(text: string, property: JsonNode): string | null {
-  const name = property.getChild("PropertyName");
-  if (!name) return null;
-  try {
-    const key: unknown = JSON.parse(text.slice(name.from, name.to));
-    return typeof key === "string" ? key : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The innermost object or list around `pos`, and the keys leading to it. */
 function container(tree: JsonTree, text: string, pos: number) {
@@ -127,7 +148,7 @@ function container(tree: JsonTree, text: string, pos: number) {
   if (!node) return null;
   const path: string[] = [];
   for (let parent = node.parent; parent; parent = parent.parent) {
-    if (parent.name === "Property") path.unshift(keyName(text, parent) ?? "?");
+    if (parent.name === "Property") path.unshift(propertyName(text, parent) ?? "?");
     else if (parent.name === "Array") path.unshift("[]");
   }
   return { node, path: path.join("/") };
@@ -170,7 +191,8 @@ export interface IdeogramCompletions {
   options: { label: string; insert: string; detail?: string }[];
 }
 
-const TYPED = /"?[\w]*$/;
+// Instruction types hold a colon, as in "object_reference:object_move".
+const TYPED = /"?[\w:]*$/;
 const KEY_BEFORE = /"((?:[^"\\]|\\.)*)"\s*$/;
 
 /**
@@ -196,16 +218,19 @@ export function ideogramCompletions(
 
   if (previous === ":") {
     const key = KEY_BEFORE.exec(before.slice(0, -1))?.[1];
-    const known = key === undefined ? undefined : VALUES_BY_KEY[key];
-    if (!known || known.path !== around.path) return null;
+    const known =
+      key === undefined
+        ? undefined
+        : VALUES_BY_KEY[key]?.find((entry) => entry.path === around.path);
+    if (!known) return null;
     const options = known.values.map((value) => ({ label: value, insert: `"${value}"` }));
     return { from, to, typed: typed.replace(/^"/, ""), options };
   }
 
   if ((previous !== "{" && previous !== ",") || around.node.name !== "Object") return null;
-  const keys = KEYS_BY_PATH[around.path];
-  if (!keys) return null;
   const present = objectKeys(text, around.node.from);
+  const keys = around.path === "" ? rootKeys(present) : KEYS_BY_PATH[around.path];
+  if (!keys) return null;
   const options = keys
     .filter((key) => !present.has(key))
     .map((key) => {
@@ -217,8 +242,7 @@ export function ideogramCompletions(
 
 function completionSource(context: CompletionContext): CompletionResult | null {
   const { state, pos, explicit } = context;
-  const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
-  const found = ideogramCompletions(tree, state.doc.toString(), pos, explicit);
+  const found = ideogramCompletions(completeTree(state), state.doc.toString(), pos, explicit);
   if (!found) return null;
   const closed = found.to > pos;
   const options = found.options.map((option): Completion => ({
@@ -235,7 +259,7 @@ function completionSource(context: CompletionContext): CompletionResult | null {
     },
   }));
   // Matched on what follows the quote, so the list filters as the key is typed.
-  return { from: pos - found.typed.length, to: pos, options, validFor: /^\w*$/ };
+  return { from: pos - found.typed.length, to: pos, options, validFor: /^[\w:]*$/ };
 }
 
 /** Ideogram keys and values as you type a quote, or on Ctrl+Space. */
@@ -268,8 +292,7 @@ export function ideogramActiveElement(onChange: {
     const { state } = update;
     let next: number | null = null;
     if (update.view.hasFocus) {
-      const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
-      const ranges = ideogramElementRanges(tree, state.doc.toString());
+      const ranges = ideogramElementRanges(completeTree(state), state.doc.toString());
       next = activeIdeogramElement(ranges, state.selection.main.head);
     }
     if (next === last) return;

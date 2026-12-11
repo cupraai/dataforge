@@ -1001,9 +1001,10 @@
     flex: 1;
     flex-direction: column;
 
-    textarea {
+    .code-editor {
       flex: 1;
       min-height: 5.5rem;
+      max-height: none;
       resize: none;
     }
   }
@@ -1179,10 +1180,11 @@
     flex: 1 0 auto;
 
     // A definite base, or the pane would hold the prompt's four rows and the column scroll.
-    .comfy-preset-layout__prompt textarea {
+    // Three lines at the least, so a note under a JSON prompt fits a form already full.
+    .comfy-preset-layout__prompt .code-editor {
       flex: 1 1 5rem;
       height: 5rem;
-      min-height: 5rem;
+      min-height: 4.5rem;
     }
   }
 
@@ -1381,4 +1383,22 @@
       max-height: none;
     }
   }
+}
+
+// What a JSON prompt's reader would get wrong, on one line under the prompt.
+.comfy-prompt-field__note {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  color: var(--warning);
+}
+
+.comfy-prompt-field__note-icon {
+  @include icon-size-sm;
+  flex-shrink: 0;
+}
+
+.comfy-prompt-field__note-text {
+  @include truncate;
 }

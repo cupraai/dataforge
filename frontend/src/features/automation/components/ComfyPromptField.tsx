@@ -1,7 +1,12 @@
-import { useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
 import { appendSnippet } from "@/features/automation/lib/appendSnippet";
-import { Field, TextArea } from "@/shared/ui/Field";
+import { iconCircleAlert } from "@/shared/icons";
+import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
+import { CaptionEditor } from "@/shared/ui/CaptionEditor";
+import { Field } from "@/shared/ui/Field";
+import { Icon } from "@/shared/ui/Icon";
+import { Tooltip } from "@/shared/ui/Tooltip";
 
 interface ComfyPromptFieldProps {
   value: string;
@@ -16,7 +21,16 @@ interface ComfyPromptFieldProps {
   onChange: (text: string) => void;
 }
 
-/** The ComfyUI dialogs' prompt, which takes the form's spare height. */
+/** Focuses the editor the field labels: its editable content, or the control itself. */
+function focusEditor(id: string) {
+  const host = document.getElementById(id);
+  (host?.querySelector<HTMLElement>("[contenteditable='true']") ?? host)?.focus();
+}
+
+/**
+ * The ComfyUI dialogs' prompt, which takes the form's spare height. A prompt opening with `{` is
+ * edited as JSON, with Ideogram 4 keys offered and checked as in the caption editor.
+ */
 export function ComfyPromptField({
   value,
   blocked,
@@ -26,10 +40,13 @@ export function ComfyPromptField({
   labelEnd,
   onChange,
 }: ComfyPromptFieldProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const editorId = useId();
   const shown = blocked ? "" : value;
+  const json = isJsonCaption(shown, null);
+  const note = json ? jsonCaptionNote(shown) : null;
   return (
     <Field
+      id={editorId}
       label="Prompt"
       labelEnd={
         <>
@@ -40,23 +57,35 @@ export function ComfyPromptField({
             disabled={disabled || blocked}
             onInsert={(text) => {
               onChange(appendSnippet(value, text));
-              inputRef.current?.focus();
+              focusEditor(editorId);
             }}
           />
         </>
       }
+      hint={
+        note && (
+          <span className="comfy-prompt-field__note">
+            <Icon icon={iconCircleAlert} className="comfy-prompt-field__note-icon" />
+            <Tooltip content={note} whenTruncated>
+              <span className="comfy-prompt-field__note-text">{note}</span>
+            </Tooltip>
+          </span>
+        )
+      }
       className="comfy-preset-layout__prompt"
     >
       {(control) => (
-        <TextArea
-          {...control}
-          ref={inputRef}
-          aria-describedby={hintId}
-          rows={4}
+        <CaptionEditor
+          id={control.id}
+          aria-label="Prompt"
+          aria-describedby={
+            [hintId, control["aria-describedby"]].filter(Boolean).join(" ") || undefined
+          }
           value={shown}
           placeholder={blocked ? "This preset has no prompt node" : placeholder}
-          disabled={disabled || blocked}
-          onChange={(event) => onChange(event.target.value)}
+          editable={!disabled && !blocked}
+          json={json}
+          onChange={onChange}
         />
       )}
     </Field>

@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder, type EditorState, type Extension } from "@codemirror/state";
 import {
   Decoration,
@@ -8,33 +8,13 @@ import {
   type EditorView,
   type ViewUpdate,
 } from "@codemirror/view";
-import { ideogramBoxColor, ideogramBoxes } from "@/shared/lib/ideogramCaption";
-
-type JsonTree = ReturnType<typeof syntaxTree>;
-type JsonNode = JsonTree["topNode"];
-
-const VALUE_NODES = new Set(["Object", "Array", "String", "Number", "True", "False", "Null"]);
-
-export function values(node: JsonNode): JsonNode[] {
-  const found: JsonNode[] = [];
-  for (let child = node.firstChild; child; child = child.nextSibling) {
-    if (VALUE_NODES.has(child.name)) found.push(child);
-  }
-  return found;
-}
-
-export function propertyValue(text: string, object: JsonNode, key: string): JsonNode | null {
-  for (const property of object.getChildren("Property")) {
-    const name = property.getChild("PropertyName");
-    if (!name) continue;
-    try {
-      if (JSON.parse(text.slice(name.from, name.to)) === key) return values(property)[0] ?? null;
-    } catch {
-      // A key still being typed names nothing.
-    }
-  }
-  return null;
-}
+import {
+  completeTree,
+  propertyValue,
+  values,
+  type JsonTree,
+} from "@/shared/lib/codeEditorJsonTree";
+import { ideogramBoxColor, ideogramBoxes, LAYOUT_KEY } from "@/shared/lib/ideogramCaption";
 
 /** Where each item of `compositional_deconstruction.elements` is in a parsed JSON text. */
 export function ideogramElementRanges(
@@ -42,16 +22,11 @@ export function ideogramElementRanges(
   text: string,
 ): { from: number; to: number }[] {
   const caption = tree.topNode.getChild("Object");
-  const layout = caption && propertyValue(text, caption, "compositional_deconstruction");
+  const layout = caption && propertyValue(text, caption, LAYOUT_KEY);
   const elements = layout?.name === "Object" ? propertyValue(text, layout, "elements") : null;
   return elements?.name === "Array"
     ? values(elements).map((element) => ({ from: element.from, to: element.to }))
     : [];
-}
-
-/** Where each item of `compositional_deconstruction.elements` starts in a parsed JSON text. */
-export function ideogramElementStarts(tree: JsonTree, text: string): number[] {
-  return ideogramElementRanges(tree, text).map((range) => range.from);
 }
 
 class BoxMarker extends WidgetType {
@@ -73,28 +48,19 @@ class BoxMarker extends WidgetType {
   }
 }
 
-function parses(text: string): boolean {
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The boxes the image overlay draws, so a marker shows exactly when its box does; `null` while
  * the JSON does not parse, as when a key is half typed.
  */
 function boxMarkers(state: EditorState): DecorationSet | null {
   const text = state.doc.toString();
-  if (!parses(text)) return null;
-  const boxed = new Set(ideogramBoxes(text).map((box) => box.index));
+  const boxes = ideogramBoxes(text);
+  if (boxes === null) return null;
+  const boxed = new Set(boxes.map((box) => box.index));
   if (boxed.size === 0) return Decoration.none;
 
-  const tree = ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state);
   const builder = new RangeSetBuilder<Decoration>();
-  ideogramElementStarts(tree, text).forEach((from, index) => {
+  ideogramElementRanges(completeTree(state), text).forEach(({ from }, index) => {
     if (!boxed.has(index)) return;
     builder.add(from, from, Decoration.widget({ widget: new BoxMarker(index), side: -1 }));
   });

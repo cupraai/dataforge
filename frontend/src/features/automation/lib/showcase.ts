@@ -1,3 +1,4 @@
+import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import type { ComfyLora, ComfyShowcaseItem } from "@/shared/types";
 
 /** The backend's ``LABEL_EXCERPT_LENGTH``: a label falls back to the prompt cut to this. */
@@ -10,7 +11,8 @@ export function showcaseItemTitle(
 ): string {
   const label = item.label.trim();
   if (label) return label;
-  const line = item.prompt_text
+  // An Ideogram prompt is named by its description, not its opening brace.
+  const line = captionPreviewText(item.prompt_text)
     .split(/\r?\n/)
     .map((part) => part.trim())
     .find(Boolean);

@@ -12,6 +12,7 @@ from comfy_embedded_generation import embedded_generation, generation_workflow
 from comfy_metadata import read_media_metadata_values
 from comfy_switches import BOOLEAN_SWITCHES, INDEXED_INPUT, INDEXED_SWITCHES, is_switch_side
 from external.comfy_workflows import ComfyWorkflow, ComfyWorkflowError
+from ideogram_caption import ideogram_prompt_summary
 from media_dimensions import MediaInfo, media_info
 from schemas import (
     ComfyMapNodeKind,
@@ -715,8 +716,9 @@ def _prompt_box_id(prompt: PromptText) -> str:
 
 
 def _prompt_box_text(text: str) -> tuple[str, list[str]]:
-    """The label and the tooltip text."""
-    return " ".join(text.split())[:80], [text[:500]]
+    """The label and the tooltip text; an Ideogram prompt is labelled by its summary."""
+    label = ideogram_prompt_summary(text)
+    return " ".join(label.split())[:80], [text[:500]]
 
 
 def _branch_map(

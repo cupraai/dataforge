@@ -6,6 +6,11 @@ import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import * as captionsApi from "@/features/gallery/api/captions";
+import {
+  DEFAULT_EDITOR_OPTIONS,
+  EditorOptionsContext,
+  type EditorOptions,
+} from "@/shared/preferences/editorPreferences";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 
@@ -32,7 +37,11 @@ function captionResponse(item: GalleryItem): CaptionSaveResponse {
   };
 }
 
-async function renderCaption(description: string, overrides: Partial<GalleryItem> = {}) {
+async function renderCaption(
+  description: string,
+  overrides: Partial<GalleryItem> = {},
+  options: Partial<EditorOptions> = {},
+) {
   const item = makeItem("lighthouse.png", { description, caption_revision: "r1", ...overrides });
   vi.spyOn(captionsApi, "fetchCaption").mockResolvedValue(captionResponse(item));
   const saveCaption = vi
@@ -43,20 +52,27 @@ async function renderCaption(description: string, overrides: Partial<GalleryItem
       caption_revision: "r2",
     }));
   renderWithProviders(
-    <GalleryItemDialog
-      items={[item]}
-      index={0}
-      onClose={vi.fn<() => void>()}
-      onPrevious={vi.fn<() => void>()}
-      onNext={vi.fn<() => void>()}
-      onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-    />,
+    <EditorOptionsContext value={{ ...DEFAULT_EDITOR_OPTIONS, ...options }}>
+      <GalleryItemDialog
+        items={[item]}
+        index={0}
+        onClose={vi.fn<() => void>()}
+        onPrevious={vi.fn<() => void>()}
+        onNext={vi.fn<() => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+      />
+    </EditorOptionsContext>,
   );
   const dialog = await screen.findByRole("dialog", { name: "Viewing lighthouse.png" });
   const editor = within(dialog).getByRole("textbox", { name: "Caption for lighthouse.png" });
   await waitFor(() => expect(editor).toHaveValue(description));
   return { dialog, editor, saveCaption };
 }
+
+const BOXED_CAPTION =
+  '{"high_level_description": "A lighthouse.", "compositional_deconstruction": ' +
+  '{"background": "", "elements": [{"type": "obj", "bbox": [100, 200, 600, 400], ' +
+  '"desc": "Lighthouse"}, {"type": "obj", "desc": "Gulls"}]}}';
 
 describe("GalleryItemDialog JSON captions", () => {
   beforeEach(() => {
@@ -119,36 +135,24 @@ describe("GalleryItemDialog JSON captions", () => {
     expect(within(dialog).queryByText(/^Ideogram: /)).not.toBeInTheDocument();
   });
 
-  it("draws an Ideogram caption's boxes over the image until they are turned off", async () => {
-    const user = userEvent.setup();
-    const { dialog } = await renderCaption(
-      '{"high_level_description": "A lighthouse.", "compositional_deconstruction": ' +
-        '{"background": "", "elements": [{"type": "obj", "bbox": [100, 200, 600, 400], ' +
-        '"desc": "Lighthouse"}, {"type": "obj", "desc": "Gulls"}]}}',
-      { caption_extension: ".json" },
-    );
-    const toggle = within(dialog).getByRole("checkbox", { name: "Show bounding boxes" });
+  it("draws an Ideogram caption's boxes over the image", async () => {
+    const { dialog } = await renderCaption(BOXED_CAPTION, { caption_extension: ".json" });
 
-    expect(toggle).toBeChecked();
     const boxes = dialog.querySelectorAll<HTMLElement>(".ideogram-boxes__box");
     expect(boxes).toHaveLength(1);
     expect(boxes[0]).toHaveTextContent(/^1$/);
     expect(boxes[0].style).toMatchObject({ top: "10%", left: "20%", width: "20%", height: "50%" });
-
-    await user.click(toggle);
-
-    expect(toggle).not.toBeChecked();
-    expect(dialog.querySelector(".ideogram-boxes")).toBeNull();
+    // The choice lives in Settings, not beside the caption.
+    expect(within(dialog).queryByRole("checkbox", { name: "Show bounding boxes" })).toBeNull();
   });
 
-  it("offers no box toggle for a caption without boxes", async () => {
+  it("draws no boxes while the editor setting is off", async () => {
     const { dialog } = await renderCaption(
-      '{"high_level_description": "A lighthouse.", ' +
-        '"compositional_deconstruction": {"background": "", "elements": []}}',
+      BOXED_CAPTION,
       { caption_extension: ".json" },
+      { showIdeogramBoxes: false },
     );
 
-    expect(within(dialog).queryByRole("checkbox", { name: "Show bounding boxes" })).toBeNull();
     expect(dialog.querySelector(".ideogram-boxes")).toBeNull();
   });
 

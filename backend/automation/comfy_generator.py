@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from collections.abc import Mapping
@@ -37,7 +38,7 @@ from numbered_files import (
     publish_numbered,
     temporary_file,
 )
-from schemas import ComfyInputValue
+from schemas import CaptionSidecarExtension, ComfyInputValue
 from video_frames import validate_candidate_media
 
 # Omit ``cancelled`` and a cancelled run looks complete.
@@ -207,7 +208,12 @@ class Generator:
         self.next_number = number_of(destination) + 1
         if caption_text:
             try:
-                save_caption(destination, caption_text, base_revision=None)
+                save_caption(
+                    destination,
+                    caption_text,
+                    base_revision=None,
+                    new_extension=_caption_extension(caption_text),
+                )
             except (CaptionConflictError, OSError) as exc:
                 self.caption_failures[destination] = f"No caption written: {exc}"
         return destination
@@ -246,6 +252,14 @@ class Generator:
             "status": status,
             "message": str(message),
         }
+
+
+def _caption_extension(text: str) -> CaptionSidecarExtension:
+    """A JSON object prompt, such as Ideogram's, is kept as a JSON caption."""
+    try:
+        return ".json" if isinstance(json.loads(text), dict) else ".txt"
+    except (ValueError, RecursionError):
+        return ".txt"
 
 
 def caption_text_for(workflow: ComfyWorkflow, prompt_text: str) -> str | None:

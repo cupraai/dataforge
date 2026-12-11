@@ -8,7 +8,6 @@ Only photographs are supported so far: the style is always the ``photo`` branch 
 
 from __future__ import annotations
 
-import json
 import textwrap
 from math import gcd
 
@@ -20,6 +19,7 @@ from ideogram_caption import (
     dump_ideogram_caption,
     is_compact_caption,
     parse_ideogram_caption,
+    reply_object,
 )
 
 MEDIUM = "photograph"
@@ -107,18 +107,6 @@ def aspect_ratio(width: int, height: int) -> str:
     return f"{max(1, round(target * best))}:{best}"
 
 
-def _json_object(text: str) -> dict | None:
-    """The outermost object in a reply, past any preamble or fences."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        return None
-    try:
-        data = json.loads(text[start : end + 1])
-    except (ValueError, RecursionError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
 def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
@@ -127,9 +115,13 @@ def _filled(value: object) -> bool:
     return bool(_text(value))
 
 
+def _object(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def _photo_style(value: object) -> dict[str, str]:
     """The photograph branch, whatever medium the model named: only photographs are captioned."""
-    style = value if isinstance(value, dict) else {}
+    style = _object(value)
     fields = {key: _text(style.get(key)) for key in PHOTO_STYLE_KEYS}
     return {**{key: text for key, text in fields.items() if text}, "medium": MEDIUM}
 
@@ -175,11 +167,10 @@ def parse_ideogram_reply(text: str) -> dict[str, object] | None:
 
     ``None`` without the fields Ideogram requires: a description and a background.
     """
-    data = _json_object(text)
+    data = reply_object(text)
     if data is None:
         return None
-    layout = data.get(LAYOUT_KEY)
-    layout = layout if isinstance(layout, dict) else {}
+    layout = _object(data.get(LAYOUT_KEY))
     description, background = _text(data.get(DESCRIPTION_KEY)), _text(layout.get("background"))
     if not description or not background:
         return None
@@ -207,10 +198,7 @@ def _style_keys_to_fill(style: dict) -> tuple[str, ...]:
 
 def needs_ideogram_fields(data: dict[str, object]) -> bool:
     """Whether a run has a field to fill besides the description: a style or layout field."""
-    style = data.get(STYLE_KEY)
-    style = style if isinstance(style, dict) else {}
-    layout = data.get(LAYOUT_KEY)
-    layout = layout if isinstance(layout, dict) else {}
+    style, layout = _object(data.get(STYLE_KEY)), _object(data.get(LAYOUT_KEY))
     elements = layout.get("elements")
     return (
         not all(_filled(style.get(key)) for key in _style_keys_to_fill(style))
@@ -227,8 +215,7 @@ def _ordered(mapping: dict, order: tuple[str, ...]) -> dict:
 
 
 def _fill_style(existing: object, generated: object) -> dict:
-    style = dict(existing) if isinstance(existing, dict) else {}
-    generated = generated if isinstance(generated, dict) else {}
+    style, generated = dict(_object(existing)), _object(generated)
     for key in _style_keys_to_fill(style):
         if not _filled(style.get(key)) and key in generated:
             style[key] = generated[key]
@@ -236,8 +223,7 @@ def _fill_style(existing: object, generated: object) -> dict:
 
 
 def _fill_layout(existing: object, generated: object) -> dict:
-    layout = dict(existing) if isinstance(existing, dict) else {}
-    generated = generated if isinstance(generated, dict) else {}
+    layout, generated = dict(_object(existing)), _object(generated)
     if not _filled(layout.get("background")):
         layout["background"] = generated.get("background", "")
     elements = layout.get("elements")
@@ -255,10 +241,9 @@ def fill_ideogram_caption(
     and a prose caption becomes the description.
     """
     try:
-        existing = parse_ideogram_caption(text)
+        existing = _object(parse_ideogram_caption(text))
     except IdeogramCaptionError:
-        existing = None
-    existing = existing if isinstance(existing, dict) else {}
+        existing = {}
     if not keep_description:
         description = generated[DESCRIPTION_KEY]
     elif DESCRIPTION_KEY in existing:
