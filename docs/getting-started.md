@@ -54,9 +54,9 @@ Get the project from the [repository](https://github.com/cupraai/dataforge), wit
 ### Windows
 
 1. Run `setup.bat` once. It installs everything inside the project folder, so no global Python or Node is needed:
-   - portable Python 3.13.12 in `.python/` and Node 26 LTS in `.node/`;
-   - on x64, a checksum-verified FFmpeg 7.1.1 in `.ffmpeg/`;
-   - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files.
+    - portable Python 3.13.12 in `.python/` and Node 26 LTS in `.node/`;
+    - on x64, a checksum-verified FFmpeg 7.1.1 in `.ffmpeg/`;
+    - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files.
 2. Run `start.bat`. It builds the UI when needed, starts the server, and opens `http://localhost:18081`.
 
 ### Linux and macOS
@@ -123,9 +123,9 @@ Datasets stay where they are. The launcher rebuilds the UI when dependencies cha
 - **Setup cannot find Python or Node.** On Windows, setup downloads both; read the download error it reports. On Linux and macOS, install supported versions and rerun setup, with `DATAFORGE_PYTHON` if needed.
 - **Python is outside the supported 3.13.x series.** On Windows, run `setup.bat`. On Linux and macOS, install any final 3.13.x release and rerun `./scripts/setup.sh`. Other release series and prereleases are rejected, and setup recreates a backend virtual environment built with one.
 - **Setup cannot find FFmpeg 7.1.x.** Install a 7.1.x build, put its binary folder on PATH, and run setup again. A global 8.x, 9.x, or unversioned development build does not count.
-  - The build must include the `drawtext` filter (libfreetype and libharfbuzz) for watermarking and the `libmp3lame`, `libvorbis`, and `libopus` encoders for MP3, OGG, and Opus audio edits.
-  - On Windows x64, setup installs a matching build into `.ffmpeg/`. To repair it, delete that folder and run setup again.
-  - Check which FFmpeg DataForge selects with `backend/.venv/Scripts/python scripts/check_ffmpeg.py` on Windows or `backend/.venv/bin/python scripts/check_ffmpeg.py` on Linux and macOS.
+    - The build must include the `drawtext` filter (libfreetype and libharfbuzz) for watermarking and the `libmp3lame`, `libvorbis`, and `libopus` encoders for MP3, OGG, and Opus audio edits.
+    - On Windows x64, setup installs a matching build into `.ffmpeg/`. To repair it, delete that folder and run setup again.
+    - Check which FFmpeg DataForge selects with `backend/.venv/Scripts/python scripts/check_ffmpeg.py` on Windows or `backend/.venv/bin/python scripts/check_ffmpeg.py` on Linux and macOS.
 - **Setup refuses the folder on Windows.** npm's Windows scripts cannot run from a path containing `&` or `^`. Move DataForge to a folder without them; spaces are fine.
 - **The backend venv does not start.** The folder was moved or renamed after setup, or the Python it was built with is gone. Run setup again; it rebuilds the venv.
 - **Shell scripts will not run.** An extracted ZIP may lose executable permissions; run `bash scripts/setup.sh` and `bash scripts/start.sh` instead.

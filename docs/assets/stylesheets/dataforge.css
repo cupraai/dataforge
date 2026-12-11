@@ -1,0 +1,364 @@
+/* DataForge look for Material for MkDocs. Colors come from tokens.css (the app's tokens). */
+
+@font-face {
+  font-family: "InterVariable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+}
+
+:root {
+  --md-text-font: "InterVariable";
+  --md-code-font: "Consolas";
+}
+
+/* Both schemes: tokens.css already switches every --df- value with the scheme. */
+[data-md-color-scheme] {
+  --md-default-bg-color: var(--df-bg);
+  --md-default-fg-color: var(--df-text);
+  --md-default-fg-color--light: var(--df-text-muted);
+  --md-default-fg-color--lighter: var(--df-text-subtle);
+  --md-default-fg-color--lightest: var(--df-border);
+  --md-primary-fg-color: var(--df-bg-elevated);
+  --md-primary-fg-color--light: var(--df-bg-card);
+  --md-primary-fg-color--dark: var(--df-bg);
+  --md-primary-bg-color: var(--df-text);
+  --md-primary-bg-color--light: var(--df-text-muted);
+  --md-accent-fg-color: var(--df-accent);
+  --md-accent-fg-color--transparent: var(--df-accent-soft);
+  --md-accent-bg-color: var(--df-bg);
+  --md-typeset-color: var(--df-text);
+  --md-typeset-a-color: var(--df-accent);
+  --md-typeset-mark-color: var(--df-code-search-match);
+  --md-typeset-table-color: var(--df-border);
+  --md-typeset-table-color--light: var(--df-surface-hover);
+  --md-admonition-fg-color: var(--df-text);
+  --md-admonition-bg-color: var(--df-bg-card);
+  --md-footer-fg-color: var(--df-text);
+  --md-footer-fg-color--light: var(--df-text-muted);
+  --md-footer-fg-color--lighter: var(--df-text-subtle);
+  --md-footer-bg-color: var(--df-bg-elevated);
+  --md-footer-bg-color--dark: var(--df-bg);
+  --md-shadow-z1: var(--df-elevation-1);
+  --md-shadow-z2: var(--df-elevation-2);
+  --md-shadow-z3: var(--df-elevation-3);
+
+  /* Code: the app's code editor surface and its Monokai Pro palette. */
+  --md-code-bg-color: var(--df-bg-media);
+  --md-code-fg-color: var(--df-code-text);
+  --md-code-hl-color: var(--df-code-selection);
+  --md-code-hl-color--light: var(--df-code-selection-match);
+  --md-code-hl-keyword-color: var(--df-code-pink);
+  --md-code-hl-operator-color: var(--df-code-pink);
+  --md-code-hl-string-color: var(--df-code-yellow);
+  --md-code-hl-number-color: var(--df-code-purple);
+  --md-code-hl-constant-color: var(--df-code-purple);
+  --md-code-hl-special-color: var(--df-code-orange);
+  --md-code-hl-variable-color: var(--df-code-orange);
+  --md-code-hl-function-color: var(--df-code-green);
+  --md-code-hl-name-color: var(--df-code-cyan);
+  --md-code-hl-punctuation-color: var(--df-code-muted);
+  --md-code-hl-comment-color: var(--df-code-muted);
+  --md-code-hl-generic-color: var(--df-code-muted);
+}
+
+body {
+  font-feature-settings: "cv11" 1, "ss01" 1;
+  letter-spacing: -0.011em;
+  background-image: var(--df-shell-wash);
+  background-repeat: no-repeat;
+}
+
+::selection {
+  background: var(--df-accent-soft);
+}
+
+/* Header: the app's frosted sticky chrome instead of a colored bar. */
+.md-header {
+  border-bottom: 1px solid var(--df-border);
+  background: var(--df-bg-sticky);
+  backdrop-filter: blur(12px);
+  box-shadow: none;
+}
+
+.md-header--shadow {
+  box-shadow: var(--df-elevation-2);
+}
+
+.md-header__topic:first-child {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.md-header__button.md-logo img {
+  height: 1.5rem;
+}
+
+.md-search__form {
+  border: 1px solid var(--df-border);
+  border-radius: var(--df-radius-sm);
+  background: var(--df-surface-hover);
+}
+
+.md-search__form:hover {
+  border-color: var(--df-border-strong);
+  background: var(--df-surface-hover);
+}
+
+[data-md-toggle="search"]:checked ~ .md-header .md-search__form {
+  border-radius: var(--df-radius-sm) var(--df-radius-sm) 0 0;
+  background: var(--df-bg-card);
+}
+
+.md-search__input::placeholder,
+.md-search__icon {
+  color: var(--df-text-subtle);
+}
+
+/* Navigation: section labels like the app's sidebar headings. */
+.md-nav__title {
+  background: transparent;
+  box-shadow: none;
+}
+
+.md-nav__title,
+.md-nav__item--section > .md-nav__link {
+  color: var(--df-text-subtle);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.md-nav__link--active,
+.md-nav__link:is(:focus, :hover) {
+  color: var(--df-accent);
+}
+
+.md-nav__link--active {
+  font-weight: 500;
+}
+
+/* Typography. */
+.md-typeset {
+  line-height: 1.6;
+}
+
+.md-typeset :is(h1, h2, h3, h4) {
+  color: var(--df-text);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.md-typeset h1 {
+  margin-bottom: 1rem;
+  font-size: 2em;
+}
+
+.md-typeset h2 {
+  margin-top: 2em;
+  padding-top: 1em;
+  border-top: 1px solid var(--df-border);
+  font-size: 1.45em;
+}
+
+.md-typeset h1 + p > strong:only-child {
+  color: var(--df-text-muted);
+  font-size: 1.15em;
+  font-weight: 500;
+}
+
+.md-typeset a {
+  text-underline-offset: 0.2em;
+}
+
+.md-typeset a:hover {
+  text-decoration: underline;
+}
+
+.md-typeset .headerlink {
+  color: var(--df-text-subtle);
+}
+
+.md-typeset hr {
+  border-color: var(--df-border);
+}
+
+/* Screenshots sit like app windows; badges (linked images) stay flat. */
+.md-typeset p > img:only-child {
+  border: 1px solid var(--df-border);
+  border-radius: var(--df-radius-md);
+  box-shadow: var(--df-elevation-3);
+}
+
+/* Inline code and keycaps. */
+.md-typeset :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--df-border);
+  border-radius: var(--df-radius-xs);
+  background: var(--df-surface-hover);
+  color: var(--df-text);
+  word-break: normal;
+}
+
+.md-typeset a > code {
+  color: var(--df-accent);
+}
+
+.md-typeset .keys {
+  white-space: nowrap;
+}
+
+.md-typeset kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05em 0.4em;
+  border: 1px solid var(--df-kbd-border);
+  border-radius: var(--df-radius-xs);
+  background: var(--df-kbd-bg);
+  box-shadow: inset 0 -1px 0 var(--df-kbd-edge);
+  color: var(--df-text);
+  font-family: var(--md-text-font-family);
+  font-size: 0.8em;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  vertical-align: 0.05em;
+}
+
+/* Code blocks: the app's editor surface with a header naming the language. */
+.md-typeset .highlight {
+  margin: 1em 0;
+  overflow: hidden;
+  border: 1px solid var(--df-border);
+  border-radius: var(--df-radius-md);
+  background: var(--md-code-bg-color);
+}
+
+.md-typeset .highlight pre {
+  margin: 0;
+}
+
+.md-typeset .highlight pre > code {
+  padding: 0.9em 1.2em;
+  border-radius: 0;
+  font-size: 0.8em;
+  line-height: 1.6;
+}
+
+.md-typeset .highlight::before {
+  display: block;
+  padding: 0.45em 1.2em;
+  border-bottom: 1px solid var(--df-code-gutter-border);
+  background: var(--df-bg-elevated);
+  color: var(--df-text-subtle);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.md-typeset .language-bash::before { content: "Bash"; }
+.md-typeset .language-powershell::before { content: "PowerShell"; }
+.md-typeset .language-bat::before { content: "Command Prompt"; }
+.md-typeset .language-dotenv::before { content: ".env"; letter-spacing: 0; }
+.md-typeset .language-yaml::before { content: "YAML"; }
+.md-typeset .language-json::before { content: "JSON"; }
+
+.md-typeset .highlight:not([class*="language-"])::before,
+.md-typeset .language-text::before {
+  display: none;
+}
+
+.md-typeset .highlight::before + pre .md-clipboard {
+  top: 0.5em;
+}
+
+.md-typeset .md-clipboard {
+  color: var(--df-text-subtle);
+}
+
+.md-typeset .md-clipboard:is(:focus, :hover) {
+  color: var(--df-accent);
+}
+
+/* Tables: a card with hairline rows. */
+.md-typeset table:not([class]) {
+  border: 1px solid var(--df-border);
+  border-radius: var(--df-radius-md);
+  background: var(--df-bg-card);
+  font-size: 0.72rem;
+  box-shadow: none;
+}
+
+.md-typeset table:not([class]) th {
+  background: var(--df-surface-hover);
+  color: var(--df-text);
+  font-weight: 600;
+}
+
+.md-typeset table:not([class]) :is(th, td) {
+  padding: 0.65em 1em;
+  vertical-align: top;
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background: var(--df-surface-hover);
+  box-shadow: none;
+}
+
+/* Admonitions: the app's soft status panels. */
+.md-typeset .admonition,
+.md-typeset details {
+  border: 1px solid var(--df-accent-border);
+  border-radius: var(--df-radius-md);
+  background: var(--df-accent-soft);
+  box-shadow: none;
+  font-size: 0.75rem;
+}
+
+.md-typeset :is(.admonition, details) > :is(.admonition-title, summary) {
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+}
+
+.md-typeset :is(.admonition, details) > :is(.admonition-title, summary)::before {
+  background-color: var(--df-accent);
+}
+
+.md-typeset .admonition.tip {
+  border-color: var(--df-success-border);
+  background: var(--df-success-soft);
+}
+
+.md-typeset .admonition.tip > .admonition-title::before {
+  background-color: var(--df-success);
+}
+
+.md-typeset .admonition.warning {
+  border-color: var(--df-warning-border);
+  background: var(--df-warning-soft);
+}
+
+.md-typeset .admonition.warning > .admonition-title::before {
+  background-color: var(--df-warning);
+}
+
+.md-typeset .admonition.danger {
+  border-color: var(--df-danger-border);
+  background: var(--df-danger-soft);
+}
+
+.md-typeset .admonition.danger > .admonition-title::before {
+  background-color: var(--df-danger);
+}
+
+/* Footer. */
+.md-footer {
+  border-top: 1px solid var(--df-border);
+}
+
+.md-footer-meta {
+  border-top: 1px solid var(--df-border);
+}

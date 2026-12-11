@@ -51,7 +51,8 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 - **In `backend/data/`** (by default). App settings, job history, and thumbnails.
 - **Leaving your machine.** Nothing by default, since every integration defaults to a local address. A remote endpoint receives that job's inputs; see [data sent to integrations](docs/configuration.md#data-sent-to-integrations).
 
-A few operations cannot be undone: accepting a ComfyUI result (it replaces the source without a backup), **Strip metadata**, and **Rename**. The guides point this out beside each one.
+> [!WARNING]
+> A few operations cannot be undone: accepting a ComfyUI result (it replaces the source without a backup), **Strip metadata**, and **Rename**. The guides point this out beside each one.
 
 ## Documentation
 

@@ -203,9 +203,9 @@ The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 Results do not depend on what runs on the machine:
 
 - **Local service fixtures.** `scripts/e2e_backend.py` clears app settings from the environment and uses temporary storage.
-  - A stand-in model answers caption requests.
-  - The ComfyUI stub handles generative fill, including cancellation, and reports the service offline for connection checks.
-  - The AI-Toolkit stub returns HTTP 503.
+    - A stand-in model answers caption requests.
+    - The ComfyUI stub handles generative fill, including cancellation, and reports the service offline for connection checks.
+    - The AI-Toolkit stub returns HTTP 503.
 - **One folder per run.** `frontend/e2e/runDirectory.ts` makes a `dataforge-e2e-*` temp folder with an owner marker. A run deletes only folders whose marker names a process that has exited, so the last run's fixtures stay for inspection until the next run, and two runs never delete each other's.
 - **Two runs at once** still collide on the ports; the second fails to start.
 

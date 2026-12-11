@@ -9,6 +9,10 @@ on:
       - CHANGELOG.md
       - mkdocs.yml
       - scripts/mkdocs_hooks.py
+      # The site theme reads the app's tokens and logo.
+      - frontend/src/styles/tokens/**
+      - frontend/src/styles/abstracts/_variables.scss
+      - frontend/public/favicon.svg
       - .github/workflows/docs.yml
   pull_request:
     branches: [main]
