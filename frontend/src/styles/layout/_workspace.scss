@@ -114,10 +114,11 @@
       opacity: 0;
       pointer-events: none;
     }
-    &:hover svg {
+    // Set on pointer enter and cleared when the strike ends, so leaving mid-swing doesn't cut it.
+    &--striking svg {
       animation: workspace-hammer-strike $flourish linear;
     }
-    &:hover::after {
+    &--striking::after {
       animation: workspace-hammer-sparks $flourish linear;
     }
   }

@@ -67,6 +67,30 @@ function readCollapsed(key: string, fallback: boolean): boolean {
   return stored === null ? fallback : stored === "true";
 }
 
+// Matches the keyframes in layout/_workspace.scss; the sparks end on the same frame.
+const BRAND_STRIKE_ANIMATION = "workspace-hammer-strike";
+
+/** Pointing at the brand starts the hammer's strike, which plays out even if the pointer leaves. */
+function SidebarBrand() {
+  const [striking, setStriking] = useState(false);
+
+  return (
+    <strong
+      className={classNames(
+        "workspace-sidebar__brand",
+        striking && "workspace-sidebar__brand--striking",
+      )}
+      onPointerEnter={() => setStriking(true)}
+      onAnimationEnd={(event) => {
+        if (event.animationName === BRAND_STRIKE_ANIMATION) setStriking(false);
+      }}
+    >
+      <Icon icon={iconHammer} />
+      DataForge
+    </strong>
+  );
+}
+
 export function WorkspaceSidebar({
   currentFolder,
   note = "",
@@ -218,12 +242,7 @@ export function WorkspaceSidebar({
       )}
       <div className="workspace-sidebar__panel">
         <div className="workspace-sidebar__heading">
-          {!hidden && (
-            <strong className="workspace-sidebar__brand">
-              <Icon icon={iconHammer} />
-              DataForge
-            </strong>
-          )}
+          {!hidden && <SidebarBrand />}
           <IconButton
             icon={hidden ? iconPanelLeftOpen : iconPanelLeftClose}
             label={toggleLabel}
