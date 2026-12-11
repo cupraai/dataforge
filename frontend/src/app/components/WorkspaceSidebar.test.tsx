@@ -87,6 +87,28 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
+  it("plays the brand's hammer strike to its end after the pointer leaves", async () => {
+    const user = userEvent.setup();
+    stubViewportWidth(1920);
+    renderSidebar();
+    const brand = screen.getByText("DataForge");
+
+    await user.hover(brand);
+    await user.unhover(brand);
+    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
+
+    fireEvent.animationEnd(brand, { animationName: "workspace-hammer-sparks" });
+    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
+
+    fireEvent.animationEnd(brand.querySelector("svg") as SVGSVGElement, {
+      animationName: "workspace-hammer-strike",
+    });
+    expect(brand).not.toHaveClass("workspace-sidebar__brand--striking");
+
+    await user.hover(brand);
+    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
+  });
+
   it("opens narrow windows as an overlay that keeps the rail's track and closes on Escape", async () => {
     const user = userEvent.setup();
     stubViewportWidth(1100);
