@@ -10,8 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import uvicorn
-
 # Before any backend import: older interpreters die on PEP 695 with a bare SyntaxError.
 from py_version import require_python
 
@@ -23,7 +21,7 @@ DIST_INDEX = ROOT / "frontend" / "dist" / "index.html"
 
 DEFAULT_HOST = "127.0.0.1"
 
-# Same cap as the dev server: /api/events holds SSE open and the default waits forever.
+# Same cap as the dev server: AppServer ends SSE streams, and the default waits forever.
 GRACEFUL_SHUTDOWN_SECONDS = 2
 
 
@@ -79,6 +77,7 @@ if __name__ == "__main__":
     # Set before main:app is imported, which is when it is read.
     os.environ["DATAFORGE_SERVE_UI"] = "1"
 
+    from app_server import run_app_server
     from env_file import load_env_file
     from logging_config import configure_logging, resolve_log_level
 
@@ -103,4 +102,4 @@ if __name__ == "__main__":
         access_log=options.access_log,
         log_level=resolve_log_level(),
     )
-    uvicorn.run(**kwargs)
+    run_app_server(kwargs)

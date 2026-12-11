@@ -25,6 +25,9 @@ async def stream_events(
 
             while True:
                 event = await subscriber.next_event(HEARTBEAT_SECONDS)
+                if subscriber.closed:
+                    # The server is stopping; the browser reconnects to the next one.
+                    return
                 if event is None:
                     # Comments never reach `onmessage`.
                     yield heartbeat

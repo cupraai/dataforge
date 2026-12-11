@@ -149,6 +149,15 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
             frame = await anext(frames)
             self.assertEqual(json.loads(frame.removeprefix("data: ")), {"type": "heartbeat"})
 
+    async def test_the_stream_ends_when_the_server_closes_streams(self) -> None:
+        self.addCleanup(events.clear_subscribers_for_tests)
+        frames = (await stream_events()).body_iterator
+        self.assertEqual(await anext(frames), ": connected\n\n")
+
+        events.close_streams()
+        with self.assertRaises(StopAsyncIteration):
+            await asyncio.wait_for(anext(frames), 1.0)
+
     async def test_folder_events_only_reach_the_tab_that_asked_for_that_folder(self) -> None:
         response = await stream_events(tab="tab-a")
         frames = response.body_iterator

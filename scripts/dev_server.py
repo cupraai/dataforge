@@ -1,5 +1,5 @@
 """Development server with hot reload; test modules are excluded.
-``--no-reload`` freezes it; a finite graceful shutdown keeps SSE from hanging the reloader."""
+``--no-reload`` freezes it; ``AppServer`` ends SSE streams so a reload does not wait on them."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ RELOAD_EXCLUDES = [
 # watchfiles debounces ~1.6s; this widens it so a multi-file save lands as one restart.
 RELOAD_DELAY = 1.0
 
-# Cap how long a reload waits for open connections; SSE streams otherwise never close.
+# Cap how long a reload waits for responses still open; AppServer has already ended SSE streams.
 GRACEFUL_SHUTDOWN_SECONDS = 2
 
 # Past the graceful cap and the lifespan's own second, a worker still running is stuck exiting.
@@ -106,12 +106,15 @@ class BoundedReload(ChangeReload):
 
 
 def serve(kwargs: dict[str, Any]) -> None:
-    """``uvicorn.run``, with ``BoundedReload`` in place of its reloader."""
+    """``uvicorn.run`` on ``AppServer``, with ``BoundedReload`` in place of its reloader."""
+    # backend/ is on sys.path by now; spawn copies it, so the reload worker can unpickle AppServer.
+    from app_server import AppServer, run_app_server
+
     if not kwargs["reload"]:
-        uvicorn.run(**kwargs)
+        run_app_server(kwargs)
         return
     config = uvicorn.Config(**kwargs)
-    server = uvicorn.Server(config=config)
+    server = AppServer(config=config)
     with suppress(KeyboardInterrupt):
         BoundedReload(config, target=server.run, sockets=[config.bind_socket()]).run()
 

@@ -20,6 +20,7 @@ class Subscriber:
         self._queue: asyncio.Queue[Event] = asyncio.Queue(maxsize=MAX_QUEUED_EVENTS)
         self._dropped = False
         self.tab_id = tab_id
+        self.closed = False
 
     def offer(self, event: Event) -> None:
         """Safe from any thread."""
@@ -27,7 +28,18 @@ class Subscriber:
             # The loop is gone when the client disconnected mid-publish.
             self._loop.call_soon_threadsafe(self._enqueue, event)
 
+    def close(self) -> None:
+        """Wake the reader with no event; safe from any thread."""
+        with suppress(RuntimeError):
+            self._loop.call_soon_threadsafe(self._close)
+
+    def _close(self) -> None:
+        self.closed = True
+        self._queue.shutdown(immediate=True)
+
     def _enqueue(self, event: Event) -> None:
+        if self.closed:
+            return
         if self._queue.full():
             with suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
@@ -36,17 +48,21 @@ class Subscriber:
             self._queue.put_nowait(event)
 
     async def next_event(self, timeout: float) -> Event | None:
+        """None on a timeout, or once closed: check ``closed`` to tell them apart."""
+        if self.closed:
+            return None
         if self._dropped:
             self._dropped = False
             return dict(RESYNC_EVENT)
         try:
             return await asyncio.wait_for(self._queue.get(), timeout=timeout)
-        except TimeoutError:
+        except (TimeoutError, asyncio.QueueShutDown):
             return None
 
 
 _subscribers: set[Subscriber] = set()
 _lock = threading.Lock()
+_closing = False
 
 
 def publish(event: Event) -> None:
@@ -81,11 +97,24 @@ def connected_tab_ids() -> set[str]:
         return {subscriber.tab_id for subscriber in _subscribers if subscriber.tab_id}
 
 
+def close_streams() -> None:
+    """End every stream, and any opened from now on, so a server shutdown need not wait for them."""
+    global _closing
+    with _lock:
+        _closing = True
+        targets = list(_subscribers)
+
+    for subscriber in targets:
+        subscriber.close()
+
+
 @contextmanager
 def subscribe(tab_id: str = "") -> Generator[Subscriber]:
     subscriber = Subscriber(asyncio.get_running_loop(), tab_id)
 
     with _lock:
+        if _closing:
+            subscriber._close()
         _subscribers.add(subscriber)
     try:
         yield subscriber
@@ -95,5 +124,7 @@ def subscribe(tab_id: str = "") -> Generator[Subscriber]:
 
 
 def clear_subscribers_for_tests() -> None:
+    global _closing
     with _lock:
         _subscribers.clear()
+        _closing = False
