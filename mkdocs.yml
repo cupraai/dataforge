@@ -1,0 +1,57 @@
+site_name: DataForge
+site_description: A local gallery and automation app for image and video caption datasets.
+site_url: https://cupraai.github.io/dataforge/
+repo_url: https://github.com/cupraai/dataforge
+repo_name: cupraai/dataforge
+# The home page and changelog are generated from root files, so edit links would point nowhere.
+edit_uri: ""
+
+docs_dir: docs
+hooks:
+  - scripts/mkdocs_hooks.py
+
+nav:
+  - Overview: index.md
+  - Getting started: getting-started.md
+  - User guide: user-guide.md
+  - Video editor: video-editor.md
+  - Configuration: configuration.md
+  - Integrations:
+      - ComfyUI: comfyui.md
+      - AI-Toolkit: ai-toolkit.md
+      - Fizgig: fizgig.md
+  - Find a topic: topics.md
+  - Development: development.md
+  - Changelog: changelog.md
+  - Third-party notices: THIRD_PARTY_NOTICES.md
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  links:
+    anchors: warn
