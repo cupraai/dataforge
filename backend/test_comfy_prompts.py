@@ -1906,6 +1906,30 @@ class PresetGraphMapTests(unittest.TestCase):
         prompt = next(node for node in txt2img.map if node.kind == "prompt")
         self.assertEqual(prompt.detail, [PROMPT_BOX_DETAIL, "a lighthouse"])
 
+    def test_an_ideogram_prompt_is_labelled_by_its_description(self) -> None:
+        graph = json.loads(json.dumps(self.TXT2IMG))
+        graph["6"]["inputs"]["text"] = json.dumps(
+            {
+                "high_level_description": "A lighthouse on a cliff at dusk",
+                "compositional_deconstruction": {"background": "sea", "elements": []},
+            }
+        )
+        branch = extract_graph_branch(graph, "9")
+        assert branch is not None
+
+        prompt = next(node for node in branch.map if node.kind == "prompt")
+        self.assertEqual(prompt.label, "A lighthouse on a cliff at dusk")
+
+    def test_an_ideogram_edit_instruction_is_labelled_by_its_summary(self) -> None:
+        graph = json.loads(json.dumps(self.TXT2IMG))
+        instruction = {"high_level_instruction": "Snow on the roof from image 1"}
+        graph["6"]["inputs"]["text"] = json.dumps({"instruction_caption": instruction})
+        branch = extract_graph_branch(graph, "9")
+        assert branch is not None
+
+        prompt = next(node for node in branch.map if node.kind == "prompt")
+        self.assertEqual(prompt.label, "Snow on the roof from image 1")
+
     def test_a_sampling_preset_maps_like_an_embedded_workflow(self) -> None:
         branch = extract_graph_branch(self.TXT2IMG, "9")
         assert branch is not None

@@ -7,6 +7,7 @@ import { leaveModEnterToHost } from "@/shared/lib/codeEditorCommitKey";
 import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
 import { ideogramActiveElement, ideogramEditing } from "@/shared/lib/codeEditorIdeogram";
 import { ideogramBoxMarkers } from "@/shared/lib/codeEditorIdeogramMarkers";
+import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
 import { literalMatchHighlight, queryMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
@@ -28,10 +29,11 @@ export type CaptionEditorProps = Omit<
   highlightTerms?: readonly string[];
   /** Words and tags this folder's captions already use. Memoize it. */
   completions?: readonly VocabularyEntry[];
-  /** A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. */
+  /**
+   * A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. One that
+   * is Ideogram's gets colour swatches and key completion.
+   */
   json?: boolean;
-  /** With `json`: an Ideogram caption, which gets colour swatches and key completion. */
-  ideogram?: boolean;
   /** With `json`: numbers each boxed Ideogram element in its box's colour on the image. */
   boxMarkers?: boolean;
   /** With `boxMarkers`: the element the cursor is in while the editor has focus. */
@@ -50,7 +52,6 @@ export function CaptionEditor({
   highlightTerms = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
   json = false,
-  ideogram = false,
   boxMarkers = false,
   onActiveElementChange,
   value,
@@ -58,6 +59,7 @@ export function CaptionEditor({
   ...props
 }: CaptionEditorProps) {
   const { captionSpellcheck, captionSpellcheckLanguage, captionSuggestions } = useEditorOptions();
+  const ideogram = json && editsAsIdeogram(value);
 
   const handleBlur = useCallback(() => {
     const trimmed = value.trim();
@@ -78,7 +80,7 @@ export function CaptionEditor({
       leaveModEnterToHost,
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
-      json && ideogram ? ideogramEditing : [],
+      ideogram ? ideogramEditing : [],
       json && boxMarkers ? [ideogramBoxMarkers, activeElement] : [],
       ...(completions.length > 0 && !json
         ? [vocabularyCompletion(completions, captionSuggestions)]

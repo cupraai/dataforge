@@ -97,6 +97,23 @@ function modeOptions(canEdit: boolean, canGenerate: boolean): SegmentOption<Comf
   ];
 }
 
+/** A remembered start file is offered again only while it is in the open folder. */
+function withStartsIn(
+  settings: JobSettingsByType["comfy_run"],
+  items: readonly GalleryItem[],
+): JobSettingsByType["comfy_run"] {
+  const paths = new Set(items.map((item) => item.path));
+  return {
+    ...settings,
+    by_preset: Object.fromEntries(
+      Object.entries(settings.by_preset).map(([name, saved]) => [
+        name,
+        saved.start_path && !paths.has(saved.start_path) ? { ...saved, start_path: null } : saved,
+      ]),
+    ),
+  };
+}
+
 function parseCount(text: string): number | null {
   const trimmed = text.trim();
   if (!/^\d+$/.test(trimmed)) return null;
@@ -116,7 +133,9 @@ export function ComfyRunDialog({
   onConfirm,
   onCancel,
 }: ComfyRunDialogProps) {
-  const form = useComfyPresetForm(initialSettings, editOnly ? "edit" : "run", embedded);
+  // Read once: the form drafts from its first value.
+  const [remembered] = useState(() => withStartsIn(initialSettings, folderItems));
+  const form = useComfyPresetForm(remembered, editOnly ? "edit" : "run", embedded);
   const generates = form.mode === "generate";
   const [overwrite, setOverwrite] = useState(initialSettings.overwrite_candidates);
   // Held as text so the field can be emptied mid-edit instead of snapping back.

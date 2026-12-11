@@ -46,7 +46,7 @@ interface PresetDraft {
   inputs: Record<string, string>;
   /** Null lets the preset decide: a source loader edits. */
   mode: ComfyRunMode | null;
-  /** Never remembered: a file in one folder rarely starts a run in the next. */
+  /** Remembered per preset; the dialog drops one that is not in the open folder. */
   startPath: string | null;
 }
 
@@ -66,7 +66,7 @@ function toDraft(settings: ComfyRunPresetSettings): PresetDraft {
       Object.entries(settings.inputs).map(([name, value]) => [name, inputText(value)]),
     ),
     mode: settings.mode ?? null,
-    startPath: null,
+    startPath: settings.start_path ?? null,
   };
 }
 

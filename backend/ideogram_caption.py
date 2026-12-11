@@ -16,6 +16,9 @@ from dataclasses import dataclass
 DESCRIPTION_KEY = "high_level_description"
 STYLE_KEY = "style_description"
 LAYOUT_KEY = "compositional_deconstruction"
+#: Ideogram 4.6 edits take an instruction caption: this key holding the edit's summary and lists.
+INSTRUCTION_KEY = "instruction_caption"
+INSTRUCTION_SUMMARY_KEY = "high_level_instruction"
 
 #: A job's per-file status for a caption it will not write into.
 JSON_ERROR = "json_error"
@@ -57,6 +60,26 @@ def ideogram_description(text: str | None) -> str:
         return (text or "").strip()
     description = data.get(DESCRIPTION_KEY)
     return description.strip() if isinstance(description, str) else ""
+
+
+def ideogram_prompt_summary(text: str) -> str:
+    """How a prompt is named: a caption's description, an edit instruction's summary, or itself.
+
+    Never raises: a prompt that does not parse is named by its text.
+    """
+    try:
+        data = parse_ideogram_caption(text)
+    except IdeogramCaptionError:
+        return text
+    if not isinstance(data, dict):
+        return text
+    instruction = data.get(INSTRUCTION_KEY)
+    summary = (
+        instruction.get(INSTRUCTION_SUMMARY_KEY)
+        if isinstance(instruction, dict)
+        else data.get(DESCRIPTION_KEY)
+    )
+    return summary.strip() if isinstance(summary, str) and summary.strip() else text
 
 
 def dump_ideogram_caption(data: Mapping[str, object], *, compact: bool = False) -> str:
@@ -217,8 +240,8 @@ def ideogram_outline(text: str) -> str:
     )
 
 
-def parse_prose_fields(reply: str, labels: Collection[str]) -> dict[str, str] | None:
-    """A model's edited fields, or ``None`` unless it returned exactly these fields as text."""
+def reply_object(reply: str) -> dict | None:
+    """The outermost JSON object in a model's reply, past any preamble or code fences."""
     start, end = reply.find("{"), reply.rfind("}")
     if start < 0 or end <= start:
         return None
@@ -226,7 +249,13 @@ def parse_prose_fields(reply: str, labels: Collection[str]) -> dict[str, str] | 
         data = json.loads(reply[start : end + 1])
     except (ValueError, RecursionError):
         return None
-    if not isinstance(data, dict) or set(data) != set(labels):
+    return data if isinstance(data, dict) else None
+
+
+def parse_prose_fields(reply: str, labels: Collection[str]) -> dict[str, str] | None:
+    """A model's edited fields, or ``None`` unless it returned exactly these fields as text."""
+    data = reply_object(reply)
+    if data is None or set(data) != set(labels):
         return None
     if not all(isinstance(value, str) for value in data.values()):
         return None

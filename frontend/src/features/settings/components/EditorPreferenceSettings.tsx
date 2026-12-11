@@ -1,4 +1,4 @@
-import { iconFileText, iconSpellCheck2 } from "@/shared/icons";
+import { iconFileBraces, iconFileText, iconSpellCheck2 } from "@/shared/icons";
 import { SPELLCHECK_LANGUAGES, type EditorOptions } from "@/shared/preferences/editorPreferences";
 import type { SpellcheckLanguage } from "@/shared/types";
 import { DialogSelect, type DialogSelectOption } from "@/shared/ui/DialogSelect";
@@ -73,6 +73,15 @@ export function EditorPreferenceSettings({
           checked={value.captionSuggestions}
           disabled={disabled}
           onChange={(captionSuggestions) => change({ captionSuggestions })}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Ideogram captions" icon={iconFileBraces}>
+        <Checkbox
+          label="Show bounding boxes"
+          hint="Draws each element's box over its image, with a matching numbered chip in the caption editor."
+          checked={value.showIdeogramBoxes}
+          disabled={disabled}
+          onChange={(showIdeogramBoxes) => change({ showIdeogramBoxes })}
         />
       </SettingsGroup>
     </>

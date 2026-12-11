@@ -16,19 +16,6 @@
     margin-left: auto;
   }
 
-  // The copy button confirms in colour while its tooltip says what happened.
-  &__copy--copied,
-  &__copy--copied:hover:not(:disabled) {
-    color: var(--success);
-    @include fade-bg(var(--success-soft));
-  }
-
-  &__copy--error,
-  &__copy--error:hover:not(:disabled) {
-    color: var(--danger);
-    @include fade-bg(var(--danger-soft));
-  }
-
   &__list {
     display: flex;
     flex: 1;

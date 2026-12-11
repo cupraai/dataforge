@@ -25,6 +25,7 @@ interface MockCodeMirrorProps {
   id?: string;
   editable?: boolean;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   "aria-invalid"?: boolean;
   onBlur?: () => void;
   /** Called once after mount, as the real component does when it creates its view. */
@@ -41,6 +42,7 @@ export const MockCodeMirror = forwardRef<HTMLTextAreaElement, MockCodeMirrorProp
       id,
       editable = true,
       "aria-label": ariaLabel,
+      "aria-describedby": ariaDescribedBy,
       "aria-invalid": ariaInvalid,
       onBlur,
       onCreateEditor,
@@ -64,6 +66,7 @@ export const MockCodeMirror = forwardRef<HTMLTextAreaElement, MockCodeMirrorProp
         value={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid || undefined}
         disabled={editable === false}
         onChange={(event) => onChange(event.target.value)}

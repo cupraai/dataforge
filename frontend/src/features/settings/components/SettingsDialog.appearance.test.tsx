@@ -166,6 +166,7 @@ describe("SettingsDialog: appearance", () => {
     await user.click(screen.getByRole("checkbox", { name: "Show line numbers" }));
     await user.selectOptions(screen.getByLabelText("Spelling language"), "German");
     await user.click(screen.getByRole("checkbox", { name: "Suggest words while typing" }));
+    await user.click(screen.getByRole("checkbox", { name: "Show bounding boxes" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
@@ -179,7 +180,7 @@ describe("SettingsDialog: appearance", () => {
         caption_spellcheck: true,
         caption_spellcheck_language: "de",
         caption_suggestions: false,
-        show_ideogram_boxes: true,
+        show_ideogram_boxes: false,
       },
     });
   });

@@ -6,7 +6,7 @@ import { driveRootOf } from "@/features/folder/lib/drives";
 import { formatApiError } from "@/shared/api/http";
 import { fileManagerName } from "@/shared/lib/platform";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
-import { iconArrowUpRight, iconCheck, iconCopy, iconX } from "@/shared/icons";
+import { iconArrowUpRight, iconCopy } from "@/shared/icons";
 import type { Breadcrumb } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { BreadcrumbCrumbMenu } from "./BreadcrumbCrumbMenu";
@@ -54,8 +54,6 @@ export function BreadcrumbBar({
   }, [copyText, currentFolder, folderNotFound]);
 
   const copyPathLabel = copyState === "idle" ? "Copy path" : copyLabel;
-  const copyPathIcon =
-    copyState === "copied" ? iconCheck : copyState === "error" ? iconX : iconCopy;
 
   if (breadcrumbs.length === 0) return null;
 
@@ -107,25 +105,16 @@ export function BreadcrumbBar({
       </ol>
 
       <div className="breadcrumbs__actions">
-        <Tooltip
-          content={folderNotFound ? "Folder not found" : copyPathLabel}
-          open={copyState !== "idle"}
-        >
-          {/* Its own tooltip, which stays open to confirm the copy. */}
-          <IconButton
-            icon={copyPathIcon}
-            label={copyPathLabel}
-            tooltip={false}
-            size="sm"
-            variant="ghost"
-            className={classNames(
-              copyState === "copied" && "breadcrumbs__copy--copied",
-              copyState === "error" && "breadcrumbs__copy--error",
-            )}
-            onClick={handleCopyPath}
-            disabled={folderNotFound || !currentFolder}
-          />
-        </Tooltip>
+        <IconButton
+          icon={iconCopy}
+          label={copyPathLabel}
+          tooltip={folderNotFound ? "Folder not found" : undefined}
+          size="sm"
+          variant="ghost"
+          feedback={copyState}
+          onClick={handleCopyPath}
+          disabled={folderNotFound || !currentFolder}
+        />
 
         <IconButton
           icon={iconArrowUpRight}

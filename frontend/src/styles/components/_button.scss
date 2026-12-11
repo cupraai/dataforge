@@ -210,4 +210,17 @@
   &--warning {
     @include tone-hover(warning);
   }
+
+  // Copy feedback, after the tones so it holds through their hover; the tooltip says the rest.
+  &--copied,
+  &--copied:hover:not(:disabled) {
+    color: var(--success);
+    @include fade-bg(var(--success-soft));
+  }
+
+  &--error,
+  &--error:hover:not(:disabled) {
+    color: var(--danger);
+    @include fade-bg(var(--danger-soft));
+  }
 }

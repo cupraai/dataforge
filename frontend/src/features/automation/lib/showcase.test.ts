@@ -13,6 +13,10 @@ describe("showcase helpers", () => {
     expect(showcaseItemTitle({ label: " Beach ", prompt_text: "x" }, 1)).toBe("Beach");
     expect(showcaseItemTitle({ label: "", prompt_text: "\n  a cat\nmore" }, 1)).toBe("a cat");
     expect(showcaseItemTitle({ label: "", prompt_text: "" }, 3)).toBe("Item 3");
+    const ideogram = '{\n  "high_level_description": "a lake at dawn"\n}';
+    expect(showcaseItemTitle({ label: "", prompt_text: ideogram }, 1)).toBe("a lake at dawn");
+    const edit = '{"instruction_caption": {"high_level_instruction": "Snow on the roof"}}';
+    expect(showcaseItemTitle({ label: "", prompt_text: edit }, 1)).toBe("Snow on the roof");
     const long = showcaseItemTitle({ label: "", prompt_text: "word ".repeat(30) }, 1);
     expect(long.length).toBeLessThanOrEqual(40);
     expect(long.endsWith("…")).toBe(true);

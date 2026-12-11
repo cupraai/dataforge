@@ -286,9 +286,10 @@ def save_caption(
     base_revision: str | None,
     resolve_issue: bool = False,
     trailing_newline: bool = True,
+    new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
 ) -> dict[str, object]:
     """Raises :class:`CaptionConflictError` if the caption changed since ``base_revision``."""
-    caption_path = caption_path_for(media_path)
+    caption_path = caption_path_for(media_path, new_extension=new_extension)
     with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
         _replace_caption(
             media_path,

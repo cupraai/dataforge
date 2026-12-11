@@ -236,7 +236,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
 
         self.assertNotIn("paths", self._stored().by_preset["upscale"].model_dump())
 
-    def test_a_generation_forgets_its_seed_and_keeps_its_output_per_folder(self) -> None:
+    def test_a_generation_keeps_its_seed_and_its_output_per_folder(self) -> None:
         self._remember(
             folder_path=r"C:\Photos",
             preset="txt2img",
@@ -250,8 +250,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
         renders = self._stored(r"C:\Renders")
         self.assertEqual(renders.preset, "txt2img")
         self.assertEqual(renders.by_preset["txt2img"].prompt_text, "a lake")
-        # A remembered seed would repeat the last images; the next open draws at random.
-        self.assertIsNone(renders.by_preset["txt2img"].seed)
+        self.assertEqual(renders.by_preset["txt2img"].seed, 5)
         self.assertNotIn("count", renders.by_preset["txt2img"].model_dump())
 
         photos = self._stored()
@@ -259,15 +258,29 @@ class ComfyRunSettingsTests(unittest.TestCase):
             (photos.count, photos.name_prefix, photos.caption_from_prompt), (12, "lake", True)
         )
 
-    def test_a_source_preset_remembers_how_it_ran_but_never_a_generations_seed(self) -> None:
+    def test_a_source_preset_remembers_its_mode_seed_and_start_file(self) -> None:
         self._remember(preset="i2v", seed=5, mode="generate", start_path=r"C:\Photos\a.png")
         generated = self._stored().by_preset["i2v"]
-        self._remember(preset="upscale", seed=5, mode="edit")
+        self._remember(preset="upscale", seed=6, mode="edit")
         edited = self._stored().by_preset["upscale"]
 
-        self.assertEqual((generated.mode, generated.seed), ("generate", None))
-        self.assertNotIn("start_path", generated.model_dump())
-        self.assertEqual((edited.mode, edited.seed), ("edit", 5))
+        self.assertEqual(
+            (generated.mode, generated.seed, generated.start_path),
+            ("generate", 5, r"C:\Photos\a.png"),
+        )
+        self.assertEqual((edited.mode, edited.seed, edited.start_path), ("edit", 6, None))
+
+    def test_an_edit_keeps_the_start_file_its_preset_last_generated_from(self) -> None:
+        self._remember(preset="i2v", mode="generate", start_path=r"C:\Photos\a.png")
+        self._remember(preset="i2v", mode="edit")
+
+        self.assertEqual(self._stored().by_preset["i2v"].start_path, r"C:\Photos\a.png")
+
+    def test_a_generation_without_a_start_file_forgets_the_last_one(self) -> None:
+        self._remember(preset="i2v", mode="generate", start_path=r"C:\Photos\a.png")
+        self._remember(preset="i2v", mode="generate")
+
+        self.assertIsNone(self._stored().by_preset["i2v"].start_path)
 
     def test_a_files_own_workflow_remembers_nothing(self) -> None:
         self._remember(

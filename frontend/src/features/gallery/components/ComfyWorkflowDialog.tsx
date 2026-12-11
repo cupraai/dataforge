@@ -13,12 +13,16 @@ import { useComfyWorkflowPrompts } from "@/features/gallery/hooks/useComfyWorkfl
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconComfyUi, iconCopy, iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
 import type {
   ComfyMatchProperty,
   ComfyOutputBranch,
   ComfyParameter,
+  ComfyPromptText,
   ComfySharedSettings,
 } from "@/shared/types";
+import { CaptionEditor } from "@/shared/ui/CaptionEditor";
+import { IconButton } from "@/shared/ui/IconButton";
 import { Dialog } from "@/shared/ui/Dialog";
 import { scrollBehavior } from "@/shared/lib/motion";
 import { Icon } from "@/shared/ui/Icon";
@@ -158,6 +162,57 @@ function CopyWorkflowButton({ mediaPath, nodeId }: { mediaPath: string; nodeId: 
     >
       {label}
     </Button>
+  );
+}
+
+const READ_ONLY = () => {};
+
+function PromptCopyButton({ text, role }: { text: string; role: string }) {
+  const { copyState, copyLabel, copyText } = useCopyFeedback();
+  return (
+    <IconButton
+      icon={iconCopy}
+      label={copyState === "idle" ? `Copy ${role} prompt` : copyLabel}
+      size="2xs"
+      variant="ghost"
+      feedback={copyState}
+      className="comfy-workflow-dialog__prompt-copy"
+      onClick={() => void copyText(text)}
+    />
+  );
+}
+
+/** One prompt as the workflow holds it; a JSON prompt reads like the caption editor shows it. */
+function PromptBox({ prompt }: { prompt: ComfyPromptText }) {
+  const json = isJsonCaption(prompt.text, null);
+  return (
+    <div
+      className={classNames(
+        "comfy-workflow-dialog__prompt",
+        `comfy-workflow-dialog__prompt--${prompt.role}`,
+      )}
+    >
+      <div className="comfy-workflow-dialog__prompt-head">
+        <span className="comfy-workflow-dialog__prompt-role">{prompt.role}</span>
+        <span className="comfy-workflow-dialog__prompt-source">
+          {prompt.node_title ?? prompt.node_id}
+        </span>
+        <PromptCopyButton text={prompt.text} role={prompt.role} />
+      </div>
+      {json ? (
+        <CaptionEditor
+          className="comfy-workflow-dialog__prompt-json"
+          aria-label={`${prompt.role} prompt`}
+          value={readableJson(prompt.text)}
+          editable={false}
+          focusable={false}
+          json
+          onChange={READ_ONLY}
+        />
+      ) : (
+        <p className="comfy-workflow-dialog__prompt-text">{prompt.text}</p>
+      )}
+    </div>
   );
 }
 
@@ -400,21 +455,7 @@ function BranchDetails({
         )}
 
         {branch.prompts.map((prompt) => (
-          <div
-            key={`${prompt.node_id}-${prompt.input_name}`}
-            className={classNames(
-              "comfy-workflow-dialog__prompt",
-              `comfy-workflow-dialog__prompt--${prompt.role}`,
-            )}
-          >
-            <div className="comfy-workflow-dialog__prompt-head">
-              <span className="comfy-workflow-dialog__prompt-role">{prompt.role}</span>
-              <span className="comfy-workflow-dialog__prompt-source">
-                {prompt.node_title ?? prompt.node_id}
-              </span>
-            </div>
-            <p className="comfy-workflow-dialog__prompt-text">{prompt.text}</p>
-          </div>
+          <PromptBox key={`${prompt.node_id}-${prompt.input_name}`} prompt={prompt} />
         ))}
 
         {branch.stages.length > 0 ? (

@@ -68,6 +68,49 @@ describe("ideogramCompletions", () => {
   });
 });
 
+describe("ideogramCompletions in an edit instruction", () => {
+  it("offers the instruction at an empty root, and nothing beside it", () => {
+    expect(at('{"|"}')?.labels).toEqual([
+      "high_level_description",
+      "style_description",
+      "compositional_deconstruction",
+      "instruction_caption",
+    ]);
+    expect(at('{"high_level_description": "A dog.", "|"}')?.labels).not.toContain(
+      "instruction_caption",
+    );
+    expect(at('{"instruction_caption": {}, "|"}')).toBeNull();
+  });
+
+  it("offers the instruction's keys, then type and desc in each list", () => {
+    expect(at('{"instruction_caption": {"high_level_instruction": "x", "|"}}')?.labels).toEqual([
+      "content_change_instructions",
+      "content_that_stay_the_same",
+      "style_change_instructions",
+      "style_that_stay_the_same",
+    ]);
+    expect(at('{"instruction_caption": {"style_change_instructions": [{"|"}]}}')?.labels).toEqual([
+      "type",
+      "desc",
+    ]);
+  });
+
+  it("offers the types each list takes, matching past the colon", () => {
+    const kept = at('{"instruction_caption": {"content_that_stay_the_same": [{"type": "|"}]}}');
+    const change = at(
+      '{"instruction_caption": {"content_change_instructions": [{"type": "object_reference:|"}]}}',
+    );
+
+    expect(kept?.labels).toContain("character_reference:character_same");
+    expect(kept?.labels).not.toContain("object_remove");
+    expect(change?.typed).toBe("object_reference:");
+    expect(change?.labels).toContain("object_reference:object_move");
+    expect(
+      at('{"instruction_caption": {"style_that_stay_the_same": [{"type": "|"}]}}')?.labels,
+    ).toEqual(["style_reference", "color_palette"]);
+  });
+});
+
 describe("activeIdeogramElement", () => {
   it("is the element around the cursor, by its place in the list", () => {
     const text = '{"compositional_deconstruction": {"elements": [{"desc": "a"}, {"desc": "b"}]}}';

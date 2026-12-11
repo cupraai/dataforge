@@ -26,6 +26,7 @@ from external.comfy_workflows import (
     resolve_custom_inputs,
 )
 from filesystem import normalize_user_path
+from ideogram_caption import ideogram_prompt_summary
 from schemas import ComfyInputValue, ComfyShowcaseItem, ComfyShowcaseJobSettings
 
 #: A label falls back to the prompt's first line, cut to this.
@@ -37,7 +38,9 @@ def item_label(item: ComfyShowcaseItem, number: int) -> str:
     label = item.label.strip()
     if label:
         return label
-    line = next((line.strip() for line in item.prompt_text.splitlines() if line.strip()), "")
+    # An Ideogram prompt is named by its description, not its opening brace.
+    shown = ideogram_prompt_summary(item.prompt_text)
+    line = next((line.strip() for line in shown.splitlines() if line.strip()), "")
     if not line:
         return f"Item {number}"
     if len(line) <= LABEL_EXCERPT_LENGTH:

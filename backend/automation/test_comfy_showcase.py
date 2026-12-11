@@ -180,6 +180,10 @@ class ItemLabelTests(unittest.TestCase):
         )
         self.assertEqual(item_label(ComfyShowcaseItem(prompt_text="\n  a cat\nmore"), 2), "a cat")
         self.assertEqual(item_label(ComfyShowcaseItem(), 3), "Item 3")
+        ideogram = '{\n  "high_level_description": "a lake at dawn"\n}'
+        self.assertEqual(item_label(ComfyShowcaseItem(prompt_text=ideogram), 1), "a lake at dawn")
+        edit = '{"instruction_caption": {"high_level_instruction": "Snow on the roof"}}'
+        self.assertEqual(item_label(ComfyShowcaseItem(prompt_text=edit), 1), "Snow on the roof")
 
     def test_a_long_first_line_is_cut(self) -> None:
         label = item_label(ComfyShowcaseItem(prompt_text="word " * 30), 1)

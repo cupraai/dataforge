@@ -184,6 +184,56 @@ describe("ComfyWorkflowDialog", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("copies each prompt as the workflow holds it, and says so", async () => {
+    const user = userEvent.setup();
+    const compact =
+      '{"high_level_description":"A harbour.","style_description":{"color_palette":["#1E3A5F","#F2C14E"]}}';
+    renderDialog(
+      makeResponse({
+        branches: [
+          makeBranch({
+            prompts: [
+              {
+                role: "positive",
+                text: compact,
+                node_id: "3",
+                node_title: "Positive Prompt",
+                input_name: "positive",
+              },
+              {
+                role: "negative",
+                text: "blurry",
+                node_id: "4",
+                node_title: "Negative Prompt",
+                input_name: "negative",
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    const positive = await screen.findByRole("textbox", { name: "positive prompt" });
+    expect(positive).toHaveValue(
+      [
+        "{",
+        '  "high_level_description": "A harbour.",',
+        '  "style_description": {',
+        '    "color_palette": ["#1E3A5F", "#F2C14E"]',
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(positive).toBeDisabled();
+    expect(screen.getByText("blurry").tagName).toBe("P");
+
+    await user.click(screen.getByRole("button", { name: "Copy positive prompt" }));
+    expect(await navigator.clipboard.readText()).toBe(compact);
+    expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy negative prompt" }));
+    expect(await navigator.clipboard.readText()).toBe("blurry");
+  });
+
   it("switches the shown prompts when another output is picked", async () => {
     const user = userEvent.setup();
     renderDialog(

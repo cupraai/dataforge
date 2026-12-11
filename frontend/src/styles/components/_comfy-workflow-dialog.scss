@@ -256,6 +256,38 @@ $map-chip-font-size: 0.59375rem;
     color: var(--text-subtle);
   }
 
+  &__prompt-copy {
+    margin-left: auto;
+  }
+
+  // A JSON prompt reads at its full height, like prose: the details column is the one scroller,
+  // so the wheel never catches inside a prompt. Its objects fold.
+  // Read-only, so it sheds the editor's frame and reads as the card's own text: no border, fill
+  // or line highlight, and a quiet gutter flush with the card's padding.
+  &__prompt .code-editor {
+    min-height: 0;
+    max-height: none;
+    resize: none;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    // The editor's own containment would stop the wheel here although nothing inside scrolls.
+    overscroll-behavior: auto;
+
+    .cm-content {
+      padding: 0;
+    }
+
+    .cm-gutters {
+      border-right: 0;
+      color: var(--text-subtle);
+    }
+
+    .cm-activeLine {
+      background: transparent;
+    }
+  }
+
   &__prompt-text {
     margin: 0;
     font-size: var(--text-sm);

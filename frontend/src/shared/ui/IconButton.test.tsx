@@ -61,6 +61,20 @@ describe("IconButton", () => {
     expect(button).toBeDisabled();
   });
 
+  it("confirms a copy with its icon, colour and an open tooltip", () => {
+    const { rerender } = render(<IconButton icon={iconTrash2} label="Copied!" feedback="copied" />);
+
+    const button = screen.getByRole("button", { name: "Copied!" });
+    expect(button).toHaveClass("icon-button--copied");
+    expect(button.querySelector(".lucide-check")).not.toBeNull();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Copied!");
+
+    rerender(<IconButton icon={iconTrash2} label="Failed!" feedback="error" />);
+
+    expect(screen.getByRole("button", { name: "Failed!" })).toHaveClass("icon-button--error");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Failed!");
+  });
+
   it("keeps a shortcut the caller names itself", () => {
     render(<IconButton icon={iconTrash2} label="Move up" aria-keyshortcuts="Alt+ArrowUp" />);
 
