@@ -36,20 +36,15 @@ Environment variables cover startup options and supply defaults for Settings; se
 | **Data & storage > Storage** | Thumbnail-cache size and limit; **Clear cache** |
 | **About** | Version, runtimes, GPU, and storage/config paths; **Copy diagnostics** |
 
-- **Color scheme** is previewed before saving. Quick actions can also switch it.
-- **Show desktop notifications.** While DataForge is in the background, notifications also appear on your desktop; the browser asks for permission first. Clicking one brings DataForge back.
-- **Send to the desktop** narrows desktop notifications to warnings and errors, or errors only.
-- **Test connection** is available for each service under **Integrations**.
-- **Clear cache** empties the thumbnail cache; thumbnails regenerate as you browse.
+- **Desktop notifications** appear while DataForge is in the background, after the browser asks for permission. **Send to the desktop** narrows them to warnings and errors, or errors only.
 - **Copy diagnostics** leaves out the API key.
 
 **Saving and resetting**
 
-- **Save** applies edited fields without a restart and keeps Settings open, so you can go on editing. A dot on a section marks unsaved changes.
-- **Cancel** discards field changes, including a previewed color scheme.
+- **Save** applies edited fields without a restart.
 - **Value source.** Each field shows whether its value is saved, comes from the environment, or is the default. **Reset**, then **Save**, removes a saved value.
 - **Clear** actions apply immediately, even if you then cancel. They clear app history and cache, never dataset media or captions.
-- **Running jobs.** A running AI job keeps the connection it started with, while other settings can change during processing. Finish or cancel it before retuning.
+- **Running jobs.** A running AI job keeps the connection it started with. Finish or cancel it before retuning.
 
 ## Connect a vision model
 
@@ -59,9 +54,7 @@ Auto-caption and Verify captions need an OpenAI-compatible chat-completions serv
 2. Enter the API URL, including `/v1`, and a key if the server requires one. The default URL is `http://127.0.0.1:8888/v1`.
 3. Select **Test connection**. It tests the entered address and key and lists the model ids the server reports.
 4. Choose the server's model id, then **Save**. The default `Qwen/Qwen4-35B-A3B` is only an id, not a model download.
-5. Open your dataset, select a few files, and choose **Auto-caption**, **Edit captions**, or **Verify captions** from **Tools**.
-   - The dialog asks the server which model it has loaded; until it answers, the model name and the thinking choices show as loading.
-   - For Auto-caption, use **Create instructions** to write a system prompt if the folder has none to inherit.
+5. Try **Auto-caption**, **Edit captions**, or **Verify captions** on a few files. Auto-caption also needs a [system prompt](user-guide.md#folder-instructions).
 
 - **Test connection** only checks the server's model list; it does not prove that image or audio input works.
 - **API key.** A saved key is never displayed again. If the key field is blank during a test, the saved or environment key is used.
@@ -94,9 +87,9 @@ llama-server --port 8888 -m <model.gguf> --mmproj <mmproj.gguf>
 
 [Thinking choices](#thinking-choices) lists what each of these models offers.
 
-Community variants of [Qwen4 35B A3B](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF), [Qwen3.8 27B](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), and [Inkling 2 Mini](https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF) aim to reduce refusals. Check their captions on a small, representative selection before a full run.
+huihui-ai's abliterated GGUF builds of [Qwen4 35B A3B](https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF), [Qwen3.8 27B](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), and [Inkling 2 Mini](https://huggingface.co/huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF) reduce refusals. Check their captions on a small, representative selection before a full run.
 
-Load the matching projector and a compatible chat template for your model. Hardware needs depend on quantization, context, and media budgets; DataForge itself needs no GPU.
+Load the matching projector and a compatible chat template for your model.
 
 ### Vision model settings
 
@@ -112,10 +105,10 @@ All of these are under **Settings > Vision model > Server**, except `OPENAI_TIME
 | `DRAFT_CAPTION_THRESHOLD` | `256` | Integer ≥ 1 | Caption length in characters |
 | `OPENAI_TIMEOUT` | `600` | Positive seconds | Time limit per response |
 
-- `OPENAI_API_KEY`: `EMPTY` is the placeholder for no key.
+- `OPENAI_API_KEY`. `EMPTY` is the placeholder for no key.
 - `OPENAI_MAX_TOKENS` includes any reasoning the server counts.
 - `DRAFT_CAPTION_THRESHOLD` is used by Auto-caption only; see below.
-- `OPENAI_TIMEOUT`: nonpositive or malformed values use the default.
+- `OPENAI_TIMEOUT`. Nonpositive or malformed values use the default.
 - **Retries.** Each model call gets up to three attempts, with a 10-second connection timeout.
 
 **Draft threshold** decides what Auto-caption does with each file:
@@ -170,10 +163,8 @@ All five are positive integers under **Settings > Vision model > Media input**. 
 **Frame size**
 
 - **Budget by length.** The per-frame budget is the short-clip value up to 7 seconds, then falls linearly until 20 seconds to the smaller of the two budgets.
-- **Over budget.** A picture over its budget is shrunk to fit: each side is rounded down to a multiple of 32.
+- **Resize.** A picture (stills included) over its budget is shrunk to fit, each side rounded down to a multiple of 32; one within budget is sent at its original size.
 - **Size floor.** No side goes below `sqrt(VIDEO_FRAME_MIN_PIXELS)`, rounded down to the same grid and kept between 32 and 512 pixels.
-- **Stills** follow the same resize rule.
-- **Within budget.** A picture already within its budget is sent at its original size.
 
 At the default floor, a 1920 × 1080 frame becomes:
 
@@ -187,11 +178,10 @@ As these show, the floor can exceed the budget and change the aspect ratio. To s
 
 ### Audio
 
-**Caption audio** sends the first 15 seconds of a video's first audio track as 16 kHz mono WAV, in the same request as its frames.
+**Caption audio** sends the first 15 seconds of a video's first audio track as 16 kHz mono WAV, in the same request as its frames. There is no audio budget setting.
 
-- **No budget.** There is no audio budget setting.
 - **Server support.** The server and model must accept OpenAI `input_audio` parts; a vision-only setup may reject or ignore them.
-- **ffmpeg.** The job requires ffmpeg.
+- **FFmpeg** is required.
 - **Videos without audio** are still captioned from their frames, and the result notes that the video had no audio.
 - **Never sent.** Images, GIFs, and Verify captions never send audio.
 
@@ -276,9 +266,9 @@ These are choices in each job's dialog, not environment variables. Most are reme
 
 **ComfyUI jobs:**
 
-- **Run ComfyUI workflow** remembers the last preset globally, and per preset its prompt, inputs, and whether it last ran with **Edit** or **Generate**, its seed, and the start file of its last generation (offered again only while that file is in the open folder). Overwrite permission, generations, prefix and caption are remembered per folder.
+- **Run ComfyUI workflow** remembers the last preset globally; per preset, its prompt, inputs, mode (**Edit** or **Generate**), the seed after **Edit**, and the last start file while it is still in the open folder; per folder, overwrite permission, generations, prefix, and caption.
 - **LoRA showcase** remembers its whole last run per folder, seeds included; showcase sets are shared by every folder.
-- **Keep original metadata** is on by default and remembered across individual and bulk acceptance; see [candidate review](comfyui.md#review-candidates) for supported formats.
+- **Keep original metadata** is on by default and remembered across individual and bulk acceptance; see [candidate review](comfyui.md#review-candidates).
 
 ## How settings are loaded
 
@@ -297,7 +287,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 3. The project-root `.env`, or `backend/.env` only when the root file does not exist
 4. The built-in default
 
-- **Two `.env` files.** They are never merged.
+- **Two `.env` files** are never merged.
 - **Restart.** Environment changes need a restart.
 - **Environment over saved.** To let an environment value win over a saved one, choose **Reset**, then **Save**, in Settings.
 - **Validation.** Settings validates values before saving. A blank, malformed, or out-of-range environment value for a Settings field falls back to the default. An invalid path or bind address in an environment-only setting can stop the server from starting.
@@ -317,8 +307,8 @@ For a setting that also appears in **Settings**, the first of these wins:
 | `DATAFORGE_SERVE_UI` | off | env | Serve `frontend/dist` |
 
 - **Ports** must be 1 to 65535.
-- `DATAFORGE_API_HOST`: read **Binding to another address** below before changing it.
-- `DATAFORGE_SERVE_UI`: the production launcher sets it; leave it unset in development. `0`, `false`, `no`, `off`, or blank means off; any other value means on.
+- `DATAFORGE_API_HOST`. Read **Binding to another address** below before changing it.
+- `DATAFORGE_SERVE_UI`. The production launcher sets it; leave it unset in development. `0`, `false`, `no`, `off`, or blank means off; any other value means on.
 
 **Binding to another address.** A non-loopback `DATAFORGE_API_HOST` can expose your datasets to the network. Then:
 
@@ -357,7 +347,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 | --- | --- | --- | --- |
 | `DATAFORGE_LOG_LEVEL` | `WARNING` | env | Log level |
 
-- `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `INFO`; unknown names use `WARNING`. At `INFO` the console also logs every request, the UI's health checks included.
+- **Log level.** `DATAFORGE_LOG_LEVEL` takes a standard level such as `DEBUG` or `INFO`; unknown names use `WARNING`. At `INFO` the console also logs every request, the UI's health checks included.
 - **Log files.** The backend also writes what the console shows to `logs/backend.log` in the data folder (`backend/data` unless `DATAFORGE_DATA_DIR` moves it), keeping two older files of 5 MB each. If the backend dies in native code, `logs/crash.log` holds a traceback of every thread, under the start time of the process that died.
 
 Launcher and test variables are listed in [Development](development.md#development-variables). ComfyUI, AI-Toolkit, and Fizgig variables are in their own guides.
@@ -416,15 +406,9 @@ The system specifications panel (the CPU button in the toolbar) shows these read
 scripts\install-hardware-sensors.bat
 ```
 
-The installer:
+The installer installs PawnIO if it is missing (the official setup at a pinned version, SHA-256 checked, installed silently, which skips PawnIO's own GPL-2.0 copyright window), picks the `IntelMSR` or `AMDFamily17` module from a pinned, digest-checked [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) release, and registers the **DataForge hardware sensors** task, replacing the older **DataForge CPU temperature** task. It prints the first readings, and removes the task again if nothing can be read. If Windows needs a restart, restart and run it again.
 
-1. **Installs PawnIO** if it is missing: it downloads the official setup at a pinned version, checks its SHA-256 digest, and installs it silently, which skips PawnIO's own copyright window (PawnIO is licensed under GPL-2.0). If Windows needs a restart, the installer says so; restart and run it again.
-2. **Picks the module** `IntelMSR` or `AMDFamily17` for your CPU from a pinned [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) release, and checks its digest.
-3. **Registers the task** **DataForge hardware sensors**, replacing the older **DataForge CPU temperature** task, and prints its first readings. If nothing can be read, it removes the task and sensor folder again. If only some readings fail, it shows why.
-
-**After installing:**
-
-- **Schedule.** The task starts with Windows, runs as SYSTEM, and polls every second.
+- **The task** starts with Windows, runs as SYSTEM, and polls every second.
 - **Readings file.** It writes `%ProgramData%\DataForge\sensors\sensors.json` in an administrator-controlled folder. DataForge reads that file without elevation and hides readings older than 10 seconds.
 - **Older installs.** If you installed the CPU temperature task before power was added, run the installer again; until you do, the panel shows no CPU temperature.
 
@@ -436,29 +420,9 @@ scripts\install-hardware-sensors.bat -Uninstall
 
 ## Troubleshooting
 
-**The server is unreachable.** Test the connection before saving. Check that:
-
-- the server is running,
-- the URL includes `/v1`,
-- the key is accepted,
-- and the selected model id exists.
-
-Raise `OPENAI_TIMEOUT` only for a server that connects but answers slowly.
-
-**Captions ignore the image.** Check that the server runs a vision model and has loaded its projector. A successful connection test only checks the model list.
-
-**Captions are empty, cut off, or fail on long clips.**
-
-- Read the server log and the per-file job results.
-- Empty content can mean exhausted GPU memory or context, or thinking output the server does not support.
-- Shrink [media budgets](#media-input-budgets) first; raise response or context limits for truncated answers.
-- Reload the model server if needed.
-
-**A setting change has no effect.**
-
-- Save changes made in Settings.
-- For `.env` changes, restart DataForge, then check for a saved value, an OS or shell variable, or a root `.env` hiding `backend/.env`; see [precedence](#how-settings-are-loaded).
-- Check spelling and value ranges.
-- Job dialog options are separate from these settings.
+- **The server is unreachable.** Check that the server is running, the URL includes `/v1`, the key is accepted, and the model id exists. Raise `OPENAI_TIMEOUT` only for a server that connects but answers slowly.
+- **Captions ignore the image.** Check that the server runs a vision model and has loaded its projector. A successful connection test only checks the model list.
+- **Captions are empty, cut off, or fail on long clips.** Read the server log and the per-file job results. Empty content can mean exhausted GPU memory or context, or thinking output the server does not support. Shrink [media budgets](#media-input-budgets) first; raise response or context limits for truncated answers.
+- **A setting change has no effect.** For `.env` changes, restart DataForge, then check for a saved value, an OS or shell variable, or a root `.env` hiding `backend/.env`; see [precedence](#how-settings-are-loaded). Job dialog options are separate from these settings.
 
 For integration failures, see [ComfyUI](comfyui.md#troubleshooting), [AI-Toolkit](ai-toolkit.md#troubleshooting), or [Fizgig](fizgig.md#troubleshooting).

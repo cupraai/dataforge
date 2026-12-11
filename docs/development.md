@@ -19,22 +19,16 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 
 ## Stack
 
-- **Backend:** Python 3.13.x, FastAPI, SQLite, Pillow, ffmpeg, and the OpenAI client.
-- **Frontend:** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, and TanStack Router for navigation.
-- **Integrations:** OpenAI-compatible model servers, ComfyUI, and AI-Toolkit; see [Configuration](configuration.md).
+- **Backend.** Python 3.13.x, FastAPI, SQLite, Pillow, FFmpeg, and the OpenAI client.
+- **Frontend.** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, and TanStack Router for navigation.
+- **Integrations.** OpenAI-compatible model servers, ComfyUI, AI-Toolkit, and Fizgig; see [Configuration](configuration.md).
 
 ## Run with hot reload
 
 1. Complete [setup](getting-started.md#install-and-run).
-2. Run `dev.bat` (or `.\scripts\dev.ps1`) on Windows, or `./scripts/dev.sh` on Linux/macOS.
+2. Run `dev.bat` (or `.\scripts\dev.ps1`) on Windows, or `./scripts/dev.sh` on Linux and macOS.
 
-The launcher then:
-
-- regenerates API files;
-- starts the API at `http://localhost:18080` and waits until it answers;
-- starts Vite at `http://localhost:18081`, waits for it, and opens the browser.
-
-Vite proxies `/api` to the backend.
+The launcher regenerates API files, starts the API at `http://localhost:18080` and Vite at `http://localhost:18081` (which proxies `/api` to the backend), and opens the browser.
 
 **Launcher options**
 
@@ -51,8 +45,7 @@ Vite proxies `/api` to the backend.
 
 **Consoles and stopping**
 
-- **Consoles.** Windows opens a console per server; Unix uses one terminal with `[api]` and `[ui]` prefixes.
-- **One server in the current terminal.** Windows also has `scripts/start-backend.ps1` and `scripts/start-frontend.ps1`.
+- **Consoles.** Windows opens a console per server; Unix uses one terminal with `[api]` and `[ui]` prefixes. On Windows, `scripts/start-backend.ps1` and `scripts/start-frontend.ps1` run one server in the current terminal.
 - **Stopping.** Stopping the launcher stops its servers. Use the stop script for detached or directly started servers and leftovers, after stopping any supervising launcher.
 - **Shared launcher code.** `scripts/dev-common.ps1` and `scripts/dev-common.sh` share port defaults, environment precedence, dependency and build stamps, and leftover-process cleanup. Keep both implementations aligned, and never kill foreign processes to free a port.
 
@@ -64,9 +57,9 @@ Vite proxies `/api` to the backend.
 | `DATAFORGE_RELOAD` | on | Development API reload |
 | `DATAFORGE_DISABLE_DOTENV` | off | Skips loading `.env` in the Python backend |
 
-- **`DATAFORGE_PYTHON`:** set it in the shell when running `./scripts/setup.sh`.
-- **`DATAFORGE_RELOAD`:** `0`, `false`, `no`, `off`, or blank turns it off. Launcher options override the reload preference.
-- **`DATAFORGE_DISABLE_DOTENV`:** `1`, `true`, `yes`, or `on` turns it on. Used by tests and CI.
+- `DATAFORGE_PYTHON`. Set it in the shell when running `./scripts/setup.sh`.
+- `DATAFORGE_RELOAD`. `0`, `false`, `no`, `off`, or blank turns it off. Launcher options override it.
+- `DATAFORGE_DISABLE_DOTENV`. `1`, `true`, `yes`, or `on` turns it on. Used by tests and CI.
 
 These are read at startup.
 
@@ -102,15 +95,13 @@ DataForge/
 | `frontend/src/shared/wireGuards.ts` | Runtime guards for `schemas.GUARDED_WIRE_MODELS` |
 | `frontend/src/test/colorAdjustCases.ts` | Python Adjust outputs used to verify the TypeScript pipeline |
 
-- **Never edit by hand.** These files are gitignored and must never be edited by hand.
-- **Fresh clone.** A fresh clone needs generation before the frontend can build.
-- **Automatic regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content.
-- **Manual regeneration.** If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.
+- **Never edit by hand.** These files are gitignored; a fresh clone needs generation before the frontend can build.
+- **Regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content. If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.
 - **Frontend-only types** belong with the module that uses them.
 
 ## Commands
 
-Run from the project root. `<python>` means `backend/.venv/Scripts/python` on Windows or `backend/.venv/bin/python` on Linux/macOS.
+Run from the project root. `<python>` means `backend/.venv/Scripts/python` on Windows or `backend/.venv/bin/python` on Linux and macOS.
 
 ### Checks
 
@@ -136,10 +127,9 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | `--e2e` | Also run the end-to-end tests after the frontend tests |
 | `--no-coverage` | Skip coverage |
 
-- **`--fix`:** if it changes files, the run finishes but fails so you review them; rerun afterwards.
-- **`--scope`:** use it for isolated changes. Omit it for shared tooling or cross-stack changes. Frontend checks still need the backend venv for generation.
-- **`--e2e`:** cannot be combined with `--lint-only` or `--scope backend`.
-- **`--no-coverage`:** makes tests noticeably faster.
+- `--fix`. If it changes files, the run finishes but fails so you review them; rerun afterwards.
+- `--scope`. Use it for isolated changes; omit it for shared tooling or cross-stack changes. Frontend checks still need the backend venv for generation.
+- `--e2e`. Cannot be combined with `--lint-only` or `--scope backend`.
 
 **Coverage.** Tests run under coverage by default.
 
@@ -158,9 +148,9 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | UI build | `cd frontend && npm run build` |
 | Generate API files | `<python> scripts/generate_types.py` |
 
-- **`dev_server.py`** takes `--reload`, `--no-reload`, `--port`, and `--host`.
-- **`prod_server.py`** takes `--port`, `--host`, and `--access-log`, which logs every request whatever `DATAFORGE_LOG_LEVEL` says. It needs a UI build.
-- **`npm run build`** runs the type check, then the build.
+- `dev_server.py` takes `--reload`, `--no-reload`, `--port`, and `--host`.
+- `prod_server.py` takes `--port`, `--host`, and `--access-log`, which logs every request whatever `DATAFORGE_LOG_LEVEL` says. It needs a UI build.
+- `npm run build` runs the type check, then the build.
 
 **Backend lint, type check, and tests**
 
@@ -222,7 +212,7 @@ Results do not depend on what runs on the machine:
 ## Agent workflows
 
 - **Shared policy.** [AGENTS.md](../AGENTS.md) holds the shared repository policy; [CLAUDE.md](../CLAUDE.md) imports it for Claude Code, and `.github/copilot-instructions.md` points to it as well.
-- **Models.** Model and reasoning-effort choices belong in the host application, not in repository instructions. The guidance is written for GPT-6.1 Sol and Claude Opus 5.5 without prescribing how either model plans, investigates, or implements a task.
+- **Models.** Model and reasoning-effort choices belong in the host application, not in repository instructions.
 - **Skills** add repository-specific context for debugging, change review, API contracts, and UI verification. They load when relevant instead of imposing a workflow on every change.
 
 | Host | Skill discovery | Explicit invocation |
@@ -231,9 +221,6 @@ Results do not depend on what runs on the machine:
 | Claude Code | Entry points in `.claude/skills/` link to the shared sources | `/debug-regression`, `/review-changes`, `/change-api-contract`, `/verify-ui` |
 
 - **Claude entry points** duplicate only discovery metadata; keep workflow guidance in the shared sources. When adding or renaming a skill, keep its name and description aligned in both places.
-- **Other tools** that support `.agents/skills/` can use the shared sources too.
-- **New skills.** New Codex skills appear on the next turn; restart the session if they do not. In Claude Code, check the `/` menu for the four commands.
-- **Choosing a skill** stays the agent's judgment; repository checks and CI verify the resulting code.
 
 For discovery behavior, see the official [Codex skills](https://learn.chatgpt.com/docs/build-skills), [Claude skills](https://code.claude.com/docs/en/skills), and [Claude instruction imports](https://code.claude.com/docs/en/memory#import-additional-files) documentation.
 
@@ -241,19 +228,19 @@ For discovery behavior, see the official [Codex skills](https://learn.chatgpt.co
 
 When a change moves a control, changes what is kept or replaced, or touches startup and recovery text, check the user-facing wording too:
 
-- **Moved controls:** search `docs/` for the old location and label, such as "toolbar gear".
-- **History and retention:** the docs say what a new run keeps or replaces, and for how long.
-- **Scope:** jobs and Review follow [one scope rule](user-guide.md#scope); link to it rather than paraphrasing it.
-- **Recovery text:** in-app help and docs name the command for every platform, or link to [Getting started](getting-started.md).
-- **Third-party works:** when the repository gains or loses third-party code or assets whose license requires attribution, update [Third-party notices](THIRD_PARTY_NOTICES.md).
-- **Tables:** one fact per cell; move conditions and caveats into a sentence below the table.
+- **Moved controls.** Search `docs/` for the old location and label, such as "toolbar gear".
+- **History and retention.** The docs say what a new run keeps or replaces, and for how long.
+- **Scope.** Jobs and Review follow [one scope rule](user-guide.md#scope); link to it rather than paraphrasing it.
+- **Recovery text.** In-app help and docs name the command for every platform, or link to [Getting started](getting-started.md).
+- **Third-party works.** When the repository gains or loses third-party code or assets whose license requires attribution, update [Third-party notices](THIRD_PARTY_NOTICES.md).
+- **Tables.** One fact per cell; move conditions and caveats into a sentence below the table.
 
 ## Versioning
 
 Settings > About reads `version` from `backend/pyproject.toml`. The installed pre-commit hook runs the checks and bumps the patch version.
 
-- **Minor or major release:** edit and stage the version yourself. The hook keeps a staged value that differs from the parent commit, so amending does not bump it twice. An unstaged manual edit is not overwritten.
-- **Path-limited commits** (`git commit <paths>`): the post-commit hook stages the bumped version to keep the index aligned.
+- **Minor or major release.** Edit and stage the version yourself. The hook keeps a staged value that differs from the parent commit, so amending does not bump it twice. An unstaged manual edit is not overwritten.
+- **Path-limited commits** (`git commit <paths>`). The post-commit hook stages the bumped version to keep the index aligned.
 - **`--no-verify`** skips the bump.
 - **Agents** must follow AGENTS.md's rule against staging changes themselves. The `bump-version` skill is the exception: when asked, it audits the pending changes, bumps the minor version, dates the changelog, and commits, tags, and pushes the release.
 - **Changelog.** User-facing changes get one entry under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md); see AGENTS.md for when.
@@ -262,8 +249,8 @@ Settings > About reads `version` from `backend/pyproject.toml`. The installed pr
 
 Every launcher and installer prints the same shape as `scripts/run_checks.py`, through one shared module per shell:
 
-- **PowerShell:** `scripts/console.ps1`. Dot-source it, and keep it ASCII.
-- **Bash:** its twin `scripts/console.sh` (bash 3.2).
+- **PowerShell.** `scripts/console.ps1`. Dot-source it, and keep it ASCII.
+- **Bash.** Its twin `scripts/console.sh` (bash 3.2).
 
 Add new output there rather than calling `Write-Host` or `printf` directly.
 
@@ -293,12 +280,12 @@ Setup complete in 1m 16s.                  bold result line, then next steps
 - **Child output stays hidden unless something fails.** pip, npm, git, curl and the generators run captured (`Invoke-ConsoleCommand` / `console_run`).
 - **Live line.** While a step runs, a live line shows the elapsed time and the newest output line.
 - **Failures.** A failure prints the command and its exit code, then the last 60 lines; longer output goes to a log file whose path is printed.
-- **Plain when redirected:** without a terminal there is no live line, and `NO_COLOR` turns colors off. PowerShell falls back to ASCII glyphs unless the output is UTF-8.
-- **Server logs stay visible:** Windows gives each server its own console, and Unix prefixes the shared terminal's lines with `[api]`, `[ui]` or `[app]`.
+- **Plain when redirected.** Without a terminal there is no live line, and `NO_COLOR` turns colors off. PowerShell falls back to ASCII glyphs unless the output is UTF-8.
+- **Server logs stay visible.** Windows gives each server its own console, and Unix prefixes the shared terminal's lines with `[api]`, `[ui]` or `[app]`.
 
 ## Testing Unix launcher changes
 
-PowerShell launchers can be tested on Windows. `bash -n` checks Unix syntax only; test behavior on Linux/macOS from a clean clone:
+PowerShell launchers can be tested on Windows. `bash -n` checks Unix syntax only; test behavior on Linux and macOS from a clean clone:
 
 - Setup and production start succeed; stopping frees the port.
 - Development hot reload works; `Ctrl+C` also stops uvicorn's reload child.

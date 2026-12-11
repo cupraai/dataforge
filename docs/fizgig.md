@@ -1,4 +1,4 @@
-# Follow Fizgig training runs
+# Fizgig
 
 [Documentation](README.md)
 
@@ -19,12 +19,11 @@ DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) in
 
 ### Variables
 
-| Variable | Default | Where to set | Effect |
+| Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `FIZGIG_BASE_URL` | `http://127.0.0.1:8081` | Environment or Settings | Fizgig's web UI origin |
+| `FIZGIG_BASE_URL` | `http://127.0.0.1:8081` | Settings > Integrations | Fizgig's web UI origin |
 
-- **Restart.** Environment changes need a restart.
-- **Settings win.** A URL saved in Settings wins over `.env`; **Reset**, then **Save**, removes it.
+Environment changes need a restart, and a value saved in Settings wins; see [How settings are loaded](configuration.md#how-settings-are-loaded).
 
 ### Shared paths
 
@@ -37,20 +36,13 @@ A password-protected Fizgig, or one on another machine or a pod, is not supporte
 
 ## Monitor
 
-The jobs drawer has a **Fizgig** section while Fizgig has a run:
+The jobs drawer has a **Fizgig** section while Fizgig has a run. It shows the current run (status, stage such as caching, step and epoch, loss, time remaining, model, dataset folder), its loss graph, paused runs, queued runs with Fizgig's reason when its queue is on hold, and the latest epoch's previews, refreshed every 10 seconds.
 
-- **The current run.** Status, stage (such as caching before training starts), step and epoch, loss, time remaining, the model, and a link to the dataset folder.
-- **Loss graph.** The run's loss by step: each point faint, the smoothed trend on top. Hover it to read a step's loss. It reads the same log as Fizgig's own loss graph.
-- **Paused runs.** Shown as **Paused** until you resume or stop them in Fizgig.
-- **Queued runs.** Listed after the current one, with Fizgig's reason when its queue is on hold. Caption jobs in Fizgig's queue are left out.
-- **Samples.** The previews of the latest epoch, one per prompt, refreshed every 10 seconds. Previews made before the first epoch read **Samples before training**. Of a strength sweep, the full-strength preview is shown.
+- **Samples.** Previews made before the first epoch read **Samples before training**. Of a strength sweep, the full-strength preview is shown.
+- **Caption jobs** in Fizgig's queue are left out.
+- **Keep-alive.** While DataForge is open, it asks Fizgig for the run every 2 seconds. Fizgig counts that as an open page, so a Fizgig running in the browser does not shut itself down.
 
-While DataForge is open, it asks Fizgig for the run every 2 seconds. Fizgig counts that as a page being open, so a Fizgig that runs in the browser does not shut itself down while DataForge is running.
-
-**Outputs.** Fizgig reads the dataset itself and writes checkpoints and samples to its output folder.
-
-- Checkpoints and samples stay in Fizgig's output folder; DataForge shows the samples but keeps no history of Fizgig runs, which leave the drawer when they end.
-- Open a folder with `.safetensors` files to inspect them in the gallery's [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
+Checkpoints and samples stay in Fizgig's output folder. DataForge keeps no history of Fizgig runs; they leave the drawer when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
 
 ## Stop a run
 
@@ -60,7 +52,7 @@ While DataForge is open, it asks Fizgig for the run every 2 seconds. Fizgig coun
 - **Caching or starting.** Nothing is trained yet, so the run stops at once.
 - **Paused.** The run ends and keeps its saves, so **Continue** in Fizgig can carry it on later.
 - **Queued.** The run is taken off Fizgig's queue.
-- **Fine-tunes and RefMod.** These have no **Save now** in Fizgig either: a fine-tune saves only at whole rotations, and RefMod makes its mod in one go. **Stop** stops the run at once, as Fizgig's own **Stop** does; a fine-tune keeps the rotations it has saved.
+- **Fine-tunes and RefMod.** These have no **Save now** in Fizgig either: a fine-tune saves only at whole rotations, and RefMod makes its mod in one go. **Stop** stops the run at once; a fine-tune keeps the rotations it has saved.
 
 If Fizgig does not write the checkpoint within a few steps, or within 30 minutes, DataForge says so and leaves the run training rather than stopping it unsaved.
 
