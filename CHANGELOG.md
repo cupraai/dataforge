@@ -20,6 +20,7 @@ version heading when a minor or major version is cut.
 
 - **Run ComfyUI workflow** remembers a generation's seed and its start file, so the next run of the same preset starts where the last one left off. A start file is offered again only while it is still in the open folder.
 - The **Jobs** robot turns red when a job failed and amber when a job finished with warnings since you last opened the drawer, like the notifications bell.
+- While notifications are unread, the bell sways gently every few seconds, its clapper swinging after it, until you open the list. Hovering the DataForge name winds the hammer up and strikes sparks.
 
 ### Fixed
 
