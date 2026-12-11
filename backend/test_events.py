@@ -83,6 +83,23 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
         events.publish({"type": "job", "job": {"id": "job-1"}})
         self.assertIsNone(await subscriber.next_event(0.01))
 
+    async def test_closing_streams_wakes_a_waiting_reader(self) -> None:
+        with events.subscribe() as subscriber:
+            waiting = asyncio.create_task(subscriber.next_event(30.0))
+            await asyncio.sleep(0)
+            events.close_streams()
+
+            self.assertIsNone(await asyncio.wait_for(waiting, 1.0))
+            self.assertTrue(subscriber.closed)
+            # Publishing to a closed stream is quietly dropped.
+            events.publish({"type": "job", "job": {"id": "job-1"}})
+            self.assertIsNone(await subscriber.next_event(0.01))
+
+    async def test_a_stream_opened_while_closing_starts_closed(self) -> None:
+        events.close_streams()
+        with events.subscribe() as subscriber:
+            self.assertTrue(subscriber.closed)
+
 
 class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:

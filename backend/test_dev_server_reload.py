@@ -1,4 +1,4 @@
-"""Without a finite graceful-shutdown timeout, uvicorn reload waits forever for the SSE stream."""
+"""uvicorn waits forever for open responses by default; a reload must always get a finite cap."""
 
 from __future__ import annotations
 
