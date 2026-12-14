@@ -23,6 +23,7 @@ describe("ToolbarSortMenu", () => {
     ).toEqual([
       "Date created",
       "Date modified",
+      "Date starred",
       "Name",
       "File size",
       "Caption length",
@@ -115,6 +116,18 @@ describe("ToolbarSortMenu", () => {
 
     rerender(<ToolbarSortMenu value="name-asc" onChange={vi.fn<(value: SortOption) => void>()} />);
     expect(trigger.querySelector("svg")).toHaveClass("lucide-arrow-up-a-z");
+    expect(trigger).toHaveClass("toolbar__sort-menu-trigger--sorted");
+  });
+
+  it("measures the mark against the view's own default", () => {
+    const onChange = vi.fn<(value: SortOption) => void>();
+    const { rerender } = render(
+      <ToolbarSortMenu value="starred-desc" defaultValue="starred-desc" onChange={onChange} />,
+    );
+    const trigger = screen.getByRole("button", { name: "Sort media" });
+    expect(trigger).not.toHaveClass("toolbar__sort-menu-trigger--sorted");
+
+    rerender(<ToolbarSortMenu value="date-desc" defaultValue="starred-desc" onChange={onChange} />);
     expect(trigger).toHaveClass("toolbar__sort-menu-trigger--sorted");
   });
 });

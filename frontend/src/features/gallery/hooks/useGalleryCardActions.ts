@@ -23,6 +23,7 @@ interface UseGalleryCardActionsOptions {
   onResolveDuplicate: (item: GalleryItem) => void;
   onReviewQuality: (item: GalleryItem) => void;
   onRenamed: (path: string, renamedPath: string) => void;
+  onToggleStar: (item: GalleryItem) => void;
 }
 
 /** One stable handler for memoized cards; file actions transition first. */
@@ -36,6 +37,11 @@ export function useGalleryCardActions(options: UseGalleryCardActionsOptions) {
 
   const run = useCallback(
     (action: GalleryCardAction, item: GalleryItem) => {
+      // A star lives in the app's database, not the file, so an unsaved caption need not flush.
+      if (action === "star") {
+        optionsRef.current.onToggleStar(item);
+        return;
+      }
       if (action === "edit" || action === "save_frame") {
         optionsRef.current.openItem(item.path, action === "edit" ? "edit" : "frame");
         return;

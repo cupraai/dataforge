@@ -11,6 +11,7 @@ import {
   type GalleryFilters,
   type GalleryView,
 } from "@/features/gallery/preferences/galleryDisplayPreferences";
+import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY } from "@/shared/constants";
 import type { GalleryDisplayMode } from "@/shared/types";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";
 
@@ -19,6 +20,13 @@ const DEFAULT_VIEW: GalleryView = {
   sort: DEFAULT_SORT,
   ...NO_GALLERY_FILTERS,
 };
+
+/** The Starred gallery lists the newest stars first until another sort is picked. */
+const STARRED_DEFAULT_VIEW: GalleryView = { ...DEFAULT_VIEW, sort: DEFAULT_STARRED_SORT };
+
+function defaultViewFor(folderPath: string | undefined): GalleryView {
+  return folderPath === STARRED_VIEW_KEY ? STARRED_DEFAULT_VIEW : DEFAULT_VIEW;
+}
 
 /** A function reads the view as it is at call time, so two quick edits both land. */
 export type FiltersUpdate =
@@ -43,7 +51,7 @@ export function useGalleryView(folderPath: string | undefined) {
     enabled: Boolean(folderPath),
     ...mirroredPreference(() => readCachedGalleryView(folderPath) ?? undefined),
   });
-  const view = (folderPath && data) || DEFAULT_VIEW;
+  const view = (folderPath && data) || defaultViewFor(folderPath);
 
   const { mutate } = useMutation({
     mutationFn: ({
@@ -77,7 +85,8 @@ export function useGalleryView(folderPath: string | undefined) {
       if (!folderPath) return;
       // Read at call time: two quick changes must not overwrite each other's half.
       const current =
-        queryClient.getQueryData<GalleryView>(galleryViewKey(folderPath)) ?? DEFAULT_VIEW;
+        queryClient.getQueryData<GalleryView>(galleryViewKey(folderPath)) ??
+        defaultViewFor(folderPath);
       const partial = typeof update === "function" ? update(current) : update;
       const changed = Object.entries(partial).some(
         ([field, value]) => !sameChoice(value, current[field as keyof GalleryView]),

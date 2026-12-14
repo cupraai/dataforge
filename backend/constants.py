@@ -459,8 +459,11 @@ MAX_WORKFLOW_NAME_LENGTH = 80
 
 #: The newest files are the ones being worked on.
 DEFAULT_GALLERY_SORT: Final = "date-desc"
+#: Stands for the Starred gallery wherever a folder path keys a view, such as its saved sort.
+STARRED_VIEW_KEY: Final = "@starred"
+DEFAULT_STARRED_SORT: Final = "starred-desc"
 
-DEFAULT_GALLERY_CARD_ACTIONS: Final = ("open", "copy_caption", "delete")
+DEFAULT_GALLERY_CARD_ACTIONS: Final = ("star", "open", "copy_caption", "delete")
 
 # Blended over the manual grade in the LUT.
 STYLE_PRESETS: dict[str, dict[str, float]] = {
@@ -559,6 +562,8 @@ SHARED_CONSTANTS: dict[str, object] = {
     "ADJUST_PREVIEW_LUT_SIZE": ADJUST_PREVIEW_LUT_SIZE,
     "AUTO_ADJUST_DEFAULT_AMOUNT": AUTO_ADJUST_DEFAULT_AMOUNT,
     "DEFAULT_GALLERY_SORT": DEFAULT_GALLERY_SORT,
+    "STARRED_VIEW_KEY": STARRED_VIEW_KEY,
+    "DEFAULT_STARRED_SORT": DEFAULT_STARRED_SORT,
     "DEFAULT_GALLERY_CARD_ACTIONS": list(DEFAULT_GALLERY_CARD_ACTIONS),
     "MEGAPIXEL": MEGAPIXEL,
     "MAX_RESIZE_MEGAPIXELS": MAX_RESIZE_MEGAPIXELS,

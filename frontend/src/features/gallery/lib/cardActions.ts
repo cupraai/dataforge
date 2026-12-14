@@ -7,6 +7,7 @@ import {
   isEditableAudio,
   isEditableImage,
   isEditableVideo,
+  isModel,
   isMotion,
   isVideoProjectVideo,
 } from "@/features/gallery/lib/itemKind";
@@ -24,6 +25,7 @@ import {
   iconPencilLine,
   iconSquareExclamationPoint,
   iconSquarePen,
+  iconStar,
   iconTrash2,
   type AppIcon,
 } from "@/shared/icons";
@@ -40,6 +42,7 @@ const anyItem = () => true;
 
 /** In display order: the bar and the settings checklist both follow this, never the saved list. */
 export const CARD_ACTIONS: Record<GalleryCardAction, CardActionSpec> = {
+  star: { label: "Star", icon: iconStar, applies: (item) => !isModel(item) },
   open: { label: "Open", icon: iconExpand, applies: anyItem },
   open_in_video_editor: {
     label: "Open in video editor",

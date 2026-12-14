@@ -16,7 +16,11 @@ import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
 import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
 import { useRenameFolderDialog } from "@/features/folder/hooks/useRenameFolderDialog";
 import { useSubfolderStats } from "@/features/folder/hooks/useSubfolderStats";
-import { folderLeafName } from "@/features/folder/lib/folderPath";
+import { folderLeafName, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
+import type { ListingPatch } from "@/features/gallery/lib/folderItemPatch";
+import { useStarActions } from "@/features/starred/hooks/useStarActions";
+import { useStarredGallery } from "@/features/starred/hooks/useStarredGallery";
+import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
 import { useGallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
 import { useGallerySession } from "@/features/gallery/hooks/useGallerySession";
@@ -55,20 +59,35 @@ export function useAppWorkspace() {
   useLiveComfyPresets();
 
   const {
+    view,
     folder,
-    loading,
-    refreshing,
-    error,
+    loading: folderLoading,
+    refreshing: folderRefreshing,
+    error: folderError,
     navigateTo: navigateToBase,
+    openStarred: openStarredBase,
     setFolder,
-    reloadFolder: refreshFolder,
+    reloadFolder,
     refreshFolderAndCounts,
     scrollIntent,
   } = useFolderNavigation(selection.clearSelection, requestTransition);
 
+  // The Starred gallery lists files from every folder; folder-wide tools stand down there.
+  const starredView = view === "starred";
+  const starredGallery = useStarredGallery(starredView);
+  const { patchListing: patchStarredListing, refresh: refreshStarred } = starredGallery;
+  const loading = starredView ? starredGallery.loading : folderLoading;
+  const refreshing = starredView ? starredGallery.refreshing : folderRefreshing;
+  const error = starredView ? starredGallery.error : folderError;
+  const refreshFolder = starredView ? refreshStarred : reloadFolder;
+
   const navigateTo = useCallback(
     (path?: string) => requestTransition(() => navigateToBase(path)),
     [navigateToBase, requestTransition],
+  );
+  const openStarred = useCallback(
+    () => requestTransition(() => openStarredBase()),
+    [openStarredBase, requestTransition],
   );
   /** Turns the open editor's entry into this folder's, for the editor to reopen over it. */
   const showFolderUnderEditor = useCallback(
@@ -80,7 +99,7 @@ export function useAppWorkspace() {
 
   useFolderScrollPosition({
     intent: scrollIntent,
-    folderPath: folder?.path,
+    folderPath: starredView ? STARRED_VIEW_KEY : folder?.path,
     loading,
     hasError: Boolean(error),
   });
@@ -90,7 +109,11 @@ export function useAppWorkspace() {
   const folderAutomation = useFolderAutomation(folder?.path, refreshFolder);
 
   // Kept running while the folder is missing, so it recovers when a drive or folder comes back.
-  const { syncBaseline } = useFolderChangeDetection(folder?.path);
+  const { syncBaseline: syncFolderBaseline } = useFolderChangeDetection(folder?.path);
+  // A Starred change is confirmed by the next read of the listing, not a fingerprint.
+  const syncBaseline = useCallback(async () => {
+    if (!starredView) await syncFolderBaseline();
+  }, [starredView, syncFolderBaseline]);
 
   const createFolder = useCreateFolderDialog({
     parentFolder: folder?.path,
@@ -116,7 +139,8 @@ export function useAppWorkspace() {
     [allSubfolders, hideHidden],
   );
   // Model files leave the media grid, its filters, stats and jobs for a section of their own.
-  const { media: items, models } = useMemo(() => splitModels(folder?.items ?? []), [folder?.items]);
+  const listedItems = starredView ? starredGallery.listing?.items : folder?.items;
+  const { media: items, models } = useMemo(() => splitModels(listedItems ?? []), [listedItems]);
 
   useSubfolderStats(folder?.path, folder?.fingerprint, allSubfolders, !folderNotFound);
 
@@ -143,18 +167,34 @@ export function useAppWorkspace() {
     onRenamed: navigateTo,
   });
 
-  useDocumentTitle(folder?.path, folder?.breadcrumbs ?? []);
+  useDocumentTitle(starredView ? "Starred" : folder ? folderLabel : undefined);
+
+  const patchItems = useCallback(
+    (patch: ListingPatch) => {
+      if (starredView) patchStarredListing(patch);
+      else setFolder((current) => current && patch(current));
+    },
+    [patchStarredListing, setFolder, starredView],
+  );
 
   const gallery = useGallerySession({
     selection,
     items,
     models,
     folderPath: folder?.path,
+    viewKey: starredView ? STARRED_VIEW_KEY : folder?.path,
     setFolder,
+    patchItems,
     refreshFolder,
     syncBaseline,
     requestTransition,
   });
+
+  const selectedItems = useMemo(
+    () => gallery.query.filteredItems.filter((item) => gallery.visibleSelectedPaths.has(item.path)),
+    [gallery.query.filteredItems, gallery.visibleSelectedPaths],
+  );
+  const stars = useStarActions({ starredView, selectedItems });
 
   const { searchQuery, searchRegex, searchNames } = gallery.query;
   const subfolderNames = useMemo(() => subfolders.map((subfolder) => subfolder.name), [subfolders]);
@@ -178,6 +218,7 @@ export function useAppWorkspace() {
 
   const selectionActions = useGallerySelectionActions({
     currentFolder: folder?.path,
+    scopeLabel: starredView ? "Starred" : undefined,
     visibleSelectedPaths: gallery.visibleSelectedPaths,
     visibleSelectedCount: gallery.visibleSelectedCount,
     onDeleted: gallery.onGalleryItemsDeleted,
@@ -269,14 +310,16 @@ export function useAppWorkspace() {
   const candidateReviewOverlay = useCandidateReviewOverlay(refreshFolder, gallery.openGalleryItem);
   const { openCandidateReview } = candidateReviewOverlay;
   const { closeGalleryItem } = gallery;
-  const folderPath = folder?.path;
 
+  // The file's own folder: the same as the open one, except in the Starred gallery.
   const reviewGalleryItemCandidate = useCallback(
     (item: GalleryItem) => {
-      if (!folderPath || !isCandidateItem(item)) return;
-      void openCandidateReview(folderPath, items, { path: item.path, onOpen: closeGalleryItem });
+      if (!isCandidateItem(item)) return;
+      const parent = parentFolderPath(item.path);
+      const siblings = items.filter((entry) => foldersMatch(parentFolderPath(entry.path), parent));
+      void openCandidateReview(parent, siblings, { path: item.path, onOpen: closeGalleryItem });
     },
-    [closeGalleryItem, folderPath, items, openCandidateReview],
+    [closeGalleryItem, items, openCandidateReview],
   );
 
   const candidateReview = { ...candidateReviewOverlay, reviewGalleryItemCandidate };
@@ -284,10 +327,13 @@ export function useAppWorkspace() {
   const { openDuplicateResolver } = duplicateResolverOverlay;
   const resolveGalleryItemDuplicate = useCallback(
     (item: GalleryItem) => {
-      if (!folderPath || !isDuplicateItem(item)) return;
-      void openDuplicateResolver(folderPath, { path: item.path, onOpen: closeGalleryItem });
+      if (!isDuplicateItem(item)) return;
+      void openDuplicateResolver(parentFolderPath(item.path), {
+        path: item.path,
+        onOpen: closeGalleryItem,
+      });
     },
-    [closeGalleryItem, folderPath, openDuplicateResolver],
+    [closeGalleryItem, openDuplicateResolver],
   );
   const duplicateResolver = { ...duplicateResolverOverlay, resolveGalleryItemDuplicate };
 
@@ -432,7 +478,9 @@ export function useAppWorkspace() {
   const quickAction = useQuickActionHost({
     folder,
     folderNotFound,
+    starredView,
     navigateTo,
+    onOpenStarred: openStarred,
     refreshFolder: refreshFolderAndCounts,
     onCreateFolder: createFolder.openDialog,
     onRenameFolder: renameFolder.openDialog,
@@ -455,6 +503,10 @@ export function useAppWorkspace() {
     mainRef,
     transitionRef,
     requestTransition,
+    starredView,
+    unavailableStarredCount: starredView ? (starredGallery.listing?.unavailable_count ?? 0) : 0,
+    openStarred,
+    stars,
     folder,
     showFolderUnderEditor,
     loading,

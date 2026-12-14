@@ -93,7 +93,7 @@ describe("SettingsDialog: appearance", () => {
         large_aspect_ratio: false,
         list_caption_preview: true,
         badges: "full",
-        card_actions: ["open", "copy_caption", "delete"],
+        card_actions: ["star", "open", "copy_caption", "delete"],
       },
     });
   });
@@ -129,9 +129,29 @@ describe("SettingsDialog: appearance", () => {
     await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
     const [[, init]] = requests("/api/preferences/ui", "PUT");
     expect(JSON.parse(init?.body as string).gallery_cards.card_actions).toEqual([
+      "star",
       "open",
       "copy_caption",
       "rename_file",
+    ]);
+  });
+
+  it("offers Star on cards by default and saves turning it off", async () => {
+    const { user } = await openAppearance();
+
+    await user.click(screen.getByRole("tab", { name: "Gallery" }));
+    const group = within(screen.getByRole("region", { name: "Card actions" }));
+    const star = group.getByRole("checkbox", { name: "Star" });
+    expect(star).toBeChecked();
+    await user.click(star);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
+    const [[, init]] = requests("/api/preferences/ui", "PUT");
+    expect(JSON.parse(init?.body as string).gallery_cards.card_actions).toEqual([
+      "open",
+      "copy_caption",
+      "delete",
     ]);
   });
 

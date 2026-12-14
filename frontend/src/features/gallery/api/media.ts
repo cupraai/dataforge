@@ -137,11 +137,13 @@ export async function transferSelectedMedia(
   };
 }
 
+/** `starredAt` stars the media again with the time it had when it was deleted. */
 export async function restoreDeletedMedia(
   recycled: readonly string[],
+  starredAt?: string | null,
 ): Promise<MediaRestoreResponse> {
   const [path, ...files] = recycled;
-  const body: MediaRestoreRequest = { path, files };
+  const body: MediaRestoreRequest = { path, files, starred_at: starredAt ?? null };
   return postJson<MediaRestoreResponse>("/api/media/restore", body);
 }
 

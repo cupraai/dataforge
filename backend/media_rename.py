@@ -15,6 +15,7 @@ from file_write import retry_while_locked
 from filesystem import sanitize_entry_name
 from media_claims import claim
 from media_group import group_target, media_group_paths, shared_stem_paths
+from media_stars import move_star
 from path_resolve import resolve_path
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,7 @@ def rename_media_group(source_media: Path, target_media: Path) -> None:
             except OSError:
                 logger.exception("Failed to restore %s from %s", original, target)
         raise
+    move_star(source_media, target_media)
 
 
 def _check_target_conflict(target_path: Path, moving_sources: set[Path]) -> None:

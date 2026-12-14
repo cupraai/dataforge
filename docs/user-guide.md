@@ -23,7 +23,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 ### Layout
 
-The folder sidebar holds **Open video editor**, **Settings**, favorites, and recent folders; the toolbar holds search, filters, sort, view, **Review**, **Tools**, **Workflows**, and the CPU button (CPU, RAM, and GPU details); the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media.
+The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, view, **Review**, **Tools**, **Workflows**, and the CPU button (CPU, RAM, and GPU details); the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media.
 
 - **Sidebar.** Below 1600px wide it starts collapsed; below 1200px it opens over the gallery.
 - **Breadcrumbs** can also copy the folder path or open it in the system file manager. The drive button switches to another drive, or on Linux and macOS to a mounted volume such as a USB stick or a network share.
@@ -34,16 +34,16 @@ The folder sidebar holds **Open video editor**, **Settings**, favorites, and rec
 | Control | What it does |
 | --- | --- |
 | **Search** (`Ctrl+F` or `/`) | Matches file names, folder names, and captions |
-| **Filters** | Narrow by media type, caption state, issues, edits, duplicates, or ComfyUI results |
+| **Filters** | Narrow by media type, caption state, issues, stars, edits, duplicates, or ComfyUI results |
 | **Ranges** (in the filter menu) | Narrow by megapixels, video duration, or caption length in characters |
-| **Sort** | By name, date modified, caption length, megapixels, or duration |
+| **Sort** | By name, date modified, date starred, caption length, megapixels, or duration |
 | **View** | Large cards, small cards, or a list, with full, compact, or no card badges |
 
 - **Regex search.** A pattern that takes more than a second is stopped and reported as **Pattern too slow**.
 - **Ranges.** Each range charts the files the other filters keep. A range includes its minimum but not its maximum, and leaves out files without that value, such as stills for duration. Clicking a bar in the statistics drawer sets the same range.
 - **Remembered per folder.** Each folder remembers its own view, sort, and filters, ranges included. A folder you have not sorted yet starts newest first. The search stays as it is when you open another folder.
 
-**Cards** mark missing, empty, and unreadable captions, and show badges for findings, ComfyUI candidates, and edits. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
+**Cards** mark missing, empty, and unreadable captions, and show badges for stars, findings, ComfyUI candidates, and edits. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
 
 **Statistics.** The statistics drawer covers the whole folder, ignoring filters: caption coverage and lengths, issues, duplicates, formats, durations, megapixels, aspect ratios, unreadable files, and a word cloud of up to 32 terms.
 
@@ -63,6 +63,15 @@ The folder sidebar holds **Open video editor**, **Settings**, favorites, and rec
 **Ctrl+Z** in the gallery undoes the newest delete or move of the session, newest first, after its notice has gone. Each one's **Undo** also stays on its row in the notification history until it has run. Error notices stay until you dismiss them.
 
 **Busy files.** A file that another operation is changing, such as an edit render or a ComfyUI acceptance, is refused until that operation finishes. Bulk jobs report such files as busy and continue.
+
+### Starred files
+
+Star a file with **Star** on its card's actions bar, the star in the inspector, or `S` while viewing it; its card then wears a **Starred** badge. **Star** is a card action like the others, on by default: untick it under **Settings > Appearance > Gallery** to leave it off the bar. **Starred** in the sidebar gathers starred files from every folder.
+
+- **Filter and sort.** The **Starred** file filter (inverted: **Not starred**) and the **Date starred** sort work in every folder. Unstarred files sort after the starred ones.
+- **Starred gallery.** It lists the newest star first until you pick another sort. Per-file actions work as in a folder, and **Show in folder** in the inspector opens the file in its own folder. Folder tools, such as jobs, workflows, review queues, folder instructions, and import, are not offered there. Starred files in a folder that cannot be read, such as one on an unplugged drive, are left out and counted until the folder is back.
+- **Selection.** **Star** in selection mode stars the selected files, or reads **Unstar** when they all are. Starring or unstarring a selection, and unstarring in the Starred gallery, offers **Undo**.
+- **Stars follow the file.** A move or rename keeps the star; a copy starts unstarred, and a file replaced by an overwrite loses its star. Undoing a delete restores the star. Stars live in DataForge's database, not beside the file.
 
 ### Video playback
 
@@ -531,6 +540,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `X` | Inspector: select or deselect the file |
 | `R` | Inspector: mark the file's caption issue resolved |
 | `E` / `F2` | Inspector: edit / rename the file |
+| `S` | Inspector: star or unstar the file |
 | Wheel, `+` / `-` | Inspector and Fill: zoom an image in / out around the pointer; click toggles zoom, drag pans |
 | `1` / `0` | Inspector and Fill: zoom an image to 100% / fit it |
 | `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept |

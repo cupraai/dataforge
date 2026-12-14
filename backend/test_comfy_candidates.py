@@ -8,6 +8,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from PIL import Image
 
 from candidate_pairing import candidate_path_for
@@ -33,6 +37,7 @@ from constants import (
 )
 from edit_sidecars import backup_path_for, edit_spec_path
 from media_claims import MediaBusyError
+from media_stars import folder_star_times, set_star_times, star_name_key
 from schemas import ComfyCandidateSidecar
 from testing_fixtures import (
     claimed_elsewhere,
@@ -147,6 +152,18 @@ class CandidatePathTests(unittest.TestCase):
             with Image.open(published) as opened:
                 self.assertEqual(opened.format, "PNG")
                 self.assertEqual(opened.size, (64, 64))
+
+    def test_accepting_under_a_new_suffix_keeps_the_star(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            folder = Path(raw)
+            media = write_image(folder / "photo.jpg", (32, 32), "red")
+            write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
+            starred_us = 1_700_000_000_000_000
+            set_star_times({media: starred_us})
+
+            accept_candidate(media)
+
+            self.assertEqual(folder_star_times(folder), {star_name_key("photo.png"): starred_us})
 
     def test_accepting_a_png_source_overwrites_it_in_place(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

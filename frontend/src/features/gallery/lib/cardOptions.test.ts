@@ -14,7 +14,7 @@ function mirrored(options: object) {
 
 describe("card actions in the card options", () => {
   it("default to Open, Copy caption and Delete", () => {
-    expect(DEFAULT_CARD_OPTIONS.cardActions).toEqual(["open", "copy_caption", "delete"]);
+    expect(DEFAULT_CARD_OPTIONS.cardActions).toEqual(["star", "open", "copy_caption", "delete"]);
   });
 
   it("take the default when a mirror predates them", () => {

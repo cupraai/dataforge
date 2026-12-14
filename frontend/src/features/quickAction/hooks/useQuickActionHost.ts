@@ -40,7 +40,10 @@ const TOP_UP_SECTIONS = new Set<QuickActionSection>(["subfolders", "recentFolder
 interface UseQuickActionHostOptions {
   folder: FolderResponse | null;
   folderNotFound: boolean;
+  /** The Starred gallery is open: no folder, but its files can still be filtered. */
+  starredView?: boolean;
   navigateTo: (path?: string) => void | Promise<void>;
+  onOpenStarred?: () => void;
   refreshFolder: () => void | Promise<void>;
   onCreateFolder: () => void;
   /** Set only while the open folder is empty. */
@@ -63,7 +66,9 @@ interface UseQuickActionHostOptions {
 export function useQuickActionHost({
   folder,
   folderNotFound,
+  starredView = false,
   navigateTo,
+  onOpenStarred,
   refreshFolder,
   onCreateFolder,
   onRenameFolder,
@@ -168,6 +173,8 @@ export function useQuickActionHost({
     () =>
       buildCommandItems({
         folder,
+        starredView,
+        onOpenStarred,
         folderFound: !folderNotFound,
         onGoHome: goHome,
         onNavigate: goTo,
@@ -240,6 +247,7 @@ export function useQuickActionHost({
       onInvertSelection,
       onOpenSettings,
       onOpenShortcuts,
+      onOpenStarred,
       onRenameFolder,
       onSelectAll,
       panel.candidateCount,
@@ -261,6 +269,7 @@ export function useQuickActionHost({
       selectionMode,
       settleAllCandidates,
       sidecarSweep,
+      starredView,
       themePreference,
       toggleFavorite,
       toggleHidden,
@@ -289,7 +298,7 @@ export function useQuickActionHost({
         commands: commandItems,
         filters: buildFilterItems({
           ...filters,
-          hasFolder: Boolean(folder) && !folderNotFound,
+          hasFolder: (Boolean(folder) && !folderNotFound) || starredView,
         }),
       }),
     [
@@ -305,6 +314,7 @@ export function useQuickActionHost({
       panel.onRequestStart,
       panel.workflows,
       recentFolderItems,
+      starredView,
       subfolderItems,
     ],
   );

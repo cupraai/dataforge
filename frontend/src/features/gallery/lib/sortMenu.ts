@@ -9,6 +9,7 @@ import {
   iconHourglass,
   iconMessageSquareText,
   iconProportions,
+  iconStar,
   iconWeight,
   type AppIcon,
 } from "@/shared/icons";
@@ -40,6 +41,14 @@ export const SORT_FIELDS: SortField[] = [
     orders: [
       { value: "date-desc", label: "Newest first" },
       { value: "date-asc", label: "Oldest first" },
+    ],
+  },
+  {
+    label: "Date starred",
+    icon: iconStar,
+    orders: [
+      { value: "starred-desc", label: "Newest first" },
+      { value: "starred-asc", label: "Oldest first" },
     ],
   },
   {

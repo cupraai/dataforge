@@ -55,15 +55,19 @@ import {
   iconCopyPlus,
   iconExpand,
   iconFolderInput,
+  iconFolderOpen,
   iconMinimize2,
   iconPencilLine,
   iconSquareExclamationPoint,
   iconSquarePen,
+  iconStar,
   iconTrash2,
   iconVideo,
   iconX,
 } from "@/shared/icons";
+import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
+import { isStarred } from "@/features/starred/lib/starPatch";
 import { reviewProgressLabel } from "@/features/gallery/lib/reviewJump";
 import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
@@ -163,6 +167,10 @@ interface GalleryItemDialogProps {
   onReviewQuality?: (item: GalleryItem) => void;
   /** Offered in the ComfyUI workflow dialog for an output that can run as a generation. */
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
+  /** The star stays hidden without it; S toggles it too. */
+  onToggleStar?: (item: GalleryItem) => void;
+  /** Set where the file is shown away from its folder, as in the Starred gallery. */
+  onShowInFolder?: (item: GalleryItem) => void;
   /** Whether the open item is in the gallery selection; X toggles it when this is given. */
   selected?: boolean;
   onToggleSelect?: (path: string) => void;
@@ -202,6 +210,8 @@ export function GalleryItemDialog({
   onResolveDuplicate,
   onReviewQuality,
   onGenerateFromWorkflow,
+  onToggleStar,
+  onShowInFolder,
   selected = false,
   onToggleSelect,
   focusView = true,
@@ -258,6 +268,8 @@ export function GalleryItemDialog({
   });
   const { leaving, flushAndLeave: saveAndLeave } = saveLeave;
   const itemIsModel = item ? isModel(item) : false;
+  const starred = item ? isStarred(item) : false;
+  const toggleStar = onToggleStar && item && !itemIsModel ? () => onToggleStar(item) : undefined;
   const { backup: backupCaption, pending: backupPending } = useCaptionBackup(
     item?.path,
     hasCaptionBackup && !itemIsModel,
@@ -591,6 +603,7 @@ export function GalleryItemDialog({
         ? toggleEditMode
         : undefined,
     onRename: onRenamed ? fileActions.openRename : undefined,
+    onToggleStar: toggleStar,
   });
 
   const reviewLeft = useMemo(() => reviewProgressLabel(items), [items]);
@@ -687,6 +700,29 @@ export function GalleryItemDialog({
             )}
           </div>
           <div className="gallery-item-dialog__header-actions">
+            {toggleStar && (
+              <IconButton
+                size={headerActionSize}
+                icon={iconStar}
+                label={`${starred ? "Unstar" : "Star"} ${item.name}`}
+                tooltip={starred ? "Unstar" : "Star"}
+                shortcut={SHORTCUTS.starItem}
+                className="gallery-item-dialog__star"
+                pressed={starred}
+                onClick={toggleStar}
+              />
+            )}
+            {onShowInFolder && (
+              <IconButton
+                size={headerActionSize}
+                icon={iconFolderOpen}
+                label={`Show ${item.name} in its folder`}
+                tooltip={`Show in ${folderLeafName(parentFolderPath(item.path))}`}
+                tone="accent"
+                onClick={() => void leave(() => onShowInFolder(item))}
+                disabled={busy}
+              />
+            )}
             {(canReviewCandidate || canResolveDuplicate) && (
               <div className="gallery-item-dialog__review-actions">
                 {canReviewCandidate && (

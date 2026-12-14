@@ -114,7 +114,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
                 "large_aspect_ratio": True,
                 "list_caption_preview": False,
                 "badges": "full",
-                "card_actions": ["open", "copy_caption", "delete"],
+                "card_actions": ["star", "open", "copy_caption", "delete"],
             },
         )
 
@@ -143,7 +143,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         client.put("/api/preferences/ui", json={"gallery_cards": {"megapixels": False}})
 
         read_back = client.get("/api/preferences/ui").json()["gallery_cards"]
-        self.assertEqual(read_back["card_actions"], ["open", "copy_caption", "delete"])
+        self.assertEqual(read_back["card_actions"], ["star", "open", "copy_caption", "delete"])
 
     def test_an_unknown_card_action_is_refused(self) -> None:
         response = client.put(

@@ -25,6 +25,7 @@ from media_group import (
     stem_keyed_paths,
     stem_siblings,
 )
+from media_stars import forget_star, move_star
 from path_resolve import resolve_path
 
 logger = logging.getLogger(__name__)
@@ -250,6 +251,11 @@ def _transfer_claimed(
         remove_transfer_file(backup)
     if replacing:
         discard_replaced_sidecars(destination_media, {destination for _, destination, _ in done})
+    # A copy is a new file, so it starts unstarred, and a replaced file's star goes with it.
+    if mode == "move":
+        move_star(source, destination_media)
+    elif replacing:
+        forget_star(destination_media)
 
     return {
         "source": str(source),

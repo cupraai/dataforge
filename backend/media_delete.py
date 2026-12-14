@@ -9,6 +9,7 @@ from constants import COMFY_STALE_SUFFIX, EDIT_STALE_SUFFIX
 from file_trash import delete_path, restore_from_trash
 from media_claims import claim
 from media_group import media_group_paths, shared_stem_paths
+from media_stars import forget_star, restore_star, starred_at_text
 
 
 class MediaReappearedError(ValueError):
@@ -63,6 +64,7 @@ def delete_media_with_sidecars(file_path: Path) -> dict[str, object]:
         deleted, retained, recycled_related = _delete_each(
             [path for path in related if path not in shared] + _publish_leftovers(file_path)
         )
+        starred_us = forget_star(file_path)
 
     # Media first, as `restore_media_with_sidecars` takes them; nothing to undo without it.
     recycled = [str(path) for path in (file_path, *recycled_related)] if media_recycled else []
@@ -71,6 +73,7 @@ def delete_media_with_sidecars(file_path: Path) -> dict[str, object]:
         "deleted": [file_path.name, *(path.name for path in deleted)],
         "retained": retained,
         "recycled": recycled,
+        "starred_at": starred_at_text(starred_us) if media_recycled else None,
     }
 
 
@@ -96,7 +99,9 @@ def delete_leftovers(media: Path, paths: list[Path]) -> dict[str, object]:
     }
 
 
-def restore_media_with_sidecars(media: Path, related: list[Path]) -> dict[str, object]:
+def restore_media_with_sidecars(
+    media: Path, related: list[Path], starred_us: int | None = None
+) -> dict[str, object]:
     """Undo a delete; restored files not tied to ``media`` go back to the bin."""
     restored: list[str] = []
     missing: list[str] = []
@@ -112,6 +117,8 @@ def restore_media_with_sidecars(media: Path, related: list[Path]) -> dict[str, o
                 "failed": [{"path": str(media), "detail": str(exc)}],
             }
         restored.append(str(media))
+        if starred_us is not None:
+            restore_star(media, starred_us)
 
         for path in related:
             try:

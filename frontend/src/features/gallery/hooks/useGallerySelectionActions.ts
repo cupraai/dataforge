@@ -8,10 +8,14 @@ import {
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
 } from "@/features/gallery/lib/mediaActionMessages";
+import { parentFolderPath } from "@/features/folder/lib/folderPath";
 import { useNotify } from "@/shared/notifications/notifications";
 
 interface UseGallerySelectionActionsOptions {
+  /** Without one, as in the Starred gallery, the picker starts at the first file's folder. */
   currentFolder: string | undefined;
+  /** Names the scope in the dialogs; the folder's name by default. */
+  scopeLabel?: string;
   visibleSelectedPaths: ReadonlySet<string>;
   visibleSelectedCount: number;
   onDeleted: (paths: string[]) => void | Promise<void>;
@@ -21,6 +25,7 @@ interface UseGallerySelectionActionsOptions {
 
 export function useGallerySelectionActions({
   currentFolder,
+  scopeLabel,
   visibleSelectedPaths,
   visibleSelectedCount,
   onDeleted,
@@ -43,6 +48,9 @@ export function useGallerySelectionActions({
     () => (transferTarget ? [transferTarget] : selectionPaths),
     [selectionPaths, transferTarget],
   );
+
+  const transferOrigin =
+    currentFolder ?? (transferPaths[0] ? parentFolderPath(transferPaths[0]) : undefined);
 
   const transfer = useMediaTransfer({
     paths: transferPaths,
@@ -138,7 +146,8 @@ export function useGallerySelectionActions({
       startTransfer,
       startTransferFor,
       overlay: {
-        currentFolder,
+        currentFolder: transferOrigin,
+        scopeLabel,
         selectedCount: visibleSelectedCount,
         transferPath: transferTarget,
         transferPicker,
@@ -161,7 +170,6 @@ export function useGallerySelectionActions({
       canAct,
       cancelDeleteConfirm,
       confirmDelete,
-      currentFolder,
       deleteConfirmOpen,
       deletePaths,
       deleteTarget,
@@ -176,6 +184,8 @@ export function useGallerySelectionActions({
       transfer.closeTransferPicker,
       transfer.confirmOverwrite,
       transfer.selectDestination,
+      scopeLabel,
+      transferOrigin,
       transferPicker,
       transferTarget,
       transferring,

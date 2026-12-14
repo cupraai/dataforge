@@ -24,6 +24,7 @@
   --warning: #b45309;
   --warning-soft: rgba(180, 83, 9, 0.08);
   --warning-border: rgba(180, 83, 9, 0.28);
+  --star: #ca8a04;
   --note: #8a7a2e;
   --note-soft: #fcf9e3;
   --note-border: #ece5bb;
@@ -128,7 +129,7 @@
 // Images and video look the same in either theme, so what sits over them keeps the dark theme:
 // the card's actions bar and badges, and the editor's reference tags.
 :root[data-theme="light"] {
-  $card-badges: ".card__media :is(.card__badge--video, .card__badge--candidate, .card__badge--duplicate, .card__badge--edited, .card__badge--watermarked)";
+  $card-badges: ".card__media :is(.card__badge--starred, .card__badge--video, .card__badge--candidate, .card__badge--duplicate, .card__badge--edited, .card__badge--watermarked)";
 
   .card-actions,
   .video-editor__reference-tag,

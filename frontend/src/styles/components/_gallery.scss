@@ -1,6 +1,13 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
+// Above the Starred gallery's files when some starred folders cannot be read.
+.starred-unavailable {
+  margin: 0 0 0.75rem;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 .gallery-controls {
   display: inline-flex;
   align-items: center;
@@ -202,6 +209,14 @@
 
     &--copied {
       color: var(--success);
+    }
+
+    &--pressed {
+      color: var(--media-star);
+
+      svg {
+        fill: currentColor;
+      }
     }
   }
 }
@@ -563,6 +578,12 @@
       @include tabular-nums;
       text-transform: none;
       letter-spacing: normal;
+    }
+
+    // The label keeps the plain badge's color; the filled star carries the meaning.
+    &--starred .card__badge-icon {
+      color: var(--media-star);
+      fill: currentColor;
     }
 
     // Findings take a tone, so a small card's icon-only marks tell a problem from a note.
@@ -941,6 +962,14 @@ $gallery-list-columns: $gallery-list-col-thumb minmax($gallery-list-col-name-min
 
     &--quality-error {
       color: var(--danger);
+    }
+
+    &--starred {
+      color: var(--star);
+
+      svg {
+        fill: currentColor;
+      }
     }
   }
 

@@ -22,7 +22,7 @@ export function useDeleteUndoNotice() {
         const failed: Array<{ path: string; error: unknown }> = [];
         try {
           for (const response of recycled) {
-            const result = await restoreDeletedMedia(response.recycled);
+            const result = await restoreDeletedMedia(response.recycled, response.starred_at);
             missing.push(...result.missing);
             failed.push(...result.failed.map(({ path, detail }) => ({ path, error: detail })));
           }

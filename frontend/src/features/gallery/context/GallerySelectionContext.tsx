@@ -20,6 +20,9 @@ export interface GallerySelectionValue {
   onMoved: (paths: string[]) => void | Promise<void>;
   onCopied: () => void | Promise<void>;
   runCardAction: (action: GalleryCardAction, item: GalleryItem) => void;
+  /** Every visible selected file is starred, so the selection's button unstars. */
+  selectionStarred?: boolean;
+  onStarSelection?: () => void;
   actions: GallerySelectionActions;
 }
 
@@ -46,6 +49,8 @@ export function GallerySelectionProvider({
     onMoved,
     onCopied,
     runCardAction,
+    selectionStarred,
+    onStarSelection,
     actions,
   } = value;
 
@@ -67,6 +72,8 @@ export function GallerySelectionProvider({
       onMoved,
       onCopied,
       runCardAction,
+      selectionStarred,
+      onStarSelection,
       actions,
     }),
     [
@@ -86,6 +93,8 @@ export function GallerySelectionProvider({
       onMoved,
       onCopied,
       runCardAction,
+      selectionStarred,
+      onStarSelection,
       actions,
     ],
   );

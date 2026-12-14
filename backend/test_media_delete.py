@@ -5,6 +5,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from candidate_pairing import candidate_sidecar_path
 from captions import issue_file_path
 from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
@@ -15,6 +19,7 @@ from media_delete import (
     delete_media_with_sidecars,
     restore_media_with_sidecars,
 )
+from media_stars import folder_star_times, set_star_times, starred_at_text, starred_us_from_text
 from testing_fixtures import (
     TempMediaFolder,
     permanent_deletes,
@@ -263,6 +268,20 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
                 result, {"restored": [str(media), str(caption)], "missing": [], "failed": []}
             )
             self.assertEqual(caption.read_text(encoding="utf-8"), "Golden hour.")
+
+    def test_an_undone_delete_gives_the_star_back(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "sunset.png")
+            starred_us = 1_700_000_000_000_000
+            set_star_times({media: starred_us})
+
+            deleted = delete_media_with_sidecars(media)
+            self.assertEqual(deleted["starred_at"], starred_at_text(starred_us))
+            self.assertEqual(folder_star_times(root), {})
+
+            restore_media_with_sidecars(media, [], starred_us_from_text(deleted["starred_at"]))
+
+            self.assertEqual(list(folder_star_times(root).values()), [starred_us])
 
     def test_restores_only_files_of_the_restored_media(self) -> None:
         with TempMediaFolder() as root:

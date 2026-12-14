@@ -598,3 +598,40 @@ describe("formatRange", () => {
     expect(formatRange("megapixels", { min: 0.3, max: 0.5 })).toBe("0.3 – 0.5 MP");
   });
 });
+
+describe("starred files", () => {
+  const items = [
+    item("charlie.png", "image", { starred_at: "2026-01-01T00:00:00Z" }),
+    item("alpha.png", "image"),
+    item("bravo.png", "image", { starred_at: "2026-01-03T00:00:00Z" }),
+    item("delta.png", "image", { starred_at: null }),
+  ];
+  const names = (sorted: GalleryItem[]) => sorted.map((entry) => entry.name);
+
+  it("filters to the starred files, or to the rest", () => {
+    expect(names(applyFileFilter(items, "starred"))).toEqual(["charlie.png", "bravo.png"]);
+    expect(names(applyFileFilter(items, "not-starred"))).toEqual(["alpha.png", "delta.png"]);
+  });
+
+  it("sorts the newest star first, then the unstarred files by name", () => {
+    expect(names(sortGalleryItems(items, "starred-desc"))).toEqual([
+      "bravo.png",
+      "charlie.png",
+      "alpha.png",
+      "delta.png",
+    ]);
+  });
+
+  it("keeps the unstarred files last when the oldest star comes first", () => {
+    expect(names(sortGalleryItems(items, "starred-asc"))).toEqual([
+      "charlie.png",
+      "bravo.png",
+      "alpha.png",
+      "delta.png",
+    ]);
+  });
+
+  it("reads a saved star sort back", () => {
+    expect(parseSortOption("starred-desc")).toBe("starred-desc");
+  });
+});

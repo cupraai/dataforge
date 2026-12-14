@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { CARD_ACTIONS, cardActionsFor } from "@/features/gallery/lib/cardActions";
+import { isStarred } from "@/features/starred/lib/starPatch";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconCheck, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -13,6 +14,8 @@ interface CardAction {
   icon: AppIcon;
   danger?: boolean;
   copied?: boolean;
+  /** Set only on a toggle, such as Star. */
+  pressed?: boolean;
   run: () => void;
 }
 
@@ -58,6 +61,15 @@ export function GalleryCardActions({
             if (!succeeded) onCopyCaptionFailed?.();
           });
         },
+      });
+    } else if (id === "star" && onAction) {
+      const starred = isStarred(item);
+      actions.push({
+        id,
+        label: starred ? "Unstar" : label,
+        icon,
+        pressed: starred,
+        run: () => onAction(id, item),
       });
     } else if (onAction) {
       actions.push({ id, label, icon, danger, run: () => onAction(id, item) });
@@ -106,8 +118,10 @@ export function GalleryCardActions({
                 "card-actions__button",
                 action.danger && "card-actions__button--danger",
                 action.copied && "card-actions__button--copied",
+                action.pressed && "card-actions__button--pressed",
               )}
               aria-label={action.label}
+              aria-pressed={action.pressed}
               tabIndex={index === current ? 0 : -1}
               onFocus={() => setActive(index)}
               onClick={action.run}

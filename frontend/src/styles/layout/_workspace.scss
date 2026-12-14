@@ -48,6 +48,12 @@
   &--collapsed > &__panel .button {
     padding-inline: 0;
   }
+  // Lit like a pressed toggle while the Starred gallery is open.
+  &__starred[aria-current="page"] {
+    color: var(--accent);
+    border-color: var(--accent-border);
+    @include fade-bg(var(--accent-soft));
+  }
   &--overlay > &__panel {
     position: absolute;
     inset: 0 auto 0 0;

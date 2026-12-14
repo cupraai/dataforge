@@ -3,6 +3,7 @@ import { isDuplicateItem } from "./duplicates";
 import { hasQualityFindings } from "./quality";
 import { isCandidateItem } from "./candidateReview";
 import { isUncaptionedItem } from "./reviewJump";
+import { isStarred } from "@/features/starred/lib/starPatch";
 import { isAudio, isMotion, isVideo } from "@/features/gallery/lib/itemKind";
 import { SEARCH_REGEX_FLAGS, compileSearchRegex } from "@/features/gallery/lib/regexSearch";
 import { DEFAULT_GALLERY_SORT } from "@/shared/constants";
@@ -32,6 +33,7 @@ export type FileFilterKind = Exclude<FileFilter, "all" | `not-${string}`>;
 
 /** What a Files filter tests; each is offered as itself and, with a `not-` prefix, inverted. */
 export const FILE_FILTER_KINDS = [
+  "starred",
   "edited",
   "watermarked",
   "duplicates",
@@ -113,6 +115,8 @@ export const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: "date-desc", label: "Date modified (newest)" },
   { value: "created-asc", label: "Date created (oldest)" },
   { value: "created-desc", label: "Date created (newest)" },
+  { value: "starred-asc", label: "Date starred (oldest)" },
+  { value: "starred-desc", label: "Date starred (newest)" },
   { value: "size-asc", label: "File size (smallest)" },
   { value: "size-desc", label: "File size (largest)" },
   { value: "caption-asc", label: "Caption length (shortest)" },
@@ -175,7 +179,7 @@ function videoDuration(item: GalleryItem): number {
   return durationSeconds(item.duration) ?? 0;
 }
 
-type NumericSort = Exclude<SortOption, "name-asc" | "name-desc">;
+type NumericSort = Exclude<SortOption, `name-${string}` | `starred-${string}`>;
 
 const NUMERIC_SORT: Record<NumericSort, (item: GalleryItem) => number> = {
   "date-asc": modifiedTimestamp,
@@ -192,9 +196,29 @@ const NUMERIC_SORT: Record<NumericSort, (item: GalleryItem) => number> = {
   "duration-desc": videoDuration,
 };
 
+/** Starred files first in either direction, by star time; the unstarred follow by name. */
+function sortByStarTime(items: GalleryItem[], descending: boolean): GalleryItem[] {
+  return items
+    .map((item) => ({ item, starred: timestamp(item.starred_at) }))
+    .sort((left, right) => {
+      if (left.starred === null || right.starred === null) {
+        return (
+          Number(left.starred === null) - Number(right.starred === null) ||
+          compareNames(left.item, right.item)
+        );
+      }
+      const order = descending ? right.starred - left.starred : left.starred - right.starred;
+      return order || compareNames(left.item, right.item);
+    })
+    .map((entry) => entry.item);
+}
+
 export function sortGalleryItems(items: GalleryItem[], sort: SortOption): GalleryItem[] {
   if (sort === "name-asc") return [...items].sort(compareNames);
   if (sort === "name-desc") return [...items].sort((a, b) => compareNames(b, a));
+  if (sort === "starred-asc" || sort === "starred-desc") {
+    return sortByStarTime(items, sort === "starred-desc");
+  }
 
   const valueOf = NUMERIC_SORT[sort];
   if (!valueOf) return [...items].sort(compareNames);
@@ -291,6 +315,7 @@ export function applyItemFilter(items: GalleryItem[], filter: ItemFilter): Galle
 }
 
 const FILE_FILTER_TESTS: Record<FileFilterKind, (item: GalleryItem) => boolean> = {
+  starred: isStarred,
   edited: isEditedItem,
   watermarked: (item) => item.has_watermarked_copy,
   duplicates: isDuplicateItem,

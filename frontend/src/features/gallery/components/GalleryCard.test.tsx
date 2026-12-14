@@ -1,6 +1,6 @@
 import { renderWithThumbnails as render } from "@/test/renderWithThumbnails";
-import { StrictMode } from "react";
-import { act, createEvent, fireEvent, screen } from "@testing-library/react";
+import { StrictMode, type ComponentProps } from "react";
+import { act, createEvent, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
 import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
@@ -812,13 +812,102 @@ describe("GalleryCard", () => {
       await user.tab();
       expect(screen.getByRole("button", { name: "View sunset.png" })).toHaveFocus();
       await user.tab();
-      expect(screen.getByRole("button", { name: "Open" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Star" })).toHaveFocus();
       await user.keyboard("{ArrowRight}");
-      expect(screen.getByRole("button", { name: "Copy caption" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Open" })).toHaveFocus();
       await user.keyboard("{ArrowLeft}{ArrowLeft}");
       expect(screen.getByRole("button", { name: "Delete" })).toHaveFocus();
       await user.tab();
       expect(document.body).toHaveFocus();
     });
+  });
+});
+
+describe("GalleryCard star", () => {
+  const starredItem: GalleryItem = { ...captionedItem, starred_at: "2026-01-02T03:04:05+00:00" };
+
+  function renderStarCard(
+    item: GalleryItem,
+    props: Partial<ComponentProps<typeof GalleryCard>> = {},
+  ) {
+    const onAction = vi.fn<(action: GalleryCardAction, item: GalleryItem) => void>();
+    render(
+      <GalleryCard
+        item={item}
+        onSelect={vi.fn<(path: string) => void>()}
+        cardActions={["star", "open"]}
+        onAction={onAction}
+        {...props}
+      />,
+    );
+    return { onAction };
+  }
+
+  const starBadge = (container: ParentNode = document) =>
+    container.querySelector(".card__badge--starred");
+
+  it("leads the actions bar and hands the click to the dispatcher", async () => {
+    const user = userEvent.setup();
+    const { onAction } = renderStarCard(captionedItem);
+
+    const toolbar = screen.getByRole("toolbar", { name: "Actions for sunset.png" });
+    const star = within(toolbar).getAllByRole("button")[0];
+    expect(star).toHaveAccessibleName("Star");
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    await user.click(star);
+
+    expect(onAction).toHaveBeenCalledWith("star", captionedItem);
+  });
+
+  it("reads Unstar, pressed, on a starred file", () => {
+    renderStarCard(starredItem);
+
+    expect(screen.getByRole("button", { name: "Unstar" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("leaves the star out of the bar when it is not among the saved actions", () => {
+    renderStarCard(starredItem, { cardActions: ["open"] });
+
+    expect(screen.queryByRole("button", { name: /^(Un)?star$/ })).toBeNull();
+  });
+
+  it("badges a starred file with the other file badges, whatever the bar holds", () => {
+    renderStarCard(starredItem, { cardActions: [] });
+
+    const badge = starBadge();
+    expect(badge?.closest(".card__file-badges")).not.toBeNull();
+    expect(badge).toHaveTextContent("Starred");
+    expect(starBadge(screen.getByRole("button", { name: "View sunset.png" }))).toBe(badge);
+  });
+
+  it("keeps the badge while selecting, where the bar offers only Open", () => {
+    renderStarCard(starredItem, { selectionMode: true });
+
+    expect(starBadge()).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Unstar" })).toBeNull();
+  });
+
+  it("shows the badge as an icon when compact, and not at all when badges are hidden", () => {
+    const { unmount } = render(
+      <GalleryCard
+        item={starredItem}
+        onSelect={vi.fn<(path: string) => void>()}
+        badges="compact"
+      />,
+    );
+    expect(starBadge()).toHaveClass("card__badge--compact");
+    expect(starBadge()).not.toHaveTextContent("Starred");
+    unmount();
+
+    render(
+      <GalleryCard item={starredItem} onSelect={vi.fn<(path: string) => void>()} badges="hidden" />,
+    );
+    expect(starBadge()).toBeNull();
+  });
+
+  it("has no badge on a file that is not starred", () => {
+    renderStarCard(captionedItem);
+
+    expect(starBadge()).toBeNull();
   });
 });

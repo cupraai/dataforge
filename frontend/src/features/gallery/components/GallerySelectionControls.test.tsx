@@ -916,3 +916,30 @@ describe("GallerySelectionControls", () => {
     });
   });
 });
+
+describe("GallerySelectionControls star", () => {
+  beforeEach(() => {
+    installMockBackend();
+  });
+
+  it("stars the selection, or unstars it once every selected file is starred", async () => {
+    const user = userEvent.setup();
+    const onStarSelection = vi.fn<() => void>();
+    const { unmount } = renderControls({ onStarSelection, selectionStarred: false });
+
+    await user.click(screen.getByRole("button", { name: "Star selected files" }));
+    expect(onStarSelection).toHaveBeenCalledOnce();
+    unmount();
+
+    renderControls({ onStarSelection, selectionStarred: true });
+    expect(screen.getByRole("button", { name: "Unstar selected files" })).toHaveTextContent(
+      "Unstar",
+    );
+  });
+
+  it("leaves the star out where nothing can star the selection", () => {
+    renderControls();
+
+    expect(screen.queryByRole("button", { name: /star selected files/i })).toBeNull();
+  });
+});

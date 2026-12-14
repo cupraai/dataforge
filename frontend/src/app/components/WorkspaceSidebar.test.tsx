@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -19,7 +20,10 @@ function stubViewportWidth(width: number) {
   });
 }
 
-function renderSidebar(options: Parameters<typeof installMockBackend>[0] = {}) {
+function renderSidebar(
+  options: Parameters<typeof installMockBackend>[0] = {},
+  props: Partial<ComponentProps<typeof WorkspaceSidebar>> = {},
+) {
   const backend = installMockBackend(options);
   const onNavigate = vi.fn<(path?: string) => void>();
   renderWithQueryClient(
@@ -30,9 +34,11 @@ function renderSidebar(options: Parameters<typeof installMockBackend>[0] = {}) {
         onNavigate={onNavigate}
         onCreateFolder={vi.fn<() => void>()}
         onOpenSettings={vi.fn<() => void>()}
+        onOpenStarred={vi.fn<() => void>()}
         onOpenVideoEditor={vi.fn<() => void>()}
         videoEditorDisabled={false}
         createDisabled={false}
+        {...props}
       />
     </NotificationsProvider>,
   );
@@ -237,5 +243,27 @@ describe("WorkspaceSidebar", () => {
     expect(within(favorites).queryByRole("button", { name: "Vacation" })).not.toBeInTheDocument();
     const recent = screen.getByRole("region", { name: "Recent folders" });
     expect(within(recent).getByRole("button", { name: "Vacation" })).toBeInTheDocument();
+  });
+});
+
+describe("WorkspaceSidebar Starred", () => {
+  it("opens the Starred gallery and stays lit while it is open", async () => {
+    const user = userEvent.setup();
+    stubViewportWidth(1920);
+    const onOpenStarred = vi.fn<() => void>();
+    renderSidebar({}, { onOpenStarred, starredActive: true });
+
+    const starred = screen.getByRole("button", { name: "Starred" });
+    expect(starred).toHaveAttribute("aria-current", "page");
+    await user.click(starred);
+
+    expect(onOpenStarred).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the Starred button as an icon in the rail", () => {
+    stubViewportWidth(1440);
+    renderSidebar();
+
+    expect(screen.getByRole("button", { name: "Starred" })).not.toHaveAttribute("aria-current");
   });
 });

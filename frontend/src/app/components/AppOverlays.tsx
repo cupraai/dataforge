@@ -27,6 +27,7 @@ import { trashName } from "@/shared/lib/platform";
 export function AppOverlays({
   currentJobActions,
   currentFolder,
+  itemFolder = currentFolder,
   onOpenFolder,
   quickAction,
   selectionActions,
@@ -109,7 +110,7 @@ export function AppOverlays({
         <GalleryItemDialog
           {...gallery}
           suspended={instructions.open || gallery.suspended}
-          currentFolder={currentFolder}
+          currentFolder={itemFolder}
           onCaptionSaved={onCaptionSaved}
           selected={selectedPaths.has(gallery.selectedPath)}
           onToggleSelect={toggleSelectedPath}

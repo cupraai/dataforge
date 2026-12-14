@@ -2,7 +2,7 @@ import { Button } from "@/shared/ui/Button";
 import type { MediaTransferMode } from "@/features/gallery/api/media";
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { iconCopyPlus, iconFolderInput, iconTrash2, type AppIcon } from "@/shared/icons";
+import { iconCopyPlus, iconFolderInput, iconStar, iconTrash2, type AppIcon } from "@/shared/icons";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
@@ -52,6 +52,8 @@ export function GallerySelectionControls({ totalCount }: GallerySelectionControl
     selectAllPaths,
     invertSelectedPaths,
     clearSelectedPaths,
+    selectionStarred = false,
+    onStarSelection,
     actions,
   } = useGallerySelectionContext();
 
@@ -117,6 +119,17 @@ export function GallerySelectionControls({ totalCount }: GallerySelectionControl
       <Button onClick={clearSelectedPaths} disabled={busy || visibleSelectedCount === 0} size="xs">
         None
       </Button>
+      {onStarSelection && (
+        <Button
+          icon={iconStar}
+          onClick={onStarSelection}
+          disabled={visibleSelectedCount === 0 || busy}
+          aria-label={selectionStarred ? "Unstar selected files" : "Star selected files"}
+          size="xs"
+        >
+          {selectionStarred ? "Unstar" : "Star"}
+        </Button>
+      )}
       <TransferButton
         mode="copy"
         icon={iconCopyPlus}

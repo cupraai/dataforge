@@ -48,6 +48,7 @@ import {
   iconRefresh,
   iconSquareExclamationPoint,
   iconSettings,
+  iconStar,
   iconHeart,
   iconHeartMinus,
   iconHeartPlus,
@@ -218,6 +219,9 @@ export interface NavigationCommandOptions {
   atHome: boolean;
   onGoHome: () => void;
   onNavigate: (path: string) => void;
+  /** The Starred gallery is open, so the row that opens it is off. */
+  starredView?: boolean;
+  onOpenStarred?: () => void;
 }
 
 export function buildNavigationCommandItems({
@@ -225,7 +229,23 @@ export function buildNavigationCommandItems({
   atHome,
   onGoHome,
   onNavigate,
+  starredView = false,
+  onOpenStarred,
 }: NavigationCommandOptions): QuickActionItem[] {
+  const starred: QuickActionItem[] = onOpenStarred
+    ? [
+        {
+          id: "cmd:starred",
+          section: "commands",
+          label: "Go to starred files",
+          detail: "Starred files from every folder",
+          icon: iconStar,
+          keywords: "star stars favorite favourites bookmarks marked gallery",
+          disabled: starredView,
+          run: onOpenStarred,
+        },
+      ]
+    : [];
   return [
     {
       id: "cmd:home-folder",
@@ -251,6 +271,7 @@ export function buildNavigationCommandItems({
         if (parentPath) onNavigate(parentPath);
       },
     },
+    ...starred,
   ];
 }
 
@@ -766,6 +787,8 @@ export function buildAppCommandItems({
 
 export interface CommandOptions {
   folder: Pick<FolderResponse, "path" | "home" | "parent"> | null;
+  starredView?: boolean;
+  onOpenStarred?: () => void;
   /** False once the open folder has gone missing on disk. */
   folderFound: boolean;
   onGoHome: () => void;
@@ -791,6 +814,8 @@ export interface CommandOptions {
 /** Every command row, in palette order. */
 export function buildCommandItems({
   folder,
+  starredView,
+  onOpenStarred,
   folderFound,
   onGoHome,
   onNavigate,
@@ -815,6 +840,8 @@ export function buildCommandItems({
     atHome: Boolean(folder && folderFound && folderPathsEqual(folder.path, folder.home)),
     onGoHome,
     onNavigate,
+    starredView,
+    onOpenStarred,
   });
 
   const appCommands = buildAppCommandItems(app);

@@ -10,6 +10,7 @@ import {
   rememberFolderScroll,
 } from "@/features/folder/lib/folderScrollMemory";
 import { ApiError, NetworkError } from "@/shared/api/http";
+import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { HOME_PATH, homeFolder, vacationFolder, VACATION_PATH } from "@/test/fixtures";
 import { createTestQueryClient, queryWrapper, renderHookWithQueryClient } from "@/test/queryClient";
 import { renderHook } from "@testing-library/react";
@@ -357,6 +358,35 @@ describe("useFolderNavigation", () => {
     });
 
     await waitFor(() => expect(result.current.folder?.has_caption_rules).toBe(true));
+  });
+
+  describe("the Starred gallery", () => {
+    it("opens at its own address with no folder, and Back returns to the folder", async () => {
+      const { result, router } = await renderAtHome();
+
+      await act(async () => {
+        await result.current.openStarred();
+      });
+
+      expect(result.current.view).toBe("starred");
+      expect(result.current.folder).toBeNull();
+      expect(result.current.loading).toBe(false);
+      expect(router.history.location.pathname).toBe("/starred");
+      expect(folderOfLocation(router)).toBe(STARRED_VIEW_KEY);
+
+      await act(async () => {
+        router.history.back();
+      });
+
+      await waitFor(() => expect(result.current.folder?.path).toBe(HOME_PATH));
+      expect(result.current.view).toBe("folder");
+
+      await act(async () => {
+        router.history.forward();
+      });
+
+      await waitFor(() => expect(result.current.view).toBe("starred"));
+    });
   });
 
   describe("scroll intents", () => {

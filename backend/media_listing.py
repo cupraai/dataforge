@@ -30,6 +30,7 @@ from folder_scan import (
 )
 from media_colors import ColorRow, folder_color_rows, forget_media_colors
 from media_dimensions import media_info
+from media_stars import folder_star_times, star_time, starred_at_text
 from quality_findings import current_quality_findings
 from safetensors_header import model_info
 
@@ -182,7 +183,11 @@ def _build_model_item(media: ScannedEntry) -> dict:
 
 
 def _build_media_item(
-    scan: FolderScan, media: ScannedEntry, media_type: str, colors: dict[str, ColorRow]
+    scan: FolderScan,
+    media: ScannedEntry,
+    media_type: str,
+    colors: dict[str, ColorRow],
+    stars: dict[str, int],
 ) -> dict:
     if media_type == "model":
         return _build_model_item(media)
@@ -271,6 +276,7 @@ def _build_media_item(
         "placeholder_color": (
             None if media_type == "audio" else _placeholder_color(colors.get(media.name), media)
         ),
+        "starred_at": starred_at_text(star_time(stars, media.name)),
     }
 
 
@@ -280,9 +286,10 @@ def list_media_from_scan(scan: FolderScan) -> list[dict]:
 
     max_workers = min(16, len(scan.media))
     colors = _folder_colors(scan)
+    stars = folder_star_times(scan.folder)
 
     def build(media: ScannedEntry) -> dict:
-        return _build_media_item(scan, media, get_media_type(media.path) or "image", colors)
+        return _build_media_item(scan, media, get_media_type(media.path) or "image", colors, stars)
 
     if max_workers <= 1:
         return [build(media) for media in scan.media]
@@ -293,8 +300,9 @@ def list_media_from_scan(scan: FolderScan) -> list[dict]:
 
 def media_items_named(scan: FolderScan, names: set[str]) -> list[dict]:
     colors = _folder_colors(scan)
+    stars = folder_star_times(scan.folder)
     return [
-        _build_media_item(scan, media, get_media_type(media.path) or "image", colors)
+        _build_media_item(scan, media, get_media_type(media.path) or "image", colors, stars)
         for media in scan.media
         if media.name in names
     ]

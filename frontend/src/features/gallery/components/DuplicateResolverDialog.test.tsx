@@ -169,7 +169,7 @@ describe("DuplicateResolverDialog", () => {
     await user.click(screen.getByRole("button", { name: "Resolve" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
-    await waitFor(() => expect(restore).toHaveBeenCalledWith([small]));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith([small], undefined));
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
   });
 

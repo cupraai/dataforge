@@ -10,7 +10,8 @@ import { useGalleryCardActions } from "@/features/gallery/hooks/useGalleryCardAc
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { ActiveFilters } from "@/features/gallery/components/ActiveFilters";
 import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner";
-import { parentFolderPath } from "@/features/folder/lib/folderPath";
+import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
+import { DEFAULT_STARRED_SORT } from "@/shared/constants";
 import { WorkspaceActions, WorkspaceActivity } from "@/app/components/WorkspaceActions";
 import { VideoEditorWorkspace } from "@/features/videoEditor/components/VideoEditorWorkspace";
 import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
@@ -28,6 +29,10 @@ export function AppContent() {
     mainRef,
     transitionRef,
     requestTransition,
+    starredView,
+    unavailableStarredCount,
+    openStarred,
+    stars,
     folder,
     loading,
     refreshing,
@@ -84,7 +89,8 @@ export function AppContent() {
     }, [queryClient]),
   );
   const editorRequest = editor.request;
-  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  // A file to open once its folder is shown: a fresh export, or a starred file's own folder.
+  const [pendingOpen, setPendingOpen] = useState<{ path: string; folder: string } | null>(null);
   const { open: openEditor, close: closeEditor } = editor;
   const editorLauncher = useMemo(
     () => ({
@@ -105,6 +111,7 @@ export function AppContent() {
     onResolveDuplicate: duplicateResolver.resolveGalleryItemDuplicate,
     onReviewQuality: qualityReview.reviewGalleryItemQuality,
     onRenamed: gallery.onGalleryItemRenamed,
+    onToggleStar: stars.toggleStar,
   });
   // History as the gallery's own way in, its folder under the editor, so Back lands there.
   const { switchTo: switchEditor } = editor;
@@ -118,16 +125,19 @@ export function AppContent() {
   const { openGalleryItem: openItem } = gallery;
   useEffect(() => {
     if (!pendingOpen) return;
-    if (query.filteredItems.some((item) => item.path === pendingOpen)) {
+    const arrived = !loading && foldersMatch(folder?.path, pendingOpen.folder);
+    const key = folderKey(pendingOpen.path);
+    const target = arrived && query.filteredItems.find((item) => folderKey(item.path) === key);
+    if (target) {
       // Opening may start a workspace transition, so it waits for the commit.
       // oxlint-disable-next-line react-hooks/set-state-in-effect -- paired with the open
       setPendingOpen(null);
-      openItem(pendingOpen);
+      openItem(target.path);
       return;
     }
     const timer = window.setTimeout(() => setPendingOpen(null), OPEN_EXPORT_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [openItem, pendingOpen, query.filteredItems]);
+  }, [folder?.path, loading, openItem, pendingOpen, query.filteredItems]);
 
   // The folder change waits until the editor's entry is gone, or the folder's URL would keep it.
   const openExport = useCallback(
@@ -135,11 +145,21 @@ export function AppContent() {
       closeEditor(() => {
         const target = parentFolderPath(path);
         if (folder?.path !== target) void navigateTo(target);
-        setPendingOpen(path);
+        setPendingOpen({ path, folder: target });
       });
     },
     [closeEditor, folder, navigateTo],
   );
+  const showInFolder = useCallback(
+    (item: { path: string }) => {
+      const target = parentFolderPath(item.path);
+      void navigateTo(target);
+      setPendingOpen({ path: item.path, folder: target });
+    },
+    [navigateTo],
+  );
+  const itemFolder =
+    starredView && gallery.selectedPath ? parentFolderPath(gallery.selectedPath) : folder?.path;
   useExportNotifications(editorRequest === null ? openExport : null);
   useJobUndoNotifications();
 
@@ -164,6 +184,8 @@ export function AppContent() {
         onMoved={onGalleryItemsMoved}
         onCopied={onGalleryItemsCopied}
         runCardAction={cardActions.run}
+        selectionStarred={stars.selectionStarred}
+        onStarSelection={stars.starSelection}
         actions={selectionActions}
       >
         <div className="app">
@@ -175,11 +197,13 @@ export function AppContent() {
             onNavigate={navigateTo}
             onCreateFolder={createFolder.openDialog}
             onOpenSettings={settings.show}
+            onOpenStarred={openStarred}
+            starredActive={starredView}
             onOpenVideoEditor={() => folder && openEditor({ kind: "new", path: folder.path })}
             videoEditorDisabled={!folder || folderNotFound}
             createDisabled={!folder || folderNotFound || createFolder.busy}
           />
-          {folder && (
+          {(folder || starredView) && (
             <AppHeader
               folder={folder}
               folderNotFound={folderNotFound}
@@ -187,20 +211,22 @@ export function AppContent() {
               onNavigate={navigateTo}
               activity={<WorkspaceActivity panel={automation.actions} />}
               toolbarProps={{
-                actions: <WorkspaceActions panel={automation.actions} />,
-                subfolderCount: folder.subfolder_count,
+                // The Starred gallery spans folders: no folder actions, instructions or backups.
+                actions: folder ? <WorkspaceActions panel={automation.actions} /> : undefined,
+                subfolderCount: folder?.subfolder_count,
                 fileCount: items.length,
                 captionedCount: query.captionedCount,
                 issueCount: gallery.issueCount,
-                instructions,
-                hasCaptionBackup: folder.has_caption_backup,
-                onOpenInstructions: gallery.openInstructions,
+                instructions: folder ? instructions : null,
+                hasCaptionBackup: folder?.has_caption_backup ?? false,
+                onOpenInstructions: folder ? gallery.openInstructions : undefined,
                 onRestoreCaptions: () => automation.actions.onRequestStart("restore_captions"),
                 statsLoading: loading && !refreshing,
                 searchQuery: query.searchQuery,
                 searchRegex: query.searchRegex,
                 searchNames: query.searchNames,
                 sort: query.sort,
+                defaultSort: starredView ? DEFAULT_STARRED_SORT : undefined,
                 filter: query.filter,
                 filterCounts: query.filterCounts,
                 mediaTypeFilter: query.mediaTypeFilter,
@@ -237,6 +263,8 @@ export function AppContent() {
                 error={error}
                 loading={loading}
                 folder={folder}
+                starred={starredView}
+                unavailableStarredCount={unavailableStarredCount}
                 subfolders={subfolders}
                 filteredSubfolders={filteredSubfolders}
                 onNavigate={navigateTo}
@@ -274,6 +302,7 @@ export function AppContent() {
             <AppOverlays
               currentJobActions={automation.actions}
               currentFolder={folder?.path}
+              itemFolder={itemFolder}
               onOpenFolder={navigateTo}
               quickAction={quickAction}
               selectionActions={selectionActions.overlay}
@@ -291,6 +320,8 @@ export function AppContent() {
                 // The video editor, or a run opened from this file's workflow, covers the viewer.
                 suspended: editorRequest !== null || automation.dialogs.comfyRun.open,
                 onGenerateFromWorkflow: automation.openEmbeddedGenerate,
+                onToggleStar: stars.toggleStar,
+                onShowInFolder: starredView ? showInFolder : undefined,
               }}
               issueResolver={gallery.issueResolver.overlay}
               instructions={gallery.instructions}

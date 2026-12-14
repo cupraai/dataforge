@@ -79,6 +79,7 @@ from media_delete import (
 )
 from media_file_response import MediaFileResponse
 from media_rename import rename_media_file
+from media_stars import starred_us_from_text
 from media_transfer import TransferMode, preview_media_transfer, transfer_media_batch
 from routes._helpers import (
     resolve_candidate_media,
@@ -355,7 +356,13 @@ def restore_deleted_media(body: MediaRestoreRequest) -> MediaRestoreResponse:
         files = [normalize_user_path(raw) for raw in body.files]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return MediaRestoreResponse.model_validate(restore_media_with_sidecars(media, files))
+    try:
+        starred_us = None if body.starred_at is None else starred_us_from_text(body.starred_at)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid starred_at time") from exc
+    return MediaRestoreResponse.model_validate(
+        restore_media_with_sidecars(media, files, starred_us)
+    )
 
 
 @router.post("/media/rename", response_model=RenameResponse)

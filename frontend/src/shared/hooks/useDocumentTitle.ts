@@ -1,16 +1,10 @@
 import { useEffect } from "react";
-import type { Breadcrumb } from "@/shared/types";
 
 const DEFAULT_TITLE = "DataForge";
 
-export function useDocumentTitle(folderPath: string | undefined, breadcrumbs: Breadcrumb[]): void {
+/** `name` is what the window shows: the open folder's, or a gallery's own like Starred. */
+export function useDocumentTitle(name: string | undefined): void {
   useEffect(() => {
-    if (!folderPath) {
-      document.title = DEFAULT_TITLE;
-      return;
-    }
-
-    const folderName = breadcrumbs[breadcrumbs.length - 1]?.name ?? folderPath;
-    document.title = `${folderName} — ${DEFAULT_TITLE}`;
-  }, [breadcrumbs, folderPath]);
+    document.title = name ? `${name} — ${DEFAULT_TITLE}` : DEFAULT_TITLE;
+  }, [name]);
 }

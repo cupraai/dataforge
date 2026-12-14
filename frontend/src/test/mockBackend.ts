@@ -11,6 +11,9 @@ import type {
   InstructionFileResponse,
   DuplicateGroup,
   RestoreCaptionsPreviewResponse,
+  StarFailure,
+  StarState,
+  StarUpdateRequest,
   VideoProjectSummary,
   Workflow,
 } from "@/shared/types";
@@ -1118,11 +1121,48 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({ detail: "Media file not found" }, 404);
     }
 
+    // The default folder's listing is a copy of the home folder's, so it is left out here.
+    if (url.pathname === "/api/stars/contents") {
+      const seen = new Set<string>();
+      const items = Object.entries(folderResponses).flatMap(([key, data]) =>
+        key === "undefined" || !data
+          ? []
+          : data.items.filter((item) => {
+              if (item.starred_at == null || seen.has(item.path)) return false;
+              seen.add(item.path);
+              return true;
+            }),
+      );
+      return jsonResponse({ items, unavailable_count: 0 });
+    }
+
+    if (url.pathname === "/api/stars" && method === "POST") {
+      const body = JSON.parse(String(init?.body ?? "{}")) as StarUpdateRequest;
+      const stars: StarState[] = [];
+      const failed: StarFailure[] = [];
+      for (const star of body.stars) {
+        const listed = Object.values(folderResponses).flatMap(
+          (data) => data?.items.filter((entry) => entry.path === star.path) ?? [],
+        );
+        if (listed.length === 0 && star.starred_at) {
+          failed.push({ path: star.path, detail: `${folderLeafName(star.path)} no longer exists` });
+          continue;
+        }
+        for (const entry of listed) entry.starred_at = star.starred_at;
+        stars.push(star);
+      }
+      return jsonResponse({ stars, failed });
+    }
+
     if (url.pathname === "/api/media/restore" && method === "POST") {
-      const { path } = JSON.parse(String(init?.body ?? "{}")) as { path: string };
+      const { path, starred_at: starredAt } = JSON.parse(String(init?.body ?? "{}")) as {
+        path: string;
+        starred_at?: string | null;
+      };
       const entry = recycleBin.get(path);
       if (!entry) return jsonResponse({ restored: [], missing: [path], failed: [] });
       recycleBin.delete(path);
+      entry.item.starred_at = starredAt ?? null;
       entry.folderData.items.splice(entry.index, 0, entry.item);
       entry.folderData.item_count = entry.folderData.items.length;
       return jsonResponse({ restored: [path], missing: [], failed: [] });
@@ -1132,12 +1172,15 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       if (method === "DELETE") {
         const path = url.searchParams.get("path") ?? "";
         const deleted = [path.split(/[/\\]/).pop() ?? "file"];
+        let starredAt: string | null = null;
 
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
           const index = folderData.items.findIndex((entry) => entry.path === path);
           if (index < 0) continue;
           const item = folderData.items[index];
+          starredAt = item.starred_at ?? null;
+          item.starred_at = null;
           folderData.items.splice(index, 1);
           folderData.item_count = folderData.items.length;
           if (item.has_caption_file) {
@@ -1154,6 +1197,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           retained: retained.map((kept) => ({ path: kept, message: "The file is in use" })),
           // Unless recycling: as where deletes are permanent, nothing to undo.
           recycled: recycleBin.has(path) ? [path] : [],
+          starred_at: recycleBin.has(path) ? starredAt : null,
         });
       }
 

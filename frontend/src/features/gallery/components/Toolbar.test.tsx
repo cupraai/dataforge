@@ -67,6 +67,8 @@ const defaultProps = {
     "not-quality": 5,
     candidates: 1,
     "not-candidates": 4,
+    starred: 0,
+    "not-starred": 5,
   },
   statsOpen: false,
   onToggleStats: vi.fn<() => void>(),
@@ -388,6 +390,7 @@ describe("Toolbar", () => {
         .map((item) => item.getAttribute("aria-label")),
     ).toEqual([
       "All files (5)",
+      "Files not starred (5)",
       "Unedited files (2)",
       "Files not watermarked (4)",
       "Files not duplicated (3)",

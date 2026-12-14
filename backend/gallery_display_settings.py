@@ -6,7 +6,7 @@ from typing import cast, get_args
 
 from pydantic import BaseModel, Field
 
-from constants import DEFAULT_GALLERY_SORT
+from constants import DEFAULT_GALLERY_SORT, DEFAULT_STARRED_SORT, STARRED_VIEW_KEY
 from filesystem import preference_folder_key
 from preferences import JsonPreference
 from schemas import (
@@ -60,13 +60,24 @@ _settings: JsonPreference[GalleryDisplayStoredSettings] = JsonPreference(
 )
 
 
+def _view_key(folder_path: str) -> str:
+    """The Starred gallery is no folder, so its key is kept as given."""
+    return (
+        STARRED_VIEW_KEY if folder_path == STARRED_VIEW_KEY else preference_folder_key(folder_path)
+    )
+
+
+def _default_sort(folder_key: str) -> GallerySort:
+    return DEFAULT_STARRED_SORT if folder_key == STARRED_VIEW_KEY else DEFAULT_SORT
+
+
 def _response_for(
     stored: GalleryDisplayStoredSettings,
     folder_key: str,
 ) -> GalleryDisplaySettingsResponse:
     return GalleryDisplaySettingsResponse(
         mode=stored.mode_by_folder.get(folder_key, DEFAULT_MODE),
-        sort=stored.sort_by_folder.get(folder_key, DEFAULT_SORT),
+        sort=stored.sort_by_folder.get(folder_key, _default_sort(folder_key)),
         caption_filter=stored.caption_filter_by_folder.get(folder_key, DEFAULT_CAPTION_FILTER),
         media_type_filter=stored.media_type_filter_by_folder.get(
             folder_key, DEFAULT_MEDIA_TYPE_FILTER
@@ -78,7 +89,7 @@ def _response_for(
 
 
 def get_gallery_display_settings(*, folder_path: str) -> GalleryDisplaySettingsResponse:
-    return _response_for(_settings.get(), preference_folder_key(folder_path))
+    return _response_for(_settings.get(), _view_key(folder_path))
 
 
 def _remembered[T](
@@ -109,7 +120,7 @@ def update_gallery_display_settings(
 ) -> GalleryDisplaySettingsResponse:
     """Unknown values are ignored."""
     stored = _settings.get()
-    folder_key = preference_folder_key(folder_path)
+    folder_key = _view_key(folder_path)
 
     updated = stored.model_copy(
         update={
@@ -123,7 +134,7 @@ def update_gallery_display_settings(
                 stored.sort_by_folder,
                 folder_key,
                 _known(sort, VALID_SORTS),
-                DEFAULT_SORT,
+                _default_sort(folder_key),
             ),
             "caption_filter_by_folder": _remembered(
                 stored.caption_filter_by_folder,

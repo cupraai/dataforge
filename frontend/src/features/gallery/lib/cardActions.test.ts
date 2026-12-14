@@ -8,6 +8,7 @@ const VIDEO = makeItem("clip.mp4", { media_type: "video" });
 const MATROSKA = makeItem("clip.mkv", { media_type: "video" });
 const GIF = makeItem("loop.gif", { media_type: "gif" });
 const AUDIO = makeItem("voice.wav", { media_type: "audio" });
+const MODEL = makeItem("style.safetensors", { media_type: "model" });
 
 function applies(item: GalleryItem, action: GalleryCardAction): boolean {
   return cardActionsFor(item, [action], false).includes(action);
@@ -15,6 +16,9 @@ function applies(item: GalleryItem, action: GalleryCardAction): boolean {
 
 describe("cardActionsFor", () => {
   it.each([
+    ["star", IMAGE, true],
+    ["star", AUDIO, true],
+    ["star", MODEL, false],
     ["open_in_video_editor", VIDEO, true],
     ["open_in_video_editor", MATROSKA, false],
     ["open_in_video_editor", GIF, false],

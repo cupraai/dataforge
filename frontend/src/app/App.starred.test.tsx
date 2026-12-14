@@ -1,0 +1,116 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { HOME_PATH, homeFolder, mediaItem, VACATION_PATH, vacationFolder } from "@/test/fixtures";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderApp } from "@/test/renderApp";
+import type { FolderResponse } from "@/shared/types";
+
+const EARLIER = "2026-01-02T03:04:05+00:00";
+
+const starredVacation: FolderResponse = {
+  ...vacationFolder,
+  items: [mediaItem("lake.png", VACATION_PATH, { starred_at: EARLIER })],
+};
+
+function installStarredBackend() {
+  return installMockBackend({ folderByPath: { [VACATION_PATH]: starredVacation } });
+}
+
+async function waitForHomeFolder() {
+  expect(await screen.findByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
+}
+
+function inspector(name: string) {
+  return screen.findByRole("complementary", { name: `Viewing ${name}` });
+}
+
+afterEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+describe("App: starred files", () => {
+  it("stars a file with S and gathers it with stars from other folders", async () => {
+    const user = userEvent.setup();
+    installStarredBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await user.click(screen.getByRole("button", { name: "View beach.jpg" }));
+    const viewer = await inspector("beach.jpg");
+    await user.keyboard("s");
+    expect(within(viewer).getByRole("button", { name: "Unstar beach.jpg" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(viewer).getAllByRole("button", { name: "Close" })[0]);
+
+    await user.click(screen.getByRole("button", { name: "Starred" }));
+
+    expect(await screen.findByRole("button", { name: "View lake.png" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starred" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "Folder path" })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/starred");
+    expect(document.title).toBe("Starred — DataForge");
+  });
+
+  it("opens a starred file in its own folder", async () => {
+    const user = userEvent.setup();
+    installStarredBackend();
+    window.history.replaceState(null, "", "/starred");
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "View lake.png" }));
+    const viewer = await inspector("lake.png");
+    await user.click(within(viewer).getByRole("button", { name: "Show lake.png in its folder" }));
+
+    const breadcrumbs = await screen.findByRole("navigation", { name: "Folder path" });
+    await waitFor(() => expect(within(breadcrumbs).getByText("Vacation")).toBeInTheDocument());
+    expect(await inspector("lake.png")).toBeInTheDocument();
+  });
+
+  it("unstarring in the Starred gallery removes the card until Undo", async () => {
+    const user = userEvent.setup();
+    installStarredBackend();
+    window.history.replaceState(null, "", "/starred");
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "View lake.png" }));
+    const viewer = await inspector("lake.png");
+    await user.click(within(viewer).getByRole("button", { name: "Unstar lake.png" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "View lake.png" })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("No starred files yet")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(await screen.findByRole("button", { name: "View lake.png" })).toBeInTheDocument();
+  });
+
+  it("leaves folder sections and folder actions out of the Starred gallery", async () => {
+    installMockBackend({
+      folderByPath: {
+        undefined: { ...homeFolder, items: homeFolder.items.map((item) => ({ ...item })) },
+        [HOME_PATH]: {
+          ...homeFolder,
+          items: homeFolder.items.map((item) =>
+            item.name === "sunset.png" ? { ...item, starred_at: EARLIER } : item,
+          ),
+        },
+      },
+    });
+    window.history.replaceState(null, "", "/starred");
+    renderApp();
+
+    expect(await screen.findByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Subfolders" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^\d+ folders$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tools" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy path" })).not.toBeInTheDocument();
+  });
+});

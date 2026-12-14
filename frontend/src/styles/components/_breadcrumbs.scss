@@ -110,4 +110,19 @@
       text-decoration: line-through;
     }
   }
+
+  // A gallery of its own, like Starred, named in place of a folder path.
+  // Holds the row the crumbs' small action buttons give a folder, so the toolbar stays put.
+  &__view {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: var(--control-height-sm);
+
+    svg {
+      flex-shrink: 0;
+      color: var(--star);
+      fill: currentColor;
+    }
+  }
 }

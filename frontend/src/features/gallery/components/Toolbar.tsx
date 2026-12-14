@@ -44,7 +44,8 @@ import { SystemSpecsButton } from "@/features/automation/components/SystemSpecsB
 interface ToolbarProps {
   /** Folder actions placed between the stats and the view controls. */
   actions?: ReactNode;
-  subfolderCount: number;
+  /** Left out where the view has no folders of its own, as in the Starred gallery. */
+  subfolderCount?: number;
   fileCount: number;
   captionedCount: number;
   issueCount?: number;
@@ -58,6 +59,7 @@ interface ToolbarProps {
   searchRegex: boolean;
   searchNames: boolean;
   sort: SortOption;
+  defaultSort?: SortOption;
   filter: ItemFilter;
   filterCounts: Record<ItemFilter, number>;
   mediaTypeFilter: MediaTypeFilter;
@@ -282,6 +284,7 @@ export function Toolbar({
   searchRegex,
   searchNames,
   sort,
+  defaultSort,
   filter,
   filterCounts,
   mediaTypeFilter,
@@ -326,12 +329,14 @@ export function Toolbar({
         aria-busy={statsLoading || undefined}
         aria-live="polite"
       >
-        <Tooltip content={`${subfolderCount} folders`}>
-          <span className="stat" aria-label={`${subfolderCount} folders`}>
-            <Icon icon={iconFolder} className="stat__icon" />
-            <StatValue loading={statsLoading} value={subfolderCount} />
-          </span>
-        </Tooltip>
+        {subfolderCount !== undefined && (
+          <Tooltip content={`${subfolderCount} folders`}>
+            <span className="stat" aria-label={`${subfolderCount} folders`}>
+              <Icon icon={iconFolder} className="stat__icon" />
+              <StatValue loading={statsLoading} value={subfolderCount} />
+            </span>
+          </Tooltip>
+        )}
         <Tooltip content={`${fileCount} files`}>
           <span className="stat" aria-label={`${fileCount} files`}>
             <Icon icon={iconImages} className="stat__icon" />
@@ -426,7 +431,7 @@ export function Toolbar({
             onNamesChange={onSearchNamesChange}
           />
 
-          <ToolbarSortMenu value={sort} onChange={onSortChange} />
+          <ToolbarSortMenu value={sort} defaultValue={defaultSort} onChange={onSortChange} />
 
           <ToolbarFilterMenu
             searchQuery={searchQuery}

@@ -3,6 +3,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import events
 import folder_watch
 from folder_watch import run_folder_watch_feed

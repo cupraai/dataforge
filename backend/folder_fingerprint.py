@@ -23,6 +23,7 @@ from constants import (
 )
 from folder_instructions import find_instruction_file
 from folder_scan import FolderScan, ScannedEntry, folder_entries_in_order, scan_folder
+from media_stars import folder_star_times, star_time
 from sysprompt import load_sysprompt
 from video_project import is_draft_file
 
@@ -52,10 +53,13 @@ def _signed(kind: str, entry: ScannedEntry | None) -> EntrySignature | None:
     return None if entry is None else (kind, entry.name, entry.mtime_ns, entry.size)
 
 
-def _media_dependents(scan: FolderScan, media: ScannedEntry) -> list[EntrySignature | None]:
+def _media_dependents(
+    scan: FolderScan, media: ScannedEntry, stars: Mapping[str, int]
+) -> list[EntrySignature | None]:
     """What changes a media file's listing besides the file; one slot each, ``None`` when absent.
 
     The folder fingerprint and the per-item signature both read this, so they cannot disagree.
+    ``stars`` comes from ``folder_star_times``: a star lives in the database, not beside the file.
     """
     name = media.name
     slots = [
@@ -72,17 +76,21 @@ def _media_dependents(scan: FolderScan, media: ScannedEntry) -> list[EntrySignat
         _signed("candidate", scan.candidates.get(candidate_name) if candidate_name else None)
     )
     slots.append(_signed("watermarked", scan.watermarked.get(name)))
+    starred_us = star_time(stars, name)
+    slots.append(None if starred_us is None else ("star", name, starred_us, 0))
     return slots
 
 
-def entry_signatures_from_scan(scan: FolderScan) -> tuple[EntrySignature, ...]:
+def entry_signatures_from_scan(
+    scan: FolderScan, stars: Mapping[str, int]
+) -> tuple[EntrySignature, ...]:
     signatures: list[EntrySignature] = []
 
     for kind, entry in folder_entries_in_order(scan):
         signatures.append((_entry_kind(kind, entry), entry.name, entry.mtime_ns, entry.size))
 
         if kind == "media":
-            dependents = _media_dependents(scan, entry)
+            dependents = _media_dependents(scan, entry, stars)
             signatures.extend(slot for slot in dependents if slot is not None)
 
     # Drafts added or deleted outside the app count too.
@@ -124,9 +132,9 @@ def read_folder_flags(folder: Path) -> FolderFlags:
     )
 
 
-def fingerprint_from_scan(scan: FolderScan, flags: FolderFlags) -> str:
+def fingerprint_from_scan(scan: FolderScan, flags: FolderFlags, stars: Mapping[str, int]) -> str:
     payload = json.dumps(
-        [entry_signatures_from_scan(scan), astuple(flags)],
+        [entry_signatures_from_scan(scan, stars), astuple(flags)],
         separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -137,7 +145,7 @@ def compute_folder_fingerprint(folder: Path) -> str | None:
     if scan is None:
         return None
 
-    return fingerprint_from_scan(scan, read_folder_flags(folder))
+    return fingerprint_from_scan(scan, read_folder_flags(folder), folder_star_times(folder))
 
 
 @dataclass(frozen=True)
@@ -166,8 +174,10 @@ def _child_files_signature(
 _ABSENT_SIDECAR = (-1, -1)
 
 
-def _item_signature(scan: FolderScan, media: ScannedEntry) -> ItemSignature:
-    dependents = _media_dependents(scan, media)
+def _item_signature(
+    scan: FolderScan, media: ScannedEntry, stars: Mapping[str, int]
+) -> ItemSignature:
+    dependents = _media_dependents(scan, media, stars)
     return (
         (media.mtime_ns, media.size),
         *(_ABSENT_SIDECAR if slot is None else (slot[2], slot[3]) for slot in dependents),
@@ -177,7 +187,8 @@ def _item_signature(scan: FolderScan, media: ScannedEntry) -> ItemSignature:
 def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
     """So a listing reports exactly the flags its fingerprint covers."""
     flags = read_folder_flags(scan.folder)
-    items = {entry.name: _item_signature(scan, entry) for entry in scan.media}
+    stars = folder_star_times(scan.folder)
+    items = {entry.name: _item_signature(scan, entry, stars) for entry in scan.media}
 
     shell: list[EntrySignature] = []
     for entry in scan.dirs:
@@ -197,7 +208,7 @@ def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
         shell.append(("note", note.name, note.mtime_ns, note.size))
 
     return FolderSignature(
-        fingerprint=fingerprint_from_scan(scan, flags),
+        fingerprint=fingerprint_from_scan(scan, flags, stars),
         items=items,
         shell=tuple(shell),
         flags=flags,

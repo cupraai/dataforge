@@ -13,6 +13,7 @@ import {
   iconBadgeCheck,
   iconSquareExclamationPoint,
   iconStamp,
+  iconStar,
   iconTriangleAlert,
   iconVideo,
 } from "@/shared/icons";
@@ -25,6 +26,7 @@ import {
 } from "@/features/gallery/lib/itemKind";
 import { useHoverVideoPreview } from "@/features/gallery/hooks/useHoverVideoPreview";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
+import { isStarred } from "@/features/starred/lib/starPatch";
 import type {
   CardBadgeMode,
   GalleryCardAction,
@@ -109,9 +111,15 @@ export const GalleryCard = memo(function GalleryCard({
   // cannot say either.
   const showBadges = badges !== "hidden";
   const compactBadges = badges === "compact";
+  const starred = isStarred(item);
   const fileBadgesShown =
     showBadges &&
-    (itemIsVideo || itemIsAudio || itemIsGif || item.has_backup || item.has_watermarked_copy);
+    (starred ||
+      itemIsVideo ||
+      itemIsAudio ||
+      itemIsGif ||
+      item.has_backup ||
+      item.has_watermarked_copy);
   const qualityFlagged = hasQualityFindings(item);
   const findingBadgesShown =
     showBadges &&
@@ -172,6 +180,14 @@ export const GalleryCard = memo(function GalleryCard({
             <span className="card__badges">
               {fileBadgesShown && (
                 <span className="card__file-badges">
+                  {starred && (
+                    <CardBadge
+                      icon={iconStar}
+                      compact={compactBadges}
+                      label="Starred"
+                      variant="starred"
+                    />
+                  )}
                   {itemIsVideo && (
                     <CardBadge
                       icon={iconVideo}

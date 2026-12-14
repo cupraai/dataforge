@@ -1,7 +1,11 @@
 import type { HistoryLocation, RegisteredRouter } from "@tanstack/react-router";
 import { editorFolder, editorRequestAt } from "@/features/videoEditor/lib/editorLocation";
+import { STARRED_VIEW_KEY } from "@/shared/constants";
 
 /** Which folder a history entry shows and its scroll key; foreign entries show what they open. */
+
+/** The Starred gallery's address; its entries report `STARRED_VIEW_KEY` as their folder. */
+export const STARRED_PATHNAME = "/starred";
 
 // Random prefix plus a counter: `crypto.randomUUID` is absent over plain HTTP on a LAN address.
 const ENTRY_KEY_PREFIX = `fs-${Math.random().toString(36).slice(2, 8)}`;
@@ -17,6 +21,7 @@ export function folderOfLocation(
   location: HistoryLocation = router.history.location,
 ): string | undefined {
   const search = router.options.parseSearch(location.search);
+  if (location.pathname === STARRED_PATHNAME) return STARRED_VIEW_KEY;
   const editor = editorRequestAt(location.pathname, search);
   if (editor) return editorFolder(editor);
   return typeof search.path === "string" && search.path ? search.path : undefined;
@@ -37,24 +42,20 @@ export function syncFolderHistory(
 ): string | undefined {
   if (mode === "none") return undefined;
   const location = router.history.location;
-  const search = path ? { path } : {};
+  const starred = path === STARRED_VIEW_KEY;
+  const to = starred ? STARRED_PATHNAME : "/";
+  const search = path && !starred ? { path } : {};
 
   if (mode === "swap") {
     const entryKey = mintEntryKey();
-    void router.navigate({
-      to: "/",
-      search,
-      replace: true,
-      ignoreBlocker: true,
-      state: { entryKey },
-    });
+    void router.navigate({ to, search, replace: true, ignoreBlocker: true, state: { entryKey } });
     return entryKey;
   }
 
   if (mode === "replace") {
     const entryKey = entryKeyOf(location) ?? mintEntryKey();
     if (!editorRequestAt(location.pathname, router.options.parseSearch(location.search))) {
-      void router.navigate({ to: "/", search, replace: true, state: (s) => ({ ...s, entryKey }) });
+      void router.navigate({ to, search, replace: true, state: (s) => ({ ...s, entryKey }) });
     } else {
       router.history.replace(location.href, { ...location.state, entryKey });
     }
@@ -62,6 +63,6 @@ export function syncFolderHistory(
   }
 
   const entryKey = mintEntryKey();
-  void router.navigate({ to: "/", search, state: { entryKey } });
+  void router.navigate({ to, search, state: { entryKey } });
   return entryKey;
 }

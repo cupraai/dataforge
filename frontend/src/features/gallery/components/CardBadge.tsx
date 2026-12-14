@@ -3,6 +3,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 
 type CardBadgeVariant =
+  | "starred"
   | "video"
   | "audio"
   | "gif"

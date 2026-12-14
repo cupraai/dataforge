@@ -8,6 +8,7 @@ import {
   iconPencil,
   iconBadgeCheck,
   iconStamp,
+  iconStar,
   iconSquareExclamationPoint,
   iconSearch,
   iconImage,
@@ -65,6 +66,17 @@ export const FILTER_OPTIONS = [
 
 export const FILE_FILTER_OPTIONS: readonly FileFilterOption[] = [
   { value: "all", label: "All", ariaLabel: "All files", icon: iconImages },
+  {
+    value: "starred",
+    label: "Starred",
+    ariaLabel: "Starred files",
+    icon: iconStar,
+    negation: {
+      value: "not-starred",
+      label: "Not starred",
+      ariaLabel: "Files not starred",
+    },
+  },
   {
     value: "edited",
     label: "Edited",
@@ -157,6 +169,22 @@ const FILE_FILTER_EMPTY: Record<
   Exclude<FileFilter, "all">,
   FilterEmptyState & { matchedTitle: string; matchedDescription: string }
 > = {
+  starred: {
+    icon: iconStar,
+    variant: "muted",
+    title: "No starred files",
+    description: "Nothing in this folder is starred. Star a file from its card or the inspector.",
+    matchedTitle: "No matching starred files",
+    matchedDescription: "Nothing in this folder is starred and also kept by the caption filter.",
+  },
+  "not-starred": {
+    icon: iconStar,
+    variant: "muted",
+    title: "Every file is starred",
+    description: "Every file in this folder is starred.",
+    matchedTitle: "No matching files without a star",
+    matchedDescription: "Every file the caption filter keeps is starred.",
+  },
   edited: {
     icon: iconPencil,
     variant: "muted",

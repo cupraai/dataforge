@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from testing_fixtures import (
+    TempMediaFolder,
+    isolate_test_database,
+    permanent_deletes,
+    write_media,
+    write_safetensors,
+)
+
+isolate_test_database()
+
+import starred_contents
+from constants import STARRED_VIEW_KEY
+from db import get_connection
+from folder_contents import build_folder_changes, build_folder_response
+from folder_fingerprint import clear_remembered_signatures_for_tests
+from gallery_display_settings import (
+    get_gallery_display_settings,
+    update_gallery_display_settings,
+)
+from media_delete import delete_media_with_sidecars
+from media_rename import rename_media_file
+from media_stars import folder_star_times, set_star_times, starred_at_text, starred_us_from_text
+from media_transfer import transfer_media_with_sidecars
+from routes._test_client import client
+from starred_contents import build_starred_response
+
+STARRED_US = 1_765_000_000_123_456
+STARRED_AT = starred_at_text(STARRED_US)
+
+
+def _star(*paths: Path) -> None:
+    set_star_times(dict.fromkeys(paths, STARRED_US))
+
+
+def _starred(folder: Path) -> dict[str, str | None]:
+    listing = build_folder_response(folder, remember_last=False)
+    return {item.name: item.starred_at for item in listing.items}
+
+
+class StarTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        clear_remembered_signatures_for_tests()
+        with get_connection() as conn:
+            conn.execute("DELETE FROM media_stars")
+            conn.commit()
+
+
+class MediaStarTests(StarTestCase):
+    def test_a_star_is_listed_with_its_time_until_it_is_taken_away(self) -> None:
+        with TempMediaFolder() as root:
+            starred = write_media(root, "starred.png")
+            write_media(root, "plain.png")
+
+            _star(starred)
+
+            self.assertEqual(_starred(root), {"plain.png": None, "starred.png": STARRED_AT})
+            set_star_times({starred: None})
+            self.assertEqual(_starred(root), {"plain.png": None, "starred.png": None})
+
+    def test_a_star_time_survives_its_text_form(self) -> None:
+        self.assertEqual(starred_us_from_text(STARRED_AT or ""), STARRED_US)
+
+    @unittest.skipUnless(os.name == "nt", "names differ only in case on Windows")
+    def test_a_star_matches_its_file_whatever_the_case(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+
+            _star(Path(str(root).upper()) / "PHOTO.PNG")
+
+            self.assertIsNotNone(_starred(root)["photo.png"])
+
+    def test_a_star_moves_the_fingerprint_and_resends_only_its_file(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "a.png")
+            starred = write_media(root, "b.png")
+            before = build_folder_response(root, remember_last=False).fingerprint
+
+            _star(starred)
+            changes = build_folder_changes(root, before)
+
+            self.assertFalse(changes.full)
+            self.assertNotEqual(changes.fingerprint, before)
+            self.assertEqual([item.name for item in changes.changed], ["b.png"])
+            self.assertIsNotNone(changes.changed[0].starred_at)
+
+
+class StarFollowsItsFileTests(StarTestCase):
+    def test_a_renamed_file_keeps_its_star(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "before.png")
+            _star(media)
+
+            rename_media_file(media, "after")
+
+            self.assertEqual(_starred(root), {"after.png": STARRED_AT})
+
+    @unittest.skipUnless(os.name == "nt", "a change of case is its own rename on Windows")
+    def test_a_change_of_case_keeps_the_star(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            _star(media)
+
+            rename_media_file(media, "Photo")
+
+            self.assertEqual(_starred(root), {"Photo.png": STARRED_AT})
+
+    def test_a_moved_file_takes_its_star_and_a_copy_starts_without_one(self) -> None:
+        with TempMediaFolder() as root:
+            source_dir = root / "source"
+            moved_to = root / "moved"
+            copied_to = root / "copied"
+            for folder in (source_dir, moved_to, copied_to):
+                folder.mkdir()
+            moving = write_media(source_dir, "moving.png")
+            copying = write_media(source_dir, "copying.png")
+            _star(moving, copying)
+
+            transfer_media_with_sidecars(moving, moved_to, mode="move")
+            transfer_media_with_sidecars(copying, copied_to, mode="copy")
+
+            self.assertEqual(_starred(moved_to), {"moving.png": STARRED_AT})
+            self.assertEqual(_starred(copied_to), {"copying.png": None})
+            self.assertEqual(_starred(source_dir), {"copying.png": STARRED_AT})
+
+    def test_a_replaced_file_loses_its_star(self) -> None:
+        with TempMediaFolder() as root:
+            source_dir = root / "source"
+            destination_dir = root / "destination"
+            source_dir.mkdir()
+            destination_dir.mkdir()
+            copying = write_media(source_dir, "copied.png")
+            moving = write_media(source_dir, "moved.png")
+            _star(destination_dir / "copied.png", destination_dir / "moved.png")
+            write_media(destination_dir, "copied.png")
+            write_media(destination_dir, "moved.png")
+
+            transfer_media_with_sidecars(copying, destination_dir, mode="copy", overwrite=True)
+            transfer_media_with_sidecars(moving, destination_dir, mode="move", overwrite=True)
+
+            self.assertEqual(_starred(destination_dir), {"copied.png": None, "moved.png": None})
+
+    def test_a_deleted_file_loses_its_star(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            _star(media)
+
+            with permanent_deletes():
+                result = delete_media_with_sidecars(media)
+
+            # Nothing is in a bin to restore, so no star is offered back.
+            self.assertIsNone(result["starred_at"])
+            self.assertEqual(folder_star_times(root), {})
+
+
+class StarredListingTests(StarTestCase):
+    def test_lists_starred_files_from_every_folder(self) -> None:
+        with TempMediaFolder() as root:
+            first = root / "first"
+            second = root / "second"
+            first.mkdir()
+            second.mkdir()
+            one = write_media(first, "one.png")
+            write_media(first, "plain.png")
+            two = write_media(second, "two.png")
+            _star(one, two)
+
+            response = build_starred_response()
+
+            self.assertEqual(sorted(item.path for item in response.items), [str(one), str(two)])
+            self.assertTrue(all(item.starred_at for item in response.items))
+            self.assertEqual(response.unavailable_count, 0)
+
+    def test_forgets_stars_whose_file_or_folder_is_gone(self) -> None:
+        with TempMediaFolder() as root:
+            gone_folder = root / "gone"
+            gone_folder.mkdir()
+            kept = write_media(root, "kept.png")
+            deleted = write_media(root, "deleted.png")
+            in_gone_folder = write_media(gone_folder, "inside.png")
+            _star(kept, deleted, in_gone_folder)
+            deleted.unlink()
+            in_gone_folder.unlink()
+            gone_folder.rmdir()
+
+            response = build_starred_response()
+
+            self.assertEqual([item.name for item in response.items], ["kept.png"])
+            self.assertEqual(set(folder_star_times(root)), {"kept.png"})
+            self.assertEqual(folder_star_times(gone_folder), {})
+
+    def test_keeps_stars_in_a_folder_that_cannot_be_read(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            _star(media)
+
+            with (
+                patch.object(starred_contents, "scan_folder", return_value=None),
+                patch.object(starred_contents, "_folder_is_gone", return_value=False),
+            ):
+                response = build_starred_response()
+
+            self.assertEqual(response.items, [])
+            self.assertEqual(response.unavailable_count, 1)
+            self.assertEqual(len(folder_star_times(root)), 1)
+
+
+class StarRouteTests(StarTestCase):
+    def test_stars_files_and_reports_what_could_not_be(self) -> None:
+        with TempMediaFolder() as root:
+            photo = write_media(root, "photo.png")
+            model = write_safetensors(root, "model.safetensors")
+            missing = root / "missing.png"
+
+            with patch("routes.stars.events.publish") as publish:
+                response = client.post(
+                    "/api/stars",
+                    json={
+                        "stars": [
+                            {"path": str(path), "starred_at": STARRED_AT}
+                            for path in (photo, model, missing)
+                        ]
+                    },
+                )
+
+            self.assertEqual(response.status_code, 200)
+            body = response.json()
+            self.assertEqual(body["stars"], [{"path": str(photo), "starred_at": STARRED_AT}])
+            self.assertEqual(
+                [failure["path"] for failure in body["failed"]], [str(model), str(missing)]
+            )
+            publish.assert_called_once_with({"type": "stars"})
+
+            listed = client.get("/api/stars/contents").json()
+            self.assertEqual([item["path"] for item in listed["items"]], [str(photo)])
+
+    def test_refuses_a_time_that_is_not_one(self) -> None:
+        with TempMediaFolder() as root:
+            photo = write_media(root, "photo.png")
+
+            response = client.post(
+                "/api/stars", json={"stars": [{"path": str(photo), "starred_at": "soon"}]}
+            )
+
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(folder_star_times(root), {})
+
+    def test_unstarring_a_file_that_is_gone_drops_its_star(self) -> None:
+        with TempMediaFolder() as root:
+            photo = write_media(root, "photo.png")
+            _star(photo)
+            photo.unlink()
+
+            response = client.post(
+                "/api/stars", json={"stars": [{"path": str(photo), "starred_at": None}]}
+            )
+
+            self.assertEqual(response.json()["stars"], [{"path": str(photo), "starred_at": None}])
+            self.assertEqual(folder_star_times(root), {})
+
+
+class StarredViewSettingsTests(unittest.TestCase):
+    def test_the_starred_view_sorts_by_star_time_until_another_sort_is_picked(self) -> None:
+        view = get_gallery_display_settings(folder_path=STARRED_VIEW_KEY)
+        self.assertEqual((view.folder_path, view.sort), (STARRED_VIEW_KEY, "starred-desc"))
+
+        update_gallery_display_settings(folder_path=STARRED_VIEW_KEY, sort="name-asc")
+        self.addCleanup(
+            update_gallery_display_settings, folder_path=STARRED_VIEW_KEY, sort="starred-desc"
+        )
+
+        self.assertEqual(
+            get_gallery_display_settings(folder_path=STARRED_VIEW_KEY).sort, "name-asc"
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

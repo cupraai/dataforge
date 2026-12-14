@@ -10,6 +10,8 @@ import { trashName } from "@/shared/lib/platform";
 
 export interface SelectionActionOverlaysProps {
   currentFolder: string | undefined;
+  /** Names the scope in place of the folder, as the Starred gallery does. */
+  scopeLabel?: string;
   selectedCount: number;
   /** The one file a card's own Move or Copy names; null for the selection. */
   transferPath: string | null;
@@ -31,6 +33,7 @@ export interface SelectionActionOverlaysProps {
 
 export function SelectionActionOverlays({
   currentFolder,
+  scopeLabel,
   selectedCount,
   transferPath,
   transferPicker,
@@ -52,7 +55,7 @@ export function SelectionActionOverlays({
     currentFolder && deletesSelection
       ? {
           itemCount: selectedCount,
-          folderLabel: pathBaseName(currentFolder),
+          folderLabel: scopeLabel ?? pathBaseName(currentFolder),
           kind: "selected" as const,
         }
       : undefined;

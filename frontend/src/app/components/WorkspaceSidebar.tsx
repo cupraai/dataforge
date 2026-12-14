@@ -34,6 +34,7 @@ import {
   iconStickyNotePlus,
   iconClapperboard,
   iconHammer,
+  iconStar,
   iconX,
   type AppIcon,
 } from "@/shared/icons";
@@ -52,6 +53,9 @@ interface WorkspaceSidebarProps {
   onNavigate: (path?: string) => void;
   onCreateFolder: () => void;
   onOpenSettings: () => void;
+  onOpenStarred: () => void;
+  /** The Starred gallery is open. */
+  starredActive?: boolean;
   /** Starts an empty project in the open folder; off while no folder is open. */
   onOpenVideoEditor: () => void;
   videoEditorDisabled: boolean;
@@ -99,6 +103,8 @@ export function WorkspaceSidebar({
   onNavigate,
   onCreateFolder,
   onOpenSettings,
+  onOpenStarred,
+  starredActive = false,
   onOpenVideoEditor,
   videoEditorDisabled,
   createDisabled,
@@ -266,6 +272,20 @@ export function WorkspaceSidebar({
           </Button>
         </Tooltip>
         <SettingsButton onOpen={onOpenSettings} showLabel={!hidden} />
+        <Tooltip content="Show starred files from every folder" placement="right">
+          <Button
+            icon={iconStar}
+            className="workspace-sidebar__starred"
+            onClick={() => {
+              onOpenStarred();
+              setShowNarrow(false);
+            }}
+            aria-label="Starred"
+            aria-current={starredActive ? "page" : undefined}
+          >
+            {!hidden && "Starred"}
+          </Button>
+        </Tooltip>
         {hidden ? (
           <div className="workspace-sidebar__scroll" />
         ) : (

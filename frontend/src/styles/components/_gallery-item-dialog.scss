@@ -62,6 +62,15 @@
     border-left: 1px solid var(--border);
   }
 
+  // Starred reads in the star's own colour, filled, not the accent of the other toggles.
+  &__star.icon-button[aria-pressed="true"] {
+    color: var(--star);
+
+    svg {
+      fill: currentColor;
+    }
+  }
+
   &__review-actions {
     display: flex;
     align-items: center;

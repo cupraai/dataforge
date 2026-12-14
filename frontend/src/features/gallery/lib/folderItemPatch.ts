@@ -1,36 +1,44 @@
-import type { CaptionSaveResponse, FolderResponse, GalleryItem } from "@/shared/types";
+import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
 
-function patchItem(
-  folder: FolderResponse,
+/** A folder's listing or the Starred gallery's: anything that lists gallery items. */
+export interface ItemListing {
+  items: GalleryItem[];
+}
+
+/** Applied to whichever listing the gallery shows. */
+export type ListingPatch = <T extends ItemListing>(listing: T) => T;
+
+function patchItem<T extends ItemListing>(
+  listing: T,
   path: string,
   patch: (item: GalleryItem) => GalleryItem,
-): FolderResponse {
+): T {
   return {
-    ...folder,
-    items: folder.items.map((item) => (item.path === path ? patch(item) : item)),
+    ...listing,
+    items: listing.items.map((item) => (item.path === path ? patch(item) : item)),
   };
 }
 
 /** Moves an item to its new name in place; the next listing settles its sort position. */
-export function applyFolderItemRename(
-  folder: FolderResponse,
+export function applyFolderItemRename<T extends ItemListing>(
+  listing: T,
   path: string,
   renamedPath: string,
-): FolderResponse {
-  return patchItem(folder, path, (item) => ({
+): T {
+  return patchItem(listing, path, (item) => ({
     ...item,
     path: renamedPath,
     name: pathBaseName(renamedPath),
   }));
 }
 
-export function applyFolderCaptionSave(
-  folder: FolderResponse,
+export function applyFolderCaptionSave<T extends ItemListing>(
+  listing: T,
   path: string,
   update: CaptionSaveResponse,
-): FolderResponse {
-  return patchItem(folder, path, (item) => ({
+): T {
+  return patchItem(listing, path, (item) => ({
     ...item,
     description: update.description,
     has_description: update.has_description,

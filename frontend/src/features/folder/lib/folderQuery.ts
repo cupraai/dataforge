@@ -21,6 +21,8 @@ export const MAX_INACTIVE_FOLDERS = 10;
 const DEFAULT_FOLDER = "@default";
 
 export const folderKeys = {
+  /** Every folder listing, whatever its path. */
+  allFolders: ["folder"] as const,
   folder: (path: string | undefined) =>
     ["folder", path === undefined ? DEFAULT_FOLDER : folderKey(path)] as const,
   roots: ["folder-roots"] as const,

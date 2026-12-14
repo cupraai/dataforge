@@ -59,6 +59,8 @@ type OpenOverlayState = Pick<ReturnType<typeof useOpenState>, "open" | "close">;
 export type AppOverlaysProps = {
   currentJobActions?: Partial<CurrentJobActions>;
   currentFolder: string | undefined;
+  /** The open item's folder, where its dialog moves and captures from; the open folder by default. */
+  itemFolder?: string;
   onOpenFolder: (path?: string) => void;
   quickAction: QuickActionOverlayState;
   selectionActions: SelectionActionOverlaysProps;

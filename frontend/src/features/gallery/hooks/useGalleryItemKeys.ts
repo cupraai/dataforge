@@ -54,10 +54,12 @@ interface GalleryItemKeysOptions {
   onEdit?: () => void;
   /** Set where the file can be renamed. */
   onRename?: () => void;
+  /** Set where the file can be starred. */
+  onToggleStar?: () => void;
 }
 
 /**
- * The viewer's keys: paging, review jumps, save-and-next, resolve, edit and Apply, rename,
+ * The viewer's keys: paging, review jumps, save-and-next, resolve, edit and Apply, rename, star,
  * delete, move and select.
  */
 export function useGalleryItemKeys({
@@ -84,6 +86,7 @@ export function useGalleryItemKeys({
   onMarkResolved,
   onEdit,
   onRename,
+  onToggleStar,
 }: GalleryItemKeysOptions) {
   const notify = useNotify();
 
@@ -136,6 +139,11 @@ export function useGalleryItemKeys({
       if (onRename && matchesShortcut(event, SHORTCUTS.renameItem)) {
         event.preventDefault();
         onRename();
+        return true;
+      }
+      if (onToggleStar && matchesShortcut(event, SHORTCUTS.starItem)) {
+        event.preventDefault();
+        onToggleStar();
         return true;
       }
       return false;
@@ -259,6 +267,7 @@ export function useGalleryItemKeys({
     onMarkResolved,
     onEdit,
     onRename,
+    onToggleStar,
     onDelete,
     onFocusCaptionOf,
     onGoTo,

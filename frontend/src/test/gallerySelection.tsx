@@ -21,6 +21,7 @@ const stubActions: GallerySelectionActions = {
   startTransferFor: noop,
   overlay: {
     currentFolder: undefined,
+    scopeLabel: undefined,
     selectedCount: 0,
     transferPath: null,
     transferPicker: null,

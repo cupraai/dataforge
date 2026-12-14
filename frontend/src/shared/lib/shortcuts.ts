@@ -150,6 +150,11 @@ export const SHORTCUTS = {
   },
   editItem: { group: "viewer", label: "Inspector: edit the file", chords: [{ key: "e" }] },
   renameItem: { group: "viewer", label: "Inspector: rename the file", chords: [{ key: "F2" }] },
+  starItem: {
+    group: "viewer",
+    label: "Inspector: star or unstar the file",
+    chords: [{ key: "s" }],
+  },
   markResolved: {
     group: "viewer",
     label: "Mark the caption issue resolved",

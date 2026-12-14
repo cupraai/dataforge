@@ -201,6 +201,7 @@ export {
   SquareSplitHorizontal as iconSquareSplitHorizontal,
   SquareUserRound as iconSquareUserRound,
   Stamp as iconStamp,
+  Star as iconStar,
   StickyNote as iconStickyNote,
   StickyNotePlus as iconStickyNotePlus,
   StepBack as iconStepBack,

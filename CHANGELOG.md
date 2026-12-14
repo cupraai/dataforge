@@ -25,6 +25,7 @@ version heading when a minor or major version is cut.
 - Resolving duplicates on a drive with a Recycle Bin offers **Undo**.
 - The duplicate resolver shows each copy's caption, and the number keys pick the keeper; `Ctrl+Enter` resolves the group and the arrow keys step between groups, as in the other review queues.
 - The issue resolver counts the issues you resolved, and closing it says how many are still open.
+- Star files to find them again: **Star** on a card's actions bar (on by default; untick it in **Settings > Appearance > Gallery**), the star in the inspector, or `S` stars a file, and its card wears a **Starred** badge. **Starred** in the sidebar gathers starred files from every folder, with **Show in folder** to open one where it lives. A **Starred** filter and a **Date starred** sort work in every folder, and selection mode stars or unstars many files at once.
 - The inspector shows a file's caption findings in a card above the caption label, with the phrases they flag marked in the text, so a review pass with `I` needs no extra dialog. **Resolve**, or `R`, saves the caption and clears its findings. The focus view also counts the uncaptioned files and files with issues left in view.
 
 ### Changed

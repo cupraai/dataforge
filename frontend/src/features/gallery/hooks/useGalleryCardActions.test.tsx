@@ -31,6 +31,7 @@ function handlers() {
     onResolveDuplicate: vi.fn<(item: GalleryItem) => void>(),
     onReviewQuality: vi.fn<(item: GalleryItem) => void>(),
     onRenamed: vi.fn<(path: string, renamedPath: string) => void>(),
+    onToggleStar: vi.fn<(item: GalleryItem) => void>(),
   };
 }
 
@@ -64,6 +65,16 @@ describe("useGalleryCardActions", () => {
     expect(result.current.run).toBe(run);
     act(() => result.current.run("delete", ITEM));
     expect(next.openDeleteConfirmFor).toHaveBeenCalledWith(ITEM.path);
+  });
+
+  it("stars at once, without waiting on a caption save", () => {
+    const requestTransition = vi.fn<(action: WorkspaceAction) => Promise<void>>();
+    const { result, options } = renderActions(requestTransition);
+
+    act(() => result.current.run("star", ITEM));
+
+    expect(options.onToggleStar).toHaveBeenCalledWith(ITEM);
+    expect(requestTransition).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -30,6 +30,7 @@ import {
   rememberFolderScroll,
 } from "@/features/folder/lib/folderScrollMemory";
 import { resolveFolderError, type FolderError } from "@/shared/api/http";
+import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { getAppScrollElement } from "@/shared/lib/appScroll";
 import type { FolderResponse } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -75,6 +76,9 @@ function createFailedFolderShell(
   };
 }
 
+/** A folder's gallery, or the Starred gallery that gathers files from every folder. */
+export type WorkspaceView = "folder" | "starred";
+
 export type FolderScrollIntent = {
   id: number;
   mode: "reset" | "restore";
@@ -94,12 +98,17 @@ export function useFolderNavigation(
   const scrollIntentIdRef = useRef(0);
   const currentEntryKeyRef = useRef(entryKeyOf(router.history.location));
   const initialHistorySyncedRef = useRef(false);
+  // The Starred gallery reads its own listing; no folder is open meanwhile.
+  const starred = requestedPath === STARRED_VIEW_KEY;
 
   // Live updates (pushes, polling, focus) belong to useFolderChangeDetection.
   const query = useQuery({
     ...folderQueryOptions(requestedPath),
+    enabled: !starred,
     placeholderData: (previous) =>
-      previous && requestedPath ? applyOptimisticFolder(previous, requestedPath) : undefined,
+      previous && requestedPath && !starred
+        ? applyOptimisticFolder(previous, requestedPath)
+        : undefined,
     refetchOnWindowFocus: false,
   });
 
@@ -127,12 +136,20 @@ export function useFolderNavigation(
     }
   }, [data, queryClient, requestedPath, router, settledPath]);
 
+  // A first load at the Starred address still needs an entry key for its scroll memory.
+  useEffect(() => {
+    if (!starred || initialHistorySyncedRef.current) return;
+    initialHistorySyncedRef.current = true;
+    currentEntryKeyRef.current = syncFolderHistory(router, STARRED_VIEW_KEY, "replace");
+  }, [router, starred]);
+
   // Opening a folder, not re-reading it, is what makes it recent.
   useEffect(() => {
     if (settledPath) rememberOpenedFolder(settledPath);
   }, [settledPath]);
 
   const folder = useMemo((): FolderResponse | null => {
+    if (starred) return null;
     if (error?.kind === "folder-not-found") {
       const path = requestedPath ?? lastFolder?.path ?? getCachedLastFolder();
       return path ? createFailedFolderShell(path, lastFolder) : null;
@@ -140,13 +157,18 @@ export function useFolderNavigation(
     if (data) return data;
     if (query.isError) return null;
     return requestedPath ? createFailedFolderShell(requestedPath, null) : null;
-  }, [data, error?.kind, lastFolder, query.isError, requestedPath]);
+  }, [data, error?.kind, lastFolder, query.isError, requestedPath, starred]);
 
-  const loading = !query.isError && (!data || isPlaceholderData);
-  const refreshing = isFetching && !loading;
+  const shownPath = starred ? STARRED_VIEW_KEY : folder?.path;
+  const loading = !starred && !query.isError && (!data || isPlaceholderData);
+  const refreshing = !starred && isFetching && !loading;
 
   const openFolder = useCallback(
     async (path: string | undefined) => {
+      if (path === STARRED_VIEW_KEY) {
+        setRequestedPath(path);
+        return;
+      }
       // Started before the view switches over, so the view joins this read, not its own.
       const read = openFolderQuery(queryClient, path);
       setRequestedPath(path);
@@ -165,7 +187,7 @@ export function useFolderNavigation(
 
   const navigateTo = useCallback(
     async (path?: string, historyMode: HistoryMode = "push") => {
-      if (historyMode === "push" && path && foldersMatch(folder?.path, path)) return;
+      if (historyMode === "push" && path && foldersMatch(shownPath, path)) return;
 
       if (historyMode === "push" || historyMode === "swap") {
         saveOutgoingScroll();
@@ -182,8 +204,11 @@ export function useFolderNavigation(
       onFolderChange?.();
       await openFolder(path);
     },
-    [folder?.path, onFolderChange, openFolder, router, saveOutgoingScroll],
+    [onFolderChange, openFolder, router, saveOutgoingScroll, shownPath],
   );
+
+  const openStarred = useCallback(() => navigateTo(STARRED_VIEW_KEY), [navigateTo]);
+  const view: WorkspaceView = starred ? "starred" : "folder";
 
   // Back and Forward; the folder view's own pushes and replaces are handled where they are made.
   useEffect(
@@ -242,6 +267,7 @@ export function useFolderNavigation(
   );
 
   return {
+    view,
     folder,
     loading,
     refreshing,
@@ -249,6 +275,7 @@ export function useFolderNavigation(
     reloadFolder,
     refreshFolderAndCounts,
     navigateTo,
+    openStarred,
     setFolder,
     scrollIntent,
   };

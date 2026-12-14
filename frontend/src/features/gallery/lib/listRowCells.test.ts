@@ -29,6 +29,13 @@ function item(overrides: Partial<GalleryItem> = {}): GalleryItem {
 }
 
 describe("rowMarkers", () => {
+  it("marks a starred file first", () => {
+    const markers = rowMarkers(item({ has_backup: true, starred_at: "2026-01-02T03:04:05+00:00" }));
+
+    expect(markers.map((marker) => marker.key)).toEqual(["starred", "edited"]);
+    expect(markers[0]?.label).toBe("Starred");
+  });
+
   it("includes a marker when a file has a candidate", () => {
     const markers = rowMarkers(item({ media_type: "image", has_candidate: true }));
 

@@ -5,12 +5,13 @@ import {
   redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { STARRED_PATHNAME } from "@/features/folder/lib/folderHistory";
 import { EDITOR_ROUTE, isEditorKind } from "@/features/videoEditor/lib/editorLocation";
 import { installHistoryPopGate } from "@/shared/lib/historyPopGate";
 
 /**
- * The gallery of a folder and the video editor, both addressed in the query string.
- * The routes render nothing: the always-mounted shell reads the location itself.
+ * The gallery of a folder and the video editor, both addressed in the query string, and the
+ * Starred gallery. The routes render nothing: the always-mounted shell reads the location.
  */
 
 declare module "@tanstack/react-router" {
@@ -50,6 +51,10 @@ export function createAppRouter(history?: RouterHistory) {
       return path ? { path } : {};
     },
   });
+  const starredRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: STARRED_PATHNAME,
+  });
   const editorRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: EDITOR_ROUTE,
@@ -68,7 +73,7 @@ export function createAppRouter(history?: RouterHistory) {
   });
 
   return createRouter({
-    routeTree: rootRoute.addChildren([galleryRoute, editorRoute, fallbackRoute]),
+    routeTree: rootRoute.addChildren([galleryRoute, starredRoute, editorRoute, fallbackRoute]),
     history,
   });
 }

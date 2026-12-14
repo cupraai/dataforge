@@ -32,6 +32,7 @@ from file_write import write_text_atomic
 from folder_scan import get_media_type
 from media_claims import claim, is_claimed
 from media_dimensions import media_info
+from media_stars import move_star
 from quality_findings import delete_quality_file
 from schemas import ComfyCandidateResponse, ComfyCandidateSidecar, ComfyCandidateStateResponse
 from video_frames import validate_candidate_media
@@ -251,6 +252,7 @@ def accept_candidate(
         delete_quality_file(media)
         if target != media:
             _migrate_finding_sidecars(media, target)
+            move_star(media, target)
             with suppress(OSError):
                 delete_path(media)
 

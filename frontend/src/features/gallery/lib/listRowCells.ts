@@ -9,6 +9,7 @@ import {
   qualitySummary,
   worstQualitySeverity,
 } from "@/features/gallery/lib/quality";
+import { isStarred } from "@/features/starred/lib/starPatch";
 import {
   iconFileImage,
   iconCopyCheck,
@@ -19,6 +20,7 @@ import {
   iconBadgeCheck,
   iconSquareExclamationPoint,
   iconStamp,
+  iconStar,
   type AppIcon,
 } from "@/shared/icons";
 import {
@@ -57,6 +59,9 @@ export const ROW_STATUS_LABEL = "Caption";
 export function rowMarkers(item: GalleryItem): RowMarker[] {
   const markers: RowMarker[] = [];
 
+  if (isStarred(item)) {
+    markers.push({ key: "starred", icon: iconStar, label: "Starred", variant: "starred" });
+  }
   if (isGif(item)) {
     markers.push({ key: "gif", icon: iconFileImage, label: "GIF", variant: "gif" });
   }

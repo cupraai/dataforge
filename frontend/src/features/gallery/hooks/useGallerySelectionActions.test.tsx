@@ -126,12 +126,21 @@ describe("useGallerySelectionActions", () => {
     expect(await screen.findByText("Could not copy the caption.")).toBeInTheDocument();
   });
 
-  it("offers Undo for what went to the Recycle Bin, restoring each file with its sidecars", async () => {
+  it("offers Undo for what went to the Recycle Bin, restoring each file with its sidecars and star", async () => {
     const caption = CARD.replace(".png", ".txt");
+    const starredAt = "2026-01-02T03:04:05+00:00";
     deleteMock.mockResolvedValue({
       succeeded: [CARD],
       failed: [],
-      responses: [{ path: CARD, deleted: [], retained: [], recycled: [CARD, caption] }],
+      responses: [
+        {
+          path: CARD,
+          deleted: [],
+          retained: [],
+          recycled: [CARD, caption],
+          starred_at: starredAt,
+        },
+      ],
     });
     restoreMock.mockResolvedValue({ restored: [CARD, caption], missing: [], failed: [] });
     const user = userEvent.setup();
@@ -141,7 +150,7 @@ describe("useGallerySelectionActions", () => {
     await act(() => result.current.overlay.onConfirmDelete());
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
-    await waitFor(() => expect(restoreMock).toHaveBeenCalledWith([CARD, caption]));
+    await waitFor(() => expect(restoreMock).toHaveBeenCalledWith([CARD, caption], starredAt));
     await waitFor(() => expect(onCopied).toHaveBeenCalled());
   });
 

@@ -7,6 +7,7 @@ import { useIssueResolverOverlay } from "@/features/gallery/hooks/useIssueResolv
 import {
   applyFolderCaptionSave,
   applyFolderItemRename,
+  type ListingPatch,
 } from "@/features/gallery/lib/folderItemPatch";
 import { isModel, jobEligibleItems, jobEligiblePaths } from "@/features/gallery/lib/itemKind";
 import { processModels } from "@/features/gallery/lib/models";
@@ -33,7 +34,11 @@ type UseGallerySessionOptions = {
   /** Model files, listed in their own section; the item dialog pages through them apart. */
   models?: GalleryItem[];
   folderPath: string | undefined;
+  /** Where the view's sort and filters are remembered; the folder's path by default. */
+  viewKey?: string;
   setFolder: Dispatch<SetStateAction<FolderResponse | null>>;
+  /** Patches the items of whichever listing the gallery shows. */
+  patchItems: (patch: ListingPatch) => void;
   refreshFolder: () => Promise<void>;
   syncBaseline: () => Promise<void> | void;
   requestTransition?: WorkspaceTransition;
@@ -44,7 +49,9 @@ export function useGallerySession({
   items,
   models = NO_MODELS,
   folderPath,
+  viewKey = folderPath,
   setFolder,
+  patchItems,
   refreshFolder,
   syncBaseline,
   requestTransition,
@@ -75,7 +82,7 @@ export function useGallerySession({
     }
   }, [items, removeSelectedPaths, selectedPathsList]);
 
-  const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(folderPath);
+  const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(viewKey);
   const query = useGalleryQuery(items, folderQueryChoices);
   const { searchQuery, searchRegex, searchNames, sort } = query;
   const modelNames = useMemo(() => models.map((model) => model.name), [models]);
@@ -159,10 +166,10 @@ export function useGallerySession({
 
   const onCaptionSaved = useCallback(
     (path: string, update: CaptionSaveResponse) => {
-      setFolder((current) => current && applyFolderCaptionSave(current, path, update));
+      patchItems((listing) => applyFolderCaptionSave(listing, path, update));
       void syncBaseline();
     },
-    [setFolder, syncBaseline],
+    [patchItems, syncBaseline],
   );
 
   const onInstructionsSaved = useCallback(
@@ -198,7 +205,7 @@ export function useGallerySession({
   const onGalleryItemRenamed = useCallback(
     (path: string, renamedPath: string) => {
       // The old path is gone, so the open item and the selection follow before the reload.
-      setFolder((current) => current && applyFolderItemRename(current, path, renamedPath));
+      patchItems((listing) => applyFolderItemRename(listing, path, renamedPath));
       renameGalleryItem(path, renamedPath);
       if (selectedPaths.has(path)) {
         replaceSelectedPaths(
@@ -208,12 +215,12 @@ export function useGallerySession({
       void refreshFolder();
     },
     [
+      patchItems,
       refreshFolder,
       renameGalleryItem,
       replaceSelectedPaths,
       selectedPaths,
       selectedPathsList,
-      setFolder,
     ],
   );
 

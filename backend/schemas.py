@@ -319,6 +319,8 @@ class GalleryItem(BaseModel):
     model_kind: ModelKind | None = None
     #: ``#rrggbb`` average of the thumbnail last served for this exact file; ``None`` until then.
     placeholder_color: str | None = None
+    #: When the file was starred; ``None`` when it is not.
+    starred_at: str | None = None
 
 
 class DuplicateGroup(BaseModel):
@@ -359,6 +361,8 @@ class MediaDeleteResponse(BaseModel):
     retained: list[RetainedFile] = Field(default_factory=list)
     #: Full paths now in the Recycle Bin, media first; empty where deletes are permanent.
     recycled: list[str] = Field(default_factory=list)
+    #: The star the recycled media had, for an undo to give back; ``None`` when there is none.
+    starred_at: str | None = None
 
 
 class DuplicateResolveResponse(BaseModel):
@@ -576,6 +580,8 @@ type GallerySort = Literal[
     "megapixels-desc",
     "duration-asc",
     "duration-desc",
+    "starred-asc",
+    "starred-desc",
 ]
 
 
@@ -592,11 +598,13 @@ type GalleryFileFilter = Literal[
     "duplicates",
     "quality",
     "candidates",
+    "starred",
     "not-edited",
     "not-watermarked",
     "not-duplicates",
     "not-quality",
     "not-candidates",
+    "not-starred",
 ]
 
 
@@ -620,6 +628,7 @@ type LargeCardCaptionLines = Literal[0, 2, 4, 6]
 type CardBadgeMode = Literal["full", "compact", "hidden"]
 
 type GalleryCardAction = Literal[
+    "star",
     "open",
     "open_in_video_editor",
     "open_in_image_preview",
@@ -2081,6 +2090,36 @@ class FolderFavoritesResponse(BaseModel):
     favorites: list[FolderFavorite] = Field(default_factory=list)
 
 
+class StarState(BaseModel):
+    path: str
+    #: ISO time the file was starred; ``None`` when it is not.
+    starred_at: str | None = None
+
+
+class StarUpdateRequest(BaseModel):
+    """Each file's new star time: now to star it, an earlier one to undo an unstar."""
+
+    stars: list[StarState] = Field(min_length=1)
+
+
+class StarFailure(BaseModel):
+    path: str
+    detail: str
+
+
+class StarUpdateResponse(BaseModel):
+    stars: list[StarState] = Field(default_factory=list)
+    failed: list[StarFailure] = Field(default_factory=list)
+
+
+class StarredResponse(BaseModel):
+    """Starred media from every folder; a folder that cannot be read keeps its stars."""
+
+    items: list[GalleryItem] = Field(default_factory=list)
+    #: Starred files in folders that cannot be read right now, such as an unplugged drive.
+    unavailable_count: int = 0
+
+
 class FolderOpenResponse(BaseModel):
     path: str
 
@@ -2274,6 +2313,8 @@ class MediaRestoreRequest(BaseModel):
 
     path: str
     files: list[str] = Field(default_factory=list)
+    #: The delete's ``starred_at``, given back to the media once it is restored.
+    starred_at: str | None = None
 
 
 class MediaRestoreFailure(BaseModel):
@@ -3410,6 +3451,12 @@ class ComfyPresetsEvent(BaseModel):
     type: Literal["comfy_presets"] = "comfy_presets"
 
 
+class StarsEvent(BaseModel):
+    """Files were starred or unstarred; the Starred gallery reads its listing again."""
+
+    type: Literal["stars"] = "stars"
+
+
 #: Every event is a complete snapshot, never a delta.
 class VideoEditEvent(BaseModel):
     """Addressed to the tab that asked, not broadcast."""
@@ -3491,6 +3538,7 @@ type ServerEvent = Annotated[
     | HeartbeatEvent
     | FolderEvent
     | ComfyPresetsEvent
+    | StarsEvent
     | VideoEditEvent
     | AudioEditEvent
     | VideoProjectExportEvent
