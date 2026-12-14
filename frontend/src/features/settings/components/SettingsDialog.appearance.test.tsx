@@ -98,12 +98,12 @@ describe("SettingsDialog: appearance", () => {
     });
   });
 
-  it("saves the choice to hide hidden folders on its own", async () => {
+  it("saves the choice to hide hidden folders on its own, unticking Show hidden folders", async () => {
     const { onClose, user } = await openAppearance();
 
     await user.click(screen.getByRole("tab", { name: "Gallery" }));
     const folders = within(screen.getByRole("region", { name: "Folders" }));
-    await user.click(folders.getByRole("checkbox", { name: "Hide hidden folders" }));
+    await user.click(folders.getByRole("checkbox", { name: "Show hidden folders" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();

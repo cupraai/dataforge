@@ -498,7 +498,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `fill_results/` | Generative fill results until you keep or discard them | Generative fill | Discard, or a day later |
 | `watermark.png` | The PNG chosen in the Watermark dialog | Watermark | Choosing another PNG replaces it |
 
-**Hidden folders.** The gallery hides `.backup/` and common repository, environment, system, trash, and cache folders, such as `.git`, `node_modules`, `.venv`, `__pycache__`, `_latent_cache`, and `_t_e_cache`. **Hide hidden folders** also hides dot folders, folders Windows or Finder marks hidden, and folders a Linux `.hidden` file lists.
+**Hidden folders.** The gallery hides `.backup/` and common repository, environment, system, trash, and cache folders, such as `.git`, `node_modules`, `.venv`, `__pycache__`, `_latent_cache`, and `_t_e_cache`. Unless **Show hidden folders** is on, it also hides dot folders, folders Windows or Finder marks hidden, and folders a Linux `.hidden` file lists.
 
 ## Keyboard shortcuts
 

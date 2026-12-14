@@ -1,43 +1,9 @@
 import { Button } from "@/shared/ui/Button";
-import type { MediaTransferMode } from "@/features/gallery/api/media";
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { iconCopyPlus, iconFolderInput, iconStar, iconTrash2, type AppIcon } from "@/shared/icons";
+import { iconCopyPlus, iconFolderInput, iconStar, iconTrash2 } from "@/shared/icons";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
-import { Tooltip } from "@/shared/ui/Tooltip";
-
-interface TransferButtonProps {
-  mode: MediaTransferMode;
-  icon: AppIcon;
-  label: string;
-  transferring: MediaTransferMode | null;
-  disabled: boolean;
-  onClick: () => void;
-}
-
-function TransferButton({
-  mode,
-  icon,
-  label,
-  transferring,
-  disabled,
-  onClick,
-}: TransferButtonProps) {
-  const active = transferring === mode;
-
-  return (
-    <Button
-      icon={icon}
-      busy={active}
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      size="xs"
-    >
-      {mode === "copy" ? "Copy" : "Move"}
-    </Button>
-  );
-}
+import { IconButton } from "@/shared/ui/IconButton";
 
 interface GallerySelectionControlsProps {
   totalCount: number;
@@ -120,45 +86,41 @@ export function GallerySelectionControls({ totalCount }: GallerySelectionControl
         None
       </Button>
       {onStarSelection && (
-        <Button
+        <IconButton
           icon={iconStar}
+          label={selectionStarred ? "Unstar selected files" : "Star selected files"}
+          pressed={selectionStarred}
           onClick={onStarSelection}
           disabled={visibleSelectedCount === 0 || busy}
-          aria-label={selectionStarred ? "Unstar selected files" : "Star selected files"}
           size="xs"
-        >
-          {selectionStarred ? "Unstar" : "Star"}
-        </Button>
+        />
       )}
-      <TransferButton
-        mode="copy"
+      <IconButton
         icon={iconCopyPlus}
         label="Copy selected files"
-        transferring={transferring}
-        disabled={visibleSelectedCount === 0 || busy}
+        busy={transferring === "copy"}
         onClick={() => startTransfer("copy")}
+        disabled={visibleSelectedCount === 0 || busy}
+        size="xs"
       />
-      <TransferButton
-        mode="move"
+      <IconButton
         icon={iconFolderInput}
         label="Move selected files"
-        transferring={transferring}
-        disabled={visibleSelectedCount === 0 || busy}
+        busy={transferring === "move"}
         onClick={() => startTransfer("move")}
+        disabled={visibleSelectedCount === 0 || busy}
+        size="xs"
       />
-      <Tooltip content="Delete selected files" shortcut={SHORTCUTS.deleteSelection}>
-        <Button
-          icon={iconTrash2}
-          busy={deleting}
-          variant="danger"
-          onClick={openDeleteConfirm}
-          disabled={visibleSelectedCount === 0 || busy}
-          aria-label="Delete selected files"
-          size="xs"
-        >
-          Delete
-        </Button>
-      </Tooltip>
+      <IconButton
+        icon={iconTrash2}
+        label="Delete selected files"
+        shortcut={SHORTCUTS.deleteSelection}
+        tone="danger"
+        busy={deleting}
+        onClick={openDeleteConfirm}
+        disabled={visibleSelectedCount === 0 || busy}
+        size="xs"
+      />
     </div>
   );
 }

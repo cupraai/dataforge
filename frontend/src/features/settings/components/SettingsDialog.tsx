@@ -611,11 +611,11 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
           <GalleryCardSettings value={cards} disabled={saving} onChange={setCards} />
           <SettingsGroup title="Folders" icon={iconFolder} hint="Which folders DataForge lists.">
             <Checkbox
-              label="Hide hidden folders"
+              label="Show hidden folders"
               hint="Folders named with a leading dot, or marked hidden by the system."
-              checked={hideHidden}
+              checked={!hideHidden}
               disabled={saving}
-              onChange={setHideHidden}
+              onChange={(show) => setHideHidden(!show)}
             />
           </SettingsGroup>
         </>

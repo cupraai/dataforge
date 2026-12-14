@@ -110,20 +110,17 @@ describe("GallerySelectionControls", () => {
     expect(onEnterSelectionMode).toHaveBeenCalledTimes(1);
   });
 
-  it("shows text labels for transfer and delete actions", async () => {
+  it("shows transfer and delete actions as icons named by their tooltips", async () => {
     renderControls();
 
     for (const name of ["Copy selected files", "Move selected files", "Delete selected files"]) {
       const button = screen.getByRole("button", { name });
-      expect(button).toHaveTextContent(name.split(" ")[0]);
-      expect(button).toHaveAttribute("aria-label", name);
+      expect(button).toHaveTextContent("");
+      // The bubble exists while hovered, so it has to be provoked.
+      fireEvent.mouseEnter(button.parentElement!);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
+      fireEvent.mouseLeave(button.parentElement!);
     }
-
-    // Only Delete has a key to tell; the bubble exists while hovered, so it has to be provoked.
-    fireEvent.mouseEnter(
-      screen.getByRole("button", { name: "Delete selected files" }).parentElement!,
-    );
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete selected files");
 
     // The selection verbs keep their text, so the row still reads as a toolbar.
     expect(screen.getByRole("button", { name: "All" })).toHaveTextContent("All");
@@ -932,8 +929,9 @@ describe("GallerySelectionControls star", () => {
     unmount();
 
     renderControls({ onStarSelection, selectionStarred: true });
-    expect(screen.getByRole("button", { name: "Unstar selected files" })).toHaveTextContent(
-      "Unstar",
+    expect(screen.getByRole("button", { name: "Unstar selected files" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
   });
 

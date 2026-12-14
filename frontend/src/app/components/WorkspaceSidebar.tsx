@@ -34,6 +34,7 @@ import {
   iconStickyNotePlus,
   iconClapperboard,
   iconHammer,
+  iconSettings,
   iconStar,
   iconX,
   type AppIcon,
@@ -41,7 +42,6 @@ import {
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { SettingsButton } from "@/features/settings/components/SettingsButton";
 
 interface WorkspaceSidebarProps {
   currentFolder?: string;
@@ -271,7 +271,6 @@ export function WorkspaceSidebar({
             {!hidden && "Open video editor"}
           </Button>
         </Tooltip>
-        <SettingsButton onOpen={onOpenSettings} showLabel={!hidden} />
         <Tooltip content="Show starred files from every folder" placement="right">
           <Button
             icon={iconStar}
@@ -284,6 +283,11 @@ export function WorkspaceSidebar({
             aria-current={starredActive ? "page" : undefined}
           >
             {!hidden && "Starred"}
+          </Button>
+        </Tooltip>
+        <Tooltip content="Settings" shortcut={SHORTCUTS.settings} placement="right">
+          <Button icon={iconSettings} onClick={onOpenSettings} aria-label="Open settings">
+            {!hidden && "Settings"}
           </Button>
         </Tooltip>
         {hidden ? (

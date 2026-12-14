@@ -15,7 +15,8 @@ import {
   MEDIA_TYPE_FILTER_OPTIONS,
   fileFilterLabel,
 } from "@/features/gallery/lib/filters";
-import { iconX } from "@/shared/icons";
+import { iconFilterX, iconX } from "@/shared/icons";
+import { IconButton } from "@/shared/ui/IconButton";
 
 const RANGE_CHIP_NAMES: Record<RangeAxis, string> = {
   megapixels: "megapixels",
@@ -110,9 +111,7 @@ export function ActiveFilters({
           {formatRange(axis, range)}
         </Button>
       ))}
-      <Button onClick={onClearFilters} size="xs">
-        Clear filters
-      </Button>
+      <IconButton icon={iconFilterX} label="Clear filters" onClick={onClearFilters} size="xs" />
     </div>
   );
 }
