@@ -1,0 +1,73 @@
+{
+  "spec": {
+    "trim_start": 0.0,
+    "trim_end": null,
+    "masks": [],
+    "crop": null,
+    "speed": 1.0,
+    "scale": 1.0,
+    "fit": null,
+    "frame_rate": null,
+    "volume": 1.0,
+    "adjust": {
+      "exposure": 0.16,
+      "brilliance": 0.0,
+      "highlights": 0.0,
+      "shadows": 0.0,
+      "contrast": 0.0,
+      "brightness": 0.0,
+      "black_point": 0.0,
+      "white_point": 0.0,
+      "saturation": 0.0,
+      "vibrance": 0.25,
+      "warmth": 0.0,
+      "tint": 0.11,
+      "hue": 0.0,
+      "definition": 0.0,
+      "noise_reduction": 0.0
+    },
+    "effect": null,
+    "auto_adjust": {
+      "amount": 0.5,
+      "suggestion": {
+        "exposure": 0.16,
+        "brilliance": 0.0,
+        "highlights": 0.0,
+        "shadows": 0.0,
+        "contrast": 0.0,
+        "brightness": 0.0,
+        "black_point": 0.0,
+        "white_point": 0.0,
+        "saturation": 0.0,
+        "vibrance": 0.25,
+        "warmth": 0.0,
+        "tint": 0.11,
+        "hue": 0.0,
+        "definition": 0.0,
+        "noise_reduction": 0.0
+      },
+      "base": {
+        "exposure": 0.0,
+        "brilliance": 0.0,
+        "highlights": 0.0,
+        "shadows": 0.0,
+        "contrast": 0.0,
+        "brightness": 0.0,
+        "black_point": 0.0,
+        "white_point": 0.0,
+        "saturation": 0.0,
+        "vibrance": 0.0,
+        "warmth": 0.0,
+        "tint": 0.0,
+        "hue": 0.0,
+        "definition": 0.0,
+        "noise_reduction": 0.0
+      }
+    },
+    "transcode": false
+  },
+  "published": {
+    "size": 253975,
+    "modified_us": 1797327033465973
+  }
+}

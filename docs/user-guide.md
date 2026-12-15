@@ -251,7 +251,7 @@ The audio editor plays the original while you work.
 | **Trim** | Drag the waveform handles or set them at the playhead; length presets keep that many seconds |
 | **Fades** | Fade in and out over the chosen seconds. **Equal power** sounds even; **Linear** dips in the middle |
 | **Volume** | Gain from 25% to 200%. **Limit peaks** holds peaks under -1 dB; **Normalize** brings the sound to -14 LUFS, then limits peaks |
-| **Speed** | Changes the length and keeps the pitch |
+| **Speed** | Any rate from 0.25x to 4x, typed; changes the length and keeps the pitch |
 | **Pitch** | Moves up to 12 semitones either way and keeps the length |
 | **EQ** | **Low cut** removes rumble, **High cut** hiss; **Bass**, **Mid**, and **Treble** move their range by up to 12 dB |
 | **Clean** | Noise reduction learns the noise from the quietest half second and lowers it by up to 30 dB |

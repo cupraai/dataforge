@@ -155,7 +155,7 @@ describe("ImageEditPanel", () => {
         "aria-selected",
         "true",
       );
-      expect(screen.getByRole("radiogroup", { name: "Aspect" })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Aspect" })).toBeInTheDocument();
     });
 
     it("sets the crop's exact width in pixels, the height following a locked aspect", async () => {
@@ -220,7 +220,7 @@ describe("ImageEditPanel", () => {
       renderPanel(makeEdit());
 
       expect(screen.getByRole("radiogroup", { name: "Scale" })).toBeInTheDocument();
-      expect(screen.getByRole("radiogroup", { name: "Aspect" })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Aspect" })).toBeInTheDocument();
     });
 
     it("explains the open tool, and says nothing where the controls speak for themselves", async () => {
@@ -529,7 +529,7 @@ describe("ImageEditPanel", () => {
       const edit = makeEdit();
       renderPanel(edit);
 
-      await user.click(within(screen.getByRole("radiogroup", { name: "Aspect" })).getByText("1:1"));
+      await user.selectOptions(screen.getByRole("combobox", { name: "Aspect" }), "1:1");
 
       expect(edit.selectAspect).toHaveBeenCalledWith("1:1");
     });
@@ -537,9 +537,7 @@ describe("ImageEditPanel", () => {
     it("shows which shape the rectangle already has", () => {
       renderPanel(makeEdit({ aspectId: "16:9" }));
 
-      const aspects = within(screen.getByRole("radiogroup", { name: "Aspect" }));
-      expect(aspects.getByRole("radio", { name: "16:9" })).toBeChecked();
-      expect(aspects.getByRole("radio", { name: "Free" })).not.toBeChecked();
+      expect(screen.getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue("16:9");
     });
   });
 

@@ -46,6 +46,8 @@ Thumbs.db
 .vscode/
 *.log
 *.bak
+# Example backup of the edited sample video.
+!sample_media/mountains.mp4.bak
 *.swp
 *~
 

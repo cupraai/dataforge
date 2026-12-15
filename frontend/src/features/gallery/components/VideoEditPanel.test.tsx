@@ -114,7 +114,7 @@ describe("VideoEditPanel", () => {
 
       expect(tool("Trim")).toHaveAttribute("aria-selected", "true");
       expect(tool("Speed")).toHaveAttribute("aria-selected", "false");
-      expect(screen.queryByRole("radio", { name: "2x" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "Speed" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Set in" })).toBeInTheDocument();
     });
 
@@ -123,7 +123,7 @@ describe("VideoEditPanel", () => {
 
       fireEvent.click(tool("Speed"));
 
-      expect(screen.getByRole("radio", { name: "2x" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Speed" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Set in" })).not.toBeInTheDocument();
     });
 
@@ -261,14 +261,56 @@ describe("VideoEditPanel", () => {
       expect(screen.getByRole("radio", { name: "9s" })).toBeDisabled();
     });
 
-    it("changes the speed from a preset", () => {
+    it("takes any typed speed, applied on Enter", async () => {
+      const user = userEvent.setup();
       const edit = makeEdit();
       renderPanel(edit);
 
       fireEvent.click(tool("Speed"));
-      fireEvent.click(screen.getByRole("radio", { name: "0.5x" }));
+      const field = screen.getByRole("textbox", { name: "Speed" });
+      expect(field).toHaveValue("1×");
+      await user.clear(field);
+      await user.type(field, "1.37");
+      expect(edit.setSpeed).not.toHaveBeenCalled();
+      await user.keyboard("{Enter}");
 
-      expect(edit.setSpeed).toHaveBeenCalledWith(0.5);
+      expect(edit.setSpeed).toHaveBeenCalledWith(1.37);
+    });
+
+    it("keeps a typed speed between a quarter and quadruple", async () => {
+      const user = userEvent.setup();
+      const edit = makeEdit();
+      renderPanel(edit);
+
+      fireEvent.click(tool("Speed"));
+      const field = screen.getByRole("textbox", { name: "Speed" });
+      await user.clear(field);
+      await user.type(field, "6x{Enter}");
+      expect(edit.setSpeed).toHaveBeenLastCalledWith(4);
+
+      await user.clear(field);
+      await user.type(field, "0.1{Enter}");
+      expect(edit.setSpeed).toHaveBeenLastCalledWith(0.25);
+    });
+
+    it("locks the speed field while Apply runs", () => {
+      const edit = makeEdit();
+      const onRevertRequested = vi.fn<() => void>();
+      const { rerender } = render(
+        <VideoEditPanel edit={edit} busy={false} onRevertRequested={onRevertRequested} />,
+        { wrapper: stageHintSlot().wrapper },
+      );
+
+      fireEvent.click(tool("Speed"));
+      rerender(
+        <VideoEditPanel
+          edit={{ ...edit, applying: true }}
+          busy={false}
+          onRevertRequested={onRevertRequested}
+        />,
+      );
+
+      expect(screen.getByRole("textbox", { name: "Speed" })).toBeDisabled();
     });
 
     it("sets a frame rate for the saved file and says how many frames it keeps", () => {
@@ -299,13 +341,12 @@ describe("VideoEditPanel", () => {
       expect(screen.getByText("16 fps", { selector: ".edit-panel__output *" })).toBeInTheDocument();
     });
 
-    it("marks the active speed and scale presets", () => {
+    it("shows the draft's speed and marks the active scale preset", () => {
       const draft = { ...emptyDraft(12), speed: 2, scale: 0.5 };
       renderPanel(makeEdit({ draft }));
 
       fireEvent.click(tool("Speed"));
-      expect(screen.getByRole("radio", { name: "2x" })).toBeChecked();
-      expect(screen.getByRole("radio", { name: "1x" })).not.toBeChecked();
+      expect(screen.getByRole("textbox", { name: "Speed" })).toHaveValue("2×");
 
       fireEvent.click(tool("Crop"));
       expect(screen.getByRole("radio", { name: "50%" })).toBeChecked();
@@ -316,9 +357,9 @@ describe("VideoEditPanel", () => {
 
       fireEvent.click(tool("Crop"));
 
-      const shapes = within(screen.getByRole("radiogroup", { name: "Aspect" }))
-        .getAllByRole("radio")
-        .map(optionText);
+      const shapes = within(screen.getByRole("combobox", { name: "Aspect" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
       expect(shapes).toEqual([
         "Original",
         "Free",
@@ -371,28 +412,6 @@ describe("VideoEditPanel", () => {
       await user.type(crop.getByLabelText("W"), "641");
       await user.tab();
       expect(vi.mocked(edit.setCrop).mock.lastCall?.[0].width).toBeCloseTo(642 / 1920, 5);
-    });
-
-    it("offers every speed from a quarter to quadruple", () => {
-      renderPanel(makeEdit());
-
-      fireEvent.click(tool("Speed"));
-
-      const speeds = within(screen.getByRole("radiogroup", { name: "Playback" }))
-        .getAllByRole("radio")
-        .map(optionText);
-      expect(speeds).toEqual([
-        "0.25x",
-        "0.5x",
-        "0.75x",
-        "1x",
-        "1.25x",
-        "1.5x",
-        "1.75x",
-        "2x",
-        "3x",
-        "4x",
-      ]);
     });
 
     it("changes the volume from a preset, mute included", () => {

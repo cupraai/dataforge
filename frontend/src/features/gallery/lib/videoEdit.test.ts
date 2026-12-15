@@ -8,7 +8,6 @@ import {
   draftFromSpec,
   emptyDraft,
   evenTrunc,
-  formatSpeed,
   formatVolume,
   hasTrimLength,
   isIdentityEdit,
@@ -369,11 +368,6 @@ describe("readouts", () => {
   it("never asks for an upscale", () => {
     expect(scaleForTargetWidth(HD, IDENTITY_CROP, 4000)).toBe(1);
     expect(scaleForTargetHeight(HD, IDENTITY_CROP, 4000)).toBe(1);
-  });
-
-  it("labels speeds the way the buttons read", () => {
-    expect(formatSpeed(2)).toBe("2x");
-    expect(formatSpeed(0.5)).toBe("0.5x");
   });
 
   it("labels the volume, and calls a zero gain a mute", () => {

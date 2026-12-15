@@ -247,7 +247,7 @@ test("the fill tool keeps the panel's height, so the picture does not move", asy
   expect(new Set(captionTops).size).toBe(1);
 
   await page.getByRole("tab", { name: /^Crop/ }).click();
-  await expect(page.getByRole("radiogroup", { name: "Aspect" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Aspect" })).toBeVisible();
   await expect.poll(height).toBe(fillHeight);
 });
 

@@ -200,10 +200,29 @@
     @include tabular-nums;
   }
 
+  // Wide enough for the longest aspect, so the row never shifts as the choice changes.
+  &__select {
+    width: 6.5rem;
+  }
+
   &__fields {
     display: flex;
     align-items: center;
     gap: 0.625rem;
+  }
+
+  // A typed value such as the speed: Enter or blur applies it, arrows step it.
+  &__value-field {
+    @include form-input(var(--control-height-sm));
+    @include tabular-nums;
+    width: 5rem;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--text-xs);
+    text-align: right;
+
+    &[aria-invalid="true"] {
+      border-color: var(--danger);
+    }
   }
 
   &__unit {

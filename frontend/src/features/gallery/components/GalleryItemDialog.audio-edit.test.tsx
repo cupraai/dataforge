@@ -180,6 +180,21 @@ describe("GalleryItemDialog audio editing", () => {
     );
   });
 
+  it("applies a typed speed", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const { panel } = await openEditMode(user);
+
+    await user.click(within(panel).getByRole("tab", { name: "Speed" }));
+    const field = within(panel).getByRole("textbox", { name: "Speed" });
+    await user.clear(field);
+    await user.type(field, "1.37{Enter}");
+    await user.click(within(panel).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    expect(applyMock.mock.calls[0]).toEqual([PATH, savedSpec({ speed: 1.37 })]);
+  });
+
   it("applies the chosen fades and level as one spec", async () => {
     const user = userEvent.setup();
     const { onCopied } = renderDialog();

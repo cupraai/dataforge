@@ -127,6 +127,17 @@ describe("GalleryItemDialog", () => {
       return dialog;
     }
 
+    /** The Speed tool's field applies a typed rate on Enter. */
+    async function typeSpeed(
+      user: ReturnType<typeof userEvent.setup>,
+      dialog: HTMLElement,
+      speed: string,
+    ) {
+      const field = within(dialog).getByRole("textbox", { name: "Speed" });
+      await user.clear(field);
+      await user.type(field, `${speed}{Enter}`);
+    }
+
     describe("opened by a card in a mode", () => {
       const EXIT_EDIT = "Exit video editing for clip.mp4";
 
@@ -309,18 +320,15 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
-      const square = within(dialog).getByRole("radio", { name: "1:1" });
-      const free = within(dialog).getByRole("radio", { name: "Free" });
+      const aspect = within(dialog).getByRole("combobox", { name: "Aspect" });
 
-      await user.click(square);
-      expect(square).toBeChecked();
-      expect(free).not.toBeChecked();
+      await user.selectOptions(aspect, "1:1");
+      expect(aspect).toHaveDisplayValue("1:1");
 
-      await user.click(free);
+      await user.selectOptions(aspect, "free");
 
       // Lock handling is VideoCropOverlay's own test; jsdom cannot lay it out here.
-      expect(free).toBeChecked();
-      expect(square).not.toBeChecked();
+      expect(aspect).toHaveDisplayValue("Free");
     });
 
     it("keeps the transport working after navigating with the mode sticky", async () => {
@@ -435,7 +443,7 @@ describe("GalleryItemDialog", () => {
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
 
       await waitFor(() => {
-        expect(within(dialog).getByRole("radio", { name: "1:1" })).toBeChecked();
+        expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue("1:1");
       });
     });
 
@@ -456,15 +464,17 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
-      await user.click(within(dialog).getByRole("radio", { name: "1:1" }));
-      expect(within(dialog).getByRole("radio", { name: "1:1" })).toBeChecked();
+      await user.selectOptions(within(dialog).getByRole("combobox", { name: "Aspect" }), "1:1");
+      expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue("1:1");
 
       rerender(<GalleryItemDialog {...props} index={1} />);
       fireEvent.loadedMetadata(dialog.querySelector("video")!);
 
       // Crop tool still selected: an uncropped frame must not read "1:1".
       await waitFor(() => {
-        expect(within(dialog).getByRole("radio", { name: "Original" })).toBeChecked();
+        expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue(
+          "Original",
+        );
       });
       expect(within(dialog).getByRole("tab", { name: /^Crop/ })).toHaveAccessibleName(
         "Crop & size",
@@ -494,11 +504,11 @@ describe("GalleryItemDialog", () => {
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
       await waitFor(() => {
-        expect(within(dialog).getByRole("radio", { name: "2x" })).toBeChecked();
+        expect(within(dialog).getByRole("textbox", { name: "Speed" })).toHaveValue("2×");
       });
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
 
-      await user.click(within(dialog).getByRole("radio", { name: "1x" }));
+      await typeSpeed(user, dialog, "1");
 
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
@@ -620,7 +630,7 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
-      await user.click(within(dialog).getByRole("radio", { name: "0.5x" }));
+      await typeSpeed(user, dialog, "0.5");
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
       await waitFor(() => expect(applyMock).toHaveBeenCalled());
@@ -688,7 +698,7 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
-      await user.click(within(dialog).getByRole("radio", { name: "0.5x" }));
+      await typeSpeed(user, dialog, "0.5");
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
 
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
@@ -697,7 +707,7 @@ describe("GalleryItemDialog", () => {
         expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
       });
       // ...and wakes up again for a different edit.
-      await user.click(within(dialog).getByRole("radio", { name: "2x" }));
+      await typeSpeed(user, dialog, "2");
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
     });
 
@@ -738,7 +748,7 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
-      await user.click(within(dialog).getByRole("radio", { name: "2x" }));
+      await typeSpeed(user, dialog, "2");
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
       await waitFor(() => {
@@ -757,7 +767,7 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
-      await user.click(within(dialog).getByRole("radio", { name: "2x" }));
+      await typeSpeed(user, dialog, "2");
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
       expect(await screen.findByText(/Could not edit clip.mp4/)).toBeInTheDocument();

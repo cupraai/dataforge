@@ -10,6 +10,9 @@ import {
   type Size,
 } from "@/features/gallery/lib/crop";
 import { SCALE_PRESETS, formatScale } from "@/features/gallery/lib/editSpec";
+import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
+import { ValueField } from "@/features/videoEditor/components/InspectorParts";
+import { speed as speedUnit } from "@/features/videoEditor/lib/sliderUnits";
 import { MASK_MODES, MASK_STRENGTHS } from "@/features/gallery/lib/mask";
 import type { MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
 import {
@@ -23,6 +26,7 @@ import {
 import { classNames } from "@/shared/lib/classNames";
 import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
+import { Select } from "@/shared/ui/Select";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { formatSizeFit } from "@/shared/lib/sizeFit";
@@ -330,7 +334,7 @@ function PixelFields({
 }
 
 /**
- * The aspect choices and the crop's exact sides in source pixels as shown. A locked `ratio`
+ * The aspect dropdown and the crop's exact sides in source pixels as shown. A locked `ratio`
  * carries the other side along, as a drag does. Video passes step 2 and `evenTrunc`.
  */
 export function AspectTools({
@@ -363,13 +367,24 @@ export function AspectTools({
     );
   return (
     <>
-      <ToolChoices
-        label="Aspect"
-        value={aspectId}
-        options={CROP_ASPECTS.map((aspect) => ({ value: aspect.id, label: aspect.label }))}
-        disabled={disabled}
-        onChange={onSelect}
-      />
+      <ToolCaption label="Aspect">
+        {(labelId) => (
+          <Select
+            size="sm"
+            aria-labelledby={labelId}
+            className="edit-panel__select"
+            value={aspectId}
+            disabled={disabled}
+            onChange={(event) => onSelect(event.target.value)}
+          >
+            {CROP_ASPECTS.map((aspect) => (
+              <option key={aspect.id} value={aspect.id}>
+                {aspect.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </ToolCaption>
       <PixelFields
         label="Crop"
         width={shown.width}
@@ -381,6 +396,36 @@ export function AspectTools({
         onHeight={(height) => setSide("height", height)}
       />
     </>
+  );
+}
+
+/** Any playback rate the preview can play, typed as in the video editor. */
+export function SpeedField({
+  label,
+  value,
+  disabled,
+  onCommit,
+}: {
+  /** The caption over the field; the field itself is named "Speed". */
+  label: string;
+  value: number;
+  disabled: boolean;
+  onCommit: (speed: number) => void;
+}) {
+  return (
+    <ToolGroup label={label} className="edit-panel__fields">
+      <ValueField
+        label="Speed"
+        className="edit-panel__value-field"
+        value={value}
+        min={MIN_SPEED}
+        max={MAX_SPEED}
+        step={SPEED_STEP}
+        unit={speedUnit}
+        disabled={disabled}
+        onCommit={onCommit}
+      />
+    </ToolGroup>
   );
 }
 

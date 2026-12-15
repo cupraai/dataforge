@@ -45,7 +45,7 @@ test("free crop readouts reflect the visible image and video rectangles", async 
   await page.getByRole("button", { name: "View landscape.jpg" }).click();
   await page.getByRole("button", { name: "Edit landscape.jpg" }).click();
   // The editor opens locked to Original; these readouts are the free rectangle's.
-  await page.getByText("Free", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Aspect" }).selectOption("free");
   await expect(page.locator(".crop-overlay__readout")).toHaveText("640 × 480 · 4:3");
   await page.screenshot({ path: testInfo.outputPath("image-crop.png") });
 
@@ -58,7 +58,7 @@ test("free crop readouts reflect the visible image and video rectangles", async 
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   // Reset goes back to the Original lock, which names no ratio of its own.
   await expect(page.locator(".crop-overlay__readout")).toHaveText("640 × 480");
-  await page.getByText("Free", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Aspect" }).selectOption("free");
   await expect(page.locator(".crop-overlay__readout")).toHaveText("640 × 480 · 4:3");
   // The text follows Reset at once; the rect's box waits for the overlay's ResizeObserver, which a
   // slow CI frame can delay past the measurement below.
@@ -97,7 +97,7 @@ test("free crop readouts reflect the visible image and video rectangles", async 
   await page.getByRole("button", { name: "View landscape.mp4" }).click();
   await page.getByRole("button", { name: "Edit landscape.mp4" }).click();
   await page.getByRole("tab", { name: "Crop & size", exact: true }).click();
-  await page.getByText("Free", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Aspect" }).selectOption("free");
   await expect(page.locator(".crop-overlay__readout")).toHaveText("320 × 180 · 16:9");
   await page.screenshot({ path: testInfo.outputPath("video-crop.png") });
 });

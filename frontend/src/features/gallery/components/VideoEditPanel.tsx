@@ -5,11 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { isIdentityCrop } from "@/features/gallery/lib/crop";
 import { isAdjustIdentity } from "@/features/gallery/lib/colorAdjust";
 import {
-  SPEED_PRESETS,
   TRIM_LENGTH_PRESETS,
   VOLUME_PRESETS,
   evenTrunc,
-  formatSpeed,
   formatVolume,
   hasTrimLength,
   scaleForTargetHeight,
@@ -43,6 +41,7 @@ import {
   OutputPart,
   PresetChoices,
   SizeTools,
+  SpeedField,
   ToolGroup,
   ToolHint,
   ToolChoices,
@@ -193,13 +192,11 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
 
           {activeTool === "speed" && (
             <>
-              <PresetChoices
+              <SpeedField
                 label="Playback"
-                values={SPEED_PRESETS}
-                current={edit.draft.speed}
-                format={formatSpeed}
+                value={edit.draft.speed}
                 disabled={locked}
-                onSelect={edit.setSpeed}
+                onCommit={edit.setSpeed}
               />
               <ToolChoices
                 label="Frame rate"

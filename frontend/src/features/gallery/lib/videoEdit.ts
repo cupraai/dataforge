@@ -28,7 +28,11 @@ import type {
   VideoFrameRate,
 } from "@/shared/types";
 
-export const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3, 4] as const;
+/** What a browser previews through `playbackRate`, as backend/schemas.py bounds it. */
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 4;
+/** Typed speeds land on hundredths, as precise as the field shows them. */
+export const SPEED_STEP = 0.01;
 /** 0 mutes; the rest are audio gain, capped at 2x to match backend/schemas.py. */
 export const VOLUME_PRESETS = [0, 0.25, 0.5, 1, 1.5, 2] as const;
 
@@ -286,10 +290,6 @@ export function specsEqual(a: VideoEditSpec, b: VideoEditSpec): boolean {
     autoAdjustEqual(a.auto_adjust ?? null, b.auto_adjust ?? null) &&
     a.transcode === b.transcode
   );
-}
-
-export function formatSpeed(speed: number): string {
-  return `${Number.isInteger(speed) ? speed : speed.toFixed(2).replace(/0$/, "")}x`;
 }
 
 export function formatVolume(volume: number): string {

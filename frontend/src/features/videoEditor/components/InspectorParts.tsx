@@ -349,6 +349,7 @@ export function ValueField({
   step,
   unit,
   mixed = false,
+  disabled = false,
   className = "video-editor__slider-value",
   onCommit,
 }: {
@@ -360,6 +361,7 @@ export function ValueField({
   step: number;
   unit: SliderUnit;
   mixed?: boolean;
+  disabled?: boolean;
   className?: string;
   onCommit: (value: number) => void;
 }) {
@@ -391,6 +393,7 @@ export function ValueField({
       placeholder={mixed ? "Mixed" : undefined}
       aria-label={label}
       aria-invalid={invalid || undefined}
+      disabled={disabled}
       spellCheck={false}
       autoComplete="off"
       onFocus={(event) => event.currentTarget.select()}

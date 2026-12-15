@@ -1,6 +1,6 @@
 /** Revising a cut: replacing takes, inserting, frame-exact moves and trims, each one undo step. */
 import type { VideoProjectSourceInfo } from "@/shared/types";
-import { SPEED_PRESETS } from "@/features/gallery/lib/videoEdit";
+import { MAX_SPEED, MIN_SPEED } from "@/features/gallery/lib/videoEdit";
 import {
   clampFades,
   clipEnd,
@@ -31,9 +31,6 @@ import {
   clipsUnderPlayhead,
   NO_CLIP_UNDER_PLAYHEAD,
 } from "./timeline";
-
-export const MIN_SPEED = SPEED_PRESETS[0];
-export const MAX_SPEED = SPEED_PRESETS[SPEED_PRESETS.length - 1];
 
 /**
  * How a replacement handles a take whose length differs from the slot.

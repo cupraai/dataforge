@@ -27,9 +27,7 @@ import {
   formatPitch,
 } from "@/features/gallery/lib/audioEdit";
 import {
-  SPEED_PRESETS,
   TRIM_LENGTH_PRESETS,
-  formatSpeed,
   formatVolume,
   hasTrimLength,
   trimForLength,
@@ -53,6 +51,7 @@ import {
   OutputNote,
   OutputPart,
   PresetChoices,
+  SpeedField,
   ToolGroup,
   ToolHint,
   ToolChoices,
@@ -282,13 +281,11 @@ export function AudioEditPanel({
 
           {activeTool === "speed" && (
             <>
-              <PresetChoices
+              <SpeedField
                 label="Speed"
-                values={SPEED_PRESETS}
-                current={draft.speed}
-                format={formatSpeed}
+                value={draft.speed}
                 disabled={locked}
-                onSelect={edit.setSpeed}
+                onCommit={edit.setSpeed}
               />
               <div className="edit-panel__dial">
                 <RulerDial

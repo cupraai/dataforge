@@ -35,7 +35,7 @@ import {
   type AdjustTool,
 } from "@/features/gallery/lib/colorAdjust";
 import { rescaleAuto, withoutAuto } from "@/features/gallery/lib/autoAdjust";
-import { MAX_SPEED, MIN_SPEED } from "@/features/videoEditor/lib/assembly";
+import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
 import {
   clipEnd,
   clipLabel,
@@ -773,9 +773,6 @@ function CropPanel({ clip, onEdit }: { clip: Clip; onEdit: ClipEdit }) {
     </Panel>
   );
 }
-
-/** Typed speeds land on hundredths, as precise as the field shows them. */
-const SPEED_STEP = 0.01;
 
 function EffectsPanel({ clip, onEdit }: { clip: Clip; onEdit: ClipEdit }) {
   const effect = clip.effect ?? null;

@@ -33,6 +33,8 @@ version heading when a minor or major version is cut.
 - Error notices stay until you dismiss them, instead of fading after a few seconds.
 - A file's quality findings show in a card above the caption label in the inspector, with **Review** and **Keep**, instead of a header button. The caption's **Resolve** button, which opens the issue resolver, is now **Review** on the caption-issue card.
 - The editor's **Crop** and **Size** tools are one **Crop & size** tool, so the frame and the saved size are set in one place. Its aspect starts at **Original**, listed first, which keeps the frame and the typed crop sides in the file's shape until you pick another aspect.
+- The editor's **Aspect** is a dropdown instead of a row of buttons.
+- **Speed** in the video and audio edit panels is typed, any rate from 0.25x to 4x in hundredths, as in the video editor, instead of picked from presets.
 - The edit footer shows what Apply writes as one row of pills: the size (with megapixels) and length, with the original crossed out before a changed value and the pill tinted, then a pill for each other change, led by the icon of the tool that made it.
 - **Run ComfyUI workflow** remembers a generation's seed and its start file, so the next run of the same preset starts where the last one left off. A start file is offered again only while it is still in the open folder.
 - The **Jobs** robot turns red when a job failed and amber when a job finished with warnings since you last opened the drawer, like the notifications bell.
