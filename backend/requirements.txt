@@ -1,4 +1,7 @@
 fastapi==0.165.0
+# FastAPI's telemetry still imports opentelemetry._logs, which 1.46 deprecates; lift the pin once
+# a FastAPI release imports opentelemetry.logs instead.
+opentelemetry-api==1.45.1
 pydantic==2.14.4
 # Pinned deliberately: media_file_response.MediaFileResponse overrides FileResponse's
 # private _handle_* methods, so a starlette bump must be a considered change.
@@ -18,13 +21,24 @@ pillow-heif==1.9.0
 mutagen==1.48.1
 imageio-ffmpeg==0.6.0
 # The Adjust tool's LUT, detail filters and analysis; OpenCV installs it anyway.
-numpy>=2.1,<3
+numpy==2.5.3
 PyYAML==6.0.4
 markdown-it-py==4.3.0
 # Caption find-and-replace: `re` syntax with a per-call timeout, which `re` lacks.
 regex==2026.11.30
 # Reads the reasoning levels a chat template accepts by rendering it in a sandbox.
 Jinja2==3.1.6
-opencv-python-headless>=4.14.0.94,<5
+opencv-python-headless==4.14.0.94
 # Settings > About > Performance: per-core load, drives, I/O rates and the backend process.
 psutil==7.2.2
+
+# Pulled in by the packages above. Pinned so CI installs what runs locally: a fresh resolve picks
+# the newest release, which can add warnings or change behavior between two runs of one commit.
+# The HTTP client openai uses, and that starlette's TestClient sends test requests through.
+httpx2==2.13.1
+httpcore2==2.13.1
+# uvicorn[standard]'s server extras; uvloop is Linux and macOS only.
+httptools==0.8.0
+watchfiles==1.3.0
+websockets==17.2
+uvloop==0.24.0; sys_platform != "win32"
