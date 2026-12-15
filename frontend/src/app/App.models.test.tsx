@@ -95,19 +95,7 @@ describe("model files", () => {
       within(models)
         .queryAllByRole("button", { name: /^Open the model/ })
         .map((card) => card.getAttribute("aria-label")!.replace("Open the model ", ""));
-    // The gallery opens newest first.
-    expect(shown()).toEqual([
-      "subject_late.safetensors",
-      "subject_early.safetensors",
-      "style_final.safetensors",
-    ]);
-
-    await user.click(screen.getByRole("button", { name: "Sort media" }));
-    await user.click(
-      within(screen.getByRole("menu", { name: "Sort" })).getByRole("menuitemradio", {
-        name: "Name",
-      }),
-    );
+    // The folder's saved sort, which the mock backend keeps by name, lands after the first paint.
     await waitFor(() => {
       expect(shown()).toEqual([
         "style_final.safetensors",
@@ -116,12 +104,26 @@ describe("model files", () => {
       ]);
     });
 
+    await user.click(screen.getByRole("button", { name: "Sort media" }));
+    await user.click(
+      within(screen.getByRole("menu", { name: "Sort" })).getByRole("menuitemradio", {
+        name: "Date modified",
+      }),
+    );
+    await waitFor(() => {
+      expect(shown()).toEqual([
+        "subject_late.safetensors",
+        "subject_early.safetensors",
+        "style_final.safetensors",
+      ]);
+    });
+
     await user.type(
       screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
       "subject",
     );
     await waitFor(() => {
-      expect(shown()).toEqual(["subject_early.safetensors", "subject_late.safetensors"]);
+      expect(shown()).toEqual(["subject_late.safetensors", "subject_early.safetensors"]);
     });
   });
 

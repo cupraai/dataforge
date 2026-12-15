@@ -12,6 +12,7 @@ from db import get_preference, set_preference
 from duplicates import DuplicateFinding, save_duplicate_finding
 from folder_fingerprint import compute_folder_fingerprint
 from media_listing import clear_folder_summary_cache_for_tests
+from media_stars import set_star_times
 from quality_findings import save_quality_findings
 from routes._test_client import client
 from schemas import QualityFinding
@@ -298,12 +299,41 @@ class FolderContentsEndpointTests(unittest.TestCase):
             clear_folder_summary_cache_for_tests()
             self.addCleanup(clear_folder_summary_cache_for_tests)
             with patch(
-                "media_listing._summarize_scan_uncached",
+                "media_listing._count_scan_uncached",
                 side_effect=AssertionError("a folder listing must not count subfolder contents"),
             ):
                 payload = _listing(root)
 
         self.assertEqual(payload["subfolders"][0]["name"], "Album")
+
+    def test_subfolder_covers_follow_the_requested_order(self) -> None:
+        def cover(root: Path, order: str) -> list[str]:
+            response = client.get(
+                f"/api/folders/subfolder-stats?path={quote(str(root))}&cover={order}"
+            )
+            assert response.status_code == 200, response.text
+            return [Path(entry["path"]).name for entry in response.json()["subfolders"][0]["cover"]]
+
+        with TempMediaFolder() as root:
+            album = root.resolve() / "Album"
+            album.mkdir()
+            for name in ("a.png", "b.png", "c.png", "d.png", "e.png"):
+                write_media(album, name)
+            # Creation times from back-to-back writes can tie, so they are pinned.
+            with patch("media_listing._created", lambda entry: ord(entry.name[0])):
+                starred = album / "c.png"
+                set_star_times({starred: 1})
+                self.addCleanup(set_star_times, {starred: None})
+
+                self.assertEqual(cover(root, "oldest"), ["a.png", "b.png", "c.png", "d.png"])
+                self.assertEqual(cover(root, "newest"), ["e.png", "d.png", "c.png", "b.png"])
+                self.assertEqual(cover(root, "starred"), ["c.png"])
+            self.assertEqual(
+                client.get(
+                    f"/api/folders/subfolder-stats?path={quote(str(root))}&cover=random"
+                ).status_code,
+                422,
+            )
 
 
 class FolderReviewCountsEndpointTests(unittest.TestCase):

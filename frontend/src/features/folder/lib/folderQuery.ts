@@ -10,7 +10,13 @@ import { folderKey } from "@/features/folder/lib/folderPath";
 import { loadFolderContents } from "@/features/folder/lib/folderPreferences";
 import { carrySubfolderCounts } from "@/features/folder/lib/subfolderCounts";
 import { folderInstructionsKey } from "@/shared/hooks/useFolderInstructions";
-import type { FolderChild, FolderCoverItem, FolderResponse, SubfolderStats } from "@/shared/types";
+import type {
+  FolderChild,
+  FolderCoverItem,
+  FolderCoverOrder,
+  FolderResponse,
+  SubfolderStats,
+} from "@/shared/types";
 
 /** A listing this young is shown as is; older ones are revalidated when shown again. */
 export const FOLDER_STALE_MS = 5_000;
@@ -28,10 +34,12 @@ export const folderKeys = {
   roots: ["folder-roots"] as const,
   children: (path: string) => ["folder-children", folderKey(path)] as const,
   reviewCounts: (path: string) => ["folder-review-counts", folderKey(path)] as const,
-  stats: (path: string, fingerprint: string) =>
-    ["folder-stats", folderKey(path), fingerprint] as const,
+  stats: (path: string, fingerprint: string, cover: FolderCoverOrder) =>
+    ["folder-stats", folderKey(path), fingerprint, cover] as const,
   /** The listing fingerprint whose subfolder counts are held over and must be read again. */
   recount: (path: string) => ["folder-recount", folderKey(path)] as const,
+  /** The cover order the held listing's subfolder covers were picked by. */
+  coverOrder: (path: string) => ["folder-cover-order", folderKey(path)] as const,
 };
 
 /** Re-reads ask for changes since the held fingerprint; only an opaque change re-lists. */
@@ -120,6 +128,25 @@ export function oweSubfolderRecount(queryClient: QueryClient, path: string): voi
   if (fingerprint) queryClient.setQueryData(folderKeys.recount(path), fingerprint);
 }
 
+/** Stars live in the database, so a star never changes the listing of the folder holding it. */
+export function oweStarredCoverRecounts(
+  queryClient: QueryClient,
+  folders: readonly string[],
+): void {
+  const changed = new Set(folders.map(folderKey));
+  for (const [, listing] of queryClient.getQueriesData<FolderResponse>({
+    queryKey: folderKeys.allFolders,
+  })) {
+    if (
+      listing?.fingerprint &&
+      queryClient.getQueryData(folderKeys.coverOrder(listing.path)) === "starred" &&
+      listing.subfolders.some((entry) => changed.has(folderKey(entry.path)))
+    ) {
+      queryClient.setQueryData(folderKeys.recount(listing.path), listing.fingerprint);
+    }
+  }
+}
+
 function sameCover(a: readonly FolderCoverItem[], b: readonly FolderCoverItem[]): boolean {
   return (
     a.length === b.length &&
@@ -166,11 +193,15 @@ function mergeSubfolderStats(
 }
 
 /** Subfolder counts keyed by fingerprint, so a newer listing asks again; always stale. */
-export function subfolderStatsQueryOptions(path: string, fingerprint: string) {
+export function subfolderStatsQueryOptions(
+  path: string,
+  fingerprint: string,
+  cover: FolderCoverOrder,
+) {
   return queryOptions({
-    queryKey: folderKeys.stats(path, fingerprint),
+    queryKey: folderKeys.stats(path, fingerprint, cover),
     queryFn: async ({ client, signal }) => {
-      const { subfolders } = await fetchSubfolderStats(path, signal);
+      const { subfolders } = await fetchSubfolderStats(path, cover, signal);
       const stats = new Map(subfolders.map((entry) => [entry.path, entry]));
 
       client.setQueryData<FolderResponse>(folderKeys.folder(path), (folder) =>
@@ -179,6 +210,7 @@ export function subfolderStatsQueryOptions(path: string, fingerprint: string) {
       client.setQueryData<string | null>(folderKeys.recount(path), (owed) =>
         owed === fingerprint ? null : owed,
       );
+      client.setQueryData(folderKeys.coverOrder(path), cover);
       return subfolders;
     },
   });

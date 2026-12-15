@@ -1,5 +1,5 @@
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +34,7 @@ from media_dimensions import media_info
 from media_stars import folder_star_times, star_time, starred_at_text
 from quality_findings import current_quality_findings
 from safetensors_header import model_info
+from schemas import FolderCoverOrder
 
 
 class FolderCoverEntry(TypedDict):
@@ -42,11 +43,14 @@ class FolderCoverEntry(TypedDict):
     size: int
 
 
-class FolderSummary(TypedDict):
+class FolderCounts(TypedDict):
     file_count: int
     captioned_count: int
     issue_count: int
     duplicate_count: int
+
+
+class FolderSummary(FolderCounts):
     cover: list[FolderCoverEntry]
 
 
@@ -67,14 +71,9 @@ def _empty_summary() -> FolderSummary:
     }
 
 
-def _copy_summary(summary: FolderSummary) -> FolderSummary:
-    """The cache keeps its own cover, so a caller changing the returned one cannot reach it."""
-    return {**summary, "cover": [FolderCoverEntry(**entry) for entry in summary["cover"]]}
-
-
 class _SummaryCacheEntry(NamedTuple):
     fingerprint: tuple
-    result: FolderSummary
+    result: FolderCounts
 
 
 _summary_cache: dict[str, _SummaryCacheEntry] = {}
@@ -126,22 +125,35 @@ def _summary_signature(scan: FolderScan) -> tuple:
     return tuple(sorted(signatures))
 
 
-def folder_cover(media: Iterable[ScannedEntry]) -> list[FolderCoverEntry]:
-    """The oldest pictured files by creation time; without a birthtime, the modified time."""
+def _created(entry: ScannedEntry) -> float:
+    """Without a birthtime, the modified time."""
+    return entry.mtime if entry.birthtime is None else entry.birthtime
+
+
+def folder_cover(
+    media: Iterable[ScannedEntry],
+    order: FolderCoverOrder = "oldest",
+    stars: Mapping[str, int] | None = None,
+) -> list[FolderCoverEntry]:
+    """Pictured files by creation time; ``starred`` only starred ones, the latest starred first.
+
+    ``stars`` comes from ``folder_star_times``.
+    """
     pictured = [entry for entry in media if get_media_type(entry.path) in _COVER_MEDIA_TYPES]
-    pictured.sort(
-        key=lambda entry: (
-            entry.mtime if entry.birthtime is None else entry.birthtime,
-            entry.name.lower(),
-        )
-    )
+    sign = -1 if order == "newest" else 1
+    pictured.sort(key=lambda entry: (sign * _created(entry), entry.name.lower()))
+    if order == "starred":
+        starred_us = {entry.name: star_time(stars or {}, entry.name) for entry in pictured}
+        pictured = [entry for entry in pictured if starred_us[entry.name] is not None]
+        # Stable, so files starred at the same moment stay oldest first.
+        pictured.sort(key=lambda entry: -(starred_us[entry.name] or 0))
     return [
         {"path": str(entry.path), "modified_at": _iso_time(entry.mtime), "size": entry.size}
         for entry in pictured[:FOLDER_COVER_SIZE]
     ]
 
 
-def _summarize_scan_uncached(scan: FolderScan) -> FolderSummary:
+def _count_scan_uncached(scan: FolderScan) -> FolderCounts:
     captioned_count = 0
     issue_count = 0
     duplicate_count = 0
@@ -166,29 +178,36 @@ def _summarize_scan_uncached(scan: FolderScan) -> FolderSummary:
         "captioned_count": captioned_count,
         "issue_count": issue_count,
         "duplicate_count": duplicate_count,
-        "cover": folder_cover(scan.media),
     }
 
 
-def summarize_folder_contents(folder: Path) -> FolderSummary:
-    scan = scan_folder(folder)
-    if scan is None:
-        return _empty_summary()
-
+def _count_scan(folder: Path, scan: FolderScan) -> FolderCounts:
     folder_key = str(folder.resolve())
     fingerprint = _summary_signature(scan)
 
     with _summary_cache_lock:
         cached = _summary_cache.get(folder_key)
         if cached is not None and cached.fingerprint == fingerprint:
-            return _copy_summary(cached.result)
+            return cached.result
 
-    result = _summarize_scan_uncached(scan)
+    result = _count_scan_uncached(scan)
 
     with _summary_cache_lock:
-        _summary_cache[folder_key] = _SummaryCacheEntry(fingerprint, _copy_summary(result))
+        _summary_cache[folder_key] = _SummaryCacheEntry(fingerprint, result)
 
     return result
+
+
+def summarize_folder_contents(
+    folder: Path, cover_order: FolderCoverOrder = "oldest"
+) -> FolderSummary:
+    scan = scan_folder(folder)
+    if scan is None:
+        return _empty_summary()
+
+    # The cover is cheap and stars are not in the signature, so only the counts are cached.
+    stars = folder_star_times(scan.folder) if cover_order == "starred" else None
+    return {**_count_scan(folder, scan), "cover": folder_cover(scan.media, cover_order, stars)}
 
 
 def _folder_colors(scan: FolderScan) -> dict[str, ColorRow]:

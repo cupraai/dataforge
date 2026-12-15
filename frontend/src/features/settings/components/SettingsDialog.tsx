@@ -23,7 +23,12 @@ import {
   setThemePreference,
   useThemePreference,
 } from "@/shared/theme/theme";
-import type { AppSettingKey, AppSettingsResponse, ProbedService } from "@/shared/types";
+import type {
+  AppSettingKey,
+  AppSettingsResponse,
+  FolderCoverOrder,
+  ProbedService,
+} from "@/shared/types";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogShell } from "@/shared/ui/DialogShell";
@@ -48,6 +53,7 @@ import { RememberedDataGroup } from "./RememberedDataGroup";
 import { SettingInput } from "./SettingInput";
 import { Button } from "@/shared/ui/Button";
 import { Checkbox } from "@/shared/ui/Checkbox";
+import { DialogSelect, type DialogSelectOption } from "@/shared/ui/DialogSelect";
 import { SettingsGroup } from "./SettingsGroup";
 import { PerformanceSection } from "./PerformanceSection";
 import { SettingsPageTabs } from "./SettingsPageTabs";
@@ -64,6 +70,12 @@ import {
 } from "../lib/settingsSections";
 
 const SECTION_IDS = SETTINGS_SECTIONS.map((entry) => entry.id);
+
+const FOLDER_COVER_OPTIONS: DialogSelectOption<FolderCoverOrder>[] = [
+  { value: "oldest", title: "Oldest created" },
+  { value: "newest", title: "Newest created" },
+  { value: "starred", title: "Starred" },
+];
 
 const keysOf = (page: Page): AppSettingKey[] => page.groups.flatMap((group) => group.rows.flat());
 
@@ -149,11 +161,13 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
     galleryCards: savedCards,
     editor: savedEditor,
     hideHiddenFolders: savedHideHidden,
+    folderCover: savedFolderCover,
     desktopNotifications: savedDesktop,
     desktopNotificationLevel: savedDesktopLevel,
   } = useUiSettings();
   const [cards, setCards] = useState(savedCards);
   const [hideHidden, setHideHidden] = useState(savedHideHidden);
+  const [folderCover, setFolderCover] = useState(savedFolderCover);
   const [desktop, setDesktop] = useState(savedDesktop);
   const [desktopLevel, setDesktopLevel] = useState(savedDesktopLevel);
   const saving = save.isPending;
@@ -179,6 +193,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const themeEdited = theme !== savedTheme;
   const cardsEdited = !sameCardOptions(cards, savedCards);
   const hideHiddenEdited = hideHidden !== savedHideHidden;
+  const folderCoverEdited = folderCover !== savedFolderCover;
   const editorEdited = !sameEditorOptions(editor, savedEditor);
   const desktopEdited = desktop !== savedDesktop || desktopLevel !== savedDesktopLevel;
 
@@ -190,8 +205,14 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const editedKeys = state.status === "ready" ? editedSettingKeys(state.settings, state.draft) : [];
   const editedCount =
     editedKeys.length +
-    [themeEdited, cardsEdited, hideHiddenEdited, editorEdited, desktopEdited].filter(Boolean)
-      .length;
+    [
+      themeEdited,
+      cardsEdited,
+      hideHiddenEdited,
+      folderCoverEdited,
+      editorEdited,
+      desktopEdited,
+    ].filter(Boolean).length;
   const [confirmingJobDelete, setConfirmingJobDelete] = useState(false);
   const discard = useDiscardChanges({
     unsavedChanges: editedCount > 0,
@@ -203,7 +224,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   };
   const isPageEdited = (page: Page) => {
     if (page.id === "appearance") return themeEdited;
-    if (page.id === "gallery") return cardsEdited || hideHiddenEdited;
+    if (page.id === "gallery") return cardsEdited || hideHiddenEdited || folderCoverEdited;
     if (page.id === "editor") return editorEdited;
     if (page.id === "notifications") return desktopEdited;
     return keysOf(page).some((key) => editedKeys.includes(key));
@@ -267,10 +288,11 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
         setLoaded({ settings: saved, draft: draftFromSettings(saved) });
       }
       if (themeEdited) setThemePreference(theme);
-      if (cardsEdited || hideHiddenEdited || editorEdited || desktopEdited) {
+      if (cardsEdited || hideHiddenEdited || folderCoverEdited || editorEdited || desktopEdited) {
         updateUiSettings({
           ...(cardsEdited && { galleryCards: cards }),
           ...(hideHiddenEdited && { hideHiddenFolders: hideHidden }),
+          ...(folderCoverEdited && { folderCover }),
           ...(editorEdited && { editor }),
           ...(desktopEdited && {
             desktopNotifications: desktop,
@@ -366,7 +388,11 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
       return (
         <>
           <GalleryCardSettings value={cards} disabled={saving} onChange={setCards} />
-          <SettingsGroup title="Folders" icon={iconFolder} hint="Which folders DataForge lists.">
+          <SettingsGroup
+            title="Folders"
+            icon={iconFolder}
+            hint="Which folders DataForge lists, and what their cards show."
+          >
             <Checkbox
               label="Show hidden folders"
               hint="Folders named with a leading dot, or marked hidden by the system."
@@ -374,6 +400,15 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
               disabled={saving}
               onChange={(show) => setHideHidden(!show)}
             />
+            <div className="settings-dialog__row">
+              <DialogSelect
+                label="Folder mosaic"
+                value={folderCover}
+                options={FOLDER_COVER_OPTIONS}
+                disabled={saving}
+                onChange={setFolderCover}
+              />
+            </div>
           </SettingsGroup>
         </>
       );

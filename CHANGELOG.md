@@ -24,7 +24,7 @@ version heading when a minor or major version is cut.
 - `Ctrl+Z` in the gallery undoes the session's latest delete or move, even after its notice has gone; Undo also stays on the notification history row until used.
 - Finished caption jobs offer **Undo** on their card in the Jobs drawer, beside **Delete**.
 - When a job's files failed, the progress strip offers **Retry N failed**, without opening the Jobs drawer.
-- Folder cards preview the folder's four oldest images and videos.
+- Folder cards preview four of the folder's images and videos: the oldest created, or with **Folder mosaic** in **Settings > Appearance > Gallery**, the newest created or only the starred ones, latest starred first.
 - Quick actions matches a command by the starts of its words (`acap` finds **Auto-caption**) and can switch the view and sort, show statistics, open the Jobs drawer, toggle the folder sidebar, and open any Settings page. When nothing matches, it offers to search the gallery for what you typed.
 - Resolving duplicates on a drive with a Recycle Bin offers **Undo**.
 - The duplicate resolver shows each copy's caption, and the number keys pick the keeper; `Ctrl+Enter` resolves the group and the arrow keys step between groups, as in the other review queues.

@@ -27,7 +27,7 @@ class FolderSummaryCacheTests(unittest.TestCase):
         self.addCleanup(clear_folder_summary_cache_for_tests)
 
     def test_reuses_cached_summary_when_fingerprint_is_unchanged(self) -> None:
-        with TempMediaFolder() as root, _counting("_summarize_scan_uncached") as uncached:
+        with TempMediaFolder() as root, _counting("_count_scan_uncached") as uncached:
             write_media(root, "alpha.png")
             first = summarize_folder_contents(root)
             second = summarize_folder_contents(root)
@@ -54,7 +54,7 @@ class FolderSummaryCacheTests(unittest.TestCase):
         self.assertEqual((second["captioned_count"], second["issue_count"]), (1, 1))
 
     def test_invalidates_cache_when_media_file_changes(self) -> None:
-        with TempMediaFolder() as root, _counting("_summarize_scan_uncached") as uncached:
+        with TempMediaFolder() as root, _counting("_count_scan_uncached") as uncached:
             write_media(root, "alpha.png", width=64)
             first = summarize_folder_contents(root)
             write_media(root, "alpha.png", width=96)

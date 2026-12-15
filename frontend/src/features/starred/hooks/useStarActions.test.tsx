@@ -95,6 +95,20 @@ describe("useStarActions", () => {
     ]);
   });
 
+  it("recounts the parent of a starred file only when its folder cards are starred first", async () => {
+    updateMock.mockImplementation(async (stars) => ({ stars, failed: [] }));
+    const { result, client } = setup();
+    const owed = () => client.getQueryData(folderKeys.recount(HOME_PATH)) ?? null;
+
+    client.setQueryData(folderKeys.coverOrder(HOME_PATH), "oldest");
+    await act(async () => result.current.toggleStar({ ...lake, starred_at: null }));
+    expect(owed()).toBeNull();
+
+    client.setQueryData(folderKeys.coverOrder(HOME_PATH), "starred");
+    await act(async () => result.current.toggleStar(lake));
+    expect(owed()).toBe(homeFolder.fingerprint);
+  });
+
   it("stars only the files not starred yet", async () => {
     updateMock.mockResolvedValue({
       stars: [{ path: beach.path, starred_at: SERVER_TIME }],

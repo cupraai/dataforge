@@ -15,6 +15,7 @@ from folder_contents import (
 from routes._helpers import resolve_folder
 from schemas import (
     FolderChangesResponse,
+    FolderCoverOrder,
     FolderFingerprintResponse,
     FolderResponse,
     FolderReviewCountsResponse,
@@ -58,9 +59,10 @@ async def read_folder_contents(
 @router.get("/folders/subfolder-stats", response_model=SubfolderStatsResponse)
 async def read_subfolder_stats(
     path: str = Query(..., description="Folder whose child folders should be counted"),
+    cover: FolderCoverOrder = Query("oldest", description="Which files each card's mosaic shows"),
 ) -> SubfolderStatsResponse:
     folder = await asyncio.to_thread(resolve_folder, path)
-    return await asyncio.to_thread(build_subfolder_stats_response, folder)
+    return await asyncio.to_thread(build_subfolder_stats_response, folder, cover)
 
 
 @router.get("/folders/review-counts", response_model=FolderReviewCountsResponse)

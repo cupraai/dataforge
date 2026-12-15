@@ -36,11 +36,13 @@ from folder_scan import (
     scan_folder,
 )
 from media_listing import (
+    FOLDER_COVER_SIZE,
     clear_folder_summary_cache_for_tests,
     folder_cover,
     list_media_from_scan,
     summarize_folder_contents,
 )
+from media_stars import star_name_key
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -567,6 +569,37 @@ class FolderCoverTests(unittest.TestCase):
         ]
 
         self.assertEqual(_cover_names(media), ["a.png", "b.gif", "c.jpg", "d.mp4"])
+
+    def test_newest_picks_the_latest_created_first(self) -> None:
+        media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
+
+        self.assertEqual(
+            [Path(entry["path"]).name for entry in folder_cover(media, "newest")],
+            ["5.png", "4.png", "3.png", "2.png"],
+        )
+
+    def test_starred_shows_only_starred_files_the_latest_starred_first(self) -> None:
+        media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
+        stars = {star_name_key("4.png"): 100, star_name_key("2.png"): 200}
+
+        self.assertEqual(
+            [Path(entry["path"]).name for entry in folder_cover(media, "starred", stars)],
+            ["2.png", "4.png"],
+        )
+
+    def test_starred_keeps_at_most_a_mosaic_of_starred_files(self) -> None:
+        media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
+        stars = {star_name_key(f"{index}.png"): 1 for index in range(6)}
+
+        self.assertEqual(
+            [Path(entry["path"]).name for entry in folder_cover(media, "starred", stars)],
+            [f"{index}.png" for index in range(FOLDER_COVER_SIZE)],
+        )
+
+    def test_starred_without_stars_has_no_cover(self) -> None:
+        media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(3)]
+
+        self.assertEqual(folder_cover(media, "starred", {}), [])
 
     def test_falls_back_to_the_modified_time_without_a_birthtime(self) -> None:
         media = [

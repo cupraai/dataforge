@@ -31,6 +31,7 @@ from quality_findings import current_quality_findings
 from schemas import (
     FolderChangesResponse,
     FolderCoverItem,
+    FolderCoverOrder,
     FolderResponse,
     FolderReviewCountsResponse,
     SubfolderStats,
@@ -199,9 +200,11 @@ def build_folder_review_counts(folder: Path) -> FolderReviewCountsResponse:
     )
 
 
-def build_subfolder_stats_response(folder: Path) -> SubfolderStatsResponse:
+def build_subfolder_stats_response(
+    folder: Path, cover_order: FolderCoverOrder = "oldest"
+) -> SubfolderStatsResponse:
     started = perf_counter()
-    subfolders = list_subfolders(folder)
+    subfolders = list_subfolders(folder, cover_order)
 
     logger.debug(
         "subfolder stats %s: %d folders in %.3fs",

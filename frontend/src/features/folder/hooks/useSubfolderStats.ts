@@ -5,7 +5,8 @@ import {
   oweSubfolderRecount,
   subfolderStatsQueryOptions,
 } from "@/features/folder/lib/folderQuery";
-import type { Subfolder } from "@/shared/types";
+import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import type { FolderCoverOrder, Subfolder } from "@/shared/types";
 
 /** Fills in the counts a listing leaves out of its subfolders, which are slow to gather. */
 export function useSubfolderStats(
@@ -39,12 +40,20 @@ export function useSubfolderStats(
     queryFn: skipToken,
     enabled: Boolean(folderPath),
   });
+  // Written by each merge, so a changed Folder mosaic setting shows on held listings too.
+  const { data: coveredOrder } = useQuery<FolderCoverOrder>({
+    queryKey: folderKeys.coverOrder(folderPath ?? ""),
+    queryFn: skipToken,
+    enabled: Boolean(folderPath),
+  });
+  const coverOrder = useUiSettings().folderCover;
   const needsCounts =
     (owedFingerprint != null && owedFingerprint === fingerprint) ||
-    subfolders.some((entry) => entry.file_count == null);
+    subfolders.some((entry) => entry.file_count == null) ||
+    (hasSubfolders && coveredOrder !== undefined && coveredOrder !== coverOrder);
 
   useQuery({
-    ...subfolderStatsQueryOptions(folderPath ?? "", fingerprint ?? ""),
+    ...subfolderStatsQueryOptions(folderPath ?? "", fingerprint ?? "", coverOrder),
     enabled: enabled && Boolean(folderPath) && needsCounts,
     // The counts land in the folder listing; nothing reads this query's own state.
     notifyOnChangeProps: [],

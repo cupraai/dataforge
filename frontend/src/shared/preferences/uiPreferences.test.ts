@@ -40,6 +40,7 @@ const serverCopy = {
     caption_spellcheck_language: "de",
     caption_suggestions: false,
   },
+  folder_cover: "newest",
   desktop_notifications: true,
   desktop_notification_level: "errors",
 };
@@ -89,6 +90,7 @@ describe("useUiSettings", () => {
           // Absent from the server copy, so the default applies.
           showIdeogramBoxes: true,
         },
+        folderCover: "newest",
         desktopNotifications: true,
         desktopNotificationLevel: "errors",
       }),
@@ -103,6 +105,7 @@ describe("useUiSettings", () => {
     expect(localStorage.getItem("keep-candidate-metadata")).toBe("false");
     expect(localStorage.getItem("desktop-notifications")).toBe("true");
     expect(localStorage.getItem("desktop-notification-level")).toBe("errors");
+    expect(localStorage.getItem("folder-cover")).toBe("newest");
   });
 
   it("keeps candidate metadata until it is turned off", async () => {

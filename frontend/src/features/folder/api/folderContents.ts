@@ -1,6 +1,11 @@
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import { requestJson } from "@/shared/api/http";
-import type { FolderChangesResponse, FolderResponse, SubfolderStatsResponse } from "@/shared/types";
+import type {
+  FolderChangesResponse,
+  FolderCoverOrder,
+  FolderResponse,
+  SubfolderStatsResponse,
+} from "@/shared/types";
 
 /** The tab id asks the server to watch the folder for this tab. */
 function folderParams(folderPath?: string): URLSearchParams {
@@ -40,8 +45,9 @@ export async function fetchFolderChanges(
 
 export async function fetchSubfolderStats(
   folderPath: string,
+  cover: FolderCoverOrder,
   signal?: AbortSignal,
 ): Promise<SubfolderStatsResponse> {
-  const params = new URLSearchParams({ path: folderPath });
+  const params = new URLSearchParams({ path: folderPath, cover });
   return requestJson<SubfolderStatsResponse>(`/api/folders/subfolder-stats?${params}`, { signal });
 }

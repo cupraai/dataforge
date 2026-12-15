@@ -17,7 +17,7 @@ from folder_scan import scan_folder
 from media_listing import FolderSummary, summarize_folder_contents
 from path_resolve import resolve_path
 from posix_volumes import list_posix_volumes
-from schemas import FolderRoot
+from schemas import FolderCoverOrder, FolderRoot
 from windows_drives import list_windows_drives
 
 _INVALID_FOLDER_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -162,11 +162,13 @@ class SubfolderSummary(FolderSummary):
     path: str
 
 
-def _subfolder_with_stats(entry: Path) -> SubfolderSummary:
+def _subfolder_with_stats(
+    entry: Path, cover_order: FolderCoverOrder = "oldest"
+) -> SubfolderSummary:
     return {
         "name": entry.name,
         "path": str(entry),
-        **summarize_folder_contents(entry),
+        **summarize_folder_contents(entry, cover_order),
     }
 
 
@@ -273,17 +275,20 @@ def rename_empty_folder(folder: Path, name: str) -> Path:
     return destination
 
 
-def list_subfolders(folder: Path) -> list[SubfolderSummary]:
+def list_subfolders(
+    folder: Path, cover_order: FolderCoverOrder = "oldest"
+) -> list[SubfolderSummary]:
     subfolder_entries = _iter_child_directories(folder)
     if not subfolder_entries:
         return []
 
+    summarize = partial(_subfolder_with_stats, cover_order=cover_order)
     max_workers = min(8, len(subfolder_entries))
     if max_workers <= 1:
-        return [_subfolder_with_stats(entry) for entry in subfolder_entries]
+        return [summarize(entry) for entry in subfolder_entries]
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        return list(pool.map(_subfolder_with_stats, subfolder_entries))
+        return list(pool.map(summarize, subfolder_entries))
 
 
 class FolderExplorerError(Exception):

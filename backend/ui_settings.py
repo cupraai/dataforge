@@ -4,6 +4,7 @@ from preferences import JsonPreference
 from schemas import (
     DesktopNotificationLevel,
     EditorSettings,
+    FolderCoverOrder,
     GalleryCardSettings,
     JobsDialogFilters,
     ThemePreference,
@@ -28,6 +29,7 @@ def update_ui_settings(
     gallery_cards: GalleryCardSettings | None = None,
     editor: EditorSettings | None = None,
     hide_hidden_folders: bool | None = None,
+    folder_cover: FolderCoverOrder | None = None,
     desktop_notifications: bool | None = None,
     desktop_notification_level: DesktopNotificationLevel | None = None,
 ) -> UiSettingsResponse:
@@ -39,6 +41,7 @@ def update_ui_settings(
         gallery_cards=gallery_cards,
         editor=editor,
         hide_hidden_folders=hide_hidden_folders,
+        folder_cover=folder_cover,
         desktop_notifications=desktop_notifications,
         desktop_notification_level=desktop_notification_level,
     )

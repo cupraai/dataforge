@@ -8,6 +8,7 @@ import {
   oweSubfolderRecount,
 } from "@/features/folder/lib/folderQuery";
 import * as preferences from "@/features/folder/lib/folderPreferences";
+import { uiSettingsQueryOptions, type UiSettings } from "@/shared/preferences/uiPreferences";
 import type { FolderResponse, Subfolder, SubfolderStatsResponse } from "@/shared/types";
 import { queryWrapper } from "@/test/queryClient";
 import { useSubfolderStats } from "./useSubfolderStats";
@@ -206,6 +207,26 @@ describe("useSubfolderStats", () => {
     act(() => oweSubfolderRecount(client, FOLDER));
 
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(5));
+    expect(fetchStats).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again by the new order when the folder mosaic setting changes", async () => {
+    const fetchStats = vi.spyOn(api, "fetchSubfolderStats").mockResolvedValue(statsWith(3));
+
+    const { view, client } = renderWithFolder(makeFolder([makeSubfolder()]));
+    await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
+    expect(fetchStats).toHaveBeenLastCalledWith(FOLDER, "oldest", expect.anything());
+
+    act(() => {
+      client.setQueryData<UiSettings>(uiSettingsQueryOptions().queryKey, (settings) =>
+        settings ? { ...settings, folderCover: "starred" } : settings,
+      );
+    });
+
+    await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2));
+    expect(fetchStats).toHaveBeenLastCalledWith(FOLDER, "starred", expect.anything());
+    view.rerender();
+    await act(async () => {});
     expect(fetchStats).toHaveBeenCalledTimes(2);
   });
 

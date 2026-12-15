@@ -113,6 +113,21 @@ describe("SettingsDialog: appearance", () => {
     expect(JSON.parse(init?.body as string)).toEqual({ hide_hidden_folders: true });
   });
 
+  it("saves the folder mosaic order on its own", async () => {
+    const { user } = await openAppearance();
+
+    await user.click(screen.getByRole("tab", { name: "Gallery" }));
+    const folders = within(screen.getByRole("region", { name: "Folders" }));
+    expect(folders.getByLabelText("Folder mosaic")).toHaveValue("oldest");
+    await user.selectOptions(folders.getByLabelText("Folder mosaic"), "Starred");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
+    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
+    const [[, init]] = requests("/api/preferences/ui", "PUT");
+    expect(JSON.parse(init?.body as string)).toEqual({ folder_cover: "starred" });
+  });
+
   it("saves the card actions a card shows, in catalog order", async () => {
     const { onClose, user } = await openAppearance();
 

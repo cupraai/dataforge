@@ -39,6 +39,7 @@ def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
         gallery_cards=body.gallery_cards,
         editor=body.editor,
         hide_hidden_folders=body.hide_hidden_folders,
+        folder_cover=body.folder_cover,
         desktop_notifications=body.desktop_notifications,
         desktop_notification_level=body.desktop_notification_level,
     )

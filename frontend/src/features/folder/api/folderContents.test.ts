@@ -46,10 +46,10 @@ describe("folder API", () => {
   it("fetches subfolder stats for a folder", async () => {
     requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", subfolders: [] });
 
-    await fetchSubfolderStats("C:\\Photos");
+    await fetchSubfolderStats("C:\\Photos", "starred");
 
     expect(requestJsonMock).toHaveBeenCalledWith(
-      "/api/folders/subfolder-stats?path=C%3A%5CPhotos",
+      "/api/folders/subfolder-stats?path=C%3A%5CPhotos&cover=starred",
       {
         signal: undefined,
       },

@@ -621,6 +621,9 @@ type GalleryFileFilter = Literal[
 
 type ThemePreference = Literal["system", "light", "dark"]
 
+#: Which pictured files a folder card's mosaic shows; ``starred`` shows only starred ones.
+type FolderCoverOrder = Literal["oldest", "newest", "starred"]
+
 #: Which notification variants reach the desktop: everything, warnings and errors, or errors.
 type DesktopNotificationLevel = Literal["all", "warnings", "errors"]
 
@@ -716,6 +719,7 @@ class UiSettingsResponse(BaseModel):
     editor: EditorSettings = Field(default_factory=EditorSettings)
     #: Leaves dot folders and folders the system marks hidden out of every folder list.
     hide_hidden_folders: bool = False
+    folder_cover: FolderCoverOrder = "oldest"
     #: Off until the user allows them: browsers only ask for notification permission on a click.
     desktop_notifications: bool = False
     desktop_notification_level: DesktopNotificationLevel = "all"
@@ -729,6 +733,7 @@ class UiSettingsUpdate(BaseModel):
     gallery_cards: GalleryCardSettings | None = None
     editor: EditorSettings | None = None
     hide_hidden_folders: bool | None = None
+    folder_cover: FolderCoverOrder | None = None
     desktop_notifications: bool | None = None
     desktop_notification_level: DesktopNotificationLevel | None = None
 

@@ -25,6 +25,7 @@ import { readStored, writeStored } from "@/shared/lib/storage";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";
 import type {
   DesktopNotificationLevel,
+  FolderCoverOrder,
   ThemePreference,
   UiSettingsResponse,
   UiSettingsUpdate,
@@ -39,6 +40,8 @@ export interface UiSettings {
   editor: EditorOptions;
   /** Leaves dot folders and folders the system marks hidden out of folder lists. */
   hideHiddenFolders: boolean;
+  /** Which pictured files a folder card's mosaic shows. */
+  folderCover: FolderCoverOrder;
   /** Mirrors notifications to the desktop while DataForge is in the background. */
   desktopNotifications: boolean;
   /** Which variants reach the desktop. */
@@ -48,6 +51,7 @@ export interface UiSettings {
 const AUTOMATION_SPECS_CACHE_KEY = "automation-specs-visible";
 const KEEP_CANDIDATE_METADATA_CACHE_KEY = "keep-candidate-metadata";
 const HIDE_HIDDEN_FOLDERS_CACHE_KEY = "hide-hidden-folders";
+const FOLDER_COVER_CACHE_KEY = "folder-cover";
 const DESKTOP_NOTIFICATIONS_CACHE_KEY = "desktop-notifications";
 const DESKTOP_NOTIFICATION_LEVEL_CACHE_KEY = "desktop-notification-level";
 /** `index.html` reads this key before first paint; rename both together. */
@@ -66,6 +70,16 @@ const DESKTOP_NOTIFICATION_LEVELS: readonly string[] = [
   "warnings",
   "errors",
 ] satisfies DesktopNotificationLevel[];
+
+export const FOLDER_COVER_ORDERS = [
+  "oldest",
+  "newest",
+  "starred",
+] as const satisfies FolderCoverOrder[];
+
+function parseFolderCover(raw: string | null | undefined): FolderCoverOrder {
+  return FOLDER_COVER_ORDERS.find((order) => order === raw) ?? "oldest";
+}
 
 function parseDesktopNotificationLevel(raw: string | null | undefined): DesktopNotificationLevel {
   return raw != null && DESKTOP_NOTIFICATION_LEVELS.includes(raw)
@@ -87,6 +101,7 @@ function readCachedUiSettings(): UiSettings {
     galleryCards: readCardOptions(),
     editor: readEditorOptions(),
     hideHiddenFolders: readStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY) === "true",
+    folderCover: parseFolderCover(readStored(FOLDER_COVER_CACHE_KEY)),
     desktopNotifications: readStored(DESKTOP_NOTIFICATIONS_CACHE_KEY) === "true",
     desktopNotificationLevel: parseDesktopNotificationLevel(
       readStored(DESKTOP_NOTIFICATION_LEVEL_CACHE_KEY),
@@ -101,6 +116,7 @@ function cacheUiSettings({
   galleryCards,
   editor,
   hideHiddenFolders,
+  folderCover,
   desktopNotifications,
   desktopNotificationLevel,
 }: Partial<UiSettings>): void {
@@ -116,6 +132,7 @@ function cacheUiSettings({
   if (hideHiddenFolders !== undefined) {
     writeStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY, String(hideHiddenFolders));
   }
+  if (folderCover !== undefined) writeStored(FOLDER_COVER_CACHE_KEY, folderCover);
   if (desktopNotifications !== undefined) {
     writeStored(DESKTOP_NOTIFICATIONS_CACHE_KEY, String(desktopNotifications));
   }
@@ -133,6 +150,7 @@ function parseUiSettingsResponse(data: UiSettingsResponse): UiSettings {
     galleryCards: cardOptionsFromWire(data.gallery_cards),
     editor: editorOptionsFromWire(data.editor),
     hideHiddenFolders: data.hide_hidden_folders,
+    folderCover: parseFolderCover(data.folder_cover),
     desktopNotifications: Boolean(data.desktop_notifications),
     desktopNotificationLevel: parseDesktopNotificationLevel(data.desktop_notification_level),
   };
@@ -173,6 +191,7 @@ export function updateUiSettings(partial: Partial<UiSettings>): Promise<UiSettin
   if (partial.hideHiddenFolders !== undefined) {
     body.hide_hidden_folders = partial.hideHiddenFolders;
   }
+  if (partial.folderCover !== undefined) body.folder_cover = partial.folderCover;
   if (partial.desktopNotifications !== undefined) {
     body.desktop_notifications = partial.desktopNotifications;
   }
