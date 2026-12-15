@@ -237,6 +237,14 @@
     outline-color: var(--code-search-match-selected-outline);
   }
 
+  // A placeholder the job fills in, such as `{caption}`: set apart as a token, not a match.
+  .cm-placeholder-token {
+    border-radius: var(--radius-xs);
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: var(--font-semibold);
+  }
+
   .cm-editor.cm-focused .cm-cursor {
     border-left-color: var(--code-bright);
   }

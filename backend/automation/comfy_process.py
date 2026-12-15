@@ -16,6 +16,7 @@ from automation.job_runner import (
     run_media_job,
 )
 from automation.selection import filter_media_list, list_folder_media
+from captions import read_caption
 from comfy_candidates import (
     candidate_write_path,
     difference_percent,
@@ -31,6 +32,7 @@ from comfy_candidates import (
 from comfy_settings import get_comfy_media_timeout
 from constants import (
     COMFY_CANDIDATE_SUFFIXES,
+    COMFY_CAPTION_TOKEN,
     COMFY_PROCESS_EXTENSIONS,
     MOTION_EXTENSIONS,
     STAGING_DIR_NAME,
@@ -83,6 +85,22 @@ CANDIDATE_DURATION_TOLERANCE_FRACTION = 0.02
 
 class CandidateConflictError(Exception):
     """Another source in the folder claims this candidate's name."""
+
+
+class CaptionUnreadableError(Exception):
+    """The caption the prompt asks for cannot be read, so the file is not run without it."""
+
+
+def prompt_for(media_path: Path, prompt_text: str) -> str:
+    """The prompt with each ``{caption}`` replaced by the file's caption; no caption is empty."""
+    if COMFY_CAPTION_TOKEN not in prompt_text:
+        return prompt_text
+    caption = read_caption(media_path)
+    if caption.status == "unreadable":
+        raise CaptionUnreadableError(
+            f"The caption could not be read, so it cannot replace {COMFY_CAPTION_TOKEN}"
+        )
+    return prompt_text.replace(COMFY_CAPTION_TOKEN, caption.text or "").strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,7 +268,8 @@ def _process_one(
     job_tag: str,
     index: int,
     seed: int | None,
-    prompt_text: str,
+    # None runs the graph's saved prompt; "" (an empty caption) is written as it is.
+    prompt_text: str | None,
     custom_values: dict[str, ComfyInputValue],
     client_id: str,
     should_cancel: ShouldCancel | None,
@@ -264,8 +283,7 @@ def _process_one(
         media_ref=media_ref,
         filename_prefix=f"DataForge/{job_tag}/{media_path.stem}",
         seed=seed,
-        # Empty means run the graph as saved.
-        prompt_text=prompt_text or None,
+        prompt_text=prompt_text,
         custom_values=custom_values,
     )
 
@@ -312,7 +330,7 @@ def _process_one(
                 preset=workflow.preset,
                 prompt_id=prompt_id,
                 seed=seed,
-                prompt_text=prompt_text or None,
+                prompt_text=prompt_text,
                 inputs=custom_values,
                 created_at=datetime.now(tz=UTC).isoformat(),
                 **asdict(facts),
@@ -356,6 +374,8 @@ def run_comfy_process_job(
 
     client = open_comfy_client(COMFY_TRANSFER_TIMEOUT_SECONDS)
     counter = {"index": 0}
+    # Empty means run the graph as saved.
+    typed_prompt = prompt_text.strip()
 
     def process(media_path: Path) -> FileOutcome:
         counter["index"] += 1
@@ -364,6 +384,7 @@ def run_comfy_process_job(
             return FileOutcome.counted("skipped", "A candidate is already staged for this file")
 
         try:
+            prompt = prompt_for(media_path, typed_prompt) if typed_prompt else None
             destination = _process_one(
                 client,
                 media_path,
@@ -371,7 +392,7 @@ def run_comfy_process_job(
                 job_tag=job_tag,
                 index=counter["index"],
                 seed=seed,
-                prompt_text=prompt_text.strip(),
+                prompt_text=prompt,
                 custom_values=custom_values,
                 client_id=client_id,
                 should_cancel=should_cancel,
@@ -384,7 +405,7 @@ def run_comfy_process_job(
             return FileOutcome.counted("comfy_error", f"ComfyUI is not reachable: {exc}")
         except ComfyError as exc:
             return FileOutcome.counted("comfy_error", exc)
-        except ImageReadError as exc:
+        except (ImageReadError, CaptionUnreadableError) as exc:
             return FileOutcome.counted("read_error", exc)
         except OSError as exc:
             return FileOutcome.counted("write_error", exc)

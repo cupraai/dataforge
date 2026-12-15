@@ -9,7 +9,11 @@ import {
   useComfyPresetForm,
   type ResolvedPresetValues,
 } from "@/features/automation/hooks/useComfyPresetForm";
-import { MAX_COMFY_GENERATE_COUNT, MAX_COMFY_GENERATE_PREFIX_LENGTH } from "@/shared/constants";
+import {
+  COMFY_CAPTION_TOKEN,
+  MAX_COMFY_GENERATE_COUNT,
+  MAX_COMFY_GENERATE_PREFIX_LENGTH,
+} from "@/shared/constants";
 import { iconPencil, iconSparkles } from "@/shared/icons";
 import type { ComfyRunMode, GalleryItem } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
@@ -50,6 +54,9 @@ interface ComfyRunDialogProps {
   onConfirm: (settings: ComfyRunSettings) => void;
   onCancel: () => void;
 }
+
+/** Only an edit fills these in, so only an edit's prompt marks them. */
+const EDIT_PROMPT_TOKENS = [COMFY_CAPTION_TOKEN];
 
 /** Characters Windows refuses in a file name, besides control characters; the backend refuses
  * the same set. */
@@ -172,6 +179,13 @@ export function ComfyRunDialog({
       return;
     }
     const prefix = namePrefix.trim();
+    // The backend refuses the same: a generation edits no file whose caption it could use.
+    if (generates && resolved.values.promptText.includes(COMFY_CAPTION_TOKEN)) {
+      setError(
+        `${COMFY_CAPTION_TOKEN} stands for the caption of each file being edited, so it works only in Edit. Remove it from the prompt to generate.`,
+      );
+      return;
+    }
     const badPrefix = generates ? prefixError(prefix) : null;
     if (badPrefix) {
       setError(badPrefix);
@@ -275,6 +289,14 @@ export function ComfyRunDialog({
                   edited();
                 }}
               />
+            </>
+          )
+        }
+        promptTokens={generates ? undefined : EDIT_PROMPT_TOKENS}
+        promptHint={
+          !generates && (
+            <>
+              <code>{COMFY_CAPTION_TOKEN}</code> in the prompt is replaced by each file's caption.
             </>
           )
         }

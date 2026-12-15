@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
 import { appendSnippet } from "@/features/automation/lib/appendSnippet";
+import { COMFY_CAPTION_TOKEN } from "@/shared/constants";
 import { iconCircleAlert } from "@/shared/icons";
 import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
 import { CaptionEditor } from "@/shared/ui/CaptionEditor";
@@ -18,6 +19,10 @@ interface ComfyPromptFieldProps {
   disabled: boolean;
   /** Before the saved prompts menu, for an option about the prompt. */
   labelEnd?: ReactNode;
+  /** Under the field while no JSON note takes its place. */
+  hint?: ReactNode;
+  /** Placeholders the job fills in, highlighted in the prompt. Memoize it. */
+  tokens?: readonly string[];
   onChange: (text: string) => void;
 }
 
@@ -38,11 +43,14 @@ export function ComfyPromptField({
   hintId,
   disabled,
   labelEnd,
+  hint,
+  tokens,
   onChange,
 }: ComfyPromptFieldProps) {
   const editorId = useId();
   const shown = blocked ? "" : value;
-  const json = isJsonCaption(shown, null);
+  // The caption placeholder opens with a brace too, but is no JSON.
+  const json = !shown.trimStart().startsWith(COMFY_CAPTION_TOKEN) && isJsonCaption(shown, null);
   const note = json ? jsonCaptionNote(shown) : null;
   return (
     <Field
@@ -63,13 +71,15 @@ export function ComfyPromptField({
         </>
       }
       hint={
-        note && (
+        note ? (
           <span className="comfy-prompt-field__note">
             <Icon icon={iconCircleAlert} className="comfy-prompt-field__note-icon" />
             <Tooltip content={note} whenTruncated>
               <span className="comfy-prompt-field__note-text">{note}</span>
             </Tooltip>
           </span>
+        ) : (
+          hint
         )
       }
       className="comfy-preset-layout__prompt"
@@ -85,6 +95,7 @@ export function ComfyPromptField({
           placeholder={blocked ? "This preset has no prompt node" : placeholder}
           editable={!disabled && !blocked}
           json={json}
+          placeholderTokens={tokens}
           onChange={onChange}
         />
       )}

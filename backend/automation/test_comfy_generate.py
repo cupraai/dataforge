@@ -232,6 +232,15 @@ class ValidateTests(unittest.TestCase):
 
             self.assertIn("DataForge Prompt", str(caught.exception))
 
+    def test_the_caption_placeholder_is_refused_since_no_file_is_edited(self) -> None:
+        with Workspace() as workspace:
+            with self.assertRaises(ValueError) as caught:
+                validate_comfy_generate_folder(
+                    workspace.folder, preset="txt2img", prompt_text="a photo of {caption}"
+                )
+
+            self.assertIn("only in Edit", str(caught.exception))
+
     def test_a_prefix_that_is_not_a_plain_name_is_refused(self) -> None:
         with Workspace() as workspace:
             for prefix in ("sub/dir", "a:b", ".hidden", "trailing.", "x" * 81):

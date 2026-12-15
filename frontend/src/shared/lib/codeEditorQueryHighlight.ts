@@ -9,31 +9,36 @@ import {
 import { findLiteralMatchRanges, findSearchMatchRanges } from "./searchMatchRanges";
 
 const matchMark = Decoration.mark({ class: "cm-query-match" });
+const tokenMark = Decoration.mark({ class: "cm-placeholder-token" });
 
 type FindRanges = (text: string) => { from: number; to: number }[];
 
-function buildMatchDecorations(view: EditorView, findRanges: FindRanges): DecorationSet {
+function buildMatchDecorations(
+  view: EditorView,
+  findRanges: FindRanges,
+  mark: Decoration,
+): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const text = view.state.doc.toString();
   for (const range of findRanges(text)) {
-    builder.add(range.from, range.to, matchMark);
+    builder.add(range.from, range.to, mark);
   }
   return builder.finish();
 }
 
 /** Marks every range `findRanges` reports; callers rebuild it when their inputs change. */
-function matchHighlight(findRanges: FindRanges): Extension {
+function matchHighlight(findRanges: FindRanges, mark = matchMark): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
 
       constructor(view: EditorView) {
-        this.decorations = buildMatchDecorations(view, findRanges);
+        this.decorations = buildMatchDecorations(view, findRanges, mark);
       }
 
       update(update: ViewUpdate) {
         if (update.docChanged) {
-          this.decorations = buildMatchDecorations(update.view, findRanges);
+          this.decorations = buildMatchDecorations(update.view, findRanges, mark);
         }
       }
     },
@@ -56,4 +61,23 @@ export function literalMatchHighlight(terms: readonly string[]): Extension {
   if (cleaned.length === 0) return [];
 
   return matchHighlight((text) => findLiteralMatchRanges(text, cleaned));
+}
+
+/** Where each token occurs, exactly as written; tokens are assumed not to overlap each other. */
+function findTokenRanges(text: string, tokens: readonly string[]): { from: number; to: number }[] {
+  const found: { from: number; to: number }[] = [];
+  for (const token of tokens) {
+    for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + token.length)) {
+      found.push({ from: at, to: at + token.length });
+    }
+  }
+  return found.sort((left, right) => left.from - right.from);
+}
+
+/** Marks placeholders a job fills in, such as `{caption}`, apart from the text around them. */
+export function placeholderTokenHighlight(tokens: readonly string[]): Extension {
+  const cleaned = tokens.filter(Boolean);
+  if (cleaned.length === 0) return [];
+
+  return matchHighlight((text) => findTokenRanges(text, cleaned), tokenMark);
 }

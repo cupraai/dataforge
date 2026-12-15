@@ -9,11 +9,15 @@ import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { IssueResolverDialog } from "./IssueResolverDialog";
-import type { queryMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
+import type {
+  placeholderTokenHighlight,
+  queryMatchHighlight,
+} from "@/shared/lib/codeEditorQueryHighlight";
 
 vi.mock("@/shared/lib/codeEditorQueryHighlight", () => ({
   queryMatchHighlight: vi.fn<typeof queryMatchHighlight>(() => []),
   literalMatchHighlight: vi.fn<typeof literalMatchHighlight>(() => []),
+  placeholderTokenHighlight: vi.fn<typeof placeholderTokenHighlight>(() => []),
 }));
 
 vi.mock("@/shared/lib/defer", () => ({

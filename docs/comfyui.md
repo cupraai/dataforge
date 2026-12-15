@@ -51,6 +51,7 @@ Open the dataset itself, not its `staging/` folder, limit the files with the [jo
 
 DataForge uploads one file at a time and stages the workflow's output with a `.comfy.json` run record.
 
+- **Caption in the prompt.** `{caption}` in the prompt is replaced by each file's caption, as written (a JSON caption stays JSON). A file without a caption gets nothing in its place; an unreadable caption is reported and the file is skipped. The run record keeps the prompt each file ran with. **Generate** refuses `{caption}`.
 - **Existing candidates** are skipped unless overwrite is on.
 - **Collisions.** Outputs that would [collide](#how-results-pair-with-sources) with another source's candidate are refused, even with overwrite on.
 - **Validation.** A result must decode before it is staged, and again before it is accepted, so a bad output never replaces a source or an earlier candidate. Validating video needs FFmpeg.

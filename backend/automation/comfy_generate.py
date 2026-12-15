@@ -21,7 +21,7 @@ from automation.comfy_generator import (
 )
 from automation.job_runner import CANCELLED, ProgressCallback, ShouldCancel
 from comfy_prompts import load_embedded_generation
-from constants import COMFY_WORKFLOW_EXTENSIONS
+from constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
 from external.comfy_client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyError,
@@ -152,6 +152,12 @@ def validate_comfy_generate_folder(
             f'The preset "{workflow.preset}" has no node titled "{PROMPT_NODE_TITLE}", so there '
             f"is nowhere to put a prompt. Title one in ComfyUI and re-export it, or clear the "
             f"prompt to run the workflow as saved."
+        )
+
+    if COMFY_CAPTION_TOKEN in prompt_text:
+        raise ValueError(
+            f"{COMFY_CAPTION_TOKEN} stands for the caption of each file being edited, so it works "
+            f"only in Edit. Remove it from the prompt to generate."
         )
 
     validate_name_prefix(name_prefix_for(_default_prefix(preset, workflow, source), name_prefix))

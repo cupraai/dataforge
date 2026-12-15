@@ -1,7 +1,11 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { literalMatchHighlight, queryMatchHighlight } from "./codeEditorQueryHighlight";
+import {
+  literalMatchHighlight,
+  placeholderTokenHighlight,
+  queryMatchHighlight,
+} from "./codeEditorQueryHighlight";
 
 vi.unmock("@codemirror/state");
 vi.unmock("@codemirror/view");
@@ -37,6 +41,21 @@ describe("codeEditorQueryHighlight", () => {
 
   it("marks nothing for a blank query", () => {
     expect(markedText("sunset", queryMatchHighlight("  ", false))).toEqual([]);
+  });
+
+  it("marks each placeholder token exactly as written, apart from search matches", () => {
+    view = new EditorView({
+      state: EditorState.create({
+        doc: "{caption}, then {Caption} and {caption}",
+        extensions: placeholderTokenHighlight(["{caption}"]),
+      }),
+      parent: document.body,
+    });
+
+    expect(
+      Array.from(view.dom.querySelectorAll(".cm-placeholder-token"), (mark) => mark.textContent),
+    ).toEqual(["{caption}", "{caption}"]);
+    expect(view.dom.querySelector(".cm-query-match")).toBeNull();
   });
 
   it("re-marks the text after an edit", () => {

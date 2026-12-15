@@ -8,7 +8,11 @@ import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
 import { ideogramActiveElement, ideogramEditing } from "@/shared/lib/codeEditorIdeogram";
 import { ideogramBoxMarkers } from "@/shared/lib/codeEditorIdeogramMarkers";
 import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
-import { literalMatchHighlight, queryMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
+import {
+  literalMatchHighlight,
+  placeholderTokenHighlight,
+  queryMatchHighlight,
+} from "@/shared/lib/codeEditorQueryHighlight";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
 
@@ -27,6 +31,8 @@ export type CaptionEditorProps = Omit<
   searchRegex?: boolean;
   /** Fixed phrases to highlight the same way, e.g. the wording an issue flags. Memoize it. */
   highlightTerms?: readonly string[];
+  /** Placeholders a job fills in, such as `{caption}`, marked as such. Memoize it. */
+  placeholderTokens?: readonly string[];
   /** Words and tags this folder's captions already use. Memoize it. */
   completions?: readonly VocabularyEntry[];
   /**
@@ -50,6 +56,7 @@ export function CaptionEditor({
   searchQuery = "",
   searchRegex = false,
   highlightTerms = NO_HIGHLIGHT_TERMS,
+  placeholderTokens = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
   json = false,
   boxMarkers = false,
@@ -80,6 +87,7 @@ export function CaptionEditor({
       leaveModEnterToHost,
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
+      placeholderTokenHighlight(placeholderTokens),
       ideogram ? ideogramEditing : [],
       json && boxMarkers ? [ideogramBoxMarkers, activeElement] : [],
       ...(completions.length > 0 && !json
@@ -90,6 +98,7 @@ export function CaptionEditor({
       searchQuery,
       searchRegex,
       highlightTerms,
+      placeholderTokens,
       completions,
       captionSuggestions,
       json,

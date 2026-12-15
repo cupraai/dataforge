@@ -623,6 +623,22 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     expect(screen.queryByText(/Invalid JSON|Ideogram:/)).not.toBeInTheDocument();
   });
 
+  it("explains the caption placeholder and does not read it as JSON", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+
+    const prompt = screen.getByLabelText("Prompt");
+    const hint = screen.getByText(/in the prompt is replaced by each file's caption/);
+    expect(prompt.getAttribute("aria-describedby")).toContain(hint.id);
+
+    await user.type(prompt, "{{caption}");
+    expect(screen.queryByText(/Invalid JSON|Ideogram:/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Start workflow" }));
+
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ promptText: "{caption}" }));
+  });
+
   it("shows the seed an empty field runs as its placeholder", async () => {
     const listed = presets(["upscale-2x"]);
     listed.presets[0] = { ...listed.presets[0], saved_seed: 815 };
@@ -1149,6 +1165,19 @@ describe("ComfyRunDialog with a preset that makes new files", () => {
     await startGenerating(user);
 
     expect(screen.getByRole("alert")).toHaveTextContent("from 1 to 100");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("refuses the caption placeholder, which only an edit fills", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderGeneration();
+
+    await screen.findByRole("radiogroup", { name: "Workflow presets" });
+    expect(screen.queryByText(/replaced by each file's caption/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Prompt"), "a lake like {{caption}");
+    await startGenerating(user);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("works only in Edit");
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

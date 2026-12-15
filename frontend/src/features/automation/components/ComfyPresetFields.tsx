@@ -76,6 +76,10 @@ interface ComfyPresetFieldsProps {
   onEdited: () => void;
   /** Beside the Prompt label, before the saved prompts menu, for an option about the prompt. */
   promptLabelEnd?: ReactNode;
+  /** Under the Prompt, such as what a placeholder in it stands for. */
+  promptHint?: ReactNode;
+  /** Placeholders the run fills in, highlighted in the Prompt. Memoize it. */
+  promptTokens?: readonly string[];
   /** The dialog's own options, under an Output heading below the preset's fields. */
   children?: ReactNode;
   /** Above the inputs: what the run does, which the fields below follow. */
@@ -94,6 +98,8 @@ export function ComfyPresetFields({
   busy,
   onEdited,
   promptLabelEnd,
+  promptHint,
+  promptTokens,
   children,
   modeControl,
   startFile,
@@ -175,6 +181,8 @@ export function ComfyPresetFields({
               placeholder={PROMPT_PLACEHOLDERS[mode]}
               disabled={busy}
               labelEnd={promptLabelEnd}
+              hint={promptHint}
+              tokens={promptTokens}
               onChange={(promptText) => {
                 form.updateDraft({ promptText });
                 onEdited();

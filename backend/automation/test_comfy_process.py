@@ -365,6 +365,63 @@ class RunJobTests(unittest.TestCase):
             assert stored is not None
             self.assertEqual(stored.prompt_text, "sharp studio photograph")
 
+    def test_caption_in_the_prompt_is_each_files_own_caption(self) -> None:
+        submitted: list[dict] = []
+
+        def capturing(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                submitted.append(json.loads(request.content)["prompt"])
+            return comfy_handler()(request)
+
+        with Workspace() as workspace:
+            (workspace.folder / "a.txt").write_text("a red barn\n", encoding="utf-8")
+            run_with(
+                capturing,
+                workspace.folder,
+                preset="prompted",
+                prompt_text="restore: {caption}. Also {caption}",
+            )
+
+            texts = [graph["7"]["inputs"]["text"] for graph in submitted]
+            self.assertEqual(texts, ["restore: a red barn. Also a red barn", "restore: . Also"])
+
+            stored = read_candidate_sidecar(candidate_write_path(workspace.folder / "a.png"))
+            assert stored is not None
+            self.assertEqual(stored.prompt_text, "restore: a red barn. Also a red barn")
+
+    def test_a_prompt_of_only_the_caption_writes_an_empty_caption_as_empty(self) -> None:
+        """Not the preset's saved prompt: the file has no caption to give."""
+        submitted: list[dict] = []
+
+        def capturing(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                submitted.append(json.loads(request.content)["prompt"])
+            return comfy_handler()(request)
+
+        with Workspace(names=("a.png",)) as workspace:
+            (workspace.folder / "a.txt").write_text("  ", encoding="utf-8")
+            run_with(capturing, workspace.folder, preset="prompted", prompt_text="{caption}")
+
+            self.assertEqual(submitted[0]["7"]["inputs"]["text"], "")
+
+    def test_an_unreadable_caption_is_not_run_without_it(self) -> None:
+        submitted: list[dict] = []
+
+        def capturing(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/prompt":
+                submitted.append(json.loads(request.content)["prompt"])
+            return comfy_handler()(request)
+
+        with Workspace() as workspace:
+            (workspace.folder / "a.txt").write_bytes(b"\xff\xfe broken")
+            result = run_with(
+                capturing, workspace.folder, preset="prompted", prompt_text="{caption}"
+            )
+
+            self.assertEqual(result["stats"]["read_error"], 1)
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(len(submitted), 1)
+
     def test_an_empty_prompt_leaves_the_graphs_own_text(self) -> None:
         """Empty is not the same as writing "" into it."""
         submitted: list[dict] = []

@@ -17,6 +17,7 @@ version heading when a minor or major version is cut.
 - The **Prompt** in the ComfyUI dialogs edits JSON prompts like the caption editor, with the same Ideogram help. **Save as caption** keeps a JSON prompt as a `.json` caption, and the workflow map and showcase items name an Ideogram prompt by its description or instruction. The **ComfyUI workflow** dialog shows JSON prompts laid out and highlighted, and each prompt has its own copy button.
 - When a caption changed elsewhere while you were editing it, the inspector shows a word diff of your text against the file before you choose **Reload** or **Overwrite**.
 - The crop tool takes exact width and height in pixels.
+- **Run ComfyUI workflow** in **Edit** mode replaces `{caption}` in the prompt with each file's caption, so one prompt can carry every file's own description.
 - In the inspector, `E` opens the editor, `F2` renames the file, `C` saves a frame from a video or GIF, and `F` expands the media view or docks it again.
 - Image, video and audio edits can be stepped back and forward with `Ctrl+Z` and `Ctrl+Shift+Z` before you apply them; a slider drag counts as one step.
 - Images zoom with the mouse wheel around the pointer and pan by dragging, and in the inspector and the Fill tool with `+`/`-`, `1` for 100% and `0` to fit; a badge shows the zoom level.
