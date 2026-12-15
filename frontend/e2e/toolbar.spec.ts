@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clearWorkspaceFilters, openWorkspace } from "./workspace";
+import { clearWorkspaceFilters, openWorkspace, settleAnimations } from "./workspace";
 
 test.afterEach(async ({ request }) => clearWorkspaceFilters(request));
 
@@ -194,7 +194,9 @@ test("Invert turns the file filters around without moving the counts or the widt
   const pillWidth = (name: RegExp) =>
     pill(name).evaluate((element) => (element as HTMLElement).offsetWidth);
 
-  // Polled, as the panel is still moving while it opens.
+  // The panel scales in; every check below reads its resting layout.
+  await expect(menu).toBeVisible();
+  await settleAnimations(page);
   await expect
     .poll(async () => (await countRight(/^Edited files/)) - (await countRight(/^Images/)))
     .toBe(0);
@@ -209,9 +211,11 @@ test("Invert turns the file filters around without moving the counts or the widt
   await page.keyboard.press("Enter");
   await expect(invert).toHaveAttribute("aria-checked", "true");
   const unedited = files.getByRole("menuitemradio", { name: /^Unedited files/ });
-  expect((await countRight(/^Unedited files/)) - (await countRight(/^Images/))).toBe(0);
+  await expect
+    .poll(async () => (await countRight(/^Unedited files/)) - (await countRight(/^Images/)))
+    .toBe(0);
   // Every row already holds room for its inverse, so the longer labels don't widen the panel.
-  expect(await width()).toBe(closedWidth);
+  await expect.poll(width).toBe(closedWidth);
 
   await unedited.click();
   await expect(unedited).toHaveAttribute("aria-checked", "true");

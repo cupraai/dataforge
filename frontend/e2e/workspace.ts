@@ -62,13 +62,13 @@ export interface ContentPart {
   image_url?: { url: string };
 }
 
-export function readSidecar(name: string): string {
-  return fs.readFileSync(path.join(WORKSPACE, name), "utf-8");
-}
-
-/** Every request the stand-in model answered, in the order the job made them. */
+/**
+ * Every request the stand-in model answered this run, in order. Earlier specs' requests are in it
+ * too, so a spec counts them first and reads only what follows.
+ */
 export function readModelRequests(): ModelRequest[] {
-  return JSON.parse(fs.readFileSync(path.join(WORKSPACE, "model-requests.json"), "utf-8"));
+  const log = path.join(WORKSPACE, "model-requests.json");
+  return fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, "utf-8")) : [];
 }
 
 export function imageParts(request: ModelRequest): ContentPart[] {

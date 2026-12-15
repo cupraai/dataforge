@@ -201,7 +201,7 @@ def build_folder_review_counts(folder: Path) -> FolderReviewCountsResponse:
 
 
 def build_subfolder_stats_response(
-    folder: Path, cover_order: FolderCoverOrder = "oldest"
+    folder: Path, cover_order: FolderCoverOrder
 ) -> SubfolderStatsResponse:
     started = perf_counter()
     subfolders = list_subfolders(folder, cover_order)

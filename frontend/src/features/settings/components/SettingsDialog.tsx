@@ -17,7 +17,11 @@ import {
 import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { sameEditorOptions } from "@/shared/preferences/editorPreferences";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import {
+  useUiSettings,
+  useUpdateUiSettings,
+  type UiSettings,
+} from "@/shared/preferences/uiPreferences";
 import {
   previewThemePreference,
   setThemePreference,
@@ -196,6 +200,13 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const folderCoverEdited = folderCover !== savedFolderCover;
   const editorEdited = !sameEditorOptions(editor, savedEditor);
   const desktopEdited = desktop !== savedDesktop || desktopLevel !== savedDesktopLevel;
+  const uiUpdate: Partial<UiSettings> = {
+    ...(cardsEdited && { galleryCards: cards }),
+    ...(hideHiddenEdited && { hideHiddenFolders: hideHidden }),
+    ...(folderCoverEdited && { folderCover }),
+    ...(editorEdited && { editor }),
+    ...(desktopEdited && { desktopNotifications: desktop, desktopNotificationLevel: desktopLevel }),
+  };
 
   useEffect(() => {
     previewThemePreference(themeEdited ? theme : null);
@@ -288,18 +299,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
         setLoaded({ settings: saved, draft: draftFromSettings(saved) });
       }
       if (themeEdited) setThemePreference(theme);
-      if (cardsEdited || hideHiddenEdited || folderCoverEdited || editorEdited || desktopEdited) {
-        updateUiSettings({
-          ...(cardsEdited && { galleryCards: cards }),
-          ...(hideHiddenEdited && { hideHiddenFolders: hideHidden }),
-          ...(folderCoverEdited && { folderCover }),
-          ...(editorEdited && { editor }),
-          ...(desktopEdited && {
-            desktopNotifications: desktop,
-            desktopNotificationLevel: desktopLevel,
-          }),
-        });
-      }
+      if (Object.keys(uiUpdate).length > 0) updateUiSettings(uiUpdate);
       setJustSaved(true);
     } catch (saveError) {
       setError({ message: formatApiError(saveError) });

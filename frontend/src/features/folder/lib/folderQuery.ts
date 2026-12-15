@@ -128,7 +128,10 @@ export function oweSubfolderRecount(queryClient: QueryClient, path: string): voi
   if (fingerprint) queryClient.setQueryData(folderKeys.recount(path), fingerprint);
 }
 
-/** Stars live in the database, so a star never changes the listing of the folder holding it. */
+/**
+ * Re-asks the starred covers of held listings that show one of `folders` as a card. Stars live in
+ * the database, so a star never changes the listing of the folder holding it.
+ */
 export function oweStarredCoverRecounts(
   queryClient: QueryClient,
   folders: readonly string[],
@@ -138,11 +141,11 @@ export function oweStarredCoverRecounts(
     queryKey: folderKeys.allFolders,
   })) {
     if (
-      listing?.fingerprint &&
+      listing &&
       queryClient.getQueryData(folderKeys.coverOrder(listing.path)) === "starred" &&
       listing.subfolders.some((entry) => changed.has(folderKey(entry.path)))
     ) {
-      queryClient.setQueryData(folderKeys.recount(listing.path), listing.fingerprint);
+      oweSubfolderRecount(queryClient, listing.path);
     }
   }
 }

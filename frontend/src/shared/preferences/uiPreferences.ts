@@ -71,11 +71,7 @@ const DESKTOP_NOTIFICATION_LEVELS: readonly string[] = [
   "errors",
 ] satisfies DesktopNotificationLevel[];
 
-export const FOLDER_COVER_ORDERS = [
-  "oldest",
-  "newest",
-  "starred",
-] as const satisfies FolderCoverOrder[];
+const FOLDER_COVER_ORDERS = ["oldest", "newest", "starred"] as const satisfies FolderCoverOrder[];
 
 function parseFolderCover(raw: string | null | undefined): FolderCoverOrder {
   return FOLDER_COVER_ORDERS.find((order) => order === raw) ?? "oldest";

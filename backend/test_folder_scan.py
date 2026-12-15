@@ -43,6 +43,7 @@ from media_listing import (
     summarize_folder_contents,
 )
 from media_stars import star_name_key
+from schemas import FolderCoverOrder
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -541,8 +542,12 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertIsNone(scan_folder(root / "missing"))
 
 
-def _cover_names(media: list[ScannedEntry]) -> list[str]:
-    return [Path(entry["path"]).name for entry in folder_cover(media)]
+def _cover_names(
+    media: list[ScannedEntry],
+    order: FolderCoverOrder = "oldest",
+    stars: dict[str, int] | None = None,
+) -> list[str]:
+    return [Path(entry["path"]).name for entry in folder_cover(media, order, stars)]
 
 
 def _scanned(name: str, *, birthtime: float | None, mtime: float) -> ScannedEntry:
@@ -573,33 +578,27 @@ class FolderCoverTests(unittest.TestCase):
     def test_newest_picks_the_latest_created_first(self) -> None:
         media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
 
-        self.assertEqual(
-            [Path(entry["path"]).name for entry in folder_cover(media, "newest")],
-            ["5.png", "4.png", "3.png", "2.png"],
-        )
+        self.assertEqual(_cover_names(media, "newest"), ["5.png", "4.png", "3.png", "2.png"])
 
     def test_starred_shows_only_starred_files_the_latest_starred_first(self) -> None:
         media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
         stars = {star_name_key("4.png"): 100, star_name_key("2.png"): 200}
 
-        self.assertEqual(
-            [Path(entry["path"]).name for entry in folder_cover(media, "starred", stars)],
-            ["2.png", "4.png"],
-        )
+        self.assertEqual(_cover_names(media, "starred", stars), ["2.png", "4.png"])
 
     def test_starred_keeps_at_most_a_mosaic_of_starred_files(self) -> None:
         media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(6)]
         stars = {star_name_key(f"{index}.png"): 1 for index in range(6)}
 
         self.assertEqual(
-            [Path(entry["path"]).name for entry in folder_cover(media, "starred", stars)],
+            _cover_names(media, "starred", stars),
             [f"{index}.png" for index in range(FOLDER_COVER_SIZE)],
         )
 
     def test_starred_without_stars_has_no_cover(self) -> None:
         media = [_scanned(f"{index}.png", birthtime=index, mtime=0) for index in range(3)]
 
-        self.assertEqual(folder_cover(media, "starred", {}), [])
+        self.assertEqual(_cover_names(media, "starred", {}), [])
 
     def test_falls_back_to_the_modified_time_without_a_birthtime(self) -> None:
         media = [

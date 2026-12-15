@@ -309,7 +309,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
     def test_subfolder_covers_follow_the_requested_order(self) -> None:
         def cover(root: Path, order: str) -> list[str]:
             response = client.get(
-                f"/api/folders/subfolder-stats?path={quote(str(root))}&cover={order}"
+                "/api/folders/subfolder-stats", params={"path": str(root), "cover": order}
             )
             assert response.status_code == 200, response.text
             return [Path(entry["path"]).name for entry in response.json()["subfolders"][0]["cover"]]
@@ -328,12 +328,10 @@ class FolderContentsEndpointTests(unittest.TestCase):
                 self.assertEqual(cover(root, "oldest"), ["a.png", "b.png", "c.png", "d.png"])
                 self.assertEqual(cover(root, "newest"), ["e.png", "d.png", "c.png", "b.png"])
                 self.assertEqual(cover(root, "starred"), ["c.png"])
-            self.assertEqual(
-                client.get(
-                    f"/api/folders/subfolder-stats?path={quote(str(root))}&cover=random"
-                ).status_code,
-                422,
+            refused = client.get(
+                "/api/folders/subfolder-stats", params={"path": str(root), "cover": "random"}
             )
+            self.assertEqual(refused.status_code, 422)
 
 
 class FolderReviewCountsEndpointTests(unittest.TestCase):

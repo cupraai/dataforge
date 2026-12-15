@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile } from "node:fs/promises";
+import { copyFile, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -8,10 +8,12 @@ import { WORKSPACE } from "./workspace";
 test("free crop readouts reflect the visible image and video rectangles", async ({
   page,
 }, testInfo) => {
+  // Its own folder: files that earlier specs leave in the workspace can push these off screen.
+  const folder = await mkdtemp(path.join(WORKSPACE, "crop-readout-"));
   const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
   await copyFile(
     path.join(projectRoot, "sample_media", "sunset.jpg"),
-    path.join(WORKSPACE, "landscape.jpg"),
+    path.join(folder, "landscape.jpg"),
   );
   const backend = path.join(projectRoot, "backend");
   const python = path.join(
@@ -38,9 +40,9 @@ test("free crop readouts reflect the visible image and video rectangles", async 
     "-c:v",
     "libx264",
     "-an",
-    path.join(WORKSPACE, "landscape.mp4"),
+    path.join(folder, "landscape.mp4"),
   ]);
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+  await page.goto(`/?path=${encodeURIComponent(folder)}`);
 
   await page.getByRole("button", { name: "View landscape.jpg" }).click();
   await page.getByRole("button", { name: "Edit landscape.jpg" }).click();

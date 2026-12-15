@@ -21,9 +21,7 @@ test("previews caption edits without writes, then starts the normal backed-up jo
     fs.copyFileSync(path.join(WORKSPACE, "photo.png"), path.join(folder, `${name}.png`));
     fs.writeFileSync(path.join(folder, `${name}.txt`), original);
   }
-  const requestCount = fs.existsSync(path.join(WORKSPACE, "model-requests.json"))
-    ? readModelRequests().length
-    : 0;
+  const requestCount = readModelRequests().length;
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await expect(page.getByText("one.png")).toBeVisible();

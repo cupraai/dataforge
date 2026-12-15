@@ -143,10 +143,15 @@ def folder_cover(
     sign = -1 if order == "newest" else 1
     pictured.sort(key=lambda entry: (sign * _created(entry), entry.name.lower()))
     if order == "starred":
-        starred_us = {entry.name: star_time(stars or {}, entry.name) for entry in pictured}
-        pictured = [entry for entry in pictured if starred_us[entry.name] is not None]
+        times = stars or {}
+        starred_us = {
+            entry.name: starred
+            for entry in pictured
+            if (starred := star_time(times, entry.name)) is not None
+        }
+        pictured = [entry for entry in pictured if entry.name in starred_us]
         # Stable, so files starred at the same moment stay oldest first.
-        pictured.sort(key=lambda entry: -(starred_us[entry.name] or 0))
+        pictured.sort(key=lambda entry: -starred_us[entry.name])
     return [
         {"path": str(entry.path), "modified_at": _iso_time(entry.mtime), "size": entry.size}
         for entry in pictured[:FOLDER_COVER_SIZE]

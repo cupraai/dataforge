@@ -95,7 +95,7 @@ describe("useStarActions", () => {
     ]);
   });
 
-  it("recounts the parent of a starred file only when its folder cards are starred first", async () => {
+  it("recounts the parent of a starred file only when folder cards show starred files", async () => {
     updateMock.mockImplementation(async (stars) => ({ stars, failed: [] }));
     const { result, client } = setup();
     const owed = () => client.getQueryData(folderKeys.recount(HOME_PATH)) ?? null;

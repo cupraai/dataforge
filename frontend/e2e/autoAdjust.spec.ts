@@ -1,15 +1,15 @@
+import { copyFile, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ImageEditStateResponse } from "../src/shared/types";
 import { WORKSPACE, expectJobCompleted } from "./workspace";
 
-test.afterEach(async ({ request }) => {
-  const media = path.join(WORKSPACE, "photo.png");
-  await request.post(`/api/media/image-edit/revert?path=${encodeURIComponent(media)}`);
-});
-
 test("resets only color adjustments through the auto-adjust dialog", async ({ page }, testInfo) => {
-  const media = path.join(WORKSPACE, "photo.png");
+  // A copy in a folder of its own: the job edits every image in the folder, and its edits would
+  // stay on the workspace files that later specs open.
+  const folder = await mkdtemp(path.join(WORKSPACE, "auto-adjust-"));
+  const media = path.join(folder, "photo.png");
+  await copyFile(path.join(WORKSPACE, "photo.png"), media);
   const editUrl = `/api/media/image-edit?path=${encodeURIComponent(media)}`;
   const crop = { x: 0, y: 0, width: 0.5, height: 1 };
   const response = await page.request.post(editUrl, {
@@ -22,7 +22,7 @@ test("resets only color adjustments through the auto-adjust dialog", async ({ pa
   });
   expect(response.ok()).toBe(true);
 
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+  await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: "Auto-adjust", exact: true }).click();
   const dialog = page.getByRole("dialog");
@@ -44,7 +44,7 @@ test("resets only color adjustments through the auto-adjust dialog", async ({ pa
     replace_adjustments: false,
     reset_adjustments: true,
   });
-  await expectJobCompleted(page, "Auto-adjust", WORKSPACE, 30_000);
+  await expectJobCompleted(page, "Auto-adjust", folder, 30_000);
 
   const state = (await (await page.request.get(editUrl)).json()) as ImageEditStateResponse;
   expect(state.spec?.crop).toEqual(crop);

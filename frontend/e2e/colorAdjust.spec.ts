@@ -13,64 +13,69 @@ const python = path.join(
   process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
 );
 
+/**
+ * Each test edits files in a folder of its own: files that other specs leave in the workspace can
+ * push a new one off screen, and a retry opens the editor with no saved edit, as the first try did.
+ */
+let folder = "";
+test.beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(WORKSPACE, "color-adjust-"));
+});
+
 /** Mean colors over a 32 x 24 grid, at the preview's own resolution so both sides average alike. */
 async function blocks(page: Page, source: { file: string } | "preview"): Promise<number[]> {
-  return page.evaluate(
-    async ({ workspace, source }) => {
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      const preview = document.querySelector("canvas.adjust-canvas") as HTMLCanvasElement;
-      const { width, height } = preview;
-      const full = document.createElement("canvas");
-      full.width = width;
-      full.height = height;
-      const context = full.getContext("2d")!;
-      if (source === "preview") {
-        context.drawImage(preview, 0, 0);
+  const media = source === "preview" ? null : path.join(folder, source.file);
+  return page.evaluate(async (media) => {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    const preview = document.querySelector("canvas.adjust-canvas") as HTMLCanvasElement;
+    const { width, height } = preview;
+    const full = document.createElement("canvas");
+    full.width = width;
+    full.height = height;
+    const context = full.getContext("2d")!;
+    if (media === null) {
+      context.drawImage(preview, 0, 0);
+    } else {
+      const url = `/api/media?path=${encodeURIComponent(media)}&v=${Date.now()}`;
+      if (media.endsWith(".mp4")) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.src = url;
+        await new Promise((resolve) =>
+          video.addEventListener("loadeddata", resolve, { once: true }),
+        );
+        video.currentTime = 0.5;
+        await new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
+        context.imageSmoothingQuality = "high";
+        context.drawImage(video, 0, 0, width, height);
       } else {
-        const separator = workspace.includes("\\") ? "\\" : "/";
-        const url = `/api/media?path=${encodeURIComponent(workspace + separator + source.file)}&v=${Date.now()}`;
-        if (source.file.endsWith(".mp4")) {
-          const video = document.createElement("video");
-          video.muted = true;
-          video.src = url;
-          await new Promise((resolve) =>
-            video.addEventListener("loadeddata", resolve, { once: true }),
-          );
-          video.currentTime = 0.5;
-          await new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
-          context.imageSmoothingQuality = "high";
-          context.drawImage(video, 0, 0, width, height);
-        } else {
-          const image = new Image();
-          image.src = url;
-          await image.decode();
-          context.imageSmoothingQuality = "high";
-          context.drawImage(image, 0, 0, width, height);
-        }
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        context.imageSmoothingQuality = "high";
+        context.drawImage(image, 0, 0, width, height);
       }
-      const data = context.getImageData(0, 0, width, height).data;
-      const [columns, rows] = [32, 24];
-      const [blockWidth, blockHeight] = [Math.floor(width / columns), Math.floor(height / rows)];
-      const means: number[] = [];
-      for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-          const sum = [0, 0, 0];
-          for (let y = row * blockHeight; y < (row + 1) * blockHeight; y += 1) {
-            for (let x = column * blockWidth; x < (column + 1) * blockWidth; x += 1) {
-              const index = (y * width + x) * 4;
-              for (let channel = 0; channel < 3; channel += 1)
-                sum[channel] += data[index + channel];
-            }
+    }
+    const data = context.getImageData(0, 0, width, height).data;
+    const [columns, rows] = [32, 24];
+    const [blockWidth, blockHeight] = [Math.floor(width / columns), Math.floor(height / rows)];
+    const means: number[] = [];
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const sum = [0, 0, 0];
+        for (let y = row * blockHeight; y < (row + 1) * blockHeight; y += 1) {
+          for (let x = column * blockWidth; x < (column + 1) * blockWidth; x += 1) {
+            const index = (y * width + x) * 4;
+            for (let channel = 0; channel < 3; channel += 1) sum[channel] += data[index + channel];
           }
-          means.push(...sum.map((value) => value / (blockWidth * blockHeight)));
         }
+        means.push(...sum.map((value) => value / (blockWidth * blockHeight)));
       }
-      return means;
-    },
-    { workspace: WORKSPACE, source },
-  );
+    }
+    return means;
+  }, media);
 }
 
 interface Difference {
@@ -97,16 +102,6 @@ function difference(a: number[], b: number[]): Difference {
       .join(", ");
   const where = `block ${block % 32},${Math.floor(block / 32)}: rgb(${rgb(a)}) vs rgb(${rgb(b)})`;
   return { mean: total / a.length, worst, where };
-}
-
-/** A workspace file with no saved edit, so a retry opens the editor as the first attempt did. */
-function freshMedia(name: string): string {
-  const media = path.join(WORKSPACE, name);
-  const stem = name.slice(0, name.lastIndexOf("."));
-  for (const leftover of [`${media}.bak`, path.join(WORKSPACE, `${stem}.edit.json`)]) {
-    fs.rmSync(leftover, { force: true });
-  }
-  return media;
 }
 
 function ffmpegPath(): string {
@@ -147,7 +142,7 @@ function stillVideo(name: string): string {
     "-pix_fmt",
     "yuv420p",
     "-an",
-    freshMedia(name),
+    path.join(folder, name),
   ]);
   return name;
 }
@@ -169,9 +164,9 @@ test("the adjust preview matches the image Apply writes", async ({ page }) => {
     "-c",
     "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])",
     path.join(projectRoot, "sample_media", "sunset.jpg"),
-    freshMedia("adjust.png"),
+    path.join(folder, "adjust.png"),
   ]);
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+  await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: "View adjust.png" }).click();
   await page.getByRole("button", { name: "Edit adjust.png" }).click();
 
@@ -203,9 +198,9 @@ test("the wand moves the tools it reads a fault in", async ({ page }) => {
     "-c",
     "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').point(lambda v: v // 3).save(sys.argv[2])",
     path.join(projectRoot, "sample_media", "sunset.jpg"),
-    freshMedia("dark.png"),
+    path.join(folder, "dark.png"),
   ]);
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+  await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: "View dark.png" }).click();
   await page.getByRole("button", { name: "Edit dark.png" }).click();
   await page.getByRole("tab", { name: "Color", exact: true }).click();
@@ -219,7 +214,7 @@ test("the wand moves the tools it reads a fault in", async ({ page }) => {
 
 test("the unadjusted video preview matches the video itself", async ({ page }) => {
   const name = stillVideo("plain.mp4");
-  await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+  await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: `View ${name}` }).click();
   await page.getByRole("button", { name: `Edit ${name}` }).click();
   await page.getByRole("tab", { name: "Color", exact: true }).click();
@@ -250,7 +245,7 @@ for (const [index, { label, tools }] of videoAdjustments.entries()) {
   test(`the adjust preview matches the video Apply writes: ${label}`, async ({ page }) => {
     const version = ffmpegVersion();
     const name = stillVideo(`still-${index}.mp4`);
-    await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+    await page.goto(`/?path=${encodeURIComponent(folder)}`);
     await page.getByRole("button", { name: `View ${name}` }).click();
     await page.getByRole("button", { name: `Edit ${name}` }).click();
     await page.getByRole("tab", { name: "Color", exact: true }).click();
@@ -273,9 +268,12 @@ for (const kind of ["image", "video"] as const) {
   test(`Effects preview, save and reopen on a gallery ${kind}`, async ({ page }, testInfo) => {
     const name = kind === "video" ? stillVideo("effect.mp4") : "effect.jpg";
     if (kind === "image") {
-      fs.copyFileSync(path.join(projectRoot, "sample_media", "sunset.jpg"), freshMedia(name));
+      fs.copyFileSync(
+        path.join(projectRoot, "sample_media", "sunset.jpg"),
+        path.join(folder, name),
+      );
     }
-    await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+    await page.goto(`/?path=${encodeURIComponent(folder)}`);
     await page.getByRole("button", { name: `View ${name}` }).click();
     const edit = page.getByRole("button", { name: `Edit ${name}` });
     await edit.click();
@@ -320,9 +318,7 @@ for (const kind of ["image", "video"] as const) {
 test("a cool effect changes the timeline monitor and survives reopening the project", async ({
   page,
 }, testInfo) => {
-  const file = "look.mp4";
-  const folder = fs.mkdtempSync(path.join(WORKSPACE, "clip-effects-"));
-  stillVideo(path.relative(WORKSPACE, path.join(folder, file)));
+  const file = stillVideo("look.mp4");
   await page.goto(`/?path=${encodeURIComponent(folder)}`);
   await page.getByRole("button", { name: `View ${file}` }).click();
   await page.getByRole("button", { name: `Open ${file} in the video editor` }).click();

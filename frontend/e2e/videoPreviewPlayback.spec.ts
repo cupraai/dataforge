@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -40,6 +41,8 @@ for (const overlays of [false, true]) {
       { cwd: path.join(projectRoot, "backend"), encoding: "utf8" },
     ).trim();
     const name = overlays ? "loop-overlays.mp4" : "loop-preview.mp4";
+    // Its own folder: files that earlier specs leave in the workspace can push this one off screen.
+    const folder = await mkdtemp(path.join(WORKSPACE, "loop-preview-"));
     execFileSync(ffmpeg, [
       "-v",
       "error",
@@ -65,7 +68,7 @@ for (const overlays of [false, true]) {
       "-pix_fmt",
       "yuv420p",
       "-an",
-      path.join(WORKSPACE, name),
+      path.join(folder, name),
     ]);
 
     // Records what the Adjust and Blur canvases draw, since they cover the video elements.
@@ -110,7 +113,7 @@ for (const overlays of [false, true]) {
       Object.assign(window, { previewDrawn: drawn });
     });
 
-    await page.goto(`/?path=${encodeURIComponent(WORKSPACE)}`);
+    await page.goto(`/?path=${encodeURIComponent(folder)}`);
     await page.getByRole("button", { name: `View ${name}` }).click();
     await page.getByRole("button", { name: `Edit ${name}` }).click();
     const pause = page.getByRole("button", { name: "Pause preview" });
