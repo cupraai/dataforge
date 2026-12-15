@@ -8,13 +8,13 @@ import { renderApp } from "@/test/renderApp";
 async function openLintDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: /^Tools$/ }));
   await user.click(screen.getByRole("menuitem", { name: /Lint captions/ }));
-  return screen.findByRole("dialog", { name: "Lint captions?" });
+  return screen.findByRole("dialog", { name: "Lint captions" });
 }
 
 async function openAutoCaptionDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Tools" }));
   await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
-  return screen.findByRole("dialog", { name: "Start auto-caption?" });
+  return screen.findByRole("dialog", { name: "Auto-caption" });
 }
 
 describe("App: dialogs", () => {
@@ -60,8 +60,32 @@ describe("App: dialogs", () => {
     expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
       /^Matching \d+ files? in Photos$/,
     );
-    await within(dialog).findByText(/No caption rules apply to this folder yet/);
+    await within(dialog).findByText(/applies to this folder yet/);
     expect(within(dialog).getByRole("button", { name: "Lint captions" })).toBeDisabled();
+  });
+
+  it("writes missing caption rules over the lint dialog, which then can run", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+
+    const dialog = await openLintDialog(user);
+    await user.click(
+      await within(dialog).findByRole("button", { name: "Open Folder instructions" }),
+    );
+    const editor = await screen.findByRole("dialog", { name: "Folder instructions" });
+    // The lint dialog waits underneath instead of closing.
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.closest("[inert]")).not.toBeNull();
+    await user.click(await within(editor).findByRole("button", { name: "Use template" }));
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Folder instructions" })).toBeNull();
+    });
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Lint captions" })).toBeEnabled();
+    });
   });
 
   it("lints once caption rules were written in the folder instructions", async () => {

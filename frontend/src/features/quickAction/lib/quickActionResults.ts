@@ -12,19 +12,43 @@ export const MAX_RESULT_ROWS = 8;
 /** Slots one section claims before others get a turn; leftovers still backfill a short list. */
 export const MAX_ROWS_PER_SECTION = 3;
 
-/** Substring, like other search; exact beats prefix. */
+/** Substring, like other search; exact beats prefix, and word starts come last. */
 const RANK_LABEL_EXACT = 0;
 const RANK_LABEL_PREFIX = 1;
 const RANK_LABEL_WORD = 2;
 const RANK_LABEL_SUBSTRING = 3;
 const RANK_SECONDARY = 4;
+const RANK_WORD_STARTS = 5;
 
 const WORD_SEPARATORS = /[\s\-_\\/.]+/;
+const NON_WORD = /[^\p{L}\p{N}]+/gu;
+// Past this the backtracking costs more than a query that long could be worth.
+const MAX_WORD_STARTS_NEEDLE = 24;
 
 interface RankedItem {
   item: QuickActionItem;
   rank: number;
   buildIndex: number;
+}
+
+/**
+ * Whether the needle reads as a prefix of each of some successive words, as "acap" does in
+ * "Auto-caption". Letters scattered inside words never count, so file names keep missing.
+ */
+function spellsWordStarts(words: readonly string[], needle: string, from = 0): boolean {
+  if (!needle) return true;
+  for (let index = from; index < words.length; index++) {
+    const word = words[index];
+    for (let length = Math.min(word.length, needle.length); length > 0; length--) {
+      if (
+        word.startsWith(needle.slice(0, length)) &&
+        spellsWordStarts(words, needle.slice(length), index + 1)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function rankOf(item: QuickActionItem, needle: string): number | null {
@@ -37,6 +61,12 @@ function rankOf(item: QuickActionItem, needle: string): number | null {
 
   const secondary = `${item.detail ?? ""} ${item.keywords ?? ""}`.toLowerCase();
   if (secondary.includes(needle)) return RANK_SECONDARY;
+
+  const compact = needle.replace(NON_WORD, "");
+  if (compact.length <= MAX_WORD_STARTS_NEEDLE) {
+    const words = label.split(NON_WORD).filter(Boolean);
+    if (spellsWordStarts(words, compact)) return RANK_WORD_STARTS;
+  }
 
   return null;
 }

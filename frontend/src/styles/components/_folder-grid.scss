@@ -13,9 +13,16 @@
 }
 
 .folder-card {
+  // Folders are pictured by their oldest files, so their tile outgrows a model card's.
+  --folder-tile-size: 4rem;
+  --folder-card-inset: 0.625rem;
+
   // Clips the coverage bar to the rounded corners.
   overflow: hidden;
   @include browse-card;
+  height: calc(var(--folder-tile-size) + 2 * var(--folder-card-inset) + 2px);
+  padding-block: var(--folder-card-inset);
+  padding-inline-start: var(--folder-card-inset);
 
   // Over the coverage bar, which would cover the bottom of an outline.
   @include focus-ring-overlay(before, $border: 1px);
@@ -35,8 +42,43 @@
 
   &__tile {
     @include browse-card-tile;
+    width: var(--folder-tile-size);
+    height: var(--folder-tile-size);
     background: var(--accent-soft);
     color: var(--accent);
+
+    &--mosaic {
+      display: grid;
+      // The tile mixin centres its icon; the cells must fill their tracks instead.
+      place-items: stretch;
+      grid-template: 1fr 1fr / 1fr 1fr;
+      gap: 1px;
+      overflow: hidden;
+
+      &[data-count="1"] {
+        grid-template: 1fr / 1fr;
+      }
+
+      &[data-count="2"] {
+        grid-template: 1fr / 1fr 1fr;
+      }
+
+      &[data-count="3"] > :first-child {
+        grid-row: span 2;
+      }
+    }
+  }
+
+  &__cover-cell {
+    min-width: 0;
+    min-height: 0;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 
   &__icon {

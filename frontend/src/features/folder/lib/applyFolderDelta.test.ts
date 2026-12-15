@@ -126,6 +126,7 @@ describe("applyFolderDelta", () => {
       captioned_count: 2,
       issue_count: 1,
       duplicate_count: 0,
+      cover: [],
     });
     const current = {
       ...folder([item("a.png")]),

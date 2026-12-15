@@ -26,7 +26,7 @@ test("auto-captions a still and a clip, and shows both captions back", async ({ 
 
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Auto-caption/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Start auto-caption?" });
+  const dialog = page.getByRole("dialog", { name: "Auto-caption" });
   await dialog.getByRole("button", { name: "Start auto-caption" }).click();
 
   // Two real decodes and two model round trips; the poll that reports it is on its own clock.

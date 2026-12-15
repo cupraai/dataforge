@@ -198,7 +198,7 @@ describe("App: quick action bar", () => {
     await user.type(within(palette).getByRole("combobox"), "set captions");
     await user.keyboard("{Enter}");
 
-    await screen.findByRole("dialog", { name: "Set captions?" });
+    await screen.findByRole("dialog", { name: "Set captions" });
     expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
   });
 
@@ -249,12 +249,10 @@ describe("App: quick action bar", () => {
 
     await user.click(screen.getByRole("button", { name: /^Tools$/ }));
     await user.click(screen.getByRole("menuitem", { name: /Find & replace/ }));
-    await screen.findByRole("dialog", { name: "Find and replace in captions?" });
+    await screen.findByRole("dialog", { name: "Find & replace" });
     await user.keyboard("{Escape}");
     await waitFor(() => {
-      expect(
-        screen.queryByRole("dialog", { name: "Find and replace in captions?" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Find & replace" })).not.toBeInTheDocument();
     });
 
     await openQuickAction(user);
@@ -533,5 +531,100 @@ describe("App: quick action bar", () => {
     await waitForHomeFolder();
     expect(screen.getByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View waves.mp4" })).toBeInTheDocument();
+  });
+});
+
+describe("App: quick action view and settings rows", () => {
+  async function runFromPalette(user: ReturnType<typeof userEvent.setup>, query: string) {
+    await openQuickAction(user);
+    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
+    await user.type(within(palette).getByRole("combobox"), query);
+    await user.keyboard("{Enter}");
+  }
+
+  async function paletteRow(user: ReturnType<typeof userEvent.setup>, query: string, name: RegExp) {
+    await openQuickAction(user);
+    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
+    await user.type(within(palette).getByRole("combobox"), query);
+    return within(palette).getByRole("option", { name });
+  }
+
+  it("switches the display mode and the sort", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await runFromPalette(user, "show a list");
+    expect(await paletteRow(user, "show a list", /^Show a list/)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+
+    await runFromPalette(user, "sort by file size (largest)");
+    expect(
+      await paletteRow(user, "file size (largest)", /^Sort by File size \(largest\)/),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("opens Settings on the page that was picked", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await runFromPalette(user, "settings: sampling");
+
+    await screen.findByRole("dialog", { name: "Settings" });
+    expect(screen.getByRole("tab", { name: /^Vision model/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByRole("tab", { name: "Sampling" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("collapses the folder sidebar and expands it again", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await runFromPalette(user, "toggle folder sidebar");
+    expect(
+      await screen.findByRole("button", { name: "Expand folder sidebar" }),
+    ).toBeInTheDocument();
+
+    await runFromPalette(user, "toggle folder sidebar");
+    expect(
+      await screen.findByRole("button", { name: "Collapse folder sidebar" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the jobs drawer", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await runFromPalette(user, "open jobs");
+
+    expect(await screen.findByRole("dialog", { name: "Automation jobs" })).toBeInTheDocument();
+  });
+
+  it("hands a query nothing matches to the gallery search", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await waitForHomeFolder();
+
+    await runFromPalette(user, "qwxz");
+
+    expect(
+      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
+    ).toHaveValue("qwxz");
   });
 });

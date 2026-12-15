@@ -12,7 +12,13 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { startAutomationJob } from "@/features/automation/api/jobs";
 import type { JobStartBody } from "@/shared/api/jobStartBodies";
 import { runWorkflow as runWorkflowRequest } from "@/features/workflows/api/workflows";
-import { cancelJob, deleteJob, fetchJobs, fetchLatestFolderJob } from "@/features/jobs/api/jobs";
+import {
+  cancelJob,
+  deleteJob,
+  fetchJobs,
+  fetchLatestFolderJob,
+  resumeWorkflow as resumeWorkflowRequest,
+} from "@/features/jobs/api/jobs";
 import { stopExternalJob as stopExternalJobRequest } from "@/features/jobs/api/externalJobs";
 import { useServerEvent, useStreamConnected } from "@/shared/events/serverEvents";
 import { formatApiError } from "@/shared/api/http";
@@ -102,6 +108,11 @@ interface JobsContextValue {
   openDrawer: () => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
+  /** Opens the drawer on one job's card, as a notification's Show job does. */
+  showJob: (jobId: string) => void;
+  /** The job `showJob` asked for, until the drawer has brought its card into view. */
+  focusedJobId: string | null;
+  clearFocusedJob: () => void;
   /** The drawer's filter, or null when it shows every job; closing marks only shown jobs seen. */
   setShownJobFilter: (isShown: ((job: Job) => boolean) | null) => void;
   startJob: (
@@ -114,6 +125,10 @@ interface JobsContextValue {
   runWorkflow: (folderPath: string, name: string, paths?: string[]) => Promise<Job[] | null>;
   /** The workflow whose run request is in flight. */
   startingWorkflow: { folder: string; name: string } | null;
+  /** Re-queues a stopped workflow step and the steps it stopped, which the server replaces. */
+  resumeWorkflow: (jobId: string, skippedIds: readonly string[]) => Promise<Job[] | null>;
+  /** The stopped step whose resume request is in flight. */
+  resumingJobId: string | null;
   cancelJob: (jobId: string) => Promise<Job | null>;
   stopExternalJob: (job: ExternalJob) => Promise<boolean>;
   cancelVideoExport: (exportId: string) => void;
@@ -301,6 +316,20 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     onError: (error) => reportError("", error),
   });
 
+  const resume = useMutation({
+    mutationFn: ({ jobId }: { jobId: string; skippedIds: readonly string[] }) =>
+      resumeWorkflowRequest(jobId),
+    onSuccess: async (response, { skippedIds }) => {
+      // The server deleted the never-started steps it queued again.
+      await removeOptimistically(queryClient, skippedIds);
+      queryClient.setQueryData<LiveJobs>(jobKeys.live, (live) =>
+        response.jobs.reduce((merged, job) => upsertByRevision(merged, job), live),
+      );
+      await refreshLive();
+    },
+    onError: (error) => reportError("Could not resume the workflow: ", error),
+  });
+
   const cancel = useMutation({
     mutationFn: cancelJob,
     onSuccess: refreshLive,
@@ -362,6 +391,16 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       ),
     [runAsync],
   );
+  const { mutateAsync: resumeAsync } = resume;
+  const resumeWorkflow = useCallback(
+    (jobId: string, skippedIds: readonly string[]) =>
+      settle(
+        resumeAsync({ jobId, skippedIds }).then((response) => response.jobs),
+        null,
+      ),
+    [resumeAsync],
+  );
+  const resumingJobId = resume.isPending ? (resume.variables?.jobId ?? null) : null;
   const runningFolder = run.isPending ? run.variables?.folderPath : undefined;
   const runningName = run.isPending ? run.variables?.name : undefined;
   const startingWorkflow = useMemo(
@@ -400,6 +439,12 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const toggleDrawer = useCallback(() => setDrawerOpen((current) => !current), []);
+  const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
+  const showJob = useCallback((jobId: string) => {
+    setFocusedJobId(jobId);
+    setDrawerOpen(true);
+  }, []);
+  const clearFocusedJob = useCallback(() => setFocusedJobId(null), []);
 
   const value = useMemo<JobsContextValue>(
     () => ({
@@ -418,10 +463,15 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       openDrawer,
       closeDrawer,
       toggleDrawer,
+      showJob,
+      focusedJobId,
+      clearFocusedJob,
       setShownJobFilter,
       startJob,
       runWorkflow,
       startingWorkflow,
+      resumeWorkflow,
+      resumingJobId,
       cancelJob: cancelJobImpl,
       stopExternalJob,
       cancelVideoExport,
@@ -443,10 +493,15 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       openDrawer,
       closeDrawer,
       toggleDrawer,
+      showJob,
+      focusedJobId,
+      clearFocusedJob,
       setShownJobFilter,
       startJob,
       runWorkflow,
       startingWorkflow,
+      resumeWorkflow,
+      resumingJobId,
       cancelJobImpl,
       stopExternalJob,
       cancelVideoExport,

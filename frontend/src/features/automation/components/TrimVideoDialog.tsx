@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import { MAX_TRIM_LENGTH_SECONDS, MIN_TRIM_LENGTH_SECONDS } from "@/shared/constants";
-import type { TrimVideoKeep, TrimVideoRunSettings } from "@/shared/types";
+import type { GalleryItem, TrimVideoKeep, TrimVideoRunSettings } from "@/shared/types";
+import { trimPlan } from "@/features/automation/lib/jobPlans";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { DialogActions } from "@/shared/ui/Dialog";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
@@ -21,6 +22,8 @@ interface TrimVideoDialogProps {
   /** A workflow step's settings also carry the start-only choices, which then win. */
   initialSettings: JobSettingsByType["trim_video"] &
     Partial<Pick<TrimVideoRunSettings, "reset_trim">>;
+  /** The files the run takes, counted for the length hint; absent while editing a workflow step. */
+  scopeItems?: readonly GalleryItem[];
   busy?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
@@ -42,6 +45,7 @@ function parseSeconds(value: string): number | null {
 export function TrimVideoDialog({
   scope,
   initialSettings,
+  scopeItems,
   busy = false,
   confirmLabel,
   onConfirm,
@@ -55,6 +59,9 @@ export function TrimVideoDialog({
   const [error, setError] = useState<string | null>(null);
   const hintId = useId();
   const errorId = useId();
+
+  const parsedLength = parseSeconds(length);
+  const plan = scopeItems && parsedLength !== null ? trimPlan(scopeItems, parsedLength) : null;
 
   const handleConfirm = () => {
     if (busy) return;
@@ -88,7 +95,7 @@ export function TrimVideoDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("trim_video")}
-      title={reset ? "Clear trims?" : "Trim videos?"}
+      title={reset ? "Clear trims" : jobTypeLabelFor("trim_video")}
       description={
         reset ? (
           <>Clears the trim of each video so it plays in full. All other edits are kept.</>
@@ -142,7 +149,7 @@ export function TrimVideoDialog({
           )}
         </Field>
         <p id={hintId} className="field__hint">
-          The length as played, so a sped-up video keeps more of its footage.
+          {plan ?? "The length as played, so a sped-up video keeps more of its footage."}
         </p>
         {error && (
           <p id={errorId} className="dialog__error" role="alert">

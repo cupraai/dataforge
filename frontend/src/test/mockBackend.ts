@@ -10,6 +10,7 @@ import type {
   FolderResponse,
   InstructionFileResponse,
   DuplicateGroup,
+  NotificationRecord,
   RestoreCaptionsPreviewResponse,
   StarFailure,
   StarState,
@@ -63,6 +64,8 @@ export interface MockBackendOptions {
   recycleOnDelete?: boolean;
   /** Saved workflows; none unless a test needs them. */
   workflows?: Workflow[];
+  /** The notification feed; empty unless a test needs history. */
+  notifications?: NotificationRecord[];
 }
 
 function normalizeFolderKey(path: string | null | undefined): string | undefined {
@@ -101,6 +104,7 @@ function createMockJob(folderPath: string, jobType: Job["job_type"]): Job {
   const now = new Date().toISOString();
   return {
     undoable: false,
+    finished_cleanly: false,
     generates: false,
     id: `job-${jobType}-${folderPath}`,
     folder: folderPath,
@@ -310,6 +314,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         file_count: 0,
         captioned_count: 0,
         issue_count: 0,
+        cover: [],
       };
 
       parentFolder.subfolders = [...parentFolder.subfolders, createdSubfolder].sort((left, right) =>
@@ -465,6 +470,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           file_count: entry.file_count ?? 0,
           captioned_count: entry.captioned_count ?? 0,
           issue_count: entry.issue_count ?? 0,
+          cover: entry.cover ?? [],
         })),
       });
     }
@@ -713,6 +719,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           name: workflow.name,
           step: index + 1,
           steps: workflow.steps.length,
+          on_failed_files: step.on_failed_files,
         },
       }));
       return jsonResponse({ jobs });
@@ -1375,6 +1382,26 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return job
         ? jsonResponse({ ...job, status: "cancelled", effective_status: "cancelled" })
         : jsonResponse({ detail: "Job not found" }, 404);
+    }
+
+    if (url.pathname === "/api/notifications" || url.pathname === "/api/notifications/read") {
+      return jsonResponse({ notifications: options.notifications ?? [] });
+    }
+
+    if (url.pathname.endsWith("/resume-workflow") && method === "POST") {
+      const jobId = url.pathname.split("/").at(-2);
+      const stopped = options.jobs?.find(({ id }) => id === jobId);
+      const run = stopped?.workflow_run;
+      if (!stopped || !run) return jsonResponse({ detail: "Job not found" }, 404);
+      const jobs = (options.jobs ?? [])
+        .filter((job) => job.workflow_run?.id === run.id && job.workflow_run.step >= run.step)
+        .map((job) => ({
+          ...createMockJob(job.folder, job.job_type),
+          id: `${job.id}-resumed`,
+          settings: job.settings,
+          workflow_run: job.workflow_run,
+        }));
+      return jsonResponse({ jobs });
     }
 
     if (url.pathname.startsWith("/api/jobs/") && method === "DELETE") {

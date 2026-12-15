@@ -7,6 +7,7 @@ import type {
   JobResultsResponse,
   JobsResponse,
   JobUndoResponse,
+  WorkflowRunResponse,
 } from "@/shared/types";
 
 export async function fetchLatestFolderJob(
@@ -59,6 +60,13 @@ export async function cancelJob(jobId: string): Promise<Job> {
 /** Takes back a finished caption job's writes; the server allows it once. */
 export async function undoJob(jobId: string): Promise<JobUndoResponse> {
   return requestJson<JobUndoResponse>(`/api/jobs/${jobId}/undo`, { method: "POST" });
+}
+
+/** Runs a stopped workflow step again, then the steps it stopped, on the run's own scope. */
+export async function resumeWorkflow(jobId: string): Promise<WorkflowRunResponse> {
+  return requestJson<WorkflowRunResponse>(`/api/jobs/${jobId}/resume-workflow`, {
+    method: "POST",
+  });
 }
 
 export async function deleteJob(jobId: string): Promise<JobDeleteResponse> {

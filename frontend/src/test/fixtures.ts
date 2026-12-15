@@ -64,6 +64,7 @@ export function job(options: Partial<Job> = {}): Job {
   const status = options.status ?? "queued";
   return {
     undoable: false,
+    finished_cleanly: (options.effective_status ?? status) === "completed",
     generates: false,
     id: "job-1",
     folder,
@@ -134,6 +135,7 @@ export const homeFolder: FolderResponse = {
       file_count: 1,
       captioned_count: 0,
       issue_count: 0,
+      cover: [],
     },
     {
       name: "Empty",
@@ -142,6 +144,7 @@ export const homeFolder: FolderResponse = {
       file_count: 0,
       captioned_count: 0,
       issue_count: 0,
+      cover: [],
     },
   ],
   items: [

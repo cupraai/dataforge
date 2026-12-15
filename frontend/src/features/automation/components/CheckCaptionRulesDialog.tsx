@@ -1,10 +1,11 @@
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { InstructionFileSource } from "@/features/automation/components/InstructionFileSource";
 import { instructionApplies } from "@/shared/api/folderInstructions";
 import { CAPTION_RULES_FILENAME } from "@/shared/constants";
 import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
 import { DialogActions } from "@/shared/ui/Dialog";
+import { Button } from "@/shared/ui/Button";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 
 interface CheckCaptionRulesDialogProps {
@@ -13,6 +14,9 @@ interface CheckCaptionRulesDialogProps {
   busy?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
+  /** Opens Folder instructions over the dialog, which waits inert underneath. */
+  onEditInstructions?: () => void;
+  suspended?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -22,6 +26,8 @@ export function CheckCaptionRulesDialog({
   folderPath,
   busy = false,
   confirmLabel,
+  onEditInstructions,
+  suspended = false,
   onConfirm,
   onCancel,
 }: CheckCaptionRulesDialogProps) {
@@ -34,7 +40,7 @@ export function CheckCaptionRulesDialog({
       confirmDisabled={!rulesApply}
       scope={scope}
       icon={jobTypeIconFor("check_caption_rules")}
-      title="Lint captions?"
+      title={jobTypeLabelFor("check_caption_rules")}
       description={
         <>
           Checks each caption against the folder's caption rules. Hits show up as caption issues,
@@ -43,6 +49,7 @@ export function CheckCaptionRulesDialog({
       }
       panelClassName="check-caption-rules-dialog"
       busy={busy}
+      suspended={suspended}
       onConfirm={rulesApply ? onConfirm : undefined}
       onClose={onCancel}
       footer={
@@ -66,8 +73,12 @@ export function CheckCaptionRulesDialog({
 
       {rules?.state.status === "missing" && (
         <p className="field__hint check-caption-rules-dialog__missing">
-          No caption rules apply to this folder yet. Add them in Folder instructions first; they are
-          saved as <strong>{CAPTION_RULES_FILENAME}</strong> and cover every subfolder too.
+          No <strong>{CAPTION_RULES_FILENAME}</strong> applies to this folder yet.{" "}
+          {onEditInstructions && (
+            <Button variant="text" size="xs" onClick={onEditInstructions}>
+              Open Folder instructions
+            </Button>
+          )}
         </p>
       )}
     </GuardedDialog>

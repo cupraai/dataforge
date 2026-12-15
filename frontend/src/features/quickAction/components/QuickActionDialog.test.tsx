@@ -182,6 +182,21 @@ describe("QuickActionDialog", () => {
     expect(screen.getByRole("combobox")).not.toHaveAttribute("aria-activedescendant");
   });
 
+  it("offers to search the gallery when nothing matches, and records nothing", async () => {
+    const user = userEvent.setup();
+    const onSearchGallery = vi.fn<(query: string) => void>();
+    const { onClose } = renderBar({ onSearchGallery });
+
+    await user.type(screen.getByRole("combobox"), " sunset ");
+    expect(screen.queryByText("No matches")).not.toBeInTheDocument();
+    expect(activeOptionName()).toBe('Search the gallery for "sunset"');
+    await user.keyboard("{Enter}");
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onSearchGallery).toHaveBeenCalledWith("sunset");
+    expect(readRecentActionIds()).toEqual([]);
+  });
+
   it("runs a row on click", async () => {
     const user = userEvent.setup();
     const { items, onClose } = renderBar();

@@ -68,7 +68,7 @@ describe("TrimVideoDialog", () => {
     await user.clear(screen.getByLabelText(LENGTH_LABEL));
     await user.click(screen.getByLabelText(RESET_LABEL));
 
-    expect(screen.getByRole("dialog", { name: "Clear trims?" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Clear trims" })).toBeInTheDocument();
     expect(screen.getByLabelText(LENGTH_LABEL)).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Clear trims" }));
     expect(onConfirm).toHaveBeenCalledWith({ max_seconds: 3.5, keep: "end", reset_trim: true });

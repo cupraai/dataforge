@@ -14,6 +14,7 @@ const fetchResults = vi.mocked(fetchJobResults);
 
 const finishedJob: Job = {
   generates: false,
+  finished_cleanly: true,
   undoable: false,
   id: "job-1",
   folder: "C:\\Photos",

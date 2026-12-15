@@ -17,7 +17,9 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from time import monotonic
-from typing import get_args
+from typing import NamedTuple, get_args
+
+from pydantic import TypeAdapter
 
 import events
 import notifications
@@ -84,6 +86,7 @@ from automation.replace_captions import (
     validate_replace_captions_folder,
 )
 from automation.resize import run_resize_job, validate_resize_folder
+from automation.selection import resolve_selected_media
 from automation.set_captions import run_set_captions_job, validate_set_captions_folder
 from automation.showcase_plan import plan_showcase
 from automation.split_video import run_split_video_job, validate_split_video_folder
@@ -117,6 +120,8 @@ from schemas import (
     JobsRemovedEvent,
     JobStatus,
     JobType,
+    OnFailedFiles,
+    WorkflowStep,
 )
 
 ACTIVE_STATUSES = frozenset({"queued", "running"})
@@ -140,6 +145,13 @@ class JobUndoError(ConflictError):
     code = "job_undo_unavailable"
 
 
+class WorkflowResumeError(Exception):
+    """The job did not stop its workflow run, or the run was resumed or went on since."""
+
+
+_WORKFLOW_STEP = TypeAdapter(WorkflowStep)
+
+
 def _utc_now() -> str:
     return datetime.now(tz=UTC).isoformat()
 
@@ -157,6 +169,16 @@ def _stored_int(data: dict[str, object], key: str) -> int:
 def _stored_workflow_run(data: dict[str, object]) -> dict[str, object] | None:
     value = data.get("workflow_run")
     return dict(value) if isinstance(value, dict) else None
+
+
+def _stored_settings(data: dict[str, object]) -> dict[str, object] | None:
+    value = data.get("settings")
+    return dict(value) if isinstance(value, dict) else None
+
+
+def _stored_paths(data: dict[str, object]) -> list[str] | None:
+    value = data.get("paths")
+    return [str(path) for path in value] if isinstance(value, list) else None
 
 
 def _stored_literal[T: str](data: dict[str, object], key: str, allowed: tuple[T, ...]) -> T:
@@ -196,6 +218,10 @@ class Job:
     generates: bool = False
     #: The folder instruction files the run reads, locked while it runs; never stored.
     instruction_files: frozenset[str] = frozenset()
+    #: How it was started, without the paths; ``None`` for jobs from before this was kept.
+    settings: dict[str, object] | None = None
+    #: A workflow step's requested paths, for resuming its run; ``None`` is the whole folder.
+    paths: list[str] | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> Job:
@@ -222,6 +248,8 @@ class Job:
             undoable=data.get("undoable") is True,
             workflow_run=_stored_workflow_run(data),
             generates=data.get("generates") is True,
+            settings=_stored_settings(data),
+            paths=_stored_paths(data),
         )
 
     def to_summary_dict(self) -> dict[str, object]:
@@ -245,10 +273,11 @@ class Job:
             "undoable": self.undoable,
             "workflow_run": self.workflow_run,
             "generates": self.generates,
+            "settings": self.settings,
         }
 
     def to_dict(self) -> dict[str, object]:
-        return {**self.to_summary_dict(), "results": self.results}
+        return {**self.to_summary_dict(), "results": self.results, "paths": self.paths}
 
 
 def _folder_only(validate: Callable[[Path], None]) -> Callable[..., None]:
@@ -573,6 +602,54 @@ class _QueuedRun:
     params: dict[str, object]
 
 
+class JobStep(NamedTuple):
+    """One job to queue: what its runner is given, and what the job keeps about its start."""
+
+    job_type: JobType
+    params: dict[str, object]
+    #: The start request without its paths, kept for Retry, Run again and resuming.
+    settings: dict[str, object] | None = None
+    #: A workflow step's requested paths; ``None`` is the whole folder.
+    paths: list[str] | None = None
+    on_failed_files: OnFailedFiles = "stop"
+
+
+def workflow_job_step(
+    step: WorkflowStep, selected_paths: list[Path] | None, paths: list[str] | None
+) -> JobStep:
+    """``selected_paths`` is ``paths`` resolved; the job keeps ``paths`` as requested."""
+    return JobStep(
+        step.job_type,
+        {
+            **step.settings.model_dump(),
+            "selected_paths": selected_paths,
+            # A step runs on files chosen before a generation could make any.
+            **({"edits_only": True} if step.job_type == "comfy_run" else {}),
+        },
+        settings=step.settings.model_dump(mode="json"),
+        paths=paths,
+        on_failed_files=step.on_failed_files,
+    )
+
+
+def _run_step(job: Job) -> int:
+    step = (job.workflow_run or {}).get("step")
+    return step if isinstance(step, int) else 0
+
+
+def _lets_queue_go_on(job: Job) -> bool:
+    if job_outcome.finished_cleanly(job.job_type, job.status, job.stats):
+        return True
+    # A step may let its run go past files that failed, never past a job that failed.
+    if (job.workflow_run or {}).get("on_failed_files") != "continue":
+        return False
+    if job.status == "completed":
+        return True
+    # Failed files alone can fail a job too, with the message its stats give; a crash has its own.
+    file_failure = JOB_SPECS[job.job_type].failure(job.stats, job.generates)
+    return job.status == "failed" and file_failure is not None and job.error in {None, file_failure}
+
+
 def _queue_stop_reason(previous: Job | None) -> str:
     if previous is None:
         return "Not run: the job before it was deleted."
@@ -746,12 +823,21 @@ class JobManager:
             return None
         return Job.from_dict(stored)
 
-    def queue_job(self, job_type: JobType, folder: Path, **params: object) -> Job:
+    def queue_job(
+        self,
+        job_type: JobType,
+        folder: Path,
+        *,
+        start_settings: dict[str, object] | None = None,
+        **params: object,
+    ) -> Job:
         """``params`` go to the runner; validated now and again when a queued job starts."""
         folder = resolve_path(folder.expanduser())
         JOB_SPECS[job_type].validate(folder, **params)
 
-        jobs, start_now = self._register_jobs(folder, [(job_type, params)])
+        jobs, start_now = self._register_jobs(
+            folder, [JobStep(job_type, params, settings=start_settings)]
+        )
         if start_now is not None:
             self._spawn_worker(start_now)
         return jobs[0]
@@ -759,18 +845,79 @@ class JobManager:
     def queue_workflow(
         self,
         folder: Path,
-        steps: Sequence[tuple[JobType, dict[str, object]]],
+        steps: Sequence[JobStep],
         name: str,
     ) -> list[Job]:
         """Only the first step is validated now; earlier steps may create what a later one needs."""
         if not steps:
             raise ValueError("A workflow needs at least one step")
         folder = resolve_path(folder.expanduser())
-        first_type, first_params = steps[0]
-        JOB_SPECS[first_type].validate(folder, **first_params)
+        JOB_SPECS[steps[0].job_type].validate(folder, **steps[0].params)
 
         run_tag: dict[str, object] = {"id": uuid.uuid4().hex, "name": name}
         jobs, start_now = self._register_jobs(folder, steps, run_tag)
+        if start_now is not None:
+            self._spawn_worker(start_now)
+        return jobs
+
+    def resume_workflow(self, job_id: str) -> list[Job] | None:
+        """Queue the step that stopped its run again, then the steps it kept from running.
+
+        ``None`` when no such job exists. The jobs keep their settings, the run's scope, its id and
+        its step numbers. Raises :class:`WorkflowResumeError` when the job did not stop its run, and
+        ``ValueError`` when a file of the scope is gone or the first step no longer validates.
+        """
+        stopped = self.get_job(job_id)
+        if stopped is None:
+            return None
+        run = stopped.workflow_run
+        if run is None or stopped.settings is None or stopped.status in ACTIVE_STATUSES:
+            raise WorkflowResumeError("Only a finished workflow step can resume its run")
+        if _lets_queue_go_on(stopped):
+            raise WorkflowResumeError("This step did not stop its workflow run")
+
+        step = _run_step(stopped)
+        skipped: list[Job] = []
+        for stored in jobs_store.list_workflow_run_jobs(str(run.get("id"))):
+            later = Job.from_dict(stored)
+            if later.id == stopped.id or _run_step(later) < step:
+                continue
+            # The run's own later steps were queued with it; anything else is a resume since.
+            never_ran = later.status == "cancelled" and later.started_at is None
+            if _run_step(later) == step or not never_ran:
+                raise WorkflowResumeError("This workflow run was resumed or went on since")
+            skipped.append(later)
+
+        folder = resolve_path(Path(stopped.folder))
+        selected_paths = resolve_selected_media(folder, stopped.paths)
+        steps = [
+            workflow_job_step(
+                _WORKFLOW_STEP.validate_python(
+                    {
+                        "job_type": job.job_type,
+                        "settings": job.settings,
+                        "on_failed_files": (job.workflow_run or {}).get("on_failed_files", "stop"),
+                    }
+                ),
+                selected_paths,
+                stopped.paths,
+            )
+            for job in [stopped, *sorted(skipped, key=_run_step)]
+        ]
+        JOB_SPECS[steps[0].job_type].validate(folder, **steps[0].params)
+
+        # Their replacements take their place; the stopped step stays as the run's history.
+        for job in skipped:
+            self.delete_job(job.id)
+        run_tag = {"id": run.get("id"), "name": run.get("name")}
+        steps_total = run.get("steps")
+        jobs, start_now = self._register_jobs(
+            folder,
+            steps,
+            run_tag,
+            first_step=step,
+            step_count=steps_total if isinstance(steps_total, int) else None,
+        )
         if start_now is not None:
             self._spawn_worker(start_now)
         return jobs
@@ -908,8 +1055,11 @@ class JobManager:
     def _register_jobs(
         self,
         folder: Path,
-        steps: Sequence[tuple[JobType, dict[str, object]]],
+        steps: Sequence[JobStep],
         workflow_run: dict[str, object] | None = None,
+        *,
+        first_step: int = 1,
+        step_count: int | None = None,
     ) -> tuple[list[Job], _QueuedRun | None]:
         """Queue ``steps`` in order; ``None`` when the first waits in the folder's queue."""
         with self._lock:
@@ -918,13 +1068,19 @@ class JobManager:
 
             jobs: list[Job] = []
             runs: list[_QueuedRun] = []
-            for index, (job_type, params) in enumerate(steps):
+            count = len(steps) if step_count is None else step_count
+            for index, step in enumerate(steps):
                 tag = (
-                    {**workflow_run, "step": index + 1, "steps": len(steps)}
+                    {
+                        **workflow_run,
+                        "step": first_step + index,
+                        "steps": count,
+                        "on_failed_files": step.on_failed_files,
+                    }
                     if workflow_run is not None
                     else None
                 )
-                job, run = self._new_job_unlocked(folder, job_type, params, tag)
+                job, run = self._new_job_unlocked(folder, step, tag)
                 jobs.append(job)
                 runs.append(run)
 
@@ -944,10 +1100,10 @@ class JobManager:
     def _new_job_unlocked(
         self,
         folder: Path,
-        job_type: JobType,
-        params: dict[str, object],
+        step: JobStep,
         workflow_run: dict[str, object] | None,
     ) -> tuple[Job, _QueuedRun]:
+        job_type, params = step.job_type, step.params
         spec = JOB_SPECS[job_type]
         job_id = uuid.uuid4().hex
         job = Job(
@@ -960,6 +1116,8 @@ class JobManager:
             instruction_files=(
                 spec.instruction_files(params) if spec.instruction_files else frozenset()
             ),
+            settings=step.settings,
+            paths=step.paths,
         )
         self._jobs[job_id] = job
         cancel_event = threading.Event()
@@ -1035,9 +1193,7 @@ class JobManager:
                 return None
 
             finished = None if finished_id in self._deleted_ids else self._jobs.get(finished_id)
-            if finished is not None and job_outcome.finished_cleanly(
-                finished.job_type, finished.status, finished.stats
-            ):
+            if finished is not None and _lets_queue_go_on(finished):
                 next_run = queue.pop(0)
                 if not queue:
                     del self._queues[folder]

@@ -7,25 +7,12 @@ import { sameCardOptions } from "@/features/gallery/lib/cardOptions";
 import { formatApiError } from "@/shared/api/http";
 import { useTabList } from "@/shared/hooks/useTabList";
 import {
-  iconAiToolkit,
-  iconBell,
-  iconBrain,
-  iconComfyUi,
   iconFolder,
-  iconGauge,
-  iconHardDrive,
-  iconHistory,
-  iconImage,
-  iconInfo,
-  iconLink,
   iconLoader2,
   iconPalette,
   iconPlug,
   iconSettings,
-  iconVideo,
   iconX,
-  iconZap,
-  type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -66,257 +53,23 @@ import { PerformanceSection } from "./PerformanceSection";
 import { SettingsPageTabs } from "./SettingsPageTabs";
 import { StorageSection } from "./StorageSection";
 import { ThemePicker } from "./ThemePicker";
+import {
+  SETTINGS_SECTIONS,
+  type Group,
+  type Page,
+  type PageId,
+  type Section,
+  type SectionId,
+  type SettingsPageTarget,
+} from "../lib/settingsSections";
 
-type SectionId = "appearance" | "notifications" | "vision" | "integrations" | "data" | "about";
-
-type PageId =
-  | "appearance"
-  | "gallery"
-  | "editor"
-  | "notifications"
-  | "server"
-  | "sampling"
-  | "media"
-  | "integrations"
-  | "storage"
-  | "data"
-  | "about"
-  | "performance";
-
-interface Group {
-  title: string;
-  icon: AppIcon;
-  hint?: string;
-  /** Fields in layout order; a row of two sits side by side. */
-  rows: AppSettingKey[][];
-  probe?: ProbedService;
-}
-
-interface Page {
-  id: PageId;
-  label: string;
-  groups: Group[];
-  /** Groups sit side by side instead of stacking. */
-  columns?: boolean;
-}
-
-interface Section {
-  id: SectionId;
-  label: string;
-  caption: string;
-  icon: AppIcon;
-  /** A section with more than one page shows them as tabs under its header. */
-  pages: Page[];
-}
-
-const samplingRows = (mode: "thinking" | "instruct"): AppSettingKey[][] => [
-  [`${mode}_temperature`],
-  [`${mode}_top_p`, `${mode}_min_p`],
-  [`${mode}_presence_penalty`],
-  [`${mode}_repeat_penalty`],
-];
-
-const SECTIONS: Section[] = [
-  {
-    id: "appearance",
-    label: "Appearance",
-    caption: "Color scheme, gallery, editor",
-    icon: iconPalette,
-    pages: [
-      {
-        id: "appearance",
-        label: "Color scheme",
-        groups: [],
-      },
-      {
-        id: "gallery",
-        label: "Gallery",
-        groups: [],
-      },
-      {
-        id: "editor",
-        label: "Editor",
-        groups: [],
-      },
-    ],
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    caption: "Desktop alerts",
-    icon: iconBell,
-    pages: [
-      {
-        id: "notifications",
-        label: "Notifications",
-        groups: [],
-      },
-    ],
-  },
-  {
-    id: "vision",
-    label: "Vision model",
-    caption: "Server, sampling, media",
-    icon: iconBrain,
-    pages: [
-      {
-        id: "server",
-        label: "Server",
-        groups: [
-          {
-            title: "Connection",
-            icon: iconLink,
-            hint: "An OpenAI-compatible server for Auto-caption, Verify captions, and Edit captions.",
-            rows: [["vision_base_url"], ["vision_api_key", "vision_model"]],
-            probe: "vision",
-          },
-          {
-            title: "Limits",
-            icon: iconGauge,
-            hint: "Max tokens caps for each reply from the server.",
-            rows: [["vision_max_tokens", "vision_top_k", "draft_caption_threshold"]],
-          },
-        ],
-      },
-      {
-        id: "sampling",
-        label: "Sampling",
-        columns: true,
-        groups: [
-          {
-            title: "Thinking",
-            icon: iconBrain,
-            rows: samplingRows("thinking"),
-          },
-          {
-            title: "Thinking off",
-            icon: iconZap,
-            rows: samplingRows("instruct"),
-          },
-        ],
-      },
-      {
-        id: "media",
-        label: "Media input",
-        groups: [
-          {
-            title: "Stills",
-            icon: iconImage,
-            hint: "Images, and a GIF's first frame, are downscaled to fit this budget. Lower it first when VRAM or context runs out.",
-            rows: [["image_max_pixels"]],
-          },
-          {
-            title: "Video",
-            icon: iconVideo,
-            hint: "Frames are spread across the clip. Their budget falls from the short-clip value at 7 s to the long-clip value at 20 s. Fewer or smaller frames save VRAM and context.",
-            rows: [
-              ["video_keyframes_per_second", "video_max_keyframes"],
-              ["video_frame_max_pixels", "video_frame_min_pixels"],
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "integrations",
-    label: "Integrations",
-    caption: "Generation and training",
-    icon: iconPlug,
-    pages: [
-      {
-        id: "integrations",
-        label: "Integrations",
-        groups: [
-          {
-            title: "ComfyUI",
-            icon: iconComfyUi,
-            hint: "Used by Run ComfyUI workflow, LoRA showcase, and the editor's Fill tool. Enter the server's origin, not a page within it.",
-            rows: [["comfy_base_url"]],
-            probe: "comfy",
-          },
-          {
-            title: "Generative fill",
-            icon: iconComfyUi,
-            hint: "File names as ComfyUI lists them, for the editor's Fill tool on Qwen-Image 2.1. Fast runs the Turbo LoRA at its own 8 steps and CFG 1.",
-            rows: [
-              ["fill_diffusion_model", "fill_text_encoder"],
-              ["fill_vae", "fill_turbo_lora"],
-              ["fill_quality_steps", "fill_quality_cfg"],
-            ],
-          },
-          {
-            title: "Ostris AI-Toolkit",
-            icon: iconAiToolkit,
-            hint: "Shows its training runs in the jobs drawer. Enter the server's origin, not a page within it.",
-            rows: [["ai_toolkit_base_url"]],
-            probe: "ai_toolkit",
-          },
-          {
-            title: "Fizgig",
-            icon: iconBrain,
-            hint: "Shows its training runs in the jobs drawer. Fizgig must run on this computer without a web password.",
-            rows: [["fizgig_base_url"]],
-            probe: "fizgig",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "data",
-    label: "Data",
-    caption: "History and cache",
-    icon: iconHardDrive,
-    pages: [
-      {
-        id: "data",
-        label: "History",
-        groups: [
-          {
-            title: "History",
-            icon: iconHistory,
-            hint: "Finished jobs and notifications past this age are deleted. 0 keeps everything.",
-            rows: [["job_history_days", "notification_history_days"]],
-          },
-        ],
-      },
-      {
-        id: "storage",
-        label: "Storage",
-        groups: [
-          { title: "Thumbnail cache", icon: iconHardDrive, rows: [["thumbnail_cache_max_mb"]] },
-        ],
-      },
-    ],
-  },
-  {
-    id: "about",
-    label: "About",
-    caption: "Version and performance",
-    icon: iconInfo,
-    pages: [
-      {
-        id: "about",
-        label: "About",
-        groups: [],
-      },
-      {
-        id: "performance",
-        label: "Performance",
-        groups: [],
-      },
-    ],
-  },
-];
-
-const SECTION_IDS = SECTIONS.map((entry) => entry.id);
+const SECTION_IDS = SETTINGS_SECTIONS.map((entry) => entry.id);
 
 const keysOf = (page: Page): AppSettingKey[] => page.groups.flatMap((group) => group.rows.flat());
 
 /** Where a setting lives, so a refused value can be shown. */
 const HOME_OF = Object.fromEntries(
-  SECTIONS.flatMap((entry) =>
+  SETTINGS_SECTIONS.flatMap((entry) =>
     entry.pages.flatMap((page) => keysOf(page).map((key) => [key, [entry.id, page.id]])),
   ),
 ) as Record<AppSettingKey, [SectionId, PageId]>;
@@ -354,9 +107,11 @@ interface SaveError {
 
 interface SettingsDialogProps {
   onClose: () => void;
+  /** Opens on this page instead of the first. */
+  initialPage?: SettingsPageTarget;
 }
 
-export function SettingsDialog({ onClose }: SettingsDialogProps) {
+export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const queryClient = useQueryClient();
   // Each opening waits for fresh settings; the draft keeps that response as its baseline.
   const settingsQuery = useQuery({
@@ -404,18 +159,20 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const saving = save.isPending;
   const [editor, setEditor] = useState(savedEditor);
   const updateUiSettings = useUpdateUiSettings();
-  const [section, setSection] = useState<SectionId>("appearance");
-  const [openPages, setOpenPages] = useState<Partial<Record<SectionId, PageId>>>({});
+  const [section, setSection] = useState<SectionId>(initialPage?.section ?? "appearance");
+  const [openPages, setOpenPages] = useState<Partial<Record<SectionId, PageId>>>(() =>
+    initialPage ? { [initialPage.section]: initialPage.page } : {},
+  );
   const [error, setError] = useState<SaveError | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const [probes, setProbes] = useState<Partial<Record<ProbedService, ProbeState>>>({});
   const tabs = useTabList(SECTION_IDS, section, setSection, "vertical");
-  const active = SECTIONS.find((entry) => entry.id === section) ?? SECTIONS[0];
+  const active = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0];
   const pageOf = (entry: Section) =>
     entry.pages.find((page) => page.id === openPages[entry.id]) ?? entry.pages[0];
   // Every page stays mounted, so data that is costly to read waits until its page is shown.
   const isShown = (page: Page) =>
-    SECTIONS.some((entry) => entry.id === section && pageOf(entry).id === page.id);
+    SETTINGS_SECTIONS.some((entry) => entry.id === section && pageOf(entry).id === page.id);
   const showPage = (entry: SectionId, page: PageId) =>
     setOpenPages((current) => ({ ...current, [entry]: page }));
 
@@ -704,7 +461,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
           Settings
         </p>
         <nav {...tabs.tabListProps} aria-label="Settings sections" className="settings-dialog__nav">
-          {SECTIONS.map((entry) => (
+          {SETTINGS_SECTIONS.map((entry) => (
             <button
               key={entry.id}
               {...tabs.tabProps(entry.id)}
@@ -751,7 +508,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
           />
         </header>
 
-        {SECTIONS.map((entry) => (
+        {SETTINGS_SECTIONS.map((entry) => (
           <div key={entry.id} {...tabs.panelProps(entry.id)} className="settings-dialog__pane">
             {entry.pages.length > 1 ? (
               <SettingsPageTabs

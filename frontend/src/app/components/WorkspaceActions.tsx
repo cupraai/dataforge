@@ -26,7 +26,12 @@ import { CancelJobDialog } from "@/features/jobs/components/CancelJobDialog";
 import { WorkflowsMenu } from "@/features/workflows/components/WorkflowsMenu";
 import { JobStatusBadge } from "@/features/jobs/components/JobStatusBadge";
 import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
-import { failedCountFromStats } from "@/features/jobs/lib/jobFileResults";
+import { useJobFileResults } from "@/features/jobs/hooks/useJobFileResults";
+import {
+  countFailedResults,
+  failedCountFromStats,
+  failedResultPaths,
+} from "@/features/jobs/lib/jobFileResults";
 import { jobUnitWord } from "@/features/jobs/lib/jobInsights";
 import { dismissJob, readDismissedJobIds } from "@/features/jobs/lib/jobSeen";
 import { Menu, MenuFooter, MenuItem } from "@/shared/ui/Menu";
@@ -41,6 +46,7 @@ import {
   iconSquareExclamationPoint,
   iconBan,
   iconListOrdered,
+  iconRotateCcw,
   iconCircleAlert,
   iconSearchCheck,
   iconTriangleAlert,
@@ -303,11 +309,13 @@ function JobActivity({
   queued,
   onDismiss,
   onShowJobs,
+  onRetryFailed,
 }: {
   job: Job;
   queued: readonly Job[];
   onDismiss: () => void;
   onShowJobs?: () => void;
+  onRetryFailed?: (paths: string[]) => void;
 }) {
   const timeLabel = useJobTimeLabel(job);
   const active = isActiveJobStatus(job.status);
@@ -317,6 +325,9 @@ function JobActivity({
     failedCount > 0 ? `${failedCount} ${failedCount === 1 ? "file" : "files"} failed.` : null;
   const error = jobErrorMessage(job);
   const message = error ?? jobWarningMessage(job) ?? failedNote;
+  // The stats count failures, but a retry needs their paths, so the results load up front.
+  const { results } = useJobFileResults(job, Boolean(onRetryFailed) && failedCount > 0);
+  const retryCount = countFailedResults(results);
 
   return (
     <>
@@ -381,6 +392,16 @@ function JobActivity({
         >
           <Icon icon={error ? iconCircleAlert : iconTriangleAlert} />
           {message}
+          {retryCount > 0 && onRetryFailed && (
+            <Button
+              icon={iconRotateCcw}
+              variant="text"
+              size="xs"
+              onClick={() => onRetryFailed(failedResultPaths(results))}
+            >
+              Retry {retryCount} failed
+            </Button>
+          )}
           {failedCount > 0 && onShowJobs && (
             <Button variant="text" size="xs" onClick={onShowJobs}>
               Show in Jobs
@@ -411,6 +432,12 @@ export function WorkspaceActivity({ panel }: { panel: AutomationActions }) {
             queued={panel.queuedJobs}
             onDismiss={() => setDismissedJobIds(dismissJob(shownJob.id))}
             onShowJobs={panel.onShowJobs}
+            onRetryFailed={
+              // A failed generation has no file to retry on; starting the job again is the retry.
+              panel.onRetryFailed && !shownJob.generates
+                ? (paths) => panel.onRetryFailed?.(shownJob, paths)
+                : undefined
+            }
           />
         )}
       </Collapse>

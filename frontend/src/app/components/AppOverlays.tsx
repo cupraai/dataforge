@@ -87,6 +87,7 @@ export function AppOverlays({
           items={quickAction.items}
           recentItems={quickAction.recentItems}
           onClose={quickAction.close}
+          onSearchGallery={quickAction.searchGallery}
         />
       )}
 
@@ -182,7 +183,7 @@ export function AppOverlays({
         />
       )}
 
-      {settings.open && <SettingsDialog onClose={settings.close} />}
+      {settings.open && <SettingsDialog onClose={settings.close} initialPage={settings.target} />}
       {shortcuts.open && <ShortcutsDialog onClose={shortcuts.close} />}
     </>
   );

@@ -1,8 +1,9 @@
 import threading
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 from candidate_pairing import candidate_name_for
 from captions import (
@@ -34,17 +35,46 @@ from media_stars import folder_star_times, star_time, starred_at_text
 from quality_findings import current_quality_findings
 from safetensors_header import model_info
 
-_EMPTY_SUMMARY = {
-    "file_count": 0,
-    "captioned_count": 0,
-    "issue_count": 0,
-    "duplicate_count": 0,
-}
+
+class FolderCoverEntry(TypedDict):
+    path: str
+    modified_at: str
+    size: int
+
+
+class FolderSummary(TypedDict):
+    file_count: int
+    captioned_count: int
+    issue_count: int
+    duplicate_count: int
+    cover: list[FolderCoverEntry]
+
+
+#: A folder card's mosaic is 2x2.
+FOLDER_COVER_SIZE = 4
+
+# Audio thumbnails are waveforms and models have none, so neither pictures a folder.
+_COVER_MEDIA_TYPES = frozenset({"image", "gif", "video"})
+
+
+def _empty_summary() -> FolderSummary:
+    return {
+        "file_count": 0,
+        "captioned_count": 0,
+        "issue_count": 0,
+        "duplicate_count": 0,
+        "cover": [],
+    }
+
+
+def _copy_summary(summary: FolderSummary) -> FolderSummary:
+    """The cache keeps its own cover, so a caller changing the returned one cannot reach it."""
+    return {**summary, "cover": [FolderCoverEntry(**entry) for entry in summary["cover"]]}
 
 
 class _SummaryCacheEntry(NamedTuple):
     fingerprint: tuple
-    result: dict[str, int]
+    result: FolderSummary
 
 
 _summary_cache: dict[str, _SummaryCacheEntry] = {}
@@ -96,7 +126,22 @@ def _summary_signature(scan: FolderScan) -> tuple:
     return tuple(sorted(signatures))
 
 
-def _summarize_scan_uncached(scan: FolderScan) -> dict[str, int]:
+def folder_cover(media: Iterable[ScannedEntry]) -> list[FolderCoverEntry]:
+    """The oldest pictured files by creation time; without a birthtime, the modified time."""
+    pictured = [entry for entry in media if get_media_type(entry.path) in _COVER_MEDIA_TYPES]
+    pictured.sort(
+        key=lambda entry: (
+            entry.mtime if entry.birthtime is None else entry.birthtime,
+            entry.name.lower(),
+        )
+    )
+    return [
+        {"path": str(entry.path), "modified_at": _iso_time(entry.mtime), "size": entry.size}
+        for entry in pictured[:FOLDER_COVER_SIZE]
+    ]
+
+
+def _summarize_scan_uncached(scan: FolderScan) -> FolderSummary:
     captioned_count = 0
     issue_count = 0
     duplicate_count = 0
@@ -121,13 +166,14 @@ def _summarize_scan_uncached(scan: FolderScan) -> dict[str, int]:
         "captioned_count": captioned_count,
         "issue_count": issue_count,
         "duplicate_count": duplicate_count,
+        "cover": folder_cover(scan.media),
     }
 
 
-def summarize_folder_contents(folder: Path) -> dict[str, int]:
+def summarize_folder_contents(folder: Path) -> FolderSummary:
     scan = scan_folder(folder)
     if scan is None:
-        return dict(_EMPTY_SUMMARY)
+        return _empty_summary()
 
     folder_key = str(folder.resolve())
     fingerprint = _summary_signature(scan)
@@ -135,12 +181,12 @@ def summarize_folder_contents(folder: Path) -> dict[str, int]:
     with _summary_cache_lock:
         cached = _summary_cache.get(folder_key)
         if cached is not None and cached.fingerprint == fingerprint:
-            return dict(cached.result)
+            return _copy_summary(cached.result)
 
     result = _summarize_scan_uncached(scan)
 
     with _summary_cache_lock:
-        _summary_cache[folder_key] = _SummaryCacheEntry(fingerprint, dict(result))
+        _summary_cache[folder_key] = _SummaryCacheEntry(fingerprint, _copy_summary(result))
 
     return result
 

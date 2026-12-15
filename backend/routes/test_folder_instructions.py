@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from automation.jobs import JOB_SPECS, Job, JobType, job_manager
+from automation.jobs import JOB_SPECS, Job, JobStep, JobType, job_manager
 from caption_rules import STARTER_CAPTION_RULES
 from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
 from routes._test_client import client
@@ -312,7 +312,9 @@ class InstructionsLockedByJobTests(unittest.TestCase):
                 ({}, set()),
             ):
                 with self.subTest(params=params):
-                    job, _run = job_manager._new_job_unlocked(root, "edit_captions", params, None)
+                    job, _run = job_manager._new_job_unlocked(
+                        root, JobStep("edit_captions", params), None
+                    )
                     self.assertEqual(job.instruction_files, expected)
 
     def test_a_job_that_reads_no_instructions_locks_nothing(self) -> None:

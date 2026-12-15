@@ -1,5 +1,5 @@
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useCallback, useState } from "react";
 import { DialogActions } from "@/shared/ui/Dialog";
@@ -39,7 +39,7 @@ export function AutoAdjustDialog({
       unsavedChanges={replace || reset}
       scope={scope}
       icon={jobTypeIconFor("auto_adjust")}
-      title={reset ? "Reset color adjustments?" : "Auto-adjust media?"}
+      title={reset ? "Reset color adjustments" : jobTypeLabelFor("auto_adjust")}
       description={
         reset ? (
           <>Resets color adjustments on each image and video. All other edits are kept.</>

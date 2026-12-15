@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchComfyPresets } from "@/features/automation/api/jobs";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
+import type { JobEstimator } from "@/features/jobs/lib/jobEstimate";
 import type { ComfyPresetSummary, ComfyShowcaseJobSettings, GalleryItem } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
@@ -173,6 +174,25 @@ describe("ComfyShowcaseDialog", () => {
       caption_from_prompt: false,
       make_sheet: false,
     });
+  });
+
+  it("estimates the run from the preset's past runs, one generation per item and LoRA", async () => {
+    installMockBackend();
+    const estimate = vi.fn<JobEstimator>().mockReturnValue(240);
+    renderWithQueryClient(
+      <ComfyShowcaseDialog
+        scope={SCOPE}
+        initialSettings={settings({ subject_loras: [FIRST, SECOND] })}
+        folderItems={[]}
+        estimate={estimate}
+        onConfirm={vi.fn<(body: ComfyShowcaseJobSettings) => void>()}
+        onCancel={vi.fn<() => void>()}
+      />,
+    );
+
+    await screen.findByRole("radio", { name: "t2i" });
+    expect(estimate).toHaveBeenLastCalledWith({ jobType: "comfy_showcase", preset: "t2i" }, 2);
+    expect(screen.getByText(/about 4/)).toBeInTheDocument();
   });
 
   it("adds, duplicates and turns off items, counting only those that render", async () => {

@@ -2,7 +2,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useJobs } from "@/features/jobs/context/JobsContext";
 import { useUndoJob } from "@/features/jobs/hooks/useJobUndoNotifications";
 import { useJobHistory } from "@/features/jobs/hooks/useJobHistory";
@@ -19,27 +19,20 @@ import {
 } from "@/features/jobs/lib/jobFilters";
 import { groupJobsForDrawer } from "@/features/jobs/lib/jobInsights";
 import { isUnseenJob } from "@/features/jobs/lib/jobSeen";
-import { DialogShell } from "@/shared/ui/DialogShell";
+import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
+import { stoppedWorkflowSteps } from "@/features/jobs/lib/workflowResume";
 import {
-  iconBot,
-  iconCopyCheck,
-  iconBadgeCheck,
-  iconFilterX,
-  iconFolder,
-  iconMessageWarning,
-  iconSquareExclamationPoint,
-  iconX,
-} from "@/shared/icons";
+  jobReviewFollowUps,
+  type CurrentJobActions,
+  type JobFollowUp,
+} from "@/features/jobs/lib/jobFollowUps";
+import { DialogShell } from "@/shared/ui/DialogShell";
+import { iconBot, iconFilterX, iconFolder, iconPlay, iconX } from "@/shared/icons";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useTicker } from "@/shared/hooks/useTicker";
 import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import { classNames } from "@/shared/lib/classNames";
-import {
-  isActiveJobStatus,
-  queuedFolderJobs,
-  queueSpot,
-  runningJobCount,
-} from "@/features/jobs/lib/jobs";
+import { queuedFolderJobs, queueSpot, runningJobCount } from "@/features/jobs/lib/jobs";
 import {
   EXTERNAL_TRAINER_LABELS,
   externalJobKey,
@@ -49,98 +42,18 @@ import { ExternalJobCard } from "./ExternalJobCard";
 import { VideoExportCard } from "./VideoExportCard";
 import { Icon } from "@/shared/ui/Icon";
 import { CancelJobDialog } from "./CancelJobDialog";
-import { JobCard, type JobFollowUp } from "./JobCard";
+import { JobCard } from "./JobCard";
 import { JobsSectionTitle } from "./JobsSectionTitle";
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
 import type { Job } from "@/shared/types";
-import { reviewScopeSuffix } from "@/features/gallery/lib/reviewScope";
 
 const RETICK_MS = 30_000;
-
-/** The jobs that flag caption issues for the resolver. */
-const ISSUE_JOB_TYPES: ReadonlySet<string> = new Set(["verify_captions", "check_caption_rules"]);
-
-/** The open folder's automation handlers; cards for other folders get none. */
-export type CurrentJobActions = Pick<
-  AutomationActions,
-  | "job"
-  | "onOpenItem"
-  | "onRetryFailed"
-  | "reviewScope"
-  | "issueCount"
-  | "onResolveIssues"
-  | "duplicateGroupCount"
-  | "onResolveDuplicates"
-  | "qualityCount"
-  | "onReviewQuality"
-  | "candidateCount"
-  | "onReviewCandidates"
->;
+/** How long a card Show job brought into view stays marked. */
+const MARK_MS = 2400;
 
 interface JobsDialogProps {
   currentActions?: Partial<CurrentJobActions>;
   currentFolder?: string;
   onOpenFolder: (folderPath: string) => void;
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-/** The folder's review queues, offered on the job that filled them: its latest run. */
-function followUpsFor(
-  job: Job,
-  actions: Partial<CurrentJobActions> | undefined,
-  closeDrawer: () => void,
-): JobFollowUp[] {
-  if (!actions?.job || actions.job.id !== job.id || isActiveJobStatus(job.status)) return [];
-
-  const thenClose = (action: (() => void) | undefined) => () => {
-    closeDrawer();
-    action?.();
-  };
-  const followUps: JobFollowUp[] = [];
-  const { issueCount = 0, duplicateGroupCount = 0, qualityCount = 0, candidateCount = 0 } = actions;
-  const within = reviewScopeSuffix(actions.reviewScope);
-
-  if (issueCount > 0 && actions.onResolveIssues && ISSUE_JOB_TYPES.has(job.job_type)) {
-    followUps.push({
-      label: `Review ${plural(issueCount, "issue")}${within}`,
-      icon: iconMessageWarning,
-      onClick: thenClose(actions.onResolveIssues),
-    });
-  }
-  if (
-    duplicateGroupCount > 0 &&
-    actions.onResolveDuplicates &&
-    job.job_type === "find_duplicates"
-  ) {
-    followUps.push({
-      label: `Resolve ${plural(duplicateGroupCount, "duplicate group")}${within}`,
-      icon: iconCopyCheck,
-      onClick: thenClose(actions.onResolveDuplicates),
-    });
-  }
-  if (qualityCount > 0 && actions.onReviewQuality && job.job_type === "check_quality") {
-    followUps.push({
-      label: `Review ${plural(qualityCount, "flagged file")}${within}`,
-      icon: iconBadgeCheck,
-      onClick: thenClose(actions.onReviewQuality),
-    });
-  }
-  if (
-    candidateCount > 0 &&
-    actions.onReviewCandidates &&
-    job.job_type === "comfy_run" &&
-    !job.generates
-  ) {
-    followUps.push({
-      label: `Review ${plural(candidateCount, "candidate")}${within}`,
-      icon: iconSquareExclamationPoint,
-      onClick: thenClose(actions.onReviewCandidates),
-    });
-  }
-  return followUps;
 }
 
 export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: JobsDialogProps) {
@@ -156,6 +69,10 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
     stoppingExternalJobKey,
     stopExternalJob,
     deleteJob,
+    resumeWorkflow,
+    resumingJobId,
+    focusedJobId,
+    clearFocusedJob,
     seenAtMs,
     setShownJobFilter,
   } = useJobs();
@@ -197,6 +114,42 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
   }
 
   const overlayAbove = !closing && (lightboxOpen || cancelTarget !== null);
+
+  // Show job: a filter hiding the card gives way, then the card scrolls into view and is marked.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [markedJobId, setMarkedJobId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusedJobId) return;
+    if (!drawerOpen) {
+      clearFocusedJob();
+      return;
+    }
+    const target = jobs.find((job) => job.id === focusedJobId);
+    if (target && !matchesJobFilters(target, filters, currentFolder)) {
+      updateUiSettings({ jobsDrawerFilters: DEFAULT_JOB_FILTERS });
+      return;
+    }
+    const card = contentRef.current?.querySelector(`[data-job-id="${focusedJobId}"]`);
+    // A job only in history waits for its page to load, which re-runs this with `history.jobs`.
+    if (!card) return;
+    card.scrollIntoView?.({ block: "nearest" });
+    setMarkedJobId(focusedJobId);
+    clearFocusedJob();
+  }, [
+    clearFocusedJob,
+    currentFolder,
+    drawerOpen,
+    filters,
+    focusedJobId,
+    history.jobs,
+    jobs,
+    updateUiSettings,
+  ]);
+  useEffect(() => {
+    if (!markedJobId) return;
+    const timer = window.setTimeout(() => setMarkedJobId(null), MARK_MS);
+    return () => window.clearTimeout(timer);
+  }, [markedJobId]);
 
   if (!drawerOpen && !closing) return null;
 
@@ -241,6 +194,23 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
     closeDrawer();
   };
 
+  const resumeFollowUp = (job: Job): JobFollowUp[] => {
+    const skipped = resumingJobId === job.id ? null : stoppedWorkflowSteps(job, jobs);
+    const step = job.workflow_run?.step;
+    if (!skipped || step === undefined) return [];
+    return [
+      {
+        label: `Resume from step ${step}`,
+        icon: iconPlay,
+        onClick: () =>
+          void resumeWorkflow(
+            job.id,
+            skipped.map(({ id }) => id),
+          ),
+      },
+    ];
+  };
+
   const renderJobCard = (job: Job) => {
     const inCurrentFolder = foldersMatch(job.folder, currentFolder);
     const actions = inCurrentFolder ? currentActions : undefined;
@@ -250,6 +220,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
         key={job.id}
         job={job}
         isNew={isUnseenJob(job, seenAtMs)}
+        marked={markedJobId === job.id}
         nowMs={nowMs}
         isCurrentFolder={inCurrentFolder}
         queueSpot={queueSpot(job, jobs)}
@@ -267,11 +238,28 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
           actions?.onRetryFailed && !job.generates
             ? (paths) => {
                 closeDrawer();
-                actions.onRetryFailed?.(job.job_type, paths);
+                actions.onRetryFailed?.(job, paths);
               }
             : undefined
         }
-        followUps={followUpsFor(job, actions, closeDrawer)}
+        onRunAgain={
+          actions?.onRunAgain && jobDialogSettings(job) !== undefined
+            ? () => {
+                closeDrawer();
+                actions.onRunAgain?.(job);
+              }
+            : undefined
+        }
+        followUps={[
+          ...jobReviewFollowUps(job, actions).map((followUp) => ({
+            ...followUp,
+            onClick: () => {
+              closeDrawer();
+              followUp.onClick();
+            },
+          })),
+          ...resumeFollowUp(job),
+        ]}
         cancelling={cancellingJobId === job.id}
         onCancel={() => setCancelTarget(job)}
         onDelete={(jobId) => {
@@ -348,7 +336,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
           </div>
         )}
 
-        <div className="jobs-dialog__content" data-scroll-lock-allow>
+        <div className="jobs-dialog__content" ref={contentRef} data-scroll-lock-allow>
           {history.error && (
             <p className="jobs-dialog__error" role="alert">
               Could not load job history. {history.error}

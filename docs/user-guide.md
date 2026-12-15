@@ -23,11 +23,11 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 ### Layout
 
-The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, view, **Review**, **Tools**, **Workflows**, and the CPU button (CPU, RAM, and GPU details); the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media.
+The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, view, **Review**, **Tools**, **Workflows**, and the CPU button (CPU, RAM, and GPU details); the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos.
 
 - **Sidebar.** Below 1600px wide it starts collapsed; below 1200px it opens over the gallery.
 - **Breadcrumbs** can also copy the folder path or open it in the system file manager. The drive button switches to another drive, or on Linux and macOS to a mounted volume such as a USB stick or a network share.
-- **Quick actions** (`Ctrl+P`) searches jobs, commands, filters, and folders. Press `?` for the [shortcut list](#keyboard-shortcuts).
+- **Quick actions** (`Ctrl+P`) searches jobs, commands, filters, and folders. The starts of words match too: `acap` finds **Auto-caption**. It also switches the view and sort, shows statistics, opens the Jobs drawer, toggles the sidebar, and opens any Settings page (**Settings: Sampling**). A query nothing matches can be handed to the gallery search. Press `?` for the [shortcut list](#keyboard-shortcuts).
 
 ### Find files
 
@@ -320,6 +320,8 @@ A job runs on the first of these that applies:
 
 The dialog shows the count and freezes the file list when it opens, previews included. An empty scope cannot start a job.
 
+Once a job has run a few times, the scope row adds a rough time, such as "about 12 min", from its last runs (for **Run ComfyUI workflow**, runs of the same preset), including the jobs it would queue behind. **Resize**, **Trim to length**, and **Set captions** also say what they would do to the files in scope, for example how many files shrink or how many videos are longer than the length.
+
 **Exception.** **Run ComfyUI workflow** set to **Generate** and **LoRA showcase** read no files from the scope; a start file is chosen in the dialog. They write to the open folder and run even when it is empty.
 
 ### Running and history
@@ -336,7 +338,10 @@ Jobs run in the background, one per folder at a time; different folders run side
 
 **Heavy jobs take turns.** **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** share a limit across all folders: two at once, or one per eight processor threads on a larger machine. The rest wait as **Queued** and start in order. Other jobs never wait for them.
 
-**After a run.** After a failure, cancellation, warnings, or failed files, the progress strip stays until you dismiss it. When files failed, **Show in Jobs** opens the Jobs drawer, where **Per-file results** lists them and **Retry N failed** runs the job again on just those files. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
+**After a run.** After a failure, cancellation, warnings, or failed files, the progress strip stays until you dismiss it. When files failed, **Retry N failed** runs the job again on just those files, and **Show in Jobs** opens the Jobs drawer, where **Per-file results** lists them. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
+
+- A job's card names the settings it ran with. **Run again** on a finished card in the open folder reopens its dialog with those settings, on the current scope. **Retry N failed** uses them too.
+- A job's notification offers the next step: the review it filled (**Review N issues** and the like), **Retry N failed**, or **Show job**, which opens the Jobs drawer on its card. **Undo** comes first where a job offers it.
 
 ### Workflows
 
@@ -348,6 +353,8 @@ A workflow is a saved chain of jobs, each with its own settings, such as Resize,
 
 - The scope is the selection, else the files in view, fixed when you click **Run workflow**.
 - The steps join the folder's [queue](#running-and-history) back to back and follow its rules: each starts when the one before it finishes cleanly, and a failure cancels the rest.
+- **If files fail** on a step card can be set to **Continue**, so the next step runs even when some files failed. A step that fails outright or is cancelled still stops the run.
+- **Resume from step N** on the card of the step that stopped a run queues that step again, then the steps it stopped, on the run's original files.
 - The first step is checked when you run the workflow; later steps are checked when they start, since an earlier step may create what they need (for example, Backup captions before Restore captions).
 - **Settings are the workflow's own.** Running a workflow does not change what a job's dialog remembers for the folder, and one-run choices, such as **Overwrite existing captions** or **Reset size**, are kept with the step.
 
@@ -541,6 +548,8 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `R` | Inspector: mark the file's caption issue resolved |
 | `E` / `F2` | Inspector: edit / rename the file |
 | `S` | Inspector: star or unstar the file |
+| `C` | Inspector: save a frame from a video or GIF |
+| `F` | Inspector: expand the media view, or dock it beside the gallery again |
 | Wheel, `+` / `-` | Inspector and Fill: zoom an image in / out around the pointer; click toggles zoom, drag pans |
 | `1` / `0` | Inspector and Fill: zoom an image to 100% / fit it |
 | `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept |

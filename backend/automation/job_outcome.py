@@ -166,5 +166,6 @@ def job_response(snapshot: dict[str, object]) -> JobResponse:
             **snapshot,
             "effective_status": effective_status(job_type, status, stats),
             "warning": warning_message(job_type, status, stats),
+            "finished_cleanly": finished_cleanly(job_type, status, stats),
         }
     )

@@ -10,7 +10,7 @@ import { folderKey } from "@/features/folder/lib/folderPath";
 import { loadFolderContents } from "@/features/folder/lib/folderPreferences";
 import { carrySubfolderCounts } from "@/features/folder/lib/subfolderCounts";
 import { folderInstructionsKey } from "@/shared/hooks/useFolderInstructions";
-import type { FolderChild, FolderResponse, SubfolderStats } from "@/shared/types";
+import type { FolderChild, FolderCoverItem, FolderResponse, SubfolderStats } from "@/shared/types";
 
 /** A listing this young is shown as is; older ones are revalidated when shown again. */
 export const FOLDER_STALE_MS = 5_000;
@@ -120,6 +120,18 @@ export function oweSubfolderRecount(queryClient: QueryClient, path: string): voi
   if (fingerprint) queryClient.setQueryData(folderKeys.recount(path), fingerprint);
 }
 
+function sameCover(a: readonly FolderCoverItem[], b: readonly FolderCoverItem[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (entry, index) =>
+        entry.path === b[index].path &&
+        entry.modified_at === b[index].modified_at &&
+        entry.size === b[index].size,
+    )
+  );
+}
+
 function mergeSubfolderStats(
   folder: FolderResponse,
   stats: Map<string, SubfolderStats>,
@@ -133,7 +145,8 @@ function mergeSubfolderStats(
       counts.file_count === subfolder.file_count &&
       counts.captioned_count === subfolder.captioned_count &&
       counts.issue_count === subfolder.issue_count &&
-      counts.duplicate_count === subfolder.duplicate_count
+      counts.duplicate_count === subfolder.duplicate_count &&
+      sameCover(counts.cover, subfolder.cover)
     ) {
       return subfolder;
     }
@@ -145,6 +158,7 @@ function mergeSubfolderStats(
       captioned_count: counts.captioned_count,
       issue_count: counts.issue_count,
       duplicate_count: counts.duplicate_count,
+      cover: counts.cover,
     };
   });
 

@@ -13,10 +13,12 @@ import {
   type JobStartContext,
 } from "@/features/jobs/lib/jobMeta";
 import { isActiveJobStatus, jobTypeLabel } from "@/features/jobs/lib/jobs";
+import { estimateSeconds, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
 import { quickActionRunJobId } from "@/features/quickAction/lib/buildQuickActionItems";
 import { touchRecentAction } from "@/features/quickAction/lib/quickActionHistory";
 import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
 import type { GalleryItemOpenOutcome } from "@/features/gallery/hooks/useGalleryItemDialog";
 
@@ -36,6 +38,9 @@ type UseAutomationHostOptions = {
   requestTransition?: WorkspaceTransition;
   automation: FolderAutomation;
   onEditSysprompt: () => void;
+  /** Opens Folder instructions from a job dialog that needs them. */
+  onEditInstructions?: (kind: InstructionKind) => void;
+  instructionsOpen?: boolean;
   /** What the review counts cover. */
   reviewScope?: ReviewScope;
   issueCount: number;
@@ -47,7 +52,8 @@ type UseAutomationHostOptions = {
   candidateCount: number;
   onReviewCandidates?: () => void;
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;
-  onRetryFailed?: (jobType: JobType, paths: string[]) => void;
+  onRetryFailed?: (job: Job, paths: string[]) => void;
+  onRunAgain?: (job: Job) => void;
 };
 
 export function useAutomationHost({
@@ -64,6 +70,8 @@ export function useAutomationHost({
   requestTransition,
   automation,
   onEditSysprompt,
+  onEditInstructions,
+  instructionsOpen,
   reviewScope,
   issueCount,
   onResolveIssues,
@@ -75,6 +83,7 @@ export function useAutomationHost({
   onReviewCandidates,
   onOpenItem,
   onRetryFailed,
+  onRunAgain,
 }: UseAutomationHostOptions) {
   const { startJob } = automation;
   const jobStart = useJobStartConfirmation(folder, breadcrumbs, startJob, getJobPaths);
@@ -90,6 +99,14 @@ export function useAutomationHost({
   const [pendingScope, setPendingScope] = useState<DialogScopeInfo | null>(null);
 
   const queuedAfter = queuedAfterLabel(automation.folderJob, automation.queuedJobs);
+  const { jobs: knownJobs, folderJob, queuedJobs } = automation;
+  const estimate = useCallback<JobEstimator>(
+    (key, files, ahead = true) => {
+      const before = ahead ? [...(folderJob ? [folderJob] : []), ...queuedJobs] : [];
+      return estimateSeconds(knownJobs, key, files, before);
+    },
+    [folderJob, knownJobs, queuedJobs],
+  );
 
   const workflowHost = useWorkflowHost({
     folder,
@@ -99,6 +116,7 @@ export function useAutomationHost({
     folderItemCount: items.length,
     getJobPaths,
     queuedAfter,
+    estimate,
     comfyEditPresetsAvailable,
     runWorkflow: automation.runWorkflow,
     startingWorkflow: automation.startingWorkflow,
@@ -115,6 +133,9 @@ export function useAutomationHost({
     scopeKind,
     startJob,
     getJobPaths,
+    estimate,
+    onEditInstructions,
+    instructionsOpen,
   });
 
   const {
@@ -150,7 +171,13 @@ export function useAutomationHost({
   );
 
   const requestStart = useCallback(
-    (jobType: JobType, explicitPaths?: string[], explicitKind?: BulkScopeKind) => {
+    (
+      jobType: JobType,
+      explicitPaths?: string[],
+      explicitKind?: BulkScopeKind,
+      // A finished job's own settings, opened instead of the folder's remembered ones.
+      initialSettings?: unknown,
+    ) => {
       // Every trigger already disables blocked jobs; re-checked so a stale flag cannot start one.
       const paths = explicitPaths ?? getJobPaths();
       const itemCount = paths?.length ?? items.length;
@@ -167,7 +194,7 @@ export function useAutomationHost({
           requestJobStart(jobType, paths);
           return;
         }
-        openDialogForJobType(jobType, { scope: targetScope, paths });
+        openDialogForJobType(jobType, { scope: targetScope, paths, initialSettings });
       };
       if (requestTransition) void requestTransition(open);
       else open();
@@ -218,6 +245,7 @@ export function useAutomationHost({
       onReviewCandidates,
       onOpenItem,
       onRetryFailed,
+      onRunAgain,
     }),
     [
       automation.cancelFolderJob,
@@ -239,6 +267,7 @@ export function useAutomationHost({
       onReviewCandidates,
       onOpenItem,
       onRetryFailed,
+      onRunAgain,
       requestStart,
     ],
   );

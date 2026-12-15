@@ -40,8 +40,8 @@ export function GalleryDisplayMenu({ value, onChange }: GalleryDisplayMenuProps)
             label={option.label}
             checked={option.value === value}
             aria-label={option.ariaLabel}
-            aria-keyshortcuts={ariaKeyShortcuts(option.shortcut)}
-            trailing={<ShortcutKeys shortcut={option.shortcut} />}
+            aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS[option.shortcut])}
+            trailing={<ShortcutKeys shortcut={SHORTCUTS[option.shortcut]} />}
             onSelect={() => {
               choose(option.value);
               close();

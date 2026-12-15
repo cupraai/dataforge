@@ -28,7 +28,12 @@ interface QuickActionDialogProps {
   items: QuickActionItem[];
   recentItems: QuickActionItem[];
   onClose: () => void;
+  /** Set while a gallery is on screen; a query nothing matches is offered to its search. */
+  onSearchGallery?: (query: string) => void;
 }
+
+// Made per query, so it never resolves from the recent list.
+const SEARCH_FALLBACK_ID = "search:gallery";
 
 function HighlightedMatch({ text, query }: { text: string; query: string }) {
   const ranges = findSearchMatchRanges(text, query, false);
@@ -52,7 +57,12 @@ function HighlightedMatch({ text, query }: { text: string; query: string }) {
   return <>{parts}</>;
 }
 
-export function QuickActionDialog({ items, recentItems, onClose }: QuickActionDialogProps) {
+export function QuickActionDialog({
+  items,
+  recentItems,
+  onClose,
+  onSearchGallery,
+}: QuickActionDialogProps) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const activeRowRef = useRef<HTMLDivElement>(null);
@@ -61,8 +71,18 @@ export function QuickActionDialog({ items, recentItems, onClose }: QuickActionDi
   const groups = useMemo(() => {
     const trimmed = query.trim();
     const built = trimmed ? rankQuickActionItems(items, query) : recentActionsGroup(recentItems);
+    if (built.length === 0 && trimmed && onSearchGallery) {
+      const search: QuickActionItem = {
+        id: SEARCH_FALLBACK_ID,
+        section: "commands",
+        label: `Search the gallery for "${trimmed}"`,
+        icon: iconSearch,
+        run: () => onSearchGallery(trimmed),
+      };
+      return [{ id: "search", label: "Search", items: [search] }];
+    }
     return withUniqueIds(built);
-  }, [items, query, recentItems]);
+  }, [items, onSearchGallery, query, recentItems]);
 
   const rows = useMemo(() => flattenGroups(groups), [groups]);
   // Where each group's items start in `rows`, so a row's option id matches its flat index.
@@ -116,7 +136,7 @@ export function QuickActionDialog({ items, recentItems, onClose }: QuickActionDi
   const runItem = (item: QuickActionItem) => {
     if (item.disabled) return;
 
-    touchRecentAction(item.id);
+    if (item.id !== SEARCH_FALLBACK_ID) touchRecentAction(item.id);
     onClose();
     item.run();
   };

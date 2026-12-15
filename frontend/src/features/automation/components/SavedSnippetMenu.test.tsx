@@ -86,7 +86,7 @@ describe("SavedSnippetMenu", () => {
     // Saved, the row goes back to its menu item.
     expect(within(panel).queryByLabelText("Name for the instruction")).not.toBeInTheDocument();
     // Enter in the name field saves; it must not also start the job.
-    expect(screen.getByRole("dialog", { name: "Start edit captions?" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Edit captions" })).toBeInTheDocument();
 
     await user.clear(instructionField());
     await user.type(instructionField(), "Name colors.");

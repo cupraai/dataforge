@@ -14,10 +14,12 @@ import {
 } from "./workflowSteps";
 
 const resize: WorkflowStep = {
+  on_failed_files: "stop",
   job_type: "resize",
   settings: { megapixels: 1, multiple: 16, mode: "larger", frame_rate: 24, reset_size: false },
 };
 const rename: WorkflowStep = {
+  on_failed_files: "stop",
   job_type: "batch_rename",
   settings: { stem: "photo", start_number: 1 },
 };
@@ -40,11 +42,20 @@ describe("workflow steps", () => {
   it("stores a dialog's start body without the paths a run supplies", () => {
     const step = stepFromBody("resize", { megapixels: 2, multiple: 32, paths: ["C:\\a.png"] });
 
-    expect(step).toEqual({ job_type: "resize", settings: { megapixels: 2, multiple: 32 } });
+    expect(step).toEqual({
+      job_type: "resize",
+      settings: { megapixels: 2, multiple: 32 },
+      on_failed_files: "stop",
+    });
+  });
+
+  it("keeps what an edited step does when files fail", () => {
+    expect(stepFromBody("resize", {}, "continue").on_failed_files).toBe("continue");
   });
 
   it("opens ComfyUI's dialog with the step's values under its preset", () => {
     const step: WorkflowStep = {
+      on_failed_files: "stop",
       job_type: "comfy_run",
       settings: {
         preset: "upscale",
@@ -93,12 +104,14 @@ describe("stepSummary", () => {
     );
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "trim_video",
         settings: { max_seconds: 4.5, keep: "middle", reset_trim: false },
       }),
     ).toBe("Up to 4.5 s, keeps the middle");
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "trim_video",
         settings: { max_seconds: 4.5, keep: "middle", reset_trim: true },
       }),
@@ -106,6 +119,7 @@ describe("stepSummary", () => {
     expect(stepSummary(emptyStep("strip_metadata"))).toBe("No settings");
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "auto_caption",
         settings: {
           thinking: "xhigh",
@@ -117,6 +131,7 @@ describe("stepSummary", () => {
     ).toBe("Thinking extra high · with audio");
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "auto_caption",
         settings: {
           thinking: "none",
@@ -128,6 +143,7 @@ describe("stepSummary", () => {
     ).toBe("Thinking none");
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "auto_caption",
         settings: {
           thinking: "max",
@@ -139,6 +155,7 @@ describe("stepSummary", () => {
     ).toBe("Ideogram 4 · Thinking max");
     expect(
       stepSummary({
+        on_failed_files: "stop",
         job_type: "split_video",
         settings: {
           mode: "interval",
@@ -167,7 +184,11 @@ describe("stepSummary", () => {
     };
 
     const summary = (patch: Partial<WatermarkJobSettings>) =>
-      stepSummary({ job_type: "watermark", settings: { ...settings, ...patch } });
+      stepSummary({
+        on_failed_files: "stop",
+        job_type: "watermark",
+        settings: { ...settings, ...patch },
+      });
     expect(summary({})).toBe("Image");
     expect(summary({ image_position: "tiled" })).toBe("Tiled image");
     expect(summary({ image_enabled: false, text_enabled: true })).toBe("Text");
@@ -181,6 +202,7 @@ describe("stepSummary", () => {
 
   it("shortens long text with an ellipsis", () => {
     const summary = stepSummary({
+      on_failed_files: "stop",
       job_type: "edit_captions",
       settings: {
         thinking: "off",

@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
@@ -128,7 +128,7 @@ export function RestoreCaptionsDialog({
       confirmDisabled={nothingToRestore}
       scope={scope}
       icon={jobTypeIconFor("restore_captions")}
-      title="Restore captions from backup?"
+      title={jobTypeLabelFor("restore_captions")}
       description={
         <>
           Replaces the current captions with their copies in{" "}

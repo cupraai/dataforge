@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { FolderReviewCountsResponse, Subfolder } from "@/shared/types";
 import { FOLDER_CLAMP_LIMIT, FOLDER_CLAMP_MIN_HIDDEN } from "@/features/folder/lib/folderCards";
 import { readFolderExpanded, writeFolderExpanded } from "@/features/folder/lib/folderExpansion";
-import { FolderGrid } from "./FolderGrid";
+import { FOLDER_COVER_THUMB_WIDTH, FolderGrid } from "./FolderGrid";
+import { optionalThumbnailUrl } from "@/features/gallery/api/media";
+import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
 import { DURATION_MODERATE_MS, EXIT_FALLBACK_MS } from "@/shared/lib/motion";
 import { renderWithQueryClient } from "@/test/queryClient";
 
@@ -16,11 +18,72 @@ function makeFolder(overrides: Partial<Subfolder> = {}): Subfolder {
     file_count: 2,
     captioned_count: 1,
     issue_count: 0,
+    cover: [],
     ...overrides,
   };
 }
 
+function coverOf(count: number): Subfolder["cover"] {
+  return Array.from({ length: count }, (_, index) => ({
+    path: `C:\\Photos\\Album\\photo-${index}.png`,
+    modified_at: "2026-01-01T00:00:00+00:00",
+    size: 100 + index,
+  }));
+}
+
 describe("FolderGrid", () => {
+  it("pictures a folder with its oldest files instead of the folder icon", () => {
+    const cover = coverOf(3);
+    renderWithQueryClient(
+      <FolderGrid folders={[makeFolder({ cover })]} onOpen={vi.fn<(path: string) => void>()} />,
+    );
+
+    const tile = document.querySelector(".folder-card__tile")!;
+    const images = [...tile.querySelectorAll("img")];
+    expect(tile).toHaveAttribute("data-count", "3");
+    expect(images.map((image) => image.getAttribute("src"))).toEqual(
+      cover.map((entry) =>
+        optionalThumbnailUrl(
+          entry.path,
+          FOLDER_COVER_THUMB_WIDTH,
+          mediaCacheKey(entry.modified_at, entry.size),
+        ),
+      ),
+    );
+    expect(tile.querySelector(".folder-card__icon")).toBeNull();
+  });
+
+  it("keeps the folder icon while counts load and for a folder without pictures", () => {
+    renderWithQueryClient(
+      <FolderGrid
+        folders={[
+          makeFolder({ name: "Loading", path: "C:\\Photos\\Loading", file_count: null }),
+          makeFolder({ name: "Sounds", path: "C:\\Photos\\Sounds", file_count: 3 }),
+        ]}
+        onOpen={vi.fn<(path: string) => void>()}
+      />,
+    );
+
+    for (const tile of document.querySelectorAll(".folder-card__tile")) {
+      expect(tile.querySelector("img")).toBeNull();
+      expect(tile.querySelector(".folder-card__icon")).not.toBeNull();
+    }
+  });
+
+  it("drops a cover file whose thumbnail fails, keeping the cell", () => {
+    renderWithQueryClient(
+      <FolderGrid
+        folders={[makeFolder({ cover: coverOf(2) })]}
+        onOpen={vi.fn<(path: string) => void>()}
+      />,
+    );
+
+    const tile = document.querySelector(".folder-card__tile")!;
+    fireEvent.error(tile.querySelector("img")!);
+    expect(tile.querySelectorAll("img")).toHaveLength(1);
+    expect(tile.querySelectorAll(".folder-card__cover-cell")).toHaveLength(2);
+  });
+
   it("keeps the header with a count when there are no folders", () => {
     renderWithQueryClient(<FolderGrid folders={[]} onOpen={vi.fn<(path: string) => void>()} />);
 

@@ -15,6 +15,7 @@ const fetchResults = vi.mocked(fetchJobResults);
 
 const runningJob: Job = {
   generates: false,
+  finished_cleanly: false,
   undoable: false,
   id: "job-1",
   folder: "C:\\Photos",
@@ -93,7 +94,10 @@ describe("JobCard", () => {
   it("names the workflow run a job belongs to and its step", () => {
     renderWithQueryClient(
       <JobCard
-        job={{ ...runningJob, workflow_run: { id: "r", name: "Prep", step: 2, steps: 3 } }}
+        job={{
+          ...runningJob,
+          workflow_run: { id: "r", name: "Prep", step: 2, steps: 3, on_failed_files: "stop" },
+        }}
       />,
     );
 

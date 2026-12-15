@@ -19,11 +19,62 @@ import {
   iconSquareExclamationPoint,
   iconTriangleAlert,
 } from "@/shared/icons";
+import { optionalThumbnailUrl } from "@/features/gallery/api/media";
+import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
 import { formatCount } from "@/shared/lib/format";
-import type { Subfolder } from "@/shared/types";
+import type { FolderCoverItem, Subfolder } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 import { SectionHeader } from "@/shared/ui/SectionHeader";
 import { Tooltip } from "@/shared/ui/Tooltip";
+
+/** A mosaic cell is half the 4rem tile; this is twice that, for high-density screens. */
+export const FOLDER_COVER_THUMB_WIDTH = 96;
+
+function FolderCoverCell({ entry }: { entry: FolderCoverItem }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="folder-card__cover-cell">
+      {!failed && (
+        <img
+          src={optionalThumbnailUrl(
+            entry.path,
+            FOLDER_COVER_THUMB_WIDTH,
+            mediaCacheKey(entry.modified_at, entry.size),
+          )}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </span>
+  );
+}
+
+/** The folder's oldest media once its stats arrive; until then, or without any, the icon. */
+function FolderCardTile({ folder }: { folder: Subfolder }) {
+  if (folder.file_count === null || folder.cover.length === 0) {
+    return (
+      <span className="folder-card__tile" aria-hidden="true">
+        <Icon icon={iconFolder} className="folder-card__icon folder-card__icon--closed" />
+        <Icon icon={iconFolderOpen} className="folder-card__icon folder-card__icon--open" />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="folder-card__tile folder-card__tile--mosaic"
+      data-count={folder.cover.length}
+      aria-hidden="true"
+    >
+      {folder.cover.map((entry) => (
+        // Keyed by version too, so a replaced file gets another try at its thumbnail.
+        <FolderCoverCell key={`${entry.path}|${entry.modified_at}|${entry.size}`} entry={entry} />
+      ))}
+    </span>
+  );
+}
 
 function FolderCardStats({ folder }: { folder: Subfolder }) {
   const { file_count: fileCount, captioned_count: captionedCount } = folder;
@@ -133,10 +184,7 @@ function FolderCard({ folder, onOpen }: { folder: Subfolder; onOpen: (path: stri
         onFocus={loadCounts}
         aria-label={folderCardLabel(folder)}
       >
-        <span className="folder-card__tile" aria-hidden="true">
-          <Icon icon={iconFolder} className="folder-card__icon folder-card__icon--closed" />
-          <Icon icon={iconFolderOpen} className="folder-card__icon folder-card__icon--open" />
-        </span>
+        <FolderCardTile folder={folder} />
         <span className="folder-card__body">
           <span className="folder-card__head">
             <span className="folder-card__name">{folder.name}</span>

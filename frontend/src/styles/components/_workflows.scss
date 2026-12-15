@@ -297,10 +297,28 @@
     margin-right: 0.25rem;
   }
 
+  &__policy {
+    display: flex;
+    flex: none;
+  }
+
   // A narrow canvas keeps the step's name readable: Settings drops to its icon.
   @container workflow-canvas (max-width: 38rem) {
     &__settings-label {
       @include visually-hidden;
+    }
+
+    // Stop / Continue takes its own row under the name, lined up with the text.
+    &__card--editable {
+      flex-wrap: wrap;
+      row-gap: 0.375rem;
+    }
+
+    &__policy {
+      order: 1;
+      flex-basis: 100%;
+      // The grip, the icon and the two gaps before the text.
+      padding-left: calc(1rem + 2.25rem + 2 * 0.75rem);
     }
   }
 }

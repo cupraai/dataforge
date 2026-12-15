@@ -21,11 +21,27 @@ import {
   FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
 } from "@/features/gallery/lib/filters";
-import type { FileFilter, ItemFilter, MediaTypeFilter } from "@/features/gallery/lib/query";
+import {
+  SORT_OPTIONS,
+  type FileFilter,
+  type ItemFilter,
+  type MediaTypeFilter,
+  type SortOption,
+} from "@/features/gallery/lib/query";
+import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
+import {
+  SETTINGS_SECTIONS,
+  type SettingsPageTarget,
+} from "@/features/settings/lib/settingsSections";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import {
   iconArrowLeftRight,
   iconArrowUp,
   iconArrowUpRight,
+  iconArrowDownWideNarrow,
+  iconBot,
+  iconChartBar,
+  iconPanelLeftClose,
   iconBrain,
   iconCode,
   iconCopy,
@@ -61,6 +77,7 @@ import type {
   ExternalJob,
   FolderFavorite,
   FolderResponse,
+  GalleryDisplayMode,
   Job,
   JobType,
   SidecarKind,
@@ -783,6 +800,111 @@ export function buildAppCommandItems({
       run: onOpenShortcuts,
     },
   ];
+}
+
+export interface ViewCommandOptions {
+  /** A gallery is on screen: an open folder or the Starred view. */
+  hasGallery: boolean;
+  displayMode: GalleryDisplayMode;
+  onDisplayModeChange: (mode: GalleryDisplayMode) => void;
+  sort: SortOption;
+  onSortChange: (sort: SortOption) => void;
+  onToggleSidebar: () => void;
+  onShowStats: () => void;
+  onShowJobs?: () => void;
+}
+
+/** The sidebar, the jobs drawer, and with a gallery its display, sort and statistics. */
+export function buildViewCommandItems({
+  hasGallery,
+  displayMode,
+  onDisplayModeChange,
+  sort,
+  onSortChange,
+  onToggleSidebar,
+  onShowStats,
+  onShowJobs,
+}: ViewCommandOptions): QuickActionItem[] {
+  const panels: QuickActionItem[] = [
+    {
+      id: "cmd:toggle-sidebar",
+      section: "commands",
+      // The sidebar keeps its own open state, so the row cannot say which way it goes.
+      label: "Toggle folder sidebar",
+      detail: "Collapse or expand favorites, recent folders and folder tools",
+      icon: iconPanelLeftClose,
+      keywords: "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+      run: onToggleSidebar,
+    },
+  ];
+  if (onShowJobs) {
+    panels.push({
+      id: "cmd:open-jobs",
+      section: "commands",
+      label: "Open jobs",
+      detail: "Running, queued and finished jobs",
+      icon: iconBot,
+      keywords: "drawer queue history automation progress",
+      run: onShowJobs,
+    });
+  }
+  if (!hasGallery) return panels;
+
+  return [
+    ...panels,
+    {
+      id: "cmd:show-stats",
+      section: "commands",
+      label: "Show statistics",
+      detail: "Counts, sizes and caption words of the files in view",
+      icon: iconChartBar,
+      keywords: "stats charts overview histogram words resolution duration",
+      run: onShowStats,
+    },
+    ...DISPLAY_MODE_OPTIONS.map((option): QuickActionItem => ({
+      id: `cmd:display:${option.value}`,
+      section: "commands",
+      label: SHORTCUTS[option.shortcut].label,
+      detail: "Gallery display",
+      icon: option.icon,
+      keywords: "view layout grid cards list display",
+      shortcut: option.shortcut,
+      disabled: option.value === displayMode,
+      run: () => onDisplayModeChange(option.value),
+    })),
+    ...SORT_OPTIONS.map((option): QuickActionItem => ({
+      id: `cmd:sort:${option.value}`,
+      section: "commands",
+      label: `Sort by ${option.label}`,
+      detail: "Gallery order",
+      icon: iconArrowDownWideNarrow,
+      keywords: "order arrange sort",
+      disabled: option.value === sort,
+      run: () => onSortChange(option.value),
+    })),
+  ];
+}
+
+/** One row per Settings page; a page in a multi-page section names the section too. */
+export function buildSettingsPageItems(
+  onOpenPage: (target: SettingsPageTarget) => void,
+): QuickActionItem[] {
+  return SETTINGS_SECTIONS.flatMap((section) =>
+    section.pages.map((page): QuickActionItem => ({
+      id: `cmd:settings:${section.id}:${page.id}`,
+      section: "commands",
+      label: `Settings: ${page.label}`,
+      detail: section.pages.length > 1 ? section.label : undefined,
+      icon: section.icon,
+      keywords: [
+        "preferences options",
+        section.label,
+        section.caption,
+        ...page.groups.map((group) => group.title),
+      ].join(" "),
+      run: () => onOpenPage({ section: section.id, page: page.id }),
+    })),
+  );
 }
 
 export interface CommandOptions {

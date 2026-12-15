@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 import job_workflows
-from automation.jobs import job_manager
+from automation.jobs import job_manager, workflow_job_step
 from automation.selection import resolve_selected_media
 from routes._helpers import job_response, resolve_folder
 from schemas import (
@@ -49,18 +49,7 @@ def run_workflow(
     folder = resolve_folder(path)
     try:
         selected_paths = resolve_selected_media(folder, body.paths)
-        steps = [
-            (
-                step.job_type,
-                {
-                    **step.settings.model_dump(),
-                    "selected_paths": selected_paths,
-                    # A step runs on files chosen before a generation could make any.
-                    **({"edits_only": True} if step.job_type == "comfy_run" else {}),
-                },
-            )
-            for step in workflow.steps
-        ]
+        steps = [workflow_job_step(step, selected_paths, body.paths) for step in workflow.steps]
         jobs = job_manager.queue_workflow(folder, steps, workflow.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -45,12 +45,25 @@ import {
   iconX,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import type { JobType, Workflow, WorkflowsResponse, WorkflowStep } from "@/shared/types";
+import type {
+  JobType,
+  OnFailedFiles,
+  Workflow,
+  WorkflowsResponse,
+  WorkflowStep,
+} from "@/shared/types";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import { Icon } from "@/shared/ui/Icon";
+import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
+
+/** A step that fails outright or is cancelled always stops the run; this covers failed files. */
+const ON_FAILED_FILES_OPTIONS: readonly SegmentOption<OnFailedFiles>[] = [
+  { value: "stop", label: "Stop", hint: "Failed files stop the workflow here" },
+  { value: "continue", label: "Continue", hint: "The next step runs even if some files failed" },
+];
 
 /** What a step's own dialog needs to open over the editor: the folder it previews against. */
 export interface WorkflowStepDialogContext {
@@ -155,13 +168,15 @@ export function WorkflowEditorDialog({
   // A step's own dialog, opened in step mode: confirming hands its start body here.
   const applyStepBody = useCallback(
     (jobType: JobType, _folder: string, body?: unknown) => {
-      const step = stepFromBody(jobType as WorkflowJobType, body);
       const target = targetRef.current;
-      setSteps((steps) =>
-        target.kind === "add"
+      setSteps((steps) => {
+        // Editing its settings keeps what the step does when files fail.
+        const kept = target.kind === "edit" ? steps[target.index]?.on_failed_files : undefined;
+        const step = stepFromBody(jobType as WorkflowJobType, body, kept);
+        return target.kind === "add"
           ? [...steps, step]
-          : steps.map((existing, index) => (index === target.index ? step : existing)),
-      );
+          : steps.map((existing, index) => (index === target.index ? step : existing));
+      });
       return Promise.resolve(null);
     },
     [setSteps],
@@ -283,7 +298,7 @@ export function WorkflowEditorDialog({
       : dirty
         ? "Unsaved changes"
         : savedName
-          ? "Saved. Each step starts when the one before it finishes cleanly."
+          ? "Saved. A step set to Continue goes on past failed files."
           : "Name the workflow and add steps from the library.";
   const statusTone = failure || (dirty && problem) ? "error" : dirty ? "pending" : null;
 
@@ -380,7 +395,7 @@ export function WorkflowEditorDialog({
                 className="workflow-editor__empty"
                 icon={iconWorkflow}
                 title="No steps yet"
-                description="Pick jobs from the library. Each step keeps its own settings and starts when the one before it finishes cleanly."
+                description="Pick jobs from the library. Each step keeps its own settings and starts when the one before it finishes."
               />
             ) : (
               <ol className="workflow-timeline" aria-label="Steps">
@@ -438,6 +453,25 @@ export function WorkflowEditorDialog({
                           <span className="workflow-timeline__label">{label}</span>
                           <span className="workflow-timeline__summary">{stepSummary(step)}</span>
                         </span>
+                        {index < draft.steps.length - 1 && (
+                          <span className="workflow-timeline__policy">
+                            <SegmentedControl
+                              label={`If ${label} has failed files`}
+                              size="sm"
+                              value={step.on_failed_files}
+                              options={ON_FAILED_FILES_OPTIONS}
+                              onChange={(onFailedFiles) =>
+                                setSteps((steps) =>
+                                  steps.map((existing, at) =>
+                                    at === index
+                                      ? { ...existing, on_failed_files: onFailedFiles }
+                                      : existing,
+                                  ),
+                                )
+                              }
+                            />
+                          </span>
+                        )}
                         <span className="workflow-timeline__actions">
                           {stepHasSettings(step.job_type) && (
                             <Button

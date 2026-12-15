@@ -14,7 +14,7 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from automation import jobs_store
-from automation.jobs import JOB_SPECS, Job, job_manager
+from automation.jobs import JOB_SPECS, Job, JobStep, job_manager
 from automation.jobs_store import get_job as get_job_from_store
 from filesystem import normalize_user_path
 from notifications_store import (
@@ -319,7 +319,10 @@ class FolderQueueTests(unittest.TestCase):
 
         with TempMediaFolder() as root, self._queue(root, _Gate(), lambda *_a, **_k: _finished()):
             write_media(root, "photo.png")
-            steps = [("set_captions", {"caption": "x", "overwrite": True}), ("find_duplicates", {})]
+            steps = [
+                JobStep("set_captions", {"caption": "x", "overwrite": True}),
+                JobStep("find_duplicates", {}),
+            ]
             with (
                 patch.object(jobs_store, "save_job", side_effect=fail_second),
                 self.assertRaises(sqlite3.OperationalError),

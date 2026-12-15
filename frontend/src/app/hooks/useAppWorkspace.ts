@@ -39,6 +39,7 @@ import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { countResolvableIssues } from "@/features/gallery/lib/issues";
 import { useQuickActionHost } from "@/features/quickAction/hooks/useQuickActionHost";
+import { useSettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
 import { filterSubfoldersBySearch, searchRegexError } from "@/features/gallery/lib/query";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
 import { reviewScopeFor } from "@/features/gallery/lib/reviewScope";
@@ -48,7 +49,8 @@ import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
 import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
-import type { GalleryItem, JobType } from "@/shared/types";
+import type { GalleryItem, Job, JobType } from "@/shared/types";
+import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
 import { useWorkspaceTransitions } from "@/app/hooks/useWorkspaceTransitions";
 
 export function useAppWorkspace() {
@@ -243,7 +245,10 @@ export function useAppWorkspace() {
   });
 
   const statsDialog = useOpenState();
-  const settings = useOpenState();
+  // The sidebar owns its collapse state and motion; it lends its toggle to Quick actions.
+  const sidebarToggleRef = useRef<(() => void) | null>(null);
+  const toggleSidebar = useCallback(() => sidebarToggleRef.current?.(), []);
+  const settings = useSettingsDialogState();
   useGlobalShortcut(SHORTCUTS.settings, settings.show, { inEditable: true });
   const notify = useNotify();
 
@@ -362,16 +367,24 @@ export function useAppWorkspace() {
 
   // Set from useAutomationHost's return below, which in turn needs these handlers.
   const requestJobStartRef = useRef<
-    (jobType: JobType, paths?: string[], kind?: "selected" | "visible") => void
+    (
+      jobType: JobType,
+      paths?: string[],
+      kind?: "selected" | "visible",
+      initialSettings?: unknown,
+    ) => void
   >(() => {});
 
   const retryFailedFiles = useCallback(
-    (jobType: JobType, paths: string[]) => {
+    (job: Job, paths: string[]) => {
       gallery.selectOnlyPaths(paths);
-      requestJobStartRef.current(jobType, paths, "selected");
+      requestJobStartRef.current(job.job_type, paths, "selected", jobDialogSettings(job));
     },
     [gallery],
   );
+  const runJobAgain = useCallback((job: Job) => {
+    requestJobStartRef.current(job.job_type, undefined, undefined, jobDialogSettings(job));
+  }, []);
 
   const jobItems = useMemo(() => jobEligibleItems(items), [items]);
   const automation = useAutomationHost({
@@ -388,6 +401,8 @@ export function useAppWorkspace() {
     requestTransition,
     automation: folderAutomation,
     onEditSysprompt: gallery.openSysPrompt,
+    onEditInstructions: gallery.openInstructions,
+    instructionsOpen: gallery.instructions.open,
     reviewScope,
     issueCount: reviewIssueCount,
     onResolveIssues:
@@ -436,6 +451,7 @@ export function useAppWorkspace() {
         : undefined,
     onOpenItem: openJobResultItem,
     onRetryFailed: retryFailedFiles,
+    onRunAgain: runJobAgain,
   });
 
   const { requestStart } = automation;
@@ -496,11 +512,20 @@ export function useAppWorkspace() {
     settleAllCandidates,
     filters: quickActionFilters,
     onOpenSettings: settings.show,
+    onOpenSettingsPage: settings.showPage,
     onOpenShortcuts: shortcuts.show,
+    displayMode: gallery.displayMode,
+    onDisplayModeChange: gallery.setDisplayMode,
+    sort: gallery.query.sort,
+    onSortChange: gallery.query.setSort,
+    onToggleSidebar: toggleSidebar,
+    onShowStats: statsDialog.show,
+    onSearchGallery: gallery.query.setSearchQuery,
   });
 
   return {
     mainRef,
+    sidebarToggleRef,
     transitionRef,
     requestTransition,
     starredView,

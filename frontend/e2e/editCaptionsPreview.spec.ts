@@ -29,7 +29,7 @@ test("previews caption edits without writes, then starts the normal backed-up jo
   await expect(page.getByText("one.png")).toBeVisible();
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: /Edit captions/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Start edit captions?" });
+  const dialog = page.getByRole("dialog", { name: "Edit captions" });
   await dialog.getByLabel("Instruction", { exact: true }).fill("Rewrite in present tense.");
   // Beside the Preview label, with the results it produces.
   const previewField = dialog.locator(".caption-preview-field");

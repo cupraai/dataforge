@@ -56,11 +56,15 @@ interface GalleryItemKeysOptions {
   onRename?: () => void;
   /** Set where the file can be starred. */
   onToggleStar?: () => void;
+  /** Set where a frame can be saved; C enters frame capture. */
+  onCaptureFrame?: () => void;
+  /** Set where the view can switch between docked and focused. */
+  onToggleFocusView?: () => void;
 }
 
 /**
  * The viewer's keys: paging, review jumps, save-and-next, resolve, edit and Apply, rename, star,
- * delete, move and select.
+ * frame capture, focus view, delete, move and select.
  */
 export function useGalleryItemKeys({
   items,
@@ -87,6 +91,8 @@ export function useGalleryItemKeys({
   onEdit,
   onRename,
   onToggleStar,
+  onCaptureFrame,
+  onToggleFocusView,
 }: GalleryItemKeysOptions) {
   const notify = useNotify();
 
@@ -144,6 +150,16 @@ export function useGalleryItemKeys({
       if (onToggleStar && matchesShortcut(event, SHORTCUTS.starItem)) {
         event.preventDefault();
         onToggleStar();
+        return true;
+      }
+      if (onCaptureFrame && matchesShortcut(event, SHORTCUTS.captureFrame)) {
+        event.preventDefault();
+        onCaptureFrame();
+        return true;
+      }
+      if (onToggleFocusView && matchesShortcut(event, SHORTCUTS.toggleFocusView)) {
+        event.preventDefault();
+        onToggleFocusView();
         return true;
       }
       return false;
@@ -268,6 +284,8 @@ export function useGalleryItemKeys({
     onEdit,
     onRename,
     onToggleStar,
+    onCaptureFrame,
+    onToggleFocusView,
     onDelete,
     onFocusCaptionOf,
     onGoTo,

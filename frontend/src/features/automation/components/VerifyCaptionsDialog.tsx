@@ -1,5 +1,5 @@
 import { Field, TextArea } from "@/shared/ui/Field";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useRef, useState } from "react";
@@ -56,7 +56,7 @@ export function VerifyCaptionsDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("verify_captions")}
-      title="Start verify captions?"
+      title={jobTypeLabelFor("verify_captions")}
       description={
         <>
           Verifies the captions using{" "}

@@ -1,6 +1,13 @@
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
-import { useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useFavoriteDragOrder } from "@/features/folder/hooks/useFavoriteDragOrder";
 import {
   useFolderFavorites,
@@ -60,6 +67,8 @@ interface WorkspaceSidebarProps {
   onOpenVideoEditor: () => void;
   videoEditorDisabled: boolean;
   createDisabled: boolean;
+  /** Receives the collapse toggle, so Quick actions can run it with the same motion. */
+  toggleRef?: RefObject<(() => void) | null>;
 }
 
 // Medium windows default to the rail so the gallery keeps most of the width.
@@ -108,6 +117,7 @@ export function WorkspaceSidebar({
   onOpenVideoEditor,
   videoEditorDisabled,
   createDisabled,
+  toggleRef,
 }: WorkspaceSidebarProps) {
   const [collapsedWide, setCollapsedWide] = useState(() => readCollapsed(COLLAPSED_KEY, false));
   const [collapsedMedium, setCollapsedMedium] = useState(() =>
@@ -156,6 +166,7 @@ export function WorkspaceSidebar({
       writeStored(COLLAPSED_KEY, String(!collapsed));
     }
   };
+  useImperativeHandle(toggleRef, () => toggle);
   const favoriteDragProps = (index: number): ButtonHTMLAttributes<HTMLButtonElement> => {
     const mark = dragMark(index);
     return {

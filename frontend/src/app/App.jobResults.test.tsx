@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH } from "@/test/fixtures";
@@ -8,6 +8,7 @@ import type { Job } from "@/shared/types";
 
 const failedJob: Job = {
   generates: false,
+  finished_cleanly: false,
   undoable: false,
   id: "job-auto-caption",
   folder: HOME_PATH,
@@ -53,14 +54,131 @@ function installBackendWithFailedJob() {
   });
 }
 
+const captionJob: Job = {
+  ...failedJob,
+  id: "job-set-captions",
+  job_type: "set_captions",
+  settings: { caption: "A quiet lake at dawn.", caption_format: "text", overwrite: true },
+};
+
+function installBackendWithCaptionJob() {
+  return installMockBackend({
+    jobs: [captionJob],
+    jobResults: {
+      "job-set-captions": [
+        {
+          path: HOME_PATH + "\\beach.jpg",
+          name: "beach.jpg",
+          status: "write_error",
+          message: "Permission denied",
+          shared_with: [],
+        },
+      ],
+    },
+  });
+}
+
 describe("App: job results", () => {
+  it("retries the failed files with the settings the job ran with", async () => {
+    const user = userEvent.setup();
+    installBackendWithCaptionJob();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Set captions" });
+    expect(within(dialog).getByRole("textbox", { name: "Caption text" })).toHaveValue(
+      "A quiet lake at dawn.",
+    );
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Overwrite existing captions" }),
+    ).toBeChecked();
+  });
+
+  it("shows a notification's job in the drawer, past a filter that hid it", async () => {
+    const user = userEvent.setup();
+    const done = { ...captionJob, stats: { total: 4, success: 4 } };
+    const stopped = {
+      ...captionJob,
+      id: "job-stopped",
+      job_type: "strip_metadata" as const,
+      status: "cancelled" as const,
+    };
+    installMockBackend({
+      jobs: [done, stopped],
+      notifications: [
+        {
+          id: "n-1",
+          message: "Set captions completed.",
+          variant: "success",
+          source: "job",
+          job_id: captionJob.id,
+          count: 1,
+          created_at: "2026-01-01T00:01:00Z",
+          read_at: null,
+        },
+      ],
+    });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    const status = await screen.findByRole("radiogroup", { name: "Status" });
+    await user.click(within(status).getByRole("radio", { name: "Cancelled" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: /^Notifications/ }));
+    await user.click(await screen.findByRole("button", { name: "Show job" }));
+
+    const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
+    await waitFor(() => expect(card).toHaveClass("job-card--marked"));
+    // The drawer opened afresh, so its filter row is a new one.
+    const reopened = screen.getByRole("radiogroup", { name: "Status" });
+    expect(within(reopened).getByRole("radio", { name: "All" })).toBeChecked();
+  });
+
+  it("estimates a run from past runs of the job", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ jobs: [{ ...captionJob, processed: 4, total: 4 }] });
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
+    await user.click(within(card).getByRole("button", { name: "Run Set captions again" }));
+
+    // 59 s for 4 files, so 3 files take about 44 s.
+    const dialog = await screen.findByRole("dialog", { name: "Set captions" });
+    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
+      "Matching 3 files in Photos · about 44s",
+    );
+  });
+
+  it("runs a finished job again with its settings on the current scope", async () => {
+    const user = userEvent.setup();
+    installBackendWithCaptionJob();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
+    expect(card).toHaveTextContent('"A quiet lake at dawn." · replaces existing captions');
+    await user.click(within(card).getByRole("button", { name: "Run Set captions again" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Set captions" });
+    expect(within(dialog).getByRole("textbox", { name: "Caption text" })).toHaveValue(
+      "A quiet lake at dawn.",
+    );
+    // The folder as it is now, not the files the job ran on.
+    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
+      "Matching 3 files in Photos",
+    );
+    expect(within(dialog).getByText(/captions?, which will be replaced\.$/)).toBeInTheDocument();
+  });
+
   it("lists the files a finished job failed on", async () => {
     const user = userEvent.setup();
     installBackendWithFailedJob();
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /1 failed/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
 
     const row = await screen.findByText("Permission denied");
     expect(row).toBeInTheDocument();
@@ -73,10 +191,24 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /1 failed/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
+    const drawerJobs = screen.getByRole("region", { name: "DataForge jobs" });
+    await user.click(await within(drawerJobs).findByRole("button", { name: "Retry 1 failed" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
+    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
+      "1 selected file in Photos",
+    );
+  });
+
+  it("retries the failed files from the progress strip", async () => {
+    const user = userEvent.setup();
+    installBackendWithFailedJob();
+    renderApp();
+
     await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Start auto-caption?" });
+    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
     expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
       "1 selected file in Photos",
     );
@@ -88,7 +220,7 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /1 failed/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 
     await waitFor(() => {
@@ -102,7 +234,7 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /1 failed/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "gone.png" }));
 
     expect(await screen.findByText("gone.png is no longer in this folder.")).toBeInTheDocument();
@@ -126,7 +258,7 @@ describe("App: job results", () => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /1 failed/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 
     expect(

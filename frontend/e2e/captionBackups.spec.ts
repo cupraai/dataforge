@@ -22,10 +22,7 @@ for (const job of ["Find & replace", "Edit captions"] as const) {
       await expect(page.getByText("photo.png")).toBeVisible();
       await page.getByRole("button", { name: "Tools", exact: true }).click();
       await page.getByRole("menuitem", { name: new RegExp(job) }).click();
-      const dialog = page.getByRole("dialog", {
-        name: job === "Find & replace" ? "Find and replace in captions?" : "Start edit captions?",
-        exact: true,
-      });
+      const dialog = page.getByRole("dialog", { name: job, exact: true });
       const checkbox = dialog.getByRole("checkbox", { name: "Back up captions first" });
       const backupLabel = dialog.getByText("Back up captions first", { exact: true });
       await expect(checkbox).toBeChecked();
@@ -97,7 +94,7 @@ test("Backup captions always overwrites existing copies without a checkbox", asy
   await expect(page.getByText("photo.png")).toBeVisible();
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: /Backup captions/ }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Back up captions?" });
+  const dialog = page.getByRole("alertdialog", { name: "Backup captions" });
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog).toContainText("Existing backups are overwritten.");
   await page.screenshot({
@@ -141,7 +138,7 @@ test("compares captions with their backup before restoring them", async ({ page 
 
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name: /Restore captions/ }).click();
-  const dialog = page.getByRole("alertdialog", { name: "Restore captions from backup?" });
+  const dialog = page.getByRole("alertdialog", { name: "Restore captions" });
   await expect(dialog.getByRole("button", { name: "Restore 1 caption" })).toBeEnabled();
   const row = dialog.getByRole("listitem", { name: "photo.png" });
   await expect(row.locator("ins")).toHaveText("red");

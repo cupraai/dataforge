@@ -13,6 +13,8 @@ import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { JobStartBodies, JobStartBody } from "@/shared/api/jobStartBodies";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
+import { estimateLabel, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import {
   snapshotBulkScope,
   type BulkScopeKind,
@@ -45,6 +47,12 @@ type UseAutomationDialogOverlaysOptions = {
   /** The folder's media, for dialogs that pick files themselves. */
   folderItems?: readonly GalleryItem[];
   scopeKind?: BulkScopeKind;
+  /** Paces the scope row's estimate from past runs; absent while editing workflow steps. */
+  estimate?: JobEstimator;
+  /** Opens Folder instructions over a dialog whose job needs them; absent for workflow steps. */
+  onEditInstructions?: (kind: InstructionKind) => void;
+  /** Folder instructions are open above, so the job dialog waits inert. */
+  instructionsOpen?: boolean;
   startJob: (
     jobType: JobType,
     folder: string,
@@ -87,6 +95,9 @@ export function useAutomationDialogOverlays({
   startJob,
   getJobPaths,
   stepMode,
+  estimate,
+  onEditInstructions,
+  instructionsOpen = false,
 }: UseAutomationDialogOverlaysOptions) {
   // At most one dialog is ever open, so one job type beats a boolean per dialog.
   const [openJobType, setOpenJobType] = useState<JobType | null>(null);
@@ -135,19 +146,32 @@ export function useAutomationDialogOverlays({
   );
 
   // Live, not snapshotted: the job ahead can finish while the dialog is open.
-  const scope = useMemo<DialogScopeInfo>(
-    () => ({ ...(snapshot?.scope ?? { itemCount, folderLabel, kind: scopeKind }), queuedAfter }),
-    [folderLabel, itemCount, queuedAfter, scopeKind, snapshot],
-  );
+  const scope = useMemo<DialogScopeInfo>(() => {
+    const base = snapshot?.scope ?? { itemCount, folderLabel, kind: scopeKind };
+    // ComfyUI's dialog paces its own, by preset and mode.
+    const paced = openJobType && openJobType !== "comfy_run" && !FOLDER_WIDE_JOBS.has(openJobType);
+    const seconds = paced ? (estimate?.({ jobType: openJobType }, base.itemCount) ?? null) : null;
+    return { ...base, queuedAfter, estimate: estimateLabel(seconds) };
+  }, [estimate, folderLabel, itemCount, openJobType, queuedAfter, scopeKind, snapshot]);
 
   const generateScope = useMemo<DialogScopeInfo>(
     () => ({ itemCount: folderItemCount, folderLabel, kind: "destination", queuedAfter }),
     [folderItemCount, folderLabel, queuedAfter],
   );
 
+  // What the run takes, for the dialogs that count it; a step's scope is not known yet.
+  const scopeItems = useMemo(() => {
+    if (editingStep) return undefined;
+    const paths = snapshot?.paths;
+    if (!paths) return folderItems;
+    const inScope = new Set(paths);
+    return folderItems.filter((item) => inScope.has(item.path));
+  }, [editingStep, folderItems, snapshot]);
+
   const stepNote = stepMode?.note;
   const stepScope = useMemo<DialogScopeInfo>(
-    () => (stepNote ? { ...scope, note: stepNote, queuedAfter: undefined } : scope),
+    () =>
+      stepNote ? { ...scope, note: stepNote, queuedAfter: undefined, estimate: undefined } : scope,
     [scope, stepNote],
   );
 
@@ -173,6 +197,7 @@ export function useAutomationDialogOverlays({
     return {
       setCaptions: {
         ...shared("set_captions"),
+        scopeItems,
         onConfirm: (caption: string, overwrite: boolean, captionFormat: CaptionFormat) =>
           startJobFromDialog("set_captions", { caption, overwrite, caption_format: captionFormat }),
       },
@@ -198,6 +223,8 @@ export function useAutomationDialogOverlays({
       autoCaption: {
         ...shared("auto_caption"),
         editingStep,
+        suspended: instructionsOpen,
+        onEditInstructions: onEditInstructions && (() => onEditInstructions("sysprompt")),
         folderPath: folderPath ?? "",
         selectedPaths: snapshot?.paths ?? getJobPaths?.(),
         onConfirm: (settings: JobSettingsByType["auto_caption"]) =>
@@ -244,6 +271,7 @@ export function useAutomationDialogOverlays({
         editOnly: editingStep,
         embedded,
         folderItems,
+        estimate,
         onConfirm: (draft: ComfyRunSettings) => {
           const edit = {
             // A file's own workflow has no preset; its stem only names it in the dialog.
@@ -277,6 +305,7 @@ export function useAutomationDialogOverlays({
         ...shared("comfy_showcase"),
         scope: generateScope,
         folderItems,
+        estimate,
         // Stays open until the job is accepted: a refusal must not cost a list of prompts.
         onConfirm: (body: ComfyShowcaseJobSettings) => {
           if (!folderPath) return;
@@ -287,6 +316,7 @@ export function useAutomationDialogOverlays({
       },
       resize: {
         ...shared("resize"),
+        scopeItems,
         onConfirm: (settings: ResizeRunSettings) => startJobFromDialog("resize", settings),
       },
       splitVideo: {
@@ -296,6 +326,7 @@ export function useAutomationDialogOverlays({
       },
       trimVideo: {
         ...shared("trim_video"),
+        scopeItems,
         onConfirm: (settings: TrimVideoRunSettings) => startJobFromDialog("trim_video", settings),
       },
       autoAdjust: {
@@ -314,6 +345,8 @@ export function useAutomationDialogOverlays({
       checkCaptionRules: {
         open: openJobType === "check_caption_rules",
         scope: stepScope,
+        suspended: instructionsOpen,
+        onEditInstructions: onEditInstructions && (() => onEditInstructions("caption_rules")),
         busy: startingJobType === "check_caption_rules",
         confirmLabel: stepMode?.confirmLabel,
         folderPath: folderPath ?? "",
@@ -351,6 +384,10 @@ export function useAutomationDialogOverlays({
     embedded,
     snapshot,
     folderItems,
+    scopeItems,
+    estimate,
+    instructionsOpen,
+    onEditInstructions,
   ]);
 
   /** Shows a job type's dialog, loading this folder's saved settings first. */

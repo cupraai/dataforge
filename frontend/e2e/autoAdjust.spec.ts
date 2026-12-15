@@ -35,7 +35,7 @@ test("resets only color adjustments through the auto-adjust dialog", async ({ pa
   await dialog.getByText("Reset all color adjustments to zero", { exact: true }).click();
   await expect(reset).toBeChecked();
   await expect(replace).toBeDisabled();
-  await expect(dialog).toHaveAccessibleName("Reset color adjustments?");
+  await expect(dialog).toHaveAccessibleName("Reset color adjustments");
   await page.screenshot({ path: testInfo.outputPath("reset-color.png"), animations: "disabled" });
 
   const queued = page.waitForRequest("**/api/automation/auto-adjust?**");

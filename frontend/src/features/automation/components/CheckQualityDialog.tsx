@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import {
   MAX_QUALITY_CLIP_SECONDS,
@@ -163,7 +163,7 @@ export function CheckQualityDialog({
       unsavedChanges={unsavedChanges}
       scope={scope}
       icon={jobTypeIconFor("check_quality")}
-      title="Check quality?"
+      title={jobTypeLabelFor("check_quality")}
       description={
         <>
           Judges each image and video at the size and frame rate AI-Toolkit will train it at.

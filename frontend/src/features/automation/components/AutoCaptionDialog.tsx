@@ -1,5 +1,5 @@
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { useVisionLlmInfo } from "@/features/automation/hooks/useVisionLlmInfo";
 import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
 import { instructionApplies } from "@/shared/api/folderInstructions";
 import { Icon } from "@/shared/ui/Icon";
+import { Button } from "@/shared/ui/Button";
 import { iconListChecks } from "@/shared/icons";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
@@ -31,6 +32,9 @@ interface AutoCaptionDialogProps {
   editingStep?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
+  /** Opens Folder instructions over the dialog, which waits inert underneath. */
+  onEditInstructions?: () => void;
+  suspended?: boolean;
   onConfirm: (settings: Settings) => void;
   onCancel: () => void;
 }
@@ -43,6 +47,8 @@ export function AutoCaptionDialog({
   busy = false,
   editingStep = false,
   confirmLabel,
+  onEditInstructions,
+  suspended = false,
   onConfirm,
   onCancel,
 }: AutoCaptionDialogProps) {
@@ -77,7 +83,7 @@ export function AutoCaptionDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("auto_caption")}
-      title="Start auto-caption?"
+      title={jobTypeLabelFor("auto_caption")}
       description={
         <>
           Writes captions with <VisionModelBadge info={vision.info} loading={!vision.ready} />:
@@ -86,6 +92,7 @@ export function AutoCaptionDialog({
       }
       panelClassName="auto-caption-dialog"
       busy={busy}
+      suspended={suspended}
       onConfirm={() =>
         onConfirm({
           thinking: thinking.value,
@@ -151,8 +158,12 @@ export function AutoCaptionDialog({
       )}
       {!editingStep && instructions?.sysprompt.state.status === "missing" && (
         <p className="field__hint">
-          No system prompt was found in this folder or above it. Add one in Folder instructions,
-          starting with a # heading.
+          No system prompt applies to this folder yet.{" "}
+          {onEditInstructions && (
+            <Button variant="text" size="xs" onClick={onEditInstructions}>
+              Open Folder instructions
+            </Button>
+          )}
         </p>
       )}
     </GuardedDialog>

@@ -17,14 +17,22 @@ version heading when a minor or major version is cut.
 - The **Prompt** in the ComfyUI dialogs edits JSON prompts like the caption editor, with the same Ideogram help. **Save as caption** keeps a JSON prompt as a `.json` caption, and the workflow map and showcase items name an Ideogram prompt by its description or instruction. The **ComfyUI workflow** dialog shows JSON prompts laid out and highlighted, and each prompt has its own copy button.
 - When a caption changed elsewhere while you were editing it, the inspector shows a word diff of your text against the file before you choose **Reload** or **Overwrite**.
 - The crop tool takes exact width and height in pixels.
-- In the inspector, `E` opens the editor and `F2` renames the file.
+- In the inspector, `E` opens the editor, `F2` renames the file, `C` saves a frame from a video or GIF, and `F` expands the media view or docks it again.
 - Image, video and audio edits can be stepped back and forward with `Ctrl+Z` and `Ctrl+Shift+Z` before you apply them; a slider drag counts as one step.
 - Images zoom with the mouse wheel around the pointer and pan by dragging, and in the inspector and the Fill tool with `+`/`-`, `1` for 100% and `0` to fit; a badge shows the zoom level.
 - `Ctrl+Z` in the gallery undoes the session's latest delete or move, even after its notice has gone; Undo also stays on the notification history row until used.
 - Finished caption jobs offer **Undo** on their card in the Jobs drawer, beside **Delete**.
+- When a job's files failed, the progress strip offers **Retry N failed**, without opening the Jobs drawer.
+- Folder cards preview the folder's four oldest images and videos.
+- Quick actions matches a command by the starts of its words (`acap` finds **Auto-caption**) and can switch the view and sort, show statistics, open the Jobs drawer, toggle the folder sidebar, and open any Settings page. When nothing matches, it offers to search the gallery for what you typed.
 - Resolving duplicates on a drive with a Recycle Bin offers **Undo**.
 - The duplicate resolver shows each copy's caption, and the number keys pick the keeper; `Ctrl+Enter` resolves the group and the arrow keys step between groups, as in the other review queues.
 - The issue resolver counts the issues you resolved, and closing it says how many are still open.
+- Job cards in the Jobs drawer name the settings the job ran with, and **Run again** reopens its dialog with them on the current scope.
+- A workflow step can be set to **Continue** when some of its files fail, and a run that stopped can resume from the step that stopped it with **Resume from step N**.
+- Job dialogs estimate how long a run will take from past runs, and **Resize**, **Trim to length**, and **Set captions** say what they would do to the files in scope.
+- Job notifications offer the next step: **Review N issues**, **Retry N failed**, or **Show job**, which opens the Jobs drawer on the job's card.
+- **Auto-caption** and **Lint captions** open **Folder instructions** from their dialog when no system prompt or caption rules apply.
 - Star files to find them again: **Star** on a card's actions bar (on by default; untick it in **Settings > Appearance > Gallery**), the star in the inspector, or `S` stars a file, and its card wears a **Starred** badge. **Starred** in the sidebar gathers starred files from every folder, with **Show in folder** to open one where it lives. A **Starred** filter and a **Date starred** sort work in every folder, and selection mode stars or unstars many files at once.
 - The inspector shows a file's caption findings in a card above the caption label, with the phrases they flag marked in the text, so a review pass with `I` needs no extra dialog. **Resolve**, or `R`, saves the caption and clears its findings. The focus view also counts the uncaptioned files and files with issues left in view.
 
@@ -42,6 +50,7 @@ version heading when a minor or major version is cut.
 
 ### Fixed
 
+- **Retry N failed** reopens the job's dialog with the settings the job ran with, including a workflow step's own, instead of the folder's last-used settings.
 - The editor's tools fit narrow views such as the quality review: their controls wrap to a second row instead of running off the edge.
 - `Ctrl+Enter` while editing a file applies the edit, instead of leaving it for the next file and asking to discard the changes.
 - **Auto-caption** shows **Failed** with the reason when the model's replies were too short or not in the requested format, instead of **Completed** with a green check while no caption was written.

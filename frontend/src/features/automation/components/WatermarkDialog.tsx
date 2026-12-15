@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { FieldGroup, TextInput } from "@/shared/ui/Field";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
@@ -343,7 +343,7 @@ export function WatermarkDialog({
       unsavedChanges={picked !== null || !sameSettings(draft, initialSettings)}
       scope={scope}
       icon={jobTypeIconFor("watermark")}
-      title="Add watermark?"
+      title={jobTypeLabelFor("watermark")}
       description={
         <>
           Originals stay untouched — marked copies go to the <strong>watermarked</strong> subfolder,

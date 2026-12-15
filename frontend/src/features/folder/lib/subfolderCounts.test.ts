@@ -11,6 +11,7 @@ function subfolder(name: string, fileCount: number | null): Subfolder {
     captioned_count: fileCount === null ? null : 1,
     issue_count: fileCount === null ? null : 0,
     duplicate_count: fileCount === null ? null : 0,
+    cover: [],
   };
 }
 

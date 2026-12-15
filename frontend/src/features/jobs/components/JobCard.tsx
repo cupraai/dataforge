@@ -7,11 +7,12 @@ import {
   iconCircleAlert,
   iconFolder,
   iconHourglass,
+  iconRotateCw,
+  iconSliders,
   iconTrash2,
   iconTriangleAlert,
   iconUndo2,
   iconWorkflow,
-  type AppIcon,
 } from "@/shared/icons";
 import type { Job } from "@/shared/types";
 import {
@@ -38,6 +39,8 @@ import {
   type JobOutcomeMix,
 } from "@/features/jobs/lib/jobInsights";
 import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
+import { jobSettingsSummary } from "@/features/jobs/lib/jobSettings";
+import type { JobFollowUp } from "@/features/jobs/lib/jobFollowUps";
 import { openableCardProps } from "@/features/jobs/lib/cardClick";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
@@ -47,20 +50,17 @@ import { JobFileResults } from "./JobFileResults";
 import { ComfyProcessLog } from "@/features/automation/components/ComfyProcessLog";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
-/** Something to do about a finished job, such as reviewing the issues it found. */
-export interface JobFollowUp {
-  label: string;
-  icon: AppIcon;
-  onClick: () => void;
-}
-
 interface JobCardProps {
   onOpenItem?: (path: string) => void;
   onRetryFailed?: (paths: string[]) => void;
+  /** Opens the job's dialog with the settings it ran with; offered once it has finished. */
+  onRunAgain?: () => void;
   followUps?: readonly JobFollowUp[];
   job: Job;
   /** Finished since the drawer was last closed. */
   isNew?: boolean;
+  /** Just brought into view by a notification's Show job. */
+  marked?: boolean;
   /** Shared by every card so relative times agree; defaults to render time. */
   nowMs?: number;
   isCurrentFolder?: boolean;
@@ -116,6 +116,7 @@ function JobOutcome({ mix }: { mix: JobOutcomeMix }) {
 export function JobCard({
   job,
   isNew = false,
+  marked = false,
   nowMs,
   isCurrentFolder = false,
   onOpenFolder,
@@ -125,6 +126,7 @@ export function JobCard({
   cancelling = false,
   onOpenItem,
   onRetryFailed,
+  onRunAgain,
   followUps = [],
   queueSpot,
 }: JobCardProps) {
@@ -141,6 +143,7 @@ export function JobCard({
   const when = jobWhenLabel(job, nowMs);
   const workflow = jobWorkflow(job);
   const runLabel = workflowRunLabel(job);
+  const settingsSummary = jobSettingsSummary(job);
   const mix = active ? null : jobOutcomeMix(job);
   const throughput = jobThroughputLabel(job);
   const headline = jobHeadline(job);
@@ -161,8 +164,10 @@ export function JobCard({
         `job-card--${tone}`,
         isCurrentFolder && "job-card--current",
         isNew && "job-card--new",
+        marked && "job-card--marked",
         openFolder && "job-card--openable",
       )}
+      data-job-id={job.id}
       aria-label={`${label} job for ${folderLabel}`}
       {...openableCardProps(openFolder)}
     >
@@ -195,6 +200,14 @@ export function JobCard({
               {runLabel}
             </p>
           )}
+          {settingsSummary && (
+            <p className="job-card__settings">
+              <Icon icon={iconSliders} />
+              <Tooltip content={settingsSummary} whenTruncated>
+                <span className="job-card__settings-text">{settingsSummary}</span>
+              </Tooltip>
+            </p>
+          )}
         </div>
 
         <div className="job-card__header-actions">
@@ -223,6 +236,16 @@ export function JobCard({
                 setUndoing(true);
                 void onUndo(job.id).finally(() => setUndoing(false));
               }}
+            />
+          )}
+
+          {!active && onRunAgain && (
+            <IconButton
+              icon={iconRotateCw}
+              label={`Run ${label} again`}
+              tooltip="Run again with these settings"
+              size="xs"
+              onClick={onRunAgain}
             />
           )}
 

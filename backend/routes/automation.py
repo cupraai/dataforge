@@ -93,6 +93,7 @@ def _start_job(job_type: JobType, path: str, body: JobSelectionRequest) -> JobRe
             job_type,
             folder,
             selected_paths=selected_paths,
+            start_settings=body.model_dump(mode="json", exclude={"paths"}),
             **body.model_dump(exclude={"paths"}),
         )
     except ValueError as exc:

@@ -115,6 +115,19 @@ describe("GalleryItemDialog", () => {
       return dialog;
     }
 
+    it("enters frame capture with C", async () => {
+      const user = userEvent.setup();
+      renderVideoDialog();
+      const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
+      fireEvent.loadedMetadata(dialog.querySelector("video")!);
+
+      await user.keyboard("c");
+
+      expect(
+        await within(dialog).findByRole("button", { name: "Exit frame capture for clip.mp4" }),
+      ).toBeInTheDocument();
+    });
+
     it("is not offered for a still image", async () => {
       renderWithProviders(
         <GalleryItemDialog

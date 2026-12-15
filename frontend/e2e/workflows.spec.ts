@@ -6,11 +6,13 @@ const workflow: Workflow = {
   name: "Dataset prep",
   steps: [
     {
+      on_failed_files: "stop",
       job_type: "resize",
       settings: { megapixels: 1, multiple: 32, mode: "larger", frame_rate: 24, reset_size: false },
     },
-    { job_type: "strip_metadata", settings: {} },
+    { on_failed_files: "stop", job_type: "strip_metadata", settings: {} },
     {
+      on_failed_files: "stop",
       job_type: "edit_captions",
       settings: {
         thinking: "off",
@@ -21,7 +23,7 @@ const workflow: Workflow = {
         backup: true,
       },
     },
-    { job_type: "find_duplicates", settings: { threshold: "near" } },
+    { on_failed_files: "stop", job_type: "find_duplicates", settings: { threshold: "near" } },
   ],
 };
 
@@ -33,6 +35,7 @@ function job(id: string, jobType: Job["job_type"], status: Job["status"], create
     job_type: jobType,
     status,
     effective_status: status,
+    finished_cleanly: status === "completed",
     warning: null,
     total: 48,
     processed: status === "running" ? 16 : 0,
@@ -46,7 +49,7 @@ function job(id: string, jobType: Job["job_type"], status: Job["status"], create
     started_at: status === "running" ? createdAt : null,
     finished_at: null,
     revision: 1,
-    workflow_run: { id: "run", name: workflow.name, step: 1, steps: 3 },
+    workflow_run: { id: "run", name: workflow.name, step: 1, steps: 3, on_failed_files: "stop" },
   };
 }
 
@@ -101,7 +104,7 @@ for (const [width, height] of [
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath("editor.png") });
 
     await editor.getByRole("button", { name: "Run...", exact: true }).click();
-    const run = page.getByRole("dialog", { name: "Run workflow?" });
+    const run = page.getByRole("dialog", { name: "Run workflow" });
     await expect(run.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveCount(4);
     await expectInsideViewport(page, ".workflow-run-dialog");
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath("run.png") });

@@ -70,6 +70,31 @@ describe("rankQuickActionItems", () => {
     expect(flattenGroups(rankQuickActionItems(items, "shots"))).toHaveLength(1);
   });
 
+  it("matches a query that spells the starts of successive words", () => {
+    const items = [item("caption", "Auto-caption"), item("size", "Sort by File size (largest)")];
+
+    expect(flattenGroups(rankQuickActionItems(items, "acap")).map((entry) => entry.id)).toEqual([
+      "caption",
+    ]);
+    expect(flattenGroups(rankQuickActionItems(items, "sbfs")).map((entry) => entry.id)).toEqual([
+      "size",
+    ]);
+  });
+
+  it("ranks a word-start match below a keyword match", () => {
+    const items = [item("fuzzy", "Auto-caption"), item("keyword", "Zebra", { keywords: "acap" })];
+
+    const [group] = rankQuickActionItems(items, "acap");
+
+    expect(group.items.map((entry) => entry.id)).toEqual(["keyword", "fuzzy"]);
+  });
+
+  it("does not match letters scattered through the middle of words", () => {
+    expect(rankQuickActionItems([item("sort", "Sort by Duration (shortest)")], "sunset")).toEqual(
+      [],
+    );
+  });
+
   it("drops items that match nothing", () => {
     expect(rankQuickActionItems([item("a", "Watermark")], "zzz")).toEqual([]);
   });

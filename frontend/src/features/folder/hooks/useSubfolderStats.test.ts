@@ -23,6 +23,7 @@ function makeSubfolder(overrides: Partial<Subfolder> = {}): Subfolder {
     file_count: null,
     captioned_count: null,
     issue_count: null,
+    cover: [],
     ...overrides,
   };
 }
@@ -56,6 +57,7 @@ function statsWith(fileCount: number): SubfolderStatsResponse {
         captioned_count: 2,
         issue_count: 1,
         duplicate_count: 0,
+        cover: [],
       },
     ],
   };
@@ -109,6 +111,19 @@ describe("useSubfolderStats", () => {
       }),
     );
     expect(fetchStats).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries the cover in with the counts", async () => {
+    const cover = [
+      { path: `${ALBUM}\\first.png`, modified_at: "2026-01-01T00:00:00+00:00", size: 7 },
+    ];
+    const stats = statsWith(3);
+    stats.subfolders[0].cover = cover;
+    vi.spyOn(api, "fetchSubfolderStats").mockResolvedValue(stats);
+
+    const { view } = renderWithFolder(makeFolder([makeSubfolder()]));
+
+    await waitFor(() => expect(view.result.current?.subfolders[0].cover).toEqual(cover));
   });
 
   it("does not fetch when there are no subfolders", async () => {

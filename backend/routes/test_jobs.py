@@ -198,6 +198,28 @@ def _ids(query: str = "") -> list[str]:
     return [job["id"] for job in client.get(f"/api/jobs{query}").json()["jobs"]]
 
 
+class JobSettingsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_job_manager()
+
+    def test_a_started_job_keeps_its_settings_without_the_paths(self) -> None:
+        with TempMediaFolder() as root:
+            chosen = write_media(root, "lake.png")
+            started = client.post(
+                f"/api/automation/set-captions?path={quote(str(root))}",
+                json={"caption": "A lake.", "overwrite": True, "paths": [str(chosen)]},
+            )
+            self.assertEqual(started.status_code, 200, started.text)
+            job_id = started.json()["id"]
+            wait_for_job(job_id)
+            listed = client.get("/api/jobs").json()["jobs"]
+
+        [job] = [job for job in listed if job["id"] == job_id]
+        self.assertEqual(job["settings"]["caption"], "A lake.")
+        self.assertIs(job["settings"]["overwrite"], True)
+        self.assertNotIn("paths", job["settings"])
+
+
 class JobHistoryTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()

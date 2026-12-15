@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { HOME_PATH } from "@/test/fixtures";
+import { HOME_PATH, job } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 import type { Workflow } from "@/shared/types";
@@ -10,6 +10,7 @@ const prep: Workflow = {
   name: "Prep",
   steps: [
     {
+      on_failed_files: "stop",
       job_type: "resize",
       settings: {
         megapixels: 1,
@@ -19,7 +20,7 @@ const prep: Workflow = {
         reset_size: false,
       },
     },
-    { job_type: "strip_metadata", settings: {} },
+    { on_failed_files: "stop", job_type: "strip_metadata", settings: {} },
   ],
 };
 
@@ -49,7 +50,7 @@ describe("App: workflows", () => {
     await user.click(screen.getByRole("button", { name: "Workflows" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Run Prep/ }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Run workflow?" });
+    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
       "listitem",
     );
@@ -64,7 +65,7 @@ describe("App: workflows", () => {
     expect(runBodies(requestsTo)[0].name).toBe("Prep");
     expect(runBodies(requestsTo)[0].paths).toContain(`${HOME_PATH}\\sunset.png`);
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Run workflow?" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Run workflow" })).not.toBeInTheDocument();
     });
   });
 
@@ -78,7 +79,7 @@ describe("App: workflows", () => {
     await screen.findByRole("button", { name: "Exit selection mode" });
     await user.click(screen.getByRole("button", { name: "Workflows" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Run Prep/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Run workflow?" });
+    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
     // The scope is said once, in the run dialog, not in the menu.
     expect(within(dialog).getByText(/selected file/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Run workflow" }));
@@ -98,7 +99,7 @@ describe("App: workflows", () => {
     await user.type(within(palette).getByRole("combobox"), "Run workflow");
     await user.click(await within(palette).findByRole("option", { name: /Run workflow: Prep/ }));
 
-    expect(await screen.findByRole("dialog", { name: "Run workflow?" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Run workflow" })).toBeInTheDocument();
   });
 
   it("opens the editor from Quick actions on the first workflow", async () => {
@@ -140,5 +141,42 @@ describe("App: workflows", () => {
       await screen.findByRole("menuitem", { name: "Run Prep: Resize, then Strip metadata" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /^Edit / })).not.toBeInTheDocument();
+  });
+  it("resumes a run from the step that stopped it", async () => {
+    const user = userEvent.setup();
+    const run = { id: "run-1", name: "Prep", steps: 2, on_failed_files: "stop" as const };
+    const stopped = job({
+      id: "job-stopped",
+      job_type: "strip_metadata",
+      status: "failed",
+      effective_status: "failed",
+      settings: {},
+      started_at: "2026-01-01T00:00:00Z",
+      finished_at: "2026-01-01T00:01:00Z",
+      workflow_run: { ...run, step: 1 },
+    });
+    const skipped = job({
+      id: "job-skipped",
+      job_type: "backup_captions",
+      status: "cancelled",
+      effective_status: "cancelled",
+      settings: {},
+      workflow_run: { ...run, step: 2 },
+    });
+    const { requestsTo } = installMockBackend({ workflows: [prep], jobs: [skipped, stopped] });
+    renderApp();
+    await waitForHomeFolder();
+
+    await user.click(screen.getByRole("button", { name: /^Open automation jobs/ }));
+    const card = await screen.findByRole("article", { name: "Strip metadata job for Photos" });
+    await user.click(within(card).getByRole("button", { name: "Resume from step 1" }));
+
+    await waitFor(() => {
+      expect(requestsTo("/api/jobs/job-stopped/resume-workflow", "POST")).toHaveLength(1);
+    });
+    // The run went on, so the stopped card stops offering it.
+    await waitFor(() => {
+      expect(within(card).queryByRole("button", { name: "Resume from step 1" })).toBeNull();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { Field, TextArea } from "@/shared/ui/Field";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
@@ -141,7 +141,7 @@ export function EditCaptionsDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("edit_captions")}
-      title="Start edit captions?"
+      title={jobTypeLabelFor("edit_captions")}
       description={
         <>
           Rewrites each caption with <VisionModelBadge info={server.info} loading={!server.ready} />{" "}

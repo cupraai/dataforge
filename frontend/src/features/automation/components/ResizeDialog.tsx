@@ -1,28 +1,23 @@
 import { Field, TextInput } from "@/shared/ui/Field";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useId, useState } from "react";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import { MAX_RESIZE_MEGAPIXELS, MAX_RESIZE_MULTIPLE } from "@/shared/constants";
-import { fittedSize } from "@/shared/lib/sizeFit";
 import {
   frameRateChoice,
   frameRateFromChoice,
   frameRateOptions,
   type FrameRateChoice,
 } from "@/shared/lib/frameRate";
-import type { ResizeMode, ResizeRunSettings } from "@/shared/types";
+import type { GalleryItem, ResizeMode, ResizeRunSettings } from "@/shared/types";
+import { resizePlan } from "@/features/automation/lib/jobPlans";
+import { iconListChecks } from "@/shared/icons";
+import { Icon } from "@/shared/ui/Icon";
 import { DialogActions } from "@/shared/ui/Dialog";
 import { DialogSelect, type DialogSelectOption } from "@/shared/ui/DialogSelect";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
-
-/** Large enough that the budget, not the source, decides every example. */
-const EXAMPLE_SOURCES = [
-  { label: "16:9", width: 7680, height: 4320 },
-  { label: "4:3", width: 8192, height: 6144 },
-  { label: "1:1", width: 8192, height: 8192 },
-] as const;
 
 const FRAME_RATE_OPTIONS = frameRateOptions("Keep each video's rate");
 
@@ -44,6 +39,8 @@ interface ResizeDialogProps {
   scope: DialogScopeInfo;
   /** A workflow step's settings also carry the start-only choices, which then win. */
   initialSettings: JobSettingsByType["resize"] & Partial<Pick<ResizeRunSettings, "reset_size">>;
+  /** The files the run takes, counted for the plan line; absent while editing a workflow step. */
+  scopeItems?: readonly GalleryItem[];
   busy?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
@@ -64,6 +61,7 @@ function parseMultiple(value: string): number | null {
 export function ResizeDialog({
   scope,
   initialSettings,
+  scopeItems,
   busy = false,
   confirmLabel,
   onConfirm,
@@ -83,18 +81,10 @@ export function ResizeDialog({
 
   const parsedMegapixels = parseMegapixels(megapixels);
   const parsedMultiple = parseMultiple(multiple);
-  const examples =
-    parsedMegapixels !== null && parsedMultiple !== null
-      ? EXAMPLE_SOURCES.flatMap((source) => {
-          // "both": every example is what a file the chosen mode scales comes out at.
-          const size = fittedSize(source, {
-            megapixels: parsedMegapixels,
-            multiple: parsedMultiple,
-            mode: "both",
-          });
-          return [{ label: source.label, size: size ? `${size.width} × ${size.height}` : "-" }];
-        })
-      : EXAMPLE_SOURCES.flatMap((source) => [{ label: source.label, size: "-" }]);
+  const plan =
+    scopeItems && !reset && parsedMegapixels !== null && parsedMultiple !== null
+      ? resizePlan(scopeItems, { megapixels: parsedMegapixels, multiple: parsedMultiple, mode })
+      : null;
 
   const handleConfirm = () => {
     if (busy) return;
@@ -141,7 +131,7 @@ export function ResizeDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("resize")}
-      title={reset ? "Reset size?" : "Resize media?"}
+      title={reset ? "Reset size" : jobTypeLabelFor("resize")}
       description={
         reset ? (
           <>Resets the size of each image and video. All other edits are kept.</>
@@ -206,14 +196,14 @@ export function ResizeDialog({
             )}
           </Field>
         </div>
-        <dl className="resize-dialog__examples" aria-label="Example sizes">
-          {examples.map((example) => (
-            <div key={example.label} className="resize-dialog__example">
-              <dt className="resize-dialog__example-aspect">{example.label}</dt>
-              <dd className="resize-dialog__example-size">{example.size}</dd>
-            </div>
-          ))}
-        </dl>
+        {plan && (
+          <div className="dialog-facts">
+            <p className="dialog-facts__line" role="status">
+              <Icon icon={iconListChecks} className="dialog-facts__icon" />
+              <span>{plan}</span>
+            </p>
+          </div>
+        )}
         {error && (
           <p id={errorId} className="dialog__error" role="alert">
             {error}

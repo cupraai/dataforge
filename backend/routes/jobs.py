@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from automation import jobs_store
-from automation.jobs import job_manager
+from automation.jobs import WorkflowResumeError, job_manager
 from routes._helpers import job_response, resolve_folder
 from schemas import (
     JobDeleteResponse,
@@ -11,6 +11,7 @@ from schemas import (
     JobsResponse,
     JobType,
     JobUndoResponse,
+    WorkflowRunResponse,
 )
 
 router = APIRouter()
@@ -83,6 +84,20 @@ def undo_job(job_id: str) -> JobUndoResponse:
     if result is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return JobUndoResponse.model_validate(result)
+
+
+@router.post("/jobs/{job_id}/resume-workflow", response_model=WorkflowRunResponse)
+def resume_workflow(job_id: str) -> WorkflowRunResponse:
+    """Runs the step that stopped its workflow again, then the steps after it, on its scope."""
+    try:
+        jobs = job_manager.resume_workflow(job_id)
+    except WorkflowResumeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if jobs is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return WorkflowRunResponse(jobs=[job_response(job) for job in jobs])
 
 
 @router.delete("/jobs/{job_id}", response_model=JobDeleteResponse)

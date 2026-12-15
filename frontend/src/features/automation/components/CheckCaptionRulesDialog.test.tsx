@@ -107,9 +107,7 @@ describe("CheckCaptionRulesDialog", () => {
     fetchFolderInstructions.mockResolvedValue(rulesResponse());
     const { onConfirm } = renderDialog();
 
-    expect(
-      await screen.findByText(/No caption rules apply to this folder yet/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/applies to this folder yet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lint captions" })).toBeDisabled();
     expect(screen.queryByText(/^Uses/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit/ })).not.toBeInTheDocument();

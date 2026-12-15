@@ -29,6 +29,7 @@ function folder(name: string): Subfolder {
     file_count: 0,
     captioned_count: 0,
     issue_count: 0,
+    cover: [],
   };
 }
 

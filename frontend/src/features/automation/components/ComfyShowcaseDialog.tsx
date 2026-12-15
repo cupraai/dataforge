@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { estimateLabel, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { ComfyPresetSection } from "@/features/automation/components/ComfyPresetSection";
 import { ComfyJobFooter } from "@/features/automation/components/ComfyJobFooter";
 import { ShowcaseItemForm } from "@/features/automation/components/ShowcaseForms";
@@ -39,6 +40,8 @@ interface ComfyShowcaseDialogProps {
   folderItems: readonly GalleryItem[];
   onConfirm: (settings: ComfyShowcaseJobSettings) => void;
   onCancel: () => void;
+  /** Paces the scope row's estimate by preset, one generation per item and LoRA. */
+  estimate?: JobEstimator;
 }
 
 /** A showcase preset also says whether its items take a start file. */
@@ -55,6 +58,7 @@ export function ComfyShowcaseDialog({
   folderItems,
   onConfirm,
   onCancel,
+  estimate,
 }: ComfyShowcaseDialogProps) {
   const state = useShowcaseDraft(initialSettings);
   const { draft } = state;
@@ -74,6 +78,8 @@ export function ComfyShowcaseDialog({
   const preset = listed?.find((entry) => entry.name === presetName) ?? null;
   const resolved = resolveContent(draft, preset);
   const totals = showcaseTotals(draft.items, draft.subjects.length);
+  const seconds =
+    estimate?.({ jobType: "comfy_showcase", preset: presetName }, totals.generations) ?? null;
   // Any edit answers the message, so it goes with the draft it was about.
   const error = problem?.draft === draft ? problem.message : null;
 
@@ -93,9 +99,9 @@ export function ComfyShowcaseDialog({
     <GuardedDialog
       confirmDisabled={busy || !presetName || !comfyReady}
       unsavedChanges={state.changed}
-      scope={scope}
+      scope={{ ...scope, estimate: estimateLabel(seconds) }}
       icon={jobTypeIconFor("comfy_showcase")}
-      title="Create a LoRA showcase?"
+      title={jobTypeLabelFor("comfy_showcase")}
       description={
         <>
           Renders every item with the LoRA showcased, as new files from{" "}

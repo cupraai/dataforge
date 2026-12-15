@@ -5,7 +5,7 @@ import {
   type JobSettingsByType,
 } from "@/features/automation/preferences/automationPreferences";
 import { MAX_WORKFLOW_STEPS } from "@/shared/constants";
-import type { JobType, Workflow, WorkflowStep } from "@/shared/types";
+import type { JobType, OnFailedFiles, Workflow, WorkflowStep } from "@/shared/types";
 
 export type WorkflowJobType = WorkflowStep["job_type"];
 
@@ -36,14 +36,18 @@ export function stepHasSettings(type: WorkflowJobType): boolean {
 }
 
 /** A dialog's start body, minus the paths a run supplies, as the step it configures. */
-export function stepFromBody(type: WorkflowJobType, body: unknown): WorkflowStep {
+export function stepFromBody(
+  type: WorkflowJobType,
+  body: unknown,
+  onFailedFiles: OnFailedFiles = "stop",
+): WorkflowStep {
   const settings = body && typeof body === "object" ? { ...body } : {};
   delete (settings as { paths?: unknown }).paths;
-  return { job_type: type, settings } as WorkflowStep;
+  return { job_type: type, settings, on_failed_files: onFailedFiles } as WorkflowStep;
 }
 
 export function emptyStep(type: WorkflowJobType): WorkflowStep {
-  return { job_type: type, settings: {} } as WorkflowStep;
+  return { job_type: type, settings: {}, on_failed_files: "stop" } as WorkflowStep;
 }
 
 /** What the step's dialog opens with. ComfyUI's dialog reads its settings per preset. */

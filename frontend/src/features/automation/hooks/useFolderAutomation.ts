@@ -8,6 +8,7 @@ export function useFolderAutomation(
   reloadFolder: () => Promise<unknown>,
 ) {
   const {
+    jobs,
     startJob,
     cancelJob,
     cancellingJobId,
@@ -44,6 +45,8 @@ export function useFolderAutomation(
   }, [folder, startingJob]);
 
   return {
+    /** Every job the app knows of, newest first; past runs pace the dialogs' estimates. */
+    jobs,
     folderJob,
     queuedJobs,
     startingJobType,

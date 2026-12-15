@@ -30,6 +30,7 @@ from path_resolve import resolve_path
 from quality_findings import current_quality_findings
 from schemas import (
     FolderChangesResponse,
+    FolderCoverItem,
     FolderResponse,
     FolderReviewCountsResponse,
     SubfolderStats,
@@ -212,11 +213,12 @@ def build_subfolder_stats_response(folder: Path) -> SubfolderStatsResponse:
         folder=str(folder),
         subfolders=[
             SubfolderStats(
-                path=str(entry["path"]),
-                file_count=int(entry["file_count"]),
-                captioned_count=int(entry["captioned_count"]),
-                issue_count=int(entry["issue_count"]),
-                duplicate_count=int(entry["duplicate_count"]),
+                path=entry["path"],
+                file_count=entry["file_count"],
+                captioned_count=entry["captioned_count"],
+                issue_count=entry["issue_count"],
+                duplicate_count=entry["duplicate_count"],
+                cover=[FolderCoverItem.model_validate(cover) for cover in entry["cover"]],
             )
             for entry in subfolders
         ],

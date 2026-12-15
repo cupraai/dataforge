@@ -1,5 +1,5 @@
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { useCallback, useState } from "react";
 import type { DuplicateThreshold } from "@/shared/types";
 import { DialogActions } from "@/shared/ui/Dialog";
@@ -43,7 +43,7 @@ export function FindDuplicatesDialog({
       unsavedChanges={threshold !== initialSettings.threshold}
       scope={scope}
       icon={jobTypeIconFor("find_duplicates")}
-      title="Find duplicates?"
+      title={jobTypeLabelFor("find_duplicates")}
       description={
         <>Compares them and groups the matches. Duplicates will be marked in the gallery.</>
       }

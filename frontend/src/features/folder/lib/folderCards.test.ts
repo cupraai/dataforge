@@ -18,6 +18,7 @@ function makeFolder(overrides: Partial<Subfolder> = {}): Subfolder {
     captioned_count: 1,
     issue_count: 0,
     duplicate_count: 0,
+    cover: [],
     ...overrides,
   };
 }

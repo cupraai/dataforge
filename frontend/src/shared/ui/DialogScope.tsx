@@ -11,9 +11,22 @@ export interface DialogScopeInfo {
   note?: ReactNode;
   /** The job, or count of jobs, a start now waits for; absent when it would start at once. */
   queuedAfter?: string;
+  /** How long until the run would finish, from past runs; absent without history. */
+  estimate?: string;
 }
 
-export function DialogScope({ itemCount, folderLabel, kind, note, queuedAfter }: DialogScopeInfo) {
+function Estimate({ estimate }: { estimate?: string }) {
+  return estimate ? <span className="dialog-scope__estimate"> · {estimate}</span> : null;
+}
+
+export function DialogScope({
+  itemCount,
+  folderLabel,
+  kind,
+  note,
+  queuedAfter,
+  estimate,
+}: DialogScopeInfo) {
   const files = itemCount === 1 ? "file" : "files";
 
   if (kind === "destination") {
@@ -28,6 +41,7 @@ export function DialogScope({ itemCount, folderLabel, kind, note, queuedAfter }:
                 , queued after <strong>{queuedAfter}</strong>
               </span>
             )}
+            <Estimate estimate={estimate} />
           </span>
         </p>
         {note && <p className="dialog-scope__note">{note}</p>}
@@ -55,6 +69,7 @@ export function DialogScope({ itemCount, folderLabel, kind, note, queuedAfter }:
               , queued after <strong>{queuedAfter}</strong>
             </span>
           )}
+          <Estimate estimate={estimate} />
         </span>
       </p>
       {note && <p className="dialog-scope__note">{note}</p>}

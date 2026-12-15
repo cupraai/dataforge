@@ -66,6 +66,7 @@ test("a job filter menu stays inside its modal and owns the first Escape", async
         stats: {},
         generates: false,
         undoable: false,
+        finished_cleanly: true,
         revision: 1,
         created_at: "2026-01-01T00:00:00.000Z",
       },
@@ -106,7 +107,7 @@ test("form cancellation preserves edits until discard is confirmed", async ({ pa
   await page.keyboard.press("ArrowDown");
   await expect(autoCaption).toBeFocused();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Start auto-caption?" });
+  const dialog = page.getByRole("dialog", { name: "Auto-caption" });
   await expect(menu).toHaveCount(0);
   await expect(dialog).toBeFocused();
   const option = dialog.getByRole("checkbox", { name: "Caption audio", exact: true });
@@ -162,7 +163,7 @@ for (const name of ["Cancel", "Close"]) {
     await openWorkspace(page);
     await page.getByRole("button", { name: "Tools", exact: true }).click();
     await page.getByRole("menuitem", { name: /^Auto-caption/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Start auto-caption?" });
+    const dialog = page.getByRole("dialog", { name: "Auto-caption" });
     const dismiss = dialog.getByRole("button", { name, exact: true });
     await dismiss.focus();
     // Exercise the shortcut after the opening key guard has expired.

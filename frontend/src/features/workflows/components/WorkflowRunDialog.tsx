@@ -28,7 +28,7 @@ export function WorkflowRunDialog({
   const steps = workflow.steps.length;
   return (
     <Dialog
-      title="Run workflow?"
+      title="Run workflow"
       scope={scope}
       panelClassName="workflow-run-dialog"
       busy={busy}
@@ -76,7 +76,12 @@ export function WorkflowRunDialog({
               </span>
               <span className="workflow-timeline__text">
                 <span className="workflow-timeline__label">{jobTypeLabelFor(step.job_type)}</span>
-                <span className="workflow-timeline__summary">{stepSummary(step)}</span>
+                <span className="workflow-timeline__summary">
+                  {stepSummary(step)}
+                  {step.on_failed_files === "continue" &&
+                    index < steps - 1 &&
+                    " · continues past failed files"}
+                </span>
               </span>
             </div>
           </li>
@@ -85,8 +90,8 @@ export function WorkflowRunDialog({
 
       <p className="workflow-run-dialog__note">
         <Icon icon={iconInfo} />
-        Each step starts when the one before it finishes cleanly. If a step fails, is cancelled or
-        leaves failed files, the steps after it are cancelled.
+        If a step fails or is cancelled, the steps after it are cancelled. Failed files do the same
+        unless the step is set to Continue.
       </p>
     </Dialog>
   );

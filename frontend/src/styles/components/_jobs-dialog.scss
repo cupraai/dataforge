@@ -302,6 +302,12 @@ $jobs-content-pad-top: 0.75rem;
     box-shadow: 0 0 0 1px var(--accent-border);
   }
 
+  // The card a notification's Show job opened on.
+  &--marked {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
   &__header {
     display: flex;
     align-items: flex-start;
@@ -444,6 +450,26 @@ $jobs-content-pad-top: 0.75rem;
       flex: none;
       width: 0.75rem;
       height: 0.75rem;
+    }
+  }
+
+  &__settings {
+    display: flex;
+    align-items: center;
+    gap: 0.3125rem;
+    min-width: 0;
+    margin: 0.1875rem 0 0;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+
+    svg {
+      flex: none;
+      width: 0.75rem;
+      height: 0.75rem;
+    }
+
+    &-text {
+      @include truncate;
     }
   }
 

@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { StartFilePicker } from "@/features/automation/components/StartFilePicker";
 import { embeddedNamePrefix } from "@/features/automation/lib/embeddedGenerate";
+import { estimateLabel, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import {
@@ -44,6 +45,8 @@ interface ComfyRunDialogProps {
   embedded?: EmbeddedGenerateWorkflow;
   /** The open folder's media, offered as a generation's start file. */
   folderItems: readonly GalleryItem[];
+  /** Paces the scope row's estimate by preset and mode; absent while editing a workflow step. */
+  estimate?: JobEstimator;
   onConfirm: (settings: ComfyRunSettings) => void;
   onCancel: () => void;
 }
@@ -130,6 +133,7 @@ export function ComfyRunDialog({
   editOnly = false,
   embedded,
   folderItems,
+  estimate,
   onConfirm,
   onCancel,
 }: ComfyRunDialogProps) {
@@ -186,6 +190,10 @@ export function ComfyRunDialog({
   };
 
   const edited = () => setError(null);
+  const runs = generates ? (parseCount(countText) ?? 0) : scope.itemCount;
+  const seconds =
+    estimate?.({ jobType: "comfy_run", preset: form.preset, generates }, runs) ?? null;
+  const shownScope = generates ? destinationScope : scope;
 
   return (
     <GuardedDialog
@@ -197,9 +205,9 @@ export function ComfyRunDialog({
         namePrefix !== initialSettings.name_prefix ||
         captionFromPrompt !== initialSettings.caption_from_prompt
       }
-      scope={generates ? destinationScope : scope}
+      scope={{ ...shownScope, estimate: estimateLabel(seconds) }}
       icon={jobTypeIconFor("comfy_run")}
-      title="Run a ComfyUI workflow?"
+      title={jobTypeLabelFor("comfy_run")}
       description={
         generates ? (
           <>

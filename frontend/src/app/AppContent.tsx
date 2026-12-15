@@ -16,6 +16,8 @@ import { WorkspaceActions, WorkspaceActivity } from "@/app/components/WorkspaceA
 import { VideoEditorWorkspace } from "@/features/videoEditor/components/VideoEditorWorkspace";
 import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
 import { useJobUndoNotifications } from "@/features/jobs/hooks/useJobUndoNotifications";
+import { useJobOutcomeNotificationActions } from "@/features/jobs/hooks/useJobOutcomeNotificationActions";
+import { useJobs } from "@/features/jobs/context/JobsContext";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoProjectList";
 import { useVideoEditorRoute } from "@/features/videoEditor/hooks/useVideoEditorRoute";
 import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
@@ -29,6 +31,7 @@ export function AppContent() {
     mainRef,
     transitionRef,
     requestTransition,
+    sidebarToggleRef,
     starredView,
     unavailableStarredCount,
     openStarred,
@@ -161,7 +164,14 @@ export function AppContent() {
   const itemFolder =
     starredView && gallery.selectedPath ? parentFolderPath(gallery.selectedPath) : folder?.path;
   useExportNotifications(editorRequest === null ? openExport : null);
+  // After Undo, which a toast offers first: providers answer in the order they registered.
   useJobUndoNotifications();
+  const { showJob } = useJobs();
+  useJobOutcomeNotificationActions({
+    currentFolder: folder?.path,
+    actions: automation.actions,
+    showJob,
+  });
 
   return (
     <ThumbnailProvider
@@ -202,6 +212,7 @@ export function AppContent() {
             onOpenVideoEditor={() => folder && openEditor({ kind: "new", path: folder.path })}
             videoEditorDisabled={!folder || folderNotFound}
             createDisabled={!folder || folderNotFound || createFolder.busy}
+            toggleRef={sidebarToggleRef}
           />
           {(folder || starredView) && (
             <AppHeader

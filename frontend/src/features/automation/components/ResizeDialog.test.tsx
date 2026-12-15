@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { ComponentProps } from "react";
+import { mediaItem } from "@/test/fixtures";
 import { ResizeDialog } from "./ResizeDialog";
 import {
   emptyAutomationSettings,
@@ -11,12 +12,21 @@ import {
 const RESET_LABEL = "Reset size to the original";
 const DEFAULTS: JobSettingsByType["resize"] = emptyAutomationSettings("C:/datasets/photos").resize;
 
-function renderDialog(overrides: Partial<JobSettingsByType["resize"]> = {}) {
+const SCOPE_ITEMS = [
+  mediaItem("wide.png", "C:\\Photos", { width: 7680, height: 4320 }),
+  mediaItem("small.png", "C:\\Photos", { width: 650, height: 490 }),
+];
+
+function renderDialog(
+  overrides: Partial<JobSettingsByType["resize"]> = {},
+  scopeItems?: ComponentProps<typeof ResizeDialog>["scopeItems"],
+) {
   const onConfirm = vi.fn<ComponentProps<typeof ResizeDialog>["onConfirm"]>();
   render(
     <ResizeDialog
       scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
       initialSettings={{ ...DEFAULTS, ...overrides }}
+      scopeItems={scopeItems}
       onConfirm={onConfirm}
       onCancel={vi.fn<() => void>()}
     />,
@@ -122,23 +132,31 @@ describe("ResizeDialog", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("previews what each aspect ratio comes out at, without the old preset dropdowns", () => {
-    renderDialog({ megapixels: 2, multiple: 32 });
+  it("says what the run will do to the files in scope, as the settings change", async () => {
+    const user = userEvent.setup();
+    renderDialog({ megapixels: 2, multiple: 32 }, SCOPE_ITEMS);
 
-    const examples = screen.getByLabelText("Example sizes");
-    expect(examples).toHaveTextContent("16:91920 × 1088");
-    expect(examples).toHaveTextContent("4:31664 × 1248");
-    expect(examples).toHaveTextContent("1:11440 × 1440");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "1 file to shrink, 1 file only trimmed to the grid.",
+    );
+    await user.selectOptions(screen.getByRole("combobox", { name: "Resize" }), "both");
+    expect(screen.getByRole("status")).toHaveTextContent("1 file to shrink, 1 file to enlarge.");
     expect(screen.getByLabelText("Megapixels")).not.toHaveAttribute("list");
   });
 
-  it("drops the examples while a field cannot be read", async () => {
+  it("drops the plan while a field cannot be read, and while a step is edited", async () => {
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({}, SCOPE_ITEMS);
 
     await user.clear(screen.getByLabelText("Megapixels"));
 
-    expect(screen.queryByText(/1920 × 1088/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows no plan without the files in scope, as while a workflow step is edited", () => {
+    renderDialog();
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it.each([

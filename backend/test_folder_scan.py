@@ -28,9 +28,16 @@ from duplicates import (
 )
 from ffmpeg_bin import ffmpeg_path
 from folder_fingerprint import compute_folder_fingerprint
-from folder_scan import _entry_from_dir_entry, _is_hidden_dir, get_media_type, scan_folder
+from folder_scan import (
+    ScannedEntry,
+    _entry_from_dir_entry,
+    _is_hidden_dir,
+    get_media_type,
+    scan_folder,
+)
 from media_listing import (
     clear_folder_summary_cache_for_tests,
+    folder_cover,
     list_media_from_scan,
     summarize_folder_contents,
 )
@@ -530,6 +537,62 @@ class ScanBackedListingTests(unittest.TestCase):
     def test_listing_is_empty_for_unreadable_folder(self) -> None:
         with TempMediaFolder() as root:
             self.assertIsNone(scan_folder(root / "missing"))
+
+
+def _cover_names(media: list[ScannedEntry]) -> list[str]:
+    return [Path(entry["path"]).name for entry in folder_cover(media)]
+
+
+def _scanned(name: str, *, birthtime: float | None, mtime: float) -> ScannedEntry:
+    return ScannedEntry(
+        name=name,
+        path=Path("data") / name,
+        mtime=mtime,
+        mtime_ns=int(mtime * 1_000_000_000),
+        size=10,
+        birthtime=birthtime,
+    )
+
+
+class FolderCoverTests(unittest.TestCase):
+    def test_picks_the_four_oldest_pictured_files_by_creation_time(self) -> None:
+        media = [
+            _scanned("e.png", birthtime=5, mtime=50),
+            _scanned("a.png", birthtime=1, mtime=90),
+            _scanned("song.mp3", birthtime=0, mtime=0),
+            _scanned("adapter.safetensors", birthtime=0, mtime=0),
+            _scanned("d.mp4", birthtime=4, mtime=10),
+            _scanned("b.gif", birthtime=2, mtime=80),
+            _scanned("c.jpg", birthtime=3, mtime=70),
+        ]
+
+        self.assertEqual(_cover_names(media), ["a.png", "b.gif", "c.jpg", "d.mp4"])
+
+    def test_falls_back_to_the_modified_time_without_a_birthtime(self) -> None:
+        media = [
+            _scanned("new.png", birthtime=None, mtime=20),
+            _scanned("old.png", birthtime=None, mtime=10),
+        ]
+
+        self.assertEqual(_cover_names(media), ["old.png", "new.png"])
+
+    def test_carries_the_fields_of_the_thumbnail_cache_key(self) -> None:
+        entry = folder_cover([_scanned("a.png", birthtime=None, mtime=0)])[0]
+
+        self.assertEqual(entry["modified_at"], datetime.fromtimestamp(0, tz=UTC).isoformat())
+        self.assertEqual(entry["size"], 10)
+
+    def test_a_cached_summary_keeps_its_cover_when_a_caller_changes_it(self) -> None:
+        clear_folder_summary_cache_for_tests()
+        self.addCleanup(clear_folder_summary_cache_for_tests)
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            write_mp3(root, "song.mp3")
+            first = summarize_folder_contents(root)
+            first["cover"].clear()
+            second = summarize_folder_contents(root)
+
+        self.assertEqual([Path(entry["path"]).name for entry in second["cover"]], ["photo.png"])
 
 
 class CaptionCacheTests(unittest.TestCase):

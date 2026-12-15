@@ -1,5 +1,5 @@
 import { Field, TextInput } from "@/shared/ui/Field";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { useId, useState } from "react";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 import { CLIPS_DIR_NAME, MAX_SPLIT_CLIP_SECONDS, MIN_SPLIT_CLIP_SECONDS } from "@/shared/constants";
@@ -124,7 +124,7 @@ export function SplitVideoDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("split_video")}
-      title="Split into clips?"
+      title={jobTypeLabelFor("split_video")}
       description={
         <>
           Cuts each video into MP4 clips in the <strong>{CLIPS_DIR_NAME}</strong> folder. The videos

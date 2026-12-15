@@ -141,7 +141,7 @@ describe("Workspace tools", () => {
         status: "running",
         processed: 2,
         total: 8,
-        workflow_run: { id: "r", name: "Prep", step: 2, steps: 3 },
+        workflow_run: { id: "r", name: "Prep", step: 2, steps: 3, on_failed_files: "stop" },
       }),
     });
 
@@ -365,7 +365,12 @@ describe("Workspace tools", () => {
       reviewScope: { kind: "selected", fileCount: 3 },
       issueCount: 1,
       workflows: {
-        workflows: [{ name: "Tidy", steps: [{ job_type: "strip_metadata", settings: {} }] }],
+        workflows: [
+          {
+            name: "Tidy",
+            steps: [{ on_failed_files: "stop", job_type: "strip_metadata", settings: {} }],
+          },
+        ],
         startingWorkflow: null,
         onRunWorkflow: vi.fn<(name: string) => void>(),
         onEditWorkflows: vi.fn<(name: string | null) => void>(),

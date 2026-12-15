@@ -573,6 +573,8 @@ export function GalleryItemDialog({
   const { openTransferPicker } = transfer;
   const openMovePicker = useCallback(() => openTransferPicker("move"), [openTransferPicker]);
   const leaveComparison = useCallback(() => setComparingBackup(false), []);
+  // Destination folder only; a missing onCopied costs the refresh, not the save.
+  const canCaptureFrame = (itemIsVideo || itemIsGif) && Boolean(currentFolder);
   useGalleryItemKeys({
     items,
     index,
@@ -604,6 +606,10 @@ export function GalleryItemDialog({
         : undefined,
     onRename: onRenamed ? fileActions.openRename : undefined,
     onToggleStar: toggleStar,
+    // Mirror the header buttons; edit and frame modes already keep these keys from arriving.
+    onCaptureFrame: canCaptureFrame && playback.problem === null ? toggleFrameMode : undefined,
+    onToggleFocusView:
+      onFocusViewChange && !itemIsModel ? () => onFocusViewChange(!focusView) : undefined,
   });
 
   const reviewLeft = useMemo(() => reviewProgressLabel(items), [items]);
@@ -637,8 +643,6 @@ export function GalleryItemDialog({
   const resolution = getResolution(item);
   const canReviewCandidate = isCandidateItem(item) && Boolean(onReviewCandidate);
   const canResolveDuplicate = isDuplicateItem(item) && Boolean(onResolveDuplicate);
-  // Destination folder only; a missing onCopied costs the refresh, not the save.
-  const canCaptureFrame = (itemIsVideo || itemIsGif) && Boolean(currentFolder);
   const editKind = canEditVideoItem
     ? "video"
     : canEditAudioItem
@@ -810,6 +814,7 @@ export function GalleryItemDialog({
                     : `Save a frame from ${item.name}`
                 }
                 tooltip={frameCapture.frameMode ? "Exit frame capture" : "Save a frame as JPG"}
+                shortcut={frameCapture.frameMode ? undefined : SHORTCUTS.captureFrame}
                 tone="accent"
                 pressed={frameCapture.frameMode}
                 onClick={toggleFrameMode}
@@ -867,6 +872,7 @@ export function GalleryItemDialog({
                   size={headerActionSize}
                   icon={focusView ? iconMinimize2 : iconExpand}
                   label={focusView ? "Minimize to caption inspector" : "Expand media view"}
+                  shortcut={SHORTCUTS.toggleFocusView}
                   disabled={busy || editing || frameCapture.frameMode}
                   onClick={() => onFocusViewChange(!focusView)}
                 />

@@ -20,7 +20,8 @@ import type { StatsDialog } from "@/features/gallery/components/StatsDialog";
 import type { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
 import type { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
 import type { useOpenState } from "@/shared/hooks/useOpenState";
-import type { CurrentJobActions } from "@/features/jobs/components/JobsDialog";
+import type { CurrentJobActions } from "@/features/jobs/lib/jobFollowUps";
+import type { SettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
 
 type CaptionSavedHandler = (path: string, update: CaptionSaveResponse) => void;
 
@@ -85,6 +86,6 @@ export type AppOverlaysProps = {
   createFolder: ComponentProps<typeof CreateFolderDialog> | null;
   renameFolder: RenameFolderOverlayState | null;
   deleteFolder: DeleteFolderOverlayState | null;
-  settings: OpenOverlayState;
+  settings: SettingsDialogState;
   shortcuts: OpenOverlayState;
 };

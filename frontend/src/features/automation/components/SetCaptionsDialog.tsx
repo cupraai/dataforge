@@ -1,11 +1,12 @@
 import { Field, TextArea } from "@/shared/ui/Field";
-import { jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useCallback, useRef, useState } from "react";
 import { DialogActions } from "@/shared/ui/Dialog";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
-import type { CaptionFormat, SetCaptionsRunSettings } from "@/shared/types";
+import type { CaptionFormat, GalleryItem, SetCaptionsRunSettings } from "@/shared/types";
+import { setCaptionsPlan } from "@/features/automation/lib/jobPlans";
 import { CaptionFormatField } from "@/features/automation/components/CaptionFormatField";
 import type { JobSettingsByType } from "@/features/automation/preferences/automationPreferences";
 
@@ -14,6 +15,8 @@ interface SetCaptionsDialogProps {
   /** A workflow step's settings also carry the start-only choices, which then win. */
   initialSettings: JobSettingsByType["set_captions"] &
     Partial<Pick<SetCaptionsRunSettings, "overwrite">>;
+  /** The files the run takes, counted for the overwrite hint; absent while editing a step. */
+  scopeItems?: readonly GalleryItem[];
   busy?: boolean;
   /** Replaces the start label, as when the dialog edits a workflow step instead. */
   confirmLabel?: string;
@@ -24,6 +27,7 @@ interface SetCaptionsDialogProps {
 export function SetCaptionsDialog({
   scope,
   initialSettings,
+  scopeItems,
   busy = false,
   confirmLabel,
   onConfirm,
@@ -49,7 +53,7 @@ export function SetCaptionsDialog({
       }
       scope={scope}
       icon={jobTypeIconFor("set_captions")}
-      title="Set captions?"
+      title={jobTypeLabelFor("set_captions")}
       description={
         <>
           Writes the text to each image and video's caption, as a{" "}
@@ -90,6 +94,7 @@ export function SetCaptionsDialog({
         checked={overwrite}
         disabled={busy}
         onChange={setOverwrite}
+        hint={scopeItems ? (setCaptionsPlan(scopeItems, overwrite) ?? undefined) : undefined}
       />
     </GuardedDialog>
   );

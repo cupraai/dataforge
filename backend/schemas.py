@@ -1,5 +1,5 @@
 from itertools import pairwise
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -208,8 +208,16 @@ class Breadcrumb(BaseModel):
     path: str
 
 
+class FolderCoverItem(BaseModel):
+    """One file of a folder card's mosaic; ``modified_at`` and ``size`` key its thumbnail."""
+
+    path: str
+    modified_at: str
+    size: int
+
+
 class Subfolder(BaseModel):
-    """Counts are ``None`` on ``/api/folders/contents``; they arrive from
+    """Counts and cover are empty on ``/api/folders/contents``; they arrive from
     ``/api/folders/subfolder-stats``."""
 
     name: str
@@ -220,6 +228,7 @@ class Subfolder(BaseModel):
     captioned_count: int | None = None
     issue_count: int | None = None
     duplicate_count: int | None = None
+    cover: list[FolderCoverItem] = Field(default_factory=list)
 
 
 class SubfolderStats(BaseModel):
@@ -228,6 +237,8 @@ class SubfolderStats(BaseModel):
     captioned_count: int
     issue_count: int = 0
     duplicate_count: int = 0
+    #: Up to four of the oldest images, GIFs or videos by creation time, oldest first.
+    cover: list[FolderCoverItem] = Field(default_factory=list)
 
 
 class FolderReviewCountsResponse(BaseModel):
@@ -1712,92 +1723,101 @@ class EditCaptionsPreviewResponse(BaseModel):
     samples: list[CaptionEditPreviewSample] = Field(default_factory=list)
 
 
-class AutoCaptionStep(BaseModel):
+type OnFailedFiles = Literal["stop", "continue"]
+
+
+class WorkflowStepBase(BaseModel):
+    #: Whether the run goes on after this step finishes with some files failed. A step that
+    #: fails outright, is cancelled or is interrupted always stops the run.
+    on_failed_files: OnFailedFiles = "stop"
+
+
+class AutoCaptionStep(WorkflowStepBase):
     job_type: Literal["auto_caption"] = "auto_caption"
     settings: AutoCaptionJobSettings = Field(default_factory=AutoCaptionJobSettings)
 
 
-class StripMetadataStep(BaseModel):
+class StripMetadataStep(WorkflowStepBase):
     job_type: Literal["strip_metadata"] = "strip_metadata"
     settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
 
 
-class SetCaptionsStep(BaseModel):
+class SetCaptionsStep(WorkflowStepBase):
     job_type: Literal["set_captions"] = "set_captions"
     settings: SetCaptionsRunSettings = Field(default_factory=SetCaptionsRunSettings)
 
 
-class ReplaceCaptionsStep(BaseModel):
+class ReplaceCaptionsStep(WorkflowStepBase):
     job_type: Literal["replace_captions"] = "replace_captions"
     settings: ReplaceCaptionsRunSettings = Field(default_factory=ReplaceCaptionsRunSettings)
 
 
-class FindDuplicatesStep(BaseModel):
+class FindDuplicatesStep(WorkflowStepBase):
     job_type: Literal["find_duplicates"] = "find_duplicates"
     settings: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
 
 
-class CheckQualityStep(BaseModel):
+class CheckQualityStep(WorkflowStepBase):
     job_type: Literal["check_quality"] = "check_quality"
     settings: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
 
 
-class BatchRenameStep(BaseModel):
+class BatchRenameStep(WorkflowStepBase):
     job_type: Literal["batch_rename"] = "batch_rename"
     settings: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
 
 
-class BackupCaptionsStep(BaseModel):
+class BackupCaptionsStep(WorkflowStepBase):
     job_type: Literal["backup_captions"] = "backup_captions"
     settings: BackupCaptionsJobSettings = Field(default_factory=BackupCaptionsJobSettings)
 
 
-class RestoreCaptionsStep(BaseModel):
+class RestoreCaptionsStep(WorkflowStepBase):
     job_type: Literal["restore_captions"] = "restore_captions"
     settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
 
 
-class VerifyCaptionsStep(BaseModel):
+class VerifyCaptionsStep(WorkflowStepBase):
     job_type: Literal["verify_captions"] = "verify_captions"
     settings: VerifyCaptionsJobSettings = Field(default_factory=VerifyCaptionsJobSettings)
 
 
-class CheckCaptionRulesStep(BaseModel):
+class CheckCaptionRulesStep(WorkflowStepBase):
     job_type: Literal["check_caption_rules"] = "check_caption_rules"
     settings: EmptyJobSettings = Field(default_factory=EmptyJobSettings)
 
 
-class EditCaptionsStep(BaseModel):
+class EditCaptionsStep(WorkflowStepBase):
     job_type: Literal["edit_captions"] = "edit_captions"
     settings: EditCaptionsRunSettings = Field(default_factory=EditCaptionsRunSettings)
 
 
-class WatermarkStep(BaseModel):
+class WatermarkStep(WorkflowStepBase):
     job_type: Literal["watermark"] = "watermark"
     settings: WatermarkJobSettings = Field(default_factory=WatermarkJobSettings)
 
 
-class AutoAdjustStep(BaseModel):
+class AutoAdjustStep(WorkflowStepBase):
     job_type: Literal["auto_adjust"] = "auto_adjust"
     settings: AutoAdjustRunSettings = Field(default_factory=AutoAdjustRunSettings)
 
 
-class ResizeStep(BaseModel):
+class ResizeStep(WorkflowStepBase):
     job_type: Literal["resize"] = "resize"
     settings: ResizeRunSettings = Field(default_factory=ResizeRunSettings)
 
 
-class SplitVideoStep(BaseModel):
+class SplitVideoStep(WorkflowStepBase):
     job_type: Literal["split_video"] = "split_video"
     settings: SplitVideoJobSettings = Field(default_factory=SplitVideoJobSettings)
 
 
-class TrimVideoStep(BaseModel):
+class TrimVideoStep(WorkflowStepBase):
     job_type: Literal["trim_video"] = "trim_video"
     settings: TrimVideoRunSettings = Field(default_factory=TrimVideoRunSettings)
 
 
-class ComfyRunStep(BaseModel):
+class ComfyRunStep(WorkflowStepBase):
     """Only a preset that edits files can be a step: generation makes files outside the scope."""
 
     job_type: Literal["comfy_run"] = "comfy_run"
@@ -1868,6 +1888,7 @@ class WorkflowRunTag(BaseModel):
     #: 1-based.
     step: int
     steps: int
+    on_failed_files: OnFailedFiles = "stop"
 
 
 class AutomationSettingsResponse(BaseModel):
@@ -1931,6 +1952,11 @@ class JobResponse(BaseModel):
     workflow_run: WorkflowRunTag | None = None
     #: It writes new files instead of changing the scope's, so it counts generations.
     generates: bool = False
+    #: The start request without its paths, or the workflow step's settings; ``None`` for jobs
+    #: started before settings were kept. Typed by ``job_type``.
+    settings: dict[str, Any] | None = None
+    #: Nothing failed or stopped, so the folder's next queued job may start.
+    finished_cleanly: bool = False
 
 
 class WorkflowRunResponse(BaseModel):

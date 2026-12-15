@@ -150,6 +150,16 @@ export const SHORTCUTS = {
   },
   editItem: { group: "viewer", label: "Inspector: edit the file", chords: [{ key: "e" }] },
   renameItem: { group: "viewer", label: "Inspector: rename the file", chords: [{ key: "F2" }] },
+  captureFrame: {
+    group: "viewer",
+    label: "Inspector: save a frame from the video or GIF",
+    chords: [{ key: "c" }],
+  },
+  toggleFocusView: {
+    group: "viewer",
+    label: "Inspector: expand or minimize the media view",
+    chords: [{ key: "f" }],
+  },
   starItem: {
     group: "viewer",
     label: "Inspector: star or unstar the file",

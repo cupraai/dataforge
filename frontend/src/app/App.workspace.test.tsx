@@ -76,6 +76,25 @@ describe("App workspace", () => {
     expect(await openInspector(user)).toBeInTheDocument();
   });
 
+  it("expands and minimizes the media view with F, but not while typing", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    await openInspector(user);
+
+    await user.keyboard("f");
+    const focus = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    const caption = within(focus).getByLabelText("Caption for sunset.png");
+    await user.click(caption);
+    await user.keyboard("f");
+    expect(focus).toBeInTheDocument();
+    expect((caption as HTMLTextAreaElement).value).toMatch(/f$/);
+
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("f");
+    expect(await screen.findByRole("complementary", { name: "Viewing sunset.png" })).toBeVisible();
+  });
+
   it("closes the focused inspector with Escape while preserving bulk selection", async () => {
     const user = userEvent.setup();
     installMockBackend();
@@ -195,7 +214,7 @@ describe("App workspace", () => {
     const tools = screen.getByRole("button", { name: "Tools" });
     await user.click(tools);
     await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Start auto-caption?" });
+    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
     expect(dialog).toHaveTextContent("Matching 1 file in Photos");
     await user.keyboard("{Escape}");
     await user.clear(search);

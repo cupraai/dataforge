@@ -10,6 +10,9 @@ import type {
 
 const SUMMARY_TEXT_LIMIT = 40;
 
+/** A step whose job takes no settings. */
+export const NO_STEP_SETTINGS = "No settings";
+
 function quoted(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   const short =
@@ -159,6 +162,6 @@ export function stepSummary(step: WorkflowStep): string {
     case "backup_captions":
     case "restore_captions":
     case "check_caption_rules":
-      return "No settings";
+      return NO_STEP_SETTINGS;
   }
 }

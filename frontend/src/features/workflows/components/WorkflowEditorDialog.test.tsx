@@ -26,6 +26,7 @@ const prep: Workflow = {
   name: "Prep",
   steps: [
     {
+      on_failed_files: "stop",
       job_type: "resize",
       settings: {
         megapixels: 1,
@@ -35,7 +36,7 @@ const prep: Workflow = {
         reset_size: false,
       },
     },
-    { job_type: "strip_metadata", settings: {} },
+    { on_failed_files: "stop", job_type: "strip_metadata", settings: {} },
   ],
 };
 
@@ -72,7 +73,7 @@ describe("WorkflowEditorDialog", () => {
 
     await user.type(screen.getByLabelText("Name"), "Prep");
     await addStep(user, "Resize");
-    const resize = await screen.findByRole("dialog", { name: "Resize media?" });
+    const resize = await screen.findByRole("dialog", { name: "Resize" });
     const megapixels = within(resize).getByLabelText("Megapixels");
     await user.clear(megapixels);
     await user.type(megapixels, "1");
@@ -98,12 +99,37 @@ describe("WorkflowEditorDialog", () => {
     ).toEqual([]);
   });
 
+  it("lets a step go on past failed files, and keeps that when its settings change", async () => {
+    const user = userEvent.setup();
+    const { requestsTo } = renderEditor([prep], "Prep");
+
+    // The last step has nothing after it to stop.
+    expect(
+      screen.queryByRole("radiogroup", { name: "If Strip metadata has failed files" }),
+    ).toBeNull();
+    const choice = screen.getByRole("radiogroup", { name: "If Resize has failed files" });
+    expect(within(choice).getByRole("radio", { name: "Stop" })).toBeChecked();
+    await user.click(within(choice).getByRole("radio", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Edit Resize settings" }));
+    const resize = await screen.findByRole("dialog", { name: "Resize" });
+    await user.click(within(resize).getByRole("button", { name: "Save step" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Resize" })).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(requestsTo("/api/workflows", "PUT")).toHaveLength(1));
+    const [[, init]] = requestsTo("/api/workflows", "PUT");
+    const body = JSON.parse(init?.body as string) as { workflow: Workflow };
+    expect(body.workflow.steps.map((step) => step.on_failed_files)).toEqual(["continue", "stop"]);
+  });
+
   it("edits a step's settings in its own dialog, opened with the step's values", async () => {
     const user = userEvent.setup();
     renderEditor([prep], "Prep");
 
     await user.click(screen.getByRole("button", { name: "Edit Resize settings" }));
-    const resize = await screen.findByRole("dialog", { name: "Resize media?" });
+    const resize = await screen.findByRole("dialog", { name: "Resize" });
 
     expect(within(resize).getByLabelText("Megapixels")).toHaveValue(1);
     expect(within(resize).getByLabelText("Multiple of (px)")).toHaveValue(16);
@@ -121,7 +147,7 @@ describe("WorkflowEditorDialog", () => {
 
     await user.type(screen.getByLabelText("Name"), "Caption media");
     await addStep(user, "Auto-caption");
-    const dialog = await screen.findByRole("dialog", { name: "Start auto-caption?" });
+    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
     await user.click(within(dialog).getByRole("checkbox", { name: "Caption audio" }));
     await user.click(within(dialog).getByRole("button", { name: "Save step" }));
     expect(stepCards()[0]).toHaveAccessibleName("Step 1: Auto-caption");
@@ -153,7 +179,7 @@ describe("WorkflowEditorDialog", () => {
     renderEditor([prep], "Prep");
 
     await addStep(user, "Rename");
-    const rename = await screen.findByRole("dialog", { name: "Rename files?" });
+    const rename = await screen.findByRole("dialog", { name: "Rename" });
     await user.type(within(rename).getByLabelText("Name stem"), "photo");
     await user.click(within(rename).getByRole("button", { name: "Save step" }));
 

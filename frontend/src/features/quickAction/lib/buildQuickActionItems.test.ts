@@ -24,8 +24,11 @@ import {
   buildJobItems,
   buildSelectionCommandItems,
   buildSidecarSweepItems,
+  buildSettingsPageItems,
   buildSubfolderItems,
+  buildViewCommandItems,
   quickActionFolderId,
+  type ViewCommandOptions,
   type SettleAllCandidatesOptions,
   type CommandOptions,
   type FilterCommandOptions,
@@ -34,7 +37,18 @@ import {
 } from "./buildQuickActionItems";
 import { flattenGroups, orderQuickActionItems, rankQuickActionItems } from "./quickActionResults";
 import type { ResolvedTheme } from "@/shared/theme/theme";
-import type { FileFilter, ItemFilter, MediaTypeFilter } from "@/features/gallery/lib/query";
+import {
+  SORT_OPTIONS,
+  type FileFilter,
+  type ItemFilter,
+  type MediaTypeFilter,
+  type SortOption,
+} from "@/features/gallery/lib/query";
+import {
+  SETTINGS_SECTIONS,
+  type SettingsPageTarget,
+} from "@/features/settings/lib/settingsSections";
+import type { GalleryDisplayMode } from "@/shared/types";
 
 function sections(overrides: Partial<Record<QuickActionSection, QuickActionItem[]>> = {}) {
   return {
@@ -252,6 +266,87 @@ describe("buildFolderPathCommandItems", () => {
 
     expect(onCopyPath).toHaveBeenCalledWith("C:\\Photos");
     expect(onRevealInExplorer).toHaveBeenCalledWith("C:\\Photos");
+  });
+});
+
+describe("buildViewCommandItems", () => {
+  const viewItems = (overrides: Partial<ViewCommandOptions> = {}) =>
+    buildViewCommandItems({
+      hasGallery: true,
+      displayMode: "large",
+      onDisplayModeChange: vi.fn<(mode: GalleryDisplayMode) => void>(),
+      sort: "name-asc",
+      onSortChange: vi.fn<(sort: SortOption) => void>(),
+      onToggleSidebar: vi.fn<() => void>(),
+      onShowStats: vi.fn<() => void>(),
+      onShowJobs: vi.fn<() => void>(),
+      ...overrides,
+    });
+
+  it("leaves the gallery rows out when no gallery is on screen", () => {
+    expect(viewItems({ hasGallery: false }).map((item) => item.id)).toEqual([
+      "cmd:toggle-sidebar",
+      "cmd:open-jobs",
+    ]);
+  });
+
+  it("offers every display mode, with the current one disabled", () => {
+    const onDisplayModeChange = vi.fn<(mode: GalleryDisplayMode) => void>();
+    const items = viewItems({ onDisplayModeChange });
+    const display = items.filter((item) => item.id.startsWith("cmd:display:"));
+
+    expect(display.map((item) => [item.label, Boolean(item.disabled)])).toEqual([
+      ["Show large cards", true],
+      ["Show small cards", false],
+      ["Show a list", false],
+    ]);
+    display[2].run();
+    expect(onDisplayModeChange).toHaveBeenCalledWith("list");
+  });
+
+  it("offers every sort, with the current one disabled", () => {
+    const onSortChange = vi.fn<(sort: SortOption) => void>();
+    const items = viewItems({ onSortChange });
+    const sorts = items.filter((item) => item.id.startsWith("cmd:sort:"));
+
+    expect(sorts.map((item) => item.label)).toEqual(
+      SORT_OPTIONS.map((option) => `Sort by ${option.label}`),
+    );
+    expect(sorts.filter((item) => item.disabled).map((item) => item.id)).toEqual([
+      "cmd:sort:name-asc",
+    ]);
+    items.find((item) => item.id === "cmd:sort:size-desc")?.run();
+    expect(onSortChange).toHaveBeenCalledWith("size-desc");
+  });
+
+  it.each([
+    ["statistics", "cmd:show-stats"],
+    ["jobs drawer", "cmd:open-jobs"],
+    ["collapse sidebar", "cmd:toggle-sidebar"],
+  ])("finds %j", (query, id) => {
+    expect(idsFor(viewItems(), query)).toContain(id);
+  });
+});
+
+describe("buildSettingsPageItems", () => {
+  it("offers each Settings page once and opens it there", () => {
+    const onOpenPage = vi.fn<(target: SettingsPageTarget) => void>();
+    const items = buildSettingsPageItems(onOpenPage);
+    const pageCount = SETTINGS_SECTIONS.reduce((sum, section) => sum + section.pages.length, 0);
+
+    expect(new Set(items.map((item) => item.id)).size).toBe(pageCount);
+    const sampling = items.find((item) => item.label === "Settings: Sampling");
+    expect(sampling?.detail).toBe("Vision model");
+    sampling?.run();
+    expect(onOpenPage).toHaveBeenCalledWith({ section: "vision", page: "sampling" });
+  });
+
+  it("names a single-page section without repeating it as the detail", () => {
+    const notifications = buildSettingsPageItems(vi.fn()).find(
+      (item) => item.label === "Settings: Notifications",
+    );
+
+    expect(notifications?.detail).toBeUndefined();
   });
 });
 
@@ -962,6 +1057,7 @@ describe("buildFilterItems", () => {
 function job(id: string, folder: string, overrides: Partial<Job> = {}): Job {
   return {
     generates: false,
+    finished_cleanly: true,
     undoable: false,
     id,
     folder,
@@ -1015,7 +1111,7 @@ describe("buildJobItems", () => {
   it("yields to a plainer row for the same folder", () => {
     const onNavigate = vi.fn<(path: string) => void>();
     const subfolders = buildSubfolderItems(
-      [{ name: "gts_dataset", path: folder, hidden: false }],
+      [{ name: "gts_dataset", path: folder, hidden: false, cover: [] }],
       onNavigate,
     );
     const jobs = buildJobItems([job("j1", folder)], [], onNavigate);

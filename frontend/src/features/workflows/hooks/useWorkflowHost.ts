@@ -7,6 +7,7 @@ import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useChanged } from "@/shared/hooks/useChanged";
 import type { Workflow } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
+import { estimateLabel, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
 
 interface UseWorkflowHostOptions {
   folder: string | undefined;
@@ -17,6 +18,8 @@ interface UseWorkflowHostOptions {
   folderItemCount: number;
   getJobPaths: () => string[] | undefined;
   queuedAfter: string | undefined;
+  /** Paces the run dialog's estimate from past runs of each step. */
+  estimate?: JobEstimator;
   comfyEditPresetsAvailable: boolean;
   runWorkflow: (folderPath: string, name: string, paths?: string[]) => Promise<unknown[] | null>;
   startingWorkflow: { folder: string; name: string } | null;
@@ -50,6 +53,22 @@ export interface WorkflowOverlaysState {
   } | null;
 }
 
+/** Every step's estimate added up, the first also waiting for the queue; null if one has none. */
+function workflowSeconds(workflow: Workflow, files: number, estimate: JobEstimator): number | null {
+  let total = 0;
+  for (const [index, step] of workflow.steps.entries()) {
+    const preset = step.job_type === "comfy_run" ? step.settings.preset : undefined;
+    const seconds = estimate(
+      { jobType: step.job_type, preset, generates: false },
+      files,
+      index === 0,
+    );
+    if (seconds === null) return null;
+    total += seconds;
+  }
+  return total;
+}
+
 interface PendingRun {
   name: string;
   scope: DialogScopeInfo;
@@ -64,6 +83,7 @@ export function useWorkflowHost({
   folderItemCount,
   getJobPaths,
   queuedAfter,
+  estimate,
   comfyEditPresetsAvailable,
   runWorkflow,
   startingWorkflow,
@@ -117,7 +137,15 @@ export function useWorkflowHost({
       pendingRun && runWorkflowNamed && folder
         ? {
             workflow: runWorkflowNamed,
-            scope: { ...pendingRun.scope, queuedAfter },
+            scope: {
+              ...pendingRun.scope,
+              queuedAfter,
+              estimate: estimateLabel(
+                estimate
+                  ? workflowSeconds(runWorkflowNamed, pendingRun.scope.itemCount, estimate)
+                  : null,
+              ),
+            },
             busy: runningHere === pendingRun.name,
             onConfirm: () => {
               void runWorkflow(folder, pendingRun.name, pendingRun.paths).then((jobs) => {

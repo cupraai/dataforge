@@ -18,7 +18,9 @@ export interface AutomationActions {
   onRequestStart: (jobType: JobType) => void;
   /** Says why nothing opened, so the caller can tell the user. */
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;
-  onRetryFailed?: (jobType: JobType, paths: string[]) => void;
+  onRetryFailed?: (job: Job, paths: string[]) => void;
+  /** Opens a finished job's dialog again with the settings it ran with, on the current scope. */
+  onRunAgain?: (job: Job) => void;
   onCancelJob: () => void;
   /** Opens the Jobs drawer, where a run's per-file results and retry live. */
   onShowJobs?: () => void;

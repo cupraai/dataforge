@@ -36,12 +36,18 @@ _JOB_SCHEMA: tuple[tuple[str, str], ...] = (
     ("revision", "INTEGER NOT NULL DEFAULT 0"),
     ("workflow_run_json", "TEXT"),
     ("generates", "INTEGER NOT NULL DEFAULT 0"),
+    ("settings_json", "TEXT"),
+    # A workflow step's file paths, so a stopped run can resume on its scope.
+    ("paths_json", "TEXT"),
 )
 
 _JOB_COLUMN_NAMES = tuple(name for name, _ in _JOB_SCHEMA)
 _JOB_COLUMNS = ", ".join(_JOB_COLUMN_NAMES)
 
-_JOB_SUMMARY_COLUMN_NAMES = tuple(name for name in _JOB_COLUMN_NAMES if name != "results_json")
+# Results and paths can each run to thousands of entries; a listing reads neither.
+_JOB_SUMMARY_COLUMN_NAMES = tuple(
+    name for name in _JOB_COLUMN_NAMES if name not in {"results_json", "paths_json"}
+)
 _JOB_SUMMARY_COLUMNS = ", ".join(_JOB_SUMMARY_COLUMN_NAMES)
 
 _IMMUTABLE_JOB_COLUMNS = frozenset({"id", "created_at"})
@@ -128,7 +134,10 @@ def _row_to_dict(row: tuple, columns: tuple[str, ...] = _JOB_COLUMN_NAMES) -> di
     stats = _decode_json(values.pop("stats_json"), dict)
     raw_run = values.pop("workflow_run_json")
     workflow_run = _decode_json(raw_run, dict) if raw_run else None
+    raw_settings = values.pop("settings_json")
     results = _decode_json(values.pop("results_json"), list) if "results_json" in values else None
+    has_paths = "paths_json" in values
+    raw_paths = values.pop("paths_json", None)
 
     job: dict[str, object] = {
         **values,
@@ -141,9 +150,12 @@ def _row_to_dict(row: tuple, columns: tuple[str, ...] = _JOB_COLUMN_NAMES) -> di
         "undoable": bool(undoable),
         "stats": {key: int(value) for key, value in stats.items()},
         "workflow_run": workflow_run or None,
+        "settings": _decode_json(raw_settings, dict) if raw_settings else None,
     }
     if results is not None:
         job["results"] = results
+    if has_paths:
+        job["paths"] = _decode_json(raw_paths, list) if raw_paths else None
     return job
 
 
@@ -175,6 +187,12 @@ def _job_column_value(job: dict[str, object], column: str) -> object:
     if column == "workflow_run_json":
         run = job.get("workflow_run")
         return json.dumps(run) if isinstance(run, dict) else None
+    if column == "settings_json":
+        settings = job.get("settings")
+        return json.dumps(settings) if isinstance(settings, dict) else None
+    if column == "paths_json":
+        paths = job.get("paths")
+        return json.dumps(paths) if isinstance(paths, list) else None
     return job.get(column)
 
 
@@ -194,6 +212,17 @@ def get_job(job_id: str) -> dict[str, object] | None:
         ).fetchone()
 
     return _row_to_dict(row) if row else None
+
+
+def list_workflow_run_jobs(run_id: str) -> list[dict[str, object]]:
+    """Every stored job of one workflow run, paths included, oldest first."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT {_SELECT_JOB} FROM jobs"
+            " WHERE json_extract(workflow_run_json, '$.id') = ? ORDER BY created_at",
+            (run_id,),
+        ).fetchall()
+    return [_row_to_dict(row) for row in rows]
 
 
 def _history_where(

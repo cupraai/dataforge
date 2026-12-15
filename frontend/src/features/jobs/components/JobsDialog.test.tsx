@@ -28,6 +28,7 @@ const fetchJobsMock = vi.mocked(fetchJobs);
 
 const captionJob: Job = {
   generates: false,
+  finished_cleanly: false,
   undoable: false,
   id: "job-2",
   folder: "C:\\datasets\\landscapes",

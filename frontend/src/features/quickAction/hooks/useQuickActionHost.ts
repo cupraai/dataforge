@@ -16,7 +16,9 @@ import { useJobs } from "@/features/jobs/context/JobsContext";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import { resolveTheme, setThemePreference, useThemePreference } from "@/shared/theme/theme";
-import type { FolderResponse } from "@/shared/types";
+import type { SortOption } from "@/features/gallery/lib/query";
+import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+import type { FolderResponse, GalleryDisplayMode } from "@/shared/types";
 import {
   buildCommandItems,
   buildFavoriteItems,
@@ -24,7 +26,9 @@ import {
   buildRecentFolderItems,
   buildFilterItems,
   buildRunJobItems,
+  buildSettingsPageItems,
   buildSubfolderItems,
+  buildViewCommandItems,
   folderPathFromQuickActionId,
   folderQuickAction,
 } from "../lib/buildQuickActionItems";
@@ -60,7 +64,15 @@ interface UseQuickActionHostOptions {
   settleAllCandidates: SettleAllCandidatesActions;
   filters: Omit<FilterCommandOptions, "hasFolder">;
   onOpenSettings: () => void;
+  onOpenSettingsPage: (target: SettingsPageTarget) => void;
   onOpenShortcuts: () => void;
+  displayMode: GalleryDisplayMode;
+  onDisplayModeChange: (mode: GalleryDisplayMode) => void;
+  sort: SortOption;
+  onSortChange: (sort: SortOption) => void;
+  onToggleSidebar: () => void;
+  onShowStats: () => void;
+  onSearchGallery: (query: string) => void;
 }
 
 export function useQuickActionHost({
@@ -84,7 +96,15 @@ export function useQuickActionHost({
   settleAllCandidates,
   filters,
   onOpenSettings,
+  onOpenSettingsPage,
   onOpenShortcuts,
+  displayMode,
+  onDisplayModeChange,
+  sort,
+  onSortChange,
+  onToggleSidebar,
+  onShowStats,
+  onSearchGallery,
 }: UseQuickActionHostOptions) {
   const { open, close, show } = useQuickAction();
   const { jobs, externalJobs } = useJobs();
@@ -279,6 +299,35 @@ export function useQuickActionHost({
 
   useCommandShortcuts(commandItems);
 
+  const hasGallery = (Boolean(folder) && !folderNotFound) || starredView;
+  const viewItems = useMemo(
+    () =>
+      buildViewCommandItems({
+        hasGallery,
+        displayMode,
+        onDisplayModeChange,
+        sort,
+        onSortChange,
+        onToggleSidebar,
+        onShowStats,
+        onShowJobs: panel.onShowJobs,
+      }),
+    [
+      displayMode,
+      hasGallery,
+      onDisplayModeChange,
+      onShowStats,
+      onSortChange,
+      onToggleSidebar,
+      panel.onShowJobs,
+      sort,
+    ],
+  );
+  const settingsPageItems = useMemo(
+    () => buildSettingsPageItems(onOpenSettingsPage),
+    [onOpenSettingsPage],
+  );
+
   const items = useMemo<QuickActionItem[]>(
     () =>
       orderQuickActionItems({
@@ -295,27 +344,25 @@ export function useQuickActionHost({
           workflows: panel.workflows.workflows,
           onRunWorkflow: panel.workflows.onRunWorkflow,
         }),
-        commands: commandItems,
-        filters: buildFilterItems({
-          ...filters,
-          hasFolder: (Boolean(folder) && !folderNotFound) || starredView,
-        }),
+        commands: [...commandItems, ...viewItems, ...settingsPageItems],
+        filters: buildFilterItems({ ...filters, hasFolder: hasGallery }),
       }),
     [
       commandItems,
       externalJobs,
       favorites,
       filters,
-      folder,
       folderNotFound,
       goTo,
+      hasGallery,
       jobs,
       panel.startContext,
       panel.onRequestStart,
       panel.workflows,
       recentFolderItems,
-      starredView,
+      settingsPageItems,
       subfolderItems,
+      viewItems,
     ],
   );
 
@@ -333,7 +380,14 @@ export function useQuickActionHost({
     [goTo, items, recentActionIds],
   );
 
-  return { open, close, show, items, recentItems };
+  return {
+    open,
+    close,
+    show,
+    items,
+    recentItems,
+    searchGallery: hasGallery ? onSearchGallery : undefined,
+  };
 }
 
 export type QuickActionOverlayState = ReturnType<typeof useQuickActionHost>;

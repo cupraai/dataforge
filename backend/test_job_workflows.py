@@ -6,7 +6,8 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import job_workflows
-from automation.jobs import JOB_SPECS, job_manager
+from automation.jobs import JOB_SPECS, JobStep, job_manager
+from automation.jobs_store import get_job as get_job_from_store
 from automation_settings import get_automation_settings
 from db import get_connection
 from job_workflows import (
@@ -101,6 +102,15 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertEqual(refused.status_code, 422)
         self.assertIn("Rename must be the last step", refused.text)
         self.assertEqual(accepted.status_code, 200)
+
+    def test_a_step_stops_the_run_on_failed_files_unless_told_otherwise(self) -> None:
+        saved = _workflow("Prep", "resize", "strip_metadata")
+        explicit = Workflow.model_validate(
+            {"name": "x", "steps": [{"job_type": "resize", "on_failed_files": "continue"}]}
+        )
+
+        self.assertEqual([step.on_failed_files for step in saved.steps], ["stop", "stop"])
+        self.assertEqual(explicit.steps[0].on_failed_files, "continue")
 
     def test_a_workflow_needs_a_step(self) -> None:
         self.assertEqual(self._put([]).status_code, 422)
@@ -266,6 +276,155 @@ class WorkflowRunTests(unittest.TestCase):
 
         self.assertEqual(before, after)
 
+    def _two_step_flow(self, first: dict[str, object] | None = None) -> None:
+        save_workflow(
+            Workflow.model_validate(
+                {
+                    "name": "Prep",
+                    "steps": [
+                        {"job_type": "strip_metadata", **(first or {})},
+                        {"job_type": "find_duplicates", "settings": {"threshold": "exact"}},
+                    ],
+                }
+            )
+        )
+
+    def _specs(self, strip_run, received: list[tuple[str, object]] | None = None):
+        def duplicates(_folder, *, selected_paths=None, **_params):
+            if received is not None:
+                received.append(("find_duplicates", selected_paths))
+            return _finished()
+
+        return patch.dict(
+            JOB_SPECS,
+            {
+                "strip_metadata": replace(JOB_SPECS["strip_metadata"], run=strip_run),
+                "find_duplicates": replace(JOB_SPECS["find_duplicates"], run=duplicates),
+            },
+        )
+
+    def test_each_step_records_its_settings_and_the_runs_scope(self) -> None:
+        self._two_step_flow()
+        with TempMediaFolder() as root, self._specs(lambda *_a, **_k: _finished()):
+            chosen = write_media(root, "a.png")
+            write_media(root, "b.png")
+            jobs = self._run(root, "Prep", [str(chosen)]).json()["jobs"]
+            for job in jobs:
+                wait_for_job(job["id"])
+            stored = get_job_from_store(jobs[1]["id"])
+
+        self.assertEqual(jobs[1]["settings"]["threshold"], "exact")
+        assert stored is not None
+        self.assertEqual(stored["paths"], [str(chosen)])
+
+    def test_a_step_set_to_continue_lets_the_run_go_past_failed_files(self) -> None:
+        def some_failed(*_a, **_k):
+            return {
+                "total": 2,
+                "processed": 2,
+                "stats": {"success": 1, "write_error": 1},
+                "results": [],
+            }
+
+        self._two_step_flow({"on_failed_files": "continue"})
+        with TempMediaFolder() as root, self._specs(some_failed):
+            write_media(root, "a.png")
+            jobs = [wait_for_job(job["id"]) for job in self._run(root, "Prep").json()["jobs"]]
+
+        # Its failed file fails the step, yet the run goes on.
+        self.assertEqual([job.status for job in jobs], ["failed", "completed"])
+
+    def test_a_step_left_to_stop_cancels_the_rest_after_failed_files(self) -> None:
+        def some_failed(*_a, **_k):
+            return {
+                "total": 2,
+                "processed": 2,
+                "stats": {"success": 1, "write_error": 1},
+                "results": [],
+            }
+
+        self._two_step_flow()
+        with TempMediaFolder() as root, self._specs(some_failed):
+            write_media(root, "a.png")
+            jobs = [wait_for_job(job["id"]) for job in self._run(root, "Prep").json()["jobs"]]
+
+        self.assertEqual([job.status for job in jobs], ["failed", "cancelled"])
+
+    def test_continue_still_stops_after_a_step_that_failed_outright(self) -> None:
+        def broken(*_a, **_k):
+            raise RuntimeError("Service unavailable")
+
+        self._two_step_flow({"on_failed_files": "continue"})
+        with TempMediaFolder() as root, self._specs(broken):
+            write_media(root, "a.png")
+            jobs = [wait_for_job(job["id"]) for job in self._run(root, "Prep").json()["jobs"]]
+
+        self.assertEqual([job.status for job in jobs], ["failed", "cancelled"])
+
+    def test_resume_runs_the_stopped_step_again_then_the_rest_on_the_same_scope(self) -> None:
+        attempts: list[object] = []
+        received: list[tuple[str, object]] = []
+
+        def fails_once(_folder, *, selected_paths=None, **_params):
+            attempts.append(selected_paths)
+            if len(attempts) == 1:
+                return {"total": 1, "processed": 1, "stats": {"write_error": 1}, "results": []}
+            return _finished()
+
+        self._two_step_flow()
+        with TempMediaFolder() as root, self._specs(fails_once, received):
+            chosen = write_media(root, "a.png")
+            write_media(root, "b.png")
+            first, skipped = self._run(root, "Prep", [str(chosen)]).json()["jobs"]
+            wait_for_job(first["id"])
+            wait_for_job(skipped["id"])
+
+            response = client.post(f"/api/jobs/{first['id']}/resume-workflow")
+            self.assertEqual(response.status_code, 200, response.text)
+            resumed = response.json()["jobs"]
+            finished = [wait_for_job(job["id"]) for job in resumed]
+            listed = {job["id"] for job in client.get("/api/jobs").json()["jobs"]}
+
+        self.assertEqual([job.status for job in finished], ["completed", "completed"])
+        self.assertEqual([job["workflow_run"]["step"] for job in resumed], [1, 2])
+        self.assertEqual(
+            {job["workflow_run"]["id"] for job in resumed}, {first["workflow_run"]["id"]}
+        )
+        self.assertEqual(resumed[1]["settings"]["threshold"], "exact")
+        self.assertEqual(attempts, [[chosen.resolve()], [chosen.resolve()]])
+        self.assertEqual(received, [("find_duplicates", [chosen.resolve()])])
+        # The step that never ran is replaced; the one that stopped the run stays in history.
+        self.assertIn(first["id"], listed)
+        self.assertNotIn(skipped["id"], listed)
+
+    def test_resume_is_refused_for_a_run_that_did_not_stop(self) -> None:
+        self._two_step_flow()
+        with TempMediaFolder() as root, self._specs(lambda *_a, **_k: _finished()):
+            write_media(root, "a.png")
+            jobs = self._run(root, "Prep").json()["jobs"]
+            for job in jobs:
+                wait_for_job(job["id"])
+            response = client.post(f"/api/jobs/{jobs[0]['id']}/resume-workflow")
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_a_stopped_run_resumes_only_once(self) -> None:
+        def always_fails(*_a, **_k):
+            return {"total": 1, "processed": 1, "stats": {"write_error": 1}, "results": []}
+
+        self._two_step_flow()
+        with TempMediaFolder() as root, self._specs(always_fails):
+            write_media(root, "a.png")
+            first, skipped = self._run(root, "Prep").json()["jobs"]
+            wait_for_job(first["id"])
+            wait_for_job(skipped["id"])
+            resumed = client.post(f"/api/jobs/{first['id']}/resume-workflow").json()["jobs"]
+            for job in resumed:
+                wait_for_job(job["id"])
+            again = client.post(f"/api/jobs/{first['id']}/resume-workflow")
+
+        self.assertEqual(again.status_code, 409)
+
     def test_an_unknown_workflow_is_a_404(self) -> None:
         with TempMediaFolder() as root:
             self.assertEqual(self._run(root, "missing").status_code, 404)
@@ -299,7 +458,7 @@ class WorkflowQueueTests(unittest.TestCase):
             write_media(root, "a.png")
             running = job_manager.queue_job("set_captions", root, caption="x", overwrite=True)
             steps = job_manager.queue_workflow(
-                root, [("strip_metadata", {}), ("find_duplicates", {})], "Prep"
+                root, [JobStep("strip_metadata", {}), JobStep("find_duplicates", {})], "Prep"
             )
             later = job_manager.queue_job("strip_metadata", root)
 

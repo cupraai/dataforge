@@ -95,6 +95,10 @@ class FolderContentsEndpointTests(unittest.TestCase):
         self.assertEqual(counted["file_count"], 2)
         self.assertEqual(counted["captioned_count"], 1)
         self.assertEqual(counted["duplicate_count"], 1)
+        self.assertEqual(
+            sorted(Path(entry["path"]).name for entry in counted["cover"]),
+            ["done.png", "pending.png"],
+        )
 
     def test_lists_video_without_reading_its_header(self) -> None:
         # Nothing parses a video.
