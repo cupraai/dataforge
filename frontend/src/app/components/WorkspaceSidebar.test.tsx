@@ -93,26 +93,28 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
-  it("plays the brand's hammer strike to its end after the pointer leaves", async () => {
+  it("plays the logo's bonk to its end after the pointer leaves", async () => {
     const user = userEvent.setup();
     stubViewportWidth(1920);
     renderSidebar();
     const brand = screen.getByText("DataForge");
+    const mark = brand.querySelector("svg") as SVGSVGElement;
 
     await user.hover(brand);
     await user.unhover(brand);
-    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
+    expect(mark).toHaveClass("brand-mark--bonk");
 
-    fireEvent.animationEnd(brand, { animationName: "workspace-hammer-sparks" });
-    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
-
-    fireEvent.animationEnd(brand.querySelector("svg") as SVGSVGElement, {
-      animationName: "workspace-hammer-strike",
+    // A part's animation ending bubbles up, but only the root's marks the end of the play.
+    fireEvent.animationEnd(mark.querySelector(".brand-mark__figure") as SVGGElement, {
+      animationName: "brand-mark-bonk",
     });
-    expect(brand).not.toHaveClass("workspace-sidebar__brand--striking");
+    expect(mark).toHaveClass("brand-mark--bonk");
+
+    fireEvent.animationEnd(mark, { animationName: "brand-mark-done-bonk" });
+    expect(mark).not.toHaveClass("brand-mark--bonk");
 
     await user.hover(brand);
-    expect(brand).toHaveClass("workspace-sidebar__brand--striking");
+    expect(mark).toHaveClass("brand-mark--bonk");
   });
 
   it("opens narrow windows as an overlay that keeps the rail's track and closes on Escape", async () => {

@@ -91,8 +91,18 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* The pixel-art logo in px, at whole multiples of its 18px height, so no pixel blurs at any rem. */
+.md-header__button.md-logo {
+  padding-block: 0;
+  margin-block: 0;
+}
+
 .md-header__button.md-logo img {
-  height: 1.5rem;
+  height: 36px;
+}
+
+.md-nav__title .md-nav__button.md-logo img {
+  height: 54px;
 }
 
 .md-search__form {
@@ -185,8 +195,8 @@ body {
   border-color: var(--df-border);
 }
 
-/* Screenshots sit like app windows; badges (linked images) stay flat. */
-.md-typeset p > img:only-child {
+/* Screenshots sit like app windows; badges (linked images) and the logo stay flat. */
+.md-typeset p > img:only-child:not([src$="logo.svg"]) {
   border: 1px solid var(--df-border);
   border-radius: var(--df-radius-md);
   box-shadow: var(--df-elevation-3);

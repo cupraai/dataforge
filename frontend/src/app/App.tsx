@@ -4,7 +4,8 @@ import { Matches, RouterContextProvider } from "@tanstack/react-router";
 import { AppContent } from "./AppContent";
 import { createAppRouter } from "./router";
 import { BackendUnavailable } from "@/app/components/BackendUnavailable";
-import { JobsProvider } from "@/features/jobs/context/JobsContext";
+import { useBusyFavicon } from "@/app/hooks/useBusyFavicon";
+import { JobsProvider, useJobs } from "@/features/jobs/context/JobsContext";
 import { DesktopNotificationsProvider } from "@/shared/notifications/DesktopNotificationsProvider";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
@@ -16,6 +17,11 @@ import { DialogNavigationProvider } from "@/shared/ui/DialogNavigationProvider";
 
 function ThemeSync() {
   useThemeSync();
+  return null;
+}
+
+function BusyFavicon() {
+  useBusyFavicon(useJobs().activeCount > 0);
   return null;
 }
 
@@ -36,6 +42,7 @@ export default function App() {
           <ServerEventsProvider>
             <NotificationsProvider>
               <JobsProvider>
+                <BusyFavicon />
                 <RouterContextProvider router={router}>
                   <DialogNavigationProvider>
                     {/* Resolves each new location; the routes render nothing of their own. */}

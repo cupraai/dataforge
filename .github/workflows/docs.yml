@@ -9,7 +9,7 @@ on:
       - CHANGELOG.md
       - mkdocs.yml
       - scripts/mkdocs_hooks.py
-      # The site theme reads the app's tokens and logo.
+      # The site theme reads the app's tokens and favicon.
       - frontend/src/styles/tokens/**
       - frontend/src/styles/abstracts/_variables.scss
       - frontend/public/favicon.svg

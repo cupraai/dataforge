@@ -88,45 +88,15 @@
     letter-spacing: var(--tracking-tight);
   }
   &__brand {
-    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
     user-select: none;
-    svg {
-      width: 1.25rem;
-      height: 1.25rem;
-      color: var(--accent);
-      // The end of the handle, so the head swings through an arc like a held hammer.
-      transform-origin: 17% 83%;
-    }
-    // Sparks off the hammer's face: the dots are box-shadows, so scaling the dot spreads them.
-    &::after {
-      content: "";
-      position: absolute;
-      top: calc(50% + 0.1rem);
-      left: 1.1rem;
-      width: 2px;
-      height: 2px;
-      margin: -1px;
-      border-radius: 50%;
-      background: var(--warning);
-      box-shadow:
-        7px -8px 0 var(--warning),
-        10px -2px 0 var(--warning),
-        2px -11px 0 var(--warning),
-        7px 4px 0 var(--warning),
-        -3px -8px 0 var(--warning);
-      opacity: 0;
-      pointer-events: none;
-    }
-    // Set on pointer enter and cleared when the strike ends, so leaving mid-swing doesn't cut it.
-    &--striking svg {
-      animation: workspace-hammer-strike $flourish linear;
-    }
-    &--striking::after {
-      animation: workspace-hammer-sparks $flourish linear;
-    }
+  }
+  // Twice the art's 24×18 pixels, so each of them lands on whole screen pixels.
+  &__brand-mark {
+    width: 3rem;
+    height: 2.25rem;
   }
   // Headings stay put and each folder list scrolls on its own. Grid rows grow evenly up to their
   // content, so a short list keeps its full height and a long one takes the rest.
@@ -525,66 +495,5 @@
   }
   button {
     margin: 0.25rem;
-  }
-}
-
-// Wind up, hang at the top, strike fast, then bounce twice off the anvil. Each keyframe sets the
-// easing into the next one, so the strike accelerates and every bounce decelerates.
-@keyframes workspace-hammer-strike {
-  0% {
-    rotate: 0deg;
-    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
-  }
-  30% {
-    rotate: -30deg;
-    animation-timing-function: ease-in-out;
-  }
-  36% {
-    rotate: -33deg;
-    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.5);
-  }
-  44% {
-    rotate: 3deg;
-    animation-timing-function: cubic-bezier(0, 0.5, 0.3, 1);
-  }
-  56% {
-    rotate: -9deg;
-    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
-  }
-  64% {
-    rotate: 1deg;
-    animation-timing-function: cubic-bezier(0, 0.5, 0.3, 1);
-  }
-  71% {
-    rotate: -2.5deg;
-    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
-  }
-  78%,
-  100% {
-    rotate: 0deg;
-  }
-}
-
-// Bursts on the strike's frame: fly out fast, then fade as they slow.
-@keyframes workspace-hammer-sparks {
-  0%,
-  43% {
-    opacity: 0;
-    scale: 0.3;
-  }
-  44% {
-    opacity: 1;
-    scale: 0.3;
-    animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1);
-  }
-  56% {
-    opacity: 1;
-    scale: 0.95;
-    animation-timing-function: ease-in;
-  }
-  76%,
-  100% {
-    opacity: 0;
-    scale: 1.2;
   }
 }

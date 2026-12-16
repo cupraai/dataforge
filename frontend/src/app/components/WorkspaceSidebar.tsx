@@ -22,6 +22,7 @@ import {
 import { folderLeafName, folderPathsEqual } from "@/features/folder/lib/folderPath";
 import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
+import { useBrandAnimation } from "@/app/hooks/useBrandAnimation";
 import { useSidebarMotion } from "@/app/hooks/useSidebarMotion";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { readStored, writeStored } from "@/shared/lib/storage";
@@ -40,12 +41,12 @@ import {
   iconStickyNote,
   iconStickyNotePlus,
   iconClapperboard,
-  iconHammer,
   iconSettings,
   iconStar,
   iconX,
   type AppIcon,
 } from "@/shared/icons";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -80,25 +81,13 @@ function readCollapsed(key: string, fallback: boolean): boolean {
   return stored === null ? fallback : stored === "true";
 }
 
-// Matches the keyframes in layout/_workspace.scss; the sparks end on the same frame.
-const BRAND_STRIKE_ANIMATION = "workspace-hammer-strike";
-
-/** Pointing at the brand starts the hammer's strike, which plays out even if the pointer leaves. */
+/** Pointing at the brand bonks the logo, which plays out even if the pointer leaves. */
 function SidebarBrand() {
-  const [striking, setStriking] = useState(false);
+  const { animation, bonk, done } = useBrandAnimation();
 
   return (
-    <strong
-      className={classNames(
-        "workspace-sidebar__brand",
-        striking && "workspace-sidebar__brand--striking",
-      )}
-      onPointerEnter={() => setStriking(true)}
-      onAnimationEnd={(event) => {
-        if (event.animationName === BRAND_STRIKE_ANIMATION) setStriking(false);
-      }}
-    >
-      <Icon icon={iconHammer} />
+    <strong className="workspace-sidebar__brand" onPointerEnter={bonk}>
+      <BrandMark animation={animation} onDone={done} className="workspace-sidebar__brand-mark" />
       DataForge
     </strong>
   );

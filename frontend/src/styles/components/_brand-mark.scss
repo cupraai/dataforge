@@ -1,0 +1,651 @@
+@use "sass:list";
+@use "sass:map";
+@use "../abstracts/variables" as *;
+
+// The pixel-art logo. Every move is a whole pixel on a step-end timeline, so the art never blurs
+// between pixels: translations are in the drawing's units, one per pixel.
+$palette: (
+  o: --brand-ink,
+  s: --brand-shine,
+  a: --brand-band-1,
+  b: --brand-band-2,
+  c: --brand-band-3,
+  d: --brand-band-4,
+  w: --brand-glint,
+  p: --brand-blush,
+  h: --brand-heart,
+  y: --brand-spark,
+  z: --brand-spark-core,
+  u: --brand-dust,
+);
+$idle-animations: blink, glance, hop, twinkle, dance, doze;
+// Pixels each burst spark moves per step, in BrandMark's BURST order.
+$burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
+
+.brand-mark {
+  display: block;
+  flex: none;
+  overflow: visible;
+
+  @each $key, $token in $palette {
+    &__px--#{$key} {
+      fill: var(#{$token});
+    }
+  }
+
+  // At rest only the open eyes show; expressions and effects appear while a play runs.
+  &__face:not(&__face--open),
+  &__blush,
+  &__effect > * {
+    opacity: 0;
+  }
+
+  @for $i from 1 through list.length($burst-steps) {
+    &__burst > :nth-child(#{$i}) {
+      --dx: #{list.nth(list.nth($burst-steps, $i), 1)};
+      --dy: #{list.nth(list.nth($burst-steps, $i), 2)};
+    }
+  }
+  &__dust > :nth-child(1) {
+    --dx: -1;
+  }
+  &__dust > :nth-child(2) {
+    --dx: 1;
+  }
+
+  // The root keeps each one-shot's time under its own name, so switching plays restarts it and
+  // its `animationend` alone means the play is over.
+  &--bonk {
+    animation: brand-mark-done-bonk $flourish;
+  }
+  @each $name in $idle-animations {
+    &--#{$name} {
+      animation: brand-mark-done-#{$name} $idle;
+    }
+  }
+
+  // Bonk: squashed with its eyes squeezed shut and cheeks flushed, sparks flying off the head.
+  &--bonk &__head {
+    animation: brand-mark-bonk-head $flourish step-end;
+  }
+  &--bonk &__face--open {
+    animation: brand-mark-bonk-hide $flourish step-end;
+  }
+  &--bonk &__face--squint {
+    animation: brand-mark-bonk-show $flourish step-end;
+  }
+  &--bonk &__blush {
+    animation: brand-mark-bonk-blush $flourish step-end;
+  }
+  &--bonk &__burst > * {
+    animation: brand-mark-burst $flourish step-end;
+  }
+
+  &--blink &__face--open {
+    animation: brand-mark-blink-open $idle step-end;
+  }
+  &--blink &__face--closed {
+    animation: brand-mark-blink-closed $idle step-end;
+  }
+
+  &--glance &__look {
+    animation: brand-mark-glance $idle step-end;
+  }
+
+  // Hop: crouch, jump, and land happy in a puff of dust.
+  &--hop &__figure {
+    animation: brand-mark-hop $idle step-end;
+  }
+  &--hop &__head {
+    animation: brand-mark-hop-head $idle step-end;
+  }
+  &--hop &__face--open {
+    animation: brand-mark-hop-hide $idle step-end;
+  }
+  &--hop &__face--happy,
+  &--hop &__blush {
+    animation: brand-mark-hop-show $idle step-end;
+  }
+  &--hop &__dust > * {
+    animation: brand-mark-dust $idle step-end;
+  }
+
+  // Twinkle: a sparkle over the horn catches its eye, and its eyes turn happy.
+  &--twinkle &__twinkle > :nth-child(1) {
+    animation: brand-mark-twinkle-dot $idle step-end;
+  }
+  &--twinkle &__twinkle > :nth-child(2) {
+    animation: brand-mark-twinkle-small $idle step-end;
+  }
+  &--twinkle &__twinkle > :nth-child(3) {
+    animation: brand-mark-twinkle-big $idle step-end;
+  }
+  &--twinkle &__look {
+    animation: brand-mark-look-up $idle step-end;
+  }
+  &--twinkle &__face--open {
+    animation: brand-mark-twinkle-hide $idle step-end;
+  }
+  &--twinkle &__face--happy,
+  &--twinkle &__blush {
+    animation: brand-mark-twinkle-show $idle step-end;
+  }
+
+  // Dance: bobs side to side with a happy face while a heart floats up.
+  &--dance &__head {
+    animation: brand-mark-dance $idle step-end;
+  }
+  &--dance &__face--open {
+    animation: brand-mark-dance-hide $idle step-end;
+  }
+  &--dance &__face--happy,
+  &--dance &__blush {
+    animation: brand-mark-dance-show $idle step-end;
+  }
+  &--dance &__heart > * {
+    animation: brand-mark-heart $idle step-end;
+  }
+
+  // Doze: nods off, dreams a few z's, and jolts awake.
+  &--doze &__head {
+    animation: brand-mark-doze-head $idle step-end;
+  }
+  &--doze &__face--open {
+    animation: brand-mark-doze-open $idle step-end;
+  }
+  &--doze &__face--closed {
+    animation: brand-mark-doze-closed $idle step-end;
+  }
+  &--doze &__dreams > :nth-child(1) {
+    animation: brand-mark-dream-first $idle step-end;
+  }
+  &--doze &__dreams > :nth-child(2) {
+    animation: brand-mark-dream-second $idle step-end;
+  }
+
+  // Loading: hops on the spot, sparks flying off each landing.
+  &--loading &__figure {
+    animation: brand-mark-loading $loop-hop step-end infinite;
+  }
+  &--loading &__head {
+    animation: brand-mark-loading-head $loop-hop step-end infinite;
+  }
+  &--loading &__burst > * {
+    animation: brand-mark-loading-burst $loop-hop step-end infinite;
+  }
+}
+
+@each $name in list.join(bonk, $idle-animations) {
+  @keyframes brand-mark-done-#{$name} {
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+// A spark's place after `$n` steps along its own --dx/--dy.
+@function spark-step($n) {
+  @return calc(var(--dx) * #{$n}px) calc(var(--dy) * #{$n}px);
+}
+
+@keyframes brand-mark-bonk-head {
+  0% {
+    translate: 0 0;
+  }
+  6% {
+    translate: 0 1px;
+  }
+  22% {
+    translate: 0 -1px;
+  }
+  32%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes brand-mark-bonk-hide {
+  0%,
+  62%,
+  100% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-bonk-show {
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-bonk-blush {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-burst {
+  0%,
+  36%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  6% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  16% {
+    opacity: 1;
+    translate: spark-step(1);
+  }
+  26% {
+    opacity: 1;
+    translate: spark-step(2);
+  }
+}
+
+@keyframes brand-mark-blink-open {
+  0%,
+  35%,
+  49%,
+  100% {
+    opacity: 1;
+  }
+  30%,
+  44% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-blink-closed {
+  0%,
+  35%,
+  49%,
+  100% {
+    opacity: 0;
+  }
+  30%,
+  44% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-glance {
+  0%,
+  40%,
+  80%,
+  100% {
+    translate: 0 0;
+  }
+  12% {
+    translate: -1px 0;
+  }
+  52% {
+    translate: 1px 0;
+  }
+}
+
+@keyframes brand-mark-hop {
+  0%,
+  42%,
+  100% {
+    translate: 0 0;
+  }
+  14% {
+    translate: 0 -2px;
+  }
+  20% {
+    translate: 0 -4px;
+  }
+  28% {
+    translate: 0 -5px;
+  }
+  34% {
+    translate: 0 -4px;
+  }
+  38% {
+    translate: 0 -2px;
+  }
+}
+
+// Crouches before the jump, stretches in the air, squashes on landing.
+@keyframes brand-mark-hop-head {
+  0%,
+  24%,
+  50%,
+  100% {
+    translate: 0 0;
+  }
+  8%,
+  42% {
+    translate: 0 1px;
+  }
+  14%,
+  36% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-hop-hide {
+  0%,
+  76%,
+  100% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-hop-show {
+  0%,
+  76%,
+  100% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-dust {
+  0%,
+  54%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  42% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  48% {
+    opacity: 1;
+    translate: calc(var(--dx) * 1px) -1px;
+  }
+}
+
+@keyframes brand-mark-twinkle-dot {
+  0%,
+  18%,
+  56%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-twinkle-small {
+  0%,
+  24%,
+  38%,
+  50%,
+  100% {
+    opacity: 0;
+  }
+  18%,
+  32%,
+  44% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-twinkle-big {
+  0%,
+  32%,
+  44%,
+  100% {
+    opacity: 0;
+  }
+  24%,
+  38% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-look-up {
+  0%,
+  58%,
+  100% {
+    translate: 0 0;
+  }
+  10% {
+    translate: -1px -1px;
+  }
+}
+
+@keyframes brand-mark-twinkle-hide {
+  0%,
+  86%,
+  100% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-twinkle-show {
+  0%,
+  86%,
+  100% {
+    opacity: 0;
+  }
+  58% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-dance {
+  0%,
+  48%,
+  100% {
+    translate: 0 0;
+  }
+  6%,
+  22%,
+  38% {
+    translate: -1px 0;
+  }
+  14%,
+  30% {
+    translate: 1px 1px;
+  }
+}
+
+@keyframes brand-mark-dance-hide {
+  0%,
+  56%,
+  100% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-dance-show {
+  0%,
+  56%,
+  100% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-heart {
+  0%,
+  50%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  14% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  26% {
+    opacity: 1;
+    translate: 0 -1px;
+  }
+  38% {
+    opacity: 1;
+    translate: 0 -2px;
+  }
+}
+
+// Nods off with its head sunk, then pops up awake.
+@keyframes brand-mark-doze-head {
+  0%,
+  80%,
+  100% {
+    translate: 0 0;
+  }
+  16% {
+    translate: 0 1px;
+  }
+  74% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-doze-open {
+  0%,
+  74%,
+  100% {
+    opacity: 1;
+  }
+  10% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-doze-closed {
+  0%,
+  74%,
+  100% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-dream-first {
+  0%,
+  44%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  20% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  32% {
+    opacity: 1;
+    translate: 1px -1px;
+  }
+}
+
+@keyframes brand-mark-dream-second {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  40% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  54% {
+    opacity: 1;
+    translate: 1px -1px;
+  }
+}
+
+@keyframes brand-mark-loading {
+  0%,
+  48%,
+  100% {
+    translate: 0 0;
+  }
+  16% {
+    translate: 0 -2px;
+  }
+  24% {
+    translate: 0 -4px;
+  }
+  42% {
+    translate: 0 -2px;
+  }
+}
+
+@keyframes brand-mark-loading-head {
+  0%,
+  28%,
+  58%,
+  100% {
+    translate: 0 0;
+  }
+  8%,
+  48% {
+    translate: 0 1px;
+  }
+  16%,
+  42% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-loading-burst {
+  0%,
+  78%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  48% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  58% {
+    opacity: 1;
+    translate: spark-step(1);
+  }
+  68% {
+    opacity: 1;
+    translate: spark-step(2);
+  }
+}
+
+// The reduced-motion stand-in for the loading hop: a spark pulsing in place.
+@keyframes brand-mark-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}

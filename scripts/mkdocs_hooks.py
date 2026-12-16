@@ -34,7 +34,7 @@ RENAMED = {
 }
 SOURCE_OF = {site: repo for repo, site in RENAMED.items()}
 # Repository path -> site path for assets shared with the app.
-SHARED_ASSETS = {"frontend/public/favicon.svg": "assets/logo.svg"}
+SHARED_ASSETS = {"frontend/public/favicon.svg": "assets/favicon.svg"}
 TOKENS_CSS = "assets/stylesheets/tokens.css"
 
 # Inline Markdown links and images; the target stops at whitespace (a title) or ")".

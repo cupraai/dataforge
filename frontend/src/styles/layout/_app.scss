@@ -93,19 +93,19 @@
   padding: 2rem 0;
   text-align: center;
 
-  &__spinner {
+  // A soft accent glow behind the hopping logo.
+  &__mark {
     @include inline-flex-center;
-    width: 3.5rem;
-    height: 3.5rem;
+    width: 7rem;
+    height: 7rem;
     border-radius: 50%;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-border);
-    box-shadow: 0 0 28px var(--initial-loading-glow);
+    background: radial-gradient(closest-side, var(--initial-loading-glow), transparent);
   }
 
-  &__icon {
-    @include icon-size(var(--icon-size-lg));
-    color: var(--accent);
+  // Three times the art's 24×18 pixels.
+  &__logo {
+    width: 4.5rem;
+    height: 3.375rem;
   }
 
   &__label {

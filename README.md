@@ -1,3 +1,5 @@
+![](docs/assets/logo.svg)
+
 # DataForge
 
 **A local gallery and automation app for image and video caption datasets.**
