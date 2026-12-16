@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import httpx
+import openai
 
 from data_dir import data_dir
 from testing_fixtures import isolate_test_database, refused_requests
@@ -31,6 +32,26 @@ class RealRequestTests(unittest.TestCase):
             asyncio.run(fetch())
 
         self.assertEqual(refused_requests.pop(), "GET http://127.0.0.1:1/models")
+
+    def test_the_openai_client_is_refused_too(self) -> None:
+        client = openai.OpenAI(base_url="http://127.0.0.1:1/v1", api_key="test", max_retries=0)
+
+        with self.assertRaises(openai.APIConnectionError):
+            client.models.list()
+
+        self.assertEqual(refused_requests.pop(), "GET http://127.0.0.1:1/v1/models")
+
+    def test_the_async_openai_client_is_refused_too(self) -> None:
+        async def fetch() -> None:
+            async with openai.AsyncOpenAI(
+                base_url="http://127.0.0.1:1/v1", api_key="test", max_retries=0
+            ) as client:
+                await client.models.list()
+
+        with self.assertRaises(openai.APIConnectionError):
+            asyncio.run(fetch())
+
+        self.assertEqual(refused_requests.pop(), "GET http://127.0.0.1:1/v1/models")
 
     def test_a_mocked_transport_still_answers(self) -> None:
         transport = httpx.MockTransport(lambda _request: httpx.Response(204))

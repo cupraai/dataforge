@@ -13,6 +13,7 @@ import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { stubImageElement } from "@/test/imageElement";
 import { CandidateReviewDialog } from "./CandidateReviewDialog";
 import { renderWithQueryClient } from "@/test/queryClient";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/comfyCandidates", () => ({
   acceptCandidate: vi.fn<typeof acceptCandidate>(),
@@ -106,6 +107,10 @@ function renderDialog(names = ["a.png", "b.png"], overrides: Partial<{ index: nu
 
   return { onClose, onIndexChange, onResolved };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("CandidateReviewDialog", () => {
   beforeEach(() => {

@@ -24,6 +24,7 @@ import {
   useImageFill,
   type UseImageFillOptions,
 } from "./useImageFill";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/imageFill", () => ({
   fetchFillPresets: vi.fn<typeof fetchFillPresets>(),
@@ -113,6 +114,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useImageFill", () => {

@@ -1,10 +1,11 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import type { DragEvent } from "react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/features/folder/api/files";
 import type { FileImportPreviewResponse } from "@/shared/types";
 import { AppProviders } from "@/test/AppProviders";
 import { useFolderFileDrop } from "./useFolderFileDrop";
+import { installMockBackend } from "@/test/mockBackend";
 
 const FOLDER_A = "/datasets/a";
 const FOLDER_B = "/datasets/b";
@@ -46,6 +47,10 @@ function renderDrop(folderPath: string) {
 }
 
 const photo = () => new File(["pixels"], "photo.png", { type: "image/png" });
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useFolderFileDrop", () => {
   afterEach(() => {

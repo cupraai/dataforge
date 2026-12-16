@@ -1,5 +1,5 @@
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { acceptCandidates, rejectCandidates } from "@/features/gallery/api/comfyCandidates";
 import { AppProviders } from "@/test/AppProviders";
 import type { ComfyCandidateBatchResponse } from "@/shared/types";
@@ -7,6 +7,7 @@ import {
   useSettleAllCandidates,
   type UseSettleAllCandidatesOptions,
 } from "./useSettleAllCandidates";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/comfyCandidates", () => ({
   acceptCandidates: vi.fn<typeof acceptCandidates>(),
@@ -55,6 +56,10 @@ async function confirm(
     await result.current.overlay.onConfirm();
   });
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useSettleAllCandidates", () => {
   afterEach(() => {

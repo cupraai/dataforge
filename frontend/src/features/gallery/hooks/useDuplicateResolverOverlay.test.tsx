@@ -5,6 +5,7 @@ import { AppProviders } from "@/test/AppProviders";
 import type { DuplicateGroup, DuplicateGroupsResponse } from "@/shared/types";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { useDuplicateResolverOverlay } from "./useDuplicateResolverOverlay";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/duplicates", () => ({
   fetchDuplicateGroups: vi.fn<typeof fetchDuplicateGroups>(),
@@ -38,6 +39,10 @@ const wrapper = AppProviders;
 beforeEach(() => {
   vi.clearAllMocks();
   fetchGroups.mockResolvedValue(listing());
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useDuplicateResolverOverlay", () => {

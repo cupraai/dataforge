@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
 import { iconSearch } from "@/shared/icons";
 import type { GalleryDisplayMode, GalleryItem } from "@/shared/types";
@@ -8,6 +8,7 @@ import { homeFolder } from "@/test/fixtures";
 import { withGallerySelection } from "@/test/gallerySelection";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { AppFolderContent } from "./AppFolderContent";
+import { installMockBackend } from "@/test/mockBackend";
 
 function renderContent(displayMode: GalleryDisplayMode, items: GalleryItem[] = homeFolder.items) {
   return renderWithQueryClient(
@@ -47,6 +48,10 @@ function renderContent(displayMode: GalleryDisplayMode, items: GalleryItem[] = h
     ),
   );
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("AppFolderContent", () => {
   afterEach(() => {

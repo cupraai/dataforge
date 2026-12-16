@@ -34,6 +34,7 @@ from automation.vision import VIDEO_KEYFRAME_COUNT, MediaFrames, load_media_imag
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
+    stub_served_model,
     write_gif,
     write_media,
     write_mp4_video,
@@ -75,6 +76,10 @@ def _audio_payloads(request: dict) -> list[bytes]:
         for part in request["messages"][1]["content"]
         if part.get("type") == "input_audio"
     ]
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class AutoCaptionVideoUnitTests(unittest.TestCase):

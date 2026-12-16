@@ -19,6 +19,7 @@ from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
     reset_job_manager,
+    stub_served_model,
     wait_for_job,
     write_media,
     write_sysprompt,
@@ -32,6 +33,10 @@ CAPTION = (
     "afternoon light rakes across the gravel and throws long shadows toward the "
     "camera, and a bicycle leans against the wall on the left."
 )
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class JobsEndpointTests(unittest.TestCase):

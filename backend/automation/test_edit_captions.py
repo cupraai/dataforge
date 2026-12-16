@@ -28,6 +28,7 @@ from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
     image_urls,
+    stub_served_model,
     write_media,
     write_txt_caption,
 )
@@ -55,6 +56,10 @@ def _caption_text(media: Path) -> str:
 def _run(root: Path, **kwargs: object) -> dict:
     kwargs.setdefault("instruction", INSTRUCTION)
     return run_edit_captions_job(root, **kwargs)
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class EditCaptionsPromptTests(unittest.TestCase):

@@ -8,7 +8,7 @@ from urllib.parse import quote
 from duplicates import DuplicateFinding, duplicate_file_path, save_duplicate_finding
 from file_trash import trash_available
 from routes._test_client import client
-from testing_fixtures import TempMediaFolder, permanent_deletes, write_media, write_txt_caption
+from testing_fixtures import TempMediaFolder, private_trash, write_media, write_txt_caption
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
 
@@ -102,11 +102,11 @@ class ListDuplicatesTests(unittest.TestCase):
     def test_the_capability_follows_the_delete_implementation(self) -> None:
         """Named for the behaviour, so a trash backend flips it."""
         with TempMediaFolder() as root:
-            with patch("file_trash.sys.platform", "win32"):
+            with private_trash(), patch("file_trash.sys.platform", "win32"):
                 self.assertTrue(trash_available(root))
 
-            with permanent_deletes():
-                self.assertFalse(trash_available(root))
+            # Tests run with the trash turned off.
+            self.assertFalse(trash_available(root))
 
     def test_a_still_sharing_the_video_stem_does_not_hide_the_group(self) -> None:
         """clip.mp4 and clip.png under one stem."""
@@ -151,7 +151,7 @@ class ResolveDuplicateTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Recycle Bin is a Windows concern")
     def test_reports_what_it_recycled_so_the_delete_can_be_undone(self) -> None:
-        with TempMediaFolder() as root:
+        with TempMediaFolder() as root, private_trash():
             keep = write_media(root, "keep.png")
             drop = write_media(root, "drop.png")
             save_duplicate_finding(keep, FINDING)
@@ -170,7 +170,7 @@ class ResolveDuplicateTests(unittest.TestCase):
             self.assertTrue(drop.is_file())
 
     def test_lists_each_delete_even_where_deletes_are_permanent(self) -> None:
-        with TempMediaFolder() as root, permanent_deletes():
+        with TempMediaFolder() as root:
             keep = write_media(root, "keep.png")
             drop = write_media(root, "drop.png")
             save_duplicate_finding(keep, FINDING)

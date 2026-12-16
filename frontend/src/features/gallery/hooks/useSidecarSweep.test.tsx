@@ -1,9 +1,10 @@
 import { act, renderHook, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { deleteSidecars } from "@/features/gallery/api/sidecars";
 import { AppProviders } from "@/test/AppProviders";
 import type { SidecarDeleteResponse } from "@/shared/types";
 import { useSidecarSweep } from "./useSidecarSweep";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/sidecars", () => ({
   deleteSidecars: vi.fn<typeof deleteSidecars>(),
@@ -39,6 +40,10 @@ function renderSweep(onSwept = vi.fn<() => void | Promise<void>>()) {
     { wrapper },
   );
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useSidecarSweep", () => {
   afterEach(() => {

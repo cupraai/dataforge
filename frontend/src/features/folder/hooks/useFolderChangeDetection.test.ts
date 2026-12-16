@@ -138,6 +138,8 @@ describe("useFolderChangeDetection", () => {
     });
 
     it("checks a change pushed during the first listing once that listing lands", async () => {
+      // The first listing is still in flight; the test lands it by hand.
+      vi.spyOn(api, "fetchFolder").mockReturnValue(new Promise(() => {}));
       const stream = installFakeEventSource();
       const { client } = renderDetection({ seed: false });
       await connect(stream);

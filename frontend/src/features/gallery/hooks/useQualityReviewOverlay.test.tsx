@@ -1,9 +1,10 @@
 import { act, renderHook, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import type { MediaDeleteResponse, QualityFinding } from "@/shared/types";
 import { useQualityReviewOverlay } from "./useQualityReviewOverlay";
+import { installMockBackend } from "@/test/mockBackend";
 
 const SOFT: QualityFinding = { check: "soft", severity: "warning", message: "Soft." };
 const flagged = [
@@ -29,6 +30,10 @@ function renderOverlay() {
 function deleted(path: string): MediaDeleteResponse {
   return { path, deleted: [path], retained: [], recycled: [path] };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useQualityReviewOverlay", () => {
   it("queues only flagged files, from the top", () => {

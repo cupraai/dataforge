@@ -8,7 +8,6 @@ from unittest.mock import patch
 from testing_fixtures import (
     TempMediaFolder,
     isolate_test_database,
-    permanent_deletes,
     write_media,
     write_safetensors,
 )
@@ -151,8 +150,7 @@ class StarFollowsItsFileTests(StarTestCase):
             media = write_media(root, "photo.png")
             _star(media)
 
-            with permanent_deletes():
-                result = delete_media_with_sidecars(media)
+            result = delete_media_with_sidecars(media)
 
             # Nothing is in a bin to restore, so no star is offered back.
             self.assertIsNone(result["starred_at"])

@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ComponentProps } from "react";
 import type { FolderRoot } from "@/shared/types";
 import * as foldersApi from "@/features/folder/api/folders";
@@ -32,6 +32,10 @@ function stubRoots(...drives: FolderRoot[]) {
 }
 
 describe("BreadcrumbBar", () => {
+  beforeEach(() => {
+    installMockBackend();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi, type MockInstance } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vite-plus/test";
 import * as api from "@/features/gallery/api/captions";
 import { ApiError } from "@/shared/api/http";
 import { HOME_PATH } from "@/test/fixtures";
@@ -7,6 +7,7 @@ import { advanceFakeClock } from "@/test/timers";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { DEFAULT_DEBOUNCE_MS } from "@/shared/hooks/useDebouncedSave";
 import { useGalleryItemCaption } from "./useGalleryItemCaption";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/shared/lib/defer", () => ({
   deferNonCriticalWork: (callback: () => void) => {
@@ -52,6 +53,10 @@ function captionResponse(
     ...overrides,
   };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useGalleryItemCaption", () => {
   afterEach(() => {

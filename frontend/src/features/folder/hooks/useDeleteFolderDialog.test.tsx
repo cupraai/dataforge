@@ -1,5 +1,5 @@
 import { act, renderHook, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { deleteFolder } from "@/features/folder/api/folders";
 import type * as FoldersApi from "@/features/folder/api/folders";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@/features/folder/lib/folderPreferences";
 import { AppProviders } from "@/test/AppProviders";
 import { useDeleteFolderDialog } from "./useDeleteFolderDialog";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/folder/api/folders", async (importOriginal) => ({
   ...(await importOriginal<typeof FoldersApi>()),
@@ -32,6 +33,10 @@ function renderDialog({
     { wrapper: AppProviders },
   );
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useDeleteFolderDialog", () => {
   afterEach(() => {

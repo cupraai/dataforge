@@ -20,6 +20,7 @@ import {
   useJobs,
 } from "./JobsContext";
 import type { fetchLatestFolderJob } from "@/features/jobs/api/jobs";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/jobs/api/jobs", () => ({
   fetchJobs: vi.fn<typeof fetchJobs>(),
@@ -128,6 +129,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("JobsProvider", () => {

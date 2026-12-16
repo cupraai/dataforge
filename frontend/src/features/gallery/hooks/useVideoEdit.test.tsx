@@ -13,6 +13,7 @@ import { HOME_PATH } from "@/test/fixtures";
 import type { VideoEditStateResponse } from "@/shared/types";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import type { cancelVideoEdit, revertVideoEdit } from "@/features/gallery/api/videoEdit";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/videoEdit", () => ({
   videoOriginalUrl: (path: string) => `/api/media?path=${path}&original=1`,
@@ -95,6 +96,10 @@ beforeEach(() => {
     has_backup: false,
     spec: null,
   } satisfies VideoEditStateResponse);
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useVideoEdit", () => {

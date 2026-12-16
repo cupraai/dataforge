@@ -157,6 +157,17 @@ Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
   },
 });
 
+// Unmocked requests go to jsdom's origin, where whatever listens on this machine would answer.
+// Refused like an unreachable server, then failed in afterEach: mock fetch instead.
+const unmockedRequests: string[] = [];
+function refuseRequest(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  unmockedRequests.push(`${method} ${url}`);
+  return Promise.reject(new TypeError("Failed to fetch: tests must not reach a real server"));
+}
+globalThis.fetch = refuseRequest;
+
 // jsdom has no EventSource; tests that deliver frames remock via installFakeEventSource.
 class InertEventSource {
   onopen: (() => void) | null = null;
@@ -231,4 +242,8 @@ afterEach(() => {
   window.sessionStorage.clear();
   // Push, not replace: only a push cancels a queued back/forward, which would land in the next test.
   window.history.pushState(null, "", "/");
+  const made = unmockedRequests.splice(0);
+  if (made.length > 0) {
+    throw new Error(`Made a real request; mock fetch instead:\n${made.join("\n")}`);
+  }
 });

@@ -25,12 +25,17 @@ from notifications_store import (
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
+    stub_served_model,
     wait_for_job,
     write_media,
     write_mp4_video,
     write_sysprompt,
     write_txt_caption,
 )
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class JobManagerQueueTests(unittest.TestCase):

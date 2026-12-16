@@ -12,13 +12,15 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import httpx
+import httpx2
 
 from data_dir import DATA_DIR_ENV
+from file_trash import TRASH_DISABLED_ENV
 
 if TYPE_CHECKING:
     from media_claims import ClaimActivity
@@ -119,34 +121,54 @@ def _cleanup_test_database() -> None:
     _test_data_dir = None
 
 
+def _refuse_transports(client: ModuleType) -> None:
+    def refuse(_transport: object, request: Any) -> Any:
+        refused_requests.append(f"{request.method} {request.url}")
+        raise client.ConnectError("Tests must not reach a real server", request=request)
+
+    async def refuse_async(transport: object, request: Any) -> Any:
+        return refuse(transport, request)
+
+    patch.object(client.HTTPTransport, "handle_request", refuse).start()
+    patch.object(client.AsyncHTTPTransport, "handle_async_request", refuse_async).start()
+
+
 def _refuse_real_requests() -> None:
-    """httpx is the backend's only HTTP client; a test reaching a server depends on the machine."""
+    """A test reaching a server depends on the machine.
+
+    The ComfyUI, AI-Toolkit and Fizgig clients send through httpx; the openai SDK through httpx2.
+    """
     global _requests_refused
 
     if _requests_refused:
         return
     _requests_refused = True
 
-    def refuse(_transport: object, request: httpx.Request) -> httpx.Response:
-        refused_requests.append(f"{request.method} {request.url}")
-        raise httpx.ConnectError("Tests must not reach a real server", request=request)
+    _refuse_transports(httpx)
+    _refuse_transports(httpx2)
 
-    async def refuse_async(transport: object, request: httpx.Request) -> httpx.Response:
-        return refuse(transport, request)
 
-    patch.object(httpx.HTTPTransport, "handle_request", refuse).start()
-    patch.object(httpx.AsyncHTTPTransport, "handle_async_request", refuse_async).start()
+def stub_served_model() -> None:
+    """For ``setUpModule`` where jobs run with their model call patched: the job's look at the
+    vision server's model list then finds nothing to change instead of sending a real request."""
+    from automation.served_model import ServedModel
+
+    patcher = patch("automation.served_model.read_served_model", return_value=ServedModel())
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def isolate_test_database(*, allow_requests: bool = False) -> Path:
     """Call before importing modules that read preferences.
 
-    Also disables the project ``.env``, moves the data folder to a temporary one and refuses real
-    HTTP requests, which the E2E backend allows for its stand-in servers.
+    Also disables the project ``.env``, moves the data folder to a temporary one, deletes for good
+    instead of filling the real trash (``private_trash`` turns it back on) and refuses real HTTP
+    requests, which the E2E backend allows for its stand-in servers.
     """
     global _test_data_dir
 
     os.environ["DATAFORGE_DISABLE_DOTENV"] = "1"
+    os.environ[TRASH_DISABLED_ENV] = "1"
     if not allow_requests:
         _refuse_real_requests()
 
@@ -671,21 +693,23 @@ class TempMediaFolder:
         self._tmp.cleanup()
 
 
-def permanent_deletes() -> Any:
-    """Deletes skip the trash, so a test never fills the real one."""
-    from file_trash import TRASH_DISABLED_ENV
-
-    return patch.dict(os.environ, {TRASH_DISABLED_ENV: "1"})
-
-
 @contextmanager
 def private_trash() -> Generator[Path]:
-    """Linux deletes land in a home trash of the test's own; Windows only has the real bin."""
+    """Turns the trash back on, for a test of undo.
+
+    Linux deletes land in a home trash of the test's own. Windows only has the real bin, so a test
+    under this restores every file it deletes.
+    """
     with (
         tempfile.TemporaryDirectory(prefix="dataforge-trash-") as data_home,
         patch.dict(os.environ, {"XDG_DATA_HOME": data_home}),
     ):
-        yield Path(data_home) / "Trash"
+        disabled = os.environ.pop(TRASH_DISABLED_ENV, None)
+        try:
+            yield Path(data_home) / "Trash"
+        finally:
+            if disabled is not None:
+                os.environ[TRASH_DISABLED_ENV] = disabled
 
 
 def reset_job_manager() -> None:

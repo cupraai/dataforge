@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
 import { act, renderHook, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useColorAdjust, type AdjustDraft } from "./useColorAdjust";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import { AppProviders } from "@/test/AppProviders";
 import type { ColorAdjust } from "@/shared/types";
+import { installMockBackend } from "@/test/mockBackend";
 
 const wrapper = AppProviders;
 
@@ -44,6 +45,10 @@ function renderAdjust() {
     reject: (error: Error) => reject(error),
   };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useColorAdjust", () => {
   it("adds the wand's reading to the tools", async () => {

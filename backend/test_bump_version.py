@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 BUMP_VERSION_PATH = ROOT / "scripts" / "bump_version.py"
@@ -89,6 +90,15 @@ class _SampleRepoTestCase(unittest.TestCase):
         cls.bump = _load_bump_version()
 
     def setUp(self) -> None:
+        # The developer's git settings (signing, hooks, templates) must not reach the sample repo,
+        # nor the hooks and the bump script that its commits run.
+        settings = tempfile.TemporaryDirectory()
+        self.addCleanup(settings.cleanup)
+        empty = Path(settings.name) / "gitconfig"
+        empty.touch()
+        self.enterContext(
+            patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_NOSYSTEM": "1"})
+        )
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.repo = Path(temp.name)

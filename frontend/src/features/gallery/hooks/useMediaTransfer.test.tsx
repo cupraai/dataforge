@@ -6,6 +6,7 @@ import { previewMediaTransfer, transferSelectedMedia } from "@/features/gallery/
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH } from "@/test/fixtures";
 import { useMediaTransfer } from "./useMediaTransfer";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
@@ -28,6 +29,10 @@ function renderTransfer() {
   });
   return { ...hook, onMoved, onCopied };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useMediaTransfer picker", () => {
   function renderWithoutPaths() {

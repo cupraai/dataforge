@@ -6,6 +6,7 @@ import { iconMessageCheck } from "@/shared/icons";
 import type { Job } from "@/shared/types";
 import { JobCard } from "./JobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/jobs/api/jobs", () => ({
   fetchJobResults: vi.fn<typeof fetchJobResults>(),
@@ -41,6 +42,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("JobCard", () => {

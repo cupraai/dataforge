@@ -18,7 +18,7 @@ from file_trash import (
     restore_from_trash,
     trash_available,
 )
-from testing_fixtures import TempMediaFolder, permanent_deletes, private_trash, write_media
+from testing_fixtures import TempMediaFolder, private_trash, write_media
 
 ORIGINAL = "C:\\Data\\set\\sunset.png"
 IS_LINUX = sys.platform.startswith("linux")
@@ -72,7 +72,7 @@ class TrashInfoTests(unittest.TestCase):
 
 class DisabledTrashTests(unittest.TestCase):
     def test_nothing_to_restore_where_deletes_are_permanent(self) -> None:
-        with TempMediaFolder() as root, permanent_deletes():
+        with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
             self.assertFalse(trash_available(root))
@@ -82,6 +82,11 @@ class DisabledTrashTests(unittest.TestCase):
 
 
 class RecycleBinTests(unittest.TestCase):
+    """The real bin: each test takes back what it deletes."""
+
+    def setUp(self) -> None:
+        self.enterContext(private_trash())
+
     @unittest.skipUnless(sys.platform == "win32", "Recycle Bin is a Windows concern")
     def test_round_trips_through_the_recycle_bin(self) -> None:
         with TempMediaFolder() as root:
@@ -106,6 +111,9 @@ class RecycleBinTests(unittest.TestCase):
 
             with self.assertRaises(FileExistsError):
                 restore_from_trash(media)
+
+            media.unlink()
+            self.assertTrue(restore_from_trash(media))
 
 
 @unittest.skipUnless(IS_LINUX, "the freedesktop trash is a Linux concern")

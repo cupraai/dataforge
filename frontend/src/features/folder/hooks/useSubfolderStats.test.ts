@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/features/folder/api/folderContents";
 import {
   folderKeys,
@@ -12,6 +12,7 @@ import { uiSettingsQueryOptions, type UiSettings } from "@/shared/preferences/ui
 import type { FolderResponse, Subfolder, SubfolderStatsResponse } from "@/shared/types";
 import { queryWrapper } from "@/test/queryClient";
 import { useSubfolderStats } from "./useSubfolderStats";
+import { installMockBackend } from "@/test/mockBackend";
 
 const FOLDER = "C:\\Photos";
 const ALBUM = "C:\\Photos\\Album";
@@ -92,6 +93,10 @@ function renderWithFolder(initial: FolderResponse) {
 
   return { view, reload, client, rendered };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useSubfolderStats", () => {
   afterEach(() => {

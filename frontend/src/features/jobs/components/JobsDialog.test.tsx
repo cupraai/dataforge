@@ -12,6 +12,7 @@ import { externalJob as makeExternalJob } from "@/test/fixtures";
 import { JobsDialog } from "./JobsDialog";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/jobs/api/externalJobs", () => ({
   fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
@@ -110,6 +111,10 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   resetScrollLockManagerForTests();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("JobsDialog", () => {

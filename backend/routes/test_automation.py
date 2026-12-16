@@ -16,7 +16,6 @@ from PIL import Image
 
 from automation.backup_captions import run_backup_captions_job
 from automation.jobs import JOB_SPECS, job_manager
-from automation.served_model import ServedModel
 from automation.watermark import watermark_image_path
 from automation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
 from comfy_settings import get_comfy_workflows_dir
@@ -28,6 +27,7 @@ from testing_fixtures import (
     forget_preferences,
     make_png_bytes,
     reset_job_manager,
+    stub_served_model,
     wait_for_job,
     write_caption_rules,
     write_image,
@@ -54,6 +54,7 @@ def setUpModule() -> None:
         (folder / shipped.name).write_bytes(shipped.read_bytes())
     (folder / "showcase_example.json").write_text(json.dumps(SHOWCASE_PRESET), encoding="utf-8")
     os.environ["COMFY_WORKFLOWS_DIR"] = str(folder)
+    stub_served_model()
 
 
 def tearDownModule() -> None:
@@ -492,8 +493,6 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
             with (
                 patch("automation.edit_captions.edit_caption", return_value=edited) as model,
                 patch.object(job_manager, "queue_job") as queue,
-                # A model server left running on this machine would answer otherwise.
-                patch("automation.served_model.read_served_model", return_value=ServedModel()),
             ):
                 response = _post(
                     "edit-captions/preview",

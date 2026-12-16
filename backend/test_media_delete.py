@@ -12,7 +12,7 @@ isolate_test_database()
 from candidate_pairing import candidate_sidecar_path
 from captions import issue_file_path
 from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from file_trash import delete_path
+from file_trash import delete_path, restore_from_trash
 from media_delete import (
     MediaReappearedError,
     delete_leftovers,
@@ -22,7 +22,6 @@ from media_delete import (
 from media_stars import folder_star_times, set_star_times, starred_at_text, starred_us_from_text
 from testing_fixtures import (
     TempMediaFolder,
-    permanent_deletes,
     private_trash,
     write_media,
     write_mp4_video,
@@ -46,8 +45,7 @@ class DeletePathTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with permanent_deletes():
-                self.assertFalse(delete_path(media))
+            self.assertFalse(delete_path(media))
 
             self.assertFalse(media.exists())
 
@@ -56,21 +54,12 @@ class DeletePathTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with patch("file_trash._send_to_recycle_bin") as recycle:
+            with private_trash(), patch("file_trash._send_to_recycle_bin") as recycle:
                 delete_path(media)
 
             recycle.assert_called_once_with(media)
             # Helper under test must not also unlink; the recycle call owns removal.
             self.assertTrue(media.exists())
-
-    @unittest.skipUnless(sys.platform == "win32", "Recycle Bin is a Windows concern")
-    def test_windows_recycle_bin_removes_file_from_original_path(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-
-            delete_path(media)
-
-            self.assertFalse(media.exists())
 
 
 class DeleteMediaWithSidecarsTests(unittest.TestCase):
@@ -204,8 +193,7 @@ class DeleteNameLinkedFilesTests(unittest.TestCase):
             record.write_text("{}", encoding="utf-8")
             unrelated = write_media(root / STAGING_DIR_NAME, "other.png")
 
-            with permanent_deletes():
-                delete_media_with_sidecars(media)
+            delete_media_with_sidecars(media)
 
             self.assertFalse(backup.exists())
             self.assertFalse(candidate.exists())
@@ -220,8 +208,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             png = write_media(root, "item.png")
             caption = write_txt_caption(png, "Shared.")
 
-            with permanent_deletes():
-                delete_media_with_sidecars(jpg)
+            delete_media_with_sidecars(jpg)
 
             self.assertFalse(jpg.exists())
             self.assertEqual(caption.read_text(encoding="utf-8"), "Shared.")
@@ -232,8 +219,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             write_wav(root, "song.wav")
             caption = write_txt_caption(cover, "Shared.")
 
-            with permanent_deletes():
-                delete_media_with_sidecars(cover)
+            delete_media_with_sidecars(cover)
 
             self.assertEqual(caption.read_text(encoding="utf-8"), "Shared.")
 
@@ -242,8 +228,7 @@ class SharedStemDeleteTests(unittest.TestCase):
             png = write_media(root, "item.png")
             caption = write_txt_caption(png, "Mine.")
 
-            with permanent_deletes():
-                delete_media_with_sidecars(png)
+            delete_media_with_sidecars(png)
 
             self.assertFalse(caption.exists())
 
@@ -295,6 +280,8 @@ class RestoreMediaWithSidecarsTests(unittest.TestCase):
             self.assertEqual(result["restored"], [str(media)])
             self.assertEqual([entry["path"] for entry in result["failed"]], [str(other)])
             self.assertFalse(other.exists())
+            # Taken back out of the real bin on Windows.
+            self.assertTrue(restore_from_trash(other))
 
     def test_reports_media_the_bin_no_longer_holds(self) -> None:
         with TempMediaFolder() as root:
@@ -310,8 +297,7 @@ class RecycledListTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with permanent_deletes():
-                result = delete_media_with_sidecars(media)
+            result = delete_media_with_sidecars(media)
 
             self.assertEqual(result["recycled"], [])
 

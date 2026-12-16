@@ -11,6 +11,7 @@ import {
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH } from "@/test/fixtures";
 import { useGallerySelectionActions } from "./useGallerySelectionActions";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
@@ -45,6 +46,10 @@ function renderActions(selected: string[] = SELECTED) {
   );
   return { ...hook, onDeleted, onCopied };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useGallerySelectionActions", () => {
   beforeEach(() => {

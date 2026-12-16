@@ -13,6 +13,7 @@ import { HOME_PATH } from "@/test/fixtures";
 import type { GalleryItem, ImageEditResponse, ImageEditSpec } from "@/shared/types";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import { makeImageFill } from "@/test/fillControls";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/imageEdit", () => ({
   imageOriginalUrl: (path: string) => `/api/media?path=${path}&original=1`,
@@ -100,6 +101,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useImageEdit", () => {

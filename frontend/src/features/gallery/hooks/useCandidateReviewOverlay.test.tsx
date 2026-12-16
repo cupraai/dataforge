@@ -6,6 +6,7 @@ import { AppProviders } from "@/test/AppProviders";
 import type { FolderResponse, GalleryItem } from "@/shared/types";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { useCandidateReviewOverlay } from "./useCandidateReviewOverlay";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/folder/api/folderContents", () => ({
   fetchFolder: vi.fn<typeof fetchFolder>(),
@@ -27,6 +28,10 @@ function stagingListing(items: GalleryItem[]): FolderResponse {
 }
 
 const wrapper = AppProviders;
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useCandidateReviewOverlay", () => {
   beforeEach(() => {

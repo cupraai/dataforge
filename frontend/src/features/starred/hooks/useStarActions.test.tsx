@@ -12,6 +12,7 @@ import { HOME_PATH, homeFolder, mediaItem, VACATION_PATH } from "@/test/fixtures
 import { createTestQueryClient } from "@/test/queryClient";
 import type { FolderResponse, GalleryItem, StarredResponse } from "@/shared/types";
 import { useStarActions } from "./useStarActions";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/starred/api/stars", async (importOriginal) => ({
   ...(await importOriginal<typeof StarsApi>()),
@@ -44,6 +45,10 @@ function setup(starredView = false) {
     client.getQueryData<StarredResponse>(starredKeys.listing)?.items.map((entry) => entry.path);
   return { ...hook, client, folderItem, starredPaths };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useStarActions", () => {
   beforeEach(() => {

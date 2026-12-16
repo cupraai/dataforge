@@ -10,6 +10,7 @@ import { EditCaptionsDialog } from "./EditCaptionsDialog";
 import { renderWithQueryClient } from "@/test/queryClient";
 import type { VisionLlmState } from "@/features/automation/hooks/useVisionLlmInfo";
 import type { ComponentProps } from "react";
+import { installMockBackend } from "@/test/mockBackend";
 
 const visionLlm = vi.hoisted(() => ({
   state: {
@@ -72,6 +73,10 @@ function backupCheckbox() {
 function confirm(user: ReturnType<typeof userEvent.setup>) {
   return user.click(screen.getByRole("button", { name: "Start edit captions" }));
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("EditCaptionsDialog", () => {
   beforeEach(() => {

@@ -42,6 +42,7 @@ from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
     image_urls,
+    stub_served_model,
     write_gif,
     write_issue_sidecar,
     write_media,
@@ -65,6 +66,10 @@ def _fixes_json(*fixes: str, correct: bool | None = None) -> str:
 
 def _verdict_client(content: str | None = None) -> FakeChatClient:
     return FakeChatClient(_fixes_json(DEFAULT_FIX) if content is None else content)
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class VerificationCaptionTests(unittest.TestCase):

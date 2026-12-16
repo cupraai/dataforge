@@ -21,6 +21,7 @@ from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
     claimed_elsewhere,
+    private_trash,
     write_gif,
     write_jpeg,
     write_media,
@@ -182,7 +183,7 @@ class MediaEndpointTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Recycle Bin is a Windows concern")
     def test_undoes_a_delete_through_restore(self) -> None:
-        with TempMediaFolder() as root:
+        with TempMediaFolder() as root, private_trash():
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "Golden hour.")
             recycled = client.delete(f"/api/media?path={quote(str(media))}").json()["recycled"]

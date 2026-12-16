@@ -18,6 +18,7 @@ from routes.events import stream_events
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
+    stub_served_model,
     write_media,
     write_sysprompt,
     write_txt_caption,
@@ -55,6 +56,10 @@ async def _await_notification_event(subscriber, timeout: float = 10.0):
             return event["notification"]
 
     return None
+
+
+def setUpModule() -> None:
+    stub_served_model()
 
 
 class JobEventTests(unittest.IsolatedAsyncioTestCase):

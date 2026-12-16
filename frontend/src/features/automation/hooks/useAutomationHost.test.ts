@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { readRecentActionIds } from "@/features/quickAction/lib/quickActionHistory";
 import { mediaItem } from "@/test/fixtures";
 import { useAutomationHost } from "./useAutomationHost";
@@ -9,6 +9,7 @@ import { renderHookWithQueryClient } from "@/test/queryClient";
 import type { loadAutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import type { StartJob } from "@/features/jobs/hooks/useJobStartConfirmation";
 import type * as Notifications from "@/shared/notifications/notifications";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
   ...(await importOriginal<typeof Notifications>()),
@@ -71,6 +72,10 @@ function setupHost(
 
 afterEach(() => {
   localStorage.clear();
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useAutomationHost", () => {

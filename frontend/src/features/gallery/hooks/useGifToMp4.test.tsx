@@ -6,6 +6,7 @@ import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
 import { HOME_PATH } from "@/test/fixtures";
 import type { GifToMp4Response } from "@/shared/types";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/gifToMp4", () => ({
   fetchGifToMp4State: vi.fn<typeof fetchGifToMp4State>(),
@@ -46,6 +47,10 @@ function renderConversion(overrides: Partial<UseGifToMp4Options> = {}) {
 beforeEach(() => {
   fetchStateMock.mockReset().mockResolvedValue({ path: GIF, target: MP4, target_exists: false });
   convertMock.mockReset().mockResolvedValue(CONVERTED);
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("useGifToMp4", () => {

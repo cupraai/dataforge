@@ -8,6 +8,7 @@ import { HOME_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { useGalleryCardActions } from "./useGalleryCardActions";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
@@ -48,6 +49,10 @@ function renderActions(
   );
   return { ...hook, options };
 }
+
+beforeEach(() => {
+  installMockBackend();
+});
 
 describe("useGalleryCardActions", () => {
   beforeEach(() => {

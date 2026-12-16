@@ -7,6 +7,7 @@ import type { DuplicateGroup } from "@/shared/types";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import * as mediaApi from "@/features/gallery/api/media";
 import { DuplicateResolverDialog } from "./DuplicateResolverDialog";
+import { installMockBackend } from "@/test/mockBackend";
 
 vi.mock("@/features/gallery/api/duplicates", () => ({
   resolveDuplicateGroup: vi.fn<typeof resolveDuplicateGroup>(),
@@ -62,6 +63,10 @@ beforeEach(() => {
     deletes: [],
   });
   dismissGroup.mockResolvedValue({ cleared: ["small.png", "large.png"], failed: [] });
+});
+
+beforeEach(() => {
+  installMockBackend();
 });
 
 describe("DuplicateResolverDialog", () => {
