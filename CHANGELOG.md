@@ -8,6 +8,8 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-16
+
 ### Added
 
 - **Set captions** and **Auto-caption** can write Ideogram 4 JSON captions, for Ideogram 4.0, 4.5 and 4.6: set **Format** to **Ideogram 4**. New captions are `.json` files. **Set captions** puts the text into `high_level_description` and keeps the rest of the JSON, adding an empty `compositional_deconstruction` where it is missing. **Auto-caption** has the model fill every empty field of a photograph's caption: the description, the background and elements with bounding boxes, and the photo style (`aesthetics`, `lighting`, `photo`, `medium`), without colour palettes. An existing description, style or layout is kept, and videos are skipped.
@@ -48,6 +50,7 @@ version heading when a minor or major version is cut.
 - **Run ComfyUI workflow** remembers a generation's seed and its start file, so the next run of the same preset starts where the last one left off. A start file is offered again only while it is still in the open folder.
 - The **Jobs** robot turns red when a job failed and amber when a job finished with warnings since you last opened the drawer, like the notifications bell.
 - While notifications are unread, the bell sways gently every few seconds, its clapper swinging after it, until you open the list. Hovering the DataForge name winds the hammer up and strikes sparks.
+- **Hide hidden folders** in **Settings** is now **Show hidden folders**, ticked to list them. In selection mode, **Star**, **Copy**, **Move** and **Delete** are icon buttons, as is **Clear filters** beside the active filters, and **Settings** sits below **Starred** in the sidebar.
 
 ### Fixed
 
@@ -58,6 +61,8 @@ version heading when a minor or major version is cut.
 - Generative fill finds model files in a ComfyUI subfolder whether the setting separates folders with `/` or `\`. Before, a Fill model, text encoder, VAE or Turbo LoRA named with the other slash made its preset unavailable.
 - **Restore captions** shows only the lines of a JSON caption that differ from its backup, instead of the whole caption, and every caption comparison sets a JSON caption in a monospace font, as in the editor. Caption comparisons also mark just the changed words in long captions of several lines, instead of striking out the whole caption and adding it back.
 - Caption comparisons of several lines show an added or removed line as the whole line, rather than from the middle of one line into the next, and a line changed in its old and new text side by side. A line break that a change removes or adds is marked with ↵.
+- The **ComfyUI workflow** dialog shows a prompt or setting that reaches the sampler through a switch, taken from the side the switch selects. In **Edit** mode, **Run ComfyUI workflow** shows the seed the preset runs with in an empty **Seed** field, instead of "Preset's own".
+- Stopping or restarting DataForge with tabs open no longer waits two seconds for their connections to time out, and no longer logs an error for them.
 
 ## 0.18.0 - 2026-12-09
 
