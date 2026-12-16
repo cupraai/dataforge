@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
+import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
 import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
 import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
 import { folderPathsEqual } from "@/features/folder/lib/folderPath";
@@ -30,6 +31,7 @@ export function BreadcrumbCrumbMenu({
   const menu = usePopupMenu();
   const { open, close, rootRef, triggerProps } = menu;
   const prefetch = useFolderPrefetch();
+  const openInNewTab = useOpenFolderInNewTab();
 
   // Re-read on every open: folders come and go, and a cached list shows while it loads.
   const childrenQuery = useQuery({ ...folderChildrenQueryOptions(folderPath), enabled: open });
@@ -80,6 +82,7 @@ export function BreadcrumbCrumbMenu({
               current={isActive}
               onSelect={() => handleSelect(child.path)}
               {...prefetch(child.path)}
+              {...openInNewTab(child.path)}
             />
           );
         })}

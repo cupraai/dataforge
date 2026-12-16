@@ -2,6 +2,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { useCallback, useState } from "react";
 import { openFolderInExplorer } from "@/features/folder/api/folders";
 import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
+import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
 import { driveRootOf } from "@/features/folder/lib/drives";
 import { formatApiError } from "@/shared/api/http";
 import { fileManagerName } from "@/shared/lib/platform";
@@ -29,6 +30,7 @@ export function BreadcrumbBar({
   onNavigate,
 }: BreadcrumbBarProps) {
   const prefetch = useFolderPrefetch();
+  const openInNewTab = useOpenFolderInNewTab();
   const [openingInExplorer, setOpeningInExplorer] = useState(false);
   const [explorerError, setExplorerError] = useState<string | null>(null);
   const { copyState, copyLabel, copyText } = useCopyFeedback();
@@ -77,6 +79,7 @@ export function BreadcrumbBar({
                       folderNotFound && "breadcrumbs__current--not-found",
                     )}
                     aria-current="page"
+                    {...openInNewTab(crumb.path)}
                   >
                     {crumb.name}
                   </span>
@@ -87,6 +90,7 @@ export function BreadcrumbBar({
                   className="breadcrumbs__link"
                   onClick={() => onNavigate(crumb.path)}
                   {...prefetch(crumb.path)}
+                  {...openInNewTab(crumb.path)}
                 >
                   {crumb.name}
                 </button>

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ComponentProps } from "react";
@@ -29,6 +29,11 @@ function stubRoots(...drives: FolderRoot[]) {
     home: homeFolder.path,
     roots: [{ name: "Home", path: homeFolder.path, kind: "home" }, ...drives],
   });
+}
+
+function middleClick(element: Element) {
+  fireEvent.mouseDown(element, { button: 1 });
+  fireEvent(element, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
 }
 
 describe("BreadcrumbBar", () => {
@@ -90,6 +95,40 @@ describe("BreadcrumbBar", () => {
         expect.objectContaining({ method: "POST" }),
       );
     });
+  });
+
+  it("opens a crumb's folder in a new tab on a middle click", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const onNavigate = vi.fn<(path: string) => void>();
+
+    renderBar({ onNavigate });
+
+    middleClick(screen.getByRole("button", { name: "C:" }));
+    middleClick(screen.getByText("Photos"));
+
+    expect(open.mock.calls).toEqual([
+      [`/?path=${encodeURIComponent("C:\\")}`, "_blank", "noopener"],
+      [`/?path=${encodeURIComponent(homeFolder.path)}`, "_blank", "noopener"],
+    ]);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("opens a subfolder from the crumb menu in a new tab on a middle click", async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const onNavigate = vi.fn<(path: string) => void>();
+
+    renderBar({ onNavigate });
+
+    await user.click(screen.getByRole("button", { name: "Subfolders of Photos" }));
+    middleClick(await screen.findByRole("menuitem", { name: "Vacation" }));
+
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      `/?path=${encodeURIComponent(vacationFolder.path)}`,
+      "_blank",
+      "noopener",
+    );
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("lists the current folder's subfolders from the trailing chevron", async () => {

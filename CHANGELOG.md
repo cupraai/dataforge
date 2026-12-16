@@ -8,6 +8,10 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Added
+
+- Middle-clicking a folder in the path bar opens it in a new tab, as it already did in the sidebar and the folder grid. This works on each folder in the path and on the folders and drives its menus list.
+
 ### Changed
 
 - DataForge has a new pixel-art anvil logo. In the sidebar it reacts when you point at it and now and then blinks, hops, dances or dozes off. While jobs run, the browser tab's icon turns into a glowing anvil, so a background tab shows that work is in progress.

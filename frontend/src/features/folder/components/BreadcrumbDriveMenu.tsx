@@ -1,6 +1,7 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { useQuery } from "@tanstack/react-query";
 import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
+import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
 import {
   DRIVES_REFRESH_MS,
   driveIcon,
@@ -22,6 +23,7 @@ export function BreadcrumbDriveMenu({ currentFolder, onNavigate }: BreadcrumbDri
   const menu = usePopupMenu();
   const { close, rootRef, triggerProps } = menu;
   const prefetch = useFolderPrefetch();
+  const openInNewTab = useOpenFolderInNewTab();
 
   // Polled, not read on open: whether the button shows at all depends on the list.
   const rootsQuery = useQuery({ ...folderRootsQueryOptions(), refetchInterval: DRIVES_REFRESH_MS });
@@ -68,6 +70,7 @@ export function BreadcrumbDriveMenu({ currentFolder, onNavigate }: BreadcrumbDri
                 aria-label={name}
                 onSelect={() => handleSelect(drive.path)}
                 {...prefetch(drive.path)}
+                {...openInNewTab(drive.path)}
               />
             </Tooltip>
           );
