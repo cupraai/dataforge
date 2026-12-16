@@ -195,8 +195,8 @@ body {
   border-color: var(--df-border);
 }
 
-/* Screenshots sit like app windows; badges (linked images) and the logo stay flat. */
-.md-typeset p > img:only-child:not([src$="logo.svg"]) {
+/* Screenshots sit like app windows; badges (linked images) stay flat. */
+.md-typeset p > img:only-child {
   border: 1px solid var(--df-border);
   border-radius: var(--df-radius-md);
   box-shadow: var(--df-elevation-3);

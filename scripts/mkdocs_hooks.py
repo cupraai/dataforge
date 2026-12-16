@@ -39,6 +39,8 @@ TOKENS_CSS = "assets/stylesheets/tokens.css"
 
 # Inline Markdown links and images; the target stops at whitespace (a title) or ")".
 LINK = re.compile(r"(\]\()([^)\s]+)")
+# HTML images, which the README uses where Markdown cannot size or align one.
+HTML_IMAGE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)')
 EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#|/)", re.IGNORECASE)
 FENCE = re.compile(r"^\s*(```|~~~)")
 CODE_SPAN = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
@@ -90,7 +92,7 @@ def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, files: Fil
 
     markdown = _outside_fences(markdown, lambda text: ALERT.sub(_admonition, text))
     markdown = _keycaps(markdown)
-    return _outside_fences(markdown, lambda text: LINK.sub(rewrite, text))
+    return _outside_fences(markdown, lambda text: HTML_IMAGE.sub(rewrite, LINK.sub(rewrite, text)))
 
 
 def _site_link(repo_target: str, from_site_path: str, is_dir: bool) -> str:
