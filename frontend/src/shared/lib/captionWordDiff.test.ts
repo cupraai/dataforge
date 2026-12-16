@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   collapseDiffContext,
+  collapseDiffLines,
   countChangedWords,
   diffCaptionWords,
   WORD_DIFF_CELL_LIMIT,
@@ -83,17 +84,60 @@ describe("diffCaptionWords", () => {
     ]);
   });
 
-  it("aligns on words, not on the spaces between them", () => {
+  it("removes and adds whole lines rather than pairing up unrelated ones", () => {
     // Spaces outnumber the shared words here; aligning on them pairs up unrelated lines.
     const before =
       "A kettle on a stove.\nSteam rises from the spout.\nMorning light fills the room.";
     const after = "A kettle on a stove.\nMorning light fills the room.\nA cat sleeps on the sill.";
 
     expect(diffCaptionWords(before, after)).toEqual([
-      { kind: "same", text: "A kettle on a stove." },
-      { kind: "removed", text: "\nSteam rises from the spout." },
-      { kind: "same", text: "\nMorning light fills the room." },
+      { kind: "same", text: "A kettle on a stove.\n" },
+      { kind: "removed", text: "Steam rises from the spout.\n" },
+      { kind: "same", text: "Morning light fills the room." },
       { kind: "added", text: "\nA cat sleeps on the sill." },
+    ]);
+  });
+
+  it("keeps an added or removed line whole when its neighbours start alike", () => {
+    expect(
+      diffCaptionWords("a red car\na blue car\na green car", "a red car\na green car"),
+    ).toEqual([
+      { kind: "same", text: "a red car\n" },
+      { kind: "removed", text: "a blue car\n" },
+      { kind: "same", text: "a green car" },
+    ]);
+    expect(diffCaptionWords("line one\nline three", "line one\nline two\nline three")).toEqual([
+      { kind: "same", text: "line one\n" },
+      { kind: "added", text: "line two\n" },
+      { kind: "same", text: "line three" },
+    ]);
+  });
+
+  it("moves a removed block of lines to start and end at its outermost indent", () => {
+    const element = (desc: string) => `    {\n      "type": "obj",\n      "desc": "${desc}"\n    }`;
+    const list = (...descs: string[]) =>
+      `{\n  "elements": [\n${descs.map(element).join(",\n")}\n  ]\n}`;
+
+    const segments = diffCaptionWords(list("pier", "boat", "heron"), list("pier", "heron"));
+
+    expect(segments.filter((s) => s.kind !== "same")).toEqual([
+      { kind: "removed", text: `${element("boat")},\n` },
+    ]);
+  });
+
+  it("pairs each line of a change that keeps its line breaks with its replacement", () => {
+    expect(diffCaptionWords("a red\ndog", "a blue\ncat")).toEqual([
+      { kind: "same", text: "a " },
+      { kind: "removed", text: "red" },
+      { kind: "added", text: "blue" },
+      { kind: "same", text: "\n" },
+      { kind: "removed", text: "dog" },
+      { kind: "added", text: "cat" },
+    ]);
+    // A caption rewritten as a whole stays one swap, which the view stacks.
+    expect(diffCaptionWords("x y\nz w", "p q\nr s")).toEqual([
+      { kind: "removed", text: "x y\nz w" },
+      { kind: "added", text: "p q\nr s" },
     ]);
   });
 
@@ -139,11 +183,33 @@ describe("diffCaptionWords", () => {
       ["", " new caption "],
       ["one\r\ntwo\n\nthree", "one two\nthree four"],
       ["a small brown dog", "brown dog a small"],
+      ["a red\ndog", "a blue dog"],
+      ["a\nb\nc", "b\na\nc"],
+      ["one\ntwo\none\ntwo", "one\ntwo"],
+      ["  {\n    a\n  },\n  {\n    b\n  }", "  {\n    b\n  }"],
     ];
 
     for (const [before, after] of pairs) {
       expect(sides(before, after)).toEqual({ before, after });
     }
+  });
+
+  it("pairs lines first when text of many lines is too large to align word by word", () => {
+    const lines = Array.from({ length: 150 }, (_, i) => `  "key${i}": "one two three four",`);
+    const before = ["{", ...lines, "}"].join("\n");
+    lines[2] = lines[2].replace("two", "red");
+    lines[147] = lines[147].replace("four", "five six");
+    const after = ["{", ...lines, "}"].join("\n");
+
+    const segments = diffCaptionWords(before, after);
+
+    expect(segments.filter((s) => s.kind !== "same")).toEqual([
+      { kind: "removed", text: "two" },
+      { kind: "added", text: "red" },
+      { kind: "removed", text: "four" },
+      { kind: "added", text: "five six" },
+    ]);
+    expect(sides(before, after)).toEqual({ before, after });
   });
 
   it("falls back to one swap when the changed middle is too large to align", () => {
@@ -211,5 +277,59 @@ describe("collapseDiffContext", () => {
     const collapsed = collapseDiffContext(diffCaptionWords(before, `${"x".repeat(80)} blue`), 20);
 
     expect(collapsed[0].text).toBe(`…${"x".repeat(19)} `);
+  });
+});
+
+describe("collapseDiffLines", () => {
+  const before = [
+    "{",
+    '  "a": "red dog",',
+    '  "b": {',
+    '    "c": 1,',
+    '    "d": 2',
+    "  },",
+    '  "e": "calm lake"',
+    "}",
+  ].join("\n");
+  const after = before.replace("red", "blue").replace("calm", "still");
+  const beforeSide = (segments: ReturnType<typeof diffCaptionWords>) =>
+    segments.map((s) => (s.kind === "added" ? "" : s.text)).join("");
+
+  it("hides whole unchanged lines between changes behind one line at their outermost indent", () => {
+    const collapsed = collapseDiffLines(diffCaptionWords(before, after), 0);
+
+    expect(beforeSide(collapsed)).toBe('{\n  "a": "red dog",\n  …\n  "e": "calm lake"\n}');
+    expect(collapsed.filter((s) => s.kind !== "same").map((s) => s.text)).toEqual([
+      "red",
+      "blue",
+      "calm",
+      "still",
+    ]);
+  });
+
+  it("keeps the asked lines of context beside each change", () => {
+    const collapsed = collapseDiffLines(diffCaptionWords(before, after), 1);
+
+    expect(beforeSide(collapsed)).toBe(
+      '{\n  "a": "red dog",\n  "b": {\n    …\n  },\n  "e": "calm lake"\n}',
+    );
+  });
+
+  it("hides lines from the line after a change that ends with its line break", () => {
+    const text = ["one", "two", "three", "four", "five"].join("\n");
+    const segments = collapseDiffLines(diffCaptionWords(`zero\n${text}`, text), 0);
+
+    expect(segments).toEqual([
+      { kind: "removed", text: "zero\n" },
+      { kind: "same", text: "…", gap: true },
+    ]);
+  });
+
+  it("leaves unchanged text and short gaps alone", () => {
+    const unchanged = diffCaptionWords(before, before);
+    expect(collapseDiffLines(unchanged, 0)).toEqual(unchanged);
+
+    const close = diffCaptionWords("a red\nb\nc blue", "a pink\nb\nc green");
+    expect(collapseDiffLines(close, 0)).toEqual(close);
   });
 });

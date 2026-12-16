@@ -56,6 +56,8 @@ version heading when a minor or major version is cut.
 - `Ctrl+Enter` while editing a file applies the edit, instead of leaving it for the next file and asking to discard the changes.
 - **Auto-caption** shows **Failed** with the reason when the model's replies were too short or not in the requested format, instead of **Completed** with a green check while no caption was written.
 - Generative fill finds model files in a ComfyUI subfolder whether the setting separates folders with `/` or `\`. Before, a Fill model, text encoder, VAE or Turbo LoRA named with the other slash made its preset unavailable.
+- **Restore captions** shows only the lines of a JSON caption that differ from its backup, instead of the whole caption, and every caption comparison sets a JSON caption in a monospace font, as in the editor. Caption comparisons also mark just the changed words in long captions of several lines, instead of striking out the whole caption and adding it back.
+- Caption comparisons of several lines show an added or removed line as the whole line, rather than from the middle of one line into the next, and a line changed in its old and new text side by side. A line break that a change removes or adds is marked with ↵.
 
 ## 0.18.0 - 2026-12-09
 

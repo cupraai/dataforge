@@ -1258,6 +1258,19 @@ describe("GalleryItemDialog", () => {
       expect(region).toHaveTextContent("Golden hour over the calm lake");
       expect(region.querySelector("ins")?.textContent?.trim()).toBe("calm");
       expect(region.querySelector("del")).toBeNull();
+      expect(region.querySelector("p.caption-diff")).not.toHaveClass("caption-diff--json");
+    });
+
+    it("sets the comparison in the code font when either side is a JSON caption", async () => {
+      const user = userEvent.setup();
+      const { dialog, compare } = await renderWithBackup(
+        '{"high_level_description": "Golden hour over the lake"}',
+      );
+
+      await user.click(compare);
+
+      const region = within(dialog).getByRole("region", { name: /compared with its backup/ });
+      expect(region.querySelector("p.caption-diff")).toHaveClass("caption-diff--json");
     });
 
     it("says when the caption already matches the backup", async () => {

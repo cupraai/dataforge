@@ -23,7 +23,12 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { diffCaptionWords } from "@/shared/lib/captionWordDiff";
+import {
+  collapseDiffLines,
+  diffCaptionWords,
+  type CaptionDiffSegment,
+} from "@/shared/lib/captionWordDiff";
+import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
 import { formatCount } from "@/shared/lib/format";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import { formatApiError, isApiErrorCode } from "@/shared/api/http";
@@ -77,6 +82,37 @@ function withoutKey(set: ReadonlySet<string>, key: string): ReadonlySet<string> 
   const next = new Set(set);
   next.delete(key);
   return next;
+}
+
+/** Either side is a JSON caption, so the row's caption text is set in the code font. */
+function hasJsonCaption(sample: CaptionBackupCompareSample): boolean {
+  return isJsonCaption(sample.current ?? "", null) || isJsonCaption(sample.backup, null);
+}
+
+function isJsonPair(sample: CaptionBackupCompareSample): boolean {
+  return isJsonCaption(sample.current ?? "", null) && isJsonCaption(sample.backup, null);
+}
+
+/**
+ * Two JSON captions are compared one field per line and shown as their changed lines only:
+ * whole, a few changed words drown in a page of JSON. `segments` is the full diff, for counts.
+ */
+function compareCaptions(sample: CaptionBackupCompareSample): {
+  segments: CaptionDiffSegment[];
+  shown: CaptionDiffSegment[];
+} {
+  const current = sample.current ?? "";
+  if (isJsonPair(sample)) {
+    const before = readableJson(current);
+    const after = readableJson(sample.backup);
+    // Equal once laid out, the two differ only in layout, so that is what the diff shows.
+    if (before !== after) {
+      const segments = diffCaptionWords(before, after);
+      return { segments, shown: collapseDiffLines(segments, 0) };
+    }
+  }
+  const segments = diffCaptionWords(current, sample.backup);
+  return { segments, shown: segments };
 }
 
 function readLayout(): CaptionDiffLayout {
@@ -467,6 +503,9 @@ const ROW_INSET_X_PX = 138;
 const SPLIT_FRAME_Y_PX = 16;
 const SPLIT_SIDE_X_PX = 25;
 const AVERAGE_CHAR_PX = 6.8;
+const MONO_CHAR_PX = 7.7;
+// A JSON pair shows only its changed lines, which its length says little about.
+const JSON_PAIR_LINES = 6;
 
 function estimateRowHeight(
   entry: ReviewedSample | undefined,
@@ -484,7 +523,10 @@ function estimateRowHeight(
       ? [longer, textWidth / 2 - SPLIT_SIDE_X_PX]
       : // Inline shows the shared text once, plus whatever each side alone has.
         [Math.ceil(longer * 1.15), textWidth];
-  const lines = Math.max(1, Math.ceil((chars * AVERAGE_CHAR_PX) / width));
+  const charPx = hasJsonCaption(sample) ? MONO_CHAR_PX : AVERAGE_CHAR_PX;
+  const lines = isJsonPair(sample)
+    ? JSON_PAIR_LINES
+    : Math.max(1, Math.ceil((chars * charPx) / width));
   const sides = layout === "split" ? SPLIT_FRAME_Y_PX : 0;
   const header = withAction ? HEADER_WITH_ACTION_PX : HEADER_PX;
   return ROW_PADDING_Y_PX + Math.max(THUMB_PX, header + lines * LINE_PX + sides);
@@ -572,8 +614,8 @@ function RestoreRow({
 }) {
   const { sample, kind } = entry;
   const restoreError = restoreOne?.errors.get(sample.path);
-  const { current, backup } = sample;
-  const segments = useMemo(() => diffCaptionWords(current ?? "", backup), [backup, current]);
+  const { segments, shown } = useMemo(() => compareCaptions(sample), [sample]);
+  const json = hasJsonCaption(sample);
 
   return (
     <div
@@ -612,14 +654,31 @@ function RestoreRow({
           {kind === "unreadable" && <CaptionDiffBadge tone="error">Unreadable</CaptionDiffBadge>}
         </CaptionDiffHeading>
         {sample.error && layout === "split" ? (
-          <CaptionDiffSplit beforeError before={`${sample.error}.`} after={sample.backup} />
+          <CaptionDiffSplit
+            beforeError
+            json={json}
+            before={`${sample.error}.`}
+            after={sample.backup}
+          />
         ) : sample.error ? (
           <p className="caption-diff restore-captions-dialog__error">
             {sample.error}. Restoring replaces it with the backup:{" "}
-            <span className="restore-captions-dialog__error-backup">{sample.backup}</span>
+            <span
+              className={classNames(
+                "restore-captions-dialog__error-backup",
+                json && "restore-captions-dialog__error-backup--json",
+              )}
+            >
+              {sample.backup}
+            </span>
           </p>
         ) : (
-          <CaptionDiffView segments={segments} layout={layout} emptySideLabel="No caption" />
+          <CaptionDiffView
+            segments={shown}
+            layout={layout}
+            emptySideLabel="No caption"
+            json={json}
+          />
         )}
         {restoreError && (
           <p className="restore-captions-dialog__restore-error" role="alert">

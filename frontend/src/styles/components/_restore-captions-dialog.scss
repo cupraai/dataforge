@@ -225,6 +225,10 @@ $thumb-size: 6rem;
 
   &__error-backup {
     color: var(--text-muted);
+
+    &--json {
+      font-family: var(--font-mono);
+    }
   }
 
   &__restore-error {

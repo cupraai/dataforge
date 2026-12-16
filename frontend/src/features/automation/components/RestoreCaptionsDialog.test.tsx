@@ -111,6 +111,7 @@ describe("RestoreCaptionsDialog", () => {
     );
     expect(dog.querySelector("del")).toHaveTextContent("blue");
     expect(dog.querySelector("ins")).toHaveTextContent("red");
+    expect(dog.querySelector("p.caption-diff")).not.toHaveClass("caption-diff--json");
     expect(within(dog).getByText("−1").parentElement).toHaveTextContent("−1+1");
     expect(dog.querySelector("img")).toHaveAttribute(
       "src",
@@ -218,6 +219,40 @@ describe("RestoreCaptionsDialog", () => {
     expect(screen.getByText("Current caption")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Inline" }));
     expect(screen.queryByText("Current caption")).toBeNull();
+  });
+
+  it("shows a JSON caption's changed lines only, and restores it as written", async () => {
+    const user = userEvent.setup();
+    const backup = JSON.stringify({
+      high_level_description: "A calm lake at dusk.",
+      compositional_deconstruction: {
+        background: "Pine trees on the far shore.",
+        elements: [
+          { type: "obj", bbox: [100, 200, 600, 400], desc: "A wooden pier" },
+          { type: "obj", bbox: [500, 300, 700, 600], desc: "A small red boat" },
+        ],
+      },
+    });
+    vi.mocked(previewCaptionRestore).mockResolvedValue(
+      previewOf([sample("lake.png", backup.replace("red", "blue"), backup)]),
+    );
+    vi.mocked(saveCaption).mockResolvedValue({} as Awaited<ReturnType<typeof saveCaption>>);
+    renderDialog(undefined, true);
+
+    const lake = await screen.findByRole("listitem", { name: "lake.png" });
+    const diff = lake.querySelector("p.caption-diff");
+    expect(diff?.textContent).toBe('…\n        "desc": "A small bluered boat"\n…');
+    expect(diff).toHaveClass("caption-diff--json");
+    expect(diff?.querySelector("del")).toHaveTextContent("blue");
+    expect(diff?.querySelector("ins")).toHaveTextContent("red");
+    expect(within(lake).getByText("−1").parentElement).toHaveTextContent("−1+1");
+
+    await user.click(
+      within(lake).getByRole("button", { name: "Restore the backed up caption for lake.png" }),
+    );
+    expect(saveCaption).toHaveBeenCalledWith(`${FOLDER}/lake.png`, backup, {
+      baseRevision: "rev-lake.png",
+    });
   });
 
   it("refuses to start a restore that would change nothing, by button or Enter", async () => {

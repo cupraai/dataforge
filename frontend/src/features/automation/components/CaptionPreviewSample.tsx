@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { collapseDiffContext, diffCaptionWords } from "@/shared/lib/captionWordDiff";
+import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import {
   CaptionDiffBadge,
   CaptionDiffHeading,
@@ -44,7 +45,12 @@ export function CaptionPreviewSample({
         )}
         {error && <CaptionDiffBadge tone="error">Failed</CaptionDiffBadge>}
       </CaptionDiffHeading>
-      {shown && <CaptionDiffView segments={shown} />}
+      {shown && (
+        <CaptionDiffView
+          segments={shown}
+          json={isJsonCaption(before, null) || isJsonCaption(after ?? "", null)}
+        />
+      )}
       {error && <p className="caption-preview-sample__error">{error}</p>}
     </li>
   );

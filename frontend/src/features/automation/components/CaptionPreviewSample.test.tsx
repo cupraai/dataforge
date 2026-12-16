@@ -52,6 +52,19 @@ describe("CaptionPreviewSample", () => {
     expect(screen.getByRole("listitem")).toHaveTextContent("word0 word1");
   });
 
+  it("sets a JSON caption in the code font", () => {
+    render(
+      <ul>
+        <CaptionPreviewSample name="one.png" before='{"a": "red"}' after='{"a": "blue"}' />
+        <CaptionPreviewSample name="two.png" before="a red car" after="a blue car" />
+      </ul>,
+    );
+
+    const [json, prose] = screen.getAllByRole("listitem");
+    expect(json.querySelector("p")).toHaveClass("caption-diff--json");
+    expect(prose.querySelector("p")).not.toHaveClass("caption-diff--json");
+  });
+
   it("flags an unchanged caption and a failed one", () => {
     render(
       <ul>

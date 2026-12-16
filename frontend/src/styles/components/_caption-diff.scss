@@ -54,6 +54,11 @@
     text-decoration: none;
   }
 
+  // JSON reads as code, as in the editor: its indents line up and its brackets stand out.
+  &--json {
+    font-family: var(--font-mono);
+  }
+
   // Two captions with nothing in common: one above the other, each a block of its tint.
   &--rewrite {
     display: flex;
@@ -94,8 +99,10 @@
     }
   }
 
+  // A label, not caption text, so it keeps the interface font beside a JSON caption.
   &__empty {
     color: var(--text-subtle);
+    font-family: var(--font-sans);
   }
 }
 

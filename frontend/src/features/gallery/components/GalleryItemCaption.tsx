@@ -226,6 +226,7 @@ export function GalleryItemCaption({
               after={backupCaption.trim()}
               legend={{ removed: "Only in this caption", added: "From the backup" }}
               addedVerb="restored"
+              json={json || isJsonCaption(backupCaption, null)}
             />
           ) : (
             <p className="gallery-item-dialog__caption-compare-note">Matches the backup.</p>
@@ -288,6 +289,7 @@ export function GalleryItemCaption({
               after={conflictDiskText}
               legend={{ removed: "Only in yours", added: "On disk now" }}
               addedVerb="on disk"
+              json={json || isJsonCaption(conflictDiskText, null)}
             />
           )}
         </div>
