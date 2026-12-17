@@ -8,6 +8,8 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.20.0 - 2026-12-17
+
 ### Added
 
 - Middle-clicking a folder in the path bar opens it in a new tab, as it already did in the sidebar and the folder grid. This works on each folder in the path and on the folders and drives its menus list.
