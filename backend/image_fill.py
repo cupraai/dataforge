@@ -352,7 +352,7 @@ def load_result(media: Path, fill_id: str) -> FillAsset | None:
             (folder / _RESULT_GENERATED).read_bytes(),
             (folder / _RESULT_BLEND).read_bytes(),
         )
-    except (OSError, ValueError, UnidentifiedImageError):
+    except OSError, ValueError, UnidentifiedImageError:
         return None
 
 
@@ -361,7 +361,7 @@ def discard_result(media: Path, fill_id: str) -> None:
     folder = _result_dir(fill_id)
     try:
         owner = json.loads((folder / _RESULT_OWNER).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return
     if isinstance(owner, dict) and _same_media(str(owner.get("media")), media):
         shutil.rmtree(folder, ignore_errors=True)
@@ -408,11 +408,11 @@ def _read_archive(media: Path) -> dict[str, FillAsset]:
                     asset = _asset_from(
                         archive.read(meta), archive.read(generated), archive.read(blend)
                     )
-                except (ValueError, UnidentifiedImageError, OSError):
+                except ValueError, UnidentifiedImageError, OSError:
                     logger.warning("Skipping an unreadable fill in %s", path.name, exc_info=True)
                     continue
                 assets[asset.fill.id] = asset
-    except (OSError, zipfile.BadZipFile):
+    except OSError, zipfile.BadZipFile:
         logger.warning("Cannot read the fill archive %s", path.name, exc_info=True)
         return {}
     return assets

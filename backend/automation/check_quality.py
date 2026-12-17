@@ -65,7 +65,7 @@ def _video_findings(
         timeline = None
     try:
         rhythm = FrameRhythm(read_video_frames(ffmpeg, media_path, should_cancel).starts)
-    except (RuntimeError, ValueError):
+    except RuntimeError, ValueError:
         rhythm = None
     return check_video_parts(media_path, target, probe, clip, timeline, rhythm)
 

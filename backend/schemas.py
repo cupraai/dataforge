@@ -982,7 +982,7 @@ class GalleryRanges(BaseModel):
     caption_length: GalleryRange | None = None
 
     @model_validator(mode="after")
-    def _drop_unusable(self) -> "GalleryRanges":
+    def _drop_unusable(self) -> GalleryRanges:
         # An open or inverted range narrows nothing or everything; the gallery reads it as unset.
         for axis in type(self).model_fields:
             bounds = getattr(self, axis)
@@ -1361,7 +1361,7 @@ class SplitVideoJobSettings(BaseModel):
     frame_rate: VideoFrameRate | None = None
 
     @model_validator(mode="after")
-    def _check(self) -> "SplitVideoJobSettings":
+    def _check(self) -> SplitVideoJobSettings:
         upper = self.longest_seconds if self.mode == "scenes" else self.interval_seconds
         if self.shortest_seconds > upper:
             limit = "longest clip" if self.mode == "scenes" else "clip length"
@@ -1412,7 +1412,7 @@ class CheckQualityJobSettings(BaseModel):
     max_seconds: float = Field(DEFAULT_QUALITY_MAX_SECONDS, gt=0, le=MAX_QUALITY_CLIP_SECONDS)
 
     @model_validator(mode="after")
-    def _ordered_lengths(self) -> "CheckQualityJobSettings":
+    def _ordered_lengths(self) -> CheckQualityJobSettings:
         if self.min_seconds > self.max_seconds:
             raise ValueError("The shortest clip length must not exceed the longest")
         return self
@@ -1863,7 +1863,7 @@ class Workflow(BaseModel):
     steps: list[WorkflowStep] = Field(min_length=1, max_length=MAX_WORKFLOW_STEPS)
 
     @model_validator(mode="after")
-    def _rename_last(self) -> "Workflow":
+    def _rename_last(self) -> Workflow:
         # A rename moves files out from under the fixed scope the later steps were handed.
         if any(step.job_type == "batch_rename" for step in self.steps[:-1]):
             raise ValueError("Rename must be the last step")
@@ -2533,7 +2533,7 @@ class VideoEditSpec(BaseModel):
     transcode: bool = False
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoEditSpec":
+    def _check(self) -> VideoEditSpec:
         if self.trim_end is not None:
             if self.trim_end <= self.trim_start:
                 raise ValueError("The trim end must come after the trim start")
@@ -2634,7 +2634,7 @@ class ImageEditSpec(BaseModel):
     auto_adjust: AutoAdjust | None = None
 
     @model_validator(mode="after")
-    def _check(self) -> "ImageEditSpec":
+    def _check(self) -> ImageEditSpec:
         self.fills = validated_fills(self.fills)
         self.crop = validated_crop(self.crop)
         self.masks = validated_masks(self.masks)
@@ -2677,7 +2677,7 @@ class ImageFillRequest(BaseModel):
     seed: int | None = Field(None, ge=0, le=2**53 - 1)
 
     @model_validator(mode="after")
-    def _check(self) -> "ImageFillRequest":
+    def _check(self) -> ImageFillRequest:
         self.fills = validated_fills(self.fills)
         return self
 
@@ -2833,7 +2833,7 @@ class AudioEffects(BaseModel):
     noise_reduction: float = Field(0.0, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
-    def _check(self) -> "AudioEffects":
+    def _check(self) -> AudioEffects:
         if self.low_cut and not AUDIO_LOW_CUT_MIN_HZ <= self.low_cut <= AUDIO_LOW_CUT_MAX_HZ:
             raise ValueError(
                 f"The low cut runs from {AUDIO_LOW_CUT_MIN_HZ:g} to {AUDIO_LOW_CUT_MAX_HZ:g} Hz"
@@ -2867,7 +2867,7 @@ class AudioEditSpec(BaseModel):
     effects: AudioEffects = Field(default_factory=AudioEffects)
 
     @model_validator(mode="after")
-    def _check(self) -> "AudioEditSpec":
+    def _check(self) -> AudioEditSpec:
         if self.trim_end is not None:
             if self.trim_end <= self.trim_start:
                 raise ValueError("The trim end must come after the trim start")
@@ -2993,7 +2993,7 @@ class VideoProjectKeyframes(BaseModel):
     treble: KeyframeList = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoProjectKeyframes":
+    def _check(self) -> VideoProjectKeyframes:
         for name, (low, high) in KEYFRAME_RANGES.items():
             keys: list[VideoProjectKeyframe] = getattr(self, name)
             for before, after in pairwise(keys):
@@ -3068,7 +3068,7 @@ class VideoProjectClip(BaseModel):
         return self.start + self.duration
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoProjectClip":
+    def _check(self) -> VideoProjectClip:
         self.crop = validated_crop(self.crop)
         if self.kind == "title":
             if self.source_id is not None or self.title is None:
@@ -3152,7 +3152,7 @@ class VideoProject(BaseModel):
     export: VideoProjectExportSettings = Field(default_factory=VideoProjectExportSettings)
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoProject":
+    def _check(self) -> VideoProject:
         validate_project_structure(self)
         return self
 
@@ -3314,7 +3314,7 @@ class VideoProjectAutoAdjustRequest(BaseModel):
     crop: EditCropRect | None = None
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoProjectAutoAdjustRequest":
+    def _check(self) -> VideoProjectAutoAdjustRequest:
         self.crop = validated_crop(self.crop)
         return self
 
@@ -3341,7 +3341,7 @@ class VideoProjectExportSpan(BaseModel):
     end: float = Field(gt=0.0)
 
     @model_validator(mode="after")
-    def _check(self) -> "VideoProjectExportSpan":
+    def _check(self) -> VideoProjectExportSpan:
         if self.end - self.start < VIDEO_PROJECT_MIN_CLIP_SECONDS:
             raise ValueError("The range to export is too short")
         return self

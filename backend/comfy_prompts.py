@@ -1311,7 +1311,7 @@ def _branch_label(node: object, ancestry: list[str], subgraph_labels: dict[str, 
 def _parse_graph(raw: str) -> dict[str, dict] | None:
     try:
         parsed = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return None
     if not isinstance(parsed, dict):
         return None
@@ -1326,7 +1326,7 @@ def _parse_graph(raw: str) -> dict[str, dict] | None:
 def _parse_workflow(raw: str) -> dict | None:
     try:
         parsed = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return None
     return parsed if isinstance(parsed, dict) else None
 
@@ -1342,7 +1342,7 @@ def _nested_values(values: dict[str, str]) -> dict[str, str]:
     for raw in values.values():
         try:
             parsed = json.loads(raw)
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError, TypeError:
             continue
         if not isinstance(parsed, dict):
             continue

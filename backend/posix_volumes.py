@@ -102,7 +102,7 @@ def list_posix_volumes(
     if partitions is None:
         try:
             partitions = psutil.disk_partitions(all=True)
-        except (OSError, RuntimeError):
+        except OSError, RuntimeError:
             return []
 
     volumes: dict[str, Volume] = {}

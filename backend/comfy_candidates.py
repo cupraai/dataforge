@@ -134,7 +134,7 @@ def read_candidate_sidecar(candidate: Path) -> ComfyCandidateSidecar | None:
     path = candidate_sidecar_path(candidate)
     try:
         raw = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return None
 
     try:

@@ -278,7 +278,7 @@ def _adts_playback(source: Path) -> Path | None:
         return None
     try:
         return adts_playback_copy(executable, source)
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         logger.warning("Serving %s as raw ADTS: the MP4 copy failed", source, exc_info=True)
         return None
 

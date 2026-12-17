@@ -55,7 +55,7 @@ def describe_instruction_file(
         )
         try:
             state.text = read_instruction_file(path)
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             state.status = "unreadable"
             state.message = "Could not read this file as UTF-8. Check its encoding and permissions."
             return state

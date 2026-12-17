@@ -534,7 +534,7 @@ def _parse_preset_file(path: Path) -> ComfyWorkflow | None:
         if path.stat().st_size > MAX_WORKFLOW_BYTES:
             return None
         return parse_comfy_workflow(path.read_text(encoding="utf-8"), source=path.stem)
-    except (ComfyWorkflowError, OSError, UnicodeDecodeError, ValueError):
+    except ComfyWorkflowError, OSError, UnicodeDecodeError, ValueError:
         return None
 
 

@@ -53,7 +53,7 @@ def _image_dimensions(path: Path) -> Dimensions:
     try:
         with Image.open(path) as image:
             return _checked(*displayed_size(image))
-    except (UnidentifiedImageError, ValueError):
+    except UnidentifiedImageError, ValueError:
         logger.debug("No image dimensions for %s", path, exc_info=True)
         return None
 

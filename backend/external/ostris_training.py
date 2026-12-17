@@ -95,7 +95,7 @@ def fetch_training_samples(name: str) -> TrainingSamplesResponse:
             if training_folder is None:
                 return TrainingSamplesResponse(available=True)
             raw_job = fetch_ostris_job_by_name(client, name)
-    except (httpx.HTTPError, ValueError, TypeError):
+    except httpx.HTTPError, ValueError, TypeError:
         return TrainingSamplesResponse(available=False)
 
     prompts = job_sample_prompts(raw_job) if raw_job is not None else []
@@ -137,7 +137,7 @@ def fetch_training_loss(name: str) -> TrainingLossResponse:
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
             training_folder = fetch_ostris_training_folder(client)
-    except (httpx.HTTPError, ValueError, TypeError):
+    except httpx.HTTPError, ValueError, TypeError:
         return TrainingLossResponse(available=False)
     if training_folder is None:
         return TrainingLossResponse(available=True)

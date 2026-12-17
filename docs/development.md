@@ -19,7 +19,7 @@ For running the app, see [Getting started](getting-started.md). Contributor and 
 
 ## Stack
 
-- **Backend.** Python 3.13.x, FastAPI, SQLite, Pillow, FFmpeg, and the OpenAI client.
+- **Backend.** Python 3.14.x, FastAPI, SQLite, Pillow, FFmpeg, and the OpenAI client.
 - **Frontend.** React 19, TypeScript 7, Vite+, SCSS, TanStack Query for server data, and TanStack Router for navigation.
 - **Integrations.** OpenAI-compatible model servers, ComfyUI, AI-Toolkit, and Fizgig; see [Configuration](configuration.md).
 
@@ -201,7 +201,7 @@ The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 - **Frontend** generates files with Python, runs its scoped checks, and then `npm run build`. Vite reports asset sizes and gzip estimates in the build log.
 - **End-to-end** runs separately from `run_checks.py` and the pre-commit hook. Locally, `run_checks.py --e2e` adds the suite to a full run.
 
-**Python version.** All three jobs use the exact Python 3.13.17 release recorded in `.python-version`, as does Windows setup. Local setup and server startup accept any final Python 3.13.x and reject other release series and prereleases.
+**Python version.** All three jobs use the exact Python 3.14.11 release recorded in `.python-version`, as does Windows setup. Local setup and server startup accept any final Python 3.14.x and reject other release series and prereleases.
 
 **End-to-end suite**
 
@@ -264,7 +264,7 @@ Add new output there rather than calling `Write-Host` or `printf` directly.
 
 ```text
 DataForge setup                            title, plus dim context lines
-  Portable Python 3.13.17 and Node.js 26.15.1
+  Portable Python 3.14.11 and Node.js 26.15.1
 
   ✓ Node.js 26.15.1             already in .node\
   - FFmpeg                      no pinned ARM64 build; uses a 9.0.x on PATH or the bundled one

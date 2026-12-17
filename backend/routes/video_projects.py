@@ -197,7 +197,7 @@ def delete_video_project(
     project_path = _project_file(path)
     try:
         project_id = read_project_file(project_path).id
-    except (ValueError, OSError):
+    except ValueError, OSError:
         project_id = None
     try:
         delete_draft(project_path.parent, project_path)

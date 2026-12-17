@@ -124,7 +124,7 @@ def probe_video(executable: str, media: Path) -> VideoProbe:
             timeout=PROBE_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return VideoProbe()
     return parse_video_probe(result.stderr.decode("utf-8", errors="replace"))
 
@@ -187,7 +187,7 @@ def ffmpeg_frames(executable: str, media: Path, seconds: list[float]) -> list[np
             result = subprocess.run(
                 command, capture_output=True, timeout=PROBE_TIMEOUT_SECONDS, check=False
             )
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             continue
         if result.returncode != 0 or not result.stdout:
             continue

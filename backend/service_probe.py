@@ -20,7 +20,7 @@ def _unreachable(detail: str) -> ServiceProbeResponse:
 def _model_ids(response: httpx.Response) -> list[str]:
     try:
         entries = response.json().get("data", [])
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return []
     ids = {entry.get("id") for entry in entries if isinstance(entry, dict)}
     return sorted(model for model in ids if isinstance(model, str) and model)

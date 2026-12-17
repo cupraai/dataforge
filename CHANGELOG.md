@@ -15,6 +15,7 @@ version heading when a minor or major version is cut.
 ### Changed
 
 - DataForge uses FFmpeg 9.0 instead of 7.1. Setup on Windows x64 installs FFmpeg 9.0.2 in place of 7.1.1, which has known flaws that a crafted video file can exploit. On Linux, macOS, and Windows on ARM, the FFmpeg bundled with the backend packages is a 9.0 build, used when no 9.0 build is on PATH. A 7.1 build on PATH is no longer used; run setup or update again to switch.
+- DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
 
 ## 0.20.0 - 2026-12-17
 

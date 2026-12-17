@@ -226,7 +226,7 @@ def _families(session: FizgigSession) -> dict[str, _Family]:
 
     try:
         schema = session.get_json(SCHEMA_PATH)
-    except (FizgigUnavailable, FizgigRefused):
+    except FizgigUnavailable, FizgigRefused:
         return {}
     families = {
         _text(family, "key"): _Family(
@@ -435,7 +435,7 @@ class FizgigTrainer:
                 run = _read_run(session)
                 listed = run.status is not None or bool(run.queue)
                 families = _families(session) if listed else {}
-        except (FizgigUnavailable, FizgigRefused):
+        except FizgigUnavailable, FizgigRefused:
             return TrainerSnapshot("fizgig", available=False)
 
         jobs = [job for job in [_run_job(run, families)] if job is not None]
@@ -459,7 +459,7 @@ class FizgigTrainer:
                 listing = session.get_json(
                     SAMPLES_PATH, dir=os.path.join(run.output_dir, SAMPLES_DIR_NAME), run=name
                 )
-        except (FizgigUnavailable, FizgigRefused):
+        except FizgigUnavailable, FizgigRefused:
             return TrainingSamplesResponse(unit="epoch", available=False)
         return latest_samples(listing)
 
@@ -470,6 +470,6 @@ class FizgigTrainer:
                 if _current_run(session, name) is None:
                     return TrainingLossResponse(available=True)
                 graph = session.get_json(LOSS_PATH, live="1")
-        except (FizgigUnavailable, FizgigRefused):
+        except FizgigUnavailable, FizgigRefused:
             return TrainingLossResponse(available=False)
         return TrainingLossResponse(points=loss_points(_loss_steps(graph)), available=True)

@@ -175,7 +175,7 @@ def _publish_recorded(media: Path, record: EditRecord) -> None:
     spec_path = edit_spec_path(media)
     try:
         previous = spec_path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         previous = None
 
     _write_record(media, record)

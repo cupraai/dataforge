@@ -143,7 +143,7 @@ def media_has_audio(media: Path, *, suffix: str | None = None) -> bool | None:
             timeout=15,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     metadata = result.stderr.decode("utf-8", errors="replace")
     if re.search(r"^\s*Stream #.*: Audio:", metadata, re.MULTILINE):

@@ -211,7 +211,7 @@ def _read_quant_records(handle: BinaryIO, header: dict) -> dict[str, dict]:
         handle.seek(data_start + start)
         try:
             record = json.loads(handle.read(end - start))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except UnicodeDecodeError, json.JSONDecodeError:
             continue
         if isinstance(record, dict):
             records[layer] = record

@@ -91,7 +91,7 @@ def resolve_duplicate_group(request: DuplicateResolveRequest) -> DuplicateResolv
     for path in discard_paths:
         try:
             result = delete_media_with_sidecars(path)
-        except (OSError, MediaBusyError):
+        except OSError, MediaBusyError:
             failed.append(path.name)
             continue
         deleted.append(path.name)

@@ -111,7 +111,7 @@ def _ffmpeg_version(executable: str, _modified_ns: int) -> tuple[int, int, int] 
             timeout=_VERSION_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     if completed.returncode != 0:
         return None

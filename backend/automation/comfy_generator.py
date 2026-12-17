@@ -258,7 +258,7 @@ def _caption_extension(text: str) -> CaptionSidecarExtension:
     """A JSON object prompt, such as Ideogram's, is kept as a JSON caption."""
     try:
         return ".json" if isinstance(json.loads(text), dict) else ".txt"
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return ".txt"
 
 

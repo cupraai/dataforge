@@ -247,7 +247,7 @@ def reply_object(reply: str) -> dict | None:
         return None
     try:
         data = json.loads(reply[start : end + 1])
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return None
     return data if isinstance(data, dict) else None
 

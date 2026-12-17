@@ -93,7 +93,7 @@ class CandidateFolder:
         else:
             self.candidate = candidate_write_path(self.media)
 
-    def __enter__(self) -> "CandidateFolder":
+    def __enter__(self) -> CandidateFolder:
         return self
 
     def __exit__(self, *_exc: object) -> None:

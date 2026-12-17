@@ -137,7 +137,7 @@ def math_expression(expression: object, values: Mapping[str, object]) -> Number 
     names: dict[str, object] = {**values, "values": list(values.values())}
     try:
         result = _evaluate(ast.parse(expression.strip(), mode="eval").body, names)
-    except (ValueError, TypeError, ZeroDivisionError, OverflowError, SyntaxError, RecursionError):
+    except ValueError, TypeError, ZeroDivisionError, OverflowError, SyntaxError, RecursionError:
         return None
     # Its FLOAT output must convert.
     return result if _is_finite_number(result) else None

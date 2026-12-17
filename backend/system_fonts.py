@@ -53,7 +53,7 @@ def read_faces(path: Path) -> list[tuple[str, str]]:
     for index in range(count):
         try:
             family, style = ImageFont.truetype(str(path), 12, index=index).getname()
-        except (OSError, ValueError):
+        except OSError, ValueError:
             break
         if family and style:
             faces.append((family, style))

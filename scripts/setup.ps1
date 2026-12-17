@@ -399,7 +399,7 @@ try {
             throw 'Failed to create backend\.venv.'
         }
     }
-    if (-not (Test-PythonVersion -File $VenvPy)) { throw 'The backend venv must use Python 3.13.x.' }
+    if (-not (Test-PythonVersion -File $VenvPy)) { throw ('The backend venv must use Python {0}.x.' -f ($PyVer -replace '\.\d+$', '')) }
     Complete-ConsoleStep -Detail $venvDetail
 
     [void](Invoke-ConsoleStep -Label 'pip' -FilePath $VenvPy `

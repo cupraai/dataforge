@@ -142,7 +142,7 @@ def probe_audio(executable: str, media: Path) -> AudioProbe:
             timeout=PROBE_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return AudioProbe()
     return _with_adts_length(
         parse_audio_probe(result.stderr.decode("utf-8", errors="replace")), media

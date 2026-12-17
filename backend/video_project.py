@@ -392,7 +392,7 @@ def summarize_draft(path: Path) -> VideoProjectSummary | None:
     """None for a draft that cannot be read."""
     try:
         project = read_project_file(path)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
     return VideoProjectSummary(

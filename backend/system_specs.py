@@ -222,7 +222,7 @@ def _cpu_times() -> tuple[int, int] | None:
             return _linux_cpu_times()
         if sys.platform == "darwin":
             return _macos_cpu_times()
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         pass
     return None
 
@@ -273,7 +273,7 @@ def _windows_sensors() -> _BoardSensors:
         if time.time() - sensor_file.stat().st_mtime > _WINDOWS_SENSOR_MAX_AGE_SECONDS:
             return _BoardSensors()
         data = json.loads(sensor_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return _BoardSensors()
     if not isinstance(data, dict):
         return _BoardSensors()
@@ -302,7 +302,7 @@ def _linux_cpu_temperature() -> float | None:
             continue
         try:
             return _read_int(os.path.join(hwmon, "temp1_input")) / 1000
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
     return None
 
@@ -317,7 +317,7 @@ def _rapl_sample() -> tuple[int, float] | None:
         return None
     try:
         return _read_int(os.path.join(_LINUX_RAPL_DIR, "energy_uj")), time.monotonic()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
 
 
@@ -340,7 +340,7 @@ def _linux_cpu_power_watts() -> float | None:
     if energy_uj < 0:
         try:
             energy_uj += _read_int(os.path.join(_LINUX_RAPL_DIR, "max_energy_range_uj"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             energy_uj = -1
     _last_cpu_power_watts = round(energy_uj / 1e6 / elapsed, 1) if energy_uj >= 0 else None
     _previous_rapl_sample = current
@@ -389,7 +389,7 @@ def _gpu_from_nvidia_smi() -> _GpuInfo | None:
             timeout=5,
             check=False,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+    except FileNotFoundError, subprocess.TimeoutExpired, OSError:
         return None
 
     if result.returncode != 0 or not result.stdout.strip():
@@ -417,7 +417,7 @@ def parse_ioreg_accelerators(data: bytes, memory_total_bytes: int) -> _GpuInfo |
     """The first named GPU in ``ioreg -a`` output. Apple GPUs share the system's memory."""
     try:
         entries = plistlib.loads(data)
-    except (ValueError, ExpatError):
+    except ValueError, ExpatError:
         return None
     if not isinstance(entries, list):
         return None
@@ -454,7 +454,7 @@ def _gpu_from_ioreg(memory_total_bytes: int) -> _GpuInfo | None:
             timeout=5,
             check=False,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+    except FileNotFoundError, subprocess.TimeoutExpired, OSError:
         return None
     if result.returncode != 0:
         return None

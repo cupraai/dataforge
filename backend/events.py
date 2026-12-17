@@ -56,7 +56,7 @@ class Subscriber:
             return dict(RESYNC_EVENT)
         try:
             return await asyncio.wait_for(self._queue.get(), timeout=timeout)
-        except (TimeoutError, asyncio.QueueShutDown):
+        except TimeoutError, asyncio.QueueShutDown:
             return None
 
 

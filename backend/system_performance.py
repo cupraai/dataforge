@@ -93,7 +93,7 @@ def _os_name() -> str:
     if system == "Linux":
         try:
             return platform.freedesktop_os_release()["PRETTY_NAME"]
-        except (OSError, KeyError):
+        except OSError, KeyError:
             return f"Linux {platform.release()}"
     if system == "Darwin":
         return f"macOS {platform.mac_ver()[0]}".strip()
@@ -105,7 +105,7 @@ def _os_name() -> str:
 def _uptime_seconds() -> float | None:
     try:
         return max(0.0, time.time() - psutil.boot_time())
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return None
 
 
@@ -113,7 +113,7 @@ def _cpu_clock() -> tuple[float | None, bool]:
     """``(MHz, live)``. Windows reports the rated base clock, not the running one."""
     try:
         frequency = psutil.cpu_freq()
-    except (OSError, RuntimeError, NotImplementedError):
+    except OSError, RuntimeError, NotImplementedError:
         return None, False
     if frequency is None:
         return None, False
@@ -125,14 +125,14 @@ def _cpu_clock() -> tuple[float | None, bool]:
 def _core_loads() -> list[float]:
     try:
         return [round(float(load), 1) for load in psutil.cpu_percent(percpu=True)]
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return []
 
 
 def _swap() -> tuple[int | None, int | None]:
     try:
         swap = psutil.swap_memory()
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return None, None
     return int(swap.total), int(swap.used)
 
@@ -165,7 +165,7 @@ def gpu_details() -> GpuDetails:
             timeout=5,
             check=False,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+    except FileNotFoundError, subprocess.TimeoutExpired, OSError:
         return GpuDetails()
     if result.returncode != 0 or not result.stdout.strip():
         return GpuDetails()
@@ -190,7 +190,7 @@ def _disk_name(mountpoint: str) -> str:
 def disk_usage() -> list[DiskUsage]:
     try:
         partitions = psutil.disk_partitions(all=False)
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return []
     disks: list[DiskUsage] = []
     seen: set[str] = set()
@@ -228,7 +228,7 @@ def disk_usage() -> list[DiskUsage]:
 def _disk_bytes() -> tuple[int, int] | None:
     try:
         counters = psutil.disk_io_counters()
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return None
     return (int(counters.read_bytes), int(counters.write_bytes)) if counters else None
 
@@ -236,7 +236,7 @@ def _disk_bytes() -> tuple[int, int] | None:
 def _network_bytes() -> tuple[int, int] | None:
     try:
         counters = psutil.net_io_counters(pernic=True)
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return None
     # The loopback carries this page's own polling, not traffic the machine does.
     real = [
@@ -298,7 +298,7 @@ def _process_figures() -> tuple[float | None, int | None, int | None, float | No
             memory = int(_process.memory_info().rss)
             threads = _process.num_threads()
             age = max(0.0, time.time() - _process.create_time())
-    except (psutil.Error, OSError):
+    except psutil.Error, OSError:
         return None, None, None, None
     return round(cpu, 1), memory, threads, age
 

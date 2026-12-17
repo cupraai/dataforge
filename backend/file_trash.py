@@ -328,7 +328,7 @@ def _restore_linux(original: Path) -> bool:
                 try:
                     with open(entry.path, encoding="utf-8") as handle:
                         parsed = parse_trashinfo(handle.read())
-                except (OSError, UnicodeDecodeError):
+                except OSError, UnicodeDecodeError:
                     continue
                 if parsed and parsed[0] == wanted:
                     copies.append((parsed[1], entry.name.removesuffix(_TRASHINFO_SUFFIX)))

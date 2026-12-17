@@ -118,7 +118,7 @@ def _nvidia_luids() -> frozenset[str]:
     # Adapters are fixed for the life of the process; a hot-plugged eGPU waits for a restart.
     try:
         return frozenset(_windows_nvidia_luids())
-    except (OSError, AttributeError, ValueError):
+    except OSError, AttributeError, ValueError:
         return frozenset()
 
 
@@ -217,7 +217,7 @@ def _nvidia_smi_usage_by_pid() -> dict[int, int] | None:
             timeout=5,
             check=False,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+    except FileNotFoundError, subprocess.TimeoutExpired, OSError:
         return None
     if result.returncode != 0:
         return None
@@ -241,7 +241,7 @@ def _usage_by_pid() -> dict[int, int] | None:
             return None
         try:
             usage = _windows_dedicated_usage()
-        except (OSError, AttributeError, ValueError):
+        except OSError, AttributeError, ValueError:
             return None
         return windows_usage_by_pid(usage, luids) if usage else None
     if sys.platform.startswith("linux"):
@@ -254,7 +254,7 @@ def _local_addresses() -> set[str]:
     try:
         for entries in psutil.net_if_addrs().values():
             addresses.update(entry.address.split("%")[0] for entry in entries)
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         pass
     return addresses
 
@@ -299,7 +299,7 @@ def _listening_ports() -> dict[int, set[int]]:
         for connection in psutil.net_connections(kind="tcp"):
             if connection.status == psutil.CONN_LISTEN and connection.pid and connection.laddr:
                 by_pid.setdefault(connection.pid, set()).add(connection.laddr.port)
-    except (psutil.Error, OSError):
+    except psutil.Error, OSError:
         pass
     _listeners = (now, by_pid)
     return by_pid

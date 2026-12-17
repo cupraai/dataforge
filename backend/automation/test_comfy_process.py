@@ -68,7 +68,7 @@ class Workspace:
         self._previous = os.environ.get("COMFY_WORKFLOWS_DIR")
         os.environ["COMFY_WORKFLOWS_DIR"] = str(self.presets)
 
-    def __enter__(self) -> "Workspace":
+    def __enter__(self) -> Workspace:
         return self
 
     def __exit__(self, *_exc: object) -> None:

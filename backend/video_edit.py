@@ -475,7 +475,7 @@ def ffmpeg_filters(executable: str) -> frozenset[str]:
             timeout=_PROBE_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return frozenset()
     listing = result.stdout.decode("utf-8", errors="replace")
     return frozenset(re.findall(r"^\s*\S+\s+(\w+)\s", listing, re.MULTILINE))
@@ -513,7 +513,7 @@ def probe_stream_color(executable: str, media: Path) -> StreamColor:
             timeout=_PROBE_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return StreamColor(untagged=True)
     summary = result.stderr.decode("utf-8", errors="replace")
     stream = re.search(r"^\s*Stream #.*: Video: .*$", summary, re.MULTILINE)

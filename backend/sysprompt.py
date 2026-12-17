@@ -36,7 +36,7 @@ def load_sysprompt(folder: Path) -> str | None:
     try:
         text = read_instruction_file(path).strip()
         validate_sysprompt(text)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return text
 

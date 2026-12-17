@@ -36,7 +36,7 @@ The minimum covers browsing, manual captioning, editing, and local checks; DataF
 
 | Need | Minimum | Windows setup supplies | CI uses |
 | --- | --- | --- | --- |
-| Python | 3.13.x, any final release | 3.13.17 | 3.13.17 |
+| Python | 3.14.x, any final release | 3.14.11 | 3.14.11 |
 | Node | 26.x LTS, with npm | The release pinned in [`.node-version`](../.node-version) | The release pinned in [`.node-version`](../.node-version) |
 | FFmpeg | 9.0.x | 9.0.2 (x64 only) | Exactly 9.0.3 |
 
@@ -54,14 +54,14 @@ Get the project from the [repository](https://github.com/cupraai/dataforge), wit
 ### Windows
 
 1. Run `setup.bat` once. It installs everything inside the project folder, so no global Python or Node is needed:
-    - portable Python 3.13.17 in `.python/` and Node 26 LTS in `.node/`;
+    - portable Python 3.14.11 in `.python/` and Node 26 LTS in `.node/`;
     - on x64, a checksum-verified FFmpeg 9.0.2 in `.ffmpeg/`;
     - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files.
 2. Run `start.bat`. It builds the UI when needed, starts the server, and opens `http://localhost:18081`.
 
 ### Linux and macOS
 
-1. Install Python 3.13.x and a supported Node version with npm; see [Requirements](#requirements). FFmpeg 9.0.x on PATH is optional when the bundled copy passes setup's FFmpeg check; see [FFmpeg selection](#ffmpeg-selection).
+1. Install Python 3.14.x and a supported Node version with npm; see [Requirements](#requirements). FFmpeg 9.0.x on PATH is optional when the bundled copy passes setup's FFmpeg check; see [FFmpeg selection](#ffmpeg-selection).
 2. From the project folder, run:
 
    ```bash
@@ -69,10 +69,10 @@ Get the project from the [repository](https://github.com/cupraai/dataforge), wit
    ./scripts/start.sh
    ```
 
-**Choosing a Python.** `.python-version` records 3.13.17, the release CI and Windows setup use.
+**Choosing a Python.** `.python-version` records 3.14.11, the release CI and Windows setup use.
 
-- **With pyenv.** Run `pyenv install 3.13.17` and `pyenv local 3.13.17`.
-- **Another installed 3.13.x.** Run `DATAFORGE_PYTHON=/path/to/python3.13 ./scripts/setup.sh`.
+- **With pyenv.** Run `pyenv install 3.14.11` and `pyenv local 3.14.11`.
+- **Another installed 3.14.x.** Run `DATAFORGE_PYTHON=/path/to/python3.14 ./scripts/setup.sh`.
 - **Existing virtual environment.** Setup rebuilds one that uses another release series or a prerelease.
 
 ### Launcher options
@@ -121,7 +121,7 @@ Datasets stay where they are. The launcher rebuilds the UI when dependencies cha
 ### Setup problems
 
 - **Setup cannot find Python or Node.** On Windows, setup downloads both; read the download error it reports. On Linux and macOS, install supported versions and rerun setup, with `DATAFORGE_PYTHON` if needed.
-- **Python is outside the supported 3.13.x series.** On Windows, run `setup.bat`. On Linux and macOS, install any final 3.13.x release and rerun `./scripts/setup.sh`. Other release series and prereleases are rejected, and setup recreates a backend virtual environment built with one.
+- **Python is outside the supported 3.14.x series.** On Windows, run `setup.bat`. On Linux and macOS, install any final 3.14.x release and rerun `./scripts/setup.sh`. Other release series and prereleases are rejected, and setup recreates a backend virtual environment built with one.
 - **Setup cannot find FFmpeg 9.0.x.** Install a 9.0.x build, put its binary folder on PATH, and run setup again. A global 7.x, 8.x, 9.1, or unversioned development build does not count.
     - The build must include the `drawtext` filter (libfreetype and libharfbuzz) for watermarking and the `libmp3lame`, `libvorbis`, and `libopus` encoders for MP3, OGG, and Opus audio edits.
     - On Windows x64, setup installs a matching build into `.ffmpeg/`. To repair it, delete that folder and run setup again.
@@ -144,7 +144,7 @@ Install supported Python and Node versions yourself, then run from the project r
 Linux and macOS:
 
 ```bash
-python3.13 -m venv backend/.venv
+python3.14 -m venv backend/.venv
 backend/.venv/bin/python scripts/py_version.py
 backend/.venv/bin/python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 backend/.venv/bin/python scripts/check_ffmpeg.py
@@ -154,7 +154,7 @@ cd frontend && npm run build && cd ..
 backend/.venv/bin/python scripts/prod_server.py
 ```
 
-Windows, with Python 3.13.x on PATH:
+Windows, with Python 3.14.x on PATH:
 
 ```powershell
 python -m venv backend/.venv

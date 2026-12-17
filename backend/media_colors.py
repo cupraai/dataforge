@@ -109,7 +109,7 @@ def remember_thumbnail_color(source: Path, thumbnail: Path) -> None:
                 (folder_key(source.parent), source.name, stat.st_mtime_ns, stat.st_size, color),
             )
             conn.commit()
-    except (OSError, sqlite3.Error, UnidentifiedImageError, ValueError):
+    except OSError, sqlite3.Error, UnidentifiedImageError, ValueError:
         logger.debug("No placeholder colour for %s", source, exc_info=True)
         return
 

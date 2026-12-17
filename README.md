@@ -4,7 +4,7 @@
 
 [![Checks](https://github.com/cupraai/dataforge/actions/workflows/checks.yml/badge.svg)](https://github.com/cupraai/dataforge/actions/workflows/checks.yml)
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.13.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.14.x-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Node](https://img.shields.io/badge/node-26_LTS-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](docs/getting-started.md#requirements)
 
@@ -19,7 +19,7 @@ Browse, caption, review, and edit datasets for LoRA training and fine-tuning. Op
 | Platform | Run | Notes |
 | --- | --- | --- |
 | Windows | `setup.bat` once, then `start.bat` | Setup downloads its own Python, Node, and FFmpeg; nothing needs to be installed globally |
-| Linux and macOS | `./scripts/setup.sh` once, then `./scripts/start.sh` | Install Python 3.13.x, FFmpeg 9.0.x, and a [supported Node version](docs/getting-started.md#requirements) first |
+| Linux and macOS | `./scripts/setup.sh` once, then `./scripts/start.sh` | Install Python 3.14.x, FFmpeg 9.0.x, and a [supported Node version](docs/getting-started.md#requirements) first |
 
 The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/) to try it on an example dataset. [Getting started](docs/getting-started.md) covers updating and troubleshooting.
 

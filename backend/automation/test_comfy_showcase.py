@@ -86,7 +86,7 @@ class ShowcaseWorkspace(Workspace):
         ):
             (self.presets / f"{name}.json").write_text(json.dumps(graph), encoding="utf-8")
 
-    def __enter__(self) -> "ShowcaseWorkspace":
+    def __enter__(self) -> ShowcaseWorkspace:
         return self
 
 

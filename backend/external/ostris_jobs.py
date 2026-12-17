@@ -421,7 +421,7 @@ def fetch_active_ostris_jobs() -> TrainerSnapshot:
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
             payload = _get_dict(client, OSTRIS_JOBS_PATH)
-    except (httpx.HTTPError, TypeError, ValueError):
+    except httpx.HTTPError, TypeError, ValueError:
         return TrainerSnapshot("ai_toolkit", available=False)
 
     if not payload:

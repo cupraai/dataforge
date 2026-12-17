@@ -77,7 +77,7 @@ if [ -z "$PYTHON" ]; then
     fail "No Python $PYTHON_SERIES.x was found." \
         "Install any final Python $PYTHON_SERIES.x release, for example with pyenv:" \
         "  pyenv install $PYTHON_VERSION && pyenv local $PYTHON_VERSION" \
-        "Already have one elsewhere? DATAFORGE_PYTHON=/path/to/python3.13 ./scripts/setup.sh"
+        "Already have one elsewhere? DATAFORGE_PYTHON=/path/to/python$PYTHON_SERIES ./scripts/setup.sh"
 fi
 console_step ok "Python" "$("$PYTHON" -V 2>&1 | tr -d '\n') at $PYTHON"
 
@@ -108,7 +108,7 @@ if [ ! -x "$DEV_VENV_PY" ]; then
         console_done fail "exit $CONSOLE_EXIT"
         console_output "python -m venv backend/.venv" "$CONSOLE_EXIT" "$CONSOLE_OUTPUT"
         fail "Failed to create backend/.venv." \
-            "On Debian and Ubuntu the venv module ships separately: sudo apt install python3.13-venv"
+            "On Debian and Ubuntu the venv module ships separately: sudo apt install python$PYTHON_SERIES-venv"
     fi
     [ -x "$DEV_VENV_PY" ] || fail "backend/.venv was created but has no bin/python."
     VENV_DETAIL="created backend/.venv"
