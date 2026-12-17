@@ -36,7 +36,7 @@ The minimum covers browsing, manual captioning, editing, and local checks; DataF
 
 | Need | Minimum | Windows setup supplies | CI uses |
 | --- | --- | --- | --- |
-| Python | 3.13.x, any final release | 3.13.12 | 3.13.12 |
+| Python | 3.13.x, any final release | 3.13.17 | 3.13.17 |
 | Node | 26.x LTS, with npm | The release pinned in [`.node-version`](../.node-version) | The release pinned in [`.node-version`](../.node-version) |
 | FFmpeg | 7.1.x | 7.1.1 (x64 only) | Exactly 7.1.5 |
 
@@ -54,7 +54,7 @@ Get the project from the [repository](https://github.com/cupraai/dataforge), wit
 ### Windows
 
 1. Run `setup.bat` once. It installs everything inside the project folder, so no global Python or Node is needed:
-    - portable Python 3.13.12 in `.python/` and Node 26 LTS in `.node/`;
+    - portable Python 3.13.17 in `.python/` and Node 26 LTS in `.node/`;
     - on x64, a checksum-verified FFmpeg 7.1.1 in `.ffmpeg/`;
     - the backend virtual environment `backend/.venv`, all dependencies, and the generated frontend API files.
 2. Run `start.bat`. It builds the UI when needed, starts the server, and opens `http://localhost:18081`.
@@ -69,9 +69,9 @@ Get the project from the [repository](https://github.com/cupraai/dataforge), wit
    ./scripts/start.sh
    ```
 
-**Choosing a Python.** `.python-version` records 3.13.12, the release CI and Windows setup use.
+**Choosing a Python.** `.python-version` records 3.13.17, the release CI and Windows setup use.
 
-- **With pyenv.** Run `pyenv install 3.13.12` and `pyenv local 3.13.12`.
+- **With pyenv.** Run `pyenv install 3.13.17` and `pyenv local 3.13.17`.
 - **Another installed 3.13.x.** Run `DATAFORGE_PYTHON=/path/to/python3.13 ./scripts/setup.sh`.
 - **Existing virtual environment.** Setup rebuilds one that uses another release series or a prerelease.
 
