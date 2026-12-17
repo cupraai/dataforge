@@ -10,10 +10,10 @@ from pathlib import Path
 
 from PIL import Image
 
+from animation_frames import extract_animation_first_frame
 from constants import COMFY_ACCEPT_DECODE_TIMEOUT_SECONDS, GIF_EXTENSION, IMAGE_EXTENSIONS
 from ffmpeg_bin import ffmpeg_path
 from folder_scan import get_media_type
-from gif_frames import extract_gif_first_frame
 from image_io import displayed_image
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ def media_first_frame(media: Path, *, suffix: str | None = None) -> Image.Image 
     if media_type == "video":
         return extract_video_first_frame(media)
     if media_type == "gif":
-        return extract_gif_first_frame(media)
+        return extract_animation_first_frame(media)
 
     try:
         with Image.open(media) as opened:

@@ -128,7 +128,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_gif(root, "loop.gif", frames=8)
 
-            with patch("gif_frames.gif_frame_count") as count:
+            with patch("animation_frames.animation_frame_count") as count:
                 by_name = _items_by_name(root)
 
         count.assert_not_called()

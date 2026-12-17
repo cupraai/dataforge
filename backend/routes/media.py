@@ -9,6 +9,20 @@ from time import monotonic
 from fastapi import APIRouter, HTTPException, Query, Response
 
 import events
+from animation_frames import (
+    AnimationFrameError,
+    AnimationFrameUnavailableError,
+    animation_frame_count,
+    extract_animation_frame,
+)
+from animation_to_mp4 import (
+    FFMPEG_MISSING_MESSAGE as ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE,
+)
+from animation_to_mp4 import (
+    convert_animation_to_mp4,
+    mp4_target_for,
+    read_animation_to_mp4_state,
+)
 from audio_edit import FFMPEG_MISSING_MESSAGE as AUDIO_FFMPEG_MISSING_MESSAGE
 from audio_edit import apply_audio_edit, measure_loudness, read_audio_edit_spec, revert_audio_edit
 from audio_edit import expected_output_seconds as expected_audio_seconds
@@ -42,20 +56,6 @@ from external.comfy_workflows import ComfyWorkflowError
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import FfmpegCancelled
 from filesystem import MediaPreviewError, normalize_user_path, open_file_in_default_viewer
-from gif_frames import (
-    GifFrameError,
-    GifFrameUnavailableError,
-    extract_gif_frame,
-    gif_frame_count,
-)
-from gif_to_mp4 import (
-    FFMPEG_MISSING_MESSAGE as GIF_TO_MP4_FFMPEG_MISSING_MESSAGE,
-)
-from gif_to_mp4 import (
-    convert_gif_to_mp4,
-    mp4_target_for,
-    read_gif_to_mp4_state,
-)
 from image_edit import apply_image_edit, read_image_edit_spec, revert_image_edit
 from image_edit import is_identity_spec as is_identity_image_spec
 from image_fill import (
@@ -68,7 +68,12 @@ from image_fill import (
 )
 from image_fill_jobs import cancel_fill_operation, get_fill_operation, start_fill
 from image_fill_workflow import describe_fill_presets
-from image_io import ImageReadError, load_image_for_edit
+from image_io import (
+    AnimatedImageError,
+    ImageReadError,
+    load_image_for_edit,
+    refuse_animated_webp,
+)
 from media_claims import MediaBusyError, cancel
 from media_colors import remember_thumbnail_color
 from media_delete import (
@@ -82,22 +87,26 @@ from media_rename import rename_media_file
 from media_stars import starred_us_from_text
 from media_transfer import TransferMode, preview_media_transfer, transfer_media_batch
 from routes._helpers import (
+    resolve_animated_file,
     resolve_candidate_media,
     resolve_candidate_source,
     resolve_editable_audio,
     resolve_editable_image,
     resolve_editable_video,
     resolve_folder,
-    resolve_gif_file,
+    resolve_frame_counted_file,
     resolve_image_file,
     resolve_media_file,
     resolve_model_file,
-    resolve_optional_gif_file,
+    resolve_optional_animated_file,
     resolve_optional_media_file,
     resolve_sounding_file,
 )
 from safetensors_header import model_info
 from schemas import (
+    AnimationInfoResponse,
+    AnimationToMp4Response,
+    AnimationToMp4StateResponse,
     AudioEditEvent,
     AudioEditResponse,
     AudioEditSpec,
@@ -110,9 +119,6 @@ from schemas import (
     ComfyCandidateResponse,
     ComfyCandidateStateResponse,
     FillPresetsResponse,
-    GifInfoResponse,
-    GifToMp4Response,
-    GifToMp4StateResponse,
     ImageEditResponse,
     ImageEditSpec,
     ImageEditStateResponse,
@@ -207,7 +213,7 @@ def _http_error(
     return HTTPException(status_code=500, detail=str(exc))
 
 
-_GIF_TO_MP4_ERRORS: dict[type[Exception], ErrorStatus] = {
+_ANIMATION_TO_MP4_ERRORS: dict[type[Exception], ErrorStatus] = {
     FfmpegCancelled: (409, "The conversion was cancelled"),
 }
 _RENDER_EDIT_ERRORS: dict[type[Exception], ErrorStatus] = {
@@ -216,6 +222,7 @@ _RENDER_EDIT_ERRORS: dict[type[Exception], ErrorStatus] = {
 }
 _IMAGE_EDIT_ERRORS: dict[type[Exception], ErrorStatus] = {ValueError: 400}
 _IMAGE_FILL_ERRORS: dict[type[Exception], ErrorStatus] = {
+    AnimatedImageError: 400,
     FillMaskError: 400,
     ImageReadError: 400,
     ComfyWorkflowError: 503,
@@ -442,22 +449,26 @@ def copy_media(
     return _transfer(destination, body.paths, mode="copy", overwrite=overwrite)
 
 
-@router.get("/gif-info", response_model=GifInfoResponse)
-def serve_gif_info(
-    path: str = Query(..., description="Absolute path to a GIF file"),
-) -> GifInfoResponse:
-    file_path = resolve_gif_file(path)
+_ANIMATION_PATH_DESCRIPTION = "Absolute path to a GIF or animated WebP file"
 
-    frame_count = gif_frame_count(file_path)
+
+@router.get("/animation-info", response_model=AnimationInfoResponse)
+def serve_animation_info(
+    path: str = Query(..., description="Absolute path to a GIF or WebP file"),
+) -> AnimationInfoResponse:
+    """A still WebP answers 1."""
+    file_path = resolve_frame_counted_file(path)
+
+    frame_count = animation_frame_count(file_path)
     if frame_count is None:
-        raise HTTPException(status_code=400, detail="Failed to read GIF")
+        raise HTTPException(status_code=400, detail="Failed to read the animation")
 
-    return GifInfoResponse(frame_count=frame_count)
+    return AnimationInfoResponse(frame_count=frame_count)
 
 
-@router.get("/gif-frame")
-def serve_gif_frame(
-    path: str = Query(..., description="Absolute path to a GIF file"),
+@router.get("/animation-frame")
+def serve_animation_frame(
+    path: str = Query(..., description=_ANIMATION_PATH_DESCRIPTION),
     frame: int = Query(0, ge=0, description="Zero-based frame index"),
     v: str | None = Query(
         None,
@@ -466,50 +477,50 @@ def serve_gif_frame(
     optional: bool = Query(False, description=_OPTIONAL_DESCRIPTION),
 ) -> Response:
     """Not written to the thumbnail cache."""
-    file_path = _served_file(path, optional, resolve_gif_file, resolve_optional_gif_file)
+    file_path = _served_file(path, optional, resolve_animated_file, resolve_optional_animated_file)
     if file_path is None:
         return _gone()
 
     try:
-        data = extract_gif_frame(file_path, frame)
-    except GifFrameUnavailableError as exc:
+        data = extract_animation_frame(file_path, frame)
+    except AnimationFrameUnavailableError as exc:
         if optional:
             return _gone()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except GifFrameError as exc:
+    except AnimationFrameError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to extract GIF frame: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Failed to extract the frame: {exc}") from exc
 
     return Response(
         content=data, media_type="image/jpeg", headers={"Cache-Control": _cache_control(v)}
     )
 
 
-@router.get("/media/gif-to-mp4", response_model=GifToMp4StateResponse)
-def read_gif_to_mp4(
-    path: str = Query(..., description="Absolute path to a GIF file"),
-) -> GifToMp4StateResponse:
-    return read_gif_to_mp4_state(resolve_gif_file(path))
+@router.get("/media/animation-to-mp4", response_model=AnimationToMp4StateResponse)
+def read_animation_to_mp4(
+    path: str = Query(..., description=_ANIMATION_PATH_DESCRIPTION),
+) -> AnimationToMp4StateResponse:
+    return read_animation_to_mp4_state(resolve_animated_file(path))
 
 
-@router.post("/media/gif-to-mp4", response_model=GifToMp4Response)
-def convert_gif(
-    path: str = Query(..., description="Absolute path to a GIF file"),
+@router.post("/media/animation-to-mp4", response_model=AnimationToMp4Response)
+def convert_animation(
+    path: str = Query(..., description=_ANIMATION_PATH_DESCRIPTION),
     overwrite: bool = Query(False, description="Replace an MP4 that already holds the name"),
-) -> GifToMp4Response:
+) -> AnimationToMp4Response:
     """At the fixed conversion frame rate."""
-    media = resolve_gif_file(path)
+    media = resolve_animated_file(path)
     target = mp4_target_for(media)
 
     if not overwrite and target.exists():
         raise HTTPException(status_code=409, detail=f"{target.name} already exists in this folder")
 
     try:
-        return convert_gif_to_mp4(media)
+        return convert_animation_to_mp4(media)
     except (FfmpegCancelled, RuntimeError, OSError) as exc:
         raise _http_error(
-            exc, _GIF_TO_MP4_ERRORS, missing_tool=GIF_TO_MP4_FFMPEG_MISSING_MESSAGE
+            exc, _ANIMATION_TO_MP4_ERRORS, missing_tool=ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE
         ) from exc
 
 
@@ -888,8 +899,10 @@ def start_image_fill(
     media = resolve_editable_image(path)
 
     try:
+        # Refused before a generation runs; keeping its result would be refused anyway.
+        refuse_animated_webp(original_path_for(media))
         return start_fill(media, body).describe()
-    except (FillMaskError, ImageReadError, ComfyWorkflowError, OSError) as exc:
+    except (AnimatedImageError, FillMaskError, ImageReadError, ComfyWorkflowError, OSError) as exc:
         raise _http_error(exc, _IMAGE_FILL_ERRORS) from exc
 
 

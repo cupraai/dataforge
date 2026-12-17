@@ -203,6 +203,19 @@ class ImageCheckTests(unittest.TestCase):
             first.save(path, save_all=True, append_images=[first.rotate(90)], lossless=True)
             self.assertEqual(checks(path), {"animated": "warning"})
 
+    def test_only_an_animated_webp_points_to_the_mp4_conversion(self) -> None:
+        with TempMediaFolder() as root:
+            first = Image.fromarray(textured())
+            for name in ("loop.webp", "loop.png"):
+                first.save(root / name, save_all=True, append_images=[first.rotate(90)])
+
+            def animated(path: Path) -> str:
+                [finding] = [f for f in check_image_file(path, TARGET) if f.check == "animated"]
+                return finding.message
+
+            self.assertIn("Convert it to MP4", animated(root / "loop.webp"))
+            self.assertNotIn("MP4", animated(root / "loop.png"))
+
     def test_files_ai_toolkit_skips(self) -> None:
         with TempMediaFolder() as root:
             picture = Image.fromarray(textured(64, 64))

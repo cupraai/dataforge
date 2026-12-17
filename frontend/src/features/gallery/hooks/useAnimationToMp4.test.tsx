@@ -1,25 +1,28 @@
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { convertGifToMp4, fetchGifToMp4State } from "@/features/gallery/api/gifToMp4";
-import { useGifToMp4, type UseGifToMp4Options } from "./useGifToMp4";
+import {
+  convertAnimationToMp4,
+  fetchAnimationToMp4State,
+} from "@/features/gallery/api/animationToMp4";
+import { useAnimationToMp4, type UseAnimationToMp4Options } from "./useAnimationToMp4";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
 import { HOME_PATH } from "@/test/fixtures";
-import type { GifToMp4Response } from "@/shared/types";
+import type { AnimationToMp4Response } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/gifToMp4", () => ({
-  fetchGifToMp4State: vi.fn<typeof fetchGifToMp4State>(),
-  convertGifToMp4: vi.fn<typeof convertGifToMp4>(),
+vi.mock("@/features/gallery/api/animationToMp4", () => ({
+  fetchAnimationToMp4State: vi.fn<typeof fetchAnimationToMp4State>(),
+  convertAnimationToMp4: vi.fn<typeof convertAnimationToMp4>(),
 }));
 
-const fetchStateMock = vi.mocked(fetchGifToMp4State);
-const convertMock = vi.mocked(convertGifToMp4);
+const fetchStateMock = vi.mocked(fetchAnimationToMp4State);
+const convertMock = vi.mocked(convertAnimationToMp4);
 
 const GIF = `${HOME_PATH}\\loop.gif`;
 const MP4 = `${HOME_PATH}\\loop.mp4`;
 
-const CONVERTED: GifToMp4Response = {
+const CONVERTED: AnimationToMp4Response = {
   path: MP4,
   size: 4096,
   modified_at: "2026-03-15T15:00:00.000Z",
@@ -28,15 +31,15 @@ const CONVERTED: GifToMp4Response = {
 
 const wrapper = AppProviders;
 
-function renderConversion(overrides: Partial<UseGifToMp4Options> = {}) {
+function renderConversion(overrides: Partial<UseAnimationToMp4Options> = {}) {
   const onConverted = vi.fn<() => void | Promise<void>>();
-  const initial: UseGifToMp4Options = {
+  const initial: UseAnimationToMp4Options = {
     item: makeItem("loop.gif", { media_type: "gif" }),
     onConverted,
     ...overrides,
   };
 
-  const view = renderHook((props: UseGifToMp4Options) => useGifToMp4(props), {
+  const view = renderHook((props: UseAnimationToMp4Options) => useAnimationToMp4(props), {
     wrapper,
     initialProps: initial,
   });
@@ -53,7 +56,7 @@ beforeEach(() => {
   installMockBackend();
 });
 
-describe("useGifToMp4", () => {
+describe("useAnimationToMp4", () => {
   it("converts straight away when nothing holds the name", async () => {
     const { result, onConverted } = renderConversion();
 

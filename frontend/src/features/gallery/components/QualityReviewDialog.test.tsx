@@ -64,6 +64,27 @@ describe("QualityReviewDialog", () => {
     );
   });
 
+  it("offers no Edit for an animated WebP, which an edit would flatten", () => {
+    const animated: QualityFinding = {
+      check: "animated",
+      severity: "warning",
+      message: "Has 4 frames; AI-Toolkit trains only the first.",
+    };
+    renderDialog([flagged("loop.webp", [animated]), flagged("photo.webp")]);
+
+    const dialog = screen.getByRole("dialog", { name: "Review quality of loop.webp" });
+    expect(
+      within(dialog).queryByRole("button", { name: "Edit loop.webp" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Edit for a still WebP", () => {
+    renderDialog([flagged("photo.webp")]);
+
+    const dialog = screen.getByRole("dialog", { name: "Review quality of photo.webp" });
+    expect(within(dialog).getByRole("button", { name: "Edit photo.webp" })).toBeInTheDocument();
+  });
+
   it("keeps a file by clearing its findings, then moves on", async () => {
     const user = userEvent.setup();
     const dismiss = vi

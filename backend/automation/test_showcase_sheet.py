@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -41,6 +42,37 @@ def filled(rows: int, columns: int, *, captions: bool = False, **labels: tuple) 
         for column in range(columns)
     )
     return SheetGrid(cells, **labels)
+
+
+def rotate_display(video: Path, degrees: int) -> None:
+    """Tags ``video`` with a display matrix, leaving its pixels as they are."""
+    executable = ffmpeg_path()
+    assert executable is not None
+    tagged = video.with_name(f"rotated-{video.name}")
+    subprocess.run(
+        [
+            executable,
+            *("-nostdin", "-v", "error", "-y", "-display_rotation", str(degrees)),
+            *("-i", str(video), "-c", "copy", str(tagged)),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    tagged.replace(video)
+
+
+def ffmpeg_summary(media: Path) -> str:
+    executable = ffmpeg_path()
+    assert executable is not None
+    completed = subprocess.run(
+        [executable, "-nostdin", "-hide_banner", "-i", str(media)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    return completed.stderr
 
 
 def make(folder: Path, grid: SheetGrid, prefix: str = "sheet") -> Path:
@@ -149,7 +181,7 @@ class VideoSheetTests(unittest.TestCase):
         return SheetGrid(cells, column_labels=("a", "b")), layout, clip, still
 
     @unittest.skipIf(ffmpeg_path() is None, "needs ffmpeg")
-    def test_the_graph_holds_short_clips_and_drops_their_rotation(self) -> None:
+    def test_the_graph_holds_short_clips(self) -> None:
         with TempMediaFolder() as root:
             grid, layout, clip, still = self.clip_and_still(root)
             timing = VideoTiming(seconds=2.0, fps=24.0)
@@ -166,7 +198,7 @@ class VideoSheetTests(unittest.TestCase):
 
             self.assertIn("tpad=stop_mode=clone:stop=-1", graph)
             self.assertIn("overlay=x=8:y=28", graph)
-            self.assertTrue(graph.endswith("sidedata=mode=delete:type=DISPLAYMATRIX[v]"))
+            self.assertTrue(graph.endswith("format=yuv420p[v]"))
             self.assertIn("-an", command)
             self.assertEqual(command[command.index("-t") + 1], "2.000")
             self.assertEqual(
@@ -186,6 +218,19 @@ class VideoSheetTests(unittest.TestCase):
             self.assertTrue(grid.moving)
             self.assertEqual(path.suffix, ".mp4")
             self.assertGreater(path.stat().st_size, 0)
+
+    @unittest.skipIf(ffmpeg_path() is None, "needs ffmpeg")
+    def test_a_rotated_clip_leaves_no_rotation_on_the_sheet(self) -> None:
+        """Players would turn the composited, already upright sheet a second time."""
+        with TempMediaFolder() as root:
+            grid, _, clip, _ = self.clip_and_still(root)
+            rotate_display(clip, 90)
+
+            path = make(root, grid)
+
+            summary = ffmpeg_summary(path)
+            self.assertIn("Video:", summary)
+            self.assertNotIn("Display Matrix", summary)
 
     def test_a_cancelled_encode_leaves_no_file(self) -> None:
         with TempMediaFolder() as root:

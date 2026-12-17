@@ -9,7 +9,6 @@ from pathlib import Path
 from audio_effects import (
     AudioProbe,
     audio_proxy,
-    check_audio_filters,
     eq_filters,
     is_effects_identity,
     needs_proxy,
@@ -268,7 +267,6 @@ def _apply_claimed(
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
 
     muxer = resolve_muxer(media)
-    check_audio_filters(executable, spec.effects, pitch=spec.pitch)
 
     start = begin_edit(media)
     original = start.source

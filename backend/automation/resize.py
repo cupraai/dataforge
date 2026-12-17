@@ -16,7 +16,7 @@ from edit_sidecars import original_path_for
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import ShouldCancel
 from image_edit import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
-from image_io import load_image_for_edit
+from image_io import AnimatedImageError, load_image_for_edit
 from schemas import ImageEditSpec, ResizeMode, SizeFit, VideoEditSpec, VideoFrameRate
 from size_fit import fit_scale, fitted_size
 from video_edit import cropped_frame_size, probe_source, read_edit_spec
@@ -163,7 +163,7 @@ def run_resize_job(
             should_cancel=should_cancel,
         ),
         unchanged=AlreadyResizedError,
-        skipped=TooSmallToResizeError,
+        skipped=(TooSmallToResizeError, AnimatedImageError),
         by_kind=True,
         on_progress=on_progress,
         should_cancel=should_cancel,

@@ -8,7 +8,10 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import * as mediaApi from "@/features/gallery/api/media";
 import { importFiles } from "@/features/folder/api/files";
 import { encodeVideoFrame, seekVideoTo } from "@/features/gallery/lib/videoFrameEncode";
-import { convertGifToMp4, fetchGifToMp4State } from "@/features/gallery/api/gifToMp4";
+import {
+  convertAnimationToMp4,
+  fetchAnimationToMp4State,
+} from "@/features/gallery/api/animationToMp4";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type {
   deleteMedia,
@@ -46,17 +49,17 @@ vi.mock("@/features/folder/api/files", () => ({
   previewFileImport: vi.fn<typeof previewFileImport>(),
 }));
 
-vi.mock("@/features/gallery/api/gifToMp4", () => ({
-  fetchGifToMp4State: vi.fn<typeof fetchGifToMp4State>(),
-  convertGifToMp4: vi.fn<typeof convertGifToMp4>(),
+vi.mock("@/features/gallery/api/animationToMp4", () => ({
+  fetchAnimationToMp4State: vi.fn<typeof fetchAnimationToMp4State>(),
+  convertAnimationToMp4: vi.fn<typeof convertAnimationToMp4>(),
 }));
 
 const seekVideoToMock = vi.mocked(seekVideoTo);
 const encodeVideoFrameMock = vi.mocked(encodeVideoFrame);
 const importFilesMock = vi.mocked(importFiles);
 
-const fetchGifToMp4StateMock = vi.mocked(fetchGifToMp4State);
-const convertGifToMp4Mock = vi.mocked(convertGifToMp4);
+const fetchAnimationToMp4StateMock = vi.mocked(fetchAnimationToMp4State);
+const convertAnimationToMp4Mock = vi.mocked(convertAnimationToMp4);
 
 const deleteMediaMock = vi.mocked(mediaApi.deleteMedia);
 const previewMediaTransferMock = vi.mocked(mediaApi.previewMediaTransfer);
@@ -71,7 +74,7 @@ describe("GalleryItemDialog", () => {
   });
 
   describe("GIF viewing and frame capture", () => {
-    // The mock backend answers /api/gif-info with 24 frames.
+    // The mock backend answers /api/animation-info with 24 frames.
     const SAVED_GIF_FRAME_NAME = "loop_f0000.jpg";
 
     beforeEach(() => {
@@ -180,10 +183,10 @@ describe("GalleryItemDialog", () => {
     const MP4_PATH = `${HOME_PATH}\\loop.mp4`;
 
     beforeEach(() => {
-      fetchGifToMp4StateMock
+      fetchAnimationToMp4StateMock
         .mockReset()
         .mockResolvedValue({ path: GIF_PATH, target: MP4_PATH, target_exists: false });
-      convertGifToMp4Mock.mockReset().mockResolvedValue({
+      convertAnimationToMp4Mock.mockReset().mockResolvedValue({
         path: MP4_PATH,
         size: 4096,
         modified_at: "2026-03-15T15:00:00.000Z",
@@ -215,7 +218,7 @@ describe("GalleryItemDialog", () => {
       const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
       await user.click(within(dialog).getByRole("button", { name: "Convert loop.gif to MP4" }));
 
-      await waitFor(() => expect(convertGifToMp4Mock).toHaveBeenCalledWith(GIF_PATH, false));
+      await waitFor(() => expect(convertAnimationToMp4Mock).toHaveBeenCalledWith(GIF_PATH, false));
       const notifications = await screen.findByLabelText("Notifications");
       expect(within(notifications).getByRole("status")).toHaveTextContent(
         "Saved loop.mp4 at 24 fps.",
@@ -225,7 +228,7 @@ describe("GalleryItemDialog", () => {
 
     it("prompts before replacing an MP4 already holding the name", async () => {
       const user = userEvent.setup();
-      fetchGifToMp4StateMock.mockResolvedValue({
+      fetchAnimationToMp4StateMock.mockResolvedValue({
         path: GIF_PATH,
         target: MP4_PATH,
         target_exists: true,
@@ -237,11 +240,11 @@ describe("GalleryItemDialog", () => {
 
       const prompt = await screen.findByRole("alertdialog", { name: "Replace the existing MP4?" });
       expect(within(prompt).getByText("loop.mp4")).toBeInTheDocument();
-      expect(convertGifToMp4Mock).not.toHaveBeenCalled();
+      expect(convertAnimationToMp4Mock).not.toHaveBeenCalled();
 
       await user.click(within(prompt).getByRole("button", { name: "Replace" }));
 
-      await waitFor(() => expect(convertGifToMp4Mock).toHaveBeenCalledWith(GIF_PATH, true));
+      await waitFor(() => expect(convertAnimationToMp4Mock).toHaveBeenCalledWith(GIF_PATH, true));
     });
 
     it("offers nothing to convert on a still", async () => {
@@ -258,6 +261,61 @@ describe("GalleryItemDialog", () => {
       expect(
         within(dialog).getByRole("button", { name: "Convert loop.gif to MP4" }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("animated WebP", () => {
+    const WEBP_NAME = "loop.webp";
+    const WEBP_PATH = `${HOME_PATH}\\${WEBP_NAME}`;
+    const INFO_URL = `/api/animation-info?path=${encodeURIComponent(WEBP_PATH)}`;
+
+    async function renderWebpDialog(frames: number) {
+      const backend = installMockBackend({ animationFrames: { [WEBP_PATH]: frames } });
+      renderWithProviders(
+        <GalleryItemDialog
+          items={[makeItem(WEBP_NAME)]}
+          index={0}
+          currentFolder={HOME_PATH}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+          onCopied={vi.fn<() => void | Promise<void>>()}
+        />,
+      );
+      const dialog = await screen.findByRole("dialog", { name: `Viewing ${WEBP_NAME}` });
+      await waitFor(() => expect(backend.requestsTo(INFO_URL)).toHaveLength(1));
+      return dialog;
+    }
+
+    it("steps and converts like a GIF once its frames are counted, and is not editable", async () => {
+      const user = userEvent.setup();
+      const dialog = await renderWebpDialog(4);
+
+      await user.click(
+        await within(dialog).findByRole("button", { name: "Save a frame from loop.webp" }),
+      );
+
+      const bar = within(dialog).getByRole("group", { name: "Frame capture" });
+      expect(within(bar).getByRole("slider", { name: "Frame position" })).toHaveAttribute(
+        "max",
+        "3",
+      );
+      expect(
+        within(dialog).getByRole("button", { name: "Convert loop.webp to MP4" }),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole("button", { name: "Edit loop.webp" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("stays an editable still when it has one frame", async () => {
+      const dialog = await renderWebpDialog(1);
+
+      expect(within(dialog).getByRole("button", { name: "Edit loop.webp" })).toBeInTheDocument();
+      expect(
+        within(dialog).queryByRole("button", { name: /save a frame|convert/i }),
+      ).not.toBeInTheDocument();
     });
   });
 });

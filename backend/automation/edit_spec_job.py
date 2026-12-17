@@ -66,7 +66,7 @@ def run_edit_spec_job(
     edit: Callable[[Path], str | None],
     *,
     unchanged: type[Exception],
-    skipped: type[Exception] | None = None,
+    skipped: tuple[type[Exception], ...] = (),
     by_kind: bool = False,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
@@ -74,7 +74,6 @@ def run_edit_spec_job(
     """``by_kind`` counts successes per kind; ``edit`` then returns ``image`` or ``video``."""
     # A file whose last publish a crash cut off would otherwise read as already done.
     sweep_edit_temp_files(folder)
-    skip_errors: tuple[type[Exception], ...] = (skipped,) if skipped is not None else ()
 
     def process(media_path: Path) -> FileOutcome:
         try:
@@ -83,7 +82,7 @@ def run_edit_spec_job(
             return FileOutcome.counted("unchanged")
         except FfmpegCancelled:
             return FileOutcome.cancelled()
-        except skip_errors as exc:
+        except skipped as exc:
             return FileOutcome.counted("skipped", exc)
         except (ImageReadError, ValueError) as exc:
             return FileOutcome.counted("read_error", exc)
@@ -98,7 +97,7 @@ def run_edit_spec_job(
     if by_kind:
         stats |= {"image_success": 0, "video_success": 0}
     stats["unchanged"] = 0
-    if skipped is not None:
+    if skipped:
         stats["skipped"] = 0
     stats |= {"busy": 0, "read_error": 0, "write_error": 0, "ffmpeg_error": 0, "cancelled": 0}
 

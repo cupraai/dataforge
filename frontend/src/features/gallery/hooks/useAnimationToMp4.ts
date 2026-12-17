@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { convertGifToMp4, fetchGifToMp4State } from "@/features/gallery/api/gifToMp4";
+import {
+  convertAnimationToMp4,
+  fetchAnimationToMp4State,
+} from "@/features/gallery/api/animationToMp4";
 import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
@@ -8,12 +11,12 @@ import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
 
-export interface UseGifToMp4Options {
+export interface UseAnimationToMp4Options {
   item: GalleryItem | undefined;
   onConverted?: () => void | Promise<void>;
 }
 
-export interface GifToMp4Conversion {
+export interface AnimationToMp4Conversion {
   converting: boolean;
   conflict: string | null;
   convert: () => void;
@@ -21,7 +24,7 @@ export interface GifToMp4Conversion {
   cancelOverwrite: () => void;
 }
 
-export function useGifToMp4(options: UseGifToMp4Options): GifToMp4Conversion {
+export function useAnimationToMp4(options: UseAnimationToMp4Options): AnimationToMp4Conversion {
   const notify = useNotify();
 
   // Ref so callbacks stay dependency-free; a conversion outliving a swap keeps its values.
@@ -52,7 +55,7 @@ export function useGifToMp4(options: UseGifToMp4Options): GifToMp4Conversion {
       void (async () => {
         try {
           if (!overwrite) {
-            const state = await fetchGifToMp4State(sourcePath);
+            const state = await fetchAnimationToMp4State(sourcePath);
             if (state.target_exists) {
               if (optionsRef.current.item?.path !== sourcePath) return;
               conflictSourceRef.current = sourcePath;
@@ -61,7 +64,7 @@ export function useGifToMp4(options: UseGifToMp4Options): GifToMp4Conversion {
             }
           }
 
-          const result = await convertGifToMp4(sourcePath, overwrite);
+          const result = await convertAnimationToMp4(sourcePath, overwrite);
           notify({
             variant: "success",
             message: `Saved ${pathBaseName(result.path)} at ${result.frame_rate} fps.`,

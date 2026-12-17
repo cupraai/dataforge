@@ -340,6 +340,53 @@ def write_gif(
     return media
 
 
+#: Frame 1 is half transparent, so alpha handling shows.
+ANIMATED_WEBP_COLOURS = (
+    (230, 40, 40, 255),
+    (40, 230, 40, 128),
+    (40, 40, 230, 255),
+    (230, 230, 40, 255),
+)
+
+
+def write_animated_webp(
+    root: Path,
+    name: str = "loop.webp",
+    *,
+    durations: tuple[int, ...] = (100, 300, 100, 500),
+    width: int = 64,
+    height: int = 48,
+    loop: int = 0,
+    lossless: bool = False,
+    exif: bytes | None = None,
+    xmp: bytes | None = None,
+    colours: tuple[tuple[int, int, int, int], ...] = ANIMATED_WEBP_COLOURS,
+) -> Path:
+    """One flat frame per duration, taking ``colours`` in turn."""
+    from PIL import Image
+
+    frames = [
+        Image.new("RGBA", (width, height), colours[index % len(colours)])
+        for index in range(len(durations))
+    ]
+    extra: dict[str, Any] = {}
+    if exif is not None:
+        extra["exif"] = exif
+    if xmp is not None:
+        extra["xmp"] = xmp
+    media = root / name
+    frames[0].save(
+        media,
+        save_all=True,
+        append_images=frames[1:],
+        duration=list(durations),
+        loop=loop,
+        lossless=lossless,
+        **extra,
+    )
+    return media
+
+
 def _mp4_full_box(box_type: str, version: int, payload: bytes) -> bytes:
     body = bytes([version, 0, 0, 0]) + payload
     return struct.pack(">I4s", 8 + len(body), box_type.encode("latin1")) + body

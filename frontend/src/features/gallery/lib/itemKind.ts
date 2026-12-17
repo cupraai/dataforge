@@ -7,6 +7,7 @@ import {
   VIDEO_EDIT_EXTENSIONS,
   VIDEO_EXTENSIONS,
   VIDEO_PROJECT_VIDEO_EXTENSIONS,
+  WEBP_EXTENSION,
 } from "@/shared/constants";
 import type { GalleryItem } from "@/shared/types";
 
@@ -122,6 +123,11 @@ export function isGif(item: GalleryItem): boolean {
   }
 
   return extensionOf(item) === GIF_EXTENSION;
+}
+
+/** Listed as an image either way; only its frame count says whether it animates. */
+export function isWebp(item: GalleryItem): boolean {
+  return extensionOf(item) === WEBP_EXTENSION;
 }
 
 /** Do not align this with the backend MediaKind or the Videos filter stops finding GIFs. */

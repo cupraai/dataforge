@@ -11,11 +11,11 @@ from typing import Literal
 
 from PIL import Image
 
+from animation_frames import extract_animation_first_frame, keyframe_indices
 from app_settings import effective_settings
 from automation.audio import AUDIO_FORMAT
 from automation.llm import DEFAULT_MODEL_SETTINGS, ModelSettings, run_chat_completion
 from constants import GIF_EXTENSION, VIDEO_EXTENSIONS
-from gif_frames import extract_gif_first_frame, keyframe_indices
 from image_io import displayed_image
 
 logger = logging.getLogger(__name__)
@@ -329,7 +329,7 @@ def load_media_images(media_path: Path) -> MediaFrames | MediaLoadError:
         return keyframes
 
     if media_path.suffix.lower() == GIF_EXTENSION:
-        frame = extract_gif_first_frame(media_path)
+        frame = extract_animation_first_frame(media_path)
         if frame is None:
             return MediaLoadError(READ_ERROR, "Failed to read GIF")
         return MediaFrames(images=[frame])

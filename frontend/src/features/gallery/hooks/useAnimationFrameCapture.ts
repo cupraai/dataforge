@@ -3,10 +3,10 @@ import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
 import { importFrame } from "@/features/gallery/lib/frameCapture";
 import {
   clampFrameIndex,
-  gifFrameTargetName,
+  animationFrameTargetName,
   stepFrameIndex,
-} from "@/features/gallery/lib/gifFrameCapture";
-import { galleryItemGifFrameUrl } from "@/features/gallery/lib/thumbnail";
+} from "@/features/gallery/lib/animationFrameCapture";
+import { galleryItemAnimationFrameUrl } from "@/features/gallery/lib/thumbnail";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem } from "@/shared/types";
@@ -17,25 +17,27 @@ import { useMountedRef } from "@/shared/hooks/useMountedRef";
 const NEIGHBOUR_WARM_DELAY_MS = 120;
 const NEIGHBOUR_WARM_OFFSETS = [-2, -1, 1, 2] as const;
 
-export interface UseGifFrameCaptureOptions {
+export interface UseAnimationFrameCaptureOptions {
   item: GalleryItem | undefined;
   frameCount: number | undefined;
   folderPath: string | undefined;
   onSaved?: () => void | Promise<void>;
-  /** Owned by the dialog so mode sticks across next/prev between videos and GIFs. */
+  /** Owned by the dialog so mode sticks across next/prev between videos and animations. */
   frameMode: boolean;
   setFrameMode: (frameMode: boolean) => void;
 }
 
-export interface GifFrameCapture extends FrameCapture {
+export interface AnimationFrameCapture extends FrameCapture {
   frameCount: number;
   frameIndex: number;
-  /** Stage src in frame mode; undefined leaves the GIF animating. */
+  /** Stage src in frame mode; undefined leaves the file animating. */
   previewUrl: string | undefined;
   setFrameIndex: (index: number) => void;
 }
 
-export function useGifFrameCapture(options: UseGifFrameCaptureOptions): GifFrameCapture {
+export function useAnimationFrameCapture(
+  options: UseAnimationFrameCaptureOptions,
+): AnimationFrameCapture {
   const notify = useNotify();
   const { item, frameCount, frameMode, setFrameMode } = options;
 
@@ -62,7 +64,7 @@ export function useGifFrameCapture(options: UseGifFrameCaptureOptions): GifFrame
   }
 
   const previewUrl =
-    frameMode && item && ready ? galleryItemGifFrameUrl(item, frameIndex) : undefined;
+    frameMode && item && ready ? galleryItemAnimationFrameUrl(item, frameIndex) : undefined;
 
   // Warm neighbours after the scrub settles; per-index would race the visible frame.
   useEffect(() => {
@@ -74,7 +76,7 @@ export function useGifFrameCapture(options: UseGifFrameCaptureOptions): GifFrame
         const neighbour = frameIndex + offset;
         if (neighbour < 0 || neighbour >= resolvedCount) continue;
         const image = new Image();
-        image.src = galleryItemGifFrameUrl(item, neighbour);
+        image.src = galleryItemAnimationFrameUrl(item, neighbour);
         warmed.push(image);
       }
     }, NEIGHBOUR_WARM_DELAY_MS);
@@ -121,8 +123,8 @@ export function useGifFrameCapture(options: UseGifFrameCaptureOptions): GifFrame
     // Snapshotted so an item swap mid-upload cannot retarget the write.
     const sourcePath = currentItem.path;
     const targetIndex = clampFrameIndex(frameIndexRef.current, frameCountRef.current);
-    const target = gifFrameTargetName(sourcePath, targetIndex);
-    const frameUrl = galleryItemGifFrameUrl(currentItem, targetIndex);
+    const target = animationFrameTargetName(sourcePath, targetIndex);
+    const frameUrl = galleryItemAnimationFrameUrl(currentItem, targetIndex);
 
     savingRef.current = true;
     setSaving(true);

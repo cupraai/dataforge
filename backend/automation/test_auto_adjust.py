@@ -20,6 +20,7 @@ from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, MaskRe
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
+    write_animated_webp,
     write_edit_backup,
     write_edit_spec,
     write_image,
@@ -197,6 +198,18 @@ class ImageTests(unittest.TestCase):
             result = run_auto_adjust_job(root)
 
             self.assertEqual(result["stats"]["skipped"], 1)
+            self.assertFalse(backup_path_for(media).exists())
+
+    def test_an_animated_webp_is_skipped_rather_than_flattened(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_animated_webp(root, colours=((*DARK, 255), (60, 48, 40, 255)))
+            original = media.read_bytes()
+
+            result = run_auto_adjust_job(root)
+
+            self.assertEqual(result["stats"]["skipped"], 1)
+            self.assertIn("Convert it to MP4", results_by_name(result)["loop.webp"]["message"])
+            self.assertEqual(media.read_bytes(), original)
             self.assertFalse(backup_path_for(media).exists())
 
     def test_an_unreadable_file_fails_without_stopping_the_rest(self) -> None:

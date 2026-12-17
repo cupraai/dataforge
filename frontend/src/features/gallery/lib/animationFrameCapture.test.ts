@@ -2,32 +2,32 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   clampFrameIndex,
   formatFrameOrdinal,
-  gifFrameTargetName,
+  animationFrameTargetName,
   stepFrameIndex,
-} from "./gifFrameCapture";
+} from "./animationFrameCapture";
 
-describe("gifFrameTargetName", () => {
+describe("animationFrameTargetName", () => {
   it("names the sibling JPG from the frame index", () => {
-    expect(gifFrameTargetName("C:\\Photos\\loop.gif", 7)).toBe("loop_f0007.jpg");
-    expect(gifFrameTargetName("C:\\Photos\\loop.gif", 0)).toBe("loop_f0000.jpg");
+    expect(animationFrameTargetName("C:\\Photos\\loop.gif", 7)).toBe("loop_f0007.jpg");
+    expect(animationFrameTargetName("C:\\Photos\\loop.gif", 0)).toBe("loop_f0000.jpg");
   });
 
   it("pads to a sortable width", () => {
-    expect(gifFrameTargetName("loop.gif", 1234)).toBe("loop_f1234.jpg");
+    expect(animationFrameTargetName("loop.gif", 1234)).toBe("loop_f1234.jpg");
   });
 
   it("keeps a dotfile-shaped name instead of eating it", () => {
-    expect(gifFrameTargetName("C:\\Photos\\.gif", 3)).toBe(".gif_f0003.jpg");
+    expect(animationFrameTargetName("C:\\Photos\\.gif", 3)).toBe(".gif_f0003.jpg");
   });
 
   it("cannot collide with a video frame from the same stem", () => {
     // Video stamps milliseconds, so clip.mp4 and clip.gif in one folder must never share a target name.
-    expect(gifFrameTargetName("clip.gif", 4500)).toBe("clip_f4500.jpg");
+    expect(animationFrameTargetName("clip.gif", 4500)).toBe("clip_f4500.jpg");
   });
 
   it("survives a non-finite index rather than writing NaN into a filename", () => {
-    expect(gifFrameTargetName("loop.gif", Number.NaN)).toBe("loop_f0000.jpg");
-    expect(gifFrameTargetName("loop.gif", -5)).toBe("loop_f0000.jpg");
+    expect(animationFrameTargetName("loop.gif", Number.NaN)).toBe("loop_f0000.jpg");
+    expect(animationFrameTargetName("loop.gif", -5)).toBe("loop_f0000.jpg");
   });
 });
 

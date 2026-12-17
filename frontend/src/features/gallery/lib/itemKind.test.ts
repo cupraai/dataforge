@@ -10,6 +10,7 @@ import {
   isMotion,
   isVideo,
   isVideoName,
+  isWebp,
   jobEligibleItems,
   jobEligiblePaths,
   mediaLabelFor,
@@ -106,6 +107,13 @@ describe("isGif", () => {
   it("falls back to the extension", () => {
     expect(isGif(item("loop.gif", undefined))).toBe(true);
     expect(isGif(item("clip.mkv", undefined))).toBe(false);
+  });
+});
+
+describe("isWebp", () => {
+  it("goes by the suffix, since the listing calls every WebP an image", () => {
+    expect(isWebp(item("loop.WEBP", "image"))).toBe(true);
+    expect(isWebp(item("loop.gif", "gif"))).toBe(false);
   });
 });
 

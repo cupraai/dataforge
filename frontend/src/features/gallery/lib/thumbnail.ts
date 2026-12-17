@@ -1,4 +1,4 @@
-import { gifFrameUrl, mediaUrl, thumbnailUrl } from "@/features/gallery/api/media";
+import { animationFrameUrl, mediaUrl, thumbnailUrl } from "@/features/gallery/api/media";
 import type { GalleryItem } from "@/shared/types";
 
 const GALLERY_THUMBNAIL_WIDTH = 400;
@@ -58,6 +58,6 @@ export function galleryItemThumbnailFallbackUrl(item: ThumbnailSource): string |
     : galleryItemMediaUrl(item);
 }
 
-export function galleryItemGifFrameUrl(item: MediaSource, frame: number): string {
-  return gifFrameUrl(item.path, frame, mediaCacheKey(item.modified_at, item.size));
+export function galleryItemAnimationFrameUrl(item: MediaSource, frame: number): string {
+  return animationFrameUrl(item.path, frame, mediaCacheKey(item.modified_at, item.size));
 }

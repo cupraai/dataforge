@@ -286,8 +286,7 @@ def build_sheet_filtergraph(grid: SheetGrid, layout: SheetLayout, timing: VideoT
         )
         chains.append(f"[{previous}][c{index}]overlay=x={x}:y={y}:eof_action=repeat[t{index}]")
         previous = f"t{index}"
-    # Two-input graphs carry the clip's rotation onto pixels that are already upright.
-    chains.append(f"[{previous}]format=yuv420p,sidedata=mode=delete:type=DISPLAYMATRIX[v]")
+    chains.append(f"[{previous}]format=yuv420p[v]")
     return ";\n".join(chains)
 
 

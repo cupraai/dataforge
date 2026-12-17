@@ -2294,13 +2294,13 @@ class ComfyEditorWorkflowResponse(BaseModel):
     workflow: str
 
 
-class GifInfoResponse(BaseModel):
+class AnimationInfoResponse(BaseModel):
     """Counted on demand; kept off the listing because counting walks the whole animation."""
 
     frame_count: int
 
 
-class GifToMp4StateResponse(BaseModel):
+class AnimationToMp4StateResponse(BaseModel):
     """Read before conversion so a taken name becomes a prompt rather than a silent overwrite."""
 
     path: str
@@ -2308,7 +2308,7 @@ class GifToMp4StateResponse(BaseModel):
     target_exists: bool
 
 
-class GifToMp4Response(BaseModel):
+class AnimationToMp4Response(BaseModel):
     path: str
     size: int
     modified_at: str

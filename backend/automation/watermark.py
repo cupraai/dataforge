@@ -18,18 +18,24 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
 from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
 from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.strip_metadata import strip_file_metadata
+from automation.strip_metadata import copy_webp_metadata, iter_webp_chunks, strip_file_metadata
 from constants import (
     GIF_EXTENSION,
     VIDEO_EXTENSIONS,
     WATERMARK_DIR_NAME,
     WATERMARK_EXTENSIONS,
+    WEBP_EXTENSION,
 )
 from db import get_db_path
 from ffmpeg_bin import ffmpeg_path, require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
 from file_publish import publish_replacing, unlink_quietly
-from image_io import ImageReadError, load_image_for_edit, save_image_preserving_format
+from image_io import (
+    ImageReadError,
+    is_animated_webp,
+    load_image_for_edit,
+    save_image_preserving_format,
+)
 from image_metadata import read_image_metadata
 from schemas import WatermarkImageInfo
 
@@ -96,6 +102,9 @@ MAX_WATERMARK_IMAGE_PIXELS = 40_000_000
 WATERMARK_TEMP_MARKER = ".watermark-tmp"
 WATERMARK_STALE_MARKER = ".watermark-stale"
 
+#: libwebp's 0-100 scale for a lossy source; a batch job over copies can afford a high one.
+WATERMARK_WEBP_QUALITY = 90
+
 _WINDOWS_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
 
 FONT_CANDIDATES: tuple[str, ...] = (
@@ -116,7 +125,9 @@ FONT_MISSING_MESSAGE = (
     "No usable system font was found for the watermark text. "
     "Install a TrueType font such as Arial or DejaVu Sans and try again."
 )
-FFMPEG_MISSING_MESSAGE = "ffmpeg is required to add a watermark to videos and GIFs"
+FFMPEG_MISSING_MESSAGE = (
+    "ffmpeg is required to add a watermark to videos, GIFs and animated WebP files"
+)
 NO_MARK_MESSAGE = "Turn on the text or the PNG watermark"
 IMAGE_MISSING_MESSAGE = "Choose a PNG watermark first"
 IMAGE_UNREADABLE_MESSAGE = "The stored PNG watermark cannot be read. Choose it again."
@@ -635,12 +646,11 @@ def watermark_video(
         "-i",
         str(source),
         *_image_input(layered),
-        # ffmpeg applies the display matrix; with two inputs it also leaves it on the frames.
         "-filter_complex",
-        f"{build_mark_graph(text, layered)};[marked]sidedata=mode=delete:type=DISPLAYMATRIX[v]",
+        build_mark_graph(text, layered),
         # Not `-map 0`, which pulls in cover art and data streams.
         "-map",
-        "[v]",
+        "[marked]",
         "-map",
         "0:a?",
         "-c:v",
@@ -737,6 +747,130 @@ def watermark_gif(
     run_ffmpeg(command, should_cancel=should_cancel)
 
 
+def animated_webp_arguments(source: Path) -> list[str]:
+    """The source's loop count, and lossless when its first frame is."""
+    loop = 0
+    lossless = False
+    try:
+        for chunk_type, chunk in iter_webp_chunks(source.read_bytes()):
+            if chunk_type == b"ANIM":
+                # After the chunk header and a 4-byte background colour; 0 loops forever.
+                loop = int.from_bytes(chunk[12:14], "little")
+            elif chunk_type == b"ANMF":
+                # After the chunk header and the 16-byte frame header.
+                lossless = chunk[24:28] == b"VP8L"
+                break
+    except (OSError, UnidentifiedImageError) as exc:
+        raise ImageReadError(str(exc)) from exc
+    quality = ["-lossless", "1"] if lossless else ["-quality", str(WATERMARK_WEBP_QUALITY)]
+    return [*quality, "-loop", str(loop)]
+
+
+def _anmf_duration(chunk: bytes) -> int:
+    # After the chunk header and the frame's offset and size, three bytes each.
+    return int.from_bytes(chunk[20:23], "little")
+
+
+def keep_animation_length(source: bytes, encoded: bytes) -> bytes:
+    """``encoded`` with its last frame ending where the source's does.
+
+    FFmpeg never tells libwebp when the last frame ends, so libwebp shows it for the average
+    of the others.
+    """
+    total = sum(
+        _anmf_duration(chunk) for kind, chunk in iter_webp_chunks(source) if kind == b"ANMF"
+    )
+    offset = 12
+    starts_at = 0
+    last: tuple[int, int] | None = None
+    for kind, chunk in iter_webp_chunks(encoded):
+        if kind == b"ANMF":
+            if last is not None:
+                starts_at += last[1]
+            last = (offset, _anmf_duration(chunk))
+        offset += len(chunk)
+    if last is None or total <= starts_at:
+        return encoded
+
+    patched = bytearray(encoded)
+    patched[last[0] + 20 : last[0] + 23] = (total - starts_at).to_bytes(3, "little")
+    return bytes(patched)
+
+
+def build_webp_watermark_command(
+    source: Path,
+    destination: Path,
+    *,
+    executable: str,
+    text: TextMark | None,
+    image: ImageMark | FrameLayer | None,
+    encoder_arguments: list[str],
+) -> list[str]:
+    """Delays pass through as for GIFs; ``overlay format=auto`` keeps the frames' alpha."""
+    return [
+        executable,
+        *FFMPEG_QUIET_ARGS,
+        "-y",
+        "-i",
+        str(source),
+        *_image_input(image),
+        "-filter_complex",
+        build_mark_graph(text, image),
+        "-map",
+        "[marked]",
+        "-fps_mode",
+        "passthrough",
+        "-enc_time_base",
+        "demux",
+        "-c:v",
+        "libwebp_anim",
+        *encoder_arguments,
+        "-f",
+        "webp",
+        str(destination),
+    ]
+
+
+def watermark_animated_webp(
+    source: Path,
+    destination: Path,
+    *,
+    text: TextMark | None,
+    image: ImageMark | None,
+    scratch: Path,
+    ffmpeg: str | None = None,
+    should_cancel: ShouldCancel | None = None,
+) -> None:
+    """FFmpeg's WebP muxer writes no metadata, so the source's is copied back."""
+    executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
+    text, layered = _prepare_for_ffmpeg(
+        source,
+        text=text,
+        image=image,
+        executable=executable,
+        scratch=scratch,
+        should_cancel=should_cancel,
+    )
+
+    command = build_webp_watermark_command(
+        source,
+        destination,
+        executable=executable,
+        text=text,
+        image=layered,
+        encoder_arguments=animated_webp_arguments(source),
+    )
+    run_ffmpeg(command, should_cancel=should_cancel)
+    original = source.read_bytes()
+    try:
+        marked = copy_webp_metadata(
+            original, keep_animation_length(original, destination.read_bytes())
+        )
+    except UnidentifiedImageError as exc:
+        raise ImageReadError(str(exc)) from exc
+    destination.write_bytes(marked)
+
+
 def _stale_path(final_path: Path) -> Path:
     return final_path.with_name(f"{final_path.stem}{WATERMARK_STALE_MARKER}{final_path.suffix}")
 
@@ -761,7 +895,8 @@ def _watermark_file(
 ) -> str:
     """Returns ``image`` or ``video``; ``scratch`` takes the frames and layers ffmpeg needs."""
     temp_path = output_dir / f"{media_path.stem}{WATERMARK_TEMP_MARKER}{media_path.suffix}"
-    is_gif = media_path.suffix.lower() == GIF_EXTENSION
+    suffix = media_path.suffix.lower()
+    is_gif = suffix == GIF_EXTENSION
 
     try:
         if is_gif:
@@ -776,7 +911,18 @@ def _watermark_file(
             )
             # An ffmpeg encode per frame, so it paces like a video.
             kind = "video"
-        elif media_path.suffix.lower() in VIDEO_EXTENSIONS:
+        elif suffix == WEBP_EXTENSION and is_animated_webp(media_path):
+            watermark_animated_webp(
+                media_path,
+                temp_path,
+                text=text,
+                image=image,
+                scratch=scratch,
+                ffmpeg=ffmpeg,
+                should_cancel=should_cancel,
+            )
+            kind = "video"
+        elif suffix in VIDEO_EXTENSIONS:
             watermark_video(
                 media_path,
                 temp_path,

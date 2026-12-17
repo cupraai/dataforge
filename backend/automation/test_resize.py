@@ -17,6 +17,7 @@ from schemas import EditCropRect, ImageEditSpec, SizeFit, VideoEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
+    write_animated_webp,
     write_edit_backup,
     write_edit_spec,
     write_image,
@@ -86,6 +87,20 @@ class ImageTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["skipped"], 1)
             self.assertIsNone(read_image_edit_spec(media))
+
+    def test_an_animated_webp_is_skipped_rather_than_flattened(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_animated_webp(root, width=400, height=150)
+            original = media.read_bytes()
+
+            result = run_resize_job(root, megapixels=0.02, multiple=32)
+
+            self.assertEqual(result["stats"]["skipped"], 1)
+            [entry] = result["results"]
+            self.assertIn("Convert it to MP4", entry["message"])
+            self.assertEqual(media.read_bytes(), original)
+            self.assertFalse(backup_path_for(media).exists())
+            self.assertFalse(edit_spec_path(media).exists())
 
     def test_only_larger_snaps_a_smaller_file_to_the_grid_without_enlarging_it(self) -> None:
         with TempMediaFolder() as root:

@@ -15,6 +15,7 @@ import {
   isEditableVideo,
   isMotion,
   isVideo,
+  isWebp,
 } from "@/features/gallery/lib/itemKind";
 import { qualityCheckLabel, worstQualitySeverity } from "@/features/gallery/lib/quality";
 import { StageHintSlot } from "@/features/gallery/lib/stageHintSlot";
@@ -166,7 +167,12 @@ export function QualityReviewDialog({
     setEditMode,
   });
   const canEditVideo = editTarget ? isEditableVideo(editTarget) : false;
-  const canEditImage = editTarget ? isEditableImage(editTarget) : false;
+  // The check already counted its frames; editing would keep only the first.
+  const animatedWebp =
+    editTarget !== undefined &&
+    isWebp(editTarget) &&
+    editTarget.quality_findings.some((finding) => finding.check === "animated");
+  const canEditImage = editTarget ? isEditableImage(editTarget) && !animatedWebp : false;
   const editKind = canEditVideo ? "video" : canEditImage ? "image" : null;
   const activeEdit = canEditVideo ? videoEdit : imageEdit;
   const editing = editMode && editKind !== null;

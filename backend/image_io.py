@@ -17,6 +17,15 @@ WEBP_QUALITY = 92
 #: zlib's default; level 9 took about 7x as long on a 25MP PNG for files only about 5% smaller.
 PNG_COMPRESS_LEVEL = 6
 
+#: "RIFF", size, "WEBP", then a VP8X chunk whose first payload byte holds the feature flags.
+_WEBP_VP8X_HEADER_LENGTH = 21
+_WEBP_ANIMATION_FLAG = 0x02
+
+ANIMATED_WEBP_MESSAGE = (
+    "This WebP is animated, and editing it as an image would keep only its first frame. "
+    "Convert it to MP4 first."
+)
+
 
 #: EXIF Orientation values that turn the frame a quarter, swapping its sides.
 QUARTER_TURN_ORIENTATIONS = frozenset({5, 6, 7, 8})
@@ -26,6 +35,30 @@ _ORIENTATION_TAG = 0x0112
 
 class ImageReadError(Exception):
     """Pillow cannot open or decode the source."""
+
+
+class AnimatedImageError(ValueError):
+    """A still-image rewrite would flatten the animation to its first frame."""
+
+
+def is_animated_webp(path: Path) -> bool:
+    """By content, since edits read the suffixed backup; the header alone, so no decode."""
+    try:
+        with path.open("rb") as handle:
+            header = handle.read(_WEBP_VP8X_HEADER_LENGTH)
+    except OSError:
+        return False
+    return (
+        len(header) == _WEBP_VP8X_HEADER_LENGTH
+        and header[:4] == b"RIFF"
+        and header[8:16] == b"WEBPVP8X"
+        and bool(header[20] & _WEBP_ANIMATION_FLAG)
+    )
+
+
+def refuse_animated_webp(path: Path) -> None:
+    if is_animated_webp(path):
+        raise AnimatedImageError(ANIMATED_WEBP_MESSAGE)
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,6 +7,8 @@ DISPLAY_RENDITION_EXTENSIONS = {".heic", ".tif", ".tiff"}
 # Everything Pillow reads as a still.
 IMAGE_EXTENSIONS = NATIVE_IMAGE_EXTENSIONS | DISPLAY_RENDITION_EXTENSIONS | {".avif"}
 GIF_EXTENSION = ".gif"
+#: Animated or still; only the content says which.
+WEBP_EXTENSION = ".webp"
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".flv", ".webm"}
 
 # GIF is still for decode/caption and motion for frames/LoRA.
@@ -128,8 +130,8 @@ VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES: dict[str, int] = {
 }
 
 # GIF delays are per-frame; 24 matches the rest of the video tooling.
-GIF_MP4_FRAME_RATE = 24.0
-GIF_MP4_EXTENSION = ".mp4"
+ANIMATION_MP4_FRAME_RATE = 24.0
+ANIMATION_MP4_EXTENSION = ".mp4"
 
 # GIF excluded: a Pillow round-trip flattens the animation.
 IMAGE_EDIT_EXTENSIONS = NATIVE_IMAGE_EXTENSIONS
@@ -549,7 +551,8 @@ SHARED_CONSTANTS: dict[str, object] = {
     "MAX_IMAGE_FILLS": MAX_IMAGE_FILLS,
     "MAX_FILL_INSTRUCTION_LENGTH": MAX_FILL_INSTRUCTION_LENGTH,
     "GIF_EXTENSION": GIF_EXTENSION,
-    "GIF_MP4_FRAME_RATE": GIF_MP4_FRAME_RATE,
+    "WEBP_EXTENSION": WEBP_EXTENSION,
+    "ANIMATION_MP4_FRAME_RATE": ANIMATION_MP4_FRAME_RATE,
     "COMFY_WORKFLOW_EXTENSIONS": sorted(COMFY_WORKFLOW_EXTENSIONS),
     "STAGING_DIR_NAME": STAGING_DIR_NAME,
     "POSIX_VOLUME_PARENTS": sorted(

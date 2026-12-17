@@ -1,6 +1,6 @@
 import { postJson, requestJson } from "@/shared/api/http";
 import type {
-  GifInfoResponse,
+  AnimationInfoResponse,
   MediaCleanupRequest,
   MediaDeleteResponse,
   MediaOpenResponse,
@@ -147,12 +147,12 @@ export async function restoreDeletedMedia(
   return postJson<MediaRestoreResponse>("/api/media/restore", body);
 }
 
-export async function fetchGifInfo(mediaPath: string): Promise<GifInfoResponse> {
+export async function fetchAnimationInfo(mediaPath: string): Promise<AnimationInfoResponse> {
   const params = new URLSearchParams({ path: mediaPath });
-  return requestJson<GifInfoResponse>(`/api/gif-info?${params}`);
+  return requestJson<AnimationInfoResponse>(`/api/animation-info?${params}`);
 }
 
-export function gifFrameUrl(mediaPath: string, frame: number, cacheKey?: string): string {
+export function animationFrameUrl(mediaPath: string, frame: number, cacheKey?: string): string {
   const params = new URLSearchParams({
     path: mediaPath,
     frame: String(frame),
@@ -160,7 +160,7 @@ export function gifFrameUrl(mediaPath: string, frame: number, cacheKey?: string)
   if (cacheKey) {
     params.set("v", cacheKey);
   }
-  return `/api/gif-frame?${params}`;
+  return `/api/animation-frame?${params}`;
 }
 
 export function thumbnailUrl(mediaPath: string, width = 400, cacheKey?: string): string {

@@ -17,7 +17,12 @@ import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 import quality_metrics as qm
-from constants import GIF_EXTENSION, QUALITY_CHECK_LABELS, TRAINER_IMAGE_EXTENSIONS
+from constants import (
+    GIF_EXTENSION,
+    QUALITY_CHECK_LABELS,
+    TRAINER_IMAGE_EXTENSIONS,
+    WEBP_EXTENSION,
+)
 from quality_video import OpenCvClip, Timeline, VideoProbe
 from schemas import QualityCheck, QualityFinding, QualitySeverity
 
@@ -444,10 +449,12 @@ def check_image_file(path: Path, target: QualityTarget) -> list[QualityFinding]:
     _check_geometry(found, width, height, target.resolution)
 
     if frames > 1:
+        # FFmpeg reads animated WebP, so it converts like a GIF; other formats stay as they are.
+        convert = " Convert it to MP4 to train its motion." if suffix == WEBP_EXTENSION else ""
         found.add(
             "animated",
             "warning",
-            f"Animated with {frames} frames: AI-Toolkit trains only the first.",
+            f"Animated with {frames} frames: AI-Toolkit trains only the first.{convert}",
         )
     if mode == "CMYK":
         found.add(

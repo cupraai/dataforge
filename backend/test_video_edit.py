@@ -791,17 +791,6 @@ class AdjustStageTests(unittest.TestCase):
                     video_edit.StreamColor(untagged=untagged, full_range=full_range),
                 )
 
-    def test_the_filters_each_tool_needs_are_named(self) -> None:
-        self.assertEqual(video_edit.required_filters(VideoEditSpec()), set())
-        spec = VideoEditSpec(adjust=ColorAdjust(exposure=0.1, noise_reduction=0.1, definition=0.1))
-        self.assertEqual(video_edit.required_filters(spec), {"lut3d", "guided", "gblur", "lut2"})
-
-    def test_an_ffmpeg_without_a_needed_filter_is_refused_up_front(self) -> None:
-        spec = VideoEditSpec(adjust=ColorAdjust(noise_reduction=0.5))
-        with patch("video_edit.ffmpeg_filters", return_value=frozenset({"lut3d"})):
-            with self.assertRaisesRegex(RuntimeError, "guided"):
-                video_edit.check_filters("ffmpeg", spec)
-
 
 class ApplyVideoEditTests(unittest.TestCase):
     """The runner is replaced; what is checked is what it was asked to do."""
@@ -830,7 +819,6 @@ class ApplyVideoEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
             with (
                 patch("video_edit.run_ffmpeg", side_effect=run),
-                patch("video_edit.ffmpeg_filters", return_value=frozenset({"lut3d"})),
                 patch("video_edit.probe_stream_color", return_value=video_edit.StreamColor()),
             ):
                 video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust), ffmpeg="ffmpeg")

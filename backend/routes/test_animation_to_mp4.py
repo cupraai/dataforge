@@ -7,9 +7,15 @@ from urllib.parse import quote
 
 from ffmpeg_run import FfmpegCancelled
 from routes._test_client import client
-from testing_fixtures import TempMediaFolder, write_gif, write_media, write_mp4_video
+from testing_fixtures import (
+    TempMediaFolder,
+    write_animated_webp,
+    write_gif,
+    write_image,
+    write_mp4_video,
+)
 
-CONVERT_URL = "/api/media/gif-to-mp4"
+CONVERT_URL = "/api/media/animation-to-mp4"
 
 
 def convert_url(media: Path, **params: str) -> str:
@@ -48,9 +54,19 @@ class GifToMp4StateTests(unittest.TestCase):
 
     def test_a_still_image_is_a_400(self) -> None:
         with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
+            for name in ("sunset.png", "sunset.webp"):
+                media = write_image(root, name)
 
-            self.assertEqual(client.get(convert_url(media)).status_code, 400)
+                self.assertEqual(client.get(convert_url(media)).status_code, 400)
+
+    def test_an_animated_webp_reports_the_mp4_it_would_write(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_animated_webp(root, "loop.webp")
+
+            response = client.get(convert_url(media))
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["target"], str(root / "loop.mp4"))
 
 
 class ConvertGifTests(unittest.TestCase):
@@ -58,7 +74,7 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=encode_into):
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 200)
@@ -73,7 +89,7 @@ class ConvertGifTests(unittest.TestCase):
             target = root / "loop.mp4"
             target.write_bytes(b"previous")
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=encode_into) as runner:
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into) as runner:
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 409)
@@ -87,7 +103,7 @@ class ConvertGifTests(unittest.TestCase):
             target = root / "loop.mp4"
             target.write_bytes(b"previous")
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=encode_into):
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
                 response = client.post(convert_url(media, overwrite="true"))
 
             self.assertEqual(response.status_code, 200)
@@ -112,7 +128,7 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")):
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 500)
@@ -122,7 +138,7 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=FfmpegCancelled):
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=FfmpegCancelled):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 409)

@@ -14,6 +14,7 @@ from color_detail import apply_detail, is_detail_identity
 from constants import IMAGE_EDIT_EXTENSIONS
 from edit_sidecars import (
     begin_edit,
+    original_path_for,
     publish_with_spec,
     read_spec,
     restore_backup,
@@ -27,7 +28,7 @@ from image_fill import (
     resolve_fill_chain,
     write_archive,
 )
-from image_io import load_image_for_edit, save_image_preserving_format
+from image_io import load_image_for_edit, refuse_animated_webp, save_image_preserving_format
 from image_metadata import read_image_metadata
 from image_resample import fitted_image
 from media_claims import claim
@@ -239,6 +240,8 @@ def apply_image_edit(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
 
 def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
     suffix = resolve_image_format(media)
+    # Before `begin_edit`, which would keep a backup of a file that is never edited.
+    refuse_animated_webp(original_path_for(media))
     start = begin_edit(media)
     temp_path = temp_path_for(media)
     # An adopted replacement has no saved fills left.

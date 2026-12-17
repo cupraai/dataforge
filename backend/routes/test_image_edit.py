@@ -14,6 +14,7 @@ from schemas import ImageEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
+    write_animated_webp,
     write_edit_backup,
     write_edit_spec,
     write_gif,
@@ -148,6 +149,19 @@ class ApplyImageEditTests(unittest.TestCase):
                 worker.join(timeout=5)
 
             self.assertEqual(second.status_code, 409)
+
+    def test_an_animated_webp_is_refused_and_left_as_it_was(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_animated_webp(root)
+            original = media.read_bytes()
+
+            response = client.post(edit_url(media), json={"rotate": 90})
+
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("Convert it to MP4", response.json()["detail"])
+            self.assertEqual(media.read_bytes(), original)
+            self.assertFalse(edit_sidecars.backup_path_for(media).exists())
+            self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
 
     def test_a_video_cannot_be_posted_to_the_image_editor(self) -> None:
         with TempMediaFolder() as root:

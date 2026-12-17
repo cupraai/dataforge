@@ -4,20 +4,25 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import io
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import gif_to_mp4
-from constants import EDIT_TEMP_SUFFIX, GIF_MP4_FRAME_RATE
-from testing_fixtures import TempMediaFolder, write_gif
+from PIL import Image
+
+import animation_to_mp4
+from constants import ANIMATION_MP4_FRAME_RATE, EDIT_TEMP_SUFFIX
+from ffmpeg_bin import ffmpeg_path
+from testing_fixtures import TempMediaFolder, write_animated_webp, write_gif
 
 SOURCE = Path("loop.gif")
 DESTINATION = Path("loop.mp4.edit-tmp")
 
 
-def command_for(frame_rate: float = GIF_MP4_FRAME_RATE) -> list[str]:
-    return gif_to_mp4.build_gif_to_mp4_command(
+def command_for(frame_rate: float = ANIMATION_MP4_FRAME_RATE) -> list[str]:
+    return animation_to_mp4.build_animation_to_mp4_command(
         SOURCE, DESTINATION, executable="ffmpeg", frame_rate=frame_rate
     )
 
@@ -30,14 +35,43 @@ def encode_into(command, **_kwargs) -> None:
     Path(command[-1]).write_bytes(b"encoded-bytes")
 
 
+def decoded_frames(video: Path) -> list[Image.Image]:
+    executable = ffmpeg_path()
+    assert executable is not None
+    completed = subprocess.run(
+        [
+            *(executable, "-nostdin", "-v", "error", "-i", str(video), "-map", "0:v:0"),
+            *("-f", "image2pipe", "-c:v", "bmp", "pipe:1"),
+        ],
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    frames: list[Image.Image] = []
+    data = completed.stdout
+    while data:
+        # A BMP's file size sits after its two-byte signature.
+        size = int.from_bytes(data[2:6], "little")
+        frames.append(Image.open(io.BytesIO(data[:size])).convert("RGB"))
+        data = data[size:]
+    return frames
+
+
+def dominant(colour: tuple[int, int, int]) -> str:
+    red, green, _blue = colour
+    if red > 150 and green > 150:
+        return "yellow"
+    return ("red", "green", "blue")[max(range(3), key=lambda index: colour[index])]
+
+
 class TargetNameTests(unittest.TestCase):
     def test_the_mp4_takes_the_gif_stem_in_the_same_folder(self) -> None:
-        target = gif_to_mp4.mp4_target_for(Path("/datasets/sample/loop.gif"))
+        target = animation_to_mp4.mp4_target_for(Path("/datasets/sample/loop.gif"))
 
         self.assertEqual(target, Path("/datasets/sample/loop.mp4"))
 
     def test_only_the_final_suffix_is_replaced(self) -> None:
-        target = gif_to_mp4.mp4_target_for(Path("/datasets/sample/loop.v2.gif"))
+        target = animation_to_mp4.mp4_target_for(Path("/datasets/sample/loop.v2.gif"))
 
         self.assertEqual(target.name, "loop.v2.mp4")
 
@@ -47,7 +81,7 @@ class ConvertStateTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            state = gif_to_mp4.read_gif_to_mp4_state(media)
+            state = animation_to_mp4.read_animation_to_mp4_state(media)
 
             self.assertEqual(state.path, str(media))
             self.assertEqual(state.target, str(root / "loop.mp4"))
@@ -58,7 +92,7 @@ class ConvertStateTests(unittest.TestCase):
             media = write_gif(root, "loop.gif")
             (root / "loop.mp4").write_bytes(b"existing")
 
-            self.assertTrue(gif_to_mp4.read_gif_to_mp4_state(media).target_exists)
+            self.assertTrue(animation_to_mp4.read_animation_to_mp4_state(media).target_exists)
 
 
 class CommandTests(unittest.TestCase):
@@ -95,13 +129,13 @@ class ConvertTests(unittest.TestCase):
             media = write_gif(root, "loop.gif")
             original = media.read_bytes()
 
-            with patch("gif_to_mp4.run_ffmpeg", side_effect=encode_into):
-                response = gif_to_mp4.convert_gif_to_mp4(media, ffmpeg="ffmpeg")
+            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
+                response = animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
 
             target = root / "loop.mp4"
             self.assertEqual(response.path, str(target))
             self.assertEqual(response.size, len(b"encoded-bytes"))
-            self.assertEqual(response.frame_rate, GIF_MP4_FRAME_RATE)
+            self.assertEqual(response.frame_rate, ANIMATION_MP4_FRAME_RATE)
             self.assertEqual(target.read_bytes(), b"encoded-bytes")
             self.assertEqual(media.read_bytes(), original)
 
@@ -112,10 +146,10 @@ class ConvertTests(unittest.TestCase):
             target.write_bytes(b"previous")
 
             with (
-                patch("gif_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")),
+                patch("animation_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")),
                 self.assertRaises(RuntimeError),
             ):
-                gif_to_mp4.convert_gif_to_mp4(media, ffmpeg="ffmpeg")
+                animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
 
             self.assertEqual(target.read_bytes(), b"previous")
 
@@ -128,10 +162,10 @@ class ConvertTests(unittest.TestCase):
                 raise RuntimeError("ffmpeg failed")
 
             with (
-                patch("gif_to_mp4.run_ffmpeg", side_effect=half_encode),
+                patch("animation_to_mp4.run_ffmpeg", side_effect=half_encode),
                 self.assertRaises(RuntimeError),
             ):
-                gif_to_mp4.convert_gif_to_mp4(media, ffmpeg="ffmpeg")
+                animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
 
             leftovers = [entry.name for entry in root.iterdir() if EDIT_TEMP_SUFFIX in entry.name]
             self.assertEqual(leftovers, [])
@@ -142,10 +176,32 @@ class ConvertTests(unittest.TestCase):
 
             with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
                 with self.assertRaises(RuntimeError) as raised:
-                    gif_to_mp4.convert_gif_to_mp4(media)
+                    animation_to_mp4.convert_animation_to_mp4(media)
 
-            self.assertEqual(str(raised.exception), gif_to_mp4.FFMPEG_MISSING_MESSAGE)
+            self.assertEqual(str(raised.exception), animation_to_mp4.FFMPEG_MISSING_MESSAGE)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(ffmpeg_path() is None, "needs ffmpeg")
+class AnimatedWebpEncodeTests(unittest.TestCase):
+    """FFmpeg reads animated WebP from 9.0 on."""
+
+    def test_each_frame_shows_for_its_own_delay(self) -> None:
+        with TempMediaFolder() as root:
+            # Red 0-0.1 s, green 0.1-0.4 s, blue 0.4-0.5 s, yellow 0.5-1.0 s.
+            media = write_animated_webp(root, durations=(100, 300, 100, 500), lossless=True)
+
+            response = animation_to_mp4.convert_animation_to_mp4(media)
+
+            self.assertEqual(Path(response.path), root / "loop.mp4")
+            frames = decoded_frames(root / "loop.mp4")
+            self.assertEqual(len(frames), round(ANIMATION_MP4_FRAME_RATE))
+            shown = [dominant(frame.getpixel((8, 8))) for frame in frames]
+            # At 24 fps a frame starts every 1/24 s; each colour holds from its own start.
+            self.assertEqual(shown[0], "red")
+            self.assertEqual(shown[3:9], ["green"] * 6)
+            self.assertEqual(shown[10:12], ["blue"] * 2)
+            self.assertEqual(shown[13:], ["yellow"] * 11)

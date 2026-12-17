@@ -34,9 +34,9 @@ import { useGalleryItemFileActions } from "@/features/gallery/hooks/useGalleryIt
 import { useGalleryItemKeys } from "@/features/gallery/hooks/useGalleryItemKeys";
 import { useInspectorWidth } from "@/features/gallery/hooks/useInspectorWidth";
 import { useSaveBeforeLeave } from "@/features/gallery/hooks/useSaveBeforeLeave";
-import { useGifFrameCapture } from "@/features/gallery/hooks/useGifFrameCapture";
-import { useGifFrameCount } from "@/features/gallery/hooks/useGifFrameCount";
-import { useGifToMp4 } from "@/features/gallery/hooks/useGifToMp4";
+import { useAnimationFrameCapture } from "@/features/gallery/hooks/useAnimationFrameCapture";
+import { useAnimationFrameCount } from "@/features/gallery/hooks/useAnimationFrameCount";
+import { useAnimationToMp4 } from "@/features/gallery/hooks/useAnimationToMp4";
 import { useMediaResolution } from "@/features/gallery/hooks/useMediaResolution";
 import { useMediaTransfer } from "@/features/gallery/hooks/useMediaTransfer";
 import { useImageEdit } from "@/features/gallery/hooks/useImageEdit";
@@ -81,10 +81,11 @@ import {
   isMotion,
   isVideo,
   isVideoProjectVideo,
+  isWebp,
 } from "@/features/gallery/lib/itemKind";
 import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
 import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
-import { formatFrameOrdinal } from "@/features/gallery/lib/gifFrameCapture";
+import { formatFrameOrdinal } from "@/features/gallery/lib/animationFrameCapture";
 import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import {
   singleFileCopySuccessMessage,
@@ -96,7 +97,7 @@ import {
   schedulePrefetchDialogMedia,
 } from "@/features/gallery/lib/dialogMediaPrefetch";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
-import { GIF_MP4_FRAME_RATE } from "@/shared/constants";
+import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import { classNames } from "@/shared/lib/classNames";
 import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -301,9 +302,16 @@ export function GalleryItemDialog({
   });
 
   const itemIsGif = item ? isGif(item) : false;
+  const itemIsWebp = item ? isWebp(item) : false;
   const itemIsVideo = item ? isVideo(item) : false;
   const itemIsAudio = item ? isAudio(item) : false;
-  const gifFrameCount = useGifFrameCount(item, itemIsGif);
+  const itemHasFrames = itemIsGif || itemIsWebp;
+  const animationFrameCount = useAnimationFrameCount(item, itemHasFrames);
+  // Only its frame count says whether a WebP animates; until it arrives, it might.
+  const webpUncounted = itemIsWebp && animationFrameCount === undefined;
+  const itemIsAnimated = itemIsGif || (itemIsWebp && (animationFrameCount ?? 0) > 1);
+  // Editing would keep only the first frame, so the server refuses an animated WebP.
+  const canEditImageItem = item ? isEditableImage(item) && !itemIsAnimated : false;
   // Editing plays the original, so the problem follows whichever file is on screen.
   const videoSrc =
     item && itemIsVideo
@@ -321,15 +329,15 @@ export function GalleryItemDialog({
     frameMode,
     setFrameMode,
   });
-  const gifCapture = useGifFrameCapture({
+  const animationCapture = useAnimationFrameCapture({
     item,
-    frameCount: gifFrameCount,
+    frameCount: animationFrameCount,
     folderPath: currentFolder,
     onSaved: onCopied,
     frameMode,
     setFrameMode,
   });
-  const frameCapture: FrameCapture = itemIsGif ? gifCapture : videoCapture;
+  const frameCapture: FrameCapture = itemHasFrames ? animationCapture : videoCapture;
 
   const standbyVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoEdit = useVideoEdit({
@@ -359,7 +367,7 @@ export function GalleryItemDialog({
     setEditMode,
   });
 
-  const gifToMp4 = useGifToMp4({ item, onConverted: onCopied });
+  const animationToMp4 = useAnimationToMp4({ item, onConverted: onCopied });
 
   const { transferPicker, overwritePrompt, transferring } = transfer;
   const editApplying = videoEdit.applying || imageEdit.applying || audioEdit.applying;
@@ -368,7 +376,7 @@ export function GalleryItemDialog({
     busyElsewhere:
       leaving ||
       transferring !== null ||
-      gifToMp4.converting ||
+      animationToMp4.converting ||
       frameCapture.saving ||
       editApplying,
     flushPendingSave,
@@ -381,7 +389,7 @@ export function GalleryItemDialog({
     fileActions.deleting ||
     fileActions.renaming ||
     transferring !== null ||
-    gifToMp4.converting;
+    animationToMp4.converting;
   const busy = otherWorkBusy || frameCapture.saving || editApplying || fileActions.converting;
   const parentSuspended = useContext(DialogSuspendedContext);
   const otherOverlayOpen =
@@ -392,7 +400,7 @@ export function GalleryItemDialog({
     revertConfirmOpen ||
     comfyWorkflowOpen ||
     transfer.transferDialogOpen ||
-    gifToMp4.conflict !== null;
+    animationToMp4.conflict !== null;
   const activeEdit =
     item && isEditableVideo(item)
       ? videoEdit
@@ -469,13 +477,16 @@ export function GalleryItemDialog({
   }
 
   // Drop sticky capture on a still or missing destination so the bar needs no scrubber.
-  if (frameMode && (!item || !currentFolder || (!itemIsVideo && !itemIsGif))) {
+  if (
+    frameMode &&
+    (!item || !currentFolder || (!itemIsVideo && !itemIsAnimated && !webpUncounted))
+  ) {
     setFrameMode(false);
   }
 
   if (
     (editMode || revertConfirmOpen) &&
-    (!item || (!isEditableVideo(item) && !isEditableImage(item) && !isEditableAudio(item)))
+    (!item || (!isEditableVideo(item) && !canEditImageItem && !isEditableAudio(item)))
   ) {
     setEditMode(false);
     setRevertConfirmOpen(false);
@@ -546,7 +557,6 @@ export function GalleryItemDialog({
   const canEditVideoItem = item ? isEditableVideo(item) : false;
   const videoEditor = useVideoEditorLauncher();
   const canOpenInVideoEditor = Boolean(videoEditor && item && isVideoProjectVideo(item));
-  const canEditImageItem = item ? isEditableImage(item) : false;
   const canEditAudioItem = item ? isEditableAudio(item) : false;
   const editing = editMode && (canEditVideoItem || canEditImageItem || canEditAudioItem);
   // Open Fill owns Ctrl+Z for its strokes; text fields keep their own undo.
@@ -574,7 +584,7 @@ export function GalleryItemDialog({
   const openMovePicker = useCallback(() => openTransferPicker("move"), [openTransferPicker]);
   const leaveComparison = useCallback(() => setComparingBackup(false), []);
   // Destination folder only; a missing onCopied costs the refresh, not the save.
-  const canCaptureFrame = (itemIsVideo || itemIsGif) && Boolean(currentFolder);
+  const canCaptureFrame = (itemIsVideo || itemIsAnimated) && Boolean(currentFolder);
   useGalleryItemKeys({
     items,
     index,
@@ -792,15 +802,15 @@ export function GalleryItemDialog({
                 disabled={busy}
               />
             )}
-            {itemIsGif && (
+            {itemIsAnimated && (
               <IconButton
                 size={headerActionSize}
                 icon={iconVideo}
                 label={`Convert ${item.name} to MP4`}
-                tooltip={`Convert to MP4 (${GIF_MP4_FRAME_RATE} fps)`}
+                tooltip={`Convert to MP4 (${ANIMATION_MP4_FRAME_RATE} fps)`}
                 tone="accent"
-                busy={gifToMp4.converting}
-                onClick={gifToMp4.convert}
+                busy={animationToMp4.converting}
+                onClick={animationToMp4.convert}
                 disabled={busy}
               />
             )}
@@ -1059,11 +1069,11 @@ export function GalleryItemDialog({
           ) : (
             <ZoomableImage
               // Frame mode swaps in a still; a leftover GIF zoom would apply to a differently decoded image.
-              key={gifCapture.previewUrl ? `${item.path}#frame` : item.path}
+              key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
               className="gallery-item-dialog__media-wrap"
               imgClassName="gallery-item-dialog__img"
               zoomKeys
-              src={gifCapture.previewUrl ?? galleryItemMediaUrl(item)}
+              src={animationCapture.previewUrl ?? galleryItemMediaUrl(item)}
               alt={item.name}
               onLoad={(event) => {
                 const img = event.currentTarget;
@@ -1094,21 +1104,24 @@ export function GalleryItemDialog({
         </div>
 
         {frameCapture.frameMode &&
-          (itemIsGif ? (
+          (itemHasFrames ? (
             <FrameCaptureBar
               min={0}
-              max={Math.max(0, gifCapture.frameCount - 1)}
+              max={Math.max(0, animationCapture.frameCount - 1)}
               step={1}
-              value={gifCapture.frameIndex}
-              ready={gifCapture.ready}
-              saving={gifCapture.saving}
+              value={animationCapture.frameIndex}
+              ready={animationCapture.ready}
+              saving={animationCapture.saving}
               busy={otherWorkBusy}
-              currentLabel={formatFrameOrdinal(gifCapture.frameIndex, gifCapture.frameCount)}
-              totalLabel={String(gifCapture.frameCount)}
-              hint="Frame count loads with the GIF."
-              onValueChange={gifCapture.setFrameIndex}
-              onStepFrame={gifCapture.stepFrame}
-              onSave={gifCapture.saveFrame}
+              currentLabel={formatFrameOrdinal(
+                animationCapture.frameIndex,
+                animationCapture.frameCount,
+              )}
+              totalLabel={String(animationCapture.frameCount)}
+              hint="Frame count loads with the animation."
+              onValueChange={animationCapture.setFrameIndex}
+              onStepFrame={animationCapture.stepFrame}
+              onSave={animationCapture.saveFrame}
             />
           ) : (
             <FrameCaptureBar
@@ -1280,19 +1293,19 @@ export function GalleryItemDialog({
         />
       )}
 
-      {gifToMp4.conflict && (
+      {animationToMp4.conflict && (
         <ConfirmDialog
           title="Replace the existing MP4?"
           description={
             <span>
-              <strong>{gifToMp4.conflict}</strong> already sits beside this GIF. Converting replaces
-              it with a fresh encode of the animation.
+              <strong>{animationToMp4.conflict}</strong> already sits beside this file. Converting
+              replaces it with a fresh encode of the animation.
             </span>
           }
           confirmLabel="Replace"
           confirmVariant="danger"
-          onConfirm={gifToMp4.confirmOverwrite}
-          onCancel={gifToMp4.cancelOverwrite}
+          onConfirm={animationToMp4.confirmOverwrite}
+          onCancel={animationToMp4.cancelOverwrite}
         />
       )}
 

@@ -22,7 +22,7 @@ from constants import (
 from ffmpeg_run import run_ffmpeg
 from schemas import AudioEffects
 from thumbnails import AUDIO_PROXY_SUFFIX
-from video_edit import IDENTITY_EPSILON, atempo_chain, ffmpeg_filters
+from video_edit import IDENTITY_EPSILON, atempo_chain
 from video_project_media import cache_path, cached_render
 
 #: afftdn takes no less.
@@ -256,21 +256,6 @@ def pitch_filters(semitones: int, sample_rate: int) -> list[str]:
 
 def needs_proxy(noise_reduction: float, pitch: int = 0) -> bool:
     return noise_reduction >= IDENTITY_EPSILON or pitch != 0
-
-
-def required_filters(effects: AudioEffects, *, pitch: int = 0) -> set[str]:
-    needed = {name.partition("=")[0] for name in eq_filters(effects)}
-    if effects.noise_reduction >= IDENTITY_EPSILON:
-        needed.update({"afftdn", "asendcmd", "apad", "atrim", "concat", "aevalsrc"})
-    if pitch:
-        needed.update({"asetrate", "aresample", "atempo"})
-    return needed
-
-
-def check_audio_filters(executable: str, effects: AudioEffects, *, pitch: int = 0) -> None:
-    missing = sorted(required_filters(effects, pitch=pitch) - ffmpeg_filters(executable))
-    if missing:
-        raise RuntimeError(f"This ffmpeg has no {', '.join(missing)} filter")
 
 
 def proxy_links(

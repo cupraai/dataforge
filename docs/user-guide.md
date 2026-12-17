@@ -211,8 +211,8 @@ Open a file's editor, make changes, then **Apply**.
 - **The footer** shows what **Apply** writes: the size (with megapixels) and, for videos and audio, the length. A changed value is tinted, with the original crossed out before it, and every other change has its own pill, marked with the icon of the tab it came from.
 - **Masks** blur, pixelate, or black out regions.
 - **Undo before Apply.** `Ctrl+Z` / `Ctrl+Shift+Z` step through the changes since the editor opened or last applied; one slider drag is one step.
-- **Save frame as JPG** writes a video or GIF frame beside the source, named with its timestamp or frame number.
-- **GIF to MP4** converts at 24 fps and asks before overwriting an MP4 of the same name.
+- **Save frame as JPG** writes a frame of a video, GIF, or animated WebP beside the source, named with its timestamp or frame number.
+- **Convert to MP4** turns a GIF or animated WebP into an MP4 at 24 fps and asks before overwriting an MP4 of the same name.
 
 ### Color in the editor
 
@@ -446,6 +446,7 @@ Every format below shows in the gallery and takes a `.txt` caption. AI caption j
 | AVIF | Image | — | — | — | — |
 | HEIC, TIFF/TIF | Image, shown as a converted copy | — | — | — | — |
 | GIF | Animation, frame capture | Convert to MP4 first | — | Yes | — |
+| Animated WebP | Animation, frame capture | Convert to MP4 first | Yes | Yes | — |
 | MP4, MOV, M4V | Playback and frame capture if the browser has the codec | Video | Yes | Yes | Yes |
 | WebM | Playback and frame capture if the browser has the codec | — | — | — | — |
 | AVI, MKV, WMV, FLV | Thumbnail only | — | — | — | — |
@@ -454,7 +455,8 @@ Every format below shows in the gallery and takes a `.txt` caption. AI caption j
 - **HEIC and TIFF.** The viewer shows a WebP copy kept in the thumbnail cache. The file itself is never changed, and caption jobs read the original.
 - **Auto-adjust** covers the image and video editor formats.
 - **Caption jobs** use a GIF's first frame and sample frames across a video, including containers the browser cannot play.
-- **Watermarked GIFs** stay animated GIFs with their frame timing, loop count, and transparency.
+- **Watermarked GIFs and animated WebPs** stay animated, with their frame timing, loop count, and transparency.
+- **Animated WebP** is told apart from a still WebP when the viewer opens it. **Resize**, **Auto-adjust**, and the editor skip it rather than keep only its first frame.
 
 ### Model files
 
@@ -549,7 +551,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `R` | Inspector: mark the file's caption issue resolved |
 | `E` / `F2` | Inspector: edit / rename the file |
 | `S` | Inspector: star or unstar the file |
-| `C` | Inspector: save a frame from a video or GIF |
+| `C` | Inspector: save a frame from a video, GIF, or animated WebP |
 | `F` | Inspector: expand the media view, or dock it beside the gallery again |
 | Wheel, `+` / `-` | Inspector and Fill: zoom an image in / out around the pointer; click toggles zoom, drag pans |
 | `1` / `0` | Inspector and Fill: zoom an image to 100% / fit it |

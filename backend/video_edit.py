@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import lru_cache
 from pathlib import Path
 
 from color_adjust import adjust_lut, is_adjust_identity, is_global_identity, write_cube
@@ -465,45 +464,6 @@ def build_video_filters(
     return ";".join(links), True
 
 
-@lru_cache(maxsize=8)
-def ffmpeg_filters(executable: str) -> frozenset[str]:
-    """Names from ``-filters``, cached per binary: PATH may hold an older ffmpeg than the wheel."""
-    try:
-        result = subprocess.run(
-            [executable, "-hide_banner", "-filters"],
-            capture_output=True,
-            timeout=_PROBE_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except OSError, subprocess.SubprocessError:
-        return frozenset()
-    listing = result.stdout.decode("utf-8", errors="replace")
-    return frozenset(re.findall(r"^\s*\S+\s+(\w+)\s", listing, re.MULTILINE))
-
-
-def required_filters(spec: VideoEditSpec) -> set[str]:
-    adjust = spec.adjust
-    needed: set[str] = set()
-    if not is_global_identity(adjust, spec.effect):
-        needed.add("lut3d")
-    if adjust.noise_reduction > IDENTITY_EPSILON:
-        needed.add("guided")
-    if adjust.definition > IDENTITY_EPSILON:
-        needed.update({"gblur", "lut2"})
-    return needed
-
-
-def check_filters(executable: str, spec: VideoEditSpec) -> None:
-    needed = required_filters(spec)
-    if not needed:
-        return
-    missing = sorted(needed - ffmpeg_filters(executable))
-    if missing:
-        raise RuntimeError(
-            f"This ffmpeg has no {', '.join(missing)} filter; the adjustments need ffmpeg 4.4 or newer"
-        )
-
-
 def probe_stream_color(executable: str, media: Path) -> StreamColor:
     """Matrix and range from ffmpeg's own stream summary, e.g. ``yuvj420p(pc, bt470bg/...)``."""
     try:
@@ -648,7 +608,6 @@ def _apply_claimed(
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
 
     muxer = resolve_muxer(media)
-    check_filters(executable, spec)
 
     start = begin_edit(media)
     source = start.source

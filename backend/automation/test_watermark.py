@@ -13,6 +13,7 @@ from unittest.mock import patch
 from PIL import Image, ImageChops, ImageDraw
 
 import automation.watermark as watermark_module
+from automation.strip_metadata import iter_webp_chunks
 from automation.watermark import (
     FONT_MISSING_MESSAGE,
     IMAGE_MISSING_MESSAGE,
@@ -24,6 +25,7 @@ from automation.watermark import (
     FrameLayer,
     ImageMark,
     TextMark,
+    animated_webp_arguments,
     build_drawtext_filter,
     build_gif_watermark_command,
     build_mark_graph,
@@ -43,6 +45,7 @@ from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
+    write_animated_webp,
     write_gif,
     write_image,
     write_jpeg,
@@ -575,7 +578,7 @@ class WatermarkVideoTests(unittest.TestCase):
         command = commands[0]
         mapped = [command[i + 1] for i, token in enumerate(command) if token == "-map"]
         # Not `-map 0`, which pulls in cover art and data streams.
-        self.assertEqual(mapped, ["[v]", "0:a?"])
+        self.assertEqual(mapped, ["[marked]", "0:a?"])
         graph = command[command.index("-filter_complex") + 1]
         self.assertTrue(graph.startswith("[0:v:0]drawtext="), graph)
 
@@ -1019,6 +1022,85 @@ def box_centre(box: tuple[int, int, int, int]) -> tuple[float, float]:
     return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
+#: Frame 1 is half transparent; none is red, so the red PNG mark is easy to find.
+GREY_FRAMES = ((20, 20, 20, 255), (60, 60, 60, 128), (100, 100, 100, 255), (140, 140, 140, 255))
+
+
+def read_webp(path: Path) -> tuple[list[Image.Image], list[int], dict]:
+    frames: list[Image.Image] = []
+    durations: list[int] = []
+    with Image.open(path) as image:
+        info = dict(image.info)
+        for index in range(image.n_frames):
+            image.seek(index)
+            frames.append(image.convert("RGBA"))
+            durations.append(image.info["duration"])
+    return frames, durations, info
+
+
+def first_frame_codec(path: Path) -> bytes:
+    for chunk_type, chunk in iter_webp_chunks(path.read_bytes()):
+        if chunk_type == b"ANMF":
+            return chunk[24:28]
+    raise AssertionError("no ANMF chunk")
+
+
+class AnimatedWebpArgumentTests(unittest.TestCase):
+    def test_the_loop_count_and_lossless_frames_carry_over(self) -> None:
+        with TempMediaFolder() as root:
+            lossless = write_animated_webp(root, "lossless.webp", loop=3, lossless=True)
+            lossy = write_animated_webp(root, "lossy.webp")
+
+            self.assertEqual(animated_webp_arguments(lossless), ["-lossless", "1", "-loop", "3"])
+            self.assertEqual(animated_webp_arguments(lossy), ["-quality", "90", "-loop", "0"])
+
+
+@unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
+class WatermarkAnimatedWebpEncodeTests(unittest.TestCase):
+    """Before FFmpeg 9.0 these were marked as stills, keeping only the first frame."""
+
+    def test_marks_every_frame_and_keeps_the_timing_loop_and_alpha(self) -> None:
+        store_watermark_png(self)
+        with TempMediaFolder() as root:
+            write_animated_webp(
+                root, durations=(100, 300, 100, 500), loop=3, lossless=True, colours=GREY_FRAMES
+            )
+
+            run_watermark_job(root, text_enabled=False, image_enabled=True, image_size="large")
+
+            copy = watermarked(root, "loop.webp")
+            frames, durations, info = read_webp(copy)
+            self.assertEqual(durations, [100, 300, 100, 500])
+            self.assertEqual(info["loop"], 3)
+            for frame in frames:
+                self.assertIsNotNone(red_box(frame))
+            self.assertEqual([frame.getpixel((5, 5))[3] for frame in frames], [255, 128, 255, 255])
+            self.assertEqual(first_frame_codec(copy), b"VP8L")
+
+    def test_a_lossy_source_is_encoded_lossy(self) -> None:
+        with TempMediaFolder() as root:
+            write_animated_webp(root, colours=GREY_FRAMES)
+
+            run_watermark_job(root, text="Sample Studio")
+
+            self.assertNotEqual(first_frame_codec(watermarked(root, "loop.webp")), b"VP8L")
+
+    def test_the_copy_keeps_exif_and_xmp_unless_they_are_stripped(self) -> None:
+        exif = Image.Exif()
+        exif[0x0131] = "DataForge Test"
+        for strip, expected in ((False, True), (True, False)):
+            with self.subTest(strip=strip), TempMediaFolder() as root:
+                write_animated_webp(root, exif=exif.tobytes(), xmp=b"<x:xmpmeta/>")
+
+                run_watermark_job(root, text="Sample Studio", strip_metadata=strip)
+
+                frames, _, info = read_webp(watermarked(root, "loop.webp"))
+                self.assertEqual(len(frames), 4)
+                self.assertEqual("xmp" in info, expected)
+                with Image.open(watermarked(root, "loop.webp")) as copy:
+                    self.assertEqual(copy.getexif().get(0x0131) == "DataForge Test", expected)
+
+
 class WatermarkPngTests(unittest.TestCase):
     def test_each_position_puts_the_png_where_it_says(self) -> None:
         expected = {
@@ -1388,7 +1470,8 @@ class WatermarkGraphTests(unittest.TestCase):
             command[second_input - 2 : second_input + 2], ["-loop", "1", "-i", "mark.png"]
         )
         graph = command[command.index("-filter_complex") + 1]
-        self.assertTrue(graph.endswith(";[marked]sidedata=mode=delete:type=DISPLAYMATRIX[v]"))
+        self.assertTrue(graph.endswith("[marked]"))
+        self.assertEqual(command[command.index("-map") + 1], "[marked]")
 
     def test_the_gif_command_marks_before_building_palettes(self) -> None:
         command = build_gif_watermark_command(

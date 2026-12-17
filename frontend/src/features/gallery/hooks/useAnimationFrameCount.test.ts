@@ -2,7 +2,7 @@ import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as mediaApi from "@/features/gallery/api/media";
 import { renderHookWithQueryClient } from "@/test/queryClient";
-import { useGifFrameCount } from "./useGifFrameCount";
+import { useAnimationFrameCount } from "./useAnimationFrameCount";
 
 vi.mock("@/shared/lib/defer", () => ({
   deferNonCriticalWork: (run: () => void) => run(),
@@ -10,19 +10,19 @@ vi.mock("@/shared/lib/defer", () => ({
 
 const loop = { path: "C:\\Photos\\loop.gif", modified_at: "2026-06-19T12:00:00+00:00", size: 4096 };
 
-describe("useGifFrameCount", () => {
+describe("useAnimationFrameCount", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("counts again when the GIF at the same path is replaced", async () => {
     const fetchInfo = vi
-      .spyOn(mediaApi, "fetchGifInfo")
+      .spyOn(mediaApi, "fetchAnimationInfo")
       .mockResolvedValueOnce({ frame_count: 10 })
       .mockResolvedValueOnce({ frame_count: 24 });
 
     const { result, rerender } = renderHookWithQueryClient(
-      ({ item }) => useGifFrameCount(item, true),
+      ({ item }) => useAnimationFrameCount(item, true),
       { initialProps: { item: loop } },
     );
     await waitFor(() => expect(result.current).toBe(10));

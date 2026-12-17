@@ -1,4 +1,7 @@
-"""GIF frames are deltas, so frames are cached; Pillow locks the file on Windows."""
+"""GIF and animated WebP frames build on the ones before, so frames are cached.
+
+Pillow locks the file on Windows, so it decodes from bytes.
+"""
 
 from __future__ import annotations
 
@@ -13,10 +16,13 @@ from PIL import Image, ImageSequence, UnidentifiedImageError
 logger = logging.getLogger(__name__)
 
 #: Matches the frontend canvas JPEG quality.
-GIF_FRAME_JPEG_QUALITY = 95
+ANIMATION_FRAME_JPEG_QUALITY = 95
 
 #: One 300-frame 960x720 strip is roughly 30 MB.
-GIF_FRAME_CACHE_BUDGET_BYTES = 128 * 1024 * 1024
+ANIMATION_FRAME_CACHE_BUDGET_BYTES = 128 * 1024 * 1024
+
+#: Pillow opens PNG and JPEG too, so the decoded format is checked.
+_ANIMATED_FORMATS = frozenset({"GIF", "WEBP"})
 
 _MAX_FRAME_COUNT_CACHE = 512
 _frame_count_cache: dict[str, tuple[tuple[int, int], int | None]] = {}
@@ -32,24 +38,26 @@ _decode_locks: dict[str, threading.Lock] = {}
 _decode_locks_lock = threading.Lock()
 
 
-class GifFrameError(Exception):
-    """The GIF could not be read at all."""
+_READ_FAILED = "Failed to read the animation"
 
 
-class GifFrameUnavailableError(GifFrameError):
-    """The GIF has no such frame."""
+class AnimationFrameError(Exception):
+    """The animation could not be read at all."""
+
+
+class AnimationFrameUnavailableError(AnimationFrameError):
+    """The animation has no such frame."""
 
 
 def _count_frames(path: Path) -> int | None:
     try:
         with Image.open(path) as image:
-            # Pillow opens PNG/JPEG too, so check the decoded format.
-            if image.format != "GIF":
+            if image.format not in _ANIMATED_FORMATS:
                 return None
 
             frames = getattr(image, "n_frames", 1)
     except (OSError, UnidentifiedImageError) as exc:
-        logger.debug("GIF frame count failed for %s", path, exc_info=exc)
+        logger.debug("Frame count failed for %s", path, exc_info=exc)
         return None
 
     return frames or None
@@ -63,8 +71,8 @@ def _cache_token(path: Path) -> tuple[int, int] | None:
         return None
 
 
-def gif_frame_count(path: Path) -> int | None:
-    """``None`` if it cannot be read."""
+def animation_frame_count(path: Path) -> int | None:
+    """``None`` if it cannot be read; a still WebP has 1."""
     resolved = str(path.resolve())
     token = _cache_token(path)
     if token is not None:
@@ -84,12 +92,12 @@ def gif_frame_count(path: Path) -> int | None:
     return frames
 
 
-def get_gif_frame_cache_bytes_for_tests() -> int:
+def get_animation_frame_cache_bytes_for_tests() -> int:
     with _frame_strips_lock:
         return _frame_strips_bytes
 
 
-def clear_gif_caches_for_tests() -> None:
+def clear_animation_caches_for_tests() -> None:
     global _frame_strips_bytes
 
     with _frame_count_cache_lock:
@@ -112,62 +120,62 @@ def _flatten(frame: Image.Image) -> Image.Image:
 
 def _encode_jpeg(frame: Image.Image) -> bytes:
     buffer = io.BytesIO()
-    frame.save(buffer, format="JPEG", quality=GIF_FRAME_JPEG_QUALITY)
+    frame.save(buffer, format="JPEG", quality=ANIMATION_FRAME_JPEG_QUALITY)
     return buffer.getvalue()
 
 
-def _read_gif_bytes(path: Path) -> bytes:
+def _read_animation_bytes(path: Path) -> bytes:
     """No decode holds the path, which would lock it on Windows."""
     try:
         return path.read_bytes()
     except OSError as exc:
-        raise GifFrameError("Failed to read GIF") from exc
+        raise AnimationFrameError(_READ_FAILED) from exc
 
 
-def _open_gif(data: bytes) -> Image.Image:
+def _open_animation(data: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(data))
     except (OSError, UnidentifiedImageError) as exc:
-        raise GifFrameError("Failed to read GIF") from exc
+        raise AnimationFrameError(_READ_FAILED) from exc
 
-    if image.format != "GIF":
+    if image.format not in _ANIMATED_FORMATS:
         image.close()
-        raise GifFrameError("Not a GIF")
+        raise AnimationFrameError("Not a GIF or WebP")
 
     return image
 
 
 def _walk_to_frame(path: Path, index: int) -> bytes:
     """O(index), so a last resort."""
-    data = _read_gif_bytes(path)
+    data = _read_animation_bytes(path)
 
     try:
-        with _open_gif(data) as image:
+        with _open_animation(data) as image:
             for position, frame in enumerate(ImageSequence.Iterator(image)):
                 if position == index:
                     return _encode_jpeg(_flatten(frame))
     except (OSError, UnidentifiedImageError) as exc:
-        raise GifFrameError("Failed to read GIF") from exc
+        raise AnimationFrameError(_READ_FAILED) from exc
 
-    raise GifFrameUnavailableError("Frame index is out of range")
+    raise AnimationFrameUnavailableError("Frame index is out of range")
 
 
 def _decode_strip(path: Path) -> list[bytes] | None:
     """``None`` if the strip outgrows the budget."""
-    data = _read_gif_bytes(path)
+    data = _read_animation_bytes(path)
     total = 0
     strip: list[bytes] = []
 
     try:
-        with _open_gif(data) as image:
+        with _open_animation(data) as image:
             for frame in ImageSequence.Iterator(image):
                 encoded = _encode_jpeg(_flatten(frame))
                 total += len(encoded)
-                if total > GIF_FRAME_CACHE_BUDGET_BYTES:
+                if total > ANIMATION_FRAME_CACHE_BUDGET_BYTES:
                     return None
                 strip.append(encoded)
     except (OSError, UnidentifiedImageError) as exc:
-        raise GifFrameError("Failed to read GIF") from exc
+        raise AnimationFrameError(_READ_FAILED) from exc
 
     return strip
 
@@ -195,7 +203,7 @@ def _store_strip(key: str, token: tuple[int, int], strip: list[bytes]) -> None:
         _frame_strips[key] = (token, strip)
         _frame_strips_bytes += size
 
-        while _frame_strips_bytes > GIF_FRAME_CACHE_BUDGET_BYTES and len(_frame_strips) > 1:
+        while _frame_strips_bytes > ANIMATION_FRAME_CACHE_BUDGET_BYTES and len(_frame_strips) > 1:
             _, evicted = _frame_strips.popitem(last=False)
             _frame_strips_bytes -= sum(len(frame) for frame in evicted[1])
 
@@ -217,7 +225,7 @@ def _is_uncacheable(key: str, token: tuple[int, int]) -> bool:
         return (key, token) in _uncacheable_strips
 
 
-def warm_gif_frames(path: Path) -> bool:
+def warm_animation_frames(path: Path) -> bool:
     """Returns whether a strip is now resident."""
     key = str(path.resolve())
     token = _cache_token(path)
@@ -230,7 +238,7 @@ def warm_gif_frames(path: Path) -> bool:
 
         try:
             strip = _decode_strip(path)
-        except GifFrameError:
+        except AnimationFrameError:
             strip = None
 
         if strip is None:
@@ -249,18 +257,18 @@ def _schedule_warm(path: Path, key: str, token: tuple[int, int]) -> None:
     lock.release()
 
     thread = threading.Thread(
-        target=warm_gif_frames,
+        target=warm_animation_frames,
         args=(path,),
-        name=f"gif-warm-{Path(key).name}",
+        name=f"frames-warm-{Path(key).name}",
         daemon=True,
     )
     thread.start()
 
 
-def extract_gif_frame(path: Path, index: int) -> bytes:
-    """Raises GifFrameUnavailableError / GifFrameError."""
+def extract_animation_frame(path: Path, index: int) -> bytes:
+    """Raises AnimationFrameUnavailableError / AnimationFrameError."""
     if index < 0:
-        raise GifFrameUnavailableError("Frame index is out of range")
+        raise AnimationFrameUnavailableError("Frame index is out of range")
 
     key = str(path.resolve())
     token = _cache_token(path)
@@ -272,7 +280,7 @@ def extract_gif_frame(path: Path, index: int) -> bytes:
         return _walk_to_frame(path, index)
 
     if index >= len(strip):
-        raise GifFrameUnavailableError("Frame index is out of range")
+        raise AnimationFrameUnavailableError("Frame index is out of range")
 
     return strip[index]
 
@@ -288,12 +296,12 @@ def keyframe_indices(total_frames: int, count: int) -> list[int]:
     return sorted({round(index * (total_frames - 1) / (count - 1)) for index in range(count)})
 
 
-def extract_gif_first_frame(path: Path) -> Image.Image | None:
+def extract_animation_first_frame(path: Path) -> Image.Image | None:
     """Flatten, since convert("RGB") emits the transparent palette entry."""
     try:
-        data = _read_gif_bytes(path)
-        with _open_gif(data) as image:
+        data = _read_animation_bytes(path)
+        with _open_animation(data) as image:
             return _flatten(image)
-    except (OSError, UnidentifiedImageError, GifFrameError) as exc:
-        logger.error("GIF first frame read failed for %s: %s", path.name, exc)
+    except (OSError, UnidentifiedImageError, AnimationFrameError) as exc:
+        logger.error("First frame read failed for %s: %s", path.name, exc)
         return None

@@ -76,6 +76,8 @@ ENCODER_LISTING = """Encoders:
  A....D libmp3lame           libmp3lame MP3 (MPEG audio layer 3) (codec mp3)
  A....D libopus              libopus Opus (codec opus)
  A....D libvorbis            libvorbis (codec vorbis)
+ V....D libwebp_anim         libwebp WebP image (codec webp)
+ V....D libwebp              libwebp WebP image (codec webp)
 """
 
 
@@ -151,6 +153,11 @@ class CheckFfmpegTests(unittest.TestCase):
         with self.assertRaisesRegex(
             RuntimeError, r"/tools/ffmpeg lacks the libvorbis, libopus encoder"
         ):
+            self._verify("ffmpeg version 9.0.3", encoders=without)
+
+    def test_rejects_a_build_without_the_animated_webp_encoder(self) -> None:
+        without = ENCODER_LISTING.replace(" libwebp_anim ", " png ")
+        with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the libwebp_anim encoder"):
             self._verify("ffmpeg version 9.0.3", encoders=without)
 
     def test_reads_filter_names_whatever_the_flag_column_width(self) -> None:

@@ -15,12 +15,15 @@ from constants import (
     MODEL_EXTENSIONS,
     VIDEO_EDIT_EXTENSIONS,
     VIDEO_EXTENSIONS,
+    WEBP_EXTENSION,
 )
 from filesystem import normalize_user_path, resolve_folder
+from image_io import is_animated_webp
 from schemas import JobResponse
 
 __all__ = [
     "job_response",
+    "resolve_animated_file",
     "resolve_candidate_media",
     "resolve_candidate_source",
     "resolve_captioned_file",
@@ -28,11 +31,11 @@ __all__ = [
     "resolve_editable_image",
     "resolve_editable_video",
     "resolve_folder",
-    "resolve_gif_file",
+    "resolve_frame_counted_file",
     "resolve_image_file",
     "resolve_media_file",
     "resolve_model_file",
-    "resolve_optional_gif_file",
+    "resolve_optional_animated_file",
     "resolve_optional_media_file",
     "resolve_sounding_file",
 ]
@@ -149,23 +152,38 @@ def resolve_editable_video(path: str) -> Path:
     return file_path
 
 
-def resolve_optional_gif_file(path: str) -> Path | None:
+def resolve_optional_animated_file(path: str) -> Path | None:
     """A missing file is an expected outcome."""
     file_path = resolve_optional_media_file(path)
 
-    if file_path is not None and file_path.suffix.lower() != GIF_EXTENSION:
-        raise HTTPException(status_code=400, detail="Only GIF files have extractable frames")
+    if file_path is not None and not _is_animated_file(file_path):
+        raise HTTPException(status_code=400, detail="Only GIF and animated WebP files have frames")
 
     return file_path
 
 
-def resolve_gif_file(path: str) -> Path:
-    file_path = resolve_optional_gif_file(path)
+def resolve_animated_file(path: str) -> Path:
+    file_path = resolve_optional_animated_file(path)
 
     if file_path is None:
         raise HTTPException(status_code=404, detail="Media file not found")
 
     return file_path
+
+
+def resolve_frame_counted_file(path: str) -> Path:
+    """Any WebP, still or not: the viewer asks to learn which it is."""
+    file_path = resolve_media_file(path)
+
+    if file_path.suffix.lower() not in {GIF_EXTENSION, WEBP_EXTENSION}:
+        raise HTTPException(status_code=400, detail="Only GIF and WebP files have frames")
+
+    return file_path
+
+
+def _is_animated_file(path: Path) -> bool:
+    suffix = path.suffix.lower()
+    return suffix == GIF_EXTENSION or (suffix == WEBP_EXTENSION and is_animated_webp(path))
 
 
 def job_response(job) -> JobResponse:

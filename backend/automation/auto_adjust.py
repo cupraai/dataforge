@@ -22,6 +22,7 @@ from edit_sidecars import original_path_for
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import ShouldCancel
 from image_edit import read_image_edit_spec
+from image_io import AnimatedImageError
 from schemas import ColorAdjust, ImageEditSpec, VideoEditSpec
 from video_edit import probe_source, read_edit_spec
 
@@ -139,7 +140,7 @@ def run_auto_adjust_job(
             should_cancel=should_cancel,
         ),
         unchanged=AlreadyAdjustedError,
-        skipped=NothingToAnalyseError,
+        skipped=(NothingToAnalyseError, AnimatedImageError),
         by_kind=True,
         on_progress=on_progress,
         should_cancel=should_cancel,

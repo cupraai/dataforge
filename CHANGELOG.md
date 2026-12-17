@@ -11,6 +11,7 @@ version heading when a minor or major version is cut.
 ### Added
 
 - The loss graph of an external training job marks the lowest loss so far with a green dot.
+- Animated WebP files, such as ComfyUI's animated WebP output, can be stepped through frame by frame, have a frame saved, and be converted to MP4 in the viewer, as GIFs can. **Watermark** keeps them animated, with their frame timing, loop count, transparency and metadata. The editor, **Resize**, **Auto-adjust** and generative fill now refuse or skip them instead of saving only the first frame, and **Check quality** points to **Convert to MP4**.
 
 ### Changed
 

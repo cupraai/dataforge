@@ -15,7 +15,12 @@ from routes._test_client import client
 from schemas import FillBox
 from test_image_fill import ResultsFolder, make_fill, mask_png, painted, solid_asset
 from test_image_fill_workflow import DEFAULT_MODELS, object_info
-from testing_fixtures import TempMediaFolder, claimed_elsewhere, mock_comfy_client
+from testing_fixtures import (
+    TempMediaFolder,
+    claimed_elsewhere,
+    mock_comfy_client,
+    write_animated_webp,
+)
 
 FILL_URL = "/api/media/image-fill"
 
@@ -84,6 +89,16 @@ class StartTests(FillRouteCase):
         response = client.post(url(path=str(clip)), json=self.body())
 
         self.assertEqual(response.status_code, 400)
+
+    def test_an_animated_webp_is_refused_before_anything_runs(self) -> None:
+        media = write_animated_webp(self.root, width=40, height=20)
+
+        response = client.post(url(path=str(media)), json=self.body())
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Convert it to MP4", response.json()["detail"])
+        with image_fill_jobs._lock:
+            self.assertEqual(image_fill_jobs._operations, {})
 
     def test_an_accepted_start_reports_its_operation(self) -> None:
         response = client.post(url(path=str(self.media)), json=self.body())

@@ -39,8 +39,11 @@ _RIFF_SIGNATURE = b"RIFF"
 _WEBP_SIGNATURE = b"WEBP"
 _WEBP_METADATA_CHUNKS = frozenset({b"EXIF", b"XMP "})
 _WEBP_VP8X_CHUNK = b"VP8X"
+_WEBP_ICC_CHUNK = b"ICCP"
 # VP8X feature flags; ICC (0x20) is kept.
 _WEBP_VP8X_METADATA_FLAGS = 0x08 | 0x04
+#: What a rewrite carries over, with the VP8X flag that announces each.
+_WEBP_CARRIED_FLAGS = {_WEBP_ICC_CHUNK: 0x20, b"EXIF": 0x08, b"XMP ": 0x04}
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_IHDR = b"IHDR"
@@ -231,12 +234,11 @@ def strip_jpeg_segments(data: bytes, *, orientation: int = 1) -> bytes:
     raise UnidentifiedImageError("JPEG ended before the image scan")
 
 
-def strip_webp_chunks(data: bytes, *, orientation: int = 1) -> bytes:
-    """Drop EXIF and XMP chunks; Pillow would re-compress. Only VP8X files carry EXIF."""
+def iter_webp_chunks(data: bytes) -> Iterator[tuple[bytes, bytes]]:
+    """Each chunk's type and its bytes, header and pad byte included."""
     if len(data) < 12 or data[:4] != _RIFF_SIGNATURE or data[8:12] != _WEBP_SIGNATURE:
         raise UnidentifiedImageError("Not a WebP file")
 
-    kept: list[bytes] = []
     index = 12
     while index + 8 <= len(data):
         chunk_type = data[index : index + 4]
@@ -246,22 +248,36 @@ def strip_webp_chunks(data: bytes, *, orientation: int = 1) -> bytes:
         if end > len(data):
             raise UnidentifiedImageError("Truncated WebP chunk")
 
-        if chunk_type in _WEBP_METADATA_CHUNKS:
-            index = end
-            continue
-
-        payload = data[index:end]
-        if chunk_type == _WEBP_VP8X_CHUNK and size >= 1:
-            # Decoders look for EXIF the flags announce.
-            flags = data[index + 8] & ~_WEBP_VP8X_METADATA_FLAGS
-            if orientation != 1:
-                flags |= _WEBP_VP8X_EXIF_FLAG
-            payload = payload[:8] + bytes([flags]) + payload[9:]
-        kept.append(payload)
+        yield chunk_type, data[index:end]
         index = end
 
     if index != len(data):
         raise UnidentifiedImageError("Truncated WebP chunk")
+
+
+def _webp_from_chunks(chunks: list[bytes]) -> bytes:
+    body = b"".join(chunks)
+    return _RIFF_SIGNATURE + (len(body) + 4).to_bytes(4, "little") + _WEBP_SIGNATURE + body
+
+
+def _with_vp8x_flags(chunk: bytes, flags: int) -> bytes:
+    return chunk[:8] + bytes([flags]) + chunk[9:]
+
+
+def strip_webp_chunks(data: bytes, *, orientation: int = 1) -> bytes:
+    """Drop EXIF and XMP chunks; Pillow would re-compress. Only VP8X files carry EXIF."""
+    kept: list[bytes] = []
+    for chunk_type, chunk in iter_webp_chunks(data):
+        if chunk_type in _WEBP_METADATA_CHUNKS:
+            continue
+
+        if chunk_type == _WEBP_VP8X_CHUNK and len(chunk) > 8:
+            # Decoders look for EXIF the flags announce.
+            flags = chunk[8] & ~_WEBP_VP8X_METADATA_FLAGS
+            if orientation != 1:
+                flags |= _WEBP_VP8X_EXIF_FLAG
+            chunk = _with_vp8x_flags(chunk, flags)
+        kept.append(chunk)
 
     if orientation != 1 and kept and kept[0][:4] == _WEBP_VP8X_CHUNK:
         # Where the stripped chunk sat.
@@ -269,8 +285,32 @@ def strip_webp_chunks(data: bytes, *, orientation: int = 1) -> bytes:
         padding = b"\x00" * (len(exif) & 1)
         kept.append(b"EXIF" + len(exif).to_bytes(4, "little") + exif + padding)
 
-    body = b"".join(kept)
-    return _RIFF_SIGNATURE + (len(body) + 4).to_bytes(4, "little") + _WEBP_SIGNATURE + body
+    return _webp_from_chunks(kept)
+
+
+def copy_webp_metadata(source: bytes, target: bytes) -> bytes:
+    """``target`` with the ICC profile, EXIF and XMP of ``source``, which replace its own.
+
+    Only an extended (VP8X) ``target`` can carry them, as every animated WebP is.
+    """
+    carried = {
+        chunk_type: chunk
+        for chunk_type, chunk in iter_webp_chunks(source)
+        if chunk_type in _WEBP_CARRIED_FLAGS
+    }
+    chunks = list(iter_webp_chunks(target))
+    if not chunks or chunks[0][0] != _WEBP_VP8X_CHUNK or len(chunks[0][1]) <= 8:
+        raise UnidentifiedImageError("Only an extended WebP can carry metadata")
+
+    vp8x = chunks[0][1]
+    flags = vp8x[8]
+    for chunk_type in carried:
+        flags |= _WEBP_CARRIED_FLAGS[chunk_type]
+    rest = [chunk for chunk_type, chunk in chunks[1:] if chunk_type not in carried]
+    # The container's order: ICC straight after VP8X, EXIF and XMP after the image data.
+    icc = [carried[_WEBP_ICC_CHUNK]] if _WEBP_ICC_CHUNK in carried else []
+    metadata = [carried[name] for name in (b"EXIF", b"XMP ") if name in carried]
+    return _webp_from_chunks([_with_vp8x_flags(vp8x, flags), *icc, *rest, *metadata])
 
 
 _IMAGE_STRIPPERS: dict[str, Callable[..., bytes]] = {

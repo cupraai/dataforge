@@ -13,6 +13,8 @@ isolate_test_database()
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
 from automation.strip_metadata import (
+    copy_webp_metadata,
+    iter_webp_chunks,
     list_strip_metadata_files,
     run_strip_metadata_job,
     strip_file_metadata,
@@ -28,6 +30,7 @@ from testing_fixtures import (
     TempMediaFolder,
     make_minimal_mp4_bytes,
     png_chunk,
+    write_animated_webp,
     write_edit_backup,
     write_edit_spec,
     write_gif,
@@ -254,6 +257,53 @@ class StripWebpMetadataTests(unittest.TestCase):
             strip_file_metadata(media)
 
             self.assertEqual(media.read_bytes(), original)
+
+
+class CopyWebpMetadataTests(unittest.TestCase):
+    def test_the_target_takes_the_source_profile_exif_and_xmp_in_container_order(self) -> None:
+        exif = Image.Exif()
+        exif[CAMERA_MAKE_TAG] = "Example Camera"
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        with TempMediaFolder() as root:
+            source = root / "source.webp"
+            frames = [Image.new("RGB", (16, 16), colour) for colour in ((9, 9, 9), (99, 99, 99))]
+            frames[0].save(
+                source,
+                save_all=True,
+                append_images=frames[1:],
+                exif=exif.tobytes(),
+                xmp=b"<x:xmpmeta/>",
+                icc_profile=profile,
+            )
+            target = write_animated_webp(root, "target.webp")
+
+            copied = copy_webp_metadata(source.read_bytes(), target.read_bytes())
+            (root / "copied.webp").write_bytes(copied)
+
+            order = [chunk_type for chunk_type, _ in iter_webp_chunks(copied)]
+            self.assertEqual(order[:3], [b"VP8X", b"ICCP", b"ANIM"])
+            self.assertEqual(order[-2:], [b"EXIF", b"XMP "])
+            self.assertEqual(webp_chunks(copied)[b"VP8X"][0] & 0x2C, 0x2C)
+            with Image.open(root / "copied.webp") as opened:
+                self.assertEqual(opened.n_frames, 4)
+                self.assertEqual(opened.getexif()[CAMERA_MAKE_TAG], "Example Camera")
+                self.assertEqual(opened.info["icc_profile"], profile)
+                self.assertEqual(opened.info["xmp"], b"<x:xmpmeta/>")
+
+    def test_a_source_without_metadata_leaves_the_target_as_it_was(self) -> None:
+        with TempMediaFolder() as root:
+            target = write_animated_webp(root).read_bytes()
+
+            self.assertEqual(
+                copy_webp_metadata(write_image(root, "plain.webp").read_bytes(), target), target
+            )
+
+    def test_a_truncated_chunk_is_refused(self) -> None:
+        with TempMediaFolder() as root:
+            data = write_animated_webp(root).read_bytes()
+
+            with self.assertRaises(UnidentifiedImageError):
+                list(iter_webp_chunks(data[:-3]))
 
 
 class StripPngMetadataTests(unittest.TestCase):

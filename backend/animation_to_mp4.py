@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from constants import GIF_MP4_EXTENSION, GIF_MP4_FRAME_RATE
+from constants import ANIMATION_MP4_EXTENSION, ANIMATION_MP4_FRAME_RATE
 from edit_sidecars import (
     discard_edit_state,
     stale_path_for,
@@ -16,33 +16,33 @@ from ffmpeg_bin import require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, ShouldCancel, run_ffmpeg
 from file_publish import publish_replacing, unlink_quietly
 from media_claims import claim
-from schemas import GifToMp4Response, GifToMp4StateResponse
+from schemas import AnimationToMp4Response, AnimationToMp4StateResponse
 
-FFMPEG_MISSING_MESSAGE = "ffmpeg is required to convert a GIF"
+FFMPEG_MISSING_MESSAGE = "ffmpeg is required to convert an animation to MP4"
 
-GIF_TO_MP4_TIMEOUT_SECONDS = 900
+ANIMATION_TO_MP4_TIMEOUT_SECONDS = 900
 
 
 def mp4_target_for(media: Path) -> Path:
-    return media.with_suffix(GIF_MP4_EXTENSION)
+    return media.with_suffix(ANIMATION_MP4_EXTENSION)
 
 
-def read_gif_to_mp4_state(media: Path) -> GifToMp4StateResponse:
+def read_animation_to_mp4_state(media: Path) -> AnimationToMp4StateResponse:
     target = mp4_target_for(media)
 
-    return GifToMp4StateResponse(
+    return AnimationToMp4StateResponse(
         path=str(media),
         target=str(target),
         target_exists=target.is_file(),
     )
 
 
-def build_gif_to_mp4_command(
+def build_animation_to_mp4_command(
     source: Path,
     destination: Path,
     *,
     executable: str,
-    frame_rate: float = GIF_MP4_FRAME_RATE,
+    frame_rate: float = ANIMATION_MP4_FRAME_RATE,
 ) -> list[str]:
     """``yuv420p`` cannot express an odd dimension."""
     return [
@@ -71,28 +71,28 @@ def build_gif_to_mp4_command(
     ]
 
 
-def convert_gif_to_mp4(
+def convert_animation_to_mp4(
     media: Path,
     *,
     ffmpeg: str | None = None,
     should_cancel: ShouldCancel | None = None,
-) -> GifToMp4Response:
+) -> AnimationToMp4Response:
     """Failure leaves an existing MP4 byte-identical."""
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
 
     target = mp4_target_for(media)
-    # Two GIFs can never share a destination.
+    # The target, not the source: a GIF and a WebP of one stem share it.
     with claim([target], "render") as held:
         sweep_edit_temp_files(target.parent)
 
         temp_path = temp_path_for(target)
-        command = build_gif_to_mp4_command(media, temp_path, executable=executable)
+        command = build_animation_to_mp4_command(media, temp_path, executable=executable)
 
         try:
             run_ffmpeg(
                 command,
                 should_cancel=held.cancel_check(should_cancel),
-                timeout=GIF_TO_MP4_TIMEOUT_SECONDS,
+                timeout=ANIMATION_TO_MP4_TIMEOUT_SECONDS,
             )
             publish_replacing(temp_path, target, stale_path_for(target))
         finally:
@@ -102,9 +102,9 @@ def convert_gif_to_mp4(
         discard_edit_state(target)
 
     stat = target.stat()
-    return GifToMp4Response(
+    return AnimationToMp4Response(
         path=str(target),
         size=stat.st_size,
         modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
-        frame_rate=GIF_MP4_FRAME_RATE,
+        frame_rate=ANIMATION_MP4_FRAME_RATE,
     )

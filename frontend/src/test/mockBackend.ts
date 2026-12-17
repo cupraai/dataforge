@@ -1,5 +1,6 @@
 import { vi } from "vite-plus/test";
 import { clearFolderScrollMemory } from "@/features/folder/lib/folderScrollMemory";
+import { WEBP_EXTENSION } from "@/shared/constants";
 import type {
   AppSettingKey,
   AppSettingsResponse,
@@ -66,6 +67,8 @@ export interface MockBackendOptions {
   workflows?: Workflow[];
   /** The notification feed; empty unless a test needs history. */
   notifications?: NotificationRecord[];
+  /** Frame counts keyed by media path; absent, a WebP is a still and anything else has 24. */
+  animationFrames?: Record<string, number>;
 }
 
 function normalizeFolderKey(path: string | null | undefined): string | undefined {
@@ -1224,11 +1227,13 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       });
     }
 
-    if (url.pathname === "/api/gif-info") {
-      return jsonResponse({ frame_count: 24 });
+    if (url.pathname === "/api/animation-info") {
+      const path = url.searchParams.get("path") ?? "";
+      const fallback = path.toLowerCase().endsWith(WEBP_EXTENSION) ? 1 : 24;
+      return jsonResponse({ frame_count: options.animationFrames?.[path] ?? fallback });
     }
 
-    if (url.pathname === "/api/gif-frame") {
+    if (url.pathname === "/api/animation-frame") {
       return new Response(MINIMAL_PNG, {
         status: 200,
         headers: {

@@ -12,17 +12,19 @@ from urllib.parse import quote
 import mutagen
 from PIL import Image
 
+from animation_frames import clear_animation_caches_for_tests
 from audio_info import adts_duration
 from constants import EDIT_BACKUP_SUFFIX
 from ffmpeg_bin import ffmpeg_path
-from gif_frames import clear_gif_caches_for_tests
 from routes._test_client import client
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
     claimed_elsewhere,
     private_trash,
+    write_animated_webp,
     write_gif,
+    write_image,
     write_jpeg,
     write_media,
     write_mp4_video,
@@ -667,42 +669,65 @@ class ThumbnailEndpointTests(unittest.TestCase):
             self.assertEqual(first.content, second.content)
 
 
-class GifInfoEndpointTests(unittest.TestCase):
+class AnimationInfoEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_gif_caches_for_tests()
+        clear_animation_caches_for_tests()
 
     def test_reports_the_frame_count(self) -> None:
         with TempMediaFolder() as root:
             media = write_gif(root, frames=24)
 
-            response = client.get(f"/api/gif-info?path={quote(str(media))}")
+            response = client.get(f"/api/animation-info?path={quote(str(media))}")
 
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {"frame_count": 24})
 
+    def test_answers_for_every_webp_so_the_viewer_can_ask_on_open(self) -> None:
+        with TempMediaFolder() as root:
+            animated = write_animated_webp(root)
+            still = write_image(root, "still.webp")
+
+            for media, count in ((animated, 4), (still, 1)):
+                response = client.get(f"/api/animation-info?path={quote(str(media))}")
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"frame_count": count})
+
     def test_rejects_media_that_is_not_a_gif(self) -> None:
         with TempMediaFolder() as root:
             for media in (write_media(root, "sunset.png"), write_mp4_video(root)):
-                response = client.get(f"/api/gif-info?path={quote(str(media))}")
+                response = client.get(f"/api/animation-info?path={quote(str(media))}")
 
                 self.assertEqual(response.status_code, 400)
 
     def test_returns_404_for_missing_media(self) -> None:
         with TempMediaFolder() as root:
-            response = client.get(f"/api/gif-info?path={quote(str(root / 'missing.gif'))}")
+            response = client.get(f"/api/animation-info?path={quote(str(root / 'missing.gif'))}")
 
             self.assertEqual(response.status_code, 404)
 
 
-class GifFrameEndpointTests(unittest.TestCase):
+class AnimationFrameEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        clear_gif_caches_for_tests()
+        clear_animation_caches_for_tests()
+
+    def test_serves_an_animated_webp_frame_and_refuses_a_still_one(self) -> None:
+        with TempMediaFolder() as root:
+            animated = write_animated_webp(root)
+            still = write_image(root, "still.webp")
+
+            served = client.get(f"/api/animation-frame?path={quote(str(animated))}&frame=3")
+            refused = client.get(f"/api/animation-frame?path={quote(str(still))}&frame=0")
+
+            self.assertEqual(served.status_code, 200)
+            self.assertTrue(served.content.startswith(b"\xff\xd8"))
+            self.assertEqual(refused.status_code, 400)
 
     def test_serves_a_frame_as_jpeg(self) -> None:
         with TempMediaFolder() as root:
             media = write_gif(root, frames=24)
 
-            response = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=7")
+            response = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=7")
 
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.headers["content-type"], "image/jpeg")
@@ -712,8 +737,8 @@ class GifFrameEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, frames=6)
 
-            default = client.get(f"/api/gif-frame?path={quote(str(media))}")
-            explicit = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=0")
+            default = client.get(f"/api/animation-frame?path={quote(str(media))}")
+            explicit = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=0")
 
             self.assertEqual(default.status_code, 200)
             self.assertEqual(default.content, explicit.content)
@@ -722,7 +747,7 @@ class GifFrameEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, frames=5)
 
-            response = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=5")
+            response = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=5")
 
             self.assertEqual(response.status_code, 404)
 
@@ -730,20 +755,20 @@ class GifFrameEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, frames=5)
 
-            response = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=-1")
+            response = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=-1")
 
             self.assertEqual(response.status_code, 422)
 
     def test_rejects_media_that_is_not_a_gif(self) -> None:
         with TempMediaFolder() as root:
             for media in (write_media(root, "sunset.png"), write_mp4_video(root)):
-                response = client.get(f"/api/gif-frame?path={quote(str(media))}")
+                response = client.get(f"/api/animation-frame?path={quote(str(media))}")
 
                 self.assertEqual(response.status_code, 400)
 
     def test_returns_404_for_missing_media(self) -> None:
         with TempMediaFolder() as root:
-            response = client.get(f"/api/gif-frame?path={quote(str(root / 'missing.gif'))}")
+            response = client.get(f"/api/animation-frame?path={quote(str(root / 'missing.gif'))}")
 
             self.assertEqual(response.status_code, 404)
 
@@ -752,9 +777,11 @@ class GifFrameEndpointTests(unittest.TestCase):
             media = write_gif(root, frames=4)
 
             missing = client.get(
-                f"/api/gif-frame?path={quote(str(root / 'missing.gif'))}&optional=1"
+                f"/api/animation-frame?path={quote(str(root / 'missing.gif'))}&optional=1"
             )
-            past_end = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=9&optional=1")
+            past_end = client.get(
+                f"/api/animation-frame?path={quote(str(media))}&frame=9&optional=1"
+            )
 
             self.assertEqual(missing.status_code, 204)
             self.assertEqual(past_end.status_code, 204)
@@ -764,8 +791,8 @@ class GifFrameEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, frames=4)
 
-            versioned = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=1&v=abc")
-            plain = client.get(f"/api/gif-frame?path={quote(str(media))}&frame=1")
+            versioned = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=1&v=abc")
+            plain = client.get(f"/api/animation-frame?path={quote(str(media))}&frame=1")
 
             self.assertIn("immutable", versioned.headers["cache-control"])
             self.assertIn("no-cache", plain.headers["cache-control"])
