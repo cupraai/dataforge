@@ -13,6 +13,8 @@ export interface LossGraphGeometry {
   xs: number[];
   rawYs: number[];
   trendYs: number[];
+  /** The first point with the lowest loss. */
+  lowestIndex: number;
   rawPath: string;
   trendPath: string;
   areaPath: string;
@@ -66,6 +68,7 @@ export function lossGraphGeometry(points: readonly TrainingLossPoint[]): LossGra
     xs,
     rawYs,
     trendYs,
+    lowestIndex: losses.reduce((lowest, loss, i) => (loss < losses[lowest] ? i : lowest), 0),
     rawPath: linePath(xs, rawYs),
     trendPath,
     areaPath: `${trendPath}L${LOSS_GRAPH_WIDTH} ${LOSS_GRAPH_HEIGHT}L0 ${LOSS_GRAPH_HEIGHT}Z`,

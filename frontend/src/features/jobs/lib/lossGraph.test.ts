@@ -61,6 +61,17 @@ describe("lossGraphGeometry", () => {
     expect(Math.max(...geometry.rawYs)).toBeLessThanOrEqual(LOSS_GRAPH_HEIGHT);
     expect(geometry.areaPath.endsWith("Z")).toBe(true);
   });
+
+  it("finds the first point with the lowest loss", () => {
+    const geometry = lossGraphGeometry([
+      { step: 1, loss: 0.3 },
+      { step: 2, loss: 0.1 },
+      { step: 3, loss: 0.2 },
+      { step: 4, loss: 0.1 },
+    ])!;
+
+    expect(geometry.lowestIndex).toBe(1);
+  });
 });
 
 describe("nearestPointIndex", () => {

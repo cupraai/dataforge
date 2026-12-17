@@ -1,6 +1,7 @@
 @use "../abstracts/mixins" as *;
 
-// A card-wide loss sparkline: faint per-point loss, the smoothed trend in the accent over a wash.
+// A card-wide loss sparkline: faint per-point loss, the smoothed trend in the accent over a wash,
+// a success dot on the lowest loss.
 .loss-graph {
   position: relative;
   height: 2.5rem;
@@ -42,6 +43,7 @@
     stroke-dasharray: 2 2;
   }
 
+  &__lowest,
   &__marker {
     position: absolute;
     width: 0.5rem;
@@ -51,6 +53,10 @@
     background: var(--accent);
     transform: translate(-50%, -50%);
     pointer-events: none;
+  }
+
+  &__lowest {
+    background: var(--success);
   }
 
   &__readout {

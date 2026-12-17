@@ -8,6 +8,10 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Added
+
+- The loss graph of an external training job marks the lowest loss so far with a green dot.
+
 ## 0.20.0 - 2026-12-17
 
 ### Added

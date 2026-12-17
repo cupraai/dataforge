@@ -112,7 +112,9 @@ describe("ExternalJobCard", () => {
 
     renderWithQueryClient(<ExternalJobCard job={fizgigRun} />);
 
-    const graph = await screen.findByRole("img", { name: "Loss from step 10 to step 20" });
+    const graph = await screen.findByRole("img", {
+      name: "Loss from step 10 to step 20, lowest 0.1500 at step 20",
+    });
     expect(fetchLoss).toHaveBeenCalledWith("fizgig", fizgigRun.name, expect.any(AbortSignal));
     const progress = screen.getByRole("progressbar");
     expect(graph.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();

@@ -1,9 +1,10 @@
-import { useMemo, useState, type PointerEvent } from "react";
+import { useMemo, useState, type CSSProperties, type PointerEvent } from "react";
 import {
   LOSS_GRAPH_HEIGHT,
   LOSS_GRAPH_WIDTH,
   lossGraphGeometry,
   nearestPointIndex,
+  type LossGraphGeometry,
 } from "@/features/jobs/lib/lossGraph";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
@@ -13,6 +14,14 @@ const LOSS_DIGITS = 4;
 
 interface LossGraphProps {
   points: readonly TrainingLossPoint[];
+}
+
+/** Places a dot over point `index`; dots sit outside the stretched SVG, so they stay round. */
+function pointPosition(geometry: LossGraphGeometry, index: number): CSSProperties {
+  return {
+    left: `${(geometry.xs[index] / LOSS_GRAPH_WIDTH) * 100}%`,
+    top: `${(geometry.rawYs[index] / LOSS_GRAPH_HEIGHT) * 100}%`,
+  };
 }
 
 /** A card-wide sparkline of a run's loss: each point faint, the smoothed trend on top. */
@@ -25,6 +34,7 @@ export function LossGraph({ points }: LossGraphProps) {
   const index = hovered !== null && hovered < points.length ? hovered : null;
   const first = points[0];
   const last = points[points.length - 1];
+  const lowest = points[geometry.lowestIndex];
 
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -40,7 +50,7 @@ export function LossGraph({ points }: LossGraphProps) {
         viewBox={`0 0 ${LOSS_GRAPH_WIDTH} ${LOSS_GRAPH_HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Loss from step ${formatCount(first.step)} to step ${formatCount(last.step)}`}
+        aria-label={`Loss from step ${formatCount(first.step)} to step ${formatCount(last.step)}, lowest ${lowest.loss.toFixed(LOSS_DIGITS)} at step ${formatCount(lowest.step)}`}
         onPointerMove={handlePointerMove}
         onPointerLeave={() => setHovered(null)}
       >
@@ -62,16 +72,10 @@ export function LossGraph({ points }: LossGraphProps) {
           />
         )}
       </svg>
+      <span className="loss-graph__lowest" style={pointPosition(geometry, geometry.lowestIndex)} />
       {index !== null && (
         <>
-          {/* Outside the stretched SVG, so the marker stays round. */}
-          <span
-            className="loss-graph__marker"
-            style={{
-              left: `${(geometry.xs[index] / LOSS_GRAPH_WIDTH) * 100}%`,
-              top: `${(geometry.rawYs[index] / LOSS_GRAPH_HEIGHT) * 100}%`,
-            }}
-          />
+          <span className="loss-graph__marker" style={pointPosition(geometry, index)} />
           <span
             className={classNames(
               "loss-graph__readout",

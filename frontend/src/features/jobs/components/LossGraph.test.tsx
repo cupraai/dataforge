@@ -15,10 +15,28 @@ describe("LossGraph", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("names the steps it covers", () => {
+  it("names the steps it covers and its lowest loss", () => {
     render(<LossGraph points={points} />);
 
-    expect(screen.getByRole("img", { name: "Loss from step 100 to step 300" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Loss from step 100 to step 300, lowest 0.1235 at step 300",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the lowest loss", () => {
+    const { container } = render(
+      <LossGraph
+        points={[
+          { step: 100, loss: 0.3 },
+          { step: 200, loss: 0.1 },
+          { step: 300, loss: 0.2 },
+        ]}
+      />,
+    );
+
+    expect(container.querySelector(".loss-graph__lowest")).toHaveStyle({ left: "50%" });
   });
 
   it("reads out the point under the pointer until it leaves", () => {
