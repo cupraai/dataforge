@@ -93,15 +93,18 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
-  it("plays the logo's bonk to its end after the pointer leaves", async () => {
+  it("bonks the logo when it is pressed, not hovered, and plays the bonk to its end", async () => {
     const user = userEvent.setup();
     stubViewportWidth(1920);
     renderSidebar();
     const brand = screen.getByText("DataForge");
     const mark = brand.querySelector("svg") as SVGSVGElement;
 
-    await user.hover(brand);
-    await user.unhover(brand);
+    await user.hover(mark);
+    expect(mark).not.toHaveClass("brand-mark--bonk");
+
+    await user.pointer({ keys: "[MouseLeft]", target: mark });
+    await user.unhover(mark);
     expect(mark).toHaveClass("brand-mark--bonk");
 
     // A part's animation ending bubbles up, but only the root's marks the end of the play.
@@ -113,7 +116,7 @@ describe("WorkspaceSidebar", () => {
     fireEvent.animationEnd(mark, { animationName: "brand-mark-done-bonk" });
     expect(mark).not.toHaveClass("brand-mark--bonk");
 
-    await user.hover(brand);
+    await user.pointer({ keys: "[MouseLeft]", target: mark });
     expect(mark).toHaveClass("brand-mark--bonk");
   });
 

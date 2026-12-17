@@ -9,6 +9,10 @@ export const BRAND_IDLE_ANIMATIONS = [
   "twinkle",
   "dance",
   "doze",
+  "wink",
+  "shine",
+  "think",
+  "music",
 ] as const satisfies readonly BrandMarkAnimation[];
 export type BrandIdleAnimation = (typeof BRAND_IDLE_ANIMATIONS)[number];
 
@@ -30,7 +34,7 @@ export function pickIdleAnimation(
 }
 
 /**
- * The sidebar logo's animation: `bonk` plays when pointed at, and now and then it plays an idle
+ * The sidebar logo's animation: `bonk` plays when it is pressed, and now and then it plays an idle
  * one of its own. Idles skip a hidden tab, reduced motion, and a play already running.
  */
 export function useBrandAnimation() {

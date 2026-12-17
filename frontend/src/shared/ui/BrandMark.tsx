@@ -1,4 +1,4 @@
-import { type AnimationEvent } from "react";
+import { type AnimationEvent, type PointerEvent, useId } from "react";
 import { classNames } from "@/shared/lib/classNames";
 
 export type BrandMarkAnimation =
@@ -9,6 +9,10 @@ export type BrandMarkAnimation =
   | "twinkle"
   | "dance"
   | "doze"
+  | "wink"
+  | "shine"
+  | "think"
+  | "music"
   | "loading";
 
 /** Rows of pixels from (x, y); each letter is a palette key, "." is empty. */
@@ -68,6 +72,11 @@ const EYES_HAPPY: PixelArt = {
   y: 5,
   rows: ["..o......o..", ".o.o....o.o.", "o...o..o...o"],
 };
+const EYES_WINK: PixelArt = {
+  x: 11,
+  y: 5,
+  rows: ["woo.......", "ooo.......", "ooo....ooo", "ooo......."],
+};
 const BLUSH: PixelArt = { x: 9, y: 9, rows: ["pp..........pp"] };
 
 const SPARK = [".y.", "yzy", ".y."];
@@ -87,6 +96,29 @@ const DUST: readonly PixelArt[] = [
 const DREAM: PixelArt = { x: 19, y: -5, rows: ["aaaa", "..a.", ".a..", "aaaa"] };
 const DREAMS: readonly PixelArt[] = [DREAM, DREAM];
 const HEART: PixelArt = { x: 16, y: -5, rows: [".h.h.", "hhhhh", ".hhh.", "..h.."] };
+// A star that glints beside the winking eye: a dot, then the full spark.
+const STAR: readonly PixelArt[] = [
+  { x: 23, y: 1, rows: ["z"] },
+  { x: 22, y: 0, rows: SPARK },
+];
+// The idea: a "?" above the head that turns into a "!".
+const THOUGHT: readonly PixelArt[] = [
+  { x: 16, y: -6, rows: [".aa.", "a..a", "..a.", "....", "..a."] },
+  { x: 17, y: -7, rows: ["yy", "yy", "yy", "..", "yy"] },
+];
+// Two notes that float up from the same spot, one after the other.
+const NOTE: PixelArt = { x: 17, y: -6, rows: ["..aa.", "..a.a", "..a..", "aaa..", "aa..."] };
+const NOTES: readonly PixelArt[] = [NOTE, NOTE];
+// A diagonal glint that components/_brand-mark.scss sweeps left to right across the head, clipped
+// to the head's colored pixels so it passes under the eyes and never over the outline.
+const GLINT: PixelArt = {
+  x: -8,
+  y: 1,
+  rows: Array.from({ length: 11 }, (_, row) => {
+    const at = Math.floor((10 - row) / 2);
+    return ".".repeat(at) + "sww" + ".".repeat(5 - at);
+  }),
+};
 
 /** One path per palette key; each row's run of a key is one rectangle. */
 function pixelPaths({ x = 0, y = 0, rows }: PixelArt): [key: string, d: string][] {
@@ -116,15 +148,24 @@ function Pixels({ art, className }: { art: PixelArt; className?: string }) {
   );
 }
 
+// The head's colored pixels as one path: the glint's clip.
+const HEAD_FILL = pixelPaths(ANVIL_HEAD)
+  .filter(([key]) => key !== "o")
+  .map(([, d]) => d)
+  .join("");
+
 interface BrandMarkProps {
   animation?: BrandMarkAnimation | null;
   className?: string;
+  onPointerDown?: (event: PointerEvent<SVGSVGElement>) => void;
   /** A one-shot `animation` finished; never called for the looping "loading". */
   onDone?: () => void;
 }
 
 /** The DataForge anvil. Each `animation` moves its parts; see components/_brand-mark.scss. */
-export function BrandMark({ animation, className, onDone }: BrandMarkProps) {
+export function BrandMark({ animation, className, onDone, onPointerDown }: BrandMarkProps) {
+  const clipId = useId();
+
   // Parts' own animations bubble here too; only the root's timer marks the end of the play.
   function handleAnimationEnd(event: AnimationEvent<SVGSVGElement>) {
     if (event.target === event.currentTarget) onDone?.();
@@ -138,17 +179,27 @@ export function BrandMark({ animation, className, onDone }: BrandMarkProps) {
       aria-hidden="true"
       focusable="false"
       onAnimationEnd={handleAnimationEnd}
+      onPointerDown={onPointerDown}
     >
+      <defs>
+        <clipPath id={clipId}>
+          <path d={HEAD_FILL} />
+        </clipPath>
+      </defs>
       <g className="brand-mark__figure">
         <Pixels art={ANVIL_BASE} />
         <g className="brand-mark__head">
           <Pixels art={ANVIL_HEAD} />
+          <g className="brand-mark__effect brand-mark__shine" clipPath={`url(#${clipId})`}>
+            <Pixels art={GLINT} />
+          </g>
           <Pixels art={BLUSH} className="brand-mark__blush" />
           <g className="brand-mark__look">
             <Pixels art={EYES_OPEN} className="brand-mark__face brand-mark__face--open" />
             <Pixels art={EYES_CLOSED} className="brand-mark__face brand-mark__face--closed" />
             <Pixels art={EYES_SQUINT} className="brand-mark__face brand-mark__face--squint" />
             <Pixels art={EYES_HAPPY} className="brand-mark__face brand-mark__face--happy" />
+            <Pixels art={EYES_WINK} className="brand-mark__face brand-mark__face--wink" />
           </g>
         </g>
       </g>
@@ -168,6 +219,21 @@ export function BrandMark({ animation, className, onDone }: BrandMarkProps) {
         ))}
       </g>
       <Pixels art={HEART} className="brand-mark__effect brand-mark__heart" />
+      <g className="brand-mark__effect brand-mark__star">
+        {STAR.map((art, index) => (
+          <Pixels key={index} art={art} />
+        ))}
+      </g>
+      <g className="brand-mark__effect brand-mark__thought">
+        {THOUGHT.map((art, index) => (
+          <Pixels key={index} art={art} />
+        ))}
+      </g>
+      <g className="brand-mark__effect brand-mark__notes">
+        {NOTES.map((art, index) => (
+          <Pixels key={index} art={art} />
+        ))}
+      </g>
       <g className="brand-mark__effect brand-mark__twinkle">
         <Pixels art={{ x: 2, y: -1, rows: ["z"] }} />
         <Pixels art={{ x: 1, y: -2, rows: SPARK }} />

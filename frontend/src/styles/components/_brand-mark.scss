@@ -18,7 +18,7 @@ $palette: (
   z: --brand-spark-core,
   u: --brand-dust,
 );
-$idle-animations: blink, glance, hop, twinkle, dance, doze;
+$idle-animations: blink, glance, hop, twinkle, dance, doze, wink, shine, think, music;
 // Pixels each burst spark moves per step, in BrandMark's BURST order.
 $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
@@ -81,6 +81,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     animation: brand-mark-burst $flourish step-end;
   }
 
+  // Blink: a quick double blink, a pause, then one slow one.
   &--blink &__face--open {
     animation: brand-mark-blink-open $idle step-end;
   }
@@ -88,11 +89,12 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     animation: brand-mark-blink-closed $idle step-end;
   }
 
+  // Glance: looks left, right, then up past the horn.
   &--glance &__look {
     animation: brand-mark-glance $idle step-end;
   }
 
-  // Hop: crouch, jump, and land happy in a puff of dust.
+  // Hop: a little hop, then a big one that lands happy in a puff of dust.
   &--hop &__figure {
     animation: brand-mark-hop $idle step-end;
   }
@@ -110,7 +112,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     animation: brand-mark-dust $idle step-end;
   }
 
-  // Twinkle: a sparkle over the horn catches its eye, and its eyes turn happy.
+  // Twinkle: a sparkle over the horn flares twice, catching its eye, and its eyes turn happy.
   &--twinkle &__twinkle > :nth-child(1) {
     animation: brand-mark-twinkle-dot $idle step-end;
   }
@@ -146,7 +148,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     animation: brand-mark-heart $idle step-end;
   }
 
-  // Doze: nods off, dreams a few z's, and jolts awake.
+  // Doze: nods, catches itself, drifts off dreaming a couple of z's, and jolts awake.
   &--doze &__head {
     animation: brand-mark-doze-head $idle step-end;
   }
@@ -161,6 +163,88 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
   &--doze &__dreams > :nth-child(2) {
     animation: brand-mark-dream-second $idle step-end;
+  }
+
+  // Wink: winks as a star glints beside the eye, then bounces happily.
+  &--wink &__face--open {
+    animation: brand-mark-wink-open $idle step-end;
+  }
+  &--wink &__face--wink {
+    animation: brand-mark-wink-wink $idle step-end;
+  }
+  &--wink &__face--happy {
+    animation: brand-mark-wink-happy $idle step-end;
+  }
+  &--wink &__blush {
+    animation: brand-mark-wink-blush $idle step-end;
+  }
+  &--wink &__star > :nth-child(1) {
+    animation: brand-mark-star-dot $idle step-end;
+  }
+  &--wink &__star > :nth-child(2) {
+    animation: brand-mark-star-spark $idle step-end;
+  }
+  &--wink &__head {
+    animation: brand-mark-wink-head $idle step-end;
+  }
+
+  // Shine: a glint sweeps across the head, and it looks pleased with itself.
+  &--shine &__shine > * {
+    animation: brand-mark-shine $idle step-end;
+  }
+  &--shine &__face--open {
+    animation: brand-mark-shine-hide $idle step-end;
+  }
+  &--shine &__face--happy,
+  &--shine &__blush {
+    animation: brand-mark-shine-show $idle step-end;
+  }
+
+  // Think: a "?" while it looks around, then a "!" and a hop, as if it had an idea.
+  &--think &__look {
+    animation: brand-mark-think-look $idle step-end;
+  }
+  &--think &__thought > :nth-child(1) {
+    animation: brand-mark-question $idle step-end;
+  }
+  &--think &__thought > :nth-child(2) {
+    animation: brand-mark-exclaim $idle step-end;
+  }
+  &--think &__figure {
+    animation: brand-mark-think-hop $idle step-end;
+  }
+  &--think &__head {
+    animation: brand-mark-think-head $idle step-end;
+  }
+  &--think &__face--open {
+    animation: brand-mark-think-hide $idle step-end;
+  }
+  &--think &__face--happy,
+  &--think &__blush {
+    animation: brand-mark-think-show $idle step-end;
+  }
+
+  // Music: hums along with notes floating up, and turns around to face the other way and back.
+  // The turn mirrors about the drawing's middle, so every pixel lands on the grid again.
+  &--music &__figure {
+    transform-origin: 12px 0;
+    animation: brand-mark-turn $idle step-end;
+  }
+  &--music &__head {
+    animation: brand-mark-music-head $idle step-end;
+  }
+  &--music &__face--open {
+    animation: brand-mark-music-hide $idle step-end;
+  }
+  &--music &__face--happy,
+  &--music &__blush {
+    animation: brand-mark-music-show $idle step-end;
+  }
+  &--music &__notes > :nth-child(1) {
+    animation: brand-mark-note-first $idle step-end;
+  }
+  &--music &__notes > :nth-child(2) {
+    animation: brand-mark-note-second $idle step-end;
   }
 
   // Loading: hops on the spot, sparks flying off each landing.
@@ -260,81 +344,97 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-blink-open {
   0%,
-  35%,
-  49%,
+  23%,
+  31%,
+  76%,
   100% {
     opacity: 1;
   }
-  30%,
-  44% {
+  20%,
+  28%,
+  68% {
     opacity: 0;
   }
 }
 
 @keyframes brand-mark-blink-closed {
   0%,
-  35%,
-  49%,
+  23%,
+  31%,
+  76%,
   100% {
     opacity: 0;
   }
-  30%,
-  44% {
+  20%,
+  28%,
+  68% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-glance {
   0%,
-  40%,
-  80%,
+  30%,
+  58%,
+  88%,
   100% {
     translate: 0 0;
   }
-  12% {
+  10% {
     translate: -1px 0;
   }
-  52% {
+  40% {
     translate: 1px 0;
+  }
+  70% {
+    translate: -1px -1px;
   }
 }
 
 @keyframes brand-mark-hop {
   0%,
-  42%,
+  20%,
+  58%,
   100% {
     translate: 0 0;
   }
-  14% {
+  10%,
+  17% {
+    translate: 0 -1px;
+  }
+  13% {
     translate: 0 -2px;
   }
-  20% {
+  36%,
+  54% {
+    translate: 0 -2px;
+  }
+  40%,
+  50% {
     translate: 0 -4px;
   }
-  28% {
+  45% {
     translate: 0 -5px;
-  }
-  34% {
-    translate: 0 -4px;
-  }
-  38% {
-    translate: 0 -2px;
   }
 }
 
-// Crouches before the jump, stretches in the air, squashes on landing.
+// Crouches before each jump, stretches in the air, squashes on landing.
 @keyframes brand-mark-hop-head {
   0%,
+  16%,
   24%,
-  50%,
+  42%,
+  64%,
   100% {
     translate: 0 0;
   }
-  8%,
-  42% {
+  6%,
+  20%,
+  30%,
+  58% {
     translate: 0 1px;
   }
-  14%,
+  10%,
   36% {
     translate: 0 -1px;
   }
@@ -342,38 +442,38 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-hop-hide {
   0%,
-  76%,
+  86%,
   100% {
     opacity: 1;
   }
-  42% {
+  58% {
     opacity: 0;
   }
 }
 
 @keyframes brand-mark-hop-show {
   0%,
-  76%,
+  86%,
   100% {
     opacity: 0;
   }
-  42% {
+  58% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-dust {
   0%,
-  54%,
+  72%,
   100% {
     opacity: 0;
     translate: 0 0;
   }
-  42% {
+  58% {
     opacity: 1;
     translate: 0 0;
   }
-  48% {
+  64% {
     opacity: 1;
     translate: calc(var(--dx) * 1px) -1px;
   }
@@ -381,98 +481,107 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-twinkle-dot {
   0%,
-  18%,
+  12%,
+  28%,
+  40%,
   56%,
   100% {
     opacity: 0;
   }
-  12%,
-  50% {
+  8%,
+  24%,
+  36%,
+  52% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-twinkle-small {
   0%,
+  16%,
   24%,
-  38%,
-  50%,
+  44%,
+  52%,
   100% {
     opacity: 0;
   }
-  18%,
-  32%,
-  44% {
+  12%,
+  20%,
+  40%,
+  48% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-twinkle-big {
   0%,
-  32%,
-  44%,
+  20%,
+  48%,
   100% {
     opacity: 0;
   }
-  24%,
-  38% {
+  16%,
+  44% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-look-up {
   0%,
-  58%,
+  60%,
   100% {
     translate: 0 0;
   }
-  10% {
+  6% {
     translate: -1px -1px;
   }
 }
 
 @keyframes brand-mark-twinkle-hide {
   0%,
-  86%,
+  88%,
   100% {
     opacity: 1;
   }
-  58% {
+  60% {
     opacity: 0;
   }
 }
 
 @keyframes brand-mark-twinkle-show {
   0%,
-  86%,
+  88%,
   100% {
     opacity: 0;
   }
-  58% {
+  60% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-dance {
   0%,
-  48%,
+  70%,
   100% {
     translate: 0 0;
   }
   6%,
   22%,
-  38% {
+  38%,
+  54% {
     translate: -1px 0;
   }
   14%,
-  30% {
+  30%,
+  46%,
+  62% {
     translate: 1px 1px;
   }
 }
 
 @keyframes brand-mark-dance-hide {
   0%,
-  56%,
+  80%,
   100% {
     opacity: 1;
   }
@@ -483,7 +592,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-dance-show {
   0%,
-  56%,
+  80%,
   100% {
     opacity: 0;
   }
@@ -494,7 +603,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-heart {
   0%,
-  50%,
+  62%,
   100% {
     opacity: 0;
     translate: 0 0;
@@ -503,65 +612,72 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     opacity: 1;
     translate: 0 0;
   }
-  26% {
+  30% {
     opacity: 1;
     translate: 0 -1px;
   }
-  38% {
+  46% {
     opacity: 1;
     translate: 0 -2px;
   }
 }
 
-// Nods off with its head sunk, then pops up awake.
+// Nods, catches itself, sinks asleep, then pops up awake.
 @keyframes brand-mark-doze-head {
   0%,
-  80%,
+  20%,
+  86%,
   100% {
     translate: 0 0;
   }
-  16% {
+  6%,
+  32% {
     translate: 0 1px;
   }
-  74% {
+  16%,
+  80% {
     translate: 0 -1px;
   }
 }
 
 @keyframes brand-mark-doze-open {
   0%,
-  74%,
+  16%,
+  80%,
   100% {
     opacity: 1;
   }
-  10% {
+  6%,
+  28% {
     opacity: 0;
   }
 }
 
 @keyframes brand-mark-doze-closed {
   0%,
-  74%,
+  16%,
+  80%,
   100% {
     opacity: 0;
   }
-  10% {
+  6%,
+  28% {
     opacity: 1;
   }
 }
 
 @keyframes brand-mark-dream-first {
   0%,
-  44%,
+  58%,
   100% {
     opacity: 0;
     translate: 0 0;
   }
-  20% {
+  38% {
     opacity: 1;
     translate: 0 0;
   }
-  32% {
+  48% {
     opacity: 1;
     translate: 1px -1px;
   }
@@ -569,18 +685,384 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
 @keyframes brand-mark-dream-second {
   0%,
-  68%,
+  74%,
   100% {
     opacity: 0;
     translate: 0 0;
   }
-  40% {
+  54% {
     opacity: 1;
     translate: 0 0;
   }
-  54% {
+  64% {
     opacity: 1;
     translate: 1px -1px;
+  }
+}
+
+@keyframes brand-mark-wink-open {
+  0%,
+  80%,
+  100% {
+    opacity: 1;
+  }
+  10% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-wink-wink {
+  0%,
+  46%,
+  100% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-wink-happy {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-wink-blush {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-star-dot {
+  0%,
+  18%,
+  34%,
+  100% {
+    opacity: 0;
+  }
+  14%,
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-star-spark {
+  0%,
+  30%,
+  100% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-wink-head {
+  0%,
+  56%,
+  68%,
+  100% {
+    translate: 0 0;
+  }
+  50%,
+  62% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-shine {
+  0%,
+  44%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  10% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  12% {
+    opacity: 1;
+    translate: 2px 0;
+  }
+  14% {
+    opacity: 1;
+    translate: 4px 0;
+  }
+  16% {
+    opacity: 1;
+    translate: 6px 0;
+  }
+  18% {
+    opacity: 1;
+    translate: 8px 0;
+  }
+  20% {
+    opacity: 1;
+    translate: 10px 0;
+  }
+  22% {
+    opacity: 1;
+    translate: 12px 0;
+  }
+  24% {
+    opacity: 1;
+    translate: 14px 0;
+  }
+  26% {
+    opacity: 1;
+    translate: 16px 0;
+  }
+  28% {
+    opacity: 1;
+    translate: 18px 0;
+  }
+  30% {
+    opacity: 1;
+    translate: 20px 0;
+  }
+  32% {
+    opacity: 1;
+    translate: 22px 0;
+  }
+  34% {
+    opacity: 1;
+    translate: 24px 0;
+  }
+  36% {
+    opacity: 1;
+    translate: 26px 0;
+  }
+  38% {
+    opacity: 1;
+    translate: 28px 0;
+  }
+  40% {
+    opacity: 1;
+    translate: 30px 0;
+  }
+  42% {
+    opacity: 1;
+    translate: 32px 0;
+  }
+}
+
+@keyframes brand-mark-shine-hide {
+  0%,
+  84%,
+  100% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-shine-show {
+  0%,
+  84%,
+  100% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-think-look {
+  0%,
+  24%,
+  44%,
+  100% {
+    translate: 0 0;
+  }
+  12% {
+    translate: -1px 0;
+  }
+  28% {
+    translate: 1px 0;
+  }
+}
+
+@keyframes brand-mark-question {
+  0%,
+  44%,
+  100% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-exclaim {
+  0%,
+  76%,
+  100% {
+    opacity: 0;
+  }
+  44% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-think-hop {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+  48%,
+  56% {
+    translate: 0 -1px;
+  }
+  52% {
+    translate: 0 -2px;
+  }
+}
+
+@keyframes brand-mark-think-head {
+  0%,
+  54%,
+  64%,
+  100% {
+    translate: 0 0;
+  }
+  44%,
+  60% {
+    translate: 0 1px;
+  }
+  48% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-think-hide {
+  0%,
+  84%,
+  100% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-think-show {
+  0%,
+  84%,
+  100% {
+    opacity: 0;
+  }
+  48% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-music-head {
+  0%,
+  12%,
+  24%,
+  36%,
+  48%,
+  60%,
+  72%,
+  100% {
+    translate: 0 0;
+  }
+  6%,
+  18%,
+  30%,
+  42%,
+  54%,
+  66% {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes brand-mark-turn {
+  0%,
+  62%,
+  100% {
+    scale: 1 1;
+  }
+  36% {
+    scale: -1 1;
+  }
+}
+
+@keyframes brand-mark-music-hide {
+  0%,
+  80%,
+  100% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0;
+  }
+}
+
+@keyframes brand-mark-music-show {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-mark-note-first {
+  0%,
+  34%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  6% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  16% {
+    opacity: 1;
+    translate: 1px -1px;
+  }
+  26% {
+    opacity: 1;
+    translate: 2px -2px;
+  }
+}
+
+@keyframes brand-mark-note-second {
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  34% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  44% {
+    opacity: 1;
+    translate: 1px -1px;
+  }
+  54% {
+    opacity: 1;
+    translate: 2px -2px;
   }
 }
 

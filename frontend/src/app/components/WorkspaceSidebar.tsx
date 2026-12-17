@@ -81,13 +81,18 @@ function readCollapsed(key: string, fallback: boolean): boolean {
   return stored === null ? fallback : stored === "true";
 }
 
-/** Pointing at the brand bonks the logo, which plays out even if the pointer leaves. */
+/** Pressing the logo bonks it; hovering does nothing. */
 function SidebarBrand() {
   const { animation, bonk, done } = useBrandAnimation();
 
   return (
-    <strong className="workspace-sidebar__brand" onPointerEnter={bonk}>
-      <BrandMark animation={animation} onDone={done} className="workspace-sidebar__brand-mark" />
+    <strong className="workspace-sidebar__brand">
+      <BrandMark
+        animation={animation}
+        onDone={done}
+        onPointerDown={bonk}
+        className="workspace-sidebar__brand-mark"
+      />
       DataForge
     </strong>
   );

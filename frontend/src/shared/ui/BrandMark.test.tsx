@@ -4,9 +4,9 @@ import logo from "../../../../docs/assets/logo.svg?raw";
 import { BrandMark } from "./BrandMark";
 
 const RUN = /M(-?\d+) (-?\d+)h(\d+)v1h-\d+z/g;
-// What only a running play shows; see components/_brand-mark.scss.
+// What only a running play shows (see components/_brand-mark.scss), and the glint's clip shape.
 const HIDDEN_AT_REST =
-  ".brand-mark__face:not(.brand-mark__face--open), .brand-mark__blush, .brand-mark__effect";
+  "clipPath, .brand-mark__face:not(.brand-mark__face--open), .brand-mark__blush, .brand-mark__effect";
 
 function runPixels(d: string): string[] {
   return [...d.matchAll(RUN)].flatMap(([, x, y, width]) =>

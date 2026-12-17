@@ -14,7 +14,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
-- DataForge has a new pixel-art anvil logo. In the sidebar it reacts when you point at it and now and then blinks, hops, dances or dozes off. While jobs run, the browser tab's icon turns into a glowing anvil, so a background tab shows that work is in progress.
+- DataForge has a new pixel-art anvil logo. In the sidebar it reacts when you click it, and now and then it blinks, hops, dances, winks, hums a tune, has an idea or dozes off. While jobs run, the browser tab's icon turns into a glowing anvil, so a background tab shows that work is in progress.
 
 ### Fixed
 
