@@ -139,7 +139,7 @@ console_run_step "Backend packages" "Backend dependency installation failed." \
 console_done ok "$(pip_detail "$CONSOLE_OUTPUT")"
 
 console_run_step "FFmpeg check" \
-    "FFmpeg 7.1.x is required. Install a matching binary on PATH and run setup again." \
+    "FFmpeg 9.0.x is required. Install a matching binary on PATH and run setup again." \
     "$DEV_VENV_PY" "$DEV_SCRIPTS/check_ffmpeg.py" || fail "$CONSOLE_FAILURE"
 FFMPEG_VERSION="$(sed -n 's/^ffmpeg version n\{0,1\}\([0-9][0-9.]*\).*/\1/p' "$CONSOLE_OUTPUT")"
 console_done ok "$FFMPEG_VERSION at $(head -n 1 "$CONSOLE_OUTPUT")"

@@ -12,6 +12,10 @@ version heading when a minor or major version is cut.
 
 - The loss graph of an external training job marks the lowest loss so far with a green dot.
 
+### Changed
+
+- DataForge uses FFmpeg 9.0 instead of 7.1. Setup on Windows x64 installs FFmpeg 9.0.2 in place of 7.1.1, which has known flaws that a crafted video file can exploit. On Linux, macOS, and Windows on ARM, the FFmpeg bundled with the backend packages is a 9.0 build, used when no 9.0 build is on PATH. A 7.1 build on PATH is no longer used; run setup or update again to switch.
+
 ## 0.20.0 - 2026-12-17
 
 ### Added

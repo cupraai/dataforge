@@ -21,11 +21,13 @@ spec.loader.exec_module(check_ffmpeg)
 
 
 class CiFfmpegTests(unittest.TestCase):
-    def test_e2e_pins_ffmpeg_7_1_and_checks_the_application_binary_before_tests(self) -> None:
+    def test_e2e_pins_the_ffmpeg_series_and_checks_the_application_binary_before_tests(
+        self,
+    ) -> None:
         workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "checks.yml").read_text())
         job = workflow["jobs"]["e2e"]
         version = workflow["env"]["FFMPEG_VERSION"]
-        self.assertRegex(version, r"^7\.1\.\d+$")
+        self.assertRegex(version, r"^9\.0\.\d+$")
         self.assertEqual(tuple(map(int, version.split(".")[:2])), ffmpeg_bin.PINNED_VERSION)
         commands = [step.get("run", "") for step in job["steps"]]
         verification = next(
@@ -81,7 +83,7 @@ class CheckFfmpegTests(unittest.TestCase):
     def _verify(
         self,
         banner: str,
-        expected_version: str | None = "7.1.5",
+        expected_version: str | None = "9.0.3",
         filters: str = FILTER_LISTING,
         encoders: str = ENCODER_LISTING,
     ) -> str:
@@ -98,33 +100,33 @@ class CheckFfmpegTests(unittest.TestCase):
         return output
 
     def test_accepts_the_exact_pinned_release_and_reports_the_selected_binary(self) -> None:
-        banner = "ffmpeg version 7.1.5 Copyright (c) 2000-2026 the FFmpeg developers"
+        banner = "ffmpeg version 9.0.3 Copyright (c) 2000-2026 the FFmpeg developers"
         self.assertEqual(
             self._verify(banner + "\nconfiguration: --enable-libx264"), f"/tools/ffmpeg\n{banner}"
         )
 
     def test_accepts_a_tagged_build_of_the_pinned_release(self) -> None:
-        self._verify("ffmpeg version n7.1.5-static")
+        self._verify("ffmpeg version n9.0.3-static")
 
     def test_local_verification_accepts_any_pinned_patch_release(self) -> None:
-        for version in ("7.1", "7.1.1", "7.1.5"):
+        for version in ("9.0", "9.0.2", "9.0.3"):
             with self.subTest(version=version):
                 self._verify(f"ffmpeg version {version}", None)
 
     def test_local_verification_rejects_other_release_series(self) -> None:
-        for version in ("7.0.2", "7.2", "8.0", "9.0.1", "7.10", "N-118000-g1234abcd"):
+        for version in ("7.1.6", "9.1", "8.0", "10.0.1", "9.10", "N-118000-g1234abcd"):
             with (
                 self.subTest(version=version),
-                self.assertRaisesRegex(RuntimeError, r"Expected FFmpeg 7\.1\.x"),
+                self.assertRaisesRegex(RuntimeError, r"Expected FFmpeg 9\.0\.x"),
             ):
                 self._verify(f"ffmpeg version {version}", None)
 
     def test_rejects_the_old_linux_wheel_and_any_other_release(self) -> None:
-        for version in ("7.0.2-static", "7.1", "7.1.4", "7.1.50", "7.1.5.1", "9.0.1"):
+        for version in ("7.0.2-static", "9.0", "9.0.2", "9.0.30", "9.0.3.1", "9.1"):
             with (
                 self.subTest(version=version),
                 self.assertRaisesRegex(
-                    RuntimeError, r"Expected FFmpeg 7\.1\.5.*selected /tools/ffmpeg"
+                    RuntimeError, r"Expected FFmpeg 9\.0\.3.*selected /tools/ffmpeg"
                 ),
             ):
                 self._verify(f"ffmpeg version {version}")
@@ -137,31 +139,31 @@ class CheckFfmpegTests(unittest.TestCase):
     def test_rejects_a_build_without_drawtext(self) -> None:
         without = FILTER_LISTING.replace("drawtext", "drawbox")
         with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the drawtext filter"):
-            self._verify("ffmpeg version 7.1.5", filters=without)
+            self._verify("ffmpeg version 9.0.3", filters=without)
 
     def test_rejects_a_build_without_the_mp3_encoder(self) -> None:
         without = ENCODER_LISTING.replace(" libmp3lame ", " libshine ")
         with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the libmp3lame encoder"):
-            self._verify("ffmpeg version 7.1.5", encoders=without)
+            self._verify("ffmpeg version 9.0.3", encoders=without)
 
     def test_rejects_a_build_without_the_ogg_encoders(self) -> None:
         without = ENCODER_LISTING.replace(" libvorbis ", " vorbis ").replace(" libopus ", " opus ")
         with self.assertRaisesRegex(
             RuntimeError, r"/tools/ffmpeg lacks the libvorbis, libopus encoder"
         ):
-            self._verify("ffmpeg version 7.1.5", encoders=without)
+            self._verify("ffmpeg version 9.0.3", encoders=without)
 
     def test_reads_filter_names_whatever_the_flag_column_width(self) -> None:
         for row in (" T.C drawtext  V->V  Draw text", " T. drawtext  V->V  Draw text"):
             with self.subTest(row=row):
-                self._verify("ffmpeg version 7.1.5", filters=row)
+                self._verify("ffmpeg version 9.0.3", filters=row)
 
     def test_rejects_a_missing_binary(self) -> None:
         with (
             patch("ffmpeg_bin.ffmpeg_path", return_value=None),
             self.assertRaisesRegex(RuntimeError, "could not locate FFmpeg"),
         ):
-            check_ffmpeg.verify_ffmpeg("7.1.5")
+            check_ffmpeg.verify_ffmpeg("9.0.3")
 
     def test_a_nonzero_version_command_is_not_accepted(self) -> None:
         with (
@@ -169,7 +171,7 @@ class CheckFfmpegTests(unittest.TestCase):
             patch("check_ffmpeg.subprocess.run", side_effect=subprocess.CalledProcessError(1, [])),
             self.assertRaises(subprocess.CalledProcessError),
         ):
-            check_ffmpeg.verify_ffmpeg("7.1.5")
+            check_ffmpeg.verify_ffmpeg("9.0.3")
 
 
 if __name__ == "__main__":

@@ -99,6 +99,14 @@ DataForge/
 - **Regeneration.** Setup, the launchers, and the checks regenerate them, writing only changed content. If you change schemas, constants, or the Adjust pipeline during development, rerun generation yourself.
 - **Frontend-only types** belong with the module that uses them.
 
+### Python requirement locks
+
+`backend/requirements.txt`, `backend/requirements-dev.txt`, and `.github/docs-requirements.txt` are generated from the `.in` file beside each, with every package pinned and hashed for all platforms, so pip refuses a download that does not match.
+
+- **Changing a dependency.** Edit the `.in` file, then run `scripts/lock_requirements.py` with the backend venv's Python. Unchanged pins stay; pass `--upgrade-package NAME` to move an indirect dependency.
+- **Cooldown.** Locking skips releases younger than seven days, like `min-release-age` in `frontend/.npmrc`.
+- **Checks.** `test_requirement_locks.py` fails when a lock no longer matches its `.in` file or an entry lacks a hash.
+
 ## Commands
 
 Run from the project root. `<python>` means `backend/.venv/Scripts/python` on Windows or `backend/.venv/bin/python` on Linux and macOS.
@@ -189,7 +197,7 @@ Before the first end-to-end run, install Chromium once with `npx playwright inst
 
 The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 
-- **Backend** runs the scoped checks against the pinned FFmpeg 7.1.5.
+- **Backend** runs the scoped checks against the pinned FFmpeg 9.0.3.
 - **Frontend** generates files with Python, runs its scoped checks, and then `npm run build`. Vite reports asset sizes and gzip estimates in the build log.
 - **End-to-end** runs separately from `run_checks.py` and the pre-commit hook. Locally, `run_checks.py --e2e` adds the suite to a full run.
 
@@ -259,7 +267,7 @@ DataForge setup                            title, plus dim context lines
   Portable Python 3.13.17 and Node.js 26.15.1
 
   ✓ Node.js 26.15.1             already in .node\
-  - FFmpeg                      no pinned ARM64 build; uses a 7.1.x on PATH or the bundled one
+  - FFmpeg                      no pinned ARM64 build; uses a 9.0.x on PATH or the bundled one
   ✓ Backend packages     33.2s  44 packages installed
   ! Backend packages            backend\requirements.txt changed since the last install
       Run setup.bat if the API fails to import something.

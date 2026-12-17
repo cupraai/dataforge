@@ -683,8 +683,8 @@ class VariableFrameRateTimestampTests(unittest.TestCase):
             frames = extract_video_keyframes(clip, count=3)
 
         assert frames is not None and frames.timestamps is not None
-        # The last reported frame does not decode, so the walk-back finds 18.
-        for label, expected in zip(frames.timestamps, (0.0, 1.0, 5.0), strict=True):
+        # Frames 0, 10 and 19.
+        for label, expected in zip(frames.timestamps, (0.0, 1.0, 5.5), strict=True):
             self.assertAlmostEqual(label, expected, places=2)
 
 

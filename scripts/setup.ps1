@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   No global Python or Node is needed: both come from official zips into .python\ and
-  .node\, then the venv, npm packages and generated types. On x64 a verified FFmpeg 7.1
+  .node\, then the venv, npm packages and generated types. On x64 a verified FFmpeg 9.0
   lands in .ffmpeg\.
   Double-click setup.bat for the same.
 
@@ -24,9 +24,9 @@ $Root = Split-Path -Parent $PSScriptRoot
 $PyVer = (Get-Content -LiteralPath (Join-Path $Root '.python-version') -Raw).Trim()
 $NodeVer = (Get-Content -LiteralPath (Join-Path $Root '.node-version') -Raw).Trim()
 # Bump all three together; the hash is of the release archive, checked before it is opened.
-$FfmpegVer = '7.1.1'
-$FfmpegUri = 'https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip'
-$FfmpegSha256 = '04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4'
+$FfmpegVer = '9.0.2'
+$FfmpegUri = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip'
+$FfmpegSha256 = '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
 $PyDir = Join-Path $Root '.python'
 $NodeDir = Join-Path $Root '.node'
 $PyExe = Join-Path $PyDir 'python.exe'
@@ -364,7 +364,7 @@ try {
     }
 
     if (-not $arch.HasFfmpeg) {
-        Write-ConsoleStep -Label 'FFmpeg' -Status skip -Detail 'no pinned ARM64 build; uses a 7.1.x on PATH or the bundled one'
+        Write-ConsoleStep -Label 'FFmpeg' -Status skip -Detail 'no pinned ARM64 build; uses a 9.0.x on PATH or the bundled one'
     } elseif ((Test-Path -LiteralPath $FfmpegExe -PathType Leaf) -and (Test-StampMatches -File $FfmpegStampFile -Expected $FfmpegVer)) {
         Write-ConsoleStep -Label "FFmpeg $FfmpegVer" -Detail 'already in .ffmpeg\'
     } else {
@@ -413,7 +413,7 @@ try {
     [void](Invoke-ConsoleStep -Label 'FFmpeg check' -FilePath $VenvPy `
             -ArgumentList @((Join-Path $Root 'scripts\check_ffmpeg.py')) `
             -Detail { param($text) Get-FfmpegDetail $text } `
-            -Failure 'FFmpeg 7.1.x is required. Install a matching binary on PATH and run setup again.')
+            -Failure 'FFmpeg 9.0.x is required. Install a matching binary on PATH and run setup again.')
     Set-Content -LiteralPath (Join-Path $VenvDir '.dataforge-deps-stamp') -Value ((Get-Date).ToString('o')) -Encoding ASCII
 
     $FrontendDir = Join-Path $Root 'frontend'

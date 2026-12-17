@@ -16,10 +16,11 @@ logger = logging.getLogger(__name__)
 
 type FfmpegLocation = tuple[str, FfmpegSource]
 
-PINNED_VERSION = (7, 1)
+#: Bump together with setup.ps1's build, CI's FFMPEG_VERSION and imageio-ffmpeg, whose bundled
+#: binary must stay in this series.
+PINNED_VERSION = (9, 0)
 
 FFMPEG_EXECUTABLE = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
-#: imageio-ffmpeg's bundle is 7.1.0, unpatched.
 SETUP_FFMPEG_DIR = Path(__file__).resolve().parent.parent / ".ffmpeg" / "bin"
 
 _VERSION_TIMEOUT_SECONDS = 10
@@ -79,10 +80,14 @@ def _bundled_ffmpeg() -> str | None:
 
 @functools.cache
 def _warn_unpatched(executable: str) -> None:
+    series = ".".join(map(str, PINNED_VERSION))
     logger.warning(
-        "Using FFmpeg 7.1.0 at %s, which lacks the 7.1 security fixes. Re-run setup to install "
-        "a patched 7.1 build.",
+        "Using FFmpeg %s.0 at %s, which lacks the %s point-release fixes. Re-run setup to install "
+        "a patched %s build.",
+        series,
         executable,
+        series,
+        series,
     )
 
 

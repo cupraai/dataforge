@@ -19,7 +19,7 @@ from ffmpeg_bin import ffmpeg_path, locate_ffmpeg
 
 class FfmpegPathTests(unittest.TestCase):
     def setUp(self) -> None:
-        version = patch("ffmpeg_bin._pinned_version", return_value=(7, 1, 1))
+        version = patch("ffmpeg_bin._pinned_version", return_value=(9, 0, 2))
         version.start()
         self.addCleanup(version.stop)
         empty = tempfile.TemporaryDirectory()
@@ -88,7 +88,7 @@ class FfmpegVersionTests(unittest.TestCase):
         wheel = SimpleNamespace(get_ffmpeg_exe=lambda: str(self.bundled) if bundled else "")
 
         def version(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-            output = banner if command[0] == str(self.on_path) else "ffmpeg version 7.1"
+            output = banner if command[0] == str(self.on_path) else "ffmpeg version 9.0"
             return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
 
         with (
@@ -100,19 +100,19 @@ class FfmpegVersionTests(unittest.TestCase):
         self.runs = run.call_count
         return location
 
-    def test_an_ffmpeg_older_than_7_1_on_path_yields_to_the_bundled_one(self) -> None:
-        banner = "ffmpeg version 7.0.2-static https://johnvansickle.com/ffmpeg/"
+    def test_a_build_of_the_previous_series_on_path_yields_to_the_bundled_one(self) -> None:
+        banner = "ffmpeg version 7.1.6-essentials_build-www.gyan.dev"
         self.assertEqual(self._locate(banner), (str(self.bundled), "bundled"))
 
     def test_an_old_ffmpeg_on_path_is_rejected_when_no_pinned_bundle_is_available(self) -> None:
         banner = "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023"
         self.assertIsNone(self._locate(banner, bundled=False))
 
-    def test_any_7_1_patch_release_on_path_is_preferred(self) -> None:
+    def test_any_pinned_patch_release_on_path_is_preferred(self) -> None:
         for banner in (
-            "ffmpeg version 7.1-essentials_build-www.gyan.dev",
-            "ffmpeg version 7.1.5 Copyright (c) 2000-2026",
-            "ffmpeg version n7.1.1 Copyright (c) 2000-2025",
+            "ffmpeg version 9.0-essentials_build-www.gyan.dev",
+            "ffmpeg version 9.0.3 Copyright (c) 2000-2026",
+            "ffmpeg version n9.0.2 Copyright (c) 2000-2026",
         ):
             ffmpeg_bin._ffmpeg_version.cache_clear()
             self.assertEqual(self._locate(banner), (str(self.on_path), "path"), banner)
@@ -123,21 +123,21 @@ class FfmpegVersionTests(unittest.TestCase):
 
     def test_other_release_series_and_malformed_banners_are_rejected_without_a_bundle(self) -> None:
         for version in (
-            "7.0.2",
-            "7.2",
-            "7.10",
+            "7.1.6",
+            "9.1",
+            "9.10",
             "8.0",
-            "9.0.1",
+            "10.0.1",
             "N-118000-g1234abcd",
-            "7.1.5.1",
-            "7.1extra",
+            "9.0.3.1",
+            "9.0extra",
         ):
             with self.subTest(version=version):
                 ffmpeg_bin._ffmpeg_version.cache_clear()
                 self.assertIsNone(self._locate(f"ffmpeg version {version}", bundled=False))
 
     def test_a_version_command_failure_cannot_masquerade_as_the_pinned_release(self) -> None:
-        result = subprocess.CompletedProcess([], 1, stdout="ffmpeg version 7.1")
+        result = subprocess.CompletedProcess([], 1, stdout="ffmpeg version 9.0")
         with patch("ffmpeg_bin.subprocess.run", return_value=result):
             self.assertIsNone(ffmpeg_bin._pinned_version(str(self.on_path)))
 
@@ -146,22 +146,22 @@ class FfmpegVersionTests(unittest.TestCase):
             self.assertIsNone(ffmpeg_bin._pinned_version(str(self.on_path)))
 
     def test_the_version_is_read_once_per_binary(self) -> None:
-        banner = "ffmpeg version 7.1.5"
+        banner = "ffmpeg version 9.0.3"
         self._locate(banner)
         self._locate(banner)
         self.assertEqual(self.runs, 0)
 
     def test_an_upgraded_binary_is_read_again(self) -> None:
-        self._locate("ffmpeg version 7.0.2")
+        self._locate("ffmpeg version 7.1.6")
         stat = self.on_path.stat()
         os.utime(self.on_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
-        self.assertEqual(self._locate("ffmpeg version 7.1"), (str(self.on_path), "path"))
+        self.assertEqual(self._locate("ffmpeg version 9.0"), (str(self.on_path), "path"))
 
     def test_a_newer_global_ffmpeg_cannot_override_the_pinned_bundled_release(self) -> None:
         wheel = SimpleNamespace(get_ffmpeg_exe=lambda: str(self.bundled))
 
         def version(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-            release = "9.0.1" if command[0] == str(self.on_path) else "7.1"
+            release = "9.1" if command[0] == str(self.on_path) else "9.0"
             return subprocess.CompletedProcess(command, 0, stdout=f"ffmpeg version {release}")
 
         with (
@@ -183,7 +183,7 @@ class FfmpegVersionTests(unittest.TestCase):
 
 
 class FfmpegPatchLevelTests(unittest.TestCase):
-    """Within the pinned 7.1 series the most patched build wins, wherever it was found."""
+    """Within the pinned series the most patched build wins, wherever it was found."""
 
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
@@ -226,24 +226,24 @@ class FfmpegPatchLevelTests(unittest.TestCase):
         return str(self.binaries[source]), source
 
     def test_the_setup_build_wins_over_an_unpatched_bundle(self) -> None:
-        self.assertEqual(self._locate(setup="7.1.1", bundled="7.1"), self._expected("setup"))
+        self.assertEqual(self._locate(setup="9.0.2", bundled="9.0"), self._expected("setup"))
 
     def test_a_more_patched_path_build_wins_over_the_setup_one(self) -> None:
         self.assertEqual(
-            self._locate(setup="7.1.1", path="7.1.5", bundled="7.1"), self._expected("path")
+            self._locate(setup="9.0.2", path="9.0.3", bundled="9.0"), self._expected("path")
         )
 
     def test_the_setup_build_wins_a_tie(self) -> None:
-        self.assertEqual(self._locate(setup="7.1.1", path="7.1.1"), self._expected("setup"))
+        self.assertEqual(self._locate(setup="9.0.2", path="9.0.2"), self._expected("setup"))
 
     def test_another_series_is_still_rejected_however_new(self) -> None:
-        self.assertEqual(self._locate(setup="8.0.1", bundled="7.1"), self._expected("bundled"))
+        self.assertEqual(self._locate(setup="9.1.0", bundled="9.0"), self._expected("bundled"))
 
     def test_settling_for_an_unpatched_build_is_logged(self) -> None:
         with self.assertLogs("ffmpeg_bin", level="WARNING") as logs:
-            self._locate(bundled="7.1")
+            self._locate(bundled="9.0")
 
-        self.assertIn("7.1.0", logs.output[0])
+        self.assertIn("9.0.0", logs.output[0])
 
 
 if __name__ == "__main__":
