@@ -2,10 +2,10 @@
   <!--
     favicon.svg heated, with a spark: the tab shows it while jobs run.
     One path per color below; edit this grid, then redraw them.
-    o #1c2029, a #fbbf24, d #f43f5e, y #f59e0b, z #fde68a
-    ..............y.
-    ...ooooooooooyzy
-    ..oaaaaaaaaaaayo
+    o #1c2029, a #fbbf24, d #f43f5e
+    ................
+    ...oooooooooooo.
+    ..oaaaaaaaaaaaao
     ooaaaaaaaaaaaaao
     oaaaaaaaaaaaaaao
     .ooaaaaooaaooaao
@@ -20,9 +20,7 @@
     .....oooo..oooo.
     ................
   -->
-  <path fill="#1c2029" d="M3 1h10v1h-10zM2 2h1v1h-1zM15 2h1v1h-1zM0 3h2v1h-2zM15 3h1v1h-1zM0 4h1v1h-1zM15 4h1v1h-1zM1 5h2v1h-2zM7 5h2v1h-2zM11 5h2v1h-2zM15 5h1v1h-1zM3 6h1v1h-1zM7 6h2v1h-2zM11 6h2v1h-2zM15 6h1v1h-1zM4 7h1v1h-1zM7 7h2v1h-2zM11 7h2v1h-2zM15 7h1v1h-1zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM15 9h1v1h-1zM4 10h3v1h-3zM13 10h2v1h-2zM7 11h1v1h-1zM12 11h1v1h-1zM6 12h1v1h-1zM13 12h1v1h-1zM5 13h1v1h-1zM9 13h2v1h-2zM14 13h1v1h-1zM5 14h4v1h-4zM11 14h4v1h-4z" />
-  <path fill="#fbbf24" d="M3 2h11v1h-11zM2 3h13v1h-13zM1 4h14v1h-14zM3 5h4v1h-4zM9 5h2v1h-2zM13 5h2v1h-2zM4 6h3v1h-3zM9 6h2v1h-2zM13 6h2v1h-2zM5 7h2v1h-2zM9 7h2v1h-2zM13 7h2v1h-2zM5 8h10v1h-10zM5 9h10v1h-10zM7 10h6v1h-6z" />
+  <path fill="#1c2029" d="M3 1h12v1h-12zM2 2h1v1h-1zM15 2h1v1h-1zM0 3h2v1h-2zM15 3h1v1h-1zM0 4h1v1h-1zM15 4h1v1h-1zM1 5h2v1h-2zM7 5h2v1h-2zM11 5h2v1h-2zM15 5h1v1h-1zM3 6h1v1h-1zM7 6h2v1h-2zM11 6h2v1h-2zM15 6h1v1h-1zM4 7h1v1h-1zM7 7h2v1h-2zM11 7h2v1h-2zM15 7h1v1h-1zM4 8h1v1h-1zM15 8h1v1h-1zM4 9h1v1h-1zM15 9h1v1h-1zM4 10h3v1h-3zM13 10h2v1h-2zM7 11h1v1h-1zM12 11h1v1h-1zM6 12h1v1h-1zM13 12h1v1h-1zM5 13h1v1h-1zM9 13h2v1h-2zM14 13h1v1h-1zM5 14h4v1h-4zM11 14h4v1h-4z" />
+  <path fill="#fbbf24" d="M3 2h12v1h-12zM2 3h13v1h-13zM1 4h14v1h-14zM3 5h4v1h-4zM9 5h2v1h-2zM13 5h2v1h-2zM4 6h3v1h-3zM9 6h2v1h-2zM13 6h2v1h-2zM5 7h2v1h-2zM9 7h2v1h-2zM13 7h2v1h-2zM5 8h10v1h-10zM5 9h10v1h-10zM7 10h6v1h-6z" />
   <path fill="#f43f5e" d="M8 11h4v1h-4zM7 12h6v1h-6zM6 13h3v1h-3zM11 13h3v1h-3z" />
-  <path fill="#f59e0b" d="M14 0h1v1h-1zM13 1h1v1h-1zM15 1h1v1h-1zM14 2h1v1h-1z" />
-  <path fill="#fde68a" d="M14 1h1v1h-1z" />
 </svg>
