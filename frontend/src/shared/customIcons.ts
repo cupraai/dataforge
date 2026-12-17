@@ -101,6 +101,18 @@ export const iconAdjustNoiseReduction = createLucideIcon("adjust-noise-reduction
   ["path", { d: "M8 8h.01M6 12h.01M11 6h.01M10 11h.01M8 15h.01", key: "noise" }],
 ]);
 
+/**
+ * The anvil buddy as a line icon, after the 16px favicon: a big head, a horn, small feet. Drawn on
+ * a 16px grid scaled by 1.5, so at 16 and 32px every straight stroke lands on whole pixels; the eyes
+ * have square ends so they stay crisp blocks.
+ */
+export const iconAnvilBuddy = createLucideIcon("anvil-buddy", [
+  ["path", { d: "M3 3h18q1.5 0 1.5 1.5v9q0 1.5-1.5 1.5H4.5V10.5L1.5 6.75z", key: "head" }],
+  ["path", { d: "M10.5 15v4.5m6-4.5v4.5M7.5 21h12", key: "feet" }],
+  ["path", { d: "M10.5 6v6", strokeLinecap: "butt", key: "left-eye" }],
+  ["path", { d: "M16.5 6v6", strokeLinecap: "butt", key: "right-eye" }],
+]);
+
 /** An autoencoder's bow tie: pixels squeezed into a small latent, then widened back. */
 export const iconVae = createLucideIcon("vae", [
   ["path", { d: "M3 5l7 5v4l-7 5zM21 5l-7 5v4l7 5z", key: "bow-tie" }],

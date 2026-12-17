@@ -1,6 +1,6 @@
 import { Button } from "@/shared/ui/Button";
 import { useJobs } from "@/features/jobs/context/JobsContext";
-import { iconBot } from "@/shared/icons";
+import { iconAnvilBuddy } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
 import { CountBadge } from "@/shared/ui/CountBadge";
@@ -63,8 +63,8 @@ export function JobsButton() {
         aria-expanded={drawerOpen}
         aria-controls={drawerOpen ? "jobs-dialog-panel" : undefined}
       >
-        {/* Running animates the robot; the only badge is the count of unseen finished jobs. */}
-        <Icon icon={iconBot} className="button__icon jobs-button__icon" />
+        {/* Running animates the anvil buddy; the only badge is the count of unseen finished jobs. */}
+        <Icon icon={iconAnvilBuddy} className="button__icon jobs-button__icon" />
         <CountBadge
           count={unseenCount}
           tone={unseenFailed ? "danger" : warning ? "warning" : "accent"}

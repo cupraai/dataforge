@@ -27,7 +27,7 @@ import {
   type JobFollowUp,
 } from "@/features/jobs/lib/jobFollowUps";
 import { DialogShell } from "@/shared/ui/DialogShell";
-import { iconBot, iconFilterX, iconFolder, iconPlay, iconX } from "@/shared/icons";
+import { iconAnvilBuddy, iconFilterX, iconFolder, iconPlay, iconX } from "@/shared/icons";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useTicker } from "@/shared/hooks/useTicker";
 import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
@@ -286,7 +286,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
       >
         <header className="jobs-dialog__header">
           <div className="jobs-dialog__title">
-            <Icon icon={iconBot} className="jobs-dialog__title-icon" />
+            <Icon icon={iconAnvilBuddy} className="jobs-dialog__title-icon" />
             <div className="jobs-dialog__title-text">
               <h2 id="jobs-dialog-title">Automation jobs</h2>
               {/* Always present, so filtering down to nothing does not shift the header. */}
@@ -348,7 +348,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
             <EmptyState
               size="sm"
               variant="muted"
-              icon={iconBot}
+              icon={iconAnvilBuddy}
               title={history.loading ? "Loading job history..." : "No automation jobs yet."}
               description={
                 history.loading

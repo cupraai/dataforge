@@ -22,6 +22,7 @@ export {
   iconAdjustNoiseReduction,
   iconVae,
   iconMessageSparkle,
+  iconAnvilBuddy,
 } from "./customIcons";
 
 export {
@@ -49,7 +50,6 @@ export {
   Bookmark as iconBookmark,
   BookmarkPlus as iconBookmarkPlus,
   Box as iconModel,
-  Bot as iconBot,
   Activity as iconActivity,
   Brain as iconBrain,
   Calendar as iconCalendar,

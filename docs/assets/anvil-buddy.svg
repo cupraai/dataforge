@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="72" viewBox="0 0 24 18" shape-rendering="crispEdges" role="img" aria-label="DataForge">
   <!--
-    The resting avatar of frontend/src/shared/ui/BrandMark.tsx, at 4x, in the brand colors of
-    frontend/src/styles/tokens/_root.scss. BrandMark.test.tsx fails when the two differ.
+    The resting avatar of frontend/src/shared/ui/AnvilBuddy.tsx, at 4x, in the brand colors of
+    frontend/src/styles/tokens/_root.scss. AnvilBuddy.test.tsx fails when the two differ.
     o #1c2029, s #b3c4ff, a #7c9cff, b #76b3ec, c #72cbd2, d #6ee7b7, w #ffffff
     ........................
     ...oooooooooooooooooooo.

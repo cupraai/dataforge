@@ -93,31 +93,31 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
-  it("bonks the logo when it is pressed, not hovered, and plays the bonk to its end", async () => {
+  it("bonks the anvil buddy when it is pressed, not hovered, and plays the bonk to its end", async () => {
     const user = userEvent.setup();
     stubViewportWidth(1920);
     renderSidebar();
     const brand = screen.getByText("DataForge");
-    const mark = brand.querySelector("svg") as SVGSVGElement;
+    const anvilBuddy = brand.querySelector("svg") as SVGSVGElement;
 
-    await user.hover(mark);
-    expect(mark).not.toHaveClass("brand-mark--bonk");
+    await user.hover(anvilBuddy);
+    expect(anvilBuddy).not.toHaveClass("anvil-buddy--bonk");
 
-    await user.pointer({ keys: "[MouseLeft]", target: mark });
-    await user.unhover(mark);
-    expect(mark).toHaveClass("brand-mark--bonk");
+    await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
+    await user.unhover(anvilBuddy);
+    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
 
     // A part's animation ending bubbles up, but only the root's marks the end of the play.
-    fireEvent.animationEnd(mark.querySelector(".brand-mark__figure") as SVGGElement, {
-      animationName: "brand-mark-bonk",
+    fireEvent.animationEnd(anvilBuddy.querySelector(".anvil-buddy__figure") as SVGGElement, {
+      animationName: "anvil-buddy-bonk",
     });
-    expect(mark).toHaveClass("brand-mark--bonk");
+    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
 
-    fireEvent.animationEnd(mark, { animationName: "brand-mark-done-bonk" });
-    expect(mark).not.toHaveClass("brand-mark--bonk");
+    fireEvent.animationEnd(anvilBuddy, { animationName: "anvil-buddy-done-bonk" });
+    expect(anvilBuddy).not.toHaveClass("anvil-buddy--bonk");
 
-    await user.pointer({ keys: "[MouseLeft]", target: mark });
-    expect(mark).toHaveClass("brand-mark--bonk");
+    await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
+    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
   });
 
   it("opens narrow windows as an overlay that keeps the rail's track and closes on Escape", async () => {

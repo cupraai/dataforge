@@ -14,7 +14,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
-- DataForge has a new pixel-art anvil logo. In the sidebar it reacts when you click it, and now and then it blinks, hops, dances, winks, hums a tune, has an idea or dozes off. While jobs run, the browser tab's icon turns into a glowing anvil, so a background tab shows that work is in progress.
+- DataForge has a new mascot, the pixel-art anvil buddy. In the sidebar it reacts when you click it, and now and then it blinks, hops, dances, winks, hums a tune, has an idea or dozes off. The automation jobs button and drawer show a line-drawn anvil buddy in place of the robot, which looks around and hops from side to side while jobs run. While jobs run, the browser tab's icon turns into a glowing anvil buddy, so a background tab shows that work is in progress.
 
 ### Fixed
 

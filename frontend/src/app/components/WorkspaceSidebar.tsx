@@ -22,7 +22,7 @@ import {
 import { folderLeafName, folderPathsEqual } from "@/features/folder/lib/folderPath";
 import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
-import { useBrandAnimation } from "@/app/hooks/useBrandAnimation";
+import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { useSidebarMotion } from "@/app/hooks/useSidebarMotion";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { readStored, writeStored } from "@/shared/lib/storage";
@@ -46,7 +46,7 @@ import {
   iconX,
   type AppIcon,
 } from "@/shared/icons";
-import { BrandMark } from "@/shared/ui/BrandMark";
+import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -81,17 +81,17 @@ function readCollapsed(key: string, fallback: boolean): boolean {
   return stored === null ? fallback : stored === "true";
 }
 
-/** Pressing the logo bonks it; hovering does nothing. */
+/** Pressing the anvil buddy bonks it; hovering does nothing. */
 function SidebarBrand() {
-  const { animation, bonk, done } = useBrandAnimation();
+  const { animation, bonk, done } = useAnvilBuddyAnimation();
 
   return (
     <strong className="workspace-sidebar__brand">
-      <BrandMark
+      <AnvilBuddy
         animation={animation}
         onDone={done}
         onPointerDown={bonk}
-        className="workspace-sidebar__brand-mark"
+        className="workspace-sidebar__anvil-buddy"
       />
       DataForge
     </strong>

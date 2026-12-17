@@ -27,7 +27,7 @@ nav:
 
 theme:
   name: material
-  logo: assets/logo.svg
+  logo: assets/anvil-buddy.svg
   favicon: assets/favicon.svg
   # Inter is served from the site itself, as the app bundles it, instead of Google Fonts.
   font: false

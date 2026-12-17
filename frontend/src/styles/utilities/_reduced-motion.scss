@@ -24,23 +24,23 @@
     transition: none;
   }
 
-  // The logo holds still, but its root still ends on time so a play clears. Loading keeps a spark
-  // pulsing in place: a busy signal must not vanish.
-  .brand-mark {
+  // The anvil buddy holds still, but its root still ends on time so a play clears. Loading keeps a
+  // spark pulsing in place: a busy signal must not vanish.
+  .anvil-buddy {
     animation-duration: $duration-skip;
   }
 
-  .brand-mark .brand-mark__figure,
-  .brand-mark .brand-mark__head,
-  .brand-mark .brand-mark__look,
-  .brand-mark .brand-mark__face,
-  .brand-mark .brand-mark__blush,
-  .brand-mark .brand-mark__effect > :nth-child(n) {
+  .anvil-buddy .anvil-buddy__figure,
+  .anvil-buddy .anvil-buddy__head,
+  .anvil-buddy .anvil-buddy__look,
+  .anvil-buddy .anvil-buddy__face,
+  .anvil-buddy .anvil-buddy__blush,
+  .anvil-buddy .anvil-buddy__effect > :nth-child(n) {
     animation: none;
   }
 
-  .brand-mark--loading .brand-mark__twinkle > :nth-child(2) {
-    animation: brand-mark-pulse $loop-pulse ease-in-out infinite;
+  .anvil-buddy--loading .anvil-buddy__twinkle > :nth-child(2) {
+    animation: anvil-buddy-pulse $loop-pulse ease-in-out infinite;
   }
 
   // The fade and the drop line still show; they just appear at once.

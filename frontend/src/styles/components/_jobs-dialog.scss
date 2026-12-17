@@ -11,25 +11,19 @@ $jobs-content-pad-top: 0.75rem;
     transition: color var(--transition);
   }
 
-  // The robot looks left, then right, and blinks. Parts are matched by Lucide's path data, so a
-  // redrawn icon drops that part's motion instead of moving the wrong stroke.
+  // The anvil buddy looks around, hops from side to side, and blinks. Eyes are matched by Lucide's
+  // path data, so a redrawn icon drops that part's motion instead of moving the wrong stroke.
   &--running &__icon {
     color: var(--accent);
-    // The bottom of the head, so a tilt turns the head instead of swinging it.
-    transform-origin: 50% 85%;
-    animation: job-bot-head $loop-scan ease-in-out infinite;
+    // Its feet, so a squash lands it on the ground instead of shrinking it in place.
+    transform-origin: 50% 88%;
+    animation: job-anvil-buddy-hop $loop-scan ease-in-out infinite;
 
-    > [d="M12 8V4H8"] {
-      // SVG user units: where the antenna meets the head.
-      transform-origin: 12px 8px;
-      animation: job-bot-antenna $loop-scan ease-in-out infinite;
-    }
-
-    @each $side, $d in (left: "M9 13v2", right: "M15 13v2") {
+    @each $side, $d in (left: "M10.5 6v6", right: "M16.5 6v6") {
       > [d="#{$d}"] {
         animation:
-          job-bot-glance $loop-scan ease-in-out infinite,
-          job-bot-blink-#{$side} $loop-scan ease-in-out infinite;
+          job-anvil-buddy-glance $loop-scan ease-in-out infinite,
+          job-anvil-buddy-blink-#{$side} $loop-scan ease-in-out infinite;
       }
     }
   }
@@ -84,9 +78,10 @@ $jobs-content-pad-top: 0.75rem;
     }
   }
 
+  // Twice the anvil buddy's 16px grid, so its strokes land on whole pixels.
   &__title-icon {
     flex-shrink: 0;
-    @include icon-size(1.75rem);
+    @include icon-size(2rem);
     color: var(--accent);
   }
 

@@ -211,98 +211,115 @@
 }
 
 // Toolbar icon states: a loop for an ongoing process, a one-shot for an event.
-// The jobs robot shares one timeline: look left, hop while glancing right, settle, blink.
-@keyframes job-bot-head {
+// The jobs anvil buddy shares one timeline: looks left and hops there, looks right and hops across,
+// hops home, then blinks. Each landing squashes it onto its feet. It rests on whole pixels of the
+// 16px button, so the line icon stays crisp between hops.
+@keyframes job-anvil-buddy-hop {
   0%,
-  10%,
-  80%,
+  16%,
+  92%,
   100% {
     translate: 0 0;
-    rotate: 0deg;
+    scale: 1 1;
   }
 
-  20%,
-  36% {
+  20% {
     translate: 0 0;
-    rotate: -4deg;
+    scale: 1 0.88;
   }
 
-  44% {
-    translate: 0 -6%;
+  26% {
+    translate: -2px -2px;
+    scale: 1 1.04;
   }
 
-  52%,
-  68% {
+  32% {
+    translate: -2px 0;
+    scale: 1 0.88;
+  }
+
+  36%,
+  48% {
+    translate: -2px 0;
+    scale: 1 1;
+  }
+
+  52% {
+    translate: -2px 0;
+    scale: 1 0.88;
+  }
+
+  58% {
+    translate: 0 -3px;
+    scale: 1 1.04;
+  }
+
+  64% {
+    translate: 2px 0;
+    scale: 1 0.88;
+  }
+
+  68%,
+  72% {
+    translate: 2px 0;
+    scale: 1 1;
+  }
+
+  75% {
+    translate: 2px 0;
+    scale: 1 0.88;
+  }
+
+  80% {
+    translate: 1px -2px;
+    scale: 1 1.04;
+  }
+
+  86% {
     translate: 0 0;
-    rotate: 4deg;
+    scale: 1 0.88;
   }
 }
 
-// Lengths on SVG children are icon units: 1.5 of 24 is a pixel at 16px, all the room the head has.
-@keyframes job-bot-glance {
+// Lengths on SVG children are icon units: 1.5 of 24 is a pixel at 16px.
+@keyframes job-anvil-buddy-glance {
   0%,
-  10%,
-  80%,
+  6%,
+  92%,
   100% {
     translate: 0 0;
   }
 
-  20%,
+  10%,
   36% {
     translate: -1.5px 0;
   }
 
-  52%,
-  68% {
+  42%,
+  72% {
     translate: 1.5px 0;
   }
-}
 
-// Leads each turn of the head, overshoots and settles, like a spring.
-@keyframes job-bot-antenna {
-  0%,
-  10%,
-  84%,
-  100% {
-    rotate: 0deg;
-  }
-
-  17% {
-    rotate: -20deg;
-  }
-
-  24%,
-  36% {
-    rotate: -10deg;
-  }
-
-  46% {
-    rotate: 18deg;
-  }
-
-  54%,
-  68% {
-    rotate: 10deg;
-  }
-
-  76% {
-    rotate: -6deg;
+  78%,
+  86% {
+    translate: 0 0;
   }
 }
 
 // Strokes keep their width under transforms, so a squash cannot close an eye: the upright dash
 // morphs into a flat one. Both paths restate the icon's eye as `l` so they interpolate.
-@each $side, $x in (left: 9, right: 15) {
-  @keyframes job-bot-blink-#{$side} {
+// The closed eye is the open one's bottom half, so the lid drops instead of the eye shrinking.
+@each $side, $x in (left: 10.5, right: 16.5) {
+  @keyframes job-anvil-buddy-blink-#{$side} {
     0%,
-    86%,
     92%,
+    97%,
     100% {
-      d: path("M#{$x} 13l0 2");
+      d: path("M#{$x} 6l0 6");
     }
 
-    89% {
-      d: path("M#{$x - 0.75} 14l1.5 0");
+    94.5% {
+      d: path("M#{$x} 9l0 3");
     }
   }
 }

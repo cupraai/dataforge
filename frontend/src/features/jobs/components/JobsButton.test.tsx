@@ -70,7 +70,7 @@ describe("JobsButton", () => {
     expect(container.querySelectorAll(".count-badge")).toHaveLength(1);
   });
 
-  it("turns the robot amber when an unseen job finished with warnings", () => {
+  it("turns the anvil buddy amber when an unseen job finished with warnings", () => {
     Object.assign(jobsContext, { unseenCount: 2, unseenWarning: true });
     const { container } = render(<JobsButton />);
 
@@ -92,5 +92,16 @@ describe("JobsButton", () => {
     expect(button).toHaveClass("jobs-button--failed");
     expect(button).not.toHaveClass("jobs-button--warning");
     expect(container.querySelector(".count-badge--danger")).toBeInTheDocument();
+  });
+
+  // _jobs-dialog.scss finds the eyes by path data; a redrawn eye would silently stop moving.
+  it("draws the running anvil buddy with the eyes its animation targets", () => {
+    jobsContext.activeCount = 1;
+    const { container } = render(<JobsButton />);
+
+    const icon = container.querySelector(".jobs-button--running .jobs-button__icon");
+    expect(icon).toHaveClass("lucide-anvil-buddy");
+    expect(icon?.querySelector('[d="M10.5 6v6"]')).toBeInTheDocument();
+    expect(icon?.querySelector('[d="M16.5 6v6"]')).toBeInTheDocument();
   });
 });

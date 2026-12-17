@@ -1,4 +1,4 @@
-# <img src="docs/assets/logo.svg" width="48" height="36" align="absmiddle" alt=""> DataForge
+# <img src="docs/assets/anvil-buddy.svg" width="48" height="36" align="absmiddle" alt=""> DataForge
 
 **A local gallery and automation app for image and video caption datasets.**
 

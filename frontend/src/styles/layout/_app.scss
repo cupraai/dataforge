@@ -93,8 +93,8 @@
   padding: 2rem 0;
   text-align: center;
 
-  // A soft accent glow behind the hopping logo.
-  &__mark {
+  // A soft accent glow behind the hopping anvil buddy.
+  &__glow {
     @include inline-flex-center;
     width: 7rem;
     height: 7rem;
@@ -103,7 +103,7 @@
   }
 
   // Three times the art's 24×18 pixels.
-  &__logo {
+  &__anvil-buddy {
     width: 4.5rem;
     height: 3.375rem;
   }

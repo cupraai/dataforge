@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges" role="img" aria-label="DataForge">
   <!--
-    The minimal 16×16 favicon of the anvil in shared/ui/BrandMark.tsx,
+    The minimal 16×16 favicon of the anvil buddy in shared/ui/AnvilBuddy.tsx,
     in the brand colors of styles/tokens/_root.scss.
     One path per color below; edit this grid, then redraw them.
     o #1c2029, a #7c9cff, d #6ee7b7

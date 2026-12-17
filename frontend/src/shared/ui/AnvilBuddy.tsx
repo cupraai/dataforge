@@ -1,7 +1,7 @@
 import { type AnimationEvent, type PointerEvent, useId } from "react";
 import { classNames } from "@/shared/lib/classNames";
 
-export type BrandMarkAnimation =
+export type AnvilBuddyAnimation =
   | "bonk"
   | "blink"
   | "glance"
@@ -22,12 +22,13 @@ interface PixelArt {
   rows: readonly string[];
 }
 
-// The sidebar and loading avatar: 24×18 pixel art, wider and more detailed than the minimal
-// public/favicon.svg. components/_brand-mark.scss maps each key to a --brand-* token. Keys: o ink,
-// s shine, a–d the gradient bands, w eye glint, p blush, h heart, y spark, z spark core, u dust.
+// The sidebar and loading anvil buddy: 24×18 pixel art, wider and more detailed than the minimal
+// public/favicon.svg. components/_anvil-buddy.scss maps each key to a --anvil-buddy-* token.
+// Keys: o ink, s shine, a–d the gradient bands, w eye glint, p blush, h heart, y spark, z spark
+// core, u dust.
 // The head is drawn over the base, whose top row hides behind it: a squash lowers the head onto
 // the feet and a stretch lifts it to show that row.
-const ANVIL_BASE: PixelArt = {
+const ANVIL_BUDDY_BASE: PixelArt = {
   y: 11,
   rows: [
     "............occcccco....",
@@ -39,7 +40,7 @@ const ANVIL_BASE: PixelArt = {
   ],
 };
 
-const ANVIL_HEAD: PixelArt = {
+const ANVIL_BUDDY_HEAD: PixelArt = {
   y: 1,
   rows: [
     "...oooooooooooooooooooo.",
@@ -80,7 +81,7 @@ const EYES_WINK: PixelArt = {
 const BLUSH: PixelArt = { x: 9, y: 9, rows: ["pp..........pp"] };
 
 const SPARK = [".y.", "yzy", ".y."];
-// Where each spark of a burst starts; components/_brand-mark.scss steps each one outward.
+// Where each spark of a burst starts; components/_anvil-buddy.scss steps each one outward.
 const BURST: readonly PixelArt[] = [
   { x: 9, y: -3, rows: SPARK },
   { x: 15, y: -2, rows: ["z"] },
@@ -109,7 +110,7 @@ const THOUGHT: readonly PixelArt[] = [
 // Two notes that float up from the same spot, one after the other.
 const NOTE: PixelArt = { x: 17, y: -6, rows: ["..aa.", "..a.a", "..a..", "aaa..", "aa..."] };
 const NOTES: readonly PixelArt[] = [NOTE, NOTE];
-// A diagonal glint that components/_brand-mark.scss sweeps left to right across the head, clipped
+// A diagonal glint that components/_anvil-buddy.scss sweeps left to right across the head, clipped
 // to the head's colored pixels so it passes under the eyes and never over the outline.
 const GLINT: PixelArt = {
   x: -8,
@@ -142,28 +143,28 @@ function Pixels({ art, className }: { art: PixelArt; className?: string }) {
   return (
     <g className={className}>
       {pixelPaths(art).map(([key, d]) => (
-        <path key={key} className={`brand-mark__px--${key}`} d={d} />
+        <path key={key} className={`anvil-buddy__px--${key}`} d={d} />
       ))}
     </g>
   );
 }
 
 // The head's colored pixels as one path: the glint's clip.
-const HEAD_FILL = pixelPaths(ANVIL_HEAD)
+const HEAD_FILL = pixelPaths(ANVIL_BUDDY_HEAD)
   .filter(([key]) => key !== "o")
   .map(([, d]) => d)
   .join("");
 
-interface BrandMarkProps {
-  animation?: BrandMarkAnimation | null;
+interface AnvilBuddyProps {
+  animation?: AnvilBuddyAnimation | null;
   className?: string;
   onPointerDown?: (event: PointerEvent<SVGSVGElement>) => void;
   /** A one-shot `animation` finished; never called for the looping "loading". */
   onDone?: () => void;
 }
 
-/** The DataForge anvil. Each `animation` moves its parts; see components/_brand-mark.scss. */
-export function BrandMark({ animation, className, onDone, onPointerDown }: BrandMarkProps) {
+/** DataForge's anvil buddy. Each `animation` moves its parts; see components/_anvil-buddy.scss. */
+export function AnvilBuddy({ animation, className, onDone, onPointerDown }: AnvilBuddyProps) {
   const clipId = useId();
 
   // Parts' own animations bubble here too; only the root's timer marks the end of the play.
@@ -175,7 +176,7 @@ export function BrandMark({ animation, className, onDone, onPointerDown }: Brand
     <svg
       viewBox="0 0 24 18"
       shapeRendering="crispEdges"
-      className={classNames("brand-mark", animation && `brand-mark--${animation}`, className)}
+      className={classNames("anvil-buddy", animation && `anvil-buddy--${animation}`, className)}
       aria-hidden="true"
       focusable="false"
       onAnimationEnd={handleAnimationEnd}
@@ -186,55 +187,55 @@ export function BrandMark({ animation, className, onDone, onPointerDown }: Brand
           <path d={HEAD_FILL} />
         </clipPath>
       </defs>
-      <g className="brand-mark__figure">
-        <Pixels art={ANVIL_BASE} />
-        <g className="brand-mark__head">
-          <Pixels art={ANVIL_HEAD} />
-          <g className="brand-mark__effect brand-mark__shine" clipPath={`url(#${clipId})`}>
+      <g className="anvil-buddy__figure">
+        <Pixels art={ANVIL_BUDDY_BASE} />
+        <g className="anvil-buddy__head">
+          <Pixels art={ANVIL_BUDDY_HEAD} />
+          <g className="anvil-buddy__effect anvil-buddy__shine" clipPath={`url(#${clipId})`}>
             <Pixels art={GLINT} />
           </g>
-          <Pixels art={BLUSH} className="brand-mark__blush" />
-          <g className="brand-mark__look">
-            <Pixels art={EYES_OPEN} className="brand-mark__face brand-mark__face--open" />
-            <Pixels art={EYES_CLOSED} className="brand-mark__face brand-mark__face--closed" />
-            <Pixels art={EYES_SQUINT} className="brand-mark__face brand-mark__face--squint" />
-            <Pixels art={EYES_HAPPY} className="brand-mark__face brand-mark__face--happy" />
-            <Pixels art={EYES_WINK} className="brand-mark__face brand-mark__face--wink" />
+          <Pixels art={BLUSH} className="anvil-buddy__blush" />
+          <g className="anvil-buddy__look">
+            <Pixels art={EYES_OPEN} className="anvil-buddy__face anvil-buddy__face--open" />
+            <Pixels art={EYES_CLOSED} className="anvil-buddy__face anvil-buddy__face--closed" />
+            <Pixels art={EYES_SQUINT} className="anvil-buddy__face anvil-buddy__face--squint" />
+            <Pixels art={EYES_HAPPY} className="anvil-buddy__face anvil-buddy__face--happy" />
+            <Pixels art={EYES_WINK} className="anvil-buddy__face anvil-buddy__face--wink" />
           </g>
         </g>
       </g>
-      <g className="brand-mark__effect brand-mark__burst">
+      <g className="anvil-buddy__effect anvil-buddy__burst">
         {BURST.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <g className="brand-mark__effect brand-mark__dust">
+      <g className="anvil-buddy__effect anvil-buddy__dust">
         {DUST.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <g className="brand-mark__effect brand-mark__dreams">
+      <g className="anvil-buddy__effect anvil-buddy__dreams">
         {DREAMS.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <Pixels art={HEART} className="brand-mark__effect brand-mark__heart" />
-      <g className="brand-mark__effect brand-mark__star">
+      <Pixels art={HEART} className="anvil-buddy__effect anvil-buddy__heart" />
+      <g className="anvil-buddy__effect anvil-buddy__star">
         {STAR.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <g className="brand-mark__effect brand-mark__thought">
+      <g className="anvil-buddy__effect anvil-buddy__thought">
         {THOUGHT.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <g className="brand-mark__effect brand-mark__notes">
+      <g className="anvil-buddy__effect anvil-buddy__notes">
         {NOTES.map((art, index) => (
           <Pixels key={index} art={art} />
         ))}
       </g>
-      <g className="brand-mark__effect brand-mark__twinkle">
+      <g className="anvil-buddy__effect anvil-buddy__twinkle">
         <Pixels art={{ x: 2, y: -1, rows: ["z"] }} />
         <Pixels art={{ x: 1, y: -2, rows: SPARK }} />
         <Pixels art={{ x: 0, y: -3, rows: ["..y..", "..y..", "yyzyy", "..y..", "..y.."] }} />

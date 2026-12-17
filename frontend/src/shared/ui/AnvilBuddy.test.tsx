@@ -1,12 +1,12 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
-import logo from "../../../../docs/assets/logo.svg?raw";
-import { BrandMark } from "./BrandMark";
+import docsAnvilBuddy from "../../../../docs/assets/anvil-buddy.svg?raw";
+import { AnvilBuddy } from "./AnvilBuddy";
 
 const RUN = /M(-?\d+) (-?\d+)h(\d+)v1h-\d+z/g;
-// What only a running play shows (see components/_brand-mark.scss), and the glint's clip shape.
+// What only a running play shows (see components/_anvil-buddy.scss), and the glint's clip shape.
 const HIDDEN_AT_REST =
-  "clipPath, .brand-mark__face:not(.brand-mark__face--open), .brand-mark__blush, .brand-mark__effect";
+  "clipPath, .anvil-buddy__face:not(.anvil-buddy__face--open), .anvil-buddy__blush, .anvil-buddy__effect";
 
 function runPixels(d: string): string[] {
   return [...d.matchAll(RUN)].flatMap(([, x, y, width]) =>
@@ -21,10 +21,10 @@ function pixelGroups(paintOf: Map<string, string>): string[] {
   return [...groups.values()].map((pixels) => pixels.sort().join(" ")).sort();
 }
 
-describe("BrandMark", () => {
-  // The README and the docs show docs/assets/logo.svg, so an edit to the avatar must reach it.
-  it("rests on the same pixels as docs/assets/logo.svg", () => {
-    const { container } = render(<BrandMark />);
+describe("AnvilBuddy", () => {
+  // The README and the docs show docs/assets/anvil-buddy.svg, so an edit to the avatar must reach it.
+  it("rests on the same pixels as docs/assets/anvil-buddy.svg", () => {
+    const { container } = render(<AnvilBuddy />);
     const resting = new Map<string, string>();
     for (const path of container.querySelectorAll("path")) {
       if (path.closest(HIDDEN_AT_REST)) continue;
@@ -32,11 +32,13 @@ describe("BrandMark", () => {
         resting.set(pixel, path.getAttribute("class") ?? "");
       }
     }
-    const logoPixels = new Map<string, string>();
-    for (const [, fill = "", d = ""] of logo.matchAll(/<path fill="([^"]+)" d="([^"]+)"/g)) {
-      for (const pixel of runPixels(d)) logoPixels.set(pixel, fill);
+    const docsPixels = new Map<string, string>();
+    for (const [, fill = "", d = ""] of docsAnvilBuddy.matchAll(
+      /<path fill="([^"]+)" d="([^"]+)"/g,
+    )) {
+      for (const pixel of runPixels(d)) docsPixels.set(pixel, fill);
     }
 
-    expect(pixelGroups(logoPixels)).toEqual(pixelGroups(resting));
+    expect(pixelGroups(docsPixels)).toEqual(pixelGroups(resting));
   });
 });

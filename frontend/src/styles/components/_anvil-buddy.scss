@@ -2,27 +2,27 @@
 @use "sass:map";
 @use "../abstracts/variables" as *;
 
-// The pixel-art logo. Every move is a whole pixel on a step-end timeline, so the art never blurs
-// between pixels: translations are in the drawing's units, one per pixel.
+// The pixel-art anvil buddy. Every move is a whole pixel on a step-end timeline, so the art never
+// blurs between pixels: translations are in the drawing's units, one per pixel.
 $palette: (
-  o: --brand-ink,
-  s: --brand-shine,
-  a: --brand-band-1,
-  b: --brand-band-2,
-  c: --brand-band-3,
-  d: --brand-band-4,
-  w: --brand-glint,
-  p: --brand-blush,
-  h: --brand-heart,
-  y: --brand-spark,
-  z: --brand-spark-core,
-  u: --brand-dust,
+  o: --anvil-buddy-ink,
+  s: --anvil-buddy-shine,
+  a: --anvil-buddy-band-1,
+  b: --anvil-buddy-band-2,
+  c: --anvil-buddy-band-3,
+  d: --anvil-buddy-band-4,
+  w: --anvil-buddy-glint,
+  p: --anvil-buddy-blush,
+  h: --anvil-buddy-heart,
+  y: --anvil-buddy-spark,
+  z: --anvil-buddy-spark-core,
+  u: --anvil-buddy-dust,
 );
 $idle-animations: blink, glance, hop, twinkle, dance, doze, wink, shine, think, music;
-// Pixels each burst spark moves per step, in BrandMark's BURST order.
+// Pixels each burst spark moves per step, in AnvilBuddy's BURST order.
 $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
-.brand-mark {
+.anvil-buddy {
   display: block;
   flex: none;
   overflow: visible;
@@ -56,211 +56,211 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   // The root keeps each one-shot's time under its own name, so switching plays restarts it and
   // its `animationend` alone means the play is over.
   &--bonk {
-    animation: brand-mark-done-bonk $flourish;
+    animation: anvil-buddy-done-bonk $flourish;
   }
   @each $name in $idle-animations {
     &--#{$name} {
-      animation: brand-mark-done-#{$name} $idle;
+      animation: anvil-buddy-done-#{$name} $idle;
     }
   }
 
   // Bonk: squashed with its eyes squeezed shut and cheeks flushed, sparks flying off the head.
   &--bonk &__head {
-    animation: brand-mark-bonk-head $flourish step-end;
+    animation: anvil-buddy-bonk-head $flourish step-end;
   }
   &--bonk &__face--open {
-    animation: brand-mark-bonk-hide $flourish step-end;
+    animation: anvil-buddy-bonk-hide $flourish step-end;
   }
   &--bonk &__face--squint {
-    animation: brand-mark-bonk-show $flourish step-end;
+    animation: anvil-buddy-bonk-show $flourish step-end;
   }
   &--bonk &__blush {
-    animation: brand-mark-bonk-blush $flourish step-end;
+    animation: anvil-buddy-bonk-blush $flourish step-end;
   }
   &--bonk &__burst > * {
-    animation: brand-mark-burst $flourish step-end;
+    animation: anvil-buddy-burst $flourish step-end;
   }
 
   // Blink: a quick double blink, a pause, then one slow one.
   &--blink &__face--open {
-    animation: brand-mark-blink-open $idle step-end;
+    animation: anvil-buddy-blink-open $idle step-end;
   }
   &--blink &__face--closed {
-    animation: brand-mark-blink-closed $idle step-end;
+    animation: anvil-buddy-blink-closed $idle step-end;
   }
 
   // Glance: looks left, right, then up past the horn.
   &--glance &__look {
-    animation: brand-mark-glance $idle step-end;
+    animation: anvil-buddy-glance $idle step-end;
   }
 
   // Hop: a little hop, then a big one that lands happy in a puff of dust.
   &--hop &__figure {
-    animation: brand-mark-hop $idle step-end;
+    animation: anvil-buddy-hop $idle step-end;
   }
   &--hop &__head {
-    animation: brand-mark-hop-head $idle step-end;
+    animation: anvil-buddy-hop-head $idle step-end;
   }
   &--hop &__face--open {
-    animation: brand-mark-hop-hide $idle step-end;
+    animation: anvil-buddy-hop-hide $idle step-end;
   }
   &--hop &__face--happy,
   &--hop &__blush {
-    animation: brand-mark-hop-show $idle step-end;
+    animation: anvil-buddy-hop-show $idle step-end;
   }
   &--hop &__dust > * {
-    animation: brand-mark-dust $idle step-end;
+    animation: anvil-buddy-dust $idle step-end;
   }
 
   // Twinkle: a sparkle over the horn flares twice, catching its eye, and its eyes turn happy.
   &--twinkle &__twinkle > :nth-child(1) {
-    animation: brand-mark-twinkle-dot $idle step-end;
+    animation: anvil-buddy-twinkle-dot $idle step-end;
   }
   &--twinkle &__twinkle > :nth-child(2) {
-    animation: brand-mark-twinkle-small $idle step-end;
+    animation: anvil-buddy-twinkle-small $idle step-end;
   }
   &--twinkle &__twinkle > :nth-child(3) {
-    animation: brand-mark-twinkle-big $idle step-end;
+    animation: anvil-buddy-twinkle-big $idle step-end;
   }
   &--twinkle &__look {
-    animation: brand-mark-look-up $idle step-end;
+    animation: anvil-buddy-look-up $idle step-end;
   }
   &--twinkle &__face--open {
-    animation: brand-mark-twinkle-hide $idle step-end;
+    animation: anvil-buddy-twinkle-hide $idle step-end;
   }
   &--twinkle &__face--happy,
   &--twinkle &__blush {
-    animation: brand-mark-twinkle-show $idle step-end;
+    animation: anvil-buddy-twinkle-show $idle step-end;
   }
 
   // Dance: bobs side to side with a happy face while a heart floats up.
   &--dance &__head {
-    animation: brand-mark-dance $idle step-end;
+    animation: anvil-buddy-dance $idle step-end;
   }
   &--dance &__face--open {
-    animation: brand-mark-dance-hide $idle step-end;
+    animation: anvil-buddy-dance-hide $idle step-end;
   }
   &--dance &__face--happy,
   &--dance &__blush {
-    animation: brand-mark-dance-show $idle step-end;
+    animation: anvil-buddy-dance-show $idle step-end;
   }
   &--dance &__heart > * {
-    animation: brand-mark-heart $idle step-end;
+    animation: anvil-buddy-heart $idle step-end;
   }
 
   // Doze: nods, catches itself, drifts off dreaming a couple of z's, and jolts awake.
   &--doze &__head {
-    animation: brand-mark-doze-head $idle step-end;
+    animation: anvil-buddy-doze-head $idle step-end;
   }
   &--doze &__face--open {
-    animation: brand-mark-doze-open $idle step-end;
+    animation: anvil-buddy-doze-open $idle step-end;
   }
   &--doze &__face--closed {
-    animation: brand-mark-doze-closed $idle step-end;
+    animation: anvil-buddy-doze-closed $idle step-end;
   }
   &--doze &__dreams > :nth-child(1) {
-    animation: brand-mark-dream-first $idle step-end;
+    animation: anvil-buddy-dream-first $idle step-end;
   }
   &--doze &__dreams > :nth-child(2) {
-    animation: brand-mark-dream-second $idle step-end;
+    animation: anvil-buddy-dream-second $idle step-end;
   }
 
   // Wink: winks as a star glints beside the eye, then bounces happily.
   &--wink &__face--open {
-    animation: brand-mark-wink-open $idle step-end;
+    animation: anvil-buddy-wink-open $idle step-end;
   }
   &--wink &__face--wink {
-    animation: brand-mark-wink-wink $idle step-end;
+    animation: anvil-buddy-wink-wink $idle step-end;
   }
   &--wink &__face--happy {
-    animation: brand-mark-wink-happy $idle step-end;
+    animation: anvil-buddy-wink-happy $idle step-end;
   }
   &--wink &__blush {
-    animation: brand-mark-wink-blush $idle step-end;
+    animation: anvil-buddy-wink-blush $idle step-end;
   }
   &--wink &__star > :nth-child(1) {
-    animation: brand-mark-star-dot $idle step-end;
+    animation: anvil-buddy-star-dot $idle step-end;
   }
   &--wink &__star > :nth-child(2) {
-    animation: brand-mark-star-spark $idle step-end;
+    animation: anvil-buddy-star-spark $idle step-end;
   }
   &--wink &__head {
-    animation: brand-mark-wink-head $idle step-end;
+    animation: anvil-buddy-wink-head $idle step-end;
   }
 
   // Shine: a glint sweeps across the head, and it looks pleased with itself.
   &--shine &__shine > * {
-    animation: brand-mark-shine $idle step-end;
+    animation: anvil-buddy-shine $idle step-end;
   }
   &--shine &__face--open {
-    animation: brand-mark-shine-hide $idle step-end;
+    animation: anvil-buddy-shine-hide $idle step-end;
   }
   &--shine &__face--happy,
   &--shine &__blush {
-    animation: brand-mark-shine-show $idle step-end;
+    animation: anvil-buddy-shine-show $idle step-end;
   }
 
   // Think: a "?" while it looks around, then a "!" and a hop, as if it had an idea.
   &--think &__look {
-    animation: brand-mark-think-look $idle step-end;
+    animation: anvil-buddy-think-look $idle step-end;
   }
   &--think &__thought > :nth-child(1) {
-    animation: brand-mark-question $idle step-end;
+    animation: anvil-buddy-question $idle step-end;
   }
   &--think &__thought > :nth-child(2) {
-    animation: brand-mark-exclaim $idle step-end;
+    animation: anvil-buddy-exclaim $idle step-end;
   }
   &--think &__figure {
-    animation: brand-mark-think-hop $idle step-end;
+    animation: anvil-buddy-think-hop $idle step-end;
   }
   &--think &__head {
-    animation: brand-mark-think-head $idle step-end;
+    animation: anvil-buddy-think-head $idle step-end;
   }
   &--think &__face--open {
-    animation: brand-mark-think-hide $idle step-end;
+    animation: anvil-buddy-think-hide $idle step-end;
   }
   &--think &__face--happy,
   &--think &__blush {
-    animation: brand-mark-think-show $idle step-end;
+    animation: anvil-buddy-think-show $idle step-end;
   }
 
   // Music: hums along with notes floating up, and turns around to face the other way and back.
   // The turn mirrors about the drawing's middle, so every pixel lands on the grid again.
   &--music &__figure {
     transform-origin: 12px 0;
-    animation: brand-mark-turn $idle step-end;
+    animation: anvil-buddy-turn $idle step-end;
   }
   &--music &__head {
-    animation: brand-mark-music-head $idle step-end;
+    animation: anvil-buddy-music-head $idle step-end;
   }
   &--music &__face--open {
-    animation: brand-mark-music-hide $idle step-end;
+    animation: anvil-buddy-music-hide $idle step-end;
   }
   &--music &__face--happy,
   &--music &__blush {
-    animation: brand-mark-music-show $idle step-end;
+    animation: anvil-buddy-music-show $idle step-end;
   }
   &--music &__notes > :nth-child(1) {
-    animation: brand-mark-note-first $idle step-end;
+    animation: anvil-buddy-note-first $idle step-end;
   }
   &--music &__notes > :nth-child(2) {
-    animation: brand-mark-note-second $idle step-end;
+    animation: anvil-buddy-note-second $idle step-end;
   }
 
   // Loading: hops on the spot, sparks flying off each landing.
   &--loading &__figure {
-    animation: brand-mark-loading $loop-hop step-end infinite;
+    animation: anvil-buddy-loading $loop-hop step-end infinite;
   }
   &--loading &__head {
-    animation: brand-mark-loading-head $loop-hop step-end infinite;
+    animation: anvil-buddy-loading-head $loop-hop step-end infinite;
   }
   &--loading &__burst > * {
-    animation: brand-mark-loading-burst $loop-hop step-end infinite;
+    animation: anvil-buddy-loading-burst $loop-hop step-end infinite;
   }
 }
 
 @each $name in list.join(bonk, $idle-animations) {
-  @keyframes brand-mark-done-#{$name} {
+  @keyframes anvil-buddy-done-#{$name} {
     to {
       opacity: 1;
     }
@@ -272,7 +272,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   @return calc(var(--dx) * #{$n}px) calc(var(--dy) * #{$n}px);
 }
 
-@keyframes brand-mark-bonk-head {
+@keyframes anvil-buddy-bonk-head {
   0% {
     translate: 0 0;
   }
@@ -288,7 +288,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-bonk-hide {
+@keyframes anvil-buddy-bonk-hide {
   0%,
   62%,
   100% {
@@ -299,7 +299,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-bonk-show {
+@keyframes anvil-buddy-bonk-show {
   0%,
   62%,
   100% {
@@ -310,7 +310,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-bonk-blush {
+@keyframes anvil-buddy-bonk-blush {
   0%,
   72%,
   100% {
@@ -321,7 +321,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-burst {
+@keyframes anvil-buddy-burst {
   0%,
   36%,
   100% {
@@ -342,7 +342,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-blink-open {
+@keyframes anvil-buddy-blink-open {
   0%,
   23%,
   31%,
@@ -357,7 +357,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-blink-closed {
+@keyframes anvil-buddy-blink-closed {
   0%,
   23%,
   31%,
@@ -372,7 +372,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-glance {
+@keyframes anvil-buddy-glance {
   0%,
   30%,
   58%,
@@ -391,7 +391,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-hop {
+@keyframes anvil-buddy-hop {
   0%,
   20%,
   58%,
@@ -419,7 +419,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 }
 
 // Crouches before each jump, stretches in the air, squashes on landing.
-@keyframes brand-mark-hop-head {
+@keyframes anvil-buddy-hop-head {
   0%,
   16%,
   24%,
@@ -440,7 +440,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-hop-hide {
+@keyframes anvil-buddy-hop-hide {
   0%,
   86%,
   100% {
@@ -451,7 +451,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-hop-show {
+@keyframes anvil-buddy-hop-show {
   0%,
   86%,
   100% {
@@ -462,7 +462,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dust {
+@keyframes anvil-buddy-dust {
   0%,
   72%,
   100% {
@@ -479,7 +479,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-twinkle-dot {
+@keyframes anvil-buddy-twinkle-dot {
   0%,
   12%,
   28%,
@@ -496,7 +496,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-twinkle-small {
+@keyframes anvil-buddy-twinkle-small {
   0%,
   16%,
   24%,
@@ -513,7 +513,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-twinkle-big {
+@keyframes anvil-buddy-twinkle-big {
   0%,
   20%,
   48%,
@@ -526,7 +526,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-look-up {
+@keyframes anvil-buddy-look-up {
   0%,
   60%,
   100% {
@@ -537,7 +537,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-twinkle-hide {
+@keyframes anvil-buddy-twinkle-hide {
   0%,
   88%,
   100% {
@@ -548,7 +548,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-twinkle-show {
+@keyframes anvil-buddy-twinkle-show {
   0%,
   88%,
   100% {
@@ -559,7 +559,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dance {
+@keyframes anvil-buddy-dance {
   0%,
   70%,
   100% {
@@ -579,7 +579,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dance-hide {
+@keyframes anvil-buddy-dance-hide {
   0%,
   80%,
   100% {
@@ -590,7 +590,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dance-show {
+@keyframes anvil-buddy-dance-show {
   0%,
   80%,
   100% {
@@ -601,7 +601,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-heart {
+@keyframes anvil-buddy-heart {
   0%,
   62%,
   100% {
@@ -623,7 +623,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 }
 
 // Nods, catches itself, sinks asleep, then pops up awake.
-@keyframes brand-mark-doze-head {
+@keyframes anvil-buddy-doze-head {
   0%,
   20%,
   86%,
@@ -640,7 +640,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-doze-open {
+@keyframes anvil-buddy-doze-open {
   0%,
   16%,
   80%,
@@ -653,7 +653,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-doze-closed {
+@keyframes anvil-buddy-doze-closed {
   0%,
   16%,
   80%,
@@ -666,7 +666,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dream-first {
+@keyframes anvil-buddy-dream-first {
   0%,
   58%,
   100% {
@@ -683,7 +683,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-dream-second {
+@keyframes anvil-buddy-dream-second {
   0%,
   74%,
   100% {
@@ -700,7 +700,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-wink-open {
+@keyframes anvil-buddy-wink-open {
   0%,
   80%,
   100% {
@@ -711,7 +711,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-wink-wink {
+@keyframes anvil-buddy-wink-wink {
   0%,
   46%,
   100% {
@@ -722,7 +722,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-wink-happy {
+@keyframes anvil-buddy-wink-happy {
   0%,
   80%,
   100% {
@@ -733,7 +733,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-wink-blush {
+@keyframes anvil-buddy-wink-blush {
   0%,
   80%,
   100% {
@@ -744,7 +744,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-star-dot {
+@keyframes anvil-buddy-star-dot {
   0%,
   18%,
   34%,
@@ -757,7 +757,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-star-spark {
+@keyframes anvil-buddy-star-spark {
   0%,
   30%,
   100% {
@@ -768,7 +768,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-wink-head {
+@keyframes anvil-buddy-wink-head {
   0%,
   56%,
   68%,
@@ -781,7 +781,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-shine {
+@keyframes anvil-buddy-shine {
   0%,
   44%,
   100% {
@@ -858,7 +858,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-shine-hide {
+@keyframes anvil-buddy-shine-hide {
   0%,
   84%,
   100% {
@@ -869,7 +869,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-shine-show {
+@keyframes anvil-buddy-shine-show {
   0%,
   84%,
   100% {
@@ -880,7 +880,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-think-look {
+@keyframes anvil-buddy-think-look {
   0%,
   24%,
   44%,
@@ -895,7 +895,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-question {
+@keyframes anvil-buddy-question {
   0%,
   44%,
   100% {
@@ -906,7 +906,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-exclaim {
+@keyframes anvil-buddy-exclaim {
   0%,
   76%,
   100% {
@@ -917,7 +917,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-think-hop {
+@keyframes anvil-buddy-think-hop {
   0%,
   60%,
   100% {
@@ -932,7 +932,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-think-head {
+@keyframes anvil-buddy-think-head {
   0%,
   54%,
   64%,
@@ -948,7 +948,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-think-hide {
+@keyframes anvil-buddy-think-hide {
   0%,
   84%,
   100% {
@@ -959,7 +959,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-think-show {
+@keyframes anvil-buddy-think-show {
   0%,
   84%,
   100% {
@@ -970,7 +970,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-music-head {
+@keyframes anvil-buddy-music-head {
   0%,
   12%,
   24%,
@@ -991,7 +991,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-turn {
+@keyframes anvil-buddy-turn {
   0%,
   62%,
   100% {
@@ -1002,7 +1002,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-music-hide {
+@keyframes anvil-buddy-music-hide {
   0%,
   80%,
   100% {
@@ -1013,7 +1013,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-music-show {
+@keyframes anvil-buddy-music-show {
   0%,
   80%,
   100% {
@@ -1024,7 +1024,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-note-first {
+@keyframes anvil-buddy-note-first {
   0%,
   34%,
   100% {
@@ -1045,7 +1045,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-note-second {
+@keyframes anvil-buddy-note-second {
   0%,
   62%,
   100% {
@@ -1066,7 +1066,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-loading {
+@keyframes anvil-buddy-loading {
   0%,
   48%,
   100% {
@@ -1083,7 +1083,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-loading-head {
+@keyframes anvil-buddy-loading-head {
   0%,
   28%,
   58%,
@@ -1100,7 +1100,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes brand-mark-loading-burst {
+@keyframes anvil-buddy-loading-burst {
   0%,
   78%,
   100% {
@@ -1122,7 +1122,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 }
 
 // The reduced-motion stand-in for the loading hop: a spark pulsing in place.
-@keyframes brand-mark-pulse {
+@keyframes anvil-buddy-pulse {
   0%,
   100% {
     opacity: 0.3;

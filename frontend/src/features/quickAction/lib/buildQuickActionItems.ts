@@ -39,7 +39,7 @@ import {
   iconArrowUp,
   iconArrowUpRight,
   iconArrowDownWideNarrow,
-  iconBot,
+  iconAnvilBuddy,
   iconChartBar,
   iconPanelLeftClose,
   iconBrain,
@@ -843,7 +843,7 @@ export function buildViewCommandItems({
       section: "commands",
       label: "Open jobs",
       detail: "Running, queued and finished jobs",
-      icon: iconBot,
+      icon: iconAnvilBuddy,
       keywords: "drawer queue history automation progress",
       run: onShowJobs,
     });
