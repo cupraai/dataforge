@@ -28,6 +28,7 @@ from image_fill import (
     write_archive,
 )
 from image_io import load_image_for_edit, save_image_preserving_format
+from image_metadata import read_image_metadata
 from image_resample import fitted_image
 from media_claims import claim
 from media_dimensions import media_dimensions
@@ -244,7 +245,9 @@ def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
     saved = read_image_edit_spec(media)
 
     try:
-        image, source_mode, exif = load_image_for_edit(start.source)
+        # The live file, not the original, so metadata stripped since the last edit stays gone.
+        metadata = read_image_metadata(media)
+        image, source_mode = load_image_for_edit(start.source)
         fills = (
             resolve_fill_chain(media, spec.fills, file_digest(start.source)) if spec.fills else []
         )
@@ -262,7 +265,7 @@ def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
             temp_path,
             suffix=suffix,
             source_mode=source_mode,
-            exif=exif,
+            metadata=metadata,
         )
         publish_with_spec(media, spec)
     finally:

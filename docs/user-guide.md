@@ -199,6 +199,7 @@ Open a file's editor, make changes, then **Apply**.
 - **The original is kept.** The first edit keeps the original beside the file as `<name>.bak`, with the edit settings in `<name>.edit.json`. Every later edit renders from that original again.
 - **Revert original** restores it and removes both files.
 - **Replaced outside DataForge?** The next edit or revert treats the replacement as the new original and discards the old original and settings (to the Recycle Bin or Trash).
+- **Metadata stays.** An image edit keeps the file's EXIF, XMP, comment, and PNG text, including a ComfyUI workflow. Only Orientation is dropped, since the saved image is upright. After **Strip metadata**, later edits keep the file stripped.
 
 | Media | Formats | Tools |
 | --- | --- | --- |

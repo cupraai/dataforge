@@ -180,7 +180,7 @@ def _stage_image_candidate(source: Path, temp_path: Path, destination: Path) -> 
         except (OSError, UnidentifiedImageError) as exc:
             raise ComfyError(f"ComfyUI returned something that is not an image: {exc}") from exc
 
-        original, _, _ = load_image_for_edit(source)
+        original, _ = load_image_for_edit(source)
         facts = CandidateFacts(difference_percent=difference_percent(original, produced))
         publish_replacing(temp_path, destination, stale_path_for(destination))
     finally:

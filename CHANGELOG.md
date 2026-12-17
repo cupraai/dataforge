@@ -16,6 +16,11 @@ version heading when a minor or major version is cut.
 
 - DataForge has a new pixel-art anvil logo. In the sidebar it reacts when you point at it and now and then blinks, hops, dances or dozes off. While jobs run, the browser tab's icon turns into a glowing anvil, so a background tab shows that work is in progress.
 
+### Fixed
+
+- Editing an image keeps its metadata: a PNG keeps its ComfyUI prompt and workflow and any other text, and JPEG, PNG and WebP files keep their EXIF, XMP and comments. **Watermark** copies keep them too. Only the orientation tag is dropped, since the edited image is saved upright, and a file you ran **Strip metadata** on stays stripped through later edits.
+- Applying an edit to a large PNG no longer takes a long time: cropping a 25-megapixel PNG takes about 2 seconds instead of 15. The same speedup applies to **Watermark** on PNGs. The pixels are identical, and files come out a few percent larger.
+
 ## 0.19.0 - 2026-12-16
 
 ### Added

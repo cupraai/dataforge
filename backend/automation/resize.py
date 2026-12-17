@@ -76,7 +76,7 @@ def resize_image(media: Path, fit: SizeFit, *, reset: bool = False) -> None:
         resized = _reset_size(spec)
     else:
         # EXIF orientation decides which side is the width.
-        image, _, _ = load_image_for_edit(original_path_for(media))
+        image, _ = load_image_for_edit(original_path_for(media))
         resized = _with_fit(spec, fit, fit_input_size(image.size, spec), even=False)
     save_image_spec(media, resized)
 

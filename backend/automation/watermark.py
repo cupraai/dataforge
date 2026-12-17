@@ -30,6 +30,7 @@ from ffmpeg_bin import ffmpeg_path, require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
 from file_publish import publish_replacing, unlink_quietly
 from image_io import ImageReadError, load_image_for_edit, save_image_preserving_format
+from image_metadata import read_image_metadata
 from schemas import WatermarkImageInfo
 
 WatermarkSizeName = Literal["small", "medium", "large"]
@@ -468,10 +469,14 @@ def _composite_watermark(
 def watermark_image(
     source: Path, destination: Path, *, text: TextMark | None, image: ImageMark | None
 ) -> None:
-    base, source_mode, exif = load_image_for_edit(source)
+    base, source_mode = load_image_for_edit(source)
     merged = _composite_watermark(base, text=text, image=image)
     save_image_preserving_format(
-        merged, destination, suffix=destination.suffix, source_mode=source_mode, exif=exif
+        merged,
+        destination,
+        suffix=destination.suffix,
+        source_mode=source_mode,
+        metadata=read_image_metadata(source),
     )
 
 

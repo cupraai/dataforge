@@ -8,14 +8,22 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image, ImageStat
+from PIL import Image, ImageStat, PngImagePlugin
 from pydantic import ValidationError
 
 import edit_sidecars
 import image_edit
 import schemas
+from automation.strip_metadata import iter_png_chunks, strip_file_metadata
+from media_claims import claim
 from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, MaskRegion, SizeFit
-from testing_fixtures import TempMediaFolder, write_image, write_jpeg
+from testing_fixtures import (
+    TempMediaFolder,
+    make_png_bytes,
+    write_image,
+    write_jpeg,
+    write_media,
+)
 
 RED = (255, 0, 0)
 GREEN = (0, 255, 0)
@@ -55,6 +63,48 @@ def _rgb(pixels: Image.Image, xy: tuple[int, int]) -> tuple[int, ...]:
 def columns(image: Image.Image, row: int = 0) -> list[tuple[int, ...]]:
     pixels = image.convert("RGB")
     return [_rgb(pixels, (x, row)) for x in range(image.width)]
+
+
+def png_zlib_level(path: Path) -> int:
+    """The FLEVEL bits of the first IDAT's zlib header; 3 means zlib's slowest levels."""
+    data = path.read_bytes()
+    offset = 8
+    while offset < len(data):
+        length = int.from_bytes(data[offset : offset + 4], "big")
+        if data[offset + 4 : offset + 8] == b"IDAT":
+            return data[offset + 9] >> 6
+        offset += 12 + length
+    raise AssertionError(f"{path.name} has no IDAT chunk")
+
+
+ORIENTATION_TAG = 0x0112
+ARTIST_TAG = 0x013B
+
+WORKFLOW_TEXT = {"prompt": '{"1": {"class_type": "KSampler"}}', "workflow": '{"nodes": []}'}
+
+#: Turned a quarter like the EXIF below, beside a field that has to survive.
+TURNED_XMP = (
+    b'<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+    b'<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+    b'<rdf:Description xmlns:tiff="http://ns.adobe.com/tiff/1.0/" '
+    b'xmlns:dc="http://purl.org/dc/elements/1.1/" tiff:Orientation="6" dc:format="image/sample"/>'
+    b"</rdf:RDF></x:xmpmeta>"
+)
+
+
+def turned_exif() -> Image.Exif:
+    exif = Image.Exif()
+    exif[ORIENTATION_TAG] = 6
+    exif[ARTIST_TAG] = "Sample Artist"
+    return exif
+
+
+def png_text_chunks(path: Path) -> list[tuple[bytes, bytes]]:
+    return [
+        (chunk_type, chunk[8:-4])
+        for chunk_type, chunk in iter_png_chunks(path.read_bytes())
+        if chunk_type in {b"tEXt", b"zTXt", b"iTXt"}
+    ]
 
 
 def corners(image: Image.Image) -> tuple[tuple[int, ...], ...]:
@@ -697,6 +747,15 @@ class FormatPreservationTests(unittest.TestCase):
                         self.assertEqual(written.format, expected)
                         self.assertEqual(written.size, (HEIGHT, WIDTH))
 
+    def test_a_png_is_not_written_at_the_slowest_compression(self) -> None:
+        """Level 9 took about 7x as long on a 25MP PNG for files only about 5% smaller."""
+        with TempMediaFolder() as root:
+            media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
+
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+
+            self.assertLess(png_zlib_level(media), 3)
+
     def test_transparency_survives_a_rotation(self) -> None:
         with TempMediaFolder() as root:
             media = root / "sprite.png"
@@ -729,6 +788,95 @@ class FormatPreservationTests(unittest.TestCase):
 
             with Image.open(media) as written:
                 self.assertNotIn("A", written.getbands())
+
+
+class MetadataTests(unittest.TestCase):
+    def test_a_png_keeps_its_text_chunks_byte_for_byte_across_edits(self) -> None:
+        for compressed in (False, True):
+            with self.subTest(compressed=compressed), TempMediaFolder() as root:
+                media = root / "photo.png"
+                media.write_bytes(
+                    make_png_bytes(text_chunks=WORKFLOW_TEXT, compressed_text=compressed)
+                )
+                before = png_text_chunks(media)
+
+                image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+                # Read from the first result this time, which has to have kept them too.
+                image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+
+                self.assertEqual(png_text_chunks(media), before)
+
+    def test_an_edit_after_strip_metadata_keeps_the_file_stripped(self) -> None:
+        """The original still has it, but the user removed it from the file they have."""
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png", text_chunks=WORKFLOW_TEXT)
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            with claim([media], "strip"):
+                strip_file_metadata(media)
+
+            image_edit.apply_image_edit(media, ImageEditSpec(rotate=180))
+
+            self.assertEqual(png_text_chunks(media), [])
+
+    def test_a_jpeg_keeps_exif_xmp_and_comment_but_not_orientation(self) -> None:
+        with TempMediaFolder() as root:
+            media = root / "photo.jpg"
+            Image.new("RGB", (WIDTH, HEIGHT)).save(
+                media, exif=turned_exif(), xmp=TURNED_XMP, comment=b"shot one"
+            )
+
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+
+            with Image.open(media) as written:
+                exif = written.getexif()
+                self.assertEqual(exif.get(ARTIST_TAG), "Sample Artist")
+                # getexif falls back to XMP, so this proves both lost it.
+                self.assertNotIn(ORIENTATION_TAG, exif)
+                self.assertIn(b'dc:format="image/sample"', written.info["xmp"])
+                self.assertEqual(written.info.get("comment"), b"shot one")
+                self.assertEqual(written.size, (HEIGHT, WIDTH))
+
+    def test_a_webp_keeps_exif_and_xmp_but_not_orientation(self) -> None:
+        with TempMediaFolder() as root:
+            media = root / "photo.webp"
+            Image.new("RGB", (WIDTH, HEIGHT)).save(media, exif=turned_exif(), xmp=TURNED_XMP)
+
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+
+            with Image.open(media) as written:
+                exif = written.getexif()
+                self.assertEqual(exif.get(ARTIST_TAG), "Sample Artist")
+                self.assertNotIn(ORIENTATION_TAG, exif)
+                self.assertIn(b'dc:format="image/sample"', written.info["xmp"])
+                self.assertEqual(written.size, (HEIGHT, WIDTH))
+
+    def test_a_jpeg_named_png_still_edits_and_keeps_its_exif(self) -> None:
+        """Pillow reads by content, so the metadata reader has to as well."""
+        with TempMediaFolder() as root:
+            media = root / "photo.png"
+            Image.new("RGB", (WIDTH, HEIGHT)).save(media, format="JPEG", exif=turned_exif())
+
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+
+            with Image.open(media) as written:
+                self.assertEqual(written.format, "PNG")
+                self.assertEqual(written.getexif().get(ARTIST_TAG), "Sample Artist")
+                self.assertEqual(written.size, (HEIGHT, WIDTH))
+
+    def test_a_png_turned_by_its_xmp_is_not_turned_again(self) -> None:
+        """Pillow turns a PNG by its XMP, so a kept Orientation would turn the result twice."""
+        with TempMediaFolder() as root:
+            media = root / "photo.png"
+            text = PngImagePlugin.PngInfo()
+            text.add_itxt("XML:com.adobe.xmp", TURNED_XMP.decode())
+            Image.new("RGB", (WIDTH, HEIGHT)).save(media, pnginfo=text)
+
+            image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
+
+            with Image.open(media) as written:
+                self.assertNotIn(ORIENTATION_TAG, written.getexif())
+                self.assertIn('dc:format="image/sample"', written.text["XML:com.adobe.xmp"])
+                self.assertEqual(written.size, (HEIGHT, WIDTH))
 
 
 class ExifOrientationTests(unittest.TestCase):

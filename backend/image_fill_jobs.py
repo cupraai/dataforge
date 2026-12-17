@@ -178,7 +178,7 @@ def start_fill(media: Path, request: ImageFillRequest) -> FillOperation:
 
         with claim([media], "fill"):
             source = original_path_for(media)
-            image, _, _ = load_image_for_edit(source)
+            image, _ = load_image_for_edit(source)
             digest = file_digest(source)
             chain = resolve_fill_chain(media, request.fills, digest)
             base = apply_fill_chain(image, chain)

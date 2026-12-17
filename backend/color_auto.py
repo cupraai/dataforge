@@ -766,7 +766,7 @@ def image_analysis_pixels(
     source: Path, masks: Sequence[MaskRegion], crop: EditCropRect | None
 ) -> AnalysisPixels:
     """Crop and masks are fractions, so shrinking first cuts the same pixels."""
-    image, _, _ = load_image_for_edit(source)
+    image, _ = load_image_for_edit(source)
     image.thumbnail((ANALYSIS_SIDE, ANALYSIS_SIDE), Image.Resampling.BOX)
     rgba = np.asarray(image, dtype=np.float64) / 255.0
     return _flattened(rgba, skin_map(rgba[..., :3]), masks, crop)

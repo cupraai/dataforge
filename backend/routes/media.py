@@ -941,7 +941,7 @@ def serve_image_fill_preview(
 
     try:
         source = original_path_for(media)
-        image, _, _ = load_image_for_edit(source)
+        image, _ = load_image_for_edit(source)
         assets = resolve_fill_ids(media, fill_ids, file_digest(source))
         data = preview_png_bytes(apply_fill_chain(image, assets))
     except (ImageReadError, OSError) as exc:

@@ -877,6 +877,15 @@ class WatermarkGifEncodeTests(unittest.TestCase):
             frames, _, _ = read_gif(watermarked(root, "clear.gif"))
             self.assertEqual([frame.getpixel((5, 5))[3] for frame in frames], [0, 0])
 
+    def test_a_png_copy_keeps_its_workflow(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png", text_chunks={"prompt": '{"1": {}}'})
+
+            run_watermark_job(root, text="Sample Studio")
+
+            with Image.open(watermarked(root, "photo.png")) as copy:
+                self.assertEqual(copy.text.get("prompt"), '{"1": {}}')
+
     def test_stripping_metadata_succeeds_and_the_copy_carries_no_comment(self) -> None:
         with TempMediaFolder() as root:
             write_flat_gif(

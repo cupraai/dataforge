@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, PngImagePlugin
 from pillow_heif import register_heif_opener
 
 # Registered process-wide, so every `Image.open` reads HEIC.
@@ -13,6 +14,8 @@ register_heif_opener()
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
 JPEG_QUALITY = 92
 WEBP_QUALITY = 92
+#: zlib's default; level 9 took about 7x as long on a 25MP PNG for files only about 5% smaller.
+PNG_COMPRESS_LEVEL = 6
 
 
 #: EXIF Orientation values that turn the frame a quarter, swapping its sides.
@@ -23,6 +26,18 @@ _ORIENTATION_TAG = 0x0112
 
 class ImageReadError(Exception):
     """Pillow cannot open or decode the source."""
+
+
+@dataclass(frozen=True, slots=True)
+class ImageMetadata:
+    """What a rewrite keeps from the file it replaces; ICC profile and DPI come with the pixels."""
+
+    #: With the ``Exif\0\0`` header, as JPEG wants it; empty when there is none.
+    exif: bytes = b""
+    xmp: bytes = b""
+    comment: bytes = b""
+    #: Type and payload of each PNG text chunk, workflow included, kept byte for byte.
+    png_text: tuple[tuple[bytes, bytes], ...] = ()
 
 
 def displayed_image(image: Image.Image) -> Image.Image:
@@ -46,7 +61,7 @@ def displayed_size(image: Image.Image) -> tuple[int, int]:
     return width, height
 
 
-def load_image_for_edit(source: Path) -> tuple[Image.Image, str, Image.Exif]:
+def load_image_for_edit(source: Path) -> tuple[Image.Image, str]:
     """Inside ``with`` so Windows does not lock a multi-frame JPEG or APNG."""
     try:
         with Image.open(source) as opened:
@@ -57,7 +72,7 @@ def load_image_for_edit(source: Path) -> tuple[Image.Image, str, Image.Exif]:
             # convert("RGBA") drops tRNS from info.
             if source_mode == "P" and "transparency" in oriented.info:
                 source_mode = "PA"
-            return oriented.convert("RGBA"), source_mode, oriented.getexif()
+            return oriented.convert("RGBA"), source_mode
     except OSError as exc:
         raise ImageReadError(str(exc)) from exc
 
@@ -68,7 +83,7 @@ def save_image_preserving_format(
     *,
     suffix: str,
     source_mode: str,
-    exif: Image.Exif,
+    metadata: ImageMetadata,
 ) -> None:
     """Paletted sources come back truecolor unless they had transparency."""
     suffix = suffix.lower()
@@ -87,7 +102,10 @@ def save_image_preserving_format(
             quality=JPEG_QUALITY,
             subsampling=0,
             optimize=True,
-            **({"exif": exif.tobytes()} if exif else {}),
+            exif=metadata.exif,
+            xmp=metadata.xmp,
+            # Named even when empty, or Pillow falls back to the source's comment.
+            comment=metadata.comment,
             **icc,
             **density,
         )
@@ -104,7 +122,26 @@ def save_image_preserving_format(
     prepared = image if keeps_alpha else image.convert("RGB")
 
     if suffix == ".webp":
-        prepared.save(destination, format="WEBP", quality=WEBP_QUALITY, method=6, **icc)
+        prepared.save(
+            destination,
+            format="WEBP",
+            quality=WEBP_QUALITY,
+            method=6,
+            exif=metadata.exif,
+            xmp=metadata.xmp,
+            **icc,
+        )
         return
 
-    prepared.save(destination, format="PNG", optimize=True, **icc, **density)
+    text = PngImagePlugin.PngInfo()
+    for chunk_type, payload in metadata.png_text:
+        text.add(chunk_type, payload)
+    prepared.save(
+        destination,
+        format="PNG",
+        compress_level=PNG_COMPRESS_LEVEL,
+        pnginfo=text,
+        exif=metadata.exif,
+        **icc,
+        **density,
+    )

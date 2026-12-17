@@ -227,7 +227,7 @@ def _measure(font_path: Path | None) -> Measure:
 
 def _paste_still(canvas: Image.Image, layout: SheetLayout, cell: SheetCell) -> None:
     try:
-        image, _, _ = load_image_for_edit(cell.path)
+        image, _ = load_image_for_edit(cell.path)
     except ImageReadError as exc:
         raise ValueError(f"{cell.path.name} could not be read as an image: {exc}") from exc
     fitted = ImageOps.contain(
