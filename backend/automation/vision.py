@@ -13,7 +13,7 @@ from PIL import Image
 
 from animation_frames import extract_animation_first_frame, keyframe_indices
 from app_settings import effective_settings
-from automation.audio import AUDIO_FORMAT
+from automation.audio import AUDIO_FORMAT, AUDIO_MAX_SECONDS
 from automation.llm import DEFAULT_MODEL_SETTINGS, ModelSettings, run_chat_completion
 from constants import GIF_EXTENSION, VIDEO_EXTENSIONS
 from image_io import displayed_image
@@ -29,8 +29,11 @@ MAX_PLAUSIBLE_FPS = 1000.0
 TAIL_SEEK_LIMIT = 32
 QWEN_MIN_SIDE_PX = 512
 
+# Only a clip's opening is captioned, so frames and audio describe the same moments.
+VIDEO_MAX_SECONDS = float(AUDIO_MAX_SECONDS)
+
 VIDEO_FRAME_SCALE_START_SECONDS = 7.0
-VIDEO_FRAME_SCALE_END_SECONDS = 20.0
+VIDEO_FRAME_SCALE_END_SECONDS = VIDEO_MAX_SECONDS
 
 
 def get_keyframes_per_second() -> int:
@@ -66,7 +69,7 @@ MediaKind = Literal["image", "video"]
 
 
 def video_frame_max_pixels_for_seconds(seconds: float | None) -> int:
-    """From 7s it lerps down to the 512px-side floor at 20s."""
+    """From 7s it lerps down to the 512px-side floor at the 15s span cap."""
     configured = get_video_frame_max_pixels()
     floor = min(configured, get_video_frame_min_pixels())
     if seconds is None or not math.isfinite(seconds) or seconds <= VIDEO_FRAME_SCALE_START_SECONDS:
@@ -180,6 +183,13 @@ def _video_seconds(fps: float | None, total_frames: int) -> float | None:
     return None if fps is None else total_frames / fps
 
 
+def _frames_within(fps: float | None, max_seconds: float | None) -> int | None:
+    """Frames in the opening ``max_seconds``; ``None`` means the whole clip."""
+    if fps is None or max_seconds is None:
+        return None
+    return max(1, math.floor(max_seconds * fps))
+
+
 def _capped(image: Image.Image, seconds: float | None = None) -> Image.Image:
     """Applied as read, so 4K frames are never held whole."""
     return resize_for_qwen(image, max_pixels=video_frame_max_pixels_for_seconds(seconds))
@@ -235,14 +245,14 @@ def _seek_keyframes(cap, cv2, total_frames: int, count: int, fps: float | None) 
     )
 
 
-def _streamed_keyframes(cap, cv2, count: int) -> MediaFrames:
+def _streamed_keyframes(cap, cv2, count: int, limit: int | None = None) -> MediaFrames:
     """Untimed: the halving stride breaks timestamps."""
     kept: list[Image.Image] = []
     last: Image.Image | None = None
     stride = 1
     position = 0
 
-    while True:
+    while limit is None or position < limit:
         ok, frame = cap.read()
         if not ok:
             break
@@ -268,8 +278,13 @@ def _streamed_keyframes(cap, cv2, count: int) -> MediaFrames:
 def extract_video_keyframes(
     video_path: Path,
     count: int | None = None,
+    *,
+    max_seconds: float | None = VIDEO_MAX_SECONDS,
 ) -> MediaFrames | None:
-    """Evenly spaced over the whole clip, first and last included."""
+    """Evenly spaced, first and last included, over the opening ``max_seconds``.
+
+    ``None``, or a frame rate that cannot be trusted, samples the whole clip.
+    """
     import cv2
 
     # An unopened capture still locks the file on Windows.
@@ -280,11 +295,14 @@ def extract_video_keyframes(
             return None
 
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
+        fps = _video_fps(cap, cv2)
+        limit = _frames_within(fps, max_seconds)
         if total_frames <= 0:
-            streamed = _streamed_keyframes(cap, cv2, count or VIDEO_KEYFRAME_COUNT)
+            streamed = _streamed_keyframes(cap, cv2, count or VIDEO_KEYFRAME_COUNT, limit)
             return streamed if streamed.images else None
 
-        fps = _video_fps(cap, cv2)
+        if limit is not None:
+            total_frames = min(total_frames, limit)
         resolved = (
             count
             if count is not None

@@ -59,7 +59,8 @@ def _representative_frame(media_path: Path) -> tuple[Image.Image | None, str | N
             return None, error or "Could not read image"
         return images[0], None
 
-    frames = extract_video_keyframes(media_path, count=3)
+    # The whole clip, not the caption span: its middle frame stands for the clip.
+    frames = extract_video_keyframes(media_path, count=3, max_seconds=None)
     if frames is None or not frames.images:
         return None, "Could not decode any frame"
     return frames.images[len(frames.images) // 2], None

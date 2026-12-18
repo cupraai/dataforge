@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, TypeAdapter
 
+from constants import MEGAPIXEL
 from env_file import env_str
 from preferences import JsonPreference
 from schemas import (
@@ -52,11 +53,11 @@ class EffectiveSettings(BaseModel):
     instruct_min_p: float = 0.0
     instruct_presence_penalty: float = 1.5
     instruct_repeat_penalty: float = 1.0
-    image_max_pixels: int = 1_500_000
+    image_max_pixels: int = 2 * MEGAPIXEL
     video_keyframes_per_second: int = 2
-    # Every frame is inlined; 2 * 20s + 2 endpoints is what current vision models take.
+    # Every frame is inlined; current vision models take 42, more than 2/s over 15s asks for.
     video_max_keyframes: int = 42
-    video_frame_max_pixels: int = 500_000
+    video_frame_max_pixels: int = MEGAPIXEL
     # Qwen's 512 x 512 floor: below it a 16:9 frame comes out square.
     video_frame_min_pixels: int = 512 * 512
     comfy_base_url: str = "http://127.0.0.1:9000"

@@ -164,7 +164,7 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
           {
             title: "Video",
             icon: iconVideo,
-            hint: "Frames are spread across the clip. Their budget falls from the short-clip value at 7 s to the long-clip value at 20 s. Fewer or smaller frames save VRAM and context.",
+            hint: "Frames are spread across the first 15 s of a clip. Their budget falls from the short-clip value at 7 s to the long-clip value at 15 s. Fewer or smaller frames save VRAM and context.",
             rows: [
               ["video_keyframes_per_second", "video_max_keyframes"],
               ["video_frame_max_pixels", "video_frame_min_pixels"],

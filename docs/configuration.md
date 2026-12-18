@@ -130,10 +130,9 @@ Tune **Settings > Vision model > Media input** when captions miss detail, or whe
 | Problem | Change |
 | --- | --- |
 | Images miss fine detail | Raise **Pixel budget** |
-| Short clips exhaust memory | Lower **Frame budget, short clips**, for example to `262144` |
+| Short clips exhaust memory | Lower **Frame budget, short clips**, for example to `524288` |
 | Long clips still exhaust memory | Also lower **Frame budget, long clips** |
-| Brief actions disappear in long clips | Raise **Max keyframes** |
-| Short clips need more samples | Raise **Keyframes** (per second) |
+| Brief actions fall between frames | Raise **Keyframes** (per second) |
 | Short clips miss fine detail | Raise **Frame budget, short clips** |
 
 - **Frame budget, long clips** also sets the resize floor; see **Frame size** below.
@@ -141,28 +140,28 @@ Tune **Settings > Vision model > Media input** when captions miss detail, or whe
 
 ### Defaults and sampling rules
 
-All five are positive integers under **Settings > Vision model > Media input**. They apply to Auto-caption and Verify captions. Originals never change; request images are converted to JPEG.
+All five are positive integers under **Settings > Vision model > Media input**. They apply to Auto-caption and Verify captions. Originals never change; request images are converted to JPEG. Only a video's first 15 seconds are sent, the same span as **Caption audio**.
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `IMAGE_MAX_PIXELS` | `1500000` | Pixel budget for a still, or a GIF's first frame |
+| `IMAGE_MAX_PIXELS` | `2097152` | Pixel budget for a still, or a GIF's first frame |
 | `VIDEO_KEYFRAMES_PER_SECOND` | `2` | Requested frames per second, before the cap |
 | `VIDEO_MAX_KEYFRAMES` | `42` | Maximum frames sent per video |
-| `VIDEO_FRAME_MAX_PIXELS` | `500000` | Per-frame pixel budget for clips up to 7 seconds |
-| `VIDEO_FRAME_MIN_PIXELS` | `262144` | Per-frame budget for clips of 20 seconds or more |
+| `VIDEO_FRAME_MAX_PIXELS` | `1048576` | Per-frame pixel budget for clips up to 7 seconds |
+| `VIDEO_FRAME_MIN_PIXELS` | `262144` | Per-frame budget for clips of 15 seconds or more |
 
 `VIDEO_FRAME_MIN_PIXELS` is also the basis of the per-side size floor.
 
 **Frame count**
 
-- **Known duration.** DataForge requests `min(max(fps × ceil(seconds) + 2, 8), max_keyframes)` evenly spaced frames, including both ends. The maximum may be set below 8.
-- **Unknown duration.** 8 frames.
+- **Known duration.** DataForge requests `min(max(fps × ceil(seconds) + 2, 8), max_keyframes)` evenly spaced frames, including both ends, where `seconds` stops at 15. The maximum may be set below 8.
+- **Unknown duration.** 8 frames; without a usable frame rate they span the whole clip.
 - **Fewer decodable frames.** The video sends fewer.
-- **At the defaults,** the cap is reached at 20 seconds, so a two-minute clip also sends 42 frames.
+- **At the defaults,** a clip of 15 seconds or more sends 32 frames, so **Max keyframes** only caps a raised rate.
 
 **Frame size**
 
-- **Budget by length.** The per-frame budget is the short-clip value up to 7 seconds, then falls linearly until 20 seconds to the smaller of the two budgets.
+- **Budget by length.** The per-frame budget is the short-clip value up to 7 seconds, then falls linearly until 15 seconds to the smaller of the two budgets.
 - **Resize.** A picture (stills included) over its budget is shrunk to fit, each side rounded down to a multiple of 32; one within budget is sent at its original size.
 - **Size floor.** No side goes below `sqrt(VIDEO_FRAME_MIN_PIXELS)`, rounded down to the same grid and kept between 32 and 512 pixels.
 
@@ -170,11 +169,11 @@ At the default floor, a 1920 × 1080 frame becomes:
 
 | Budget | Sent size |
 | --- | --- |
-| 500,000 pixels | 928 × 512 |
-| 250,000 pixels | 640 × 512 |
-| 125,000 pixels | 512 × 512 |
+| 1,048,576 pixels | 1344 × 768 |
+| 524,288 pixels | 960 × 512 |
+| 262,144 pixels | 896 × 512 |
 
-As these show, the floor can exceed the budget and change the aspect ratio. To shrink frames below it, lower the long-clip budget as well as the short-clip one. Actual vision-token use depends on the model and server, not on frame counts alone.
+As the last two show, the floor can exceed the budget; the aspect ratio is kept. To shrink frames below it, lower the long-clip budget as well as the short-clip one. Actual vision-token use depends on the model and server, not on frame counts alone.
 
 ### Audio
 

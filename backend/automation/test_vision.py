@@ -25,6 +25,7 @@ from automation.vision import (
     VIDEO_FRAME_SCALE_END_SECONDS,
     VIDEO_FRAME_SCALE_START_SECONDS,
     VIDEO_KEYFRAME_COUNT,
+    VIDEO_MAX_SECONDS,
     MediaFrames,
     MediaLoadError,
     extract_video_keyframes,
@@ -247,7 +248,7 @@ class FrameBudgetEnvTests(unittest.TestCase):
 
 
 class VideoFramePixelScaleTests(unittest.TestCase):
-    """Per-frame size shrinks between 7s and 20s."""
+    """Per-frame size shrinks between 7s and 15s."""
 
     def test_a_short_clip_keeps_the_full_budget(self) -> None:
         for seconds in (None, 0.5, 7.0, VIDEO_FRAME_SCALE_START_SECONDS):
@@ -259,15 +260,15 @@ class VideoFramePixelScaleTests(unittest.TestCase):
                 SETTING_DEFAULTS.video_frame_max_pixels,
             )
 
-    def test_a_twenty_second_clip_is_at_the_resize_floor(self) -> None:
-        for seconds in (20.0, VIDEO_FRAME_SCALE_END_SECONDS, 21, 60, 300):
+    def test_a_clip_at_the_span_cap_is_at_the_resize_floor(self) -> None:
+        for seconds in (15.0, VIDEO_FRAME_SCALE_END_SECONDS, 21, 60, 300):
             self.assertEqual(
                 video_frame_max_pixels_for_seconds(seconds), SETTING_DEFAULTS.video_frame_min_pixels
             )
 
     def test_the_shrink_is_gradual_between_the_ends(self) -> None:
         ten = video_frame_max_pixels_for_seconds(10)
-        self.assertEqual(ten, 445_110)
+        self.assertEqual(ten, 753_664)
         self.assertGreater(ten, SETTING_DEFAULTS.video_frame_min_pixels)
         self.assertLess(ten, SETTING_DEFAULTS.video_frame_max_pixels)
         midpoint = video_frame_max_pixels_for_seconds(13.5)
@@ -287,7 +288,7 @@ class VideoFramePixelScaleTests(unittest.TestCase):
             self.assertEqual(
                 video_frame_max_pixels_for_seconds(20), SETTING_DEFAULTS.video_frame_min_pixels
             )
-            self.assertEqual(media_kind_max_pixels("video", seconds=10), 368_187)
+            self.assertEqual(media_kind_max_pixels("video", seconds=10), 348_304)
 
     def test_a_budget_already_at_the_floor_does_not_grow_for_a_long_clip(self) -> None:
         with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": "125000"}):
@@ -306,7 +307,7 @@ class VideoFramePixelScaleTests(unittest.TestCase):
                 video_frame_max_pixels_for_seconds(7), SETTING_DEFAULTS.video_frame_max_pixels
             )
             self.assertEqual(video_frame_max_pixels_for_seconds(20), 300_000)
-            self.assertEqual(media_kind_max_pixels("video", seconds=10), 453_846)
+            self.assertEqual(media_kind_max_pixels("video", seconds=10), 767_860)
 
     def test_a_configured_min_and_max_lerp_together(self) -> None:
         with patch.dict(
@@ -315,7 +316,7 @@ class VideoFramePixelScaleTests(unittest.TestCase):
         ):
             self.assertEqual(video_frame_max_pixels_for_seconds(7), 400_000)
             self.assertEqual(video_frame_max_pixels_for_seconds(20), 300_000)
-            self.assertEqual(video_frame_max_pixels_for_seconds(10), 376_923)
+            self.assertEqual(video_frame_max_pixels_for_seconds(10), 362_500)
 
     def test_a_lowered_min_lets_the_resize_go_below_five_hundred_twelve(self) -> None:
         self.assertEqual(get_qwen_min_side_px(), QWEN_MIN_SIDE_PX)
@@ -641,11 +642,11 @@ def _shades(frames) -> list[int]:
     return [frame.getpixel((0, 0))[0] for frame in frames.images]
 
 
-def _extract_from(capture: FakeCapture, count: int | None):
+def _extract_from(capture: FakeCapture, count: int | None, **options):
     with TempMediaFolder() as root:
         video = write_mp4_video(root, "clip.mp4")
         with patch.dict("sys.modules", {"cv2": _fake_cv2_for(capture)}):
-            return extract_video_keyframes(video, count)
+            return extract_video_keyframes(video, count, **options)
 
 
 class VariableFrameRateTimestampTests(unittest.TestCase):
@@ -750,8 +751,8 @@ class VideoKeyframeSpanTests(unittest.TestCase):
 
 
 class AdaptiveKeyframeCountTests(unittest.TestCase):
-    def _extract(self, capture: FakeCapture, count: int | None = None):
-        return _extract_from(capture, count)
+    def _extract(self, capture: FakeCapture, count: int | None = None, **options):
+        return _extract_from(capture, count, **options)
 
     def test_a_long_clip_is_sampled_by_its_length(self) -> None:
         frames = self._extract(FakeCapture(decodable=240, fps=30))
@@ -771,16 +772,43 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
         assert frames is not None
         self.assertEqual(len(frames.images), VIDEO_KEYFRAME_COUNT)
 
-    def test_a_very_long_clip_stops_at_the_cap_and_still_ends_on_its_last_frame(self) -> None:
-        # 102 frames; the closing one must survive the clamp.
-        capture = FakeCapture(decodable=250, fps=5)
+    def test_a_long_clip_is_sampled_only_over_its_opening_span(self) -> None:
+        # 50 seconds at 5 fps; frames 0 to 74 are the opening 15.
+        frames = self._extract(FakeCapture(decodable=250, fps=5))
+
+        assert frames is not None
+        shades = _shades(frames)
+        self.assertEqual(len(shades), 2 * int(VIDEO_MAX_SECONDS) + 2)
+        self.assertEqual(shades[0], 0)
+        self.assertEqual(shades[-1], 74)
+        self.assertEqual(len(set(shades)), len(shades))
+        assert frames.timestamps is not None
+        self.assertAlmostEqual(frames.timestamps[-1], 74 / 5)
+
+    def test_a_streamed_long_clip_stops_reading_at_its_opening_span(self) -> None:
+        capture = FakeCapture(decodable=250, reported=0, fps=5)
         frames = self._extract(capture)
+
+        assert frames is not None
+        self.assertEqual(_shades(frames)[-1], 74)
+        self.assertEqual(capture.position, 75)
+
+    def test_an_unlimited_span_samples_the_whole_clip(self) -> None:
+        frames = self._extract(FakeCapture(decodable=250, fps=5), count=3, max_seconds=None)
+
+        assert frames is not None
+        self.assertEqual(_shades(frames), [0, 124, 249])
+
+    def test_a_raised_rate_stops_at_the_cap_and_still_ends_on_the_spans_last_frame(self) -> None:
+        # 62 frames; the closing one must survive the clamp.
+        with patch.dict(os.environ, {"VIDEO_KEYFRAMES_PER_SECOND": "4"}):
+            frames = self._extract(FakeCapture(decodable=250, fps=5))
 
         assert frames is not None
         shades = _shades(frames)
         self.assertEqual(len(shades), SETTING_DEFAULTS.video_max_keyframes)
         self.assertEqual(shades[0], 0)
-        self.assertEqual(shades[-1], 249)
+        self.assertEqual(shades[-1], 74)
         self.assertEqual(len(set(shades)), len(shades))
 
     def test_a_named_count_is_never_overridden(self) -> None:
@@ -799,7 +827,8 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
                 self.assertEqual(len(frames.images), VIDEO_KEYFRAME_COUNT)
 
     def test_a_derived_count_still_gives_up_on_a_broken_tail(self) -> None:
-        capture = FakeCapture(decodable=40, reported=400, fps=1)
+        # The span ends at frame 149, well past the last decodable one.
+        capture = FakeCapture(decodable=40, reported=400, fps=10)
         frames = self._extract(capture)
 
         assert frames is not None
@@ -856,7 +885,7 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
 
     def test_a_configured_pixel_budget_reaches_the_decoded_frames(self) -> None:
         # Bound at import, frames come out at the default size.
-        budget = SETTING_DEFAULTS.video_frame_min_pixels * 4
+        budget = SETTING_DEFAULTS.video_frame_max_pixels * 2
         with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": str(budget)}):
             frames = self._extract(FakeCapture(decodable=3, width=4000, height=4000))
 
@@ -884,11 +913,11 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
             self.assertLessEqual(pixels, SETTING_DEFAULTS.video_frame_max_pixels)
             self.assertGreater(pixels, SETTING_DEFAULTS.video_frame_min_pixels)
 
-    def test_a_twenty_second_clip_shrinks_frames_to_the_resize_floor(self) -> None:
+    def test_a_long_clip_shrinks_frames_to_the_resize_floor(self) -> None:
         frames = self._extract(FakeCapture(decodable=100, fps=5, width=1200, height=1200))
 
         assert frames is not None
-        self.assertEqual(len(frames.images), SETTING_DEFAULTS.video_max_keyframes)
+        self.assertEqual(len(frames.images), 2 * int(VIDEO_MAX_SECONDS) + 2)
         for frame in frames.images:
             self.assertLessEqual(
                 frame.width * frame.height, SETTING_DEFAULTS.video_frame_min_pixels
