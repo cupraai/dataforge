@@ -26,6 +26,7 @@ INSTALL_HOOKS_SH = ROOT / "scripts" / "install-git-hooks.sh"
 UPDATE_SH = ROOT / "scripts" / "update.sh"
 CONSOLE_PS1 = ROOT / "scripts" / "console.ps1"
 CONSOLE_SH = ROOT / "scripts" / "console.sh"
+ANVIL_BUDDY_SVG = ROOT / "docs" / "assets" / "anvil-buddy.svg"
 POWERSHELL_SCRIPTS = (
     ROOT / "scripts" / "setup.ps1",
     ROOT / "scripts" / "start.ps1",
@@ -326,10 +327,41 @@ class SharedConsoleTests(unittest.TestCase):
             ("Write-ConsoleResult", "console_result"),
             ("Invoke-ConsoleCommand", "console_run"),
             ("Invoke-ConsoleStep", "console_run_step"),
+            ("Write-ConsoleAnvilBuddy", "console_anvil_buddy"),
         ):
             with self.subTest(name=ps_name):
                 self.assertIn(f"function {ps_name} ", powershell)
                 self.assertIn(f"\n{sh_name}() {{", bash)
+
+    def test_the_anvil_buddy_art_matches_the_avatar(self) -> None:
+        svg = _read(ANVIL_BUDDY_SVG)
+        legend = dict(re.findall(r"\b([a-z]) #([0-9a-f]{6})\b", svg))
+        grid = re.findall(r"^\s*([.a-z]{24})$", svg, re.MULTILINE)
+        self.assertEqual(len(grid), 18)
+        rgb = {
+            key: ";".join(str(int(value[i : i + 2], 16)) for i in (0, 2, 4))
+            for key, value in legend.items()
+        }
+        powershell = _read(CONSOLE_PS1)
+        bash = _read(CONSOLE_SH)
+        ps_rows = re.search(r"ConsoleAnvilBuddyRows = @\((.*?)\n\)", powershell, re.DOTALL)
+        ps_colors = re.search(r"ConsoleAnvilBuddyColors = @\{(.*?)\n\}", powershell, re.DOTALL)
+        sh_rows = re.search(r"CONSOLE_ANVIL_BUDDY_ROWS=\((.*?)\n\)", bash, re.DOTALL)
+        assert ps_rows is not None and ps_colors is not None and sh_rows is not None
+        self.assertEqual(re.findall(r"'([.a-z]+)'", ps_rows.group(1)), grid[1:17])
+        self.assertEqual(re.findall(r'"([.a-z]+)"', sh_rows.group(1)), grid[1:17])
+        self.assertEqual(dict(re.findall(r"([a-z]) = '([\d;]+)'", ps_colors.group(1))), rgb)
+        self.assertEqual(dict(re.findall(r'2:([a-z])\) CONSOLE_PIXEL="2;([\d;]+)"', bash)), rgb)
+
+    def test_the_app_launchers_open_with_the_anvil_buddy(self) -> None:
+        for path, call in (
+            (DEV_PS1, "Write-ConsoleAnvilBuddy"),
+            (START_PS1, "Write-ConsoleAnvilBuddy"),
+            (DEV_SH, "console_anvil_buddy"),
+            (START_SH, "console_anvil_buddy"),
+        ):
+            with self.subTest(path=path.name):
+                self.assertIn(call, _read(path))
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "needs a Unix bash")

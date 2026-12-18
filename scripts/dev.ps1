@@ -82,6 +82,7 @@ $reloadNote = if ($NoReload) { 'no reload (-NoReload)' } else { 'uvicorn reloade
 $titleLines = @()
 if ($startBackend) { $titleLines += 'API  {0}  {1}' -f $DevApiUrl, $reloadNote }
 if ($startFrontend) { $titleLines += 'UI   {0}  Vite HMR' -f $DevUiUrl }
+Write-ConsoleAnvilBuddy
 Write-ConsoleTitle 'DataForge development' $titleLines
 
 # Regenerating keeps the gitignored sources in step across branch switches.

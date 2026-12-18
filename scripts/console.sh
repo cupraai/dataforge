@@ -89,6 +89,99 @@ console_count() {
     if [ "$1" = "1" ]; then printf '1 %s' "$2"; else printf '%s %ss' "$1" "$2"; fi
 }
 
+# The resting avatar of frontend/src/shared/ui/AnvilBuddy.tsx: rows 1-16 of
+# docs/assets/anvil-buddy.svg. A test keeps both twins equal to that file.
+CONSOLE_ANVIL_BUDDY_ROWS=(
+    "...oooooooooooooooooooo."
+    ".oossssssssssssssssssso."
+    "oaaaaaaaaaaaaaaaaaaaaaao"
+    ".ooaaaaaaaaaaaaaaaaaaaao"
+    "...oooaaaaawooaaaawooaao"
+    "......ooaaaoooaaaaoooaao"
+    "........obbooobbbbooobbo"
+    "........obbooobbbbooobbo"
+    "........obbbbbbbbbbbbbbo"
+    "........obbbbbbbbbbbbbbo"
+    "........ooooccccccccooo."
+    "............occcccco...."
+    "...........occcccccco..."
+    "..........oddddddddddo.."
+    "..........oddddooddddo.."
+    "..........ooooo..ooooo.."
+)
+
+_console_pixel() {
+    # _console_pixel <art pixel>: sets CONSOLE_PIXEL to its SGR color, or "fill" without color.
+    # 256-color codes are the nearest to the hex values, for terminals without COLORTERM.
+    CONSOLE_PIXEL=""
+    if [ -z "$CONSOLE_RESET" ]; then
+        case "$1" in
+            . | o | w) ;;
+            *) CONSOLE_PIXEL="fill" ;;
+        esac
+        return 0
+    fi
+    case "$CONSOLE_PIXEL_DEPTH:$1" in
+        2:o) CONSOLE_PIXEL="2;28;32;41" ;;
+        2:s) CONSOLE_PIXEL="2;179;196;255" ;;
+        2:a) CONSOLE_PIXEL="2;124;156;255" ;;
+        2:b) CONSOLE_PIXEL="2;118;179;236" ;;
+        2:c) CONSOLE_PIXEL="2;114;203;210" ;;
+        2:d) CONSOLE_PIXEL="2;110;231;183" ;;
+        2:w) CONSOLE_PIXEL="2;255;255;255" ;;
+        5:o) CONSOLE_PIXEL="5;234" ;;
+        5:s) CONSOLE_PIXEL="5;153" ;;
+        5:a) CONSOLE_PIXEL="5;111" ;;
+        5:b) CONSOLE_PIXEL="5;110" ;;
+        5:c) CONSOLE_PIXEL="5;116" ;;
+        5:d) CONSOLE_PIXEL="5;79" ;;
+        5:w) CONSOLE_PIXEL="5;231" ;;
+    esac
+}
+
+console_anvil_buddy() {
+    # The anvil buddy, above the title of the launchers that start the app. Each cell holds two
+    # art pixels: an upper half block in the top color over the bottom color. Without color the
+    # body is solid and the ink (outline and eyes) blank. Needs a UTF-8 terminal.
+    local y=0 x top bottom glyph fg bg code line
+    [ "$CONSOLE_LIVE" = "1" ] && [ "$CONSOLE_GLYPH_OK" = "✓" ] || return 0
+    case "${COLORTERM:-}" in
+        truecolor | 24bit) CONSOLE_PIXEL_DEPTH=2 ;;
+        *) CONSOLE_PIXEL_DEPTH=5 ;;
+    esac
+    _console_clear
+    while [ "$y" -lt "${#CONSOLE_ANVIL_BUDDY_ROWS[@]}" ]; do
+        line="  "
+        x=0
+        while [ "$x" -lt "${#CONSOLE_ANVIL_BUDDY_ROWS[$y]}" ]; do
+            _console_pixel "${CONSOLE_ANVIL_BUDDY_ROWS[$y]:$x:1}"
+            top="$CONSOLE_PIXEL"
+            _console_pixel "${CONSOLE_ANVIL_BUDDY_ROWS[$((y + 1))]:$x:1}"
+            bottom="$CONSOLE_PIXEL"
+            glyph=" " fg="" bg=""
+            if [ -n "$top" ] && [ "$top" = "$bottom" ]; then
+                glyph="█" fg="$top"
+            elif [ -n "$top" ]; then
+                glyph="▀" fg="$top" bg="$bottom"
+            elif [ -n "$bottom" ]; then
+                glyph="▄" fg="$bottom"
+            fi
+            if [ -n "$CONSOLE_RESET" ]; then
+                code="0"
+                [ -z "$fg" ] || code="$code;38;$fg"
+                [ -z "$bg" ] || code="$code;48;$bg"
+                line="$line"$'\033'"[${code}m"
+            fi
+            line="$line$glyph"
+            x=$((x + 1))
+        done
+        printf '%s%s\n' "$line" "$CONSOLE_RESET"
+        y=$((y + 2))
+    done
+    CONSOLE_AFTER_BLANK=0
+    console_blank
+}
+
 console_title() {
     # console_title <title> [context line...]
     local line

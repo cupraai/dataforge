@@ -88,6 +88,7 @@ trap cleanup EXIT
 TITLE_LINES=()
 [ "$START_BACKEND" = "1" ] && TITLE_LINES[${#TITLE_LINES[@]}]="API  $DEV_API_URL  $RELOAD_NOTE"
 [ "$START_FRONTEND" = "1" ] && TITLE_LINES[${#TITLE_LINES[@]}]="UI   $DEV_UI_URL  Vite HMR"
+console_anvil_buddy
 console_title "DataForge development" "${TITLE_LINES[@]}"
 
 # Regenerating keeps the gitignored sources in step across branch switches.

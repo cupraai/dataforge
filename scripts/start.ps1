@@ -47,6 +47,7 @@ if ($Rebuild -and $NoBuild) {
 
 $paths = Get-DevPaths
 
+Write-ConsoleAnvilBuddy
 Write-ConsoleTitle 'DataForge' @(('{0}  production build, no hot reload' -f $DevUiUrl))
 
 # Regenerated first, so a branch switch cannot leave a falsely fresh dist.

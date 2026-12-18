@@ -289,6 +289,7 @@ Setup complete in 1m 16s.                  bold result line, then next steps
 - **Live line.** While a step runs, a live line shows the elapsed time and the newest output line.
 - **Failures.** A failure prints the command and its exit code, then the last 60 lines; longer output goes to a log file whose path is printed.
 - **Plain when redirected.** Without a terminal there is no live line, and `NO_COLOR` turns colors off. PowerShell falls back to ASCII glyphs unless the output is UTF-8.
+- **Anvil buddy.** The dev and start launchers open with the anvil buddy in half blocks (`Write-ConsoleAnvilBuddy` / `console_anvil_buddy`), only in a terminal. Its pixels mirror `docs/assets/anvil-buddy.svg`, and a test keeps them equal.
 - **Server logs stay visible.** Windows gives each server its own console, and Unix prefixes the shared terminal's lines with `[api]`, `[ui]` or `[app]`.
 
 ## Testing Unix launcher changes

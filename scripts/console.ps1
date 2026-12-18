@@ -107,6 +107,82 @@ function Format-ConsoleCount {
     return "$Count ${Noun}s"
 }
 
+# The resting avatar of frontend/src/shared/ui/AnvilBuddy.tsx: rows 1-16 of
+# docs/assets/anvil-buddy.svg and its colors. A test keeps both twins equal to that file.
+$script:ConsoleAnvilBuddyRows = @(
+    '...oooooooooooooooooooo.'
+    '.oossssssssssssssssssso.'
+    'oaaaaaaaaaaaaaaaaaaaaaao'
+    '.ooaaaaaaaaaaaaaaaaaaaao'
+    '...oooaaaaawooaaaawooaao'
+    '......ooaaaoooaaaaoooaao'
+    '........obbooobbbbooobbo'
+    '........obbooobbbbooobbo'
+    '........obbbbbbbbbbbbbbo'
+    '........obbbbbbbbbbbbbbo'
+    '........ooooccccccccooo.'
+    '............occcccco....'
+    '...........occcccccco...'
+    '..........oddddddddddo..'
+    '..........oddddooddddo..'
+    '..........ooooo..ooooo..'
+)
+$script:ConsoleAnvilBuddyColors = @{
+    o = '28;32;41'; s = '179;196;255'; a = '124;156;255'; b = '118;179;236'
+    c = '114;203;210'; d = '110;231;183'; w = '255;255;255'
+}
+
+function Write-ConsoleAnvilBuddy {
+    <#
+    .SYNOPSIS
+      The anvil buddy, above the title of the launchers that start the app.
+
+    .DESCRIPTION
+      Each cell holds two art pixels: an upper half block in the top color over the bottom
+      color. Without color the body is solid and the ink (outline and eyes) blank. Only a
+      console shows it; a redirect would log it as noise.
+    #>
+    if (-not $script:ConsoleLive) { return }
+    $color = $script:ConsoleColor -and $Host.UI.SupportsVirtualTerminal
+    $esc = [string][char]27
+    $upper = [string][char]0x2580
+    $lower = [string][char]0x2584
+    $full = [string][char]0x2588
+    $rows = $script:ConsoleAnvilBuddyRows
+    $paint = {
+        param([string]$Pixel)
+        if ($color) { return $script:ConsoleAnvilBuddyColors[$Pixel] }
+        if ('.', 'o', 'w' -notcontains $Pixel) { return 'fill' }
+        return $null
+    }
+    Clear-ConsolePending
+    for ($y = 0; $y -lt $rows.Count; $y += 2) {
+        $line = New-Object Text.StringBuilder
+        [void]$line.Append('  ')
+        for ($x = 0; $x -lt $rows[$y].Length; $x++) {
+            $top = & $paint ([string]$rows[$y][$x])
+            $bottom = & $paint ([string]$rows[$y + 1][$x])
+            $glyph = ' '
+            $fg = $null
+            $bg = $null
+            if ($top -and $top -eq $bottom) { $glyph = $full; $fg = $top }
+            elseif ($top) { $glyph = $upper; $fg = $top; $bg = $bottom }
+            elseif ($bottom) { $glyph = $lower; $fg = $bottom }
+            if ($color) {
+                $code = '0'
+                if ($fg) { $code += ';38;2;' + $fg }
+                if ($bg) { $code += ';48;2;' + $bg }
+                [void]$line.Append("$esc[$($code)m")
+            }
+            [void]$line.Append($glyph)
+        }
+        if ($color) { [void]$line.Append("$esc[0m") }
+        Write-Host $line.ToString()
+    }
+    $script:ConsoleAfterBlank = $false
+    Write-ConsoleBlank
+}
+
 function Write-ConsoleTitle {
     param(
         [Parameter(Mandatory = $true)][string]$Title,

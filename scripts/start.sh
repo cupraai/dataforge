@@ -72,6 +72,7 @@ cleanup() {
 trap 'exit 130' INT TERM
 trap cleanup EXIT
 
+console_anvil_buddy
 console_title "DataForge" "$DEV_UI_URL  production build, no hot reload"
 
 # Regenerated first, so a branch switch cannot leave a falsely fresh dist.
