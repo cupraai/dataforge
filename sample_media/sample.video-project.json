@@ -15,8 +15,8 @@
       "id": "ec2fddfb3d86",
       "name": "mountains.mp4",
       "kind": "video",
-      "size": 311354,
-      "modified_us": 1790762696878972,
+      "size": 253975,
+      "modified_us": 1797327033465973,
       "duration": 1.625,
       "width": 612,
       "height": 478,
@@ -126,6 +126,7 @@
         "definition": 0.0,
         "noise_reduction": 0.0
       },
+      "effect": null,
       "auto_adjust": null,
       "gain": 1.0,
       "fade_in": 0.0,
@@ -198,6 +199,7 @@
         "definition": 0.0,
         "noise_reduction": 0.0
       },
+      "effect": null,
       "auto_adjust": null,
       "gain": 1.0,
       "fade_in": 0.0,
@@ -260,6 +262,7 @@
         "definition": 0.0,
         "noise_reduction": 0.0
       },
+      "effect": null,
       "auto_adjust": null,
       "gain": 1.0,
       "fade_in": 0.0,
@@ -322,6 +325,7 @@
         "definition": 0.0,
         "noise_reduction": 0.0
       },
+      "effect": null,
       "auto_adjust": null,
       "gain": 1.0,
       "fade_in": 0.0,
