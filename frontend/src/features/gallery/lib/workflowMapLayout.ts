@@ -27,6 +27,7 @@ const LANE_ROUNDS = 3;
 const KIND_COLUMN = {
   model: 0,
   loras: 0,
+  spectrum: 0,
   clip: 1,
   prompt: 1,
   vae: 2,

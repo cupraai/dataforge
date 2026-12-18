@@ -12,12 +12,17 @@ version heading when a minor or major version is cut.
 
 - The start and dev launchers greet you with the anvil buddy, in color, above their startup steps.
 - The loss graph of an external training job marks the lowest loss so far with a green dot.
+- ComfyUI workflow maps show Spectrum nodes (MiniMax H3 and MOSS-Image) as a box between the LoRAs and the pass they speed up. Its tooltip lists the blend, degree, window, flex window, warmup steps, and tail steps. A Spectrum node that is switched off is drawn dimmed and marked **Off**.
 - Animated WebP files, such as ComfyUI's animated WebP output, can be stepped through frame by frame, have a frame saved, and be converted to MP4 in the viewer, as GIFs can. **Watermark** keeps them animated, with their frame timing, loop count, transparency and metadata. The editor, **Resize**, **Auto-adjust** and generative fill now refuse or skip them instead of saving only the first frame, and **Check quality** points to **Convert to MP4**.
 
 ### Changed
 
 - DataForge uses FFmpeg 9.0 instead of 7.1. Setup on Windows x64 installs FFmpeg 9.0.2 in place of 7.1.1, which has known flaws that a crafted video file can exploit. On Linux, macOS, and Windows on ARM, the FFmpeg bundled with the backend packages is a 9.0 build, used when no 9.0 build is on PATH. A 7.1 build on PATH is no longer used; run setup or update again to switch.
 - DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
+
+### Fixed
+
+- ComfyUI workflow details no longer credit a pass with a model and LoRAs it only takes the text encoder from, such as an upscale subgraph that loads its own model, so the pass, the shared settings and the workflow map list only what it uses. The map also no longer draws lines through a switch's unselected input, such as from the base pass straight to the output when an upscale pass is switched on.
 
 ## 0.20.0 - 2026-12-17
 

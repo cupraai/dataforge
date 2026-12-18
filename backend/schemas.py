@@ -100,9 +100,10 @@ type WatermarkPosition = Literal[
 #: Which sampler input a workflow's text reached; anything not named negative counts as positive.
 type ComfyPromptRole = Literal["positive", "negative"]
 #: Whether a sampling pass ran, a switch routed around it, or it is bypassed in the editor.
-type ComfyPassStatus = Literal["ran", "switched_off", "bypassed"]
+#: ``disabled`` is a map box whose own on/off input is off, such as a Spectrum node's.
+type ComfyPassStatus = Literal["ran", "switched_off", "bypassed", "disabled"]
 type ComfyMapNodeKind = Literal[
-    "pass", "model", "loras", "clip", "vae", "prompt", "input", "output"
+    "pass", "model", "loras", "spectrum", "clip", "vae", "prompt", "input", "output"
 ]
 type ComfyMediaKind = Literal["image", "video", "audio"]
 #: A property of the file that tells same-named outputs apart.
@@ -2220,6 +2221,8 @@ class ComfyMapNode(BaseModel):
     role: ComfyPromptRole | None = None
     #: Set on an input or output box: what kind of media it is.
     media: ComfyMediaKind | None = None
+    #: The settings its tooltip lists, such as a Spectrum node's.
+    settings: list[ComfyParameter] = Field(default_factory=list)
 
 
 class ComfyOutputBranch(BaseModel):

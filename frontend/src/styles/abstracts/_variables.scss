@@ -158,12 +158,13 @@ $tracking-tight: -0.025em;
 $tracking-normal: -0.011em;
 $tracking-caps: 0.06em;
 
-// ComfyUI's hues, shared by the workflow map's boxes and the model cards. LoRAs patch the model,
-// so they share its purple.
+// ComfyUI's hues, shared by the workflow map's boxes and the model cards. LoRAs and Spectrum patch
+// the model, so they share its purple.
 $map-tones: (
   accent: var(--accent),
   model: var(--map-model),
   loras: var(--map-model),
+  spectrum: var(--map-model),
   clip: var(--map-clip),
   vae: var(--map-vae),
   input: var(--map-input),

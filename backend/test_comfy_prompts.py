@@ -1850,6 +1850,348 @@ class BypassedPassTests(unittest.TestCase):
         self.assertEqual(self._branch(workflow).stages, [])
 
 
+#: Spectrum Apply MiniMax H3's own settings, as the prompt records them.
+H3_SPECTRUM = {
+    "enabled": True,
+    "blend_weight": 0.5,
+    "degree": 1,
+    "ridge_lambda": 0.1,
+    "window_size": 2,
+    "flex_window": 0.75,
+    "warmup_steps": 1,
+    "tail_actual_steps": 1,
+    "max_history": 8,
+    "offline_smoothing_replay": True,
+}
+
+
+def _spectrum_graph(class_type: str, switch: object = True, **settings: object) -> dict:
+    """The refining pass samples a model that a Spectrum node patched after the LoRA."""
+    graph = _two_pass_graph(switch)
+    graph["11"] = {"class_type": class_type, "inputs": {"model": ["6", 0], **settings}}
+    graph["7"]["inputs"]["model"] = ["11", 0]
+    return graph
+
+
+class SpectrumMapTests(unittest.TestCase):
+    """A Spectrum node patches the model a pass samples, so the map draws it between them."""
+
+    def _branch(self, graph: dict, workflow: dict | None = None):
+        with TempMediaFolder() as root:
+            result = extract_workflow_prompts(_write(root, "storm_00001_.png", graph, workflow))
+        return result.branches[0]
+
+    def _spectrum(self, branch):
+        return next(node for node in branch.map if node.kind == "spectrum")
+
+    def test_a_spectrum_node_sits_between_the_loras_and_its_pass_with_its_settings(self) -> None:
+        graph = _spectrum_graph("SpectrumApplyMiniMaxH3", **H3_SPECTRUM)
+        graph["11"]["_meta"] = {"title": "Spectrum Apply MiniMax H3"}
+
+        branch = self._branch(graph)
+
+        spectrum = self._spectrum(branch)
+        self.assertEqual(
+            (spectrum.id, spectrum.label, spectrum.detail, spectrum.status),
+            ("11", "Spectrum", ["Spectrum Apply MiniMax H3"], "ran"),
+        )
+        self.assertEqual(
+            [(setting.label, setting.value) for setting in spectrum.settings],
+            [
+                ("Blend", "0.5"),
+                ("Degree", "1"),
+                # Whole and decimal windows read alike.
+                ("Window", "2.0"),
+                ("Flex window", "0.75"),
+                ("Warmup steps", "1"),
+                ("Tail steps", "1"),
+            ],
+        )
+        edges = _map_edges(branch)
+        self.assertLessEqual({("6", "11"), ("11", "7")}, edges)
+        self.assertNotIn(("6", "7"), edges)
+        order = [node.id for node in branch.map]
+        self.assertLess(order.index("6"), order.index("11"))
+
+    def test_a_spectrum_node_switched_off_by_its_own_toggle_is_disabled(self) -> None:
+        cases = {
+            "off": (True, False, "disabled"),
+            "on": (True, True, "ran"),
+            "off through a primitive": (True, ["12", 0], "disabled"),
+            "unresolved": (True, ["404", 0], "ran"),
+            "its pass skipped": (False, False, "switched_off"),
+        }
+        for name, (switch, enabled, status) in cases.items():
+            with self.subTest(name):
+                graph = _spectrum_graph(
+                    "SpectrumApplyMiniMaxH3", switch, **{**H3_SPECTRUM, "enabled": enabled}
+                )
+                graph["12"] = {"class_type": "PrimitiveBoolean", "inputs": {"value": False}}
+
+                spectrum = self._spectrum(self._branch(graph))
+
+                self.assertEqual(spectrum.status, status)
+                self.assertEqual(len(spectrum.settings), 6)
+
+    def test_moss_image_spectrum_nodes_list_the_settings_they_take(self) -> None:
+        manual = self._spectrum(
+            self._branch(
+                _spectrum_graph(
+                    "SpectrumMOSSImageManual",
+                    warmup_steps=8,
+                    tail_actual_steps=1,
+                    window_size=2.0,
+                    flex_window=0.75,
+                    max_consecutive_forecasts=2,
+                    history_points=8,
+                    chebyshev_degree=4,
+                    ridge_lambda=0.1,
+                    blend_weight=0.5,
+                    cache_device="main_device",
+                )
+            )
+        )
+        # Adaptive fixes its blend and degree itself.
+        adaptive = self._spectrum(
+            self._branch(
+                _spectrum_graph(
+                    "SpectrumMOSSImageAdaptive",
+                    warmup_steps=8,
+                    detail_guard_steps=8,
+                    tail_actual_steps=1,
+                    post_guard_horizon_cap=6,
+                    window_size=2.0,
+                    flex_window=0.5,
+                    cache_device="main_device",
+                    error_tolerance=1.0,
+                )
+            )
+        )
+
+        self.assertEqual(
+            [(setting.label, setting.value) for setting in manual.settings],
+            [
+                ("Blend", "0.5"),
+                ("Degree", "4"),
+                ("Window", "2.0"),
+                ("Flex window", "0.75"),
+                ("Warmup steps", "8"),
+                ("Tail steps", "1"),
+            ],
+        )
+        self.assertEqual((adaptive.detail, adaptive.status), (["SpectrumMOSSImageAdaptive"], "ran"))
+        self.assertEqual(
+            [(setting.label, setting.value) for setting in adaptive.settings],
+            [("Window", "2.0"), ("Flex window", "0.5"), ("Warmup steps", "8"), ("Tail steps", "1")],
+        )
+
+    def test_a_bypassed_spectrum_node_is_a_bypassed_box(self) -> None:
+        workflow = {
+            "nodes": [
+                {
+                    "id": 11,
+                    "type": "SpectrumMOSSImageManual",
+                    "mode": 4,
+                    "inputs": [{"name": "model", "link": 1}],
+                    "widgets_values_named": {"warmup_steps": 6, "window_size": 3.0},
+                },
+                {"id": 4, "type": "KSampler", "mode": 0, "inputs": [{"name": "model", "link": 2}]},
+            ],
+            "links": [[1, 1, 0, 11, 0, "MODEL"], [2, 11, 0, 4, 0, "MODEL"]],
+        }
+        with TempMediaFolder() as root:
+            media = _write(root, "dancer_00001_.png", _one_pass_graph(), workflow)
+            branch = extract_workflow_prompts(media).branches[0]
+
+        spectrum = self._spectrum(branch)
+        self.assertEqual((spectrum.id, spectrum.status), ("11", "bypassed"))
+        self.assertEqual(
+            [(setting.label, setting.value) for setting in spectrum.settings],
+            [("Window", "3.0"), ("Warmup steps", "6")],
+        )
+        self.assertIn(("11", "4"), _map_edges(branch))
+
+    def test_a_spectrum_named_node_that_patches_no_model_is_walked_through(self) -> None:
+        graph = _two_pass_graph(True)
+        graph["11"] = {
+            "class_type": "SpectrumH3ObjectiveMediaStage",
+            "inputs": {"images": ["9", 0]},
+        }
+        graph["10"]["inputs"]["images"] = ["11", 0]
+
+        branch = self._branch(graph)
+
+        self.assertNotIn("spectrum", {node.kind for node in branch.map})
+
+
+def _own_model_refiner_graph() -> dict:
+    """A base pass, then a refiner subgraph with its own model and LoRA that takes only the CLIP
+    from the base LoRA, as a subgraph does whose model input goes unused."""
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "base.safetensors"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "encoder.safetensors"}},
+        "3": {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": ["1", 0],
+                "clip": ["2", 0],
+                "lora_name": "style.safetensors",
+                "strength_model": 0.8,
+                "strength_clip": 0.8,
+            },
+        },
+        "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 1], "text": "a storm"}},
+        "5": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["3", 0],
+                "positive": ["4", 0],
+                "negative": ["4", 0],
+                "seed": 7,
+                "steps": 30,
+                "sampler_name": "euler",
+            },
+        },
+        "20:1": {"class_type": "UNETLoader", "inputs": {"unet_name": "refiner.safetensors"}},
+        "20:2": {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": ["20:1", 0],
+                "clip": ["3", 1],
+                "lora_name": "detail.safetensors",
+                "strength_model": 0.5,
+                "strength_clip": 0.5,
+            },
+        },
+        "20:3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["20:2", 1], "text": "sharp"}},
+        "20:4": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["20:2", 0],
+                "positive": ["20:3", 0],
+                "negative": ["20:3", 0],
+                "latent_image": ["5", 0],
+                "seed": 7,
+                "steps": 6,
+                "denoise": 0.3,
+                "sampler_name": "euler",
+            },
+        },
+        "6": {"class_type": "VAELoader", "inputs": {"vae_name": "decoder.safetensors"}},
+        "7": {"class_type": "VAEDecode", "inputs": {"samples": ["20:4", 0], "vae": ["6", 0]}},
+        "8": _save("7", "storm"),
+    }
+
+
+class LoraOutputTests(unittest.TestCase):
+    """A LoRA loader patches its model and its CLIP apart, so reading one reads only its side."""
+
+    def _branch(self, graph: dict):
+        with TempMediaFolder() as root:
+            return extract_workflow_prompts(_write(root, "storm_00001_.png", graph)).branches[0]
+
+    def test_a_pass_reading_only_a_loras_clip_does_not_read_its_model_or_loras(self) -> None:
+        branch = self._branch(_own_model_refiner_graph())
+
+        self.assertEqual([stage.node_id for stage in branch.stages], ["5", "20:4"])
+        base, refine = branch.stages
+        self.assertIn(("Model", "base.safetensors"), _pairs(base.parameters))
+        self.assertEqual(base.loras, ["style.safetensors (0.8)"])
+        self.assertIn(("Model", "refiner.safetensors"), _pairs(refine.parameters))
+        self.assertNotIn(("Model", "base.safetensors"), _pairs(refine.parameters))
+        self.assertEqual(refine.loras, ["detail.safetensors (0.5)"])
+        # Only the CLIP reaches both passes.
+        self.assertEqual([shared.passes for shared in branch.shared], [["5", "20:4"]])
+        self.assertIn(("CLIP", "encoder.safetensors"), _pairs(branch.shared[0].parameters))
+        self.assertNotIn("Model", {label for label, _ in _pairs(branch.shared[0].parameters)})
+        self.assertEqual(branch.shared[0].loras, [])
+
+    def test_the_map_keeps_a_chain_that_shares_only_clip_apart(self) -> None:
+        branch = self._branch(_own_model_refiner_graph())
+
+        loras = {node.id: node.detail for node in branch.map if node.kind == "loras"}
+        self.assertEqual(
+            loras, {"3": ["style.safetensors (0.8)"], "20:2": ["detail.safetensors (0.5)"]}
+        )
+        edges = _map_edges(branch)
+        self.assertLessEqual(
+            {("1", "3"), ("3", "5"), ("20:1", "20:2"), ("20:2", "20:4"), ("2", "20:2")}, edges
+        )
+        self.assertFalse({("3", "20:4"), ("3", "20:2"), ("1", "20:4")} & edges)
+        # The base pass reads the LoRA's model, so its CLIP adds no edge around the LoRA.
+        self.assertNotIn(("2", "5"), edges)
+
+    def test_a_pass_reading_a_loras_model_through_a_patch_keeps_its_clip_line(self) -> None:
+        graph = _own_model_refiner_graph()
+        graph["40"] = {"class_type": "SpectrumApplyMiniMaxH3", "inputs": {"model": ["3", 0]}}
+        graph["5"]["inputs"]["model"] = ["40", 0]
+
+        edges = _map_edges(self._branch(graph))
+
+        self.assertLessEqual({("3", "40"), ("40", "5"), ("3", "5"), ("2", "20:2")}, edges)
+        self.assertNotIn(("2", "5"), edges)
+
+    def test_a_text_encoder_lora_belongs_to_what_reads_its_clip(self) -> None:
+        graph = _own_model_refiner_graph()
+        for key in [key for key in graph if key.startswith("20:")]:
+            del graph[key]
+        graph["3"]["inputs"]["strength_model"] = 0.0
+        graph["5"]["inputs"]["model"] = ["9", 0]
+        graph["9"] = {"class_type": "UNETLoader", "inputs": {"unet_name": "other.safetensors"}}
+        graph["7"]["inputs"]["samples"] = ["5", 0]
+
+        branch = self._branch(graph)
+
+        # Nothing reads its model, so its LoRA is the prompt's, but its model input is not.
+        self.assertEqual(branch.loras, ["style.safetensors (0.0, clip 0.8)"])
+        self.assertIn(("Model", "other.safetensors"), _pairs(branch.parameters))
+        self.assertNotIn(("Model", "base.safetensors"), _pairs(branch.parameters))
+        self.assertNotIn("1", {node.id for node in branch.map})
+        edges = _map_edges(branch)
+        self.assertLessEqual({("2", "3"), ("3", "5"), ("9", "5")}, edges)
+        self.assertNotIn(("2", "5"), edges)
+
+
+class UnselectedSwitchInputTests(unittest.TestCase):
+    """What only a switch's unselected input reads gains no line and no pass around the switch."""
+
+    def _branch(self, graph: dict):
+        with TempMediaFolder() as root:
+            return extract_workflow_prompts(_write(root, "storm_00001_.png", graph)).branches[0]
+
+    def test_a_pass_the_switch_routes_around_draws_no_line_to_the_output(self) -> None:
+        edges = _map_edges(self._branch(_two_pass_graph(True)))
+
+        self.assertLessEqual({("4", "7"), ("7", "10")}, edges)
+        self.assertNotIn(("4", "10"), edges)
+
+    def test_a_switched_off_pass_keeps_its_line_to_the_output(self) -> None:
+        branch = self._branch(_two_pass_graph(False))
+
+        self.assertLessEqual({("4", "10"), ("7", "10")}, _map_edges(branch))
+        self.assertEqual(_map_status(branch)["7"], "switched_off")
+
+    def test_a_model_on_the_unselected_side_is_neither_shared_nor_linked(self) -> None:
+        graph = _own_model_refiner_graph()
+        graph["30"] = {
+            "class_type": "ComfySwitchNode",
+            "inputs": {"switch": True, "on_true": ["20:2", 0], "on_false": ["3", 0]},
+        }
+        graph["20:4"]["inputs"]["model"] = ["30", 0]
+
+        branch = self._branch(graph)
+
+        base, refine = branch.stages
+        self.assertEqual(base.loras, ["style.safetensors (0.8)"])
+        self.assertIn(("Model", "base.safetensors"), _pairs(base.parameters))
+        self.assertEqual(refine.loras, ["detail.safetensors (0.5)"])
+        self.assertNotIn(("Model", "base.safetensors"), _pairs(refine.parameters))
+        self.assertEqual(branch.shared[0].loras, [])
+        edges = _map_edges(branch)
+        self.assertIn(("20:2", "20:4"), edges)
+        self.assertFalse({("3", "20:4"), ("1", "20:4")} & edges)
+
+
 class PresetGraphMapTests(unittest.TestCase):
     """A preset is mapped before anything runs, so the dialogs can show what it will do."""
 

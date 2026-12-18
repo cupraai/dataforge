@@ -12,6 +12,7 @@ const MAP: ComfyMapNode[] = [
     detail: ["models/landscape.safetensors"],
     status: "ran",
     feeds: ["4"],
+    settings: [],
   },
   {
     id: "prompt:3:negative",
@@ -20,11 +21,28 @@ const MAP: ComfyMapNode[] = [
     detail: ["blurry"],
     status: "ran",
     feeds: ["4"],
+    settings: [],
     role: "negative",
   },
-  { id: "4", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["6", "7"] },
-  { id: "6", kind: "pass", label: "FaceDetailer", detail: [], status: "bypassed", feeds: ["7"] },
-  { id: "7", kind: "output", label: "Output", detail: [], status: "ran", feeds: [] },
+  {
+    id: "4",
+    kind: "pass",
+    label: "KSampler",
+    detail: [],
+    status: "ran",
+    feeds: ["6", "7"],
+    settings: [],
+  },
+  {
+    id: "6",
+    kind: "pass",
+    label: "FaceDetailer",
+    detail: [],
+    status: "bypassed",
+    feeds: ["7"],
+    settings: [],
+  },
+  { id: "7", kind: "output", label: "Output", detail: [], status: "ran", feeds: [], settings: [] },
 ];
 // Edges render in the order of each box's feeds, boxes in map order.
 const EDGES = MAP.flatMap((node) => node.feeds.map((target) => `${node.id}>${target}`));
@@ -155,9 +173,26 @@ describe("ComfyWorkflowMap", () => {
             detail: ["vae/sharp.safetensors"],
             status: "ran",
             feeds: ["3"],
+            settings: [],
           },
-          { id: "2", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["3"] },
-          { id: "3", kind: "output", label: "Output", detail: [], status: "ran", feeds: [] },
+          {
+            id: "2",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["3"],
+            settings: [],
+          },
+          {
+            id: "3",
+            kind: "output",
+            label: "Output",
+            detail: [],
+            status: "ran",
+            feeds: [],
+            settings: [],
+          },
         ]}
         passNumbers={new Map([["2", 1]])}
         passSettings={new Map()}
@@ -183,9 +218,26 @@ describe("ComfyWorkflowMap", () => {
             detail: ["clip_l.safetensors", "t5/t5xxl.safetensors"],
             status: "ran",
             feeds: ["2"],
+            settings: [],
           },
-          { id: "2", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["3"] },
-          { id: "3", kind: "output", label: "Output", detail: [], status: "ran", feeds: [] },
+          {
+            id: "2",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["3"],
+            settings: [],
+          },
+          {
+            id: "3",
+            kind: "output",
+            label: "Output",
+            detail: [],
+            status: "ran",
+            feeds: [],
+            settings: [],
+          },
         ]}
         passNumbers={new Map([["2", 1]])}
         passSettings={new Map()}
@@ -213,7 +265,15 @@ describe("ComfyWorkflowMap", () => {
     const { container } = render(
       <ComfyWorkflowMap
         map={[
-          { id: "2", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["3"] },
+          {
+            id: "2",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["3"],
+            settings: [],
+          },
           {
             id: "3",
             kind: "output",
@@ -221,6 +281,7 @@ describe("ComfyWorkflowMap", () => {
             detail: [],
             status: "ran",
             feeds: [],
+            settings: [],
             media: "video",
           },
         ]}
@@ -245,9 +306,26 @@ describe("ComfyWorkflowMap", () => {
             detail: [],
             status: "ran",
             feeds: ["2"],
+            settings: [],
           },
-          { id: "2", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["3"] },
-          { id: "3", kind: "output", label: "Output", detail: [], status: "ran", feeds: [] },
+          {
+            id: "2",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["3"],
+            settings: [],
+          },
+          {
+            id: "3",
+            kind: "output",
+            label: "Output",
+            detail: [],
+            status: "ran",
+            feeds: [],
+            settings: [],
+          },
         ]}
         passNumbers={new Map([["2", 1]])}
         passSettings={new Map()}
@@ -270,10 +348,27 @@ describe("ComfyWorkflowMap", () => {
             detail: ["clips/voice.wav"],
             status: "ran",
             feeds: ["8"],
+            settings: [],
             media: "audio",
           },
-          { id: "8", kind: "pass", label: "KSampler", detail: [], status: "ran", feeds: ["10"] },
-          { id: "10", kind: "output", label: "Output", detail: [], status: "ran", feeds: [] },
+          {
+            id: "8",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["10"],
+            settings: [],
+          },
+          {
+            id: "10",
+            kind: "output",
+            label: "Output",
+            detail: [],
+            status: "ran",
+            feeds: [],
+            settings: [],
+          },
         ]}
         passNumbers={new Map([["8", 1]])}
         passSettings={new Map()}
@@ -285,5 +380,61 @@ describe("ComfyWorkflowMap", () => {
     const tip = await screen.findByRole("tooltip");
     expect(tip).toHaveTextContent("Audio input");
     expect(tip).toHaveTextContent("clips/voice.wav");
+  });
+  it("shows a Spectrum node's variant and settings, and marks one switched off", async () => {
+    const user = userEvent.setup();
+    const spectrum = (id: string, status: ComfyMapNode["status"]): ComfyMapNode => ({
+      id,
+      kind: "spectrum",
+      label: "Spectrum",
+      detail: ["Spectrum Apply MiniMax H3"],
+      status,
+      feeds: ["2"],
+      settings: [
+        { label: "Blend", value: "0.5" },
+        { label: "Window", value: "2.0" },
+      ],
+    });
+    const { container } = render(
+      <ComfyWorkflowMap
+        map={[
+          spectrum("1", "disabled"),
+          {
+            id: "2",
+            kind: "pass",
+            label: "KSampler",
+            detail: [],
+            status: "ran",
+            feeds: ["3"],
+            settings: [],
+          },
+          {
+            id: "3",
+            kind: "output",
+            label: "Output",
+            detail: [],
+            status: "ran",
+            feeds: [],
+            settings: [],
+          },
+        ]}
+        passNumbers={new Map([["2", 1]])}
+        passSettings={new Map()}
+        output="Image to Video"
+      />,
+    );
+
+    const node = box("Spectrum");
+    expect(node).toHaveClass("comfy-workflow-dialog__map-node--skipped");
+    expect(node.querySelector("svg")).toHaveClass("lucide-activity");
+    expect(container.querySelector(".comfy-workflow-dialog__map-edge")).toHaveClass(
+      "comfy-workflow-dialog__map-edge--skipped",
+    );
+    await user.hover(node);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Spectrum Apply MiniMax H3");
+    expect(within(tip).getByText("Off")).toBeInTheDocument();
+    expect(within(tip).getByText("Blend").nextSibling).toHaveTextContent("0.5");
+    expect(within(tip).getByText("Window").nextSibling).toHaveTextContent("2.0");
   });
 });

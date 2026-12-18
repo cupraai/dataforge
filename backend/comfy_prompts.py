@@ -168,6 +168,7 @@ class MapNode:
     feeds: list[str]
     role: ComfyPromptRole | None = None
     media: ComfyMediaKind | None = None
+    settings: list[Parameter] = field(default_factory=list)
 
 
 @dataclass
@@ -256,19 +257,104 @@ def _node_title(node: object) -> str | None:
     return None
 
 
-def _ancestors(graph: dict[str, dict], root: str) -> list[str]:
-    seen = {root}
+#: A LoRA loader's outputs: its patched model, then its patched CLIP.
+_LORA_MODEL_OUTPUT = 0
+_LORA_CLIP_OUTPUT = 1
+
+#: A node and the output of it being read; None when every output reads every input.
+type _Read = tuple[str, int | None]
+
+
+def _is_lora_loader(node: object) -> bool:
+    inputs = _node_inputs(node)
+    return "clip" in inputs and any(key.startswith("lora") or key == "stack_data" for key in inputs)
+
+
+def _models_read(graph: dict[str, dict]) -> set[str]:
+    """The nodes whose first output something reads: for a LoRA loader, its model."""
+    return {
+        reference[0]
+        for node in graph.values()
+        for value in _node_inputs(node).values()
+        if (reference := _link_reference(value)) is not None and reference[1] == _LORA_MODEL_OUTPUT
+    }
+
+
+def _joins(read: _Read, models_read: set[str]) -> bool:
+    """Whether a read takes in the node read. A LoRA loader read for its CLIP alone is passed
+    through when something reads its model, since its LoRAs are then that reader's; one whose
+    model nothing reads, such as a text encoder LoRA, belongs to whatever reads its CLIP."""
+    return read[1] != _LORA_CLIP_OUTPUT or read[0] not in models_read
+
+
+def _output_read(graph: dict[str, dict], node_id: str, slot: int) -> int | None:
+    """Only a LoRA loader's outputs read different inputs."""
+    if slot in (_LORA_MODEL_OUTPUT, _LORA_CLIP_OUTPUT) and _is_lora_loader(graph.get(node_id)):
+        return slot
+    return None
+
+
+def _input_reads(
+    graph: dict[str, dict],
+    node_id: str,
+    output: int | None,
+    editor: dict[str, EditorNode] | None = None,
+) -> list[tuple[str, _Read]]:
+    """What a node's output reads, by input. ``editor`` adds the links the prompt drops around a
+    bypassed node.
+
+    A LoRA loader patches its model and its CLIP apart, so reading its CLIP follows only its CLIP's
+    source; `_joins` decides whether that read takes in the loader's LoRAs."""
+    links = [
+        (name, *reference)
+        for name, value in _node_inputs(graph.get(node_id)).items()
+        if (reference := _link_reference(value)) is not None
+    ]
+    entry = editor.get(node_id) if editor else None
+    if entry is not None:
+        links += [(name, source, slot) for name, (source, slot) in entry.links.items()]
+    if output is not None:
+        links = [link for link in links if (link[0] == "clip") == (output == _LORA_CLIP_OUTPUT)]
+    return [(name, (source, _output_read(graph, source, slot))) for name, source, slot in links]
+
+
+def _upstream(
+    graph: dict[str, dict],
+    node_id: str,
+    output: int | None,
+    editor: dict[str, EditorNode] | None = None,
+    *,
+    selected_only: bool = False,
+) -> list[_Read]:
+    """``selected_only`` leaves out the inputs a switch does not pass on."""
+    skipped = _skipped_inputs(graph, graph.get(node_id)) if selected_only else set()
+    return [
+        read for name, read in _input_reads(graph, node_id, output, editor) if name not in skipped
+    ]
+
+
+def _ancestors(
+    graph: dict[str, dict],
+    root: str,
+    models_read: set[str],
+    editor: dict[str, EditorNode] | None = None,
+    *,
+    selected_only: bool = False,
+) -> list[str]:
+    """A LoRA loader read only for its CLIP is passed through unless `_joins` takes it in."""
     order = [root]
-    queue = [root]
+    joined = {root}
+    seen: set[_Read] = {(root, None)}
+    queue: list[_Read] = [(root, None)]
     while queue:
-        current = queue.pop(0)
-        for value in _node_inputs(graph.get(current)).values():
-            source = _link_target(value)
-            if source is None or source in seen or source not in graph:
+        for read in _upstream(graph, *queue.pop(0), editor, selected_only=selected_only):
+            if read[0] not in graph or read in seen:
                 continue
-            seen.add(source)
-            order.append(source)
-            queue.append(source)
+            seen.add(read)
+            queue.append(read)
+            if _joins(read, models_read) and read[0] not in joined:
+                joined.add(read[0])
+                order.append(read[0])
     return order
 
 
@@ -473,58 +559,51 @@ def _stand_in(entry: EditorNode) -> dict:
     }
 
 
-def _linked_inputs(
-    graph: dict[str, dict], editor: dict[str, EditorNode], node_id: str
-) -> list[tuple[str, str]]:
-    """Both graphs: the prompt links around a bypassed node the editor still has."""
-    linked = [
-        (name, source)
-        for name, value in _node_inputs(graph.get(node_id)).items()
-        if (source := _link_target(value)) is not None
-    ]
-    entry = editor.get(node_id)
-    return (
-        linked + [(name, source) for name, (source, _) in entry.links.items()] if entry else linked
-    )
-
-
-def _sources(graph: dict[str, dict], editor: dict[str, EditorNode], node_id: str) -> list[str]:
-    return [source for _, source in _linked_inputs(graph, editor, node_id)]
-
-
 def _bypassed_on_path(
     graph: dict[str, dict], editor: dict[str, EditorNode], root: str, members: set[str]
 ) -> list[str]:
     """Bypassed editor nodes the output's stage runs through, nearest first."""
     found: list[str] = []
-    seen = {root}
-    queue = [root]
+    seen: set[_Read] = {(root, None)}
+    queue: list[_Read] = [(root, None)]
     while queue:
-        for source in _sources(graph, editor, queue.pop(0)):
-            if source in seen:
+        for read in _upstream(graph, *queue.pop(0), editor):
+            source, output = read
+            if read in seen:
                 continue
             entry = editor.get(source)
             if entry is not None and entry.bypassed:
-                found.append(source)
-            elif source not in members:
+                if source not in found:
+                    found.append(source)
+            elif source not in members and output != _LORA_CLIP_OUTPUT:
                 continue
-            seen.add(source)
-            queue.append(source)
+            seen.add(read)
+            queue.append(read)
     return found
 
 
 def _pass_region(
-    graph: dict[str, dict], stage: str, members: set[str], stage_ids: set[str]
+    graph: dict[str, dict],
+    stage: str,
+    members: set[str],
+    stage_ids: set[str],
+    models_read: set[str],
 ) -> set[str]:
-    """Up to but excluding any other pass."""
+    """Up to but excluding any other pass, and only through what each switch passes on."""
     region = {stage}
-    queue = [stage]
+    seen: set[_Read] = {(stage, None)}
+    queue: list[_Read] = [(stage, None)]
     while queue:
-        for value in _node_inputs(graph.get(queue.pop())).values():
-            source = _link_target(value)
-            if source in members and source not in region and source not in stage_ids:
+        for read in _upstream(graph, *queue.pop(), selected_only=True):
+            source, output = read
+            if read in seen or source in stage_ids:
+                continue
+            if source not in members and output != _LORA_CLIP_OUTPUT:
+                continue
+            seen.add(read)
+            queue.append(read)
+            if _joins(read, models_read):
                 region.add(source)
-                queue.append(source)
     return region
 
 
@@ -553,6 +632,7 @@ def _split_by_pass(
     live: set[str],
     editor: dict[str, EditorNode],
     subgraph_labels: dict[str, str],
+    models_read: set[str],
 ) -> tuple[list[str], list[SharedSettings], list[SamplingStage]]:
     """Nodes read after sampling, nodes several passes read grouped by them, and each pass's."""
     members = ancestry + bypassed
@@ -564,7 +644,7 @@ def _split_by_pass(
     stage_set = set(stage_ids)
     holders: dict[str, list[str]] = {}
     for stage in stage_ids:
-        for step in _pass_region(graph, stage, member_set, stage_set):
+        for step in _pass_region(graph, stage, member_set, stage_set, models_read):
             holders.setdefault(step, []).append(stage)
 
     def owner(step: str) -> str | None:
@@ -576,17 +656,17 @@ def _split_by_pass(
     def nearest_passes(target: str) -> set[str]:
         """The passes a node reads with none in between; not bounded by the branch."""
         found: set[str] = set()
-        seen = {target}
-        queue = [target]
+        seen: set[_Read] = {(target, None)}
+        queue: list[_Read] = [(target, None)]
         while queue:
-            for source in _sources(graph, editor, queue.pop()):
-                if source in seen:
+            for read in _upstream(graph, *queue.pop(), editor):
+                if read in seen:
                     continue
-                seen.add(source)
-                if source in stage_set:
-                    found.add(source)
+                seen.add(read)
+                if read[0] in stage_set:
+                    found.add(read[0])
                 else:
-                    queue.append(source)
+                    queue.append(read)
         return found
 
     bypassed_set = set(bypassed)
@@ -638,19 +718,64 @@ _INPUT_MEDIA_KEYS: tuple[ComfyMediaKind, ...] = ("image", "video", "audio")
 _MAP_KIND_ORDER: dict[ComfyMapNodeKind, int] = {
     "model": 0,
     "loras": 1,
-    "clip": 2,
-    "vae": 3,
-    "input": 4,
-    "prompt": 5,
-    "pass": 6,
-    "output": 7,
+    "spectrum": 2,
+    "clip": 3,
+    "vae": 4,
+    "input": 5,
+    "prompt": 6,
+    "pass": 7,
+    "output": 8,
 }
+#: Spectrum's ports (MiniMax H3, MOSS-Image) patch the model a pass samples, forecasting steps.
+_SPECTRUM_CLASS_PREFIX = "Spectrum"
+#: What a Spectrum box lists: the label, the input naming it in each port, and whether it is a
+#: decimal. A port without the input fixes the value itself.
+_SPECTRUM_SETTINGS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
+    ("Blend", ("blend_weight",), True),
+    ("Degree", ("degree", "chebyshev_degree"), False),
+    ("Window", ("window_size",), True),
+    ("Flex window", ("flex_window",), True),
+    ("Warmup steps", ("warmup_steps",), False),
+    ("Tail steps", ("tail_actual_steps",), False),
+)
 
 
 def _short_name(path: str) -> str:
     """For a box too small for the path."""
     name = re.split(r"[\\/]", path.strip())[-1]
     return name.rsplit(".", 1)[0] if "." in name else name
+
+
+def _is_spectrum_node(node: object) -> bool:
+    """A port patches a model; the research nodes packed beside one take none."""
+    return _node_class(node).startswith(_SPECTRUM_CLASS_PREFIX) and (
+        _link_target(_node_inputs(node).get("model")) is not None
+    )
+
+
+def _whole(graph: dict[str, dict], value: object) -> str | None:
+    resolved = _scalar_at(graph, value)
+    if isinstance(resolved, bool) or not isinstance(resolved, (int, float)):
+        return None
+    return str(int(resolved))
+
+
+def _spectrum_settings(graph: dict[str, dict], node_id: str) -> list[Parameter]:
+    inputs = _node_inputs(graph.get(node_id))
+    settings: list[Parameter] = []
+    for label, names, decimal in _SPECTRUM_SETTINGS:
+        name = next((name for name in names if name in inputs), None)
+        if name is None:
+            continue
+        value = (_decimal if decimal else _whole)(graph, inputs[name])
+        if value is not None:
+            settings.append(Parameter(label=label, value=value))
+    return settings
+
+
+def _spectrum_disabled(graph: dict[str, dict], node_id: str) -> bool:
+    """Only the H3 port has an on/off input; the others are switched off by bypassing them."""
+    return _scalar_at(graph, _node_inputs(graph.get(node_id)).get("enabled")) is False
 
 
 def _map_box(
@@ -660,6 +785,9 @@ def _map_box(
     node = graph.get(node_id)
     if _is_sampling_node(node):
         return "pass", _node_title(node) or _node_class(node), []
+    if _is_spectrum_node(node):
+        # The title tells the ports and their modes apart.
+        return "spectrum", "Spectrum", [_node_title(node) or _node_class(node)]
     inputs = _node_inputs(node)
     for key in _MODEL_FILE_KEYS:
         model = _scalar_at(graph, inputs.get(key))
@@ -721,6 +849,48 @@ def _prompt_box_text(text: str) -> tuple[str, list[str]]:
     return " ".join(label.split())[:80], [text[:500]]
 
 
+type _Visit = tuple[str, int | None, bool]
+
+
+def _map_sources(
+    graph: dict[str, dict],
+    editor: dict[str, EditorNode],
+    target: str,
+    boxes: dict[str, tuple[ComfyMapNodeKind, str, list[str]]],
+    live: set[str],
+    models_read: set[str],
+) -> tuple[set[str], set[str]]:
+    """The boxes a node reads with no box in between, and every node read on the way.
+
+    What only a switch's unselected input reads counts only if it did not run, so a switched-off
+    pass keeps its line while a box that ran gains none around the switch. A LoRA box read for its
+    CLIP alone is passed through to that CLIP's source where `_joins` passes it, unless the node
+    reads its model too, however far up."""
+    model_side = set(_ancestors(graph, target, models_read, editor, selected_only=True))
+    # The node, the output read, and whether an unselected switch input leads to it.
+    seen: set[_Visit] = {(target, None, False)}
+    queue: list[_Visit] = [(target, None, False)]
+    found: set[str] = set()
+    passed: set[str] = set()
+    while queue:
+        current, output, off = queue.pop()
+        skipped = _skipped_inputs(graph, graph.get(current))
+        for name, (source, read) in _input_reads(graph, current, output, editor):
+            visit = (source, read, off or name in skipped)
+            if visit in seen or (source, read, False) in seen:
+                continue
+            seen.add(visit)
+            counted = not visit[2] or source not in live
+            if counted:
+                passed.add(source)
+            if source in boxes and (_joins((source, read), models_read) or source in model_side):
+                if counted:
+                    found.add(source)
+            else:
+                queue.append(visit)
+    return found, passed
+
+
 def _branch_map(
     graph: dict[str, dict],
     editor: dict[str, EditorNode],
@@ -729,6 +899,7 @@ def _branch_map(
     live: set[str],
     bypassed: set[str],
     prompts: list[PromptText],
+    models_read: set[str],
     *,
     passless: bool = False,
 ) -> list[MapNode]:
@@ -742,26 +913,25 @@ def _branch_map(
         prompt_ids.setdefault(prompt.node_id, []).append(_prompt_box_id(prompt))
 
     edges: set[tuple[str, str]] = set()
-    walkers = [step for step, box in boxes.items() if box[0] in ("pass", "loras")]
+    walkers = [step for step, box in boxes.items() if box[0] in ("pass", "loras", "spectrum")]
     for target in [root, *walkers]:
-        edges.update((prompt_id, target) for prompt_id in prompt_ids.get(target, []))
-        seen = {target}
-        queue = [target]
-        while queue:
-            for source in _sources(graph, editor, queue.pop()):
-                if source in seen:
-                    continue
-                seen.add(source)
-                edges.update((prompt_id, target) for prompt_id in prompt_ids.get(source, []))
-                if source in boxes:
-                    # A checkpoint's VAE is no flow; without a pass the model is.
-                    if not has_pass or not (boxes[source][0] == "model" and target == root):
-                        edges.add((source, target))
-                    continue
-                queue.append(source)
+        found, passed = _map_sources(graph, editor, target, boxes, live, models_read)
+        for step in (target, *passed):
+            edges.update((prompt_id, target) for prompt_id in prompt_ids.get(step, []))
+        for source in found:
+            # A checkpoint's VAE is no flow; without a pass the model is.
+            if not has_pass or not (boxes[source][0] == "model" and target == root):
+                edges.add((source, target))
+
+    disabled = {
+        step
+        for step, box in boxes.items()
+        if box[0] == "spectrum" and _spectrum_disabled(graph, step)
+    }
 
     def status(step: str) -> ComfyPassStatus:
-        return _pass_status(step, live, bypassed)
+        found = _pass_status(step, live, bypassed)
+        return "disabled" if found == "ran" and step in disabled else found
 
     # Loaders are sources, never targets.
     first: dict[tuple[str, ...], str] = {}
@@ -791,6 +961,9 @@ def _branch_map(
         step: kind
         for step, box in boxes.items()
         if box[0] == "input" and (kind := _loaded_media(graph.get(step)))
+    }
+    settings = {
+        step: _spectrum_settings(graph, step) for step, box in boxes.items() if box[0] == "spectrum"
     }
     for step, (kind, label, detail) in boxes.items():
         if kind == "loras":
@@ -839,6 +1012,7 @@ def _branch_map(
             feeds=sorted(feeds[node_id], key=ordered.index),
             role=roles.get(node_id),
             media=media.get(node_id),
+            settings=settings.get(node_id, []),
         )
         for node_id in ordered
     ]
@@ -1084,8 +1258,8 @@ def _collect_prompts(graph: dict[str, dict], node_ids: list[str]) -> list[Prompt
     return [prompt for _, prompt in prompts]
 
 
-def _strength(graph: dict[str, dict], value: object) -> str | None:
-    """A strength as a decimal, `1.0` never `1`, so loaders read alike."""
+def _decimal(graph: dict[str, dict], value: object) -> str | None:
+    """A number as a decimal, `1.0` never `1`, so loaders and settings read alike."""
     resolved = _scalar_at(graph, value)
     if isinstance(resolved, bool) or not isinstance(resolved, (int, float)):
         return None
@@ -1095,8 +1269,8 @@ def _strength(graph: dict[str, dict], value: object) -> str | None:
 def _lora_names(graph: dict[str, dict], inputs: dict[str, object], value: object) -> list[str]:
     name = _scalar_at(graph, value)
     if isinstance(name, str) and name.strip():
-        model = _strength(graph, inputs.get("strength_model"))
-        clip = _strength(graph, inputs.get("strength_clip"))
+        model = _decimal(graph, inputs.get("strength_model"))
+        clip = _decimal(graph, inputs.get("strength_clip"))
         if clip is not None and clip != model:
             shown = f"{model}, clip {clip}" if model is not None else f"clip {clip}"
             return [f"{name.strip()} ({shown})"]
@@ -1106,7 +1280,7 @@ def _lora_names(graph: dict[str, dict], inputs: dict[str, object], value: object
             return []
         name = value.get("lora")
         if isinstance(name, str) and name.strip():
-            strength = _strength(graph, value.get("strength"))
+            strength = _decimal(graph, value.get("strength"))
             return [f"{name.strip()} ({strength})" if strength is not None else name.strip()]
     return []
 
@@ -1126,7 +1300,7 @@ def _stacked_lora_names(graph: dict[str, dict], value: object) -> list[str]:
             continue
         name = row.get("lora")
         if isinstance(name, str) and name.strip() and name != "None":
-            strength = _strength(graph, row.get("str", 1.0))
+            strength = _decimal(graph, row.get("str", 1.0))
             names.append(f"{name.strip()} ({strength})" if strength is not None else name.strip())
     return names
 
@@ -1509,6 +1683,7 @@ def _output_branch(
     node_id: str,
     stages: tuple[set[str], set[str], set[str]],
     subgraph_labels: dict[str, str],
+    models_read: set[str],
     *,
     file_path: Path | None,
     passless: bool = False,
@@ -1516,7 +1691,7 @@ def _output_branch(
     """``file_path`` is None for a graph no file holds."""
     node = graph[node_id]
     class_type = _node_class(node)
-    ancestry = _ancestors(graph, node_id)
+    ancestry = _ancestors(graph, node_id, models_read)
     live = _live_nodes(graph, node_id)
     ran = [step for step in ancestry if step in live]
     # Only the stage that made the file sets its size.
@@ -1528,7 +1703,7 @@ def _output_branch(
     filename = _declared_name(graph, node, "filename")
     bypassed = _bypassed_on_path(graph, editor, node_id, set(ancestry))
     after_sampling, shared, passes = _split_by_pass(
-        full, ancestry, bypassed, live, editor, subgraph_labels
+        full, ancestry, bypassed, live, editor, subgraph_labels, models_read
     )
     prompts = _collect_prompts(graph, ran)
     branch_map = _branch_map(
@@ -1539,6 +1714,7 @@ def _output_branch(
         live,
         set(bypassed),
         prompts,
+        models_read,
         passless=passless,
     )
     parameters, loras = _collect_parameters(graph, after_sampling)
@@ -1595,7 +1771,15 @@ def extract_graph_branch(
         return None
     stages = _generation_stages(graph, _output_nodes(graph) | {output_node})
     branch = _output_branch(
-        graph, graph, {}, output_node, stages, {}, file_path=None, passless=True
+        graph,
+        graph,
+        {},
+        output_node,
+        stages,
+        {},
+        _models_read(graph),
+        file_path=None,
+        passless=True,
     )
 
     def filled(box: MapNode) -> MapNode:
@@ -1649,18 +1833,19 @@ def extract_workflow_prompts(file_path: Path) -> WorkflowPrompts:
         **{node_id: _stand_in(entry) for node_id, entry in editor.items() if entry.bypassed},
         **graph,
     }
+    models_read = _models_read(full)
 
     for node_id in graph:
         if node_id not in outputs:
             continue
         branch = _output_branch(
-            graph, full, editor, node_id, stages, subgraph_labels, file_path=file_path
+            graph, full, editor, node_id, stages, subgraph_labels, models_read, file_path=file_path
         )
         branch.generation = embedded_generation(
             raw_graph, node_id, _positive_prompt_nodes(branch), source=file_path.stem
         )
         # The whole chain that made the file, earlier stages included.
-        covered.update(_ancestors(graph, node_id))
+        covered.update(_ancestors(graph, node_id, models_read))
         branches.append(branch)
 
     # A preview claims the file only when no saving output does.

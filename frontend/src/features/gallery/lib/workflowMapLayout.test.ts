@@ -8,7 +8,7 @@ function box(
   feeds: string[],
   status: ComfyMapNode["status"] = "ran",
 ): ComfyMapNode {
-  return { id, kind, label: id, detail: [], status, feeds };
+  return { id, kind, label: id, detail: [], status, feeds, settings: [] };
 }
 
 /** Points along an SVG path of M, L, Q and C commands, so a test can see what it crosses. */
@@ -89,6 +89,24 @@ describe("layoutWorkflowMap", () => {
 
     expect(new Set(grouped.nodes.map((node) => node.width)).size).toBe(1);
     expect(box("base").x).toBeCloseTo(box("positive").x);
+  });
+
+  it("stacks a Spectrum node between the LoRAs and the pass whose model it patches", () => {
+    const patched = layoutWorkflowMap([
+      box("model", "model", ["lora"]),
+      box("lora", "loras", ["spectrum"]),
+      box("spectrum", "spectrum", ["base"]),
+      box("prompt", "prompt", ["base"]),
+      box("base", "pass", ["out"]),
+      box("out", "output", []),
+    ]);
+    const placedAt = (id: string) => patched.nodes.find((node) => node.node.id === id)!;
+    const rowBelow = (id: string) => placedAt(id).y + placedAt(id).height + 36;
+
+    expect(placedAt("lora").y).toBe(rowBelow("model"));
+    expect(placedAt("spectrum").y).toBe(rowBelow("lora"));
+    expect(placedAt("base").y).toBe(rowBelow("spectrum"));
+    expect(placedAt("spectrum").x).toBe(placedAt("lora").x);
   });
 
   it("stacks each model directly above its LoRAs rather than above the next model", () => {

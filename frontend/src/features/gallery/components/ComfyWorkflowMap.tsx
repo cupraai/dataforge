@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties }
 import { PASS_NOT_RUN, splitLora, splitPath } from "@/features/gallery/lib/comfyWorkflow";
 import { layoutWorkflowMap, splitLabel } from "@/features/gallery/lib/workflowMapLayout";
 import {
+  iconActivity,
   iconBrain,
   iconCaseSensitive,
   iconImage,
@@ -26,6 +27,7 @@ const KIND_NAMES: Record<ComfyMapNodeKind, string> = {
   pass: "Pass",
   model: "Model",
   loras: "LoRAs",
+  spectrum: "Spectrum",
   clip: "CLIP",
   vae: "VAE",
   prompt: "Prompt",
@@ -37,6 +39,7 @@ const KIND_NAMES: Record<ComfyMapNodeKind, string> = {
 const ICONS: Record<Exclude<ComfyMapNodeKind, "pass">, AppIcon> = {
   model: iconBrain,
   loras: iconLayers,
+  spectrum: iconActivity,
   clip: iconCaseSensitive,
   vae: iconVae,
   input: iconImage,
@@ -50,7 +53,17 @@ const MEDIA_ICONS: Record<ComfyMediaKind, AppIcon> = {
   audio: iconVolume2,
 };
 
-const TONES = ["accent", "model", "loras", "clip", "vae", "input", "prompt", "negative"] as const;
+const TONES = [
+  "accent",
+  "model",
+  "loras",
+  "spectrum",
+  "clip",
+  "vae",
+  "input",
+  "prompt",
+  "negative",
+] as const;
 
 /** The settings a pass's tooltip leads with, in this order; the rest are in its section. */
 const PASS_TIP_SETTINGS = ["Steps", "CFG", "Denoise", "Sampler", "Scheduler", "Seed"];
@@ -104,7 +117,7 @@ function FilePath({ path, truncated = false }: { path: string; truncated?: boole
   );
 }
 
-/** The bubble for one box: what it is, whether it ran, and the detail its label had to cut. */
+/** The bubble for one box: what it is, whether it ran, its settings and what its label cut. */
 function MapTip({
   node,
   passNumber,
@@ -120,9 +133,13 @@ function MapTip({
 }) {
   const Glyph = glyph(node);
   const notRun = PASS_NOT_RUN[node.status];
-  const leading = PASS_TIP_SETTINGS.flatMap((label) =>
-    settings.filter((parameter) => parameter.label === label),
-  );
+  // A pass leads with its main settings; another box lists its own, such as a Spectrum node's.
+  const rows = [
+    ...PASS_TIP_SETTINGS.flatMap((label) =>
+      settings.filter((parameter) => parameter.label === label),
+    ),
+    ...node.settings,
+  ];
 
   return (
     <span className={`workflow-map-tip workflow-map-tip--${tone(node)}`}>
@@ -136,6 +153,9 @@ function MapTip({
 
       {node.kind === "pass" && <span className="workflow-map-tip__title">{node.label}</span>}
       {node.kind === "output" && <span className="workflow-map-tip__title">{output}</span>}
+      {node.kind === "spectrum" && node.detail[0] && (
+        <span className="workflow-map-tip__title">{node.detail[0]}</span>
+      )}
       {isFileName(node) && node.detail.map((path) => <FilePath key={path} path={path} />)}
       {node.kind === "prompt" && (
         <span className="workflow-map-tip__prompt">{node.detail[0] ?? node.label}</span>
@@ -153,9 +173,9 @@ function MapTip({
           })}
         </span>
       )}
-      {leading.length > 0 && (
+      {rows.length > 0 && (
         <span className="workflow-map-tip__settings">
-          {leading.map((parameter) => (
+          {rows.map((parameter) => (
             <span key={`${parameter.label}-${parameter.value}`} className="workflow-map-tip__row">
               <span className="workflow-map-tip__label">{parameter.label}</span>
               <span className="workflow-map-tip__value">{parameter.value}</span>

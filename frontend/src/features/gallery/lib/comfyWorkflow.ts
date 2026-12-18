@@ -3,11 +3,12 @@ import type { ComfyOutputBranch, ComfyParameter, ComfyPassStatus } from "@/share
 
 const COMFY_WORKFLOW_EXTENSION_SET = new Set<string>(COMFY_WORKFLOW_EXTENSIONS);
 
-/** How a sampling pass that did not run reads; a pass that ran carries no flag. */
+/** How a box that did not run, or ran switched off, reads; one that ran carries no flag. */
 export const PASS_NOT_RUN: Record<ComfyPassStatus, { flag: string; status: string } | null> = {
   ran: null,
   switched_off: { flag: "Skipped — switched off", status: "skipped" },
   bypassed: { flag: "Bypassed", status: "bypassed" },
+  disabled: { flag: "Off", status: "off" },
 };
 
 /** A file path as its folder, separator included, and its name. */
