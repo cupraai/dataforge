@@ -108,6 +108,8 @@ $attention: 0.7s;
 $flourish: 1s;
 // One of the anvil buddy's idle plays: two beats of a little scene, then still again.
 $idle: 3.5s;
+// One of the anvil buddy's short blinks between idles.
+$blink: 0.5s;
 // Reduced motion keeps exits this short so `animationend` still unmounts them.
 $duration-skip: 1ms;
 // One step of a staggered entrance.

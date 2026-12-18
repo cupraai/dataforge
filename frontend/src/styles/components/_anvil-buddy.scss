@@ -18,7 +18,17 @@ $palette: (
   z: --anvil-buddy-spark-core,
   u: --anvil-buddy-dust,
 );
-$idle-animations: blink, glance, hop, twinkle, dance, doze, wink, shine, think, music;
+$idle-animations: glance, hop, twinkle, dance, doze, wink, shine, think, music;
+// Every one-shot play and its length; the idles share theirs.
+$one-shots: (
+  bonk: $flourish,
+  perk: $attention,
+  blink: $blink,
+  blink-twice: $blink,
+);
+@each $name in $idle-animations {
+  $one-shots: map.set($one-shots, $name, $idle);
+}
 // Pixels each burst spark moves per step, in AnvilBuddy's BURST order.
 $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
@@ -39,6 +49,10 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   &__effect > * {
     opacity: 0;
   }
+  // Hidden effects reach past the drawing; they must not catch a pointer meant for the page.
+  &__effect {
+    pointer-events: none;
+  }
 
   @for $i from 1 through list.length($burst-steps) {
     &__burst > :nth-child(#{$i}) {
@@ -55,12 +69,9 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
 
   // The root keeps each one-shot's time under its own name, so switching plays restarts it and
   // its `animationend` alone means the play is over.
-  &--bonk {
-    animation: anvil-buddy-done-bonk $flourish;
-  }
-  @each $name in $idle-animations {
+  @each $name, $duration in $one-shots {
     &--#{$name} {
-      animation: anvil-buddy-done-#{$name} $idle;
+      animation: anvil-buddy-done-#{$name} $duration;
     }
   }
 
@@ -81,12 +92,32 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
     animation: anvil-buddy-burst $flourish step-end;
   }
 
-  // Blink: a quick double blink, a pause, then one slow one.
+  // Perk: notices the pointer, stretches up to look at it, blinks, and settles.
+  &--perk &__head {
+    animation: anvil-buddy-perk-head $attention step-end;
+  }
+  &--perk &__look {
+    animation: anvil-buddy-perk-look $attention step-end;
+  }
+  &--perk &__face--open {
+    animation: anvil-buddy-perk-open $attention step-end;
+  }
+  &--perk &__face--closed {
+    animation: anvil-buddy-perk-closed $attention step-end;
+  }
+
+  // Blink: a quick one between idles, now and then twice.
   &--blink &__face--open {
-    animation: anvil-buddy-blink-open $idle step-end;
+    animation: anvil-buddy-blink-open $blink step-end;
   }
   &--blink &__face--closed {
-    animation: anvil-buddy-blink-closed $idle step-end;
+    animation: anvil-buddy-blink-closed $blink step-end;
+  }
+  &--blink-twice &__face--open {
+    animation: anvil-buddy-blink-twice-open $blink step-end;
+  }
+  &--blink-twice &__face--closed {
+    animation: anvil-buddy-blink-twice-closed $blink step-end;
   }
 
   // Glance: looks left, right, then up past the horn.
@@ -259,7 +290,7 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@each $name in list.join(bonk, $idle-animations) {
+@each $name in map.keys($one-shots) {
   @keyframes anvil-buddy-done-#{$name} {
     to {
       opacity: 1;
@@ -342,33 +373,93 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   }
 }
 
-@keyframes anvil-buddy-blink-open {
+// Stretches up at the pointer, then squashes a pixel as it settles.
+@keyframes anvil-buddy-perk-head {
+  0% {
+    translate: 0 -1px;
+  }
+  50% {
+    translate: 0 1px;
+  }
+  64%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes anvil-buddy-perk-look {
+  0% {
+    translate: 0 -1px;
+  }
+  50%,
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes anvil-buddy-perk-open {
   0%,
-  23%,
-  31%,
-  76%,
+  44%,
   100% {
     opacity: 1;
   }
-  20%,
-  28%,
-  68% {
+  30% {
     opacity: 0;
   }
 }
 
-@keyframes anvil-buddy-blink-closed {
+@keyframes anvil-buddy-perk-closed {
   0%,
-  23%,
-  31%,
-  76%,
+  44%,
   100% {
     opacity: 0;
   }
-  20%,
-  28%,
-  68% {
+  30% {
     opacity: 1;
+  }
+}
+
+@keyframes anvil-buddy-blink-open {
+  0% {
+    opacity: 0;
+  }
+  24%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes anvil-buddy-blink-closed {
+  0% {
+    opacity: 1;
+  }
+  24%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes anvil-buddy-blink-twice-open {
+  0%,
+  48% {
+    opacity: 0;
+  }
+  24%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes anvil-buddy-blink-twice-closed {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  24%,
+  72%,
+  100% {
+    opacity: 0;
   }
 }
 

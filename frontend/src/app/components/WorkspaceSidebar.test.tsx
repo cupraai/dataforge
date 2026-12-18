@@ -93,7 +93,7 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
-  it("bonks the anvil buddy when it is pressed, not hovered, and plays the bonk to its end", async () => {
+  it("perks the anvil buddy up when hovered, bonks it when pressed, and plays each to its end", async () => {
     const user = userEvent.setup();
     stubViewportWidth(1920);
     renderSidebar();
@@ -101,11 +101,12 @@ describe("WorkspaceSidebar", () => {
     const anvilBuddy = brand.querySelector("svg") as SVGSVGElement;
 
     await user.hover(anvilBuddy);
-    expect(anvilBuddy).not.toHaveClass("anvil-buddy--bonk");
+    expect(anvilBuddy).toHaveClass("anvil-buddy--perk");
 
     await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
     await user.unhover(anvilBuddy);
     expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
+    expect(anvilBuddy).not.toHaveClass("anvil-buddy--perk");
 
     // A part's animation ending bubbles up, but only the root's marks the end of the play.
     fireEvent.animationEnd(anvilBuddy.querySelector(".anvil-buddy__figure") as SVGGElement, {
@@ -115,6 +116,11 @@ describe("WorkspaceSidebar", () => {
 
     fireEvent.animationEnd(anvilBuddy, { animationName: "anvil-buddy-done-bonk" });
     expect(anvilBuddy).not.toHaveClass("anvil-buddy--bonk");
+
+    await user.hover(anvilBuddy);
+    expect(anvilBuddy).toHaveClass("anvil-buddy--perk");
+    fireEvent.animationEnd(anvilBuddy, { animationName: "anvil-buddy-done-perk" });
+    expect(anvilBuddy).not.toHaveClass("anvil-buddy--perk");
 
     await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
     expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");

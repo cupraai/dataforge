@@ -81,9 +81,9 @@ function readCollapsed(key: string, fallback: boolean): boolean {
   return stored === null ? fallback : stored === "true";
 }
 
-/** Pressing the anvil buddy bonks it; hovering does nothing. */
+/** Pressing the anvil buddy bonks it; pointing at it perks it up. */
 function SidebarBrand() {
-  const { animation, bonk, done } = useAnvilBuddyAnimation();
+  const { animation, bonk, perk, done } = useAnvilBuddyAnimation();
 
   return (
     <strong className="workspace-sidebar__brand">
@@ -91,6 +91,7 @@ function SidebarBrand() {
         animation={animation}
         onDone={done}
         onPointerDown={bonk}
+        onPointerEnter={perk}
         className="workspace-sidebar__anvil-buddy"
       />
       DataForge

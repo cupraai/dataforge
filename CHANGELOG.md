@@ -20,6 +20,7 @@ version heading when a minor or major version is cut.
 - DataForge uses FFmpeg 9.0 instead of 7.1. Setup on Windows x64 installs FFmpeg 9.0.2 in place of 7.1.1, which has known flaws that a crafted video file can exploit. On Linux, macOS, and Windows on ARM, the FFmpeg bundled with the backend packages is a 9.0 build, used when no 9.0 build is on PATH. A 7.1 build on PATH is no longer used; run setup or update again to switch.
 - Auto-caption, Verify captions, and Edit captions with **Send media** send more detail by default: images at up to 2 MP instead of 1.5 MP, and video frames at up to 1 MP instead of 0.5 MP, falling to 0.25 MP by 15 seconds. They look only at a video's first 15 seconds, the part its audio already covered, instead of spreading frames across the whole clip. Budgets saved in **Settings > Vision model > Media input** are kept.
 - DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
+- The sidebar anvil buddy perks up when you point at it, and blinks briefly every so often between its longer plays.
 
 ### Fixed
 

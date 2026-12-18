@@ -3,7 +3,9 @@ import { classNames } from "@/shared/lib/classNames";
 
 export type AnvilBuddyAnimation =
   | "bonk"
+  | "perk"
   | "blink"
+  | "blink-twice"
   | "glance"
   | "hop"
   | "twinkle"
@@ -159,12 +161,19 @@ interface AnvilBuddyProps {
   animation?: AnvilBuddyAnimation | null;
   className?: string;
   onPointerDown?: (event: PointerEvent<SVGSVGElement>) => void;
+  onPointerEnter?: (event: PointerEvent<SVGSVGElement>) => void;
   /** A one-shot `animation` finished; never called for the looping "loading". */
   onDone?: () => void;
 }
 
 /** DataForge's anvil buddy. Each `animation` moves its parts; see components/_anvil-buddy.scss. */
-export function AnvilBuddy({ animation, className, onDone, onPointerDown }: AnvilBuddyProps) {
+export function AnvilBuddy({
+  animation,
+  className,
+  onDone,
+  onPointerDown,
+  onPointerEnter,
+}: AnvilBuddyProps) {
   const clipId = useId();
 
   // Parts' own animations bubble here too; only the root's timer marks the end of the play.
@@ -181,6 +190,7 @@ export function AnvilBuddy({ animation, className, onDone, onPointerDown }: Anvi
       focusable="false"
       onAnimationEnd={handleAnimationEnd}
       onPointerDown={onPointerDown}
+      onPointerEnter={onPointerEnter}
     >
       <defs>
         <clipPath id={clipId}>

@@ -1,19 +1,22 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
+  ANVIL_BUDDY_BLINK_MAX_MS,
+  ANVIL_BUDDY_BLINK_TWICE_CHANCE,
+  ANVIL_BUDDY_BLINKS,
   ANVIL_BUDDY_IDLE_ANIMATIONS,
   ANVIL_BUDDY_IDLE_MAX_MS,
-  ANVIL_BUDDY_IDLE_MIN_MS,
+  pickBlink,
   pickIdleAnimation,
-  pickIdleDelay,
+  randomDelay,
   useAnvilBuddyAnimation,
 } from "./useAnvilBuddyAnimation";
 
-describe("pickIdleDelay", () => {
+describe("randomDelay", () => {
   it("waits between the minimum and the maximum", () => {
-    expect(pickIdleDelay(() => 0)).toBe(ANVIL_BUDDY_IDLE_MIN_MS);
-    expect(pickIdleDelay(() => 0.999_999)).toBeLessThan(ANVIL_BUDDY_IDLE_MAX_MS);
-    expect(pickIdleDelay(() => 0.999_999)).toBeGreaterThan(ANVIL_BUDDY_IDLE_MAX_MS - 1000);
+    expect(randomDelay(8000, 20_000, () => 0)).toBe(8000);
+    expect(randomDelay(8000, 20_000, () => 0.999_999)).toBeLessThan(20_000);
+    expect(randomDelay(8000, 20_000, () => 0.999_999)).toBeGreaterThan(19_000);
   });
 });
 
@@ -36,6 +39,14 @@ describe("pickIdleAnimation", () => {
   });
 });
 
+describe("pickBlink", () => {
+  it("blinks once mostly and twice now and then", () => {
+    expect(pickBlink(() => 0)).toBe("blink-twice");
+    expect(pickBlink(() => ANVIL_BUDDY_BLINK_TWICE_CHANCE)).toBe("blink");
+    expect(pickBlink(() => 0.999_999)).toBe("blink");
+  });
+});
+
 describe("useAnvilBuddyAnimation", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -47,19 +58,33 @@ describe("useAnvilBuddyAnimation", () => {
     vi.restoreAllMocks();
   });
 
-  it("plays an idle animation now and then, and clears it when done", () => {
+  function advance(ms: number) {
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  }
+
+  it("blinks every so often, and clears the blink when done", () => {
     const { result } = renderHook(() => useAnvilBuddyAnimation());
     expect(result.current.animation).toBeNull();
 
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MIN_MS - 1);
-    });
-    expect(result.current.animation).toBeNull();
+    advance(ANVIL_BUDDY_BLINK_MAX_MS);
+    expect(ANVIL_BUDDY_BLINKS).toContain(result.current.animation);
 
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS - ANVIL_BUDDY_IDLE_MIN_MS + 1);
-    });
-    expect(ANVIL_BUDDY_IDLE_ANIMATIONS).toContain(result.current.animation);
+    act(() => result.current.done());
+    expect(result.current.animation).toBeNull();
+  });
+
+  it("plays an idle now and then, cutting a blink short but never cut short by one", () => {
+    const { result } = renderHook(() => useAnvilBuddyAnimation());
+
+    // Blinks come first and are never cleared here, so the idle has to cut in.
+    advance(ANVIL_BUDDY_IDLE_MAX_MS);
+    const idle = result.current.animation;
+    expect(ANVIL_BUDDY_IDLE_ANIMATIONS).toContain(idle);
+
+    advance(ANVIL_BUDDY_BLINK_MAX_MS * 2);
+    expect(result.current.animation).toBe(idle);
 
     act(() => result.current.done());
     expect(result.current.animation).toBeNull();
@@ -69,9 +94,7 @@ describe("useAnvilBuddyAnimation", () => {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     const { result } = renderHook(() => useAnvilBuddyAnimation());
 
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS * 3);
-    });
+    advance(ANVIL_BUDDY_IDLE_MAX_MS * 3);
     expect(result.current.animation).toBeNull();
   });
 
@@ -84,28 +107,46 @@ describe("useAnvilBuddyAnimation", () => {
     }));
     const { result } = renderHook(() => useAnvilBuddyAnimation());
 
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS * 3);
-    });
+    advance(ANVIL_BUDDY_IDLE_MAX_MS * 3);
     expect(result.current.animation).toBeNull();
   });
 
-  it("lets a bonk cut in, and an idle never cut a bonk short", () => {
+  it("lets a bonk cut in, and an idle or a blink never cut a bonk short", () => {
     const { result } = renderHook(() => useAnvilBuddyAnimation());
 
     act(() => result.current.bonk());
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS);
-    });
+    advance(ANVIL_BUDDY_IDLE_MAX_MS);
     expect(result.current.animation).toBe("bonk");
 
     act(() => result.current.done());
-    act(() => {
-      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS);
-    });
+    advance(ANVIL_BUDDY_IDLE_MAX_MS);
     expect(result.current.animation).not.toBe("bonk");
 
     act(() => result.current.bonk());
+    expect(result.current.animation).toBe("bonk");
+  });
+
+  it("perks up over an idle or a blink, but never over a bonk", () => {
+    const { result } = renderHook(() => useAnvilBuddyAnimation());
+
+    // The first idle comes later than any first blink.
+    advance(ANVIL_BUDDY_BLINK_MAX_MS);
+    expect(ANVIL_BUDDY_BLINKS).toContain(result.current.animation);
+    act(() => result.current.perk());
+    expect(result.current.animation).toBe("perk");
+
+    act(() => result.current.done());
+    advance(ANVIL_BUDDY_IDLE_MAX_MS);
+    expect(ANVIL_BUDDY_IDLE_ANIMATIONS).toContain(result.current.animation);
+    act(() => result.current.perk());
+    expect(result.current.animation).toBe("perk");
+
+    // Neither an idle nor a blink cuts the perk short.
+    advance(ANVIL_BUDDY_IDLE_MAX_MS);
+    expect(result.current.animation).toBe("perk");
+
+    act(() => result.current.bonk());
+    act(() => result.current.perk());
     expect(result.current.animation).toBe("bonk");
   });
 });
