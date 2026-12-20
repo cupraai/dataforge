@@ -118,16 +118,7 @@ describe("GalleryItemDialog", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("keeps frame timing out of the meta strip", async () => {
-      renderGifDialog();
-
-      const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
-      // The frame count is fetched for the capture bar, and shown only there.
-      expect(within(dialog).queryByText("fps")).not.toBeInTheDocument();
-      expect(within(dialog).queryByText("Frames")).not.toBeInTheDocument();
-    });
-
-    it("scrubs by frame index and writes an indexed sibling JPG", async () => {
+    it("scrubs by frame index and writes an indexed sibling JPG without the video encoder", async () => {
       const user = userEvent.setup();
       const { onCopied } = renderGifDialog();
 
@@ -150,21 +141,7 @@ describe("GalleryItemDialog", () => {
       expect(files[0].name).toBe(SAVED_GIF_FRAME_NAME);
       expect(overwrite).toBe(true);
       await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
-    });
-
-    it("never reaches for the video encoder", async () => {
-      const user = userEvent.setup();
-      renderGifDialog();
-
-      const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
-      await user.click(
-        await within(dialog).findByRole("button", { name: "Save a frame from loop.gif" }),
-      );
-      await user.click(within(dialog).getByRole("button", { name: "Save frame" }));
-
-      await waitFor(() => expect(importFilesMock).toHaveBeenCalledTimes(1));
-      // The GIF path fetches the decoded frame from the server; the canvas route
-      // belongs to video alone.
+      // The GIF path fetches the decoded frame from the server; canvas belongs to video alone.
       expect(seekVideoToMock).not.toHaveBeenCalled();
       expect(encodeVideoFrameMock).not.toHaveBeenCalled();
     });

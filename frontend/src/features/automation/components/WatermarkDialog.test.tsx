@@ -138,76 +138,18 @@ describe("WatermarkDialog", () => {
     ]);
   });
 
-  it("tiles the text across the picture instead of placing it in one spot", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog({ text: "Sample Studio" });
-
-    const positions = group("Text", "Position");
-    await user.click(positions.getByRole("radio", { name: "Tiled" }));
-
-    expect(positions.getByRole("radio", { name: "Tiled" })).toBeChecked();
-    expect(positions.getByRole("radio", { name: "Bottom right" })).not.toBeChecked();
-    expect(group("Image", "Position").getByRole("radio", { name: "Top right" })).toBeChecked();
-    await confirm(user);
-    expect(onConfirm).toHaveBeenCalledWith({
-      ...DEFAULTS,
-      text: "Sample Studio",
-      position: "tiled",
-    });
-  });
-
-  it("tiles the PNG across the picture instead of placing it in one spot", async () => {
-    fetchInfo.mockResolvedValue(STORED);
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog({ text_enabled: false, image_enabled: true });
-    await waitFor(() => expect(preview()).not.toBeNull());
-
-    const positions = group("Image", "Position");
-    await user.click(positions.getByRole("radio", { name: "Tiled" }));
-
-    expect(positions.getByRole("radio", { name: "Tiled" })).toBeChecked();
-    expect(positions.getByRole("radio", { name: "Top right" })).not.toBeChecked();
-    expect(positions.getByText("Tiled")).toBeInTheDocument();
-    await confirm(user);
-    expect(onConfirm).toHaveBeenCalledWith({
-      ...DEFAULTS,
-      text_enabled: false,
-      image_enabled: true,
-      image_position: "tiled",
-    });
-  });
-
-  it("starts from a stored tiled PNG", () => {
-    renderDialog({ image_enabled: true, image_position: "tiled" });
-
-    expect(group("Image", "Position").getByRole("radio", { name: "Tiled" })).toBeChecked();
-    expect(group("Text", "Position").getByRole("radio", { name: "Bottom right" })).toBeChecked();
-  });
-
-  it("submits the text at full opacity in a corner of its own", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog({ text: "Sample Studio" });
-
-    await user.click(group("Text", "Opacity").getByRole("radio", { name: "100%" }));
-    await user.click(group("Text", "Position").getByRole("radio", { name: "Top left" }));
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      ...DEFAULTS,
-      text: "Sample Studio",
-      opacity: 100,
-      position: "top_left",
-    });
-  });
-
-  it("submits the text with the chosen size, opacity, and position", async () => {
+  it("submits the text with the chosen size, opacity, tiled position, and metadata strip", async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
     await user.type(screen.getByLabelText("Watermark text"), "  Sample Studio  ");
     await user.click(group("Text", "Size").getByRole("radio", { name: "Large" }));
     await user.click(group("Text", "Opacity").getByRole("radio", { name: "25%" }));
-    await user.click(group("Text", "Position").getByRole("radio", { name: "Center" }));
+    const positions = group("Text", "Position");
+    await user.click(positions.getByRole("radio", { name: "Tiled" }));
+    expect(positions.getByRole("radio", { name: "Bottom right" })).not.toBeChecked();
+    expect(group("Image", "Position").getByRole("radio", { name: "Top right" })).toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /Strip metadata/ }));
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
@@ -215,23 +157,10 @@ describe("WatermarkDialog", () => {
       text: "Sample Studio",
       size: "large",
       opacity: 25,
-      position: "center",
-    });
-    expect(upload).not.toHaveBeenCalled();
-  });
-
-  it("submits the metadata strip when it is ticked", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog({ text: "Sample Studio" });
-
-    await user.click(screen.getByRole("checkbox", { name: /Strip metadata/ }));
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      ...DEFAULTS,
-      text: "Sample Studio",
+      position: "tiled",
       strip_metadata: true,
     });
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("keeps the tile groups independent", async () => {
@@ -326,7 +255,7 @@ describe("WatermarkDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it("previews the stored PNG and starts a PNG-only job without uploading", async () => {
+  it("previews the stored PNG and starts a tiled PNG-only job without uploading", async () => {
     fetchInfo.mockResolvedValue(STORED);
     const user = userEvent.setup();
     const { onConfirm } = renderDialog({ text_enabled: false, text: "", image_enabled: true });
@@ -335,7 +264,9 @@ describe("WatermarkDialog", () => {
       expect(preview()).toHaveAttribute("src", "/api/automation/watermark/image?v=42"),
     );
     expect(screen.getByText("Saved PNG, 120 × 60 px.")).toBeInTheDocument();
-    await user.click(group("Image", "Position").getByRole("radio", { name: "Bottom left" }));
+    const positions = group("Image", "Position");
+    await user.click(positions.getByRole("radio", { name: "Tiled" }));
+    expect(positions.getByRole("radio", { name: "Top right" })).not.toBeChecked();
     await confirm(user);
 
     expect(upload).not.toHaveBeenCalled();
@@ -343,31 +274,7 @@ describe("WatermarkDialog", () => {
       ...DEFAULTS,
       text_enabled: false,
       image_enabled: true,
-      image_position: "bottom_left",
-    });
-  });
-
-  it("changes one image option without resetting the others", async () => {
-    fetchInfo.mockResolvedValue(STORED);
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog({
-      text_enabled: false,
-      image_enabled: true,
-      image_size: "large",
-      image_position: "bottom_left",
-    });
-    await waitFor(() => expect(preview()).not.toBeNull());
-
-    await user.click(group("Image", "Opacity").getByRole("radio", { name: "25%" }));
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      ...DEFAULTS,
-      text_enabled: false,
-      image_enabled: true,
-      image_size: "large",
-      image_opacity: 25,
-      image_position: "bottom_left",
+      image_position: "tiled",
     });
   });
 

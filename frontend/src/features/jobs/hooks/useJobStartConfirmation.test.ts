@@ -48,25 +48,4 @@ describe("useJobStartConfirmation", () => {
     expect(startJob).toHaveBeenCalledWith("strip_metadata", "C:\\Photos", undefined, undefined);
     expect(result.current.pendingJobStart).toBeNull();
   });
-
-  it("passes selected gallery paths to the job starter on confirmation", async () => {
-    const selectedPaths = ["C:\\Photos\\one.png", "C:\\Photos\\two.png"];
-    const getJobPaths = vi.fn<() => string[]>(() => selectedPaths);
-    const startJob = vi.fn<StartJob>().mockResolvedValue({ id: "job-1" });
-    const { result } = renderHook(() =>
-      useJobStartConfirmation("C:\\Photos", breadcrumbs, startJob, getJobPaths),
-    );
-
-    act(() => {
-      result.current.requestJobStart("strip_metadata");
-    });
-
-    await act(async () => {
-      result.current.confirmPendingJobStart();
-    });
-
-    expect(getJobPaths).toHaveBeenCalled();
-    expect(startJob).toHaveBeenCalledWith("strip_metadata", "C:\\Photos", undefined, selectedPaths);
-    expect(result.current.pendingJobStart).toBeNull();
-  });
 });

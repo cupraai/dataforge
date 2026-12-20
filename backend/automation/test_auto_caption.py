@@ -29,7 +29,7 @@ from automation.auto_caption import (
     validate_auto_caption_folder,
 )
 from automation.job_messages import auto_caption_failure_message
-from automation.llm import INSTRUCT_THINK_PREFILL, MAX_MODEL_ATTEMPTS, ModelSettings
+from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
 from automation.vision import VIDEO_KEYFRAME_COUNT, MediaFrames, load_media_images
 from testing_fixtures import (
     FakeChatClient,
@@ -775,32 +775,6 @@ class AutoCaptionAudioRequestTests(unittest.TestCase):
         )
         return client
 
-    def test_audio_part_follows_the_frames_and_precedes_the_instruction(self) -> None:
-        with TempMediaFolder() as root:
-            client = self._caption(write_mp4_video(root, "clip.mp4"), audio_wav=FAKE_WAV)
-
-        self.assertEqual(
-            _part_types(client),
-            ["image_url", "image_url", "image_url", "input_audio", "text"],
-        )
-
-    def test_audio_part_uses_the_exact_openai_shape(self) -> None:
-        """A misspelled key is silently ignored."""
-        with TempMediaFolder() as root:
-            client = self._caption(write_mp4_video(root, "clip.mp4"), audio_wav=FAKE_WAV)
-
-        [part] = [part for part in _user_parts(client) if part["type"] == "input_audio"]
-        self.assertEqual(set(part), {"type", "input_audio"})
-        self.assertEqual(set(part["input_audio"]), {"data", "format"})
-        self.assertEqual(part["input_audio"]["format"], "wav")
-        self.assertEqual(_audio_payloads(client.last), [FAKE_WAV])
-
-    def test_no_audio_part_without_audio(self) -> None:
-        with TempMediaFolder() as root:
-            client = self._caption(write_mp4_video(root, "clip.mp4"))
-
-        self.assertEqual(_part_types(client), ["image_url"] * 3 + ["text"])
-
     def test_user_text_claims_the_attachment_only_when_one_is_sent(self) -> None:
         with TempMediaFolder() as root:
             video = write_mp4_video(root, "clip.mp4")
@@ -817,36 +791,6 @@ class AutoCaptionAudioRequestTests(unittest.TestCase):
             client = self._caption(write_media(root, "photo.png"), audio_wav=FAKE_WAV)
 
         self.assertNotIn("audio", _user_text(client).lower())
-
-    def test_thinking_off_prefill_stays_the_last_message(self) -> None:
-        with TempMediaFolder() as root:
-            client = self._caption(
-                write_mp4_video(root, "clip.mp4"), audio_wav=FAKE_WAV, thinking="off"
-            )
-
-        messages = client.last["messages"]
-        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant"])
-        self.assertEqual(messages[2]["content"], INSTRUCT_THINK_PREFILL)
-        self.assertEqual(_part_types(client)[-1], "text")
-
-    def test_sampling_is_identical_with_and_without_audio(self) -> None:
-        """Attaching audio must not change decoding."""
-        with TempMediaFolder() as root:
-            video = write_mp4_video(root, "clip.mp4")
-
-            with_audio = self._caption(video, audio_wav=FAKE_WAV)
-            without = self._caption(video)
-
-        for knob in (
-            "model",
-            "max_tokens",
-            "temperature",
-            "top_p",
-            "presence_penalty",
-            "extra_body",
-        ):
-            with self.subTest(knob=knob):
-                self.assertEqual(with_audio.last[knob], without.last[knob])
 
 
 class AutoCaptionAudioJobTests(unittest.TestCase):

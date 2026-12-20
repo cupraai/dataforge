@@ -143,22 +143,24 @@ class CheckFfmpegTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the drawtext filter"):
             self._verify("ffmpeg version 9.0.3", filters=without)
 
-    def test_rejects_a_build_without_the_mp3_encoder(self) -> None:
-        without = ENCODER_LISTING.replace(" libmp3lame ", " libshine ")
-        with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the libmp3lame encoder"):
-            self._verify("ffmpeg version 9.0.3", encoders=without)
-
-    def test_rejects_a_build_without_the_ogg_encoders(self) -> None:
-        without = ENCODER_LISTING.replace(" libvorbis ", " vorbis ").replace(" libopus ", " opus ")
-        with self.assertRaisesRegex(
-            RuntimeError, r"/tools/ffmpeg lacks the libvorbis, libopus encoder"
-        ):
-            self._verify("ffmpeg version 9.0.3", encoders=without)
-
-    def test_rejects_a_build_without_the_animated_webp_encoder(self) -> None:
-        without = ENCODER_LISTING.replace(" libwebp_anim ", " png ")
-        with self.assertRaisesRegex(RuntimeError, r"/tools/ffmpeg lacks the libwebp_anim encoder"):
-            self._verify("ffmpeg version 9.0.3", encoders=without)
+    def test_rejects_a_build_without_required_encoders(self) -> None:
+        cases = (
+            (
+                ENCODER_LISTING.replace(" libmp3lame ", " libshine "),
+                r"/tools/ffmpeg lacks the libmp3lame encoder",
+            ),
+            (
+                ENCODER_LISTING.replace(" libvorbis ", " vorbis ").replace(" libopus ", " opus "),
+                r"/tools/ffmpeg lacks the libvorbis, libopus encoder",
+            ),
+            (
+                ENCODER_LISTING.replace(" libwebp_anim ", " png "),
+                r"/tools/ffmpeg lacks the libwebp_anim encoder",
+            ),
+        )
+        for encoders, pattern in cases:
+            with self.subTest(pattern=pattern), self.assertRaisesRegex(RuntimeError, pattern):
+                self._verify("ffmpeg version 9.0.3", encoders=encoders)
 
     def test_reads_filter_names_whatever_the_flag_column_width(self) -> None:
         for row in (" T.C drawtext  V->V  Draw text", " T. drawtext  V->V  Draw text"):

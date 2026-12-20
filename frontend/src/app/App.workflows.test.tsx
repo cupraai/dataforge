@@ -48,7 +48,11 @@ describe("App: workflows", () => {
     await waitForHomeFolder();
 
     await user.click(screen.getByRole("button", { name: "Workflows" }));
-    await user.click(await screen.findByRole("menuitem", { name: /^Run Prep/ }));
+    const runPrep = await screen.findByRole("menuitem", {
+      name: "Run Prep: Resize, then Strip metadata",
+    });
+    expect(screen.queryByRole("menuitem", { name: /^Edit / })).not.toBeInTheDocument();
+    await user.click(runPrep);
 
     const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
@@ -155,18 +159,6 @@ describe("App: workflows", () => {
     ]);
   });
 
-  it("names each step in a workflow's menu row", async () => {
-    const user = userEvent.setup();
-    installMockBackend({ workflows: [prep] });
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Workflows" }));
-    expect(
-      await screen.findByRole("menuitem", { name: "Run Prep: Resize, then Strip metadata" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /^Edit / })).not.toBeInTheDocument();
-  });
   it("resumes a run from the step that stopped it", async () => {
     const user = userEvent.setup();
     const run = { id: "run-1", name: "Prep", steps: 2, on_failed_files: "stop" as const };

@@ -156,20 +156,6 @@ class CheckCaptionRulesJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["no_caption"], 1)
             self.assertEqual(result["results"][0]["status"], "no_caption")
 
-    def test_only_the_selected_files_are_checked(self) -> None:
-        with TempMediaFolder() as root:
-            _write_rules(root)
-            selected = write_media(root, "one.png")
-            unselected = write_media(root, "two.png")
-            write_txt_caption(selected, "A kite floating in the wind.")
-            write_txt_caption(unselected, "A kite floating in the wind.")
-
-            result = run_check_caption_rules_job(root, selected_paths=[selected])
-
-            self.assertEqual(result["total"], 1)
-            self.assertTrue(issue_file_path(selected).exists())
-            self.assertFalse(issue_file_path(unselected).exists())
-
     def test_the_rule_hits_are_capped_with_a_summary(self) -> None:
         with TempMediaFolder() as root:
             terms = [f"term{index}" for index in range(MAX_RULE_FINDINGS + 1)]

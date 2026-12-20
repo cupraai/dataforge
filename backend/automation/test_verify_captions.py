@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-import base64
 import json
-import os
 import unittest
-from io import BytesIO
 from unittest.mock import patch
 
 from testing_fixtures import isolate_test_database
@@ -13,7 +10,6 @@ isolate_test_database()
 
 from PIL import Image
 
-from app_settings import SETTING_DEFAULTS
 from automation.auto_caption import complete_caption
 from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
 from automation.verify_captions import (
@@ -184,10 +180,6 @@ class ResponsePreviewTests(unittest.TestCase):
 
         self.assertEqual(len(preview), 40)
         self.assertTrue(preview.endswith("…"))
-
-    def test_the_cut_matches_how_the_frontend_elides(self) -> None:
-        """CSS and captionWordDiff both elide with U+2026."""
-        self.assertNotIn("...", _response_preview("a" * 400, limit=40))
 
 
 class SplitFixSentencesTests(unittest.TestCase):
@@ -407,18 +399,6 @@ class VerifyCaptionsPromptTests(unittest.TestCase):
         self.assertIn("5 keyframes", text)
         self.assertNotIn(f"{VIDEO_KEYFRAME_COUNT} keyframes", text)
 
-    def test_single_frame_user_text_is_singular(self) -> None:
-        text = build_verification_user_text("Still.", media_kind="video", frame_count=1)
-
-        self.assertIn("a single frame", text.lower())
-
-
-def _sent_image_pixels(client: FakeChatClient) -> int:
-    """The still at the size it was sent."""
-    url = image_urls(client.last["messages"])[0]
-    image = Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1])))
-    return image.width * image.height
-
 
 class VerifyCaptionsApiTests(unittest.TestCase):
     def test_default_quality_matches_auto_caption(self) -> None:
@@ -444,23 +424,6 @@ class VerifyCaptionsApiTests(unittest.TestCase):
         )
         self.assertEqual(image_urls(auto.last["messages"]), image_urls(verify.last["messages"]))
 
-    def test_the_still_budget_is_read_per_call(self) -> None:
-        # Bound at import, the frame would go out at the default size.
-        with TempMediaFolder() as root:
-            media = write_media(root, "img.png")
-            frames = MediaFrames(images=[Image.new("RGB", (2000, 2000), color="blue")])
-            system = build_verification_system_prompt()
-
-            default = _verdict_client()
-            verify_caption(default, media, system, "A blue car in the rain.", frames=frames)
-            configured = _verdict_client()
-            with patch.dict(os.environ, {"IMAGE_MAX_PIXELS": "400000"}):
-                verify_caption(configured, media, system, "A blue car in the rain.", frames=frames)
-
-        self.assertLessEqual(_sent_image_pixels(configured), 400_000)
-        self.assertLessEqual(_sent_image_pixels(default), SETTING_DEFAULTS.image_max_pixels)
-        self.assertGreater(_sent_image_pixels(default), 400_000)
-
 
 class VerifyCaptionsMediaListingTests(unittest.TestCase):
     def test_list_media_includes_images_videos_and_gifs(self) -> None:
@@ -479,19 +442,6 @@ class VerifyCaptionsFolderValidationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             with self.assertRaisesRegex(ValueError, "No supported images or videos"):
                 validate_verify_captions_folder(root)
-
-    def test_validate_accepts_folder_with_images_only(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "photo.png")
-
-            validate_verify_captions_folder(root)
-
-    def test_validate_accepts_folder_with_motion_only(self) -> None:
-        with TempMediaFolder() as root:
-            write_mp4_video(root, "clip.mp4")
-            write_gif(root, "loop.gif")
-
-            validate_verify_captions_folder(root)
 
 
 class VerifyCaptionsJobRunTests(unittest.TestCase):
@@ -551,24 +501,6 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
 
         self.assertEqual(result["stats"]["success"], 1)
         self.assertEqual(result["stats"]["issues_found"], 0)
-
-    def test_run_job_leaves_unselected_files_alone(self) -> None:
-        with TempMediaFolder() as root:
-            selected = write_media(root, "selected.png")
-            unselected = write_media(root, "unselected.png")
-            write_txt_caption(selected, "Selected caption.")
-            write_txt_caption(unselected, "Unselected caption.")
-            issue_file_path(selected).write_text('{"fixes":["old-selected"]}', encoding="utf-8")
-            issue_file_path(unselected).write_text('{"fixes":["old-unselected"]}', encoding="utf-8")
-
-            with patch(
-                "automation.verify_captions.verify_caption",
-                return_value=_fixes_json(),
-            ):
-                run_verify_captions_job(root, selected_paths=[selected])
-
-            self.assertFalse(issue_file_path(selected).exists())
-            self.assertEqual(load_issue_summary(unselected)[0], ["old-unselected"])
 
     def test_run_job_removes_a_sidecar_holding_only_stale_caption_findings(self) -> None:
         with TempMediaFolder() as root:

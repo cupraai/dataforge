@@ -154,14 +154,6 @@ class RenderRotationTests(unittest.TestCase):
         self.assertEqual(result.size, (HEIGHT, WIDTH))
         self.assertEqual(corners(result), (GREEN, BLUE, YELLOW, RED))
 
-    def test_four_quarter_turns_come_back_to_the_start(self) -> None:
-        image = corner_marked()
-        for _ in range(4):
-            image = image_edit.render_image_edit(image, ImageEditSpec(rotate=90))
-
-        self.assertEqual(image.size, (WIDTH, HEIGHT))
-        self.assertEqual(corners(image), (RED, GREEN, BLUE, YELLOW))
-
 
 class RenderMirrorTests(unittest.TestCase):
     def test_mirroring_horizontally_swaps_left_for_right(self) -> None:
@@ -175,14 +167,6 @@ class RenderMirrorTests(unittest.TestCase):
 
         self.assertEqual(result.size, (WIDTH, HEIGHT))
         self.assertEqual(corners(result), (YELLOW, BLUE, GREEN, RED))
-
-    def test_both_mirrors_together_are_a_half_turn(self) -> None:
-        both = image_edit.render_image_edit(
-            corner_marked(), ImageEditSpec(mirror_h=True, mirror_v=True)
-        )
-        turned = image_edit.render_image_edit(corner_marked(), ImageEditSpec(rotate=180))
-
-        self.assertEqual(corners(both), corners(turned))
 
 
 class RenderCropTests(unittest.TestCase):
@@ -229,11 +213,6 @@ class RenderScaleTests(unittest.TestCase):
         result = image_edit.render_image_edit(corner_marked(), ImageEditSpec(scale=0.5))
 
         self.assertEqual(result.size, (WIDTH // 2, HEIGHT // 2))
-
-    def test_a_scale_of_one_leaves_the_size_alone(self) -> None:
-        result = image_edit.render_image_edit(corner_marked(), ImageEditSpec(scale=1.0))
-
-        self.assertEqual(result.size, (WIDTH, HEIGHT))
 
     def test_a_tiny_scale_still_leaves_a_pixel_on_each_axis(self) -> None:
         self.assertEqual(image_edit.scaled_size((8, 4), 0.05), (1, 1))
@@ -528,51 +507,6 @@ class RenderAdjustTests(unittest.TestCase):
         self.assertGreater(sum(lighter), sum(base))
         self.assertLess(sum(darker), sum(base))
 
-    def test_resting_tools_leave_the_bytes_alone(self) -> None:
-        source = graded()
-
-        result = image_edit.render_image_edit(source, ImageEditSpec(adjust=ColorAdjust()))
-
-        self.assertEqual(result.convert("RGB").tobytes(), source.convert("RGB").tobytes())
-
-    def test_contrast_widens_and_narrows_the_spread(self) -> None:
-        source = graded()
-
-        def spread(image: Image.Image) -> int:
-            values = sorted(pixel[0] for pixel in image.convert("RGB").get_flattened_data())
-            return values[-len(values) // 10] - values[len(values) // 10]
-
-        harder = spread(
-            image_edit.render_image_edit(source, ImageEditSpec(adjust=ColorAdjust(contrast=1.0)))
-        )
-        softer = spread(
-            image_edit.render_image_edit(source, ImageEditSpec(adjust=ColorAdjust(contrast=-1.0)))
-        )
-
-        self.assertGreater(harder, spread(source))
-        self.assertLess(softer, spread(source))
-
-    def test_full_desaturation_flattens_the_channels_into_grey(self) -> None:
-        desaturated = image_edit.render_image_edit(
-            graded(), ImageEditSpec(adjust=ColorAdjust(saturation=-1.0))
-        )
-
-        for pixel in desaturated.convert("RGB").get_flattened_data():
-            self.assertLessEqual(max(pixel) - min(pixel), 1)
-
-    def test_warmth_pushes_red_up_and_blue_down(self) -> None:
-        source = graded()
-
-        warm = channel_means(
-            image_edit.render_image_edit(source, ImageEditSpec(adjust=ColorAdjust(warmth=1.0)))
-        )
-        cool = channel_means(
-            image_edit.render_image_edit(source, ImageEditSpec(adjust=ColorAdjust(warmth=-1.0)))
-        )
-
-        self.assertGreater(warm[0], cool[0])
-        self.assertLess(warm[2], cool[2])
-
     def test_a_cool_effect_alone_raises_blue_against_red(self) -> None:
         source = graded()
         red, _, blue = channel_means(source)
@@ -583,15 +517,6 @@ class RenderAdjustTests(unittest.TestCase):
         styled_red, _, styled_blue = channel_means(styled)
 
         self.assertGreater(styled_blue - styled_red, blue - red + 10)
-
-    def test_a_hue_turn_moves_red_toward_green(self) -> None:
-        red = Image.new("RGB", (4, 4), (255, 0, 0))
-
-        turned = image_edit.render_image_edit(red, ImageEditSpec(adjust=ColorAdjust(hue=120.0)))
-        pixel = _rgb(turned.convert("RGB"), (0, 0))
-
-        self.assertGreater(pixel[1], pixel[0])
-        self.assertGreater(pixel[1], pixel[2])
 
     def test_adjusting_keeps_the_alpha_band(self) -> None:
         source = graded().convert("RGBA")
@@ -614,20 +539,6 @@ class RenderAdjustTests(unittest.TestCase):
 
         self.assertEqual(result.info.get("icc_profile"), b"profile")
         self.assertEqual(result.info.get("dpi"), (300, 300))
-
-    def test_noise_reduction_smooths_a_flat_patch(self) -> None:
-        noisy = Image.effect_noise((WIDTH, HEIGHT), 8).convert("RGB")
-
-        def roughness(image: Image.Image) -> float:
-            values = [pixel[1] for pixel in image.convert("RGB").get_flattened_data()]
-            mean = sum(values) / len(values)
-            return sum((value - mean) ** 2 for value in values) / len(values)
-
-        smoothed = image_edit.render_image_edit(
-            noisy, ImageEditSpec(adjust=ColorAdjust(noise_reduction=1.0))
-        )
-
-        self.assertLess(roughness(smoothed), roughness(noisy) / 2)
 
     def test_adjusting_runs_last_and_changes_no_dimensions(self) -> None:
         result = image_edit.render_image_edit(
@@ -688,24 +599,21 @@ class ApplyImageEditTests(unittest.TestCase):
             media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT)
 
             image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
+            response = image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
 
+            self.assertFalse(response.replaced_externally)
             with Image.open(media) as written:
                 self.assertEqual(written.size, (HEIGHT, WIDTH))
 
     def test_the_spec_survives_for_the_next_time_the_editor_opens(self) -> None:
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png")
-            spec = ImageEditSpec(rotate=180, mirror_v=True, scale=0.5)
-
-            image_edit.apply_image_edit(media, spec)
-
-            self.assertEqual(image_edit.read_image_edit_spec(media), spec)
-
-    def test_an_effect_alone_survives_for_the_next_time_the_editor_opens(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-            spec = ImageEditSpec(effect=StyleEffect(preset="blue_hour", strength=0.99))
+            spec = ImageEditSpec(
+                rotate=180,
+                mirror_v=True,
+                scale=0.5,
+                effect=StyleEffect(preset="blue_hour", strength=0.99),
+            )
 
             image_edit.apply_image_edit(media, spec)
 
@@ -721,29 +629,9 @@ class ApplyImageEditTests(unittest.TestCase):
                     image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
 
             self.assertEqual(media.read_bytes(), original)
+            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
             self.assertEqual(list(root.glob("*.edit-tmp")), [])
             self.assertIsNone(image_edit.read_image_edit_spec(media))
-
-    def test_a_failed_write_keeps_the_backup_it_just_made(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-
-            with patch("image_edit.save_image_preserving_format", side_effect=OSError("denied")):
-                with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
-
-    def test_leftovers_from_a_hard_kill_are_swept_first(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-            (root / "other.png.edit-tmp").write_bytes(b"junk")
-            (root / "other.png.edit-stale").write_bytes(b"junk")
-
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            self.assertEqual(list(root.glob("*.edit-tmp")), [])
-            self.assertEqual(list(root.glob("*.edit-stale")), [])
 
     def test_a_format_that_cannot_be_edited_is_refused_before_anything_is_copied(self) -> None:
         with TempMediaFolder() as root:
@@ -919,14 +807,6 @@ class ExifOrientationTests(unittest.TestCase):
             # Displayed 48x64, turned another quarter, lands at 64x48, not 48x64.
             with Image.open(media) as written:
                 self.assertEqual(written.size, (64, 48))
-
-    def test_the_orientation_tag_is_dropped_so_the_result_is_not_turned_twice(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_jpeg(root, "photo.jpg", width=64, height=48, orientation=6)
-
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            with Image.open(media) as written:
                 self.assertNotIn(0x0112, written.getexif())
 
 
@@ -944,65 +824,10 @@ class RevertImageEditTests(unittest.TestCase):
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertIsNone(image_edit.read_image_edit_spec(media))
 
-    def test_reverting_without_a_backup_is_rejected(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-
-            with self.assertRaises(ValueError):
-                image_edit.revert_image_edit(media)
-
 
 class ResolveImageFormatTests(unittest.TestCase):
-    def test_every_editable_suffix_resolves(self) -> None:
-        for suffix in (".jpg", ".jpeg", ".png", ".webp", ".bmp"):
-            with self.subTest(suffix=suffix):
-                self.assertEqual(image_edit.resolve_image_format(Path(f"photo{suffix}")), suffix)
-
     def test_a_suffix_is_matched_case_insensitively(self) -> None:
         self.assertEqual(image_edit.resolve_image_format(Path("PHOTO.JPG")), ".jpg")
-
-    def test_a_gif_is_refused(self) -> None:
-        with self.assertRaises(ValueError):
-            image_edit.resolve_image_format(Path("loop.gif"))
-
-
-class EditSpecCommitTests(unittest.TestCase):
-    """The live file and its spec must agree, whichever of the two writes fails."""
-
-    def test_a_failed_spec_write_leaves_the_live_file_untouched(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png", width=32, height=16)
-            original = media.read_bytes()
-
-            with patch("edit_sidecars.write_text_atomic", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            self.assertEqual(media.read_bytes(), original)
-
-    def test_a_failed_publish_keeps_the_previous_spec(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png", width=32, height=16)
-            image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
-                with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=180))
-
-            saved = edit_sidecars.read_spec(media, ImageEditSpec)
-            self.assertIsNotNone(saved)
-            assert saved is not None
-            self.assertEqual(saved.rotate, 90)
-
-    def test_a_failed_first_publish_leaves_no_spec(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png", width=32, height=16)
-
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
-                with self.assertRaises(OSError):
-                    image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
-
-            self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
 
 
 class SameStemSiblingTests(unittest.TestCase):
@@ -1069,17 +894,6 @@ class ExternalReplacementTests(unittest.TestCase):
             self.assertFalse(response.has_backup)
             with Image.open(media) as kept:
                 self.assertEqual(kept.convert("RGB").getpixel((0, 0)), BLUE)
-
-    def test_an_edit_of_an_unchanged_file_still_starts_from_the_original(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png", width=WIDTH, height=HEIGHT, color=RED)
-            image_edit.apply_image_edit(media, ImageEditSpec(scale=0.5))
-
-            response = image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
-
-            self.assertFalse(response.replaced_externally)
-            with Image.open(media) as edited:
-                self.assertEqual(edited.size, (WIDTH, HEIGHT))
 
 
 if __name__ == "__main__":

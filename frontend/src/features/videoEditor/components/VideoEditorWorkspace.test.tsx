@@ -234,7 +234,7 @@ describe("VideoEditorWorkspace", () => {
     );
   });
 
-  it("lets the user stay when the last save fails on the way out", async () => {
+  it("lets the user stay, retry, or leave without saving when the last save fails", async () => {
     const user = userEvent.setup();
     saveMock.mockRejectedValue(new ApiError(500, "Disk full"));
     const onExit = renderEditor();
@@ -250,9 +250,15 @@ describe("VideoEditorWorkspace", () => {
     });
     expect(dialog).toHaveTextContent("Disk full");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-
     expect(onExit).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
+    await user.click(await screen.findByRole("button", { name: "Retry save" }));
+    expect(onExit).not.toHaveBeenCalled();
+
+    await user.click(await screen.findByRole("button", { name: "Exit" }));
+    expect(onExit).toHaveBeenCalled();
   });
 
   it("lets the playhead slider reach an end that falls between frames", async () => {
@@ -349,7 +355,8 @@ describe("VideoEditorWorkspace", () => {
     expect(refusal).toHaveClass("video-editor__toast--warning");
     expect(screen.getAllByRole("button", { name: /^Title, / })).toHaveLength(1);
   });
-  it("marks a range with I and O at the playhead, and Escape lets go of it", async () => {
+  it("marks a range with I and O, clears on Escape, and ripple-deletes it", async () => {
+    const user = userEvent.setup();
     renderEditor();
 
     await seekTo(30, "00:00:01:00");
@@ -363,6 +370,19 @@ describe("VideoEditorWorkspace", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText(/00:00:01:00 –/)).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Ripple delete" })).toBeDisabled();
+
+    await seekTo(30, "00:00:01:00");
+    fireEvent.keyDown(document.body, { key: "i" });
+    await seekTo(60, "00:00:02:00");
+    fireEvent.keyDown(document.body, { key: "o" });
+    await user.click(screen.getByRole("button", { name: "Ripple delete" }));
+
+    expect(
+      screen.getAllByRole("button", { name: /^clip\.mp4, 00:00:00:00 to 00:00:01:00/ }),
+    ).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /^clip\.mp4, 00:00:01:00 to 00:00:03:00/ }),
+    ).toHaveLength(2);
   });
 
   it("switches tools with their letter keys", async () => {
@@ -606,24 +626,6 @@ describe("VideoEditorWorkspace", () => {
 
     await waitFor(() => expect(everyClip()).toHaveLength(2));
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
-  });
-
-  it("ripple-deletes a range marked with I and O", async () => {
-    const user = userEvent.setup();
-    renderEditor();
-
-    await seekTo(30, "00:00:01:00");
-    fireEvent.keyDown(document.body, { key: "i" });
-    await seekTo(60, "00:00:02:00");
-    fireEvent.keyDown(document.body, { key: "o" });
-    await user.click(screen.getByRole("button", { name: "Ripple delete" }));
-
-    expect(
-      screen.getAllByRole("button", { name: /^clip\.mp4, 00:00:00:00 to 00:00:01:00/ }),
-    ).toHaveLength(2);
-    expect(
-      screen.getAllByRole("button", { name: /^clip\.mp4, 00:00:01:00 to 00:00:03:00/ }),
-    ).toHaveLength(2);
   });
 
   it("adds a file from the media browser at the playhead and marks it as used", async () => {
@@ -910,22 +912,5 @@ describe("VideoEditorWorkspace", () => {
     await user.click(await screen.findByRole("button", { name: "Open in gallery" }));
 
     await waitFor(() => expect(onOpenInGallery).toHaveBeenCalledWith("C:\\media\\clip-edited.mp4"));
-  });
-
-  it("leaves without saving when the user gives up on a failed save", async () => {
-    const user = userEvent.setup();
-    saveMock.mockRejectedValue(new ApiError(500, "Disk full"));
-    const onExit = renderEditor();
-    await screen.findByRole("button", { name: "Back to gallery" });
-
-    const name = screen.getByRole("textbox", { name: "Project name" });
-    await user.clear(name);
-    await user.type(name, "Trip{Enter}");
-    await user.click(screen.getByRole("button", { name: "Back to gallery" }));
-    await user.click(await screen.findByRole("button", { name: "Retry save" }));
-    expect(onExit).not.toHaveBeenCalled();
-
-    await user.click(await screen.findByRole("button", { name: "Exit" }));
-    expect(onExit).toHaveBeenCalled();
   });
 });

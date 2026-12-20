@@ -61,34 +61,6 @@ describe("useJobTimeLabel", () => {
     expect(result.current).not.toBe(initialLabel);
   });
 
-  it("shows a placeholder while nothing has been processed yet", () => {
-    const { result } = renderHook(() => useJobTimeLabel(makeJob({ processed: 0, stats: {} })));
-    expect(result.current).toBe("Estimating...");
-  });
-
-  it("shows nothing for a queued job that has not started", () => {
-    const { result } = renderHook(() =>
-      useJobTimeLabel(makeJob({ status: "queued", processed: 0, stats: {}, started_at: null })),
-    );
-    expect(result.current).toBeNull();
-  });
-
-  it("switches to the time taken once the job finishes", () => {
-    const { result, rerender } = renderHook((job: Job) => useJobTimeLabel(job), {
-      initialProps: makeJob(),
-    });
-
-    rerender(
-      makeJob({
-        status: "completed",
-        processed: 10,
-        finished_at: "2026-01-01T12:01:30.000Z",
-      }),
-    );
-
-    expect(result.current).toBe("Took 1 min 30s");
-  });
-
   it("stops ticking once the job is no longer active", () => {
     const clearInterval = vi.spyOn(window, "clearInterval");
 

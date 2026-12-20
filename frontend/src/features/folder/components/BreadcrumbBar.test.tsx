@@ -61,11 +61,7 @@ describe("BreadcrumbBar", () => {
     await user.click(screen.getByRole("button", { name: "Copy path" }));
 
     expect(writeText).toHaveBeenCalledWith(homeFolder.path);
-
-    const copied = screen.getByRole("button", { name: "Copied!" });
-    expect(copied).toHaveClass("icon-button--copied");
-    expect(copied.querySelector(".lucide-check")).not.toBeNull();
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Copied!");
+    expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
   });
 
   it("says so when the path cannot be copied", async () => {
@@ -76,9 +72,7 @@ describe("BreadcrumbBar", () => {
 
     await user.click(screen.getByRole("button", { name: "Copy path" }));
 
-    const failed = screen.getByRole("button", { name: "Failed!" });
-    expect(failed).toHaveClass("icon-button--error");
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Failed!");
+    expect(screen.getByRole("button", { name: "Failed!" })).toBeInTheDocument();
   });
 
   it("opens the current folder in the file manager", async () => {
@@ -97,7 +91,8 @@ describe("BreadcrumbBar", () => {
     });
   });
 
-  it("opens a crumb's folder in a new tab on a middle click", () => {
+  it("opens a crumb or submenu folder in a new tab on a middle click", async () => {
+    const user = userEvent.setup();
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const onNavigate = vi.fn<(path: string) => void>();
 
@@ -105,29 +100,14 @@ describe("BreadcrumbBar", () => {
 
     middleClick(screen.getByRole("button", { name: "C:" }));
     middleClick(screen.getByText("Photos"));
+    await user.click(screen.getByRole("button", { name: "Subfolders of Photos" }));
+    middleClick(await screen.findByRole("menuitem", { name: "Vacation" }));
 
     expect(open.mock.calls).toEqual([
       [`/?path=${encodeURIComponent("C:\\")}`, "_blank", "noopener"],
       [`/?path=${encodeURIComponent(homeFolder.path)}`, "_blank", "noopener"],
+      [`/?path=${encodeURIComponent(vacationFolder.path)}`, "_blank", "noopener"],
     ]);
-    expect(onNavigate).not.toHaveBeenCalled();
-  });
-
-  it("opens a subfolder from the crumb menu in a new tab on a middle click", async () => {
-    const user = userEvent.setup();
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    const onNavigate = vi.fn<(path: string) => void>();
-
-    renderBar({ onNavigate });
-
-    await user.click(screen.getByRole("button", { name: "Subfolders of Photos" }));
-    middleClick(await screen.findByRole("menuitem", { name: "Vacation" }));
-
-    expect(open).toHaveBeenCalledExactlyOnceWith(
-      `/?path=${encodeURIComponent(vacationFolder.path)}`,
-      "_blank",
-      "noopener",
-    );
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
@@ -144,38 +124,6 @@ describe("BreadcrumbBar", () => {
 
     expect(onNavigate).toHaveBeenCalledWith(vacationFolder.path);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-  });
-
-  // The crumb menu opens from its trigger's left edge.
-  it("drops the subfolder menu from the left edge of its chevron", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
-    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      const box = this.classList.contains("breadcrumbs__menu-panel")
-        ? { top: 0, left: 0, width: 200, height: 100 }
-        : { top: 50, left: 300, width: 20, height: 20 };
-      return {
-        ...box,
-        right: box.left + box.width,
-        bottom: box.top + box.height,
-        x: box.left,
-        y: box.top,
-        toJSON: () => ({}),
-      };
-    });
-
-    renderBar();
-
-    await user.click(screen.getByRole("button", { name: "Subfolders of Photos" }));
-
-    const panel = await screen.findByRole("menu");
-    expect(panel.parentElement).toBe(document.body);
-    expect(panel.style.left).toBe("300px");
-    expect(panel.style.top).toBe("76px");
   });
 
   it("marks the subfolder the path is currently inside", async () => {

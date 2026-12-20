@@ -98,34 +98,24 @@ describe("SettingsDialog: appearance", () => {
     });
   });
 
-  it("saves the choice to hide hidden folders on its own, unticking Show hidden folders", async () => {
+  it("saves the folder gallery preferences as UI preferences", async () => {
     const { onClose, user } = await openAppearance();
 
     await user.click(screen.getByRole("tab", { name: "Gallery" }));
     const folders = within(screen.getByRole("region", { name: "Folders" }));
+    expect(folders.getByLabelText("Folder mosaic")).toHaveValue("oldest");
     await user.click(folders.getByRole("checkbox", { name: "Show hidden folders" }));
+    await user.selectOptions(folders.getByLabelText("Folder mosaic"), "Starred");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
     const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({ hide_hidden_folders: true });
-  });
-
-  it("saves the folder mosaic order on its own", async () => {
-    const { user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-    const folders = within(screen.getByRole("region", { name: "Folders" }));
-    expect(folders.getByLabelText("Folder mosaic")).toHaveValue("oldest");
-    await user.selectOptions(folders.getByLabelText("Folder mosaic"), "Starred");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({ folder_cover: "starred" });
+    expect(JSON.parse(init?.body as string)).toEqual({
+      hide_hidden_folders: true,
+      folder_cover: "starred",
+    });
   });
 
   it("saves the card actions a card shows, in catalog order", async () => {
@@ -133,6 +123,7 @@ describe("SettingsDialog: appearance", () => {
 
     await user.click(screen.getByRole("tab", { name: "Gallery" }));
     const group = within(screen.getByRole("region", { name: "Card actions" }));
+    expect(group.getByRole("checkbox", { name: "Star" })).toBeChecked();
     expect(group.getByRole("checkbox", { name: "Open" })).toBeChecked();
     expect(group.getByRole("checkbox", { name: "Rename file" })).not.toBeChecked();
     await user.click(group.getByRole("checkbox", { name: "Rename file" }));
@@ -151,26 +142,7 @@ describe("SettingsDialog: appearance", () => {
     ]);
   });
 
-  it("offers Star on cards by default and saves turning it off", async () => {
-    const { user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-    const group = within(screen.getByRole("region", { name: "Card actions" }));
-    const star = group.getByRole("checkbox", { name: "Star" });
-    expect(star).toBeChecked();
-    await user.click(star);
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string).gallery_cards.card_actions).toEqual([
-      "open",
-      "copy_caption",
-      "delete",
-    ]);
-  });
-
-  it("does not count card actions put back as they were", async () => {
+  it("does not count gallery options or card actions put back as they were", async () => {
     const { user } = await openAppearance();
 
     await user.click(screen.getByRole("tab", { name: "Gallery" }));
@@ -178,14 +150,8 @@ describe("SettingsDialog: appearance", () => {
     await user.click(delete_);
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     await user.click(delete_);
-
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  });
 
-  it("does not count gallery options put back as they were", async () => {
-    const { user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
     const large = screen.getByLabelText("Large card caption");
     await user.selectOptions(large, "Off");
     await user.selectOptions(large, "4 lines");

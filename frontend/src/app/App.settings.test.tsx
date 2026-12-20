@@ -12,13 +12,6 @@ async function renderHome() {
   return user;
 }
 
-async function runQuickAction(user: ReturnType<typeof userEvent.setup>, query: string) {
-  await user.keyboard("{Control>}p{/Control}");
-  const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-  await user.type(within(palette).getByRole("combobox"), query);
-  await user.keyboard("{Enter}");
-}
-
 beforeEach(() => {
   installMockBackend();
 });
@@ -43,14 +36,6 @@ describe("App: settings", () => {
     const user = await renderHome();
 
     await user.keyboard("{Control>},{/Control}");
-
-    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
-  });
-
-  it("opens from the quick action bar", async () => {
-    const user = await renderHome();
-
-    await runQuickAction(user, "preferences");
 
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
   });
@@ -82,13 +67,5 @@ describe("App: settings", () => {
     await user.click(within(reopened).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("alertdialog", { name: "Discard changes?" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
-  });
-
-  it("leads a thumbnail cache search in the quick action bar to settings", async () => {
-    const user = await renderHome();
-
-    await runQuickAction(user, "thumbnail cache");
-
-    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
   });
 });

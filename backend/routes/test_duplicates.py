@@ -6,7 +6,6 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from duplicates import DuplicateFinding, duplicate_file_path, save_duplicate_finding
-from file_trash import trash_available
 from routes._test_client import client
 from testing_fixtures import TempMediaFolder, private_trash, write_media, write_txt_caption
 
@@ -86,11 +85,6 @@ class ListDuplicatesTests(unittest.TestCase):
 
             self.assertEqual([group["group"] for group in payload["groups"]], ["trio", "pair"])
 
-    def test_a_missing_folder_is_a_404(self) -> None:
-        response = client.get("/api/duplicates?folder=/definitely/not/here")
-
-        self.assertEqual(response.status_code, 404)
-
     def test_reports_whether_a_delete_can_be_undone(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "one.png")
@@ -98,34 +92,6 @@ class ListDuplicatesTests(unittest.TestCase):
             for recoverable in (True, False):
                 with patch("routes.duplicates.trash_available", return_value=recoverable):
                     self.assertIs(list_duplicates(root)["deletes_to_trash"], recoverable)
-
-    def test_the_capability_follows_the_delete_implementation(self) -> None:
-        """Named for the behaviour, so a trash backend flips it."""
-        with TempMediaFolder() as root:
-            with private_trash(), patch("file_trash.sys.platform", "win32"):
-                self.assertTrue(trash_available(root))
-
-            # Tests run with the trash turned off.
-            self.assertFalse(trash_available(root))
-
-    def test_a_still_sharing_the_video_stem_does_not_hide_the_group(self) -> None:
-        """clip.mp4 and clip.png under one stem."""
-        with TempMediaFolder() as root:
-            first = write_media(root, "clip.mp4")
-            second = write_media(root, "clip-copy.mp4")
-            preview = write_media(root, "clip.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
-            save_duplicate_finding(preview, None)
-
-            payload = list_duplicates(root)
-
-            self.assertEqual(len(payload["groups"]), 1)
-            self.assertEqual(
-                [member["name"] for member in payload["groups"][0]["members"]],
-                ["clip-copy.mp4", "clip.mp4"],
-            )
-            self.assertEqual(payload["stale"], [])
 
 
 class ResolveDuplicateTests(unittest.TestCase):
@@ -142,8 +108,11 @@ class ResolveDuplicateTests(unittest.TestCase):
             )
 
             self.assertEqual(response.status_code, 200, response.text)
-            self.assertEqual(response.json()["deleted"], ["drop.png"])
-            self.assertEqual(response.json()["failed"], [])
+            payload = response.json()
+            self.assertEqual(payload["deleted"], ["drop.png"])
+            self.assertEqual(payload["failed"], [])
+            self.assertEqual([entry["path"] for entry in payload["deletes"]], [str(drop)])
+            self.assertEqual(payload["deletes"][0]["recycled"], [])
             self.assertTrue(keep.is_file())
             self.assertFalse(drop.is_file())
             # The survivor stops advertising a settled group.
@@ -168,37 +137,6 @@ class ResolveDuplicateTests(unittest.TestCase):
 
             self.assertEqual(restored.status_code, 200, restored.text)
             self.assertTrue(drop.is_file())
-
-    def test_lists_each_delete_even_where_deletes_are_permanent(self) -> None:
-        with TempMediaFolder() as root:
-            keep = write_media(root, "keep.png")
-            drop = write_media(root, "drop.png")
-            save_duplicate_finding(keep, FINDING)
-            save_duplicate_finding(drop, FINDING)
-
-            payload = client.post(
-                "/api/duplicates/resolve",
-                json={"keep": str(keep), "discard": [str(drop)]},
-            ).json()
-
-            self.assertEqual([entry["path"] for entry in payload["deletes"]], [str(drop)])
-            self.assertEqual(payload["deletes"][0]["recycled"], [])
-
-    def test_deletes_the_discards_sidecars_too(self) -> None:
-        with TempMediaFolder() as root:
-            keep = write_media(root, "keep.png")
-            drop = write_media(root, "drop.png")
-            write_txt_caption(drop, "A red car.")
-            save_duplicate_finding(keep, FINDING)
-            save_duplicate_finding(drop, FINDING)
-
-            client.post(
-                "/api/duplicates/resolve",
-                json={"keep": str(keep), "discard": [str(drop)]},
-            )
-
-            self.assertFalse(drop.with_suffix(".txt").exists())
-            self.assertFalse(duplicate_file_path(drop).exists())
 
     def test_refuses_to_delete_the_file_it_is_keeping(self) -> None:
         with TempMediaFolder() as root:
@@ -259,20 +197,10 @@ class DismissDuplicateTests(unittest.TestCase):
             self.assertTrue(first.with_suffix(".txt").is_file())
             self.assertFalse(duplicate_file_path(first).exists())
             self.assertFalse(duplicate_file_path(second).exists())
-
-    def test_the_group_is_gone_from_the_listing(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_media(root, "one.png")
-            second = write_media(root, "two.png")
-            save_duplicate_finding(first, FINDING)
-            save_duplicate_finding(second, FINDING)
-
-            client.post("/api/duplicates/dismiss", json={"paths": [str(first), str(second)]})
-
-            payload = list_duplicates(root)
-            self.assertEqual(payload["groups"], [])
+            listed = list_duplicates(root)
+            self.assertEqual(listed["groups"], [])
             # A stale member still carries a sidecar.
-            self.assertEqual(payload["stale"], [])
+            self.assertEqual(listed["stale"], [])
 
     def test_a_member_without_a_finding_is_still_reported_as_cleared(self) -> None:
         """A half-written group dismisses rather than erroring."""

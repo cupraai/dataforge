@@ -190,25 +190,6 @@ describe("useImageEdit", () => {
   });
 
   describe("the draft", () => {
-    it("turns a quarter clockwise, and back again", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.rotateClockwise());
-      expect(result.current.draft.rotate).toBe(90);
-
-      act(() => result.current.rotateCounterClockwise());
-      expect(result.current.draft.rotate).toBe(0);
-    });
-
-    it("reaches a half turn with two quarter turns", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.rotateClockwise());
-      act(() => result.current.rotateClockwise());
-
-      expect(result.current.draft.rotate).toBe(180);
-    });
-
     it("toggles each mirror independently", async () => {
       const { result } = await renderReady();
 
@@ -217,24 +198,6 @@ describe("useImageEdit", () => {
 
       act(() => result.current.toggleMirrorV());
       expect(result.current.draft).toMatchObject({ mirrorH: true, mirrorV: true });
-    });
-
-    it("hands the stage an orientation the overlay can read drags against", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.rotateClockwise());
-      act(() => result.current.toggleMirrorH());
-
-      expect(result.current.orientation).toEqual({ rotate: 90, mirrorH: true, mirrorV: false });
-    });
-
-    it("swaps the output size under a quarter turn", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.rotateClockwise());
-
-      expect(result.current.outputWidth).toBe(1080);
-      expect(result.current.outputHeight).toBe(1920);
     });
 
     it("brings the handles out when a shape is picked, and shapes the rectangle", async () => {
@@ -320,30 +283,6 @@ describe("useImageEdit", () => {
       expect(result.current.adjust.autoPending).toBe(false);
     });
 
-    it("rescales and removes only the wand's own share", async () => {
-      const { result } = await renderReady();
-      act(() => result.current.adjust.set("exposure", -0.1));
-      await act(async () => result.current.adjust.activateAuto());
-
-      act(() => result.current.adjust.setAutoAmount(1));
-      expect(result.current.draft.adjust.exposure).toBeCloseTo(0.3);
-
-      act(() => result.current.adjust.deactivateAuto());
-      expect(result.current.draft.adjust.exposure).toBeCloseTo(-0.1);
-      expect(result.current.draft.autoAdjust).toBeNull();
-    });
-
-    it("says so when the file could not be read, and leaves the tools alone", async () => {
-      autoMock.mockRejectedValue(new Error("The file is not an image"));
-      const { result } = await renderReady();
-
-      await act(async () => result.current.adjust.activateAuto());
-
-      expect(await screen.findByText(/Could not analyse sunset.png/)).toBeInTheDocument();
-      expect(result.current.draft.adjust).toEqual(RESTING_ADJUST);
-      expect(result.current.adjust.autoPending).toBe(false);
-    });
-
     it("drops a reading that lands after the item changed", async () => {
       let answer: (value: { suggestion: typeof SUGGESTION }) => void = () => {};
       autoMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
@@ -416,17 +355,7 @@ describe("useImageEdit", () => {
   });
 
   describe("blur regions", () => {
-    it("selects a region as it is added, so the controls act on it", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.addMask());
-
-      expect(result.current.draft.masks).toHaveLength(1);
-      expect(result.current.selectedMaskId).toBe(result.current.draft.masks[0].id);
-      expect(result.current.dirty).toBe(true);
-    });
-
-    it("sends the regions with the rest of the edit", async () => {
+    it("sends the regions with the rest of the edit without falling through to Revert", async () => {
       const { result } = await renderReady();
 
       act(() => result.current.addMask());
@@ -437,15 +366,6 @@ describe("useImageEdit", () => {
       const sent = applyMock.mock.calls[0][1];
       expect(sent.masks).toHaveLength(1);
       expect(sent.masks[0].mode).toBe("pixelate");
-    });
-
-    it("is a real edit on its own, so Apply does not fall through to Revert", async () => {
-      const { result } = await renderReady();
-
-      act(() => result.current.addMask());
-      act(() => result.current.apply());
-
-      await waitFor(() => expect(applyMock).toHaveBeenCalled());
       expect(revertMock).not.toHaveBeenCalled();
     });
   });

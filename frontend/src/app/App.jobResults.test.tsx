@@ -87,6 +87,9 @@ describe("App: job results", () => {
     await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
+    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
+      "1 selected file in Photos",
+    );
     expect(within(dialog).getByRole("textbox", { name: "Caption text" })).toHaveValue(
       "A quiet lake at dawn.",
     );
@@ -172,19 +175,6 @@ describe("App: job results", () => {
     expect(within(dialog).getByText(/captions?, which will be replaced\.$/)).toBeInTheDocument();
   });
 
-  it("lists the files a finished job failed on", async () => {
-    const user = userEvent.setup();
-    installBackendWithFailedJob();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
-
-    const row = await screen.findByText("Permission denied");
-    expect(row).toBeInTheDocument();
-    expect(screen.getByText("Write error")).toBeInTheDocument();
-  });
-
   it("scopes a retry to the failed files only", async () => {
     const user = userEvent.setup();
     installBackendWithFailedJob();
@@ -194,19 +184,6 @@ describe("App: job results", () => {
     await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     const drawerJobs = screen.getByRole("region", { name: "DataForge jobs" });
     await user.click(await within(drawerJobs).findByRole("button", { name: "Retry 1 failed" }));
-
-    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "1 selected file in Photos",
-    );
-  });
-
-  it("retries the failed files from the progress strip", async () => {
-    const user = userEvent.setup();
-    installBackendWithFailedJob();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
     expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(

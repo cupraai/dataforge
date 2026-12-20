@@ -47,6 +47,9 @@ class ImageDimensionTests(unittest.TestCase):
             self.assertEqual(_dimensions(png, "image"), (800, 600))
             self.assertEqual(_dimensions(jpeg, "image"), (320, 240))
             self.assertEqual(_dimensions(gif, "gif"), (120, 90))
+            info = _info(png, "image")
+            self.assertIsNone(info.duration)
+            self.assertIsNone(info.has_audio)
 
     def test_reads_webp_and_bmp(self) -> None:
         with TempMediaFolder() as root:
@@ -112,8 +115,20 @@ class VideoDimensionTests(unittest.TestCase):
             for name in ("clip.mkv", "clip.avi", "clip.wmv", "clip.flv"):
                 with self.subTest(name=name):
                     # Only the suffix decides, so MP4 bytes under another name come back empty.
-                    disguised = write_mp4_video(root, name, width=1920, height=1080)
+                    disguised = write_mp4_video(
+                        root,
+                        name,
+                        width=1920,
+                        height=1080,
+                        sample_count=54,
+                        timescale=10,
+                        sample_delta=1,
+                        audio=True,
+                    )
                     self.assertIsNone(_dimensions(disguised, "video"))
+                    info = _info(disguised, "video")
+                    self.assertIsNone(info.duration)
+                    self.assertIsNone(info.has_audio)
 
     def test_returns_none_when_the_file_carries_no_header(self) -> None:
         with TempMediaFolder() as root:
@@ -140,20 +155,6 @@ class VideoDurationTests(unittest.TestCase):
 
             self.assertEqual(_info(video, "video").duration, 5.4)
 
-    def test_leaves_duration_empty_for_a_still(self) -> None:
-        with TempMediaFolder() as root:
-            photo = write_media(root, "photo.png")
-
-            self.assertIsNone(_info(photo, "image").duration)
-
-    def test_leaves_duration_empty_outside_the_mp4_family(self) -> None:
-        with TempMediaFolder() as root:
-            disguised = write_mp4_video(
-                root, "clip.mkv", sample_count=54, timescale=10, sample_delta=1
-            )
-
-            self.assertIsNone(_info(disguised, "video").duration)
-
 
 class AudioTrackTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -170,19 +171,6 @@ class AudioTrackTests(unittest.TestCase):
             video = write_mp4_video(root, "silent.mp4")
 
             self.assertIs(_info(video, "video").has_audio, False)
-
-    def test_audio_is_unknown_outside_the_mp4_family(self) -> None:
-        """None, not False: no track table was read, so "no audio" would be a guess."""
-        with TempMediaFolder() as root:
-            disguised = write_mp4_video(root, "clip.mkv", audio=True)
-
-            self.assertIsNone(_info(disguised, "video").has_audio)
-
-    def test_audio_is_unknown_for_a_still(self) -> None:
-        with TempMediaFolder() as root:
-            photo = write_media(root, "photo.png")
-
-            self.assertIsNone(_info(photo, "image").has_audio)
 
 
 class DimensionCacheTests(unittest.TestCase):

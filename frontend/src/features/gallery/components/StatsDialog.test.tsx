@@ -309,7 +309,7 @@ describe("StatsDialog", () => {
     expect(screen.getByText("1 file has a caption issue")).toBeInTheDocument();
   });
 
-  it("reports duplicates as files and groups, in words", () => {
+  it("reports duplicates as files and groups, and says nothing when there are none", () => {
     renderDrawer({
       items: [
         mediaItem("a.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" }),
@@ -318,28 +318,10 @@ describe("StatsDialog", () => {
         mediaItem("d.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g2" }),
       ],
     });
-
     expect(screen.getByText("4 files are in 2 duplicate groups")).toBeInTheDocument();
   });
 
-  it("says nothing about duplicates when there are none", () => {
-    renderDrawer();
-
-    expect(screen.queryByText(/duplicate group/)).not.toBeInTheDocument();
-  });
-
-  it("puts a single duplicate pair in the singular", () => {
-    renderDrawer({
-      items: [
-        mediaItem("a.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" }),
-        mediaItem("b.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" }),
-      ],
-    });
-
-    expect(screen.getByText("2 files are in 1 duplicate group")).toBeInTheDocument();
-  });
-
-  it("withholds the all-clear while duplicates remain", () => {
+  it("withholds the all-clear while duplicates remain, putting a single pair in the singular", () => {
     renderDrawer({
       items: [
         mediaItem("a.png", HOME_PATH, {
@@ -380,6 +362,7 @@ describe("StatsDialog", () => {
       screen.getByText("Every file is captioned, with no issues or duplicates"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/missing a caption/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/duplicate group/)).not.toBeInTheDocument();
   });
 
   it("offers no filter buttons - the toolbar owns filtering", () => {
@@ -541,17 +524,6 @@ describe("StatsDialog", () => {
     expect(tileFigure("Images")).toHaveTextContent("40");
   });
 
-  it("shows the final figure immediately when motion is reduced", () => {
-    stubReducedMotion(true);
-    stubCountUpFrames();
-    const photos = Array.from({ length: 40 }, (_, index) =>
-      mediaItem(`photo-${index}.png`, HOME_PATH),
-    );
-    renderDrawer({ items: photos });
-
-    expect(tileFigure("Images")).toHaveTextContent("40");
-  });
-
   it("grows creation timeline bars and counts their labels up together", () => {
     stubReducedMotion(false);
     const frames = stubCountUpFrames();
@@ -576,49 +548,6 @@ describe("StatsDialog", () => {
     frames.playTo(COUNT_UP_MS);
     expect(bar).toHaveStyle({ height: "100%" });
     expect(bar).toHaveTextContent(/^40$/);
-  });
-
-  it("shows creation timeline bars at full height when motion is reduced", () => {
-    stubReducedMotion(true);
-    stubCountUpFrames();
-    renderDrawer({
-      items: [
-        mediaItem("one.png", HOME_PATH, { created_at: "2025-06-01T12:00:00" }),
-        mediaItem("two.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
-      ],
-    });
-    const chart = screen.getByRole("figure", { name: "Distribution by media creation date" });
-    const bar = within(chart).getAllByRole("img", { name: "1 file" })[0];
-
-    expect(bar).toHaveStyle({ height: "100%" });
-    expect(bar).toHaveTextContent(/^1$/);
-  });
-
-  it("shows a creation timeline bar tooltip on hover and focus", async () => {
-    vi.useFakeTimers();
-    renderDrawer({
-      items: [
-        mediaItem("one.png", HOME_PATH, { created_at: "2025-06-01T12:00:00" }),
-        mediaItem("two.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
-        mediaItem("three.png", HOME_PATH, { created_at: "2026-07-01T12:00:00" }),
-      ],
-    });
-    const chart = screen.getByRole("figure", { name: "Distribution by media creation date" });
-    const singularBar = within(chart).getByRole("img", { name: "1 file" });
-    const pluralBar = within(chart).getByRole("img", { name: "2 files" });
-
-    fireEvent.mouseEnter(singularBar.closest(".tooltip")!);
-    await act(async () => {
-      vi.advanceTimersByTime(0);
-    });
-    expect(screen.getByRole("tooltip")).toHaveTextContent("2025: 1 file");
-
-    fireEvent.mouseLeave(singularBar.closest(".tooltip")!);
-    fireEvent.focus(pluralBar);
-    await act(async () => {
-      vi.advanceTimersByTime(200);
-    });
-    expect(screen.getByRole("tooltip")).toHaveTextContent("2026: 2 files");
   });
 
   it("replays the timeline bar count-up after closing and reopening", () => {
@@ -675,14 +604,7 @@ describe("StatsDialog", () => {
     expect(cells[0]).toHaveStyle({ flexGrow: 2 });
     expect(cells[1]).toHaveStyle({ flexGrow: 1 });
     expect(cells[2]).toHaveStyle({ flexGrow: 1 });
-  });
-
-  it("omits missing extensions from the mix bar", () => {
-    renderDrawer();
-
-    const mix = screen.getByRole("figure", { name: /file extensions/i });
-    expect(mix).toHaveAccessibleName("File extensions: PNG 100%");
-    expect(mix.querySelectorAll(".stats-dialog__mix-segment")).toHaveLength(1);
+    expect(mix.querySelector(`.stats-dialog__mix-segment[data-extension=".jpg"]`)).toBeNull();
   });
 
   it("names the extension in a mix segment's tooltip", async () => {

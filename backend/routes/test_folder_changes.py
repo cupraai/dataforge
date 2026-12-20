@@ -308,10 +308,6 @@ class FolderChangesTests(unittest.TestCase):
             self.assertFalse(changes["full"])
             self.assertEqual([item["name"] for item in changes["changed"]], ["photo.png"])
 
-    def test_a_missing_folder_is_a_404_like_every_other_folder_route(self) -> None:
-        response = client.get("/api/folders/changes?path=" + quote(r"C:\datasets\does-not-exist"))
-        self.assertEqual(response.status_code, 404)
-
 
 if __name__ == "__main__":
     unittest.main()

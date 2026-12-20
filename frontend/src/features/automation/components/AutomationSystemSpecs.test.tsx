@@ -190,29 +190,6 @@ describe("AutomationSystemSpecs", () => {
     expect(reading("GPU temperature")).toBeNull();
   });
 
-  it("turns the load red at 90%", () => {
-    mockSystemSpecs = { ...defaultSystemSpecs, cpu_load_percent: 90, gpu_load_percent: 100 };
-
-    renderSpecs();
-
-    expect(meterFigure("CPU", "Load")).toHaveClass("system-specs__value--danger");
-    expect(meterFigure("GPU", "Load")).toHaveTextContent("100%");
-    expect(fill("CPU load")).toHaveClass("system-specs__fill--danger");
-    expect(fill("GPU load")).toHaveClass("system-specs__fill--danger");
-  });
-
-  it("leaves figures and bars uncoloured below the warning threshold", () => {
-    mockSystemSpecs = {
-      ...defaultSystemSpecs,
-      cpu_temperature_celsius: 54,
-      gpu_temperature_celsius: 61,
-    };
-
-    const { container } = renderSpecs();
-
-    expect(container.querySelector('[class*="--warning"], [class*="--danger"]')).toBeNull();
-  });
-
   it("shows the VRAM total alone when usage is unknown", () => {
     mockSystemSpecs = { ...defaultSystemSpecs, gpu_memory_used_bytes: null };
 

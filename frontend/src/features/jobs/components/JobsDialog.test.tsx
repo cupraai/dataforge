@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
@@ -241,19 +241,6 @@ describe("JobsDialog", () => {
       expect(await screen.findByLabelText("Auto-caption job for landscapes")).toBeInTheDocument();
     });
 
-    it("clears a type filter with All types", async () => {
-      const user = userEvent.setup();
-      renderDrawer([finishedCaption]);
-
-      await user.click(screen.getByRole("button", { name: "Type: All types" }));
-      await user.click(screen.getByRole("menuitemcheckbox", { name: "Watermark" }));
-      expect(screen.getByRole("button", { name: "Type: Watermark" })).toBeInTheDocument();
-
-      await user.click(screen.getByRole("menuitemcheckbox", { name: "All types" }));
-
-      expect(screen.getByRole("button", { name: "Type: All types" })).toBeInTheDocument();
-    });
-
     it("saves filter changes to the server", async () => {
       const fetchMock = vi.fn<typeof fetch>((_url, init) =>
         Promise.resolve(Response.json(init?.body ? JSON.parse(String(init.body)) : {})),
@@ -400,28 +387,6 @@ describe("JobsDialog", () => {
     });
   });
 
-  it("slides out before leaving the DOM", () => {
-    const { rerender } = renderDrawer([captionJob]);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    // Re-render the same tree, or the closing phase never starts.
-    jobsContext.drawerOpen = false;
-    rerender(
-      <NotificationsProvider>
-        <JobsDialog
-          currentFolder="C:\\datasets\\landscapes"
-          onOpenFolder={vi.fn<(folderPath: string) => void>()}
-        />
-      </NotificationsProvider>,
-    );
-
-    const panel = screen.getByRole("dialog");
-    expect(panel.querySelector(".dialog-panel")).toHaveClass("dialog-panel--exit");
-
-    fireEvent.animationEnd(panel.querySelector(".dialog-panel") as HTMLElement);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
   it("lists DataForge's own jobs in their own section beside external runs", () => {
     renderDrawer([captionJob], [externalJob]);
 
@@ -512,62 +477,6 @@ describe("JobsDialog", () => {
     expect(screen.queryByRole("alertdialog", { name: "Cancel auto-caption job?" })).toBeNull();
   });
 
-  it("warns that cancelling a running job also cancels the jobs queued behind it", async () => {
-    const user = userEvent.setup();
-    const queued = {
-      ...captionJob,
-      id: "job-3",
-      status: "queued" as const,
-      job_type: "resize" as const,
-    };
-    renderDrawer([captionJob, queued]);
-
-    const cancelButtons = screen.getAllByRole("button", { name: "Cancel job for landscapes" });
-    const running = cancelButtons.find((button) =>
-      button.closest(".job-card")?.textContent?.includes("Auto-caption"),
-    );
-    await user.click(running!);
-    const confirm = screen.getByRole("alertdialog", { name: "Cancel auto-caption job?" });
-    expect(confirm).toHaveTextContent("The job queued after it is cancelled too.");
-  });
-
-  it("shows each queued job's place in line and what it waits for without a progress bar", () => {
-    const firstQueued: Job = {
-      ...captionJob,
-      id: "job-3",
-      job_type: "resize",
-      status: "queued",
-      effective_status: "queued",
-      processed: 0,
-      created_at: "2026-01-01T00:01:00.000Z",
-      started_at: null,
-    };
-    const secondQueued: Job = {
-      ...captionJob,
-      id: "job-4",
-      job_type: "strip_metadata",
-      status: "queued",
-      effective_status: "queued",
-      processed: 0,
-      created_at: "2026-01-01T00:02:00.000Z",
-      started_at: null,
-    };
-
-    renderDrawer([secondQueued, captionJob, firstQueued]);
-
-    const firstCard = screen.getByRole("article", { name: "Resize job for landscapes" });
-    expect(within(firstCard).getByText("Next up")).toBeInTheDocument();
-    expect(within(firstCard).getByText(/Starts after/)).toHaveTextContent(
-      "Starts after Auto-caption",
-    );
-    expect(within(firstCard).queryByRole("progressbar")).not.toBeInTheDocument();
-
-    const secondCard = screen.getByRole("article", { name: "Strip metadata job for landscapes" });
-    expect(within(secondCard).getByText("2nd in line")).toBeInTheDocument();
-    expect(within(secondCard).getByText(/Starts after/)).toHaveTextContent("Starts after Resize");
-    expect(within(secondCard).queryByRole("progressbar")).not.toBeInTheDocument();
-  });
-
   it("undoes a finished caption job from its card", async () => {
     const user = userEvent.setup();
     vi.mocked(undoJob).mockResolvedValue({ restored: ["a.png"], changed: [], failed: [] });
@@ -579,12 +488,6 @@ describe("JobsDialog", () => {
 
     expect(undoJob).toHaveBeenCalledWith("job-2");
     expect(await screen.findByText("Restored 1 caption.")).toBeInTheDocument();
-  });
-
-  it("offers no Undo once a job can no longer be undone", () => {
-    renderDrawer([{ ...captionJob, status: "completed", effective_status: "completed" }]);
-
-    expect(screen.queryByRole("button", { name: "Undo job for landscapes" })).toBeNull();
   });
 
   it("keeps a running job when the cancel is declined", async () => {

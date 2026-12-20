@@ -13,7 +13,7 @@ from automation.job_messages import comfy_showcase_error_message
 from automation.showcase_plan import item_label, plan_showcase, showcase_grid
 from automation.showcase_sheet import SheetGrid
 from automation.test_comfy_generate import PLAIN_WORKFLOW, Workspace, png_bytes
-from constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS, STAGING_DIR_NAME
+from constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
 from schemas import ComfyShowcaseItem
 from testing_fixtures import COMFY_TEST_URL, write_media
 
@@ -288,15 +288,6 @@ class ValidateTests(unittest.TestCase):
             )
             self.assertFalse(plan.make_sheet)
 
-    def test_a_staging_folder_is_refused(self) -> None:
-        with ShowcaseWorkspace() as workspace:
-            staging = workspace.folder / STAGING_DIR_NAME
-            staging.mkdir()
-            with self.assertRaises(ValueError):
-                plan_showcase(
-                    staging, preset="showcase", subject_loras=[SUBJECT], items=[item("a")]
-                )
-
     def test_the_prefix_defaults_to_the_preset(self) -> None:
         with ShowcaseWorkspace() as workspace:
             plan = plan_showcase(
@@ -486,34 +477,20 @@ class RunTests(unittest.TestCase):
             start = write_media(workspace.folder, "start.png")
             submitted: list[dict] = []
             uploads: list[str] = []
-            run_with(
+            result = run_with(
                 showcase_handler(submitted=submitted, uploads=uploads),
                 workspace.folder,
                 preset="i2v",
                 subject_loras=[SUBJECT, LATER],
-                items=[item(source_path=str(start), seed=5)],
+                items=[item(source_path=str(start), seed=5), item(source_path=str(start), seed=6)],
             )
 
+            self.assertEqual(result["stats"]["success"], 4)
             self.assertEqual(len(uploads), 1)
             self.assertEqual(
-                [p["2"]["inputs"]["image"] for p in submitted], ["dataforge/upload-1.png"] * 2
+                [p["2"]["inputs"]["image"] for p in submitted], ["dataforge/upload-1.png"] * 4
             )
-            self.assertEqual([sampler_seed(p, "noise_seed") for p in submitted], [5, 5])
-
-    def test_items_sharing_a_start_upload_it_once(self) -> None:
-        with ShowcaseWorkspace() as workspace:
-            start = write_media(workspace.folder, "start.png")
-            uploads: list[str] = []
-            result = run_with(
-                showcase_handler(uploads=uploads),
-                workspace.folder,
-                preset="i2v",
-                subject_loras=[SUBJECT],
-                items=[item(source_path=str(start)), item(source_path=str(start))],
-            )
-
-            self.assertEqual(result["stats"]["success"], 2)
-            self.assertEqual(len(uploads), 1)
+            self.assertEqual([sampler_seed(p, "noise_seed") for p in submitted], [5, 5, 6, 6])
 
     def test_an_item_without_a_start_runs_without_the_loader(self) -> None:
         with ShowcaseWorkspace() as workspace:

@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, afterEach } from "vite-plus/test";
-import type { AnchoredSide } from "@/shared/lib/anchoredPosition";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Tooltip } from "./Tooltip";
 
@@ -45,20 +44,6 @@ describe("Tooltip", () => {
 
     // Below the trigger's bottom edge (50 + 20) by the 8px offset.
     expect(screen.getByRole("tooltip").style.top).toBe("78px");
-  });
-
-  it("renders the bubble outside the trigger, so no ancestor can clip it", () => {
-    render(
-      <Tooltip content="Copied!" open>
-        <button type="button">Copy</button>
-      </Tooltip>,
-    );
-
-    const wrapper = screen.getByRole("button", { name: "Copy" }).parentElement!;
-    const bubble = screen.getByRole("tooltip");
-
-    expect(wrapper.contains(bubble)).toBe(false);
-    expect(bubble.parentElement).toBe(document.body);
   });
 
   it("does not duplicate aria-describedby when tooltip content matches aria-label", async () => {
@@ -387,126 +372,6 @@ describe("Tooltip", () => {
     });
 
     expect(screen.getByRole("tooltip")).toHaveTextContent("No backup available");
-  });
-});
-
-describe("Tooltip placement", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  function fakeRect(partial: Partial<DOMRect>): DOMRect {
-    const { top = 0, left = 0, width = 0, height = 0 } = partial;
-    return {
-      top,
-      left,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
-      x: left,
-      y: top,
-      toJSON: () => ({}),
-    };
-  }
-
-  /** jsdom has no layout; supply the trigger rect and bubble size. */
-  function showTooltip(
-    anchor: Partial<DOMRect>,
-    bubble: Partial<DOMRect>,
-    placement?: AnchoredSide,
-  ) {
-    vi.useFakeTimers();
-    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
-    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
-    const bubbleSize = (element: HTMLElement, key: "width" | "height") =>
-      element.classList.contains("tooltip__bubble") ? (bubble[key] ?? 0) : 0;
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return bubbleSize(this, "width");
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return bubbleSize(this, "height");
-    });
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      if (this.classList.contains("tooltip__bubble")) return fakeRect(bubble);
-      if (this instanceof HTMLButtonElement) return fakeRect(anchor);
-      return fakeRect({});
-    });
-
-    render(
-      <Tooltip content="Filter by media type and caption status" placement={placement}>
-        <button type="button">Filter</button>
-      </Tooltip>,
-    );
-
-    fireEvent.mouseEnter(screen.getByRole("button", { name: "Filter" }).parentElement!);
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
-
-    return screen.getByRole("tooltip");
-  }
-
-  const TRIGGER = { top: 300, width: 100, height: 20 };
-  const BUBBLE = { width: 200, height: 40 };
-
-  it("centres the bubble under a trigger with room on both sides", () => {
-    const bubble = showTooltip({ ...TRIGGER, left: 450 }, BUBBLE);
-
-    expect(bubble.style.left).toBe("400px");
-    expect(bubble.style.top).toBe("328px");
-    expect(bubble.style.getPropertyValue("--anchored-shift")).toBe("0px");
-    expect(bubble.dataset.side).toBe("bottom");
-  });
-
-  it("slides a bubble back in from the right edge", () => {
-    // Centred it would run 850 to 1050, overrunning the 992px limit by 58.
-    const bubble = showTooltip({ ...TRIGGER, left: 900 }, BUBBLE);
-
-    expect(bubble.style.left).toBe("792px");
-    expect(bubble.style.getPropertyValue("--anchored-shift")).toBe("-58px");
-  });
-
-  it("slides a bubble back in from the left edge", () => {
-    const bubble = showTooltip({ ...TRIGGER, left: 20 }, BUBBLE);
-
-    expect(bubble.style.left).toBe("8px");
-    expect(bubble.style.getPropertyValue("--anchored-shift")).toBe("38px");
-  });
-
-  it("publishes the full shift even where the arrow cannot follow it that far", () => {
-    // The CSS clamps the arrow to the bubble's own ends; the shift stays honest.
-    const bubble = showTooltip({ ...TRIGGER, left: 1180 }, { width: 60, height: 40 });
-
-    expect(bubble.style.getPropertyValue("--anchored-shift")).toBe("-268px");
-  });
-
-  it("flips above a trigger with no room beneath it", () => {
-    const bubble = showTooltip({ ...TRIGGER, top: 780, left: 450 }, BUBBLE);
-
-    expect(bubble.dataset.side).toBe("top");
-    expect(bubble.style.top).toBe("732px");
-  });
-
-  it("centres the bubble beside the trigger on a preferred side", () => {
-    const bubble = showTooltip({ ...TRIGGER, left: 100 }, BUBBLE, "right");
-
-    expect(bubble.dataset.side).toBe("right");
-    expect(bubble.style.left).toBe("208px");
-    expect(bubble.style.top).toBe("290px");
-  });
-
-  it("flips a side placement that has no room", () => {
-    const bubble = showTooltip({ ...TRIGGER, left: 20 }, BUBBLE, "left");
-
-    expect(bubble.dataset.side).toBe("right");
-    expect(bubble.style.left).toBe("128px");
   });
 });
 

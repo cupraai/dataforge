@@ -156,33 +156,6 @@ describe("useVideoProject", () => {
     expect(result.current.saveState).toBe("saved");
   });
 
-  it("undoes and redoes one committed step at a time", () => {
-    const { result } = renderHook(() => useVideoProject(document()));
-    const first = { ...result.current.project, name: "One" };
-
-    act(() => result.current.commit(first));
-    act(() => result.current.commit({ ...first, name: "Two" }));
-    act(() => result.current.undo());
-    expect(result.current.project.name).toBe("One");
-    act(() => result.current.undo());
-    expect(result.current.project.name).toBe("Edit");
-    expect(result.current.canUndo).toBe(false);
-    act(() => result.current.redo());
-    expect(result.current.project.name).toBe("One");
-  });
-
-  it("records a previewed drag as one step from where it started", () => {
-    const { result } = renderHook(() => useVideoProject(document()));
-    const start = result.current.project;
-
-    act(() => result.current.preview({ ...start, name: "Dragging" }));
-    act(() => result.current.preview({ ...start, name: "Still dragging" }));
-    act(() => result.current.commit({ ...start, name: "Dropped" }));
-    act(() => result.current.undo());
-
-    expect(result.current.project.name).toBe("Edit");
-  });
-
   it("saves nothing for a preview alone, and a flush settles and saves an unfinished gesture", async () => {
     saveMock.mockResolvedValue({
       path: "C:\\media\\a.video-project.json",

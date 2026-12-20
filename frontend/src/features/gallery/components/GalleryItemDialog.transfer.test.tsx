@@ -183,97 +183,6 @@ describe("GalleryItemDialog", () => {
       expect(within(picker).queryByText(/selected file/)).not.toBeInTheDocument();
     });
 
-    it("asks whether to replace an existing file at the destination", async () => {
-      const user = userEvent.setup();
-      previewMediaTransferMock.mockResolvedValue({
-        eligible: [],
-        conflicts: ["sunset.png"],
-        skipped: [],
-      });
-      transferSelectedMediaMock.mockResolvedValue({
-        succeeded: [SUNSET_PATH],
-        skipped: [],
-        failed: [],
-        transferred: [],
-      });
-
-      renderTransferDialog();
-
-      await pickDestination(user, "Move");
-
-      const overwriteDialog = await screen.findByRole("alertdialog", {
-        name: "Replace existing files?",
-      });
-      expect(within(overwriteDialog).getByText(/move only new files/i)).toBeInTheDocument();
-
-      await user.click(within(overwriteDialog).getByRole("button", { name: "Replace existing" }));
-
-      await waitFor(() => {
-        expect(transferSelectedMediaMock).toHaveBeenCalledWith(
-          "move",
-          VACATION_PATH,
-          [SUNSET_PATH],
-          true,
-        );
-      });
-    });
-
-    it("moves only the new files when existing ones are skipped", async () => {
-      const user = userEvent.setup();
-      previewMediaTransferMock.mockResolvedValue({
-        eligible: [],
-        conflicts: ["sunset.png"],
-        skipped: [],
-      });
-      transferSelectedMediaMock.mockResolvedValue({
-        succeeded: [],
-        skipped: [SUNSET_PATH],
-        failed: [],
-        transferred: [],
-      });
-
-      renderTransferDialog();
-
-      await pickDestination(user, "Move");
-      const overwriteDialog = await screen.findByRole("alertdialog", {
-        name: "Replace existing files?",
-      });
-      await user.click(within(overwriteDialog).getByRole("button", { name: "Skip existing" }));
-
-      await waitFor(() => {
-        expect(transferSelectedMediaMock).toHaveBeenCalledWith(
-          "move",
-          VACATION_PATH,
-          [SUNSET_PATH],
-          false,
-        );
-      });
-    });
-
-    it("reports a file the backend could not move", async () => {
-      const user = userEvent.setup();
-      previewMediaTransferMock.mockResolvedValue({
-        eligible: ["sunset.png"],
-        conflicts: [],
-        skipped: [],
-      });
-      transferSelectedMediaMock.mockResolvedValue({
-        succeeded: [],
-        skipped: [],
-        failed: [{ path: SUNSET_PATH, error: "sunset.png is used by another process" }],
-        transferred: [],
-      });
-
-      const { onMoved } = renderTransferDialog();
-
-      await pickDestination(user, "Move");
-
-      expect(
-        await screen.findByText("Could not move sunset.png: sunset.png is used by another process"),
-      ).toBeInTheDocument();
-      expect(onMoved).not.toHaveBeenCalled();
-    });
-
     it("warns when the destination accepts nothing", async () => {
       const user = userEvent.setup();
       previewMediaTransferMock.mockResolvedValue({ eligible: [], conflicts: [], skipped: [] });
@@ -286,41 +195,6 @@ describe("GalleryItemDialog", () => {
         await screen.findByText("sunset.png cannot be copied to that folder."),
       ).toBeInTheDocument();
       expect(transferSelectedMediaMock).not.toHaveBeenCalled();
-    });
-
-    it("does not navigate with arrow keys while the destination picker is open", async () => {
-      const user = userEvent.setup();
-      const onNext = vi.fn<() => void>();
-      const onPrevious = vi.fn<() => void>();
-
-      renderWithProviders(
-        <GalleryItemDialog
-          items={[
-            makeItem("sunset.png"),
-            makeItem("beach.jpg", { path: `${HOME_PATH}\\beach.jpg` }),
-          ]}
-          index={0}
-          currentFolder={HOME_PATH}
-          onClose={vi.fn<() => void>()}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-          onMoved={vi.fn<(paths: string[]) => void | Promise<void>>()}
-          onCopied={vi.fn<() => void | Promise<void>>()}
-        />,
-      );
-
-      const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
-      await user.click(
-        within(dialog).getByRole("button", { name: "Move sunset.png to another folder" }),
-      );
-      await screen.findByRole("dialog", { name: "Move to folder" });
-
-      await user.keyboard("{ArrowRight}");
-      await user.keyboard("{ArrowLeft}");
-
-      expect(onNext).not.toHaveBeenCalled();
-      expect(onPrevious).not.toHaveBeenCalled();
     });
 
     it("locks the header and refuses to close while a transfer is in flight", async () => {

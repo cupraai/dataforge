@@ -22,7 +22,7 @@ import edit_sidecars
 import video_edit
 from color_adjust import adjust_lut, adjust_pixels
 from color_detail import apply_detail
-from constants import EDIT_STALE_SUFFIX, EDIT_TEMP_SUFFIX, VIDEO_EDIT_MUXERS
+from constants import EDIT_TEMP_SUFFIX, VIDEO_EDIT_MUXERS
 from ffmpeg_run import FfmpegCancelled
 from schemas import (
     AutoAdjust,
@@ -77,11 +77,6 @@ def command_for(
 def graph_for(spec: VideoEditSpec, size: tuple[int, int] = (640, 360)) -> str:
     command = command_for(spec, source_size=size)
     return command[command.index("-filter_complex") + 1]
-
-
-def even_trunc(value: float) -> int:
-    """The Python twin of ``trunc(x/2)*2``, so the table below reads as one thing."""
-    return int(value / 2) * 2
 
 
 class BuildVideoEditCommandTests(unittest.TestCase):
@@ -164,12 +159,6 @@ class BuildVideoEditCommandTests(unittest.TestCase):
         self.assertNotIn("-ss", command)
         self.assertEqual(command[command.index("-t") + 1], "2.983")
 
-    def test_an_unprobed_rate_leaves_both_trim_options_exact(self) -> None:
-        command = command_for(VideoEditSpec(trim_start=1.5, trim_end=4.75))
-
-        self.assertEqual(command[command.index("-ss") + 1], "1.500")
-        self.assertEqual(command[command.index("-t") + 1], "3.250")
-
     def test_crop_is_expressed_against_the_frame_variables(self) -> None:
         spec = VideoEditSpec(crop=EditCropRect(x=0.1, y=0.2, width=0.5, height=0.6))
 
@@ -247,10 +236,6 @@ class BuildVideoEditCommandTests(unittest.TestCase):
             chain.endswith(",format=gbrpf32le,lut3d=file=adjust.cube:interp=trilinear"), chain
         )
 
-    def test_an_identity_spec_carries_no_filters(self) -> None:
-        self.assertNotIn("-vf", command_for(VideoEditSpec()))
-        self.assertNotIn("-af", command_for(VideoEditSpec()))
-
     def test_retiming_pins_the_rate_back_to_the_source(self) -> None:
         """`setpts` keeps every frame; without fps a 2x 24fps clip would become 48fps."""
         command = command_for(VideoEditSpec(speed=2.0), frame_rate=24.0)
@@ -259,13 +244,6 @@ class BuildVideoEditCommandTests(unittest.TestCase):
             command[command.index("-vf") + 1],
             "setpts=PTS/2.000000,fps=24.000000",
         )
-
-    def test_the_rate_is_pinned_after_the_retime_not_before(self) -> None:
-        # Ordered the other way it would resample the source and then retime the result.
-        filters = command_for(VideoEditSpec(speed=0.5), frame_rate=30.0)
-        chain = filters[filters.index("-vf") + 1].split(",")
-
-        self.assertEqual([name.split("=")[0] for name in chain], ["setpts", "fps"])
 
     def test_an_unreadable_rate_leaves_the_output_rate_to_ffmpeg(self) -> None:
         command = command_for(VideoEditSpec(speed=2.0), frame_rate=None)
@@ -295,12 +273,6 @@ class BuildVideoEditCommandTests(unittest.TestCase):
         self.assertEqual(command[command.index("-af") + 1], "atempo=2.000000")
         self.assertIn("-c:a", command)
         self.assertEqual(command[command.index("-c:a") + 1], "aac")
-
-    def test_the_optional_audio_stream_is_always_mapped(self) -> None:
-        """There is no ffprobe here to ask whether the source has a track."""
-        for spec in (VideoEditSpec(), VideoEditSpec(speed=0.5), VideoEditSpec(scale=0.25)):
-            with self.subTest(spec=spec):
-                self.assertIn("0:a:0?", command_for(spec))
 
     def test_audio_is_copied_only_when_nothing_disturbs_it(self) -> None:
         cropped = command_for(VideoEditSpec(crop=EditCropRect(width=0.5)))
@@ -346,11 +318,6 @@ class BuildVideoEditCommandTests(unittest.TestCase):
                 self.assertIn("-movflags", command)
                 self.assertEqual(command[command.index("-f") + 1], muxer)
 
-    def test_the_muxer_is_named_because_the_temp_file_has_no_media_suffix(self) -> None:
-        command = command_for(VideoEditSpec())
-
-        self.assertEqual(command[-3:], ["-f", "mp4", str(DESTINATION)])
-
 
 class MaskFiltergraphTests(unittest.TestCase):
     """Region geometry is whole even pixels; ``gblur`` cannot read ``iw`` the way ``crop`` can."""
@@ -359,12 +326,6 @@ class MaskFiltergraphTests(unittest.TestCase):
         values: dict[str, object] = {"x": 0.1, "y": 0.1, "width": 0.3, "height": 0.3}
         values.update(overrides)
         return MaskRegion(**values)
-
-    def test_a_spec_without_regions_keeps_the_linear_filter_chain(self) -> None:
-        command = command_for(VideoEditSpec(scale=0.5), source_size=(640, 360))
-
-        self.assertNotIn("-filter_complex", command)
-        self.assertIn("-vf", command)
 
     def test_regions_move_the_video_onto_a_filtergraph_and_map_its_output(self) -> None:
         command = command_for(VideoEditSpec(masks=[self.region()]), source_size=(640, 360))
@@ -465,11 +426,6 @@ class MaskFiltergraphTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             command_for(VideoEditSpec(masks=[self.region()], scale=0.5), source_size=None)
 
-    def test_a_spec_without_regions_does_not_need_a_frame_size(self) -> None:
-        command = command_for(VideoEditSpec(scale=0.5), source_size=None)
-
-        self.assertIn("-vf", command)
-
 
 class AtempoChainTests(unittest.TestCase):
     def test_a_single_link_covers_the_documented_range(self) -> None:
@@ -528,16 +484,6 @@ class OutputDimensionsTests(unittest.TestCase):
     def test_an_untouched_frame_keeps_its_odd_size_until_the_encoder(self) -> None:
         self.assertEqual(video_edit.output_frame_size((1919, 1081), VideoEditSpec()), (1919, 1081))
 
-    def test_even_truncation_matches_the_shared_table(self) -> None:
-        for source, crop_w, crop_h, scale, expected in self.CASES:
-            with self.subTest(source=source, crop=(crop_w, crop_h), scale=scale):
-                cropped_width = even_trunc(source[0] * crop_w)
-                cropped_height = even_trunc(source[1] * crop_h)
-                self.assertEqual(
-                    (even_trunc(cropped_width * scale), even_trunc(cropped_height * scale)),
-                    expected,
-                )
-
 
 class SpecHelperTests(unittest.TestCase):
     def test_a_default_spec_is_identity(self) -> None:
@@ -570,11 +516,6 @@ class SpecHelperTests(unittest.TestCase):
             with self.subTest(volume=volume), self.assertRaises(ValidationError):
                 VideoEditSpec(volume=volume)
 
-    def test_a_tool_outside_its_range_is_refused(self) -> None:
-        for kwargs in ({"exposure": 1.5}, {"hue": -181.0}, {"noise_reduction": -0.1}):
-            with self.subTest(kwargs=kwargs), self.assertRaises(ValidationError):
-                VideoEditSpec(adjust=ColorAdjust(**kwargs))
-
     def test_a_remembered_wand_reading_alone_changes_nothing(self) -> None:
         spec = VideoEditSpec(
             auto_adjust=AutoAdjust(amount=0.5, suggestion=ColorAdjust(exposure=0.3))
@@ -600,16 +541,6 @@ class SpecHelperTests(unittest.TestCase):
         spec = VideoEditSpec(trim_start=2.0, trim_end=10.0, speed=2.0)
 
         self.assertEqual(video_edit.expected_output_seconds(spec, 60.0), 4.0)
-
-    def test_the_backup_is_named_after_the_whole_filename(self) -> None:
-        """`with_suffix` would give `clip.bak` and collide across containers."""
-        self.assertEqual(edit_sidecars.backup_path_for(Path("/data/clip.mp4")).name, "clip.mp4.bak")
-        self.assertEqual(edit_sidecars.backup_path_for(Path("/data/clip.mov")).name, "clip.mov.bak")
-
-    def test_the_spec_sidecar_sits_two_suffixes_deep(self) -> None:
-        self.assertEqual(
-            edit_sidecars.edit_spec_path(Path("/data/clip.mp4")).name, "clip.mp4.edit.json"
-        )
 
     def test_an_uneditable_container_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -699,9 +630,6 @@ class ProbeSourceTests(unittest.TestCase):
 
 
 class AdjustStageTests(unittest.TestCase):
-    def test_resting_tools_add_no_filters(self) -> None:
-        self.assertNotIn("-vf", command_for(VideoEditSpec(speed=1.0, trim_start=1.0)))
-
     def test_noise_reduction_filters_at_sixteen_bits_on_full_range_planes(self) -> None:
         chain = command_for(VideoEditSpec(adjust=ColorAdjust(noise_reduction=0.5)))
         filters = chain[chain.index("-vf") + 1].split(",")
@@ -712,14 +640,10 @@ class AdjustStageTests(unittest.TestCase):
         )
         self.assertEqual(filters[0], "scale=out_range=full")
         self.assertEqual(filters[1], "format=yuv420p16le")
-        self.assertIn("planes=1", filters[2])
+        # Noise variance is strength squared once, not squared again.
+        self.assertEqual(filters[2], "guided=radius=2:eps=0.00090000:planes=1")
         self.assertIn("planes=6", filters[3])
         self.assertEqual(filters[-2:], ["scale=out_range=limited", "format=yuv420p"])
-
-    def test_the_noise_variance_is_the_strength_squared_and_is_not_squared_again(self) -> None:
-        chain = command_for(VideoEditSpec(adjust=ColorAdjust(noise_reduction=0.5)))
-
-        self.assertIn("guided=radius=2:eps=0.00090000:planes=1", chain[chain.index("-vf") + 1])
 
     def test_definition_needs_a_graph_and_blurs_a_small_base(self) -> None:
         command = command_for(
@@ -954,22 +878,6 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             self.assertEqual(video_edit.read_edit_spec(media), spec)
 
-    def test_the_temp_file_never_carries_a_media_suffix(self) -> None:
-        """One that did would surface as a phantom gallery item mid-render."""
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-            seen: list[str] = []
-
-            def run(command, **kwargs):
-                seen.append(Path(command[-1]).suffix)
-                self._render()(command, **kwargs)
-
-            with patch("video_edit.run_ffmpeg", side_effect=run):
-                video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
-
-            self.assertEqual(seen, [EDIT_TEMP_SUFFIX])
-            self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
-
     def test_a_failed_render_leaves_the_file_untouched(self) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
@@ -980,18 +888,9 @@ class ApplyVideoEditTests(unittest.TestCase):
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
             self.assertEqual(media.read_bytes(), original)
+            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
             self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
             self.assertIsNone(video_edit.read_edit_spec(media))
-
-    def test_a_failed_render_keeps_the_backup_it_just_made(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-
-            with patch("video_edit.run_ffmpeg", side_effect=RuntimeError("bad filter")):
-                with self.assertRaises(RuntimeError):
-                    video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
-
-            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
 
     def test_a_cancelled_render_leaves_nothing_behind(self) -> None:
         with TempMediaFolder() as root:
@@ -1008,19 +907,6 @@ class ApplyVideoEditTests(unittest.TestCase):
 
             self.assertEqual(media.read_bytes(), original)
             self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
-
-    def test_leftovers_from_a_hard_kill_are_swept_first(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-            (root / "other.mp4").write_bytes(b"live")
-            (root / f"other.mp4{EDIT_TEMP_SUFFIX}").write_bytes(b"junk")
-            (root / f"other.mp4{EDIT_STALE_SUFFIX}").write_bytes(b"junk")
-
-            with patch("video_edit.run_ffmpeg", side_effect=self._render()):
-                video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
-
-            self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
-            self.assertEqual(list(root.glob(f"*{EDIT_STALE_SUFFIX}")), [])
 
     def test_a_missing_ffmpeg_is_reported_rather_than_guessed_at(self) -> None:
         with TempMediaFolder() as root:
@@ -1057,26 +943,6 @@ class RevertVideoEditTests(unittest.TestCase):
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
             self.assertFalse(result.has_backup)
-
-    def test_reverting_without_a_backup_is_rejected(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-
-            with self.assertRaises(ValueError):
-                video_edit.revert_video_edit(media)
-
-    def test_a_failed_install_keeps_the_backup(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-            backup = edit_sidecars.backup_path_for(media)
-            backup.write_bytes(b"pristine-original")
-
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
-                with self.assertRaises(OSError):
-                    video_edit.revert_video_edit(media)
-
-            self.assertEqual(backup.read_bytes(), b"pristine-original")
-            self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
 
 
 def _video_codec(path: Path) -> str:

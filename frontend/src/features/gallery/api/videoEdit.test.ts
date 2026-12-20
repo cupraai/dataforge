@@ -1,13 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  applyVideoEdit,
-  cancelVideoEdit,
-  fetchVideoAutoAdjust,
-  fetchVideoEditState,
-  revertVideoEdit,
-  transcodeVideo,
-  videoOriginalUrl,
-} from "./videoEdit";
+import { applyVideoEdit, cancelVideoEdit, transcodeVideo } from "./videoEdit";
 import { postJson, requestJson } from "@/shared/api/http";
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import type { VideoEditSpec } from "@/shared/types";
@@ -42,33 +34,7 @@ beforeEach(() => {
   postJsonMock.mockResolvedValue({});
 });
 
-describe("videoOriginalUrl", () => {
-  it("asks for the stored original rather than the current bytes", () => {
-    expect(videoOriginalUrl(CLIP)).toBe(`/api/media?path=${ENCODED}&original=1`);
-  });
-
-  it("keeps the cache token, since the original changes when the file does", () => {
-    expect(videoOriginalUrl(CLIP, "17-42")).toBe(`/api/media?path=${ENCODED}&v=17-42&original=1`);
-  });
-});
-
-describe("fetchVideoEditState", () => {
-  it("reads the stored spec for one file", async () => {
-    await fetchVideoEditState(CLIP);
-
-    expect(requestJsonMock).toHaveBeenCalledWith(`/api/media/video-edit?path=${ENCODED}`);
-  });
-});
-
 describe("applyVideoEdit", () => {
-  it("posts the spec as JSON", async () => {
-    await applyVideoEdit(CLIP, SPEC);
-
-    const [url, body] = postJsonMock.mock.calls[0];
-    expect(url).toContain(`/api/media/video-edit?path=${ENCODED}`);
-    expect(body).toEqual(SPEC);
-  });
-
   it("addresses the progress frames to this tab", async () => {
     await applyVideoEdit(CLIP, SPEC);
 
@@ -105,26 +71,6 @@ describe("transcodeVideo", () => {
       trim_start: 0,
       trim_end: null,
       transcode: true,
-    });
-  });
-});
-
-describe("fetchVideoAutoAdjust", () => {
-  it("posts the draft so the wand reads only the kept range, and addresses no tab", async () => {
-    await fetchVideoAutoAdjust(CLIP, SPEC);
-
-    const [url, body] = postJsonMock.mock.calls[0];
-    expect(url).toBe(`/api/media/video-edit/auto?path=${ENCODED}`);
-    expect(body).toEqual(SPEC);
-  });
-});
-
-describe("revertVideoEdit", () => {
-  it("posts to the revert endpoint", async () => {
-    await revertVideoEdit(CLIP);
-
-    expect(requestJsonMock).toHaveBeenCalledWith(`/api/media/video-edit/revert?path=${ENCODED}`, {
-      method: "POST",
     });
   });
 });

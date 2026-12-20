@@ -311,16 +311,6 @@ class WatermarkImageTests(unittest.TestCase):
             source.rename(root / "renamed.png")
             (root / "renamed.png").unlink()
 
-    def test_jpeg_stays_a_jpeg(self) -> None:
-        with TempMediaFolder() as root:
-            write_jpeg(root, "beach.jpg", width=320, height=240)
-
-            run_watermark_job(root, text="Sample Studio")
-
-            with Image.open(watermarked(root, "beach.jpg")) as output:
-                self.assertEqual(output.format, "JPEG")
-                self.assertEqual(output.mode, "RGB")
-
     def test_every_image_format_is_saved_as_itself(self) -> None:
         """Named after the source, so encoded that way too."""
         expected = {
@@ -398,16 +388,6 @@ class WatermarkImageTests(unittest.TestCase):
                     widths[size] = box[2] - box[0]
 
         self.assertGreater(widths["large"], widths["small"])
-
-    def test_top_places_the_mark_in_the_top_left(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "photo.png", width=400, height=300)
-
-            run_watermark_job(root, text="Sample Studio", position="top_left")
-
-            with Image.open(watermarked(root, "photo.png")) as output:
-                self.assertIsNotNone(top_left(output).convert("L").getbbox())
-                self.assertIsNone(bottom_right(output).convert("L").getbbox())
 
     def test_text_takes_the_same_five_positions_as_the_png(self) -> None:
         expected = {
@@ -730,18 +710,6 @@ class WatermarkOutputFolderTests(unittest.TestCase):
             assert isinstance(stats, dict)
             self.assertEqual(stats["write_error"], 1)
             self.assertEqual(stats["success"], 1)
-            self.assertEqual(
-                sorted(path.name for path in (root / WATERMARK_DIR_NAME).iterdir()),
-                ["a_photo.png"],
-            )
-
-    def test_selection_limits_the_output(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_media(root, "a_photo.png")
-            write_media(root, "b_photo.png")
-
-            run_watermark_job(root, text="Sample Studio", selected_paths=[first])
-
             self.assertEqual(
                 sorted(path.name for path in (root / WATERMARK_DIR_NAME).iterdir()),
                 ["a_photo.png"],

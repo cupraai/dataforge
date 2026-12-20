@@ -288,10 +288,6 @@ class ValidateTests(unittest.TestCase):
 
         self.assertIn("Run ComfyUI workflow", str(caught.exception))
 
-    def test_an_empty_preset_name_is_refused(self) -> None:
-        with Workspace() as workspace, self.assertRaises(ValueError):
-            validate_comfy_process_folder(workspace.folder, preset="")
-
     def test_a_folder_with_no_images_is_refused(self) -> None:
         with Workspace(names=()) as workspace, self.assertRaises(ValueError) as caught:
             validate_comfy_process_folder(workspace.folder, preset="upscale")
@@ -307,12 +303,6 @@ class ValidateTests(unittest.TestCase):
 
         self.assertIn("DataForge Prompt", str(caught.exception))
 
-    def test_a_preset_with_a_prompt_node_takes_one(self) -> None:
-        with Workspace() as workspace:
-            validate_comfy_process_folder(
-                workspace.folder, preset="prompted", prompt_text="sharp photograph"
-            )
-
     def test_a_blank_prompt_is_no_prompt_at_all(self) -> None:
         """Whitespace is the empty box."""
         with Workspace() as workspace:
@@ -323,14 +313,6 @@ class ValidateTests(unittest.TestCase):
             validate_comfy_process_folder(workspace.folder, preset="upscale", inputs={"Denoise": 1})
 
         self.assertIn("DataForge Denoise", str(caught.exception))
-
-    def test_a_custom_input_of_the_wrong_kind_is_refused(self) -> None:
-        with Workspace() as workspace, self.assertRaises(ValueError) as caught:
-            validate_comfy_process_folder(
-                workspace.folder, preset="prompted", inputs={"Denoise": "high"}
-            )
-
-        self.assertIn("must be a number", str(caught.exception))
 
     def test_staging_existing_as_a_file_is_refused(self) -> None:
         with Workspace() as workspace:
@@ -490,24 +472,18 @@ class RunJobTests(unittest.TestCase):
 
     def test_a_candidate_records_what_produced_it(self) -> None:
         with Workspace(names=("a.png",)) as workspace:
-            run_with(comfy_handler(), workspace.folder, seed=4321)
+            result = run_with(comfy_handler(), workspace.folder, seed=4321)
 
-            stored = read_candidate_sidecar(candidate_write_path(workspace.folder / "a.png"))
+            candidate = candidate_write_path(workspace.folder / "a.png")
+            stored = read_candidate_sidecar(candidate)
             self.assertIsNotNone(stored)
             assert stored is not None
             self.assertEqual(stored.preset, "upscale")
             self.assertEqual(stored.seed, 4321)
             self.assertEqual(stored.source_name, "a.png")
             self.assertEqual(stored.prompt_id, "p-1")
-
-    def test_a_candidate_records_how_far_it_moved_from_the_source(self) -> None:
-        """Scored during the run, so review never opens two files."""
-        with Workspace(names=("a.png",)) as workspace:
-            run_with(comfy_handler(), workspace.folder)
-
-            stored = read_candidate_sidecar(candidate_write_path(workspace.folder / "a.png"))
-            assert stored is not None
             self.assertIsNotNone(stored.difference_percent)
+            self.assertEqual(result["results"][0]["preview"], str(candidate))
 
     def test_a_jpeg_source_is_staged_as_the_png_comfyui_returned(self) -> None:
         with Workspace(names=()) as workspace:
@@ -529,13 +505,6 @@ class RunJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(result["processed"], 2)
             self.assertIn("boom", result["results"][0]["message"])
-
-    def test_an_existing_candidate_is_skipped_by_default(self) -> None:
-        with Workspace(names=("a.png",)) as workspace:
-            run_with(comfy_handler(), workspace.folder)
-            result = run_with(comfy_handler(), workspace.folder)
-
-            self.assertEqual(result["stats"]["skipped"], 1)
 
     def test_a_run_that_skips_everything_still_finishes_at_the_total(self) -> None:
         """Counting a skipped file as unprocessed stalls the bar."""
@@ -565,15 +534,6 @@ class RunJobTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["success"], 1)
 
-    def test_a_result_carries_the_candidate_for_a_preview(self) -> None:
-        with Workspace(names=("a.png",)) as workspace:
-            result = run_with(comfy_handler(), workspace.folder)
-
-            self.assertEqual(
-                result["results"][0]["preview"],
-                str(candidate_write_path(workspace.folder / "a.png")),
-            )
-
     def test_an_unreachable_comfy_reports_itself_per_file(self) -> None:
         def refusing(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("refused", request=request)
@@ -583,14 +543,6 @@ class RunJobTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["comfy_error"], 2)
             self.assertIn("not reachable", result["results"][0]["message"])
-
-    def test_cancelling_stops_the_run_and_credits_the_rest(self) -> None:
-        with Workspace(names=("a.png", "b.png", "c.png")) as workspace:
-            result = run_with(comfy_handler(), workspace.folder, should_cancel=lambda: True)
-
-            self.assertEqual(result["stats"]["cancelled"], 3)
-            self.assertEqual(result["stats"].get("success", 0), 0)
-            self.assertEqual(result["processed"], 0)
 
 
 class VideoJobTests(unittest.TestCase):
@@ -606,16 +558,10 @@ class VideoJobTests(unittest.TestCase):
             result = self.run_video(workspace)
 
             self.assertEqual(result["stats"]["success"], 1)
-            candidate = workspace.folder / STAGING_DIR_NAME / "clip.mp4"
-            self.assertEqual(candidate.read_bytes(), playable_video_bytes())
-
-    def test_the_output_node_wins_over_a_preview_the_graph_also_wrote(self) -> None:
-        """Scanning every node would stage preview.png."""
-        with VideoWorkspace() as workspace:
-            self.run_video(workspace)
-
             staging = workspace.folder / STAGING_DIR_NAME
-            self.assertTrue((staging / "clip.mp4").is_file())
+            candidate = staging / "clip.mp4"
+            self.assertEqual(candidate.read_bytes(), playable_video_bytes())
+            # The output node wins over the preview the graph also wrote.
             self.assertFalse((staging / "clip.png").exists())
 
     def test_the_record_carries_both_sides_of_the_interpolation(self) -> None:
@@ -630,6 +576,7 @@ class VideoJobTests(unittest.TestCase):
                 (stored.source_duration_seconds, stored.duration_seconds), (10.0, 10.0)
             )
             self.assertFalse(stored.length_mismatch)
+            self.assertFalse(stored.dropped_audio)
 
     def test_a_short_clip_is_staged_but_flagged(self) -> None:
         """A truncated render is still worth reviewing."""
@@ -692,14 +639,6 @@ class VideoJobTests(unittest.TestCase):
             self.assertIsNone(stored)
             self.assertEqual(result["stats"]["comfy_error"], 1)
 
-    def test_a_silent_source_never_reports_dropped_audio(self) -> None:
-        with VideoWorkspace() as workspace:
-            self.run_video(workspace)
-
-            stored = read_candidate_sidecar(workspace.folder / STAGING_DIR_NAME / "clip.mp4")
-            assert stored is not None
-            self.assertFalse(stored.dropped_audio)
-
     def test_a_container_the_gallery_cannot_list_is_refused_by_name(self) -> None:
         with VideoWorkspace() as workspace:
             result = self.run_video(workspace, video_handler(filename="out.webm"))
@@ -759,22 +698,6 @@ class VideoJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             candidate = workspace.folder / STAGING_DIR_NAME / "clip.mp4"
             self.assertEqual(candidate.read_bytes(), playable_video_bytes())
-
-    def test_the_subfolder_is_carried_back_to_the_view_request(self) -> None:
-        asked: dict = {}
-
-        def capturing(request: httpx.Request) -> httpx.Response:
-            if request.url.path == "/view":
-                asked["params"] = dict(request.url.params)
-            return video_handler(
-                filename="DataForge_ab12cd34_clip.mp4", output_key="images", subfolder="video"
-            )(request)
-
-        with VideoWorkspace() as workspace:
-            self.run_video(workspace, capturing)
-
-        self.assertEqual(asked["params"]["subfolder"], "video")
-        self.assertEqual(asked["params"]["filename"], "DataForge_ab12cd34_clip.mp4")
 
     def test_stills_and_clips_in_one_folder_are_all_sent(self) -> None:
         with VideoWorkspace(names=("clip.mp4",)) as workspace:

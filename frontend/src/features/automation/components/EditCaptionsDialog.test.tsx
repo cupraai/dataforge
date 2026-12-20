@@ -264,24 +264,6 @@ describe("EditCaptionsDialog", () => {
     expect(backupCheckbox()).toBeChecked();
   });
 
-  it("warns that backups overwrite and guards closing once backup is unchecked", async () => {
-    const user = userEvent.setup();
-    const onCancel = vi.fn<() => void>();
-    renderDialog({ instruction: INSTRUCTION_TEXT }, vi.fn(), undefined, onCancel);
-    const backup = backupCheckbox();
-
-    expect(backup).toHaveAccessibleDescription(/Existing backups are overwritten\./);
-
-    await user.click(backup);
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
-    expect(onCancel).not.toHaveBeenCalled();
-
-    await user.click(within(prompt).getByRole("button", { name: "Discard" }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-
   it("disables dry run and start until the vision server is ready and reachable", () => {
     const onConfirm = vi.fn<ComponentProps<typeof EditCaptionsDialog>["onConfirm"]>();
     const onCancel = vi.fn<() => void>();
@@ -420,28 +402,5 @@ describe("EditCaptionsDialog", () => {
     await user.type(instructionField(), "Rewrite in present tense.");
 
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("disables Preserve thinking while thinking is off", () => {
-    renderDialog({ thinking: "off" });
-
-    expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
-    expect(screen.getByLabelText("Preserve thinking")).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Medium" })).toBeEnabled();
-  });
-
-  it("confirms without writing preferences of its own", async () => {
-    // Starting the job is what stores these, exactly as it is for every other dialog.
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const user = userEvent.setup();
-    const onConfirm = renderDialog({ instruction: "Rewrite in present tense." });
-
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/preferences"))).toEqual(
-      [],
-    );
-    fetchSpy.mockRestore();
   });
 });

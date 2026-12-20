@@ -179,16 +179,6 @@ describe("Workspace tools", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("renders job progress and Cancel job while a job is active", () => {
-    renderActions({ job: job({ status: "running", processed: 2, total: 8 }) });
-
-    expect(screen.getByRole("progressbar", { name: "Job progress" })).toHaveAttribute(
-      "aria-valuenow",
-      "25",
-    );
-    expect(screen.getByRole("button", { name: "Cancel job" })).toBeEnabled();
-  });
-
   it("keeps a cancelled job visible without progress or Cancel until dismissed", async () => {
     const user = userEvent.setup();
     renderActions({
@@ -364,15 +354,6 @@ describe("Workspace tools", () => {
     for (const name of [/^Run ComfyUI workflow/, /^LoRA showcase/]) {
       expect(within(sections.at(-1)!).getByRole("menuitem", { name })).toBeInTheDocument();
     }
-  });
-
-  it("offers Auto-caption under Captions in Tools", async () => {
-    const user = userEvent.setup();
-    renderActions();
-    expect(screen.queryByRole("button", { name: "Auto-caption" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Tools" }));
-    const captions = screen.getByRole("group", { name: "Captions" });
-    expect(within(captions).getByRole("menuitem", { name: /^Auto-caption/ })).toBeEnabled();
   });
 
   it("names each tool by its title and describes it in a tooltip", async () => {

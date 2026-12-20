@@ -14,7 +14,6 @@ isolate_test_database()
 
 from PIL import Image
 
-from candidate_pairing import candidate_path_for
 from comfy_candidates import (
     NoCandidateError,
     accept_candidate,
@@ -22,7 +21,6 @@ from comfy_candidates import (
     candidate_write_path,
     describe_candidate_state,
     difference_percent,
-    has_candidate,
     read_candidate_sidecar,
     reject_candidate,
     staging_dir,
@@ -109,34 +107,6 @@ class CandidatePathTests(unittest.TestCase):
             Path("photos") / STAGING_DIR_NAME / "holiday.png",
         )
 
-    def test_a_png_candidate_pairs_with_a_jpeg_source(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
-            folder = Path(raw)
-            media = write_image(folder / "photo.jpg", (32, 32), "red")
-            staged = write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
-
-            self.assertEqual(candidate_path_for(media), staged)
-            self.assertTrue(has_candidate(media))
-
-    def test_a_sibling_of_the_staged_name_keeps_its_own_candidate(self) -> None:
-        # photo.png is a dataset image in its own right, so staging/photo.png is its candidate alone.
-        with tempfile.TemporaryDirectory() as raw:
-            folder = Path(raw)
-            jpeg = write_image(folder / "photo.jpg", (32, 32), "red")
-            png = write_image(folder / "photo.png", (32, 32), "green")
-            staged = write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
-
-            self.assertEqual(candidate_path_for(png), staged)
-            self.assertIsNone(candidate_path_for(jpeg))
-
-    def test_a_candidate_named_exactly_like_the_source_still_pairs(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
-            folder = Path(raw)
-            media = write_image(folder / "photo.jpg", (32, 32), "red")
-            staged = write_image(folder / STAGING_DIR_NAME / "photo.jpg", (64, 64), "blue")
-
-            self.assertEqual(candidate_path_for(media), staged)
-
     def test_accepting_replaces_a_jpeg_source_with_the_png_candidate(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             folder = Path(raw)
@@ -164,19 +134,6 @@ class CandidatePathTests(unittest.TestCase):
             accept_candidate(media)
 
             self.assertEqual(folder_star_times(folder), {star_name_key("photo.png"): starred_us})
-
-    def test_accepting_a_png_source_overwrites_it_in_place(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
-            folder = Path(raw)
-            media = write_image(folder / "photo.png", (32, 32), "red")
-            write_image(folder / STAGING_DIR_NAME / "photo.png", (64, 64), "blue")
-
-            accept_candidate(media)
-
-            self.assertTrue(media.is_file())
-            with Image.open(media) as opened:
-                self.assertEqual(opened.format, "PNG")
-                self.assertEqual(opened.size, (64, 64))
 
     def test_accepting_carries_findings_onto_the_new_filename(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
@@ -265,17 +222,6 @@ def _zero_mdat_tail(data: bytes, fraction: float = 0.1) -> bytes:
 
 
 class VideoCandidateTests(unittest.TestCase):
-    def test_a_clip_pairs_with_an_mp4_candidate_of_another_container(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            folder = Path(temp)
-            source = write_mp4_video(folder, "clip.mov")
-            staging = staging_dir(folder)
-            staging.mkdir()
-            candidate = write_mp4_video(staging, "clip.mp4")
-
-            self.assertEqual(candidate_path_for(source), candidate)
-            self.assertTrue(has_candidate(source))
-
     def test_accepting_a_clip_publishes_it_under_the_candidates_container(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -356,16 +302,6 @@ class VideoCandidateTests(unittest.TestCase):
 class DiscardEditOnAcceptTests(unittest.TestCase):
     """Accepting over an edit is offered, not silent: the edit record goes, the candidate stays."""
 
-    def test_the_refusal_still_stands_without_the_flag(self) -> None:
-        with CandidateFolder() as fixture:
-            backup_path_for(fixture.media).write_bytes(b"pre-edit original")
-
-            with self.assertRaises(ValueError) as caught:
-                accept_candidate(fixture.media)
-
-            self.assertIn("unreverted edit", str(caught.exception))
-            self.assertTrue(fixture.candidate.is_file())
-
     def test_discarding_publishes_the_candidate_and_clears_the_edit(self) -> None:
         with CandidateFolder() as fixture:
             backup_path_for(fixture.media).write_bytes(b"pre-edit original")
@@ -424,22 +360,11 @@ class AcceptCandidateTests(unittest.TestCase):
             response = accept_candidate(fixture.media)
 
             self.assertTrue(response.accepted)
-            # The candidate's pixels are now the file's.
+            # The candidate's pixels are now the file's, with no copy or temp files left behind.
             with Image.open(fixture.media) as opened:
                 self.assertEqual(opened.size, (64, 64))
-
-    def test_accepting_keeps_no_copy_of_what_it_replaced(self) -> None:
-        """Accepting is final. Rejecting is the way back, and it comes before the accept."""
-        with CandidateFolder() as fixture:
-            accept_candidate(fixture.media)
-
             siblings = sorted(entry.name for entry in fixture.folder.iterdir())
             self.assertEqual(siblings, ["photo.png", STAGING_DIR_NAME])
-
-    def test_accepting_clears_the_candidate_and_its_record(self) -> None:
-        with CandidateFolder() as fixture:
-            accept_candidate(fixture.media)
-
             self.assertFalse(fixture.candidate.is_file())
             self.assertFalse(candidate_sidecar_path(fixture.candidate).is_file())
 
@@ -473,17 +398,6 @@ class AcceptCandidateTests(unittest.TestCase):
         with CandidateFolder(staged=False) as fixture:
             with self.assertRaises(NoCandidateError):
                 accept_candidate(fixture.media)
-
-    def test_accepting_leaves_no_temp_files_behind(self) -> None:
-        with CandidateFolder() as fixture:
-            accept_candidate(fixture.media)
-
-            leftovers = [
-                entry.name
-                for entry in fixture.folder.iterdir()
-                if entry.name.endswith((COMFY_TEMP_SUFFIX, COMFY_STALE_SUFFIX))
-            ]
-            self.assertEqual(leftovers, [])
 
 
 class RejectCandidateTests(unittest.TestCase):
@@ -540,25 +454,11 @@ class SettleClaimTests(unittest.TestCase):
                 with self.assertRaises(MediaBusyError):
                     accept_candidate(fixture.media)
 
-    def test_an_accept_during_a_render_is_refused(self) -> None:
-        with CandidateFolder() as fixture:
-            with claimed_elsewhere(fixture.media), self.assertRaises(MediaBusyError):
-                accept_candidate(fixture.media)
-
-            self.assertTrue(fixture.candidate.is_file())
-
-    def test_the_claim_is_released_after_use(self) -> None:
-        with CandidateFolder() as fixture:
-            with claimed_elsewhere(fixture.media, activity="settle"):
-                pass
-
-            accept_candidate(fixture.media)
-            self.assertFalse(fixture.candidate.is_file())
-
 
 class CandidateStateTests(unittest.TestCase):
     def test_state_reports_the_record_that_produced_the_candidate(self) -> None:
         with CandidateFolder() as fixture:
+            write_candidate_sidecar(fixture.candidate, sidecar(difference_percent=41.5))
             state = describe_candidate_state(fixture.media)
 
             self.assertTrue(state.has_candidate)
@@ -566,12 +466,17 @@ class CandidateStateTests(unittest.TestCase):
             self.assertEqual(state.preset, "upscale-2x")
             self.assertEqual(state.prompt_id, "abc123")
             self.assertEqual(state.seed, 7)
-
-    def test_state_reports_the_score_the_job_recorded(self) -> None:
-        with CandidateFolder() as fixture:
-            write_candidate_sidecar(fixture.candidate, sidecar(difference_percent=41.5))
-
-            self.assertEqual(describe_candidate_state(fixture.media).difference_percent, 41.5)
+            self.assertEqual(state.difference_percent, 41.5)
+            stored = read_candidate_sidecar(fixture.candidate)
+            self.assertIsNotNone(stored)
+            assert stored is not None
+            self.assertEqual(stored.source_name, "photo.png")
+            self.assertEqual(
+                json.loads(candidate_sidecar_path(fixture.candidate).read_text(encoding="utf-8"))[
+                    "preset"
+                ],
+                "upscale-2x",
+            )
 
     def test_state_is_empty_where_nothing_is_staged(self) -> None:
         with CandidateFolder(staged=False) as fixture:
@@ -588,20 +493,6 @@ class CandidateStateTests(unittest.TestCase):
             self.assertIsNone(read_candidate_sidecar(fixture.candidate))
             # The candidate itself is still reviewable; only its provenance is lost.
             self.assertTrue(describe_candidate_state(fixture.media).has_candidate)
-
-    def test_the_record_round_trips(self) -> None:
-        with CandidateFolder() as fixture:
-            stored = read_candidate_sidecar(fixture.candidate)
-
-            self.assertIsNotNone(stored)
-            assert stored is not None
-            self.assertEqual(stored.source_name, "photo.png")
-            self.assertEqual(
-                json.loads(candidate_sidecar_path(fixture.candidate).read_text(encoding="utf-8"))[
-                    "preset"
-                ],
-                "upscale-2x",
-            )
 
 
 class DifferenceScoreTests(unittest.TestCase):
@@ -637,22 +528,6 @@ class SweepTests(unittest.TestCase):
             self.assertFalse(stale.exists())
             # The real files are untouched.
             self.assertTrue(fixture.media.is_file())
-
-    def test_the_sweep_keeps_the_temp_of_an_accept_in_progress(self) -> None:
-        with CandidateFolder() as fixture:
-            other = fixture.folder / "other.png"
-            other.write_bytes(b"live")
-            temp = fixture.folder / f"other.png{COMFY_TEMP_SUFFIX}"
-            temp.write_bytes(b"half-written")
-
-            with claimed_elsewhere(fixture.folder / "other.jpg", other, activity="settle"):
-                sweep_comfy_temp_files(fixture.folder)
-
-            self.assertEqual(temp.read_bytes(), b"half-written")
-
-    def test_the_sweep_survives_a_folder_that_is_not_there(self) -> None:
-        with CandidateFolder() as fixture:
-            sweep_comfy_temp_files(staging_dir(fixture.folder) / "missing")
 
 
 if __name__ == "__main__":

@@ -125,32 +125,20 @@ class NormalizeOstrisJobTests(unittest.TestCase):
 
     def test_states_a_save_or_stop_in_progress_as_the_status(self) -> None:
         cases = [
-            ({"status": "running"}, "running"),
-            ({"status": "running", "save_now": 1}, "saving"),
-            ({"status": "running", "info": "Saving model"}, "saving"),
-            ({"status": "running", "stop": 1}, "stopping"),
-            ({"status": "stopping"}, "stopping"),
-            ({"status": "queued"}, "queued"),
+            ({"status": "running"}, "running", True),
+            ({"status": "running", "save_now": 1}, "saving", True),
+            ({"status": "running", "info": "Saving model"}, "saving", True),
+            ({"status": "running", "stop": 1}, "stopping", True),
+            ({"status": "stopping"}, "stopping", False),
+            ({"status": "queued"}, "queued", False),
         ]
-        for fields, expected in cases:
+        for fields, expected, saves_checkpoint in cases:
             with self.subTest(fields=fields):
                 raw_job = {"id": "job-3", "name": "a_train", "job_config": _sample_job_config()}
                 normalized = normalize_ostris_job({**raw_job, **fields})
                 assert normalized is not None
                 self.assertEqual(normalized.status, expected)
-
-    def test_a_queued_job_has_no_checkpoint_to_save(self) -> None:
-        normalized = normalize_ostris_job(
-            {
-                "id": "job-4",
-                "name": "a_train",
-                "status": "queued",
-                "job_config": _sample_job_config(),
-            }
-        )
-
-        assert normalized is not None
-        self.assertFalse(normalized.stop_saves_checkpoint)
+                self.assertEqual(normalized.stop_saves_checkpoint, saves_checkpoint)
 
 
 class OstrisModelLabelTests(unittest.TestCase):

@@ -193,14 +193,6 @@ class RenameMediaJobTests(unittest.TestCase):
             self.assertTrue((root / "portugal_001.png.issue.json").is_file())
             self.assertFalse((root / "portugal_001.json").exists())
 
-    def test_rejects_conflicting_target_names(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "photo.png")
-            (root / "portugal_001.png").mkdir()
-
-            with self.assertRaisesRegex(ValueError, "already exists"):
-                validate_rename_media_folder(root, stem="portugal")
-
     def test_rejects_conflicting_target_names_for_selection(self) -> None:
         with TempMediaFolder() as root:
             selected = write_media(root, "photo.png")

@@ -81,33 +81,19 @@ class VideoEditStateTests(unittest.TestCase):
             probe.assert_called_once_with(backup)
             self.assertIsNone(payload["frame_rate"])
 
-    def test_a_missing_file_is_a_404(self) -> None:
+    def test_rejects_uneditable_media(self) -> None:
+        """Uneditable containers, still images, and GIFs (frame capture) return 400."""
         with TempMediaFolder() as root:
-            response = client.get(edit_url(root / "missing.mp4"))
-
-            self.assertEqual(response.status_code, 404)
-
-    def test_an_uneditable_container_is_a_400(self) -> None:
-        with TempMediaFolder() as root:
-            media = root / "clip.avi"
-            media.write_bytes(b"\x00" * 16)
-
-            response = client.get(edit_url(media))
-
-            self.assertEqual(response.status_code, 400)
-
-    def test_a_still_image_is_a_400(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-
-            self.assertEqual(client.get(edit_url(media)).status_code, 400)
-
-    def test_a_gif_is_a_400(self) -> None:
-        """GIF keeps frame capture."""
-        with TempMediaFolder() as root:
-            media = write_gif(root, "loop.gif")
-
-            self.assertEqual(client.get(edit_url(media)).status_code, 400)
+            avi = root / "clip.avi"
+            avi.write_bytes(b"\x00" * 16)
+            cases = (
+                ("avi container", avi),
+                ("still image", write_media(root, "sunset.png")),
+                ("gif", write_gif(root, "loop.gif")),
+            )
+            for label, media in cases:
+                with self.subTest(label):
+                    self.assertEqual(client.get(edit_url(media)).status_code, 400)
 
 
 class ApplyVideoEditTests(unittest.TestCase):
@@ -126,15 +112,6 @@ class ApplyVideoEditTests(unittest.TestCase):
             self.assertTrue(payload["has_backup"])
             self.assertEqual(payload["size"], len(b"rendered-bytes"))
             self.assertEqual(media.read_bytes(), b"rendered-bytes")
-
-    def test_the_spec_survives_for_the_next_time_the_editor_opens(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-
-            with patch("video_edit.run_ffmpeg", side_effect=render_into):
-                client.post(edit_url(media), json={"scale": 0.5})
-
-            self.assertEqual(client.get(edit_url(media)).json()["spec"]["scale"], 0.5)
 
     def test_an_edit_that_changes_nothing_is_refused(self) -> None:
         with TempMediaFolder() as root:

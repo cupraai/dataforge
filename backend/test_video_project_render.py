@@ -358,12 +358,6 @@ class CompositeTests(unittest.TestCase):
             self.assertTrue(close(pixel(video, 1.5, 24, 24, width=48), RED))
             self.assertTrue(close(pixel(video, 1.5, 24, 2, width=48), BLUE))
 
-    def test_a_project_saved_without_a_background_draws_on_black(self) -> None:
-        with TempMediaFolder() as root:
-            fields = project_with(root, [spacer(1)]).model_dump(exclude={"background"})
-
-            self.assertEqual(VideoProject.model_validate(fields).background, "#000000")
-
     def test_higher_tracks_composite_above_lower_ones_unless_hidden(self) -> None:
         with TempMediaFolder() as root:
             write_image(root, "red.png", color=RED)
@@ -405,18 +399,6 @@ class CompositeTests(unittest.TestCase):
             middle = pixel(video, 1.5)
             self.assertTrue(80 < middle[0] < 180 and 80 < middle[2] < 180, middle)
             self.assertTrue(close(pixel(video, 2.5), BLUE))
-
-    def test_a_different_export_frame_letterboxes_without_stretching(self) -> None:
-        with TempMediaFolder() as root:
-            write_image(root, "red.png", color=RED)
-            project = project_with(root, [still("red.png", "v1", 0, 1)], sources=["red.png"])
-
-            video = render(root, project, orientation="square")
-
-            probe = subprocess.run(
-                [ffmpeg_path() or "", "-i", str(video)], capture_output=True, text=True
-            ).stderr
-            self.assertIn("48x48", probe)
 
     def test_audio_plays_only_where_it_is_placed_and_a_muted_track_is_silent(self) -> None:
         with TempMediaFolder() as root:

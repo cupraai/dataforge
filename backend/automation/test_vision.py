@@ -241,11 +241,6 @@ class FrameBudgetEnvTests(unittest.TestCase):
             self.assertEqual(media_kind_max_pixels("image"), 900_000)
             self.assertEqual(media_kind_max_pixels("video"), 262_144)
 
-    def test_the_two_budgets_are_independent(self) -> None:
-        # The video knob must not drag the still one down.
-        with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": "262144"}):
-            self.assertEqual(media_kind_max_pixels("image"), SETTING_DEFAULTS.image_max_pixels)
-
 
 class VideoFramePixelScaleTests(unittest.TestCase):
     """Per-frame size shrinks between 7s and 15s."""
@@ -282,14 +277,6 @@ class VideoFramePixelScaleTests(unittest.TestCase):
                 video_frame_max_pixels_for_seconds(seconds), SETTING_DEFAULTS.video_frame_max_pixels
             )
 
-    def test_a_configured_budget_is_what_a_short_clip_starts_from(self) -> None:
-        with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": "400000"}):
-            self.assertEqual(video_frame_max_pixels_for_seconds(7), 400_000)
-            self.assertEqual(
-                video_frame_max_pixels_for_seconds(20), SETTING_DEFAULTS.video_frame_min_pixels
-            )
-            self.assertEqual(media_kind_max_pixels("video", seconds=10), 348_304)
-
     def test_a_budget_already_at_the_floor_does_not_grow_for_a_long_clip(self) -> None:
         with patch.dict(os.environ, {"VIDEO_FRAME_MAX_PIXELS": "125000"}):
             self.assertEqual(video_frame_max_pixels_for_seconds(7), 125_000)
@@ -300,23 +287,16 @@ class VideoFramePixelScaleTests(unittest.TestCase):
             media_kind_max_pixels("image", seconds=60), SETTING_DEFAULTS.image_max_pixels
         )
 
-    def test_a_configured_min_is_what_a_long_clip_lands_on(self) -> None:
-        with patch.dict(os.environ, {"VIDEO_FRAME_MIN_PIXELS": "300000"}):
-            self.assertEqual(get_video_frame_min_pixels(), 300_000)
-            self.assertEqual(
-                video_frame_max_pixels_for_seconds(7), SETTING_DEFAULTS.video_frame_max_pixels
-            )
-            self.assertEqual(video_frame_max_pixels_for_seconds(20), 300_000)
-            self.assertEqual(media_kind_max_pixels("video", seconds=10), 767_860)
-
     def test_a_configured_min_and_max_lerp_together(self) -> None:
         with patch.dict(
             os.environ,
             {"VIDEO_FRAME_MAX_PIXELS": "400000", "VIDEO_FRAME_MIN_PIXELS": "300000"},
         ):
+            self.assertEqual(get_video_frame_min_pixels(), 300_000)
             self.assertEqual(video_frame_max_pixels_for_seconds(7), 400_000)
             self.assertEqual(video_frame_max_pixels_for_seconds(20), 300_000)
             self.assertEqual(video_frame_max_pixels_for_seconds(10), 362_500)
+            self.assertEqual(media_kind_max_pixels("video", seconds=10), 362_500)
 
     def test_a_lowered_min_lets_the_resize_go_below_five_hundred_twelve(self) -> None:
         self.assertEqual(get_qwen_min_side_px(), QWEN_MIN_SIDE_PX)
@@ -764,6 +744,12 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
         self.assertEqual(shades[0], 0)
         self.assertEqual(shades[-1], 239)
         self.assertEqual(shades, sorted(shades))
+        timestamps = frames.timestamps
+        assert timestamps is not None
+        self.assertEqual(len(timestamps), len(frames.images))
+        self.assertEqual(timestamps[0], 0.0)
+        self.assertAlmostEqual(timestamps[-1], 239 / 30)
+        self.assertEqual(timestamps, sorted(timestamps))
 
     def test_a_short_clip_is_not_sampled_more_thinly_than_the_floor(self) -> None:
         # The floor keeps a brief clip at eight.
@@ -825,6 +811,7 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
 
                 assert frames is not None
                 self.assertEqual(len(frames.images), VIDEO_KEYFRAME_COUNT)
+                self.assertIsNone(frames.timestamps)
 
     def test_a_derived_count_still_gives_up_on_a_broken_tail(self) -> None:
         # The span ends at frame 149, well past the last decodable one.
@@ -837,38 +824,11 @@ class AdaptiveKeyframeCountTests(unittest.TestCase):
         )
 
     def test_a_clip_that_reports_no_frame_count_keeps_the_fixed_count(self) -> None:
-        # Streamed decode stays on the smaller budget.
+        # Streamed decode stays on the smaller budget and skips timestamps.
         frames = self._extract(FakeCapture(decodable=250, reported=0, fps=30))
 
         assert frames is not None
         self.assertLessEqual(len(frames.images), VIDEO_KEYFRAME_COUNT)
-
-    def test_frames_carry_the_second_they_were_taken_at(self) -> None:
-        # Labels follow the indices the sampler landed on.
-        frames = self._extract(FakeCapture(decodable=240, fps=30))
-
-        assert frames is not None
-        timestamps = frames.timestamps
-        assert timestamps is not None
-        self.assertEqual(len(timestamps), len(frames.images))
-        self.assertEqual(timestamps[0], 0.0)
-        self.assertAlmostEqual(timestamps[-1], 239 / 30)
-        self.assertEqual(timestamps, sorted(timestamps))
-
-    def test_a_clip_with_no_usable_frame_rate_carries_no_timestamps(self) -> None:
-        # No labels from a rejected rate.
-        for fps in (0.0, -30.0, float("nan"), 90_000.0):
-            with self.subTest(fps=fps):
-                frames = self._extract(FakeCapture(decodable=240, fps=fps))
-
-                assert frames is not None
-                self.assertIsNone(frames.timestamps)
-
-    def test_a_streamed_clip_carries_no_timestamps(self) -> None:
-        # The halving stride makes any label a guess.
-        frames = self._extract(FakeCapture(decodable=250, reported=0, fps=30))
-
-        assert frames is not None
         self.assertIsNone(frames.timestamps)
 
     def test_frames_come_back_within_the_multi_frame_pixel_budget(self) -> None:

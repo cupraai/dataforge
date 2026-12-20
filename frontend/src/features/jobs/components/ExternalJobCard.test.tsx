@@ -120,13 +120,6 @@ describe("ExternalJobCard", () => {
     expect(graph.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
-  it("asks a queued run for no loss", async () => {
-    renderWithQueryClient(<ExternalJobCard job={queuedJob} />);
-
-    await waitFor(() => expect(screen.getByText("Queued")).toBeInTheDocument());
-    expect(fetchLoss).not.toHaveBeenCalled();
-  });
-
   it("names the run's own trainer while it waits in the queue", () => {
     renderWithQueryClient(<ExternalJobCard job={{ ...fizgigRun, status: "queued" }} />);
 
@@ -151,28 +144,21 @@ describe("ExternalJobCard", () => {
     expect(screen.getByText("Running")).toBeInTheDocument();
   });
 
-  it("shows a still badge while the run only waits in the queue", () => {
-    const { container } = renderWithQueryClient(<ExternalJobCard job={queuedJob} />);
+  it("renders a queued run still without progress, then spins while stopping", () => {
+    const onStop = vi.fn<(job: ExternalJob) => void>();
+    const { container, rerender } = renderWithQueryClient(
+      <ExternalJobCard job={queuedJob} onStop={onStop} />,
+    );
 
-    expect(badgeIcon(container)).not.toHaveClass("app-icon--spin");
     expect(screen.getByText("Queued")).toBeInTheDocument();
-  });
-
-  it("draws a queued run like a queued internal job, without a progress bar", () => {
-    const { container } = renderWithQueryClient(<ExternalJobCard job={queuedJob} />);
-
+    expect(badgeIcon(container)).not.toHaveClass("app-icon--spin");
     expect(screen.getByRole("article")).toHaveClass("job-card--queued");
     expect(screen.getByRole("article")).not.toHaveClass("job-card--active");
     expect(container.querySelector(".job-card__badge--queued")).toBeInTheDocument();
     expect(screen.getByText("Waiting in the AI-Toolkit queue")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-  });
 
-  it("spins again once a stop is in flight for a queued run", () => {
-    const { container } = renderWithQueryClient(
-      <ExternalJobCard job={queuedJob} onStop={vi.fn<(job: ExternalJob) => void>()} stopping />,
-    );
-
+    rerender(<ExternalJobCard job={queuedJob} onStop={onStop} stopping />);
     expect(badgeIcon(container)).toHaveClass("app-icon--spin");
   });
 
@@ -199,14 +185,5 @@ describe("ExternalJobCard", () => {
       "sample_train_v1",
       expect.any(AbortSignal),
     );
-  });
-
-  it("shows no strip before the run has any samples", async () => {
-    fetchSamples.mockResolvedValue({ samples: [], unit: "step", position: null, available: true });
-
-    const { container } = renderWithQueryClient(<ExternalJobCard job={runningJob} />);
-
-    await waitFor(() => expect(fetchSamples).toHaveBeenCalled());
-    expect(container.querySelector(".training-samples")).not.toBeInTheDocument();
   });
 });

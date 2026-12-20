@@ -213,18 +213,7 @@ describe("WorkflowEditorDialog", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("runs a saved, clean workflow from the editor", async () => {
-    const user = userEvent.setup();
-    const { onRun } = renderEditor([prep], "Prep");
-
-    const runButton = screen.getByRole("button", { name: "Run..." });
-    expect(runButton).toBeEnabled();
-    await user.click(runButton);
-
-    expect(onRun).toHaveBeenCalledExactlyOnceWith("Prep");
-  });
-
-  it("disables Run... while a workflow is unsaved or modified", async () => {
+  it("runs a saved, clean workflow and disables Run... while unsaved or modified", async () => {
     const user = userEvent.setup();
     const first = renderEditor();
 
@@ -234,8 +223,12 @@ describe("WorkflowEditorDialog", () => {
     expect(screen.getByRole("button", { name: "Run..." })).toBeDisabled();
     first.unmount();
 
-    renderEditor([prep], "Prep");
-    expect(screen.getByRole("button", { name: "Run..." })).toBeEnabled();
+    const { onRun } = renderEditor([prep], "Prep");
+    const runButton = screen.getByRole("button", { name: "Run..." });
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+    expect(onRun).toHaveBeenCalledExactlyOnceWith("Prep");
+
     await user.click(screen.getByRole("button", { name: "Remove Strip metadata" }));
     expect(screen.getByRole("button", { name: "Run..." })).toBeDisabled();
   });

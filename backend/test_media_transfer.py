@@ -63,52 +63,74 @@ class PreviewMediaTransferTests(unittest.TestCase):
             self.assertEqual(preview["skipped"], [str(media.resolve())])
 
 
-class MoveMediaWithSidecarsTests(unittest.TestCase):
-    def test_moves_media_and_sidecars(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir = root / "Source"
-            destination_dir = root / "Destination"
-            source_dir.mkdir()
-            destination_dir.mkdir()
+class TransferMediaWithSidecarsTests(unittest.TestCase):
+    def test_transfers_media_and_sidecars(self) -> None:
+        for mode in ("move", "copy"):
+            with self.subTest(mode=mode), TempMediaFolder() as root:
+                source_dir = root / "Source"
+                destination_dir = root / "Destination"
+                source_dir.mkdir()
+                destination_dir.mkdir()
 
-            media = write_media(source_dir, "sunset.png")
-            write_txt_caption(media, "Golden hour.")
-            json_caption = media.with_suffix(".json")
-            json_caption.write_text('{"description": "Golden hour."}\n', encoding="utf-8")
-            issue_file_path(media).write_text('{"fixes":["old"]}', encoding="utf-8")
+                media = write_media(source_dir, "sunset.png")
+                write_txt_caption(media, "Golden hour.")
+                media.with_suffix(".json").write_text(
+                    '{"description": "Golden hour."}\n', encoding="utf-8"
+                )
+                issue_file_path(media).write_text('{"fixes":["old"]}', encoding="utf-8")
 
-            result = transfer_media_with_sidecars(media, destination_dir, mode="move")
+                result = transfer_media_with_sidecars(media, destination_dir, mode=mode)
 
-            destination_media = destination_dir / "sunset.png"
-            self.assertTrue(destination_media.is_file())
-            self.assertFalse(media.exists())
-            self.assertTrue((destination_dir / "sunset.txt").is_file())
-            self.assertTrue((destination_dir / "sunset.json").is_file())
-            self.assertFalse(json_caption.exists())
-            self.assertTrue((destination_dir / "sunset.png.issue.json").is_file())
-            self.assertFalse(media.with_suffix(".txt").exists())
-            self.assertFalse(issue_file_path(media).exists())
-            self.assertEqual(result["source"], str(media))
-            self.assertEqual(result["destination"], str(destination_media))
-            self.assertEqual(
-                set(result["files"]),
-                {"sunset.png", "sunset.txt", "sunset.json", "sunset.png.issue.json"},
-            )
+                names = ("sunset.png", "sunset.txt", "sunset.json", "sunset.png.issue.json")
+                for name in names:
+                    self.assertTrue((destination_dir / name).is_file(), name)
+                    self.assertEqual((source_dir / name).is_file(), mode == "copy", name)
+                self.assertEqual(
+                    (destination_dir / "sunset.txt").read_text(encoding="utf-8"), "Golden hour."
+                )
+                self.assertEqual(result["source"], str(media))
+                self.assertEqual(result["destination"], str(destination_dir / "sunset.png"))
+                self.assertEqual(set(result["files"]), set(names))
 
-    def test_rejects_move_without_overwrite_when_destination_exists(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir = root / "Source"
-            destination_dir = root / "Destination"
-            source_dir.mkdir()
-            destination_dir.mkdir()
+    def test_rejects_transfer_without_overwrite_when_destination_exists(self) -> None:
+        for mode in ("move", "copy"):
+            with self.subTest(mode=mode), TempMediaFolder() as root:
+                source_dir = root / "Source"
+                destination_dir = root / "Destination"
+                source_dir.mkdir()
+                destination_dir.mkdir()
 
-            source = write_media(source_dir, "sunset.png")
-            write_media(destination_dir, "sunset.png")
+                source = write_media(source_dir, "sunset.png")
+                write_media(destination_dir, "sunset.png")
 
-            with self.assertRaises(HTTPException) as ctx:
-                transfer_media_with_sidecars(source, destination_dir, mode="move")
+                with self.assertRaises(HTTPException) as ctx:
+                    transfer_media_with_sidecars(source, destination_dir, mode=mode)
 
-            self.assertEqual(ctx.exception.status_code, 409)
+                self.assertEqual(ctx.exception.status_code, 409)
+                self.assertTrue(source.is_file())
+
+    def test_replacing_drops_sidecars_the_source_does_not_have(self) -> None:
+        for mode in ("move", "copy"):
+            with self.subTest(mode=mode), TempMediaFolder() as root:
+                source_dir = root / "Source"
+                destination_dir = root / "Destination"
+                source_dir.mkdir()
+                destination_dir.mkdir()
+
+                media = write_media(source_dir, "sunset.png")
+                write_txt_caption(media, "Golden hour.")
+                existing = write_media(destination_dir, "sunset.png")
+                write_txt_caption(existing, "Stale.")
+                issue_file_path(existing).write_text('{"fixes":["stale"]}', encoding="utf-8")
+
+                transfer_media_with_sidecars(media, destination_dir, overwrite=True, mode=mode)
+
+                self.assertEqual(
+                    (destination_dir / "sunset.txt").read_text(encoding="utf-8"),
+                    "Golden hour.",
+                )
+                self.assertFalse(issue_file_path(destination_dir / "sunset.png").exists())
+                self.assertEqual(media.is_file(), mode == "copy")
 
 
 def _blocking_replace(blocked: str):
@@ -291,27 +313,6 @@ class AbortedMoveTests(unittest.TestCase):
                 "The caption already in the dataset.",
             )
 
-    def test_replacing_drops_sidecars_the_source_does_not_have(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir = root / "Source"
-            destination_dir = root / "Destination"
-            source_dir.mkdir()
-            destination_dir.mkdir()
-
-            media = write_media(source_dir, "sunset.png")
-            write_txt_caption(media, "Golden hour.")
-            existing = write_media(destination_dir, "sunset.png")
-            write_txt_caption(existing, "Stale.")
-            issue_file_path(existing).write_text('{"fixes":["stale"]}', encoding="utf-8")
-
-            transfer_media_with_sidecars(media, destination_dir, overwrite=True, mode="move")
-
-            self.assertEqual(
-                (destination_dir / "sunset.txt").read_text(encoding="utf-8"),
-                "Golden hour.",
-            )
-            self.assertFalse(issue_file_path(destination_dir / "sunset.png").exists())
-
 
 @patch("file_write.LOCKED_RETRY_DELAYS", ())
 class TransferRollbackTests(unittest.TestCase):
@@ -465,46 +466,6 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
         destination_dir.mkdir()
         return source_dir, destination_dir
 
-    def test_copies_media_and_sidecars_and_keeps_the_originals(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir, destination_dir = self._folders(root)
-
-            media = write_media(source_dir, "sunset.png")
-            write_txt_caption(media, "Golden hour.")
-            media.with_suffix(".json").write_text(
-                '{"description": "Golden hour."}\n', encoding="utf-8"
-            )
-            issue_file_path(media).write_text('{"fixes":["old"]}', encoding="utf-8")
-
-            result = transfer_media_with_sidecars(media, destination_dir, mode="copy")
-
-            for name in ("sunset.png", "sunset.txt", "sunset.json", "sunset.png.issue.json"):
-                self.assertTrue((destination_dir / name).is_file(), name)
-                self.assertTrue((source_dir / name).is_file(), f"original {name} was removed")
-
-            self.assertEqual(
-                (destination_dir / "sunset.txt").read_text(encoding="utf-8"),
-                "Golden hour.",
-            )
-            self.assertEqual(result["destination"], str(destination_dir / "sunset.png"))
-            self.assertEqual(
-                set(result["files"]),
-                {"sunset.png", "sunset.txt", "sunset.json", "sunset.png.issue.json"},
-            )
-
-    def test_rejects_copy_without_overwrite_when_destination_exists(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir, destination_dir = self._folders(root)
-
-            media = write_media(source_dir, "sunset.png")
-            write_media(destination_dir, "sunset.png")
-
-            with self.assertRaises(HTTPException) as caught:
-                transfer_media_with_sidecars(media, destination_dir, mode="copy")
-
-            self.assertEqual(caught.exception.status_code, 409)
-            self.assertTrue(media.is_file())
-
     def test_a_replacing_copy_is_a_change_even_when_size_and_time_match(self) -> None:
         # copy2 keeps the source's time, so the new bytes could arrive under the old stat.
         with TempMediaFolder() as root:
@@ -555,24 +516,6 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
             self.assertTrue(media.is_file())
             self.assertTrue(media.with_suffix(".txt").is_file())
 
-    def test_replacing_drops_sidecars_the_source_does_not_have(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir, destination_dir = self._folders(root)
-
-            media = write_media(source_dir, "sunset.png")
-            write_txt_caption(media, "Golden hour.")
-            existing = write_media(destination_dir, "sunset.png")
-            issue_file_path(existing).write_text('{"fixes":["stale"]}', encoding="utf-8")
-
-            transfer_media_with_sidecars(media, destination_dir, overwrite=True, mode="copy")
-
-            self.assertEqual(
-                (destination_dir / "sunset.txt").read_text(encoding="utf-8"),
-                "Golden hour.",
-            )
-            self.assertFalse(issue_file_path(destination_dir / "sunset.png").exists())
-            self.assertTrue(media.is_file())
-
 
 class TransferVideoEditSidecarTests(unittest.TestCase):
     def test_a_moved_video_keeps_the_original_it_can_be_reverted_to(self) -> None:
@@ -605,43 +548,38 @@ def _with_backup_and_candidate(folder: Path) -> Path:
 
 
 class TransferNameLinkedFilesTests(unittest.TestCase):
-    def test_move_takes_the_backup_caption_and_candidate_along(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir, destination_dir = root / "Source", root / "Destination"
-            source_dir.mkdir()
-            destination_dir.mkdir()
-            media = _with_backup_and_candidate(source_dir)
+    def test_transfers_backup_caption_and_candidate_with_media(self) -> None:
+        for mode in ("move", "copy"):
+            with self.subTest(mode=mode), TempMediaFolder() as root:
+                source_dir, destination_dir = root / "Source", root / "Destination"
+                source_dir.mkdir()
+                destination_dir.mkdir()
+                media = _with_backup_and_candidate(source_dir)
 
-            transfer_media_with_sidecars(media, destination_dir, mode="move")
+                transfer_media_with_sidecars(media, destination_dir, mode=mode)
 
-            moved = destination_dir / "photo.jpg"
-            self.assertEqual(
-                (destination_dir / CAPTION_BACKUP_DIR_NAME / "photo.txt").read_text(
-                    encoding="utf-8"
-                ),
-                "Original.",
-            )
-            self.assertEqual(
-                candidate_path_for(moved), destination_dir / STAGING_DIR_NAME / "photo.png"
-            )
-            self.assertTrue(
-                candidate_sidecar_path(destination_dir / STAGING_DIR_NAME / "photo.png").is_file()
-            )
-            self.assertFalse((source_dir / CAPTION_BACKUP_DIR_NAME / "photo.txt").exists())
-            self.assertFalse((source_dir / STAGING_DIR_NAME / "photo.png").exists())
-
-    def test_copy_leaves_the_source_group_intact(self) -> None:
-        with TempMediaFolder() as root:
-            source_dir, destination_dir = root / "Source", root / "Destination"
-            source_dir.mkdir()
-            destination_dir.mkdir()
-            media = _with_backup_and_candidate(source_dir)
-
-            transfer_media_with_sidecars(media, destination_dir, mode="copy")
-
-            self.assertTrue((source_dir / STAGING_DIR_NAME / "photo.png").is_file())
-            self.assertTrue((destination_dir / STAGING_DIR_NAME / "photo.png").is_file())
-            self.assertTrue((destination_dir / CAPTION_BACKUP_DIR_NAME / "photo.txt").is_file())
+                transferred = destination_dir / "photo.jpg"
+                self.assertEqual(
+                    (destination_dir / CAPTION_BACKUP_DIR_NAME / "photo.txt").read_text(
+                        encoding="utf-8"
+                    ),
+                    "Original.",
+                )
+                self.assertEqual(
+                    candidate_path_for(transferred),
+                    destination_dir / STAGING_DIR_NAME / "photo.png",
+                )
+                self.assertTrue(
+                    candidate_sidecar_path(
+                        destination_dir / STAGING_DIR_NAME / "photo.png"
+                    ).is_file()
+                )
+                self.assertEqual(
+                    (source_dir / CAPTION_BACKUP_DIR_NAME / "photo.txt").is_file(), mode == "copy"
+                )
+                self.assertEqual(
+                    (source_dir / STAGING_DIR_NAME / "photo.png").is_file(), mode == "copy"
+                )
 
     def test_refuses_when_a_destination_file_would_claim_the_candidate(self) -> None:
         with TempMediaFolder() as root:

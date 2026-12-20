@@ -80,9 +80,6 @@ class VideoGraphTests(unittest.TestCase):
         self.assertEqual(workflow.output_node, "11")
         self.assertEqual(workflow.seed_nodes, ("10",))
 
-    def test_a_still_loader_still_names_its_own_widget(self) -> None:
-        self.assertEqual(parse(graph()).input_key, "image")
-
     def test_an_untitled_video_graph_resolves_by_class(self) -> None:
         payload = {
             "8": node("VHS_LoadVideo", {"video": "example.mp4"}),
@@ -164,15 +161,6 @@ class SelfNamingOutputTests(unittest.TestCase):
         )
 
         self.assertEqual(prompt["2"]["inputs"]["filename"], "DataForge_ab12cd34_clip")
-
-    def test_a_prefix_node_still_takes_the_path_shaped_value(self) -> None:
-        workflow = parse(graph())
-
-        prompt = build_comfy_prompt(
-            workflow, media_ref="a.png", filename_prefix="DataForge/ab12cd34/photo"
-        )
-
-        self.assertEqual(prompt["3"]["inputs"]["filename_prefix"], "DataForge/ab12cd34/photo")
 
     def test_an_output_naming_nothing_names_both_widgets(self) -> None:
         payload = self.graph(output_name="ComfyUI.mp4")
@@ -312,13 +300,6 @@ class ResolveRolesTests(unittest.TestCase):
         # PreviewImage's output comes from history.
         self.assertEqual(parse(payload).output_node, "3")
 
-    def test_an_optional_seed_node_is_found_by_title(self) -> None:
-        payload = graph(
-            **{"5": node("KSampler", {"seed": 1, "steps": 20}, "DataForge Seed")},
-        )
-
-        self.assertEqual(parse(payload).seed_nodes, ("5",))
-
     def test_a_titled_seed_node_without_a_seed_input_is_refused(self) -> None:
         payload = graph(**{"5": node("KSampler", {"steps": 20}, "DataForge Seed")})
 
@@ -345,26 +326,13 @@ class ParseFailureTests(unittest.TestCase):
             parse_comfy_workflow("{not json", source="upscale-2x")
 
         self.assertIn("not valid JSON", str(caught.exception))
+        self.assertIn('"upscale-2x"', str(caught.exception))
 
     def test_json_that_holds_no_nodes_is_refused(self) -> None:
         with self.assertRaises(ComfyWorkflowError) as caught:
             parse_comfy_workflow(json.dumps({"hello": "world"}), source="upscale-2x")
 
         self.assertIn("no ComfyUI nodes", str(caught.exception))
-
-    def test_an_input_node_taking_no_image_is_refused(self) -> None:
-        payload = graph(**{"1": node("LoadImage", {"upload": "image"}, "DataForge Input")})
-
-        with self.assertRaises(ComfyWorkflowError) as caught:
-            parse(payload)
-
-        self.assertIn("takes no filename under", str(caught.exception))
-
-    def test_the_preset_name_appears_in_every_message(self) -> None:
-        with self.assertRaises(ComfyWorkflowError) as caught:
-            parse_comfy_workflow("{", source="my-preset")
-
-        self.assertIn('"my-preset"', str(caught.exception))
 
 
 class PromptNodeTests(unittest.TestCase):

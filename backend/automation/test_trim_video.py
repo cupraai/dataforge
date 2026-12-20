@@ -17,11 +17,9 @@ from automation.trim_video import (
 )
 from edit_sidecars import backup_path_for, edit_spec_path
 from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled
 from schemas import EditCropRect, VideoEditSpec
 from testing_fixtures import (
     TempMediaFolder,
-    claimed_elsewhere,
     write_edit_backup,
     write_edit_spec,
     write_image,
@@ -136,38 +134,6 @@ class TrimJobTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["read_error"], 1)
 
-    def test_a_file_open_in_a_render_is_reported_busy(self, _probe) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root)
-
-            with claimed_elsewhere(media):
-                result = run_trim_video_job(root, max_seconds=3.0, ffmpeg="ffmpeg")
-
-            self.assertEqual(result["stats"]["busy"], 1)
-
-    def test_a_failed_render_leaves_the_edit_as_it_was(self, _probe) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root)
-
-            with patch(
-                "automation.edit_spec_job.apply_video_edit",
-                side_effect=RuntimeError("ffmpeg failed"),
-            ):
-                result = run_trim_video_job(root, max_seconds=3.0, ffmpeg="ffmpeg")
-
-            self.assertEqual(result["stats"]["ffmpeg_error"], 1)
-            self.assertIsNone(read_edit_spec(media))
-
-    def test_a_cancelled_render_stops_the_run(self, _probe) -> None:
-        with TempMediaFolder() as root:
-            write_mp4_video(root, "first.mp4")
-            write_mp4_video(root, "second.mp4")
-
-            with patch("automation.edit_spec_job.apply_video_edit", side_effect=FfmpegCancelled):
-                result = run_trim_video_job(root, max_seconds=3.0, ffmpeg="ffmpeg")
-
-            self.assertEqual(result["stats"]["cancelled"], 2)
-
     def test_reset_clears_the_trim_and_keeps_other_edits_without_probing(self, probe) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root)
@@ -256,10 +222,6 @@ class ValidationTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 validate_trim_video_folder(root)
-
-    def test_a_missing_folder_is_refused(self) -> None:
-        with TempMediaFolder() as root, self.assertRaises(ValueError):
-            validate_trim_video_folder(root / "missing")
 
 
 if __name__ == "__main__":

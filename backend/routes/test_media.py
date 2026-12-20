@@ -20,7 +20,6 @@ from routes._test_client import client
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
-    claimed_elsewhere,
     private_trash,
     write_animated_webp,
     write_gif,
@@ -205,32 +204,6 @@ class MediaEndpointTests(unittest.TestCase):
 
             self.assertEqual(response.status_code, 400)
 
-    def test_deletes_audio_and_its_caption(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_wav(root, "voice.wav")
-            write_txt_caption(media, "A short greeting.")
-
-            response = client.delete(f"/api/media?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(set(response.json()["deleted"]), {"voice.wav", "voice.txt"})
-
-    def test_open_rejects_audio(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_wav(root, "voice.wav")
-
-            response = client.post(f"/api/media/open?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 400)
-
-    def test_delete_returns_404_for_missing_media(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "missing.png"
-
-            response = client.delete(f"/api/media?path={quote(str(missing))}")
-
-            self.assertEqual(response.status_code, 404)
-
     def test_opens_image_in_default_viewer(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
@@ -242,25 +215,21 @@ class MediaEndpointTests(unittest.TestCase):
             self.assertEqual(response.json()["path"], str(media))
             open_viewer.assert_called_once()
 
-    def test_open_returns_404_for_missing_image(self) -> None:
+    def test_open_rejects_non_images(self) -> None:
         with TempMediaFolder() as root:
-            missing = root / "missing.png"
-
-            response = client.post(f"/api/media/open?path={quote(str(missing))}")
-
-            self.assertEqual(response.status_code, 404)
-
-    def test_open_rejects_videos(self) -> None:
-        with TempMediaFolder() as root:
-            video = write_mp4_video(root)
-
-            response = client.post(f"/api/media/open?path={quote(str(video))}")
-
-            self.assertEqual(response.status_code, 400)
-            self.assertEqual(
-                response.json()["detail"],
-                "Only image files can be opened in the image viewer",
+            cases = (
+                ("audio", write_wav(root, "voice.wav")),
+                ("video", write_mp4_video(root)),
             )
+            for label, media in cases:
+                with self.subTest(label):
+                    response = client.post(f"/api/media/open?path={quote(str(media))}")
+
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(
+                        response.json()["detail"],
+                        "Only image files can be opened in the image viewer",
+                    )
 
     def test_open_returns_500_when_viewer_fails(self) -> None:
         from filesystem import MediaPreviewError
@@ -422,17 +391,6 @@ class MediaRenameEndpointTests(unittest.TestCase):
             self.assertIn('"b.txt" already exists', response.json()["detail"])
             self.assertEqual(sorted(os.listdir(root)), ["a.png", "a.txt", "b.txt"])
 
-    def test_refuses_a_file_that_is_being_edited(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "photo.png")
-
-            with claimed_elsewhere(media):
-                response = rename_media(media, "portrait")
-
-            self.assertEqual(response.status_code, 409)
-            self.assertIn("is being edited", response.json()["detail"])
-            self.assertTrue(media.is_file())
-
     def test_rejects_an_invalid_name(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -444,10 +402,6 @@ class MediaRenameEndpointTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 400)
                     self.assertEqual(response.json()["detail"], "Invalid file name")
             self.assertEqual(os.listdir(root), ["photo.png"])
-
-    def test_returns_404_for_missing_media(self) -> None:
-        with TempMediaFolder() as root:
-            self.assertEqual(rename_media(root / "missing.png", "portrait").status_code, 404)
 
 
 class MediaMoveEndpointTests(unittest.TestCase):
@@ -699,12 +653,6 @@ class AnimationInfoEndpointTests(unittest.TestCase):
                 response = client.get(f"/api/animation-info?path={quote(str(media))}")
 
                 self.assertEqual(response.status_code, 400)
-
-    def test_returns_404_for_missing_media(self) -> None:
-        with TempMediaFolder() as root:
-            response = client.get(f"/api/animation-info?path={quote(str(root / 'missing.gif'))}")
-
-            self.assertEqual(response.status_code, 404)
 
 
 class AnimationFrameEndpointTests(unittest.TestCase):

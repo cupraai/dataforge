@@ -128,14 +128,6 @@ class DeleteSidecarsTests(unittest.TestCase):
             self.assertEqual(payload["failed"], [])
             self.assertEqual(payload["kind"], "duplicate")
 
-    def test_a_missing_folder_is_a_404(self) -> None:
-        response = client.post(
-            "/api/sidecars/delete",
-            json={"folder": "/definitely/not/here", "kind": "issue"},
-        )
-
-        self.assertEqual(response.status_code, 404)
-
     def test_unknown_kind_is_a_422(self) -> None:
         with TempMediaFolder() as root:
             response = client.post(

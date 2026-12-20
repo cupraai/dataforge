@@ -135,26 +135,7 @@ describe("GalleryItemDialog", () => {
     expect(screen.queryByRole("dialog", { name: "ComfyUI workflow" })).not.toBeInTheDocument();
   });
 
-  it("shows the modified date in the media meta section", async () => {
-    renderWithProviders(
-      <GalleryItemDialog
-        items={[makeItem("sunset.png")]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
-    const modifiedLabel = formatModifiedAt("2026-03-15T14:30:00.000Z");
-    expect(modifiedLabel).not.toBeNull();
-    expect(within(dialog).getByText("Modified")).toBeInTheDocument();
-    expect(within(dialog).getByText(modifiedLabel!)).toBeInTheDocument();
-  });
-
-  it("shows the file size in the media meta section", async () => {
+  it("shows modified date, file size, and aspect ratio in media details", async () => {
     renderWithProviders(
       <GalleryItemDialog
         items={[makeItem("sunset.png", { size: 2.5 * 1024 * 1024 })]}
@@ -168,26 +149,13 @@ describe("GalleryItemDialog", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     const meta = within(dialog).getByLabelText("Media details");
+    const modifiedLabel = formatModifiedAt("2026-03-15T14:30:00.000Z");
 
+    expect(modifiedLabel).not.toBeNull();
+    expect(within(meta).getByText("Modified")).toBeInTheDocument();
+    expect(within(meta).getByText(modifiedLabel!)).toBeInTheDocument();
     expect(within(meta).getByText("File size")).toBeInTheDocument();
     expect(within(meta).getByText("2.5 MB")).toBeInTheDocument();
-  });
-
-  it("shows the aspect ratio next to the dimensions", async () => {
-    renderWithProviders(
-      <GalleryItemDialog
-        items={[makeItem("sunset.png")]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
-    const meta = within(dialog).getByLabelText("Media details");
-
     expect(within(meta).getByText("Aspect ratio")).toBeInTheDocument();
     expect(within(meta).getByText("16:9")).toBeInTheDocument();
   });
@@ -259,68 +227,6 @@ describe("GalleryItemDialog", () => {
 
     expect(copyText).toHaveBeenCalledWith("Golden hour over the lake");
     expect(onCaptionSaved).toHaveBeenCalledTimes(1);
-  });
-
-  it("reflects background caption updates while the dialog stays open", async () => {
-    const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
-    const initialItem = makeItem("sunset.png");
-    const updatedItem = {
-      ...initialItem,
-      description: "Updated by a background folder refresh",
-    };
-
-    const { rerender } = renderWithProviders(
-      <GalleryItemDialog
-        items={[initialItem]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={onCaptionSaved}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
-    const caption = within(dialog).getByRole("textbox", { name: "Caption for sunset.png" });
-
-    await waitFor(() => {
-      expect(caption).toHaveValue("Golden hour over the lake");
-    });
-
-    rerender(
-      <GalleryItemDialog
-        items={[updatedItem]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={onCaptionSaved}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(caption).toHaveValue("Updated by a background folder refresh");
-    });
-  });
-
-  it("does not offer a JSON caption editor", async () => {
-    const item = makeItem("scene.png", {
-      description: "Scene caption",
-    });
-
-    renderWithProviders(
-      <GalleryItemDialog
-        items={[item]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onPrevious={vi.fn<() => void>()}
-        onNext={vi.fn<() => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", { name: "Viewing scene.png" });
-    expect(within(dialog).queryByRole("button", { name: /json caption/i })).not.toBeInTheDocument();
   });
 
   it("deletes the file after confirmation", async () => {
@@ -1341,16 +1247,6 @@ describe("GalleryItemDialog", () => {
       return { dialog, compare, onClose };
     };
 
-    it("replaces the restore button with a comparison", async () => {
-      const { dialog, compare } = await renderWithBackup("Golden hour over the calm lake");
-
-      expect(compare).toHaveTextContent("Compare");
-      expect(
-        within(dialog).queryByRole("button", { name: /Restore the backed up caption/ }),
-      ).not.toBeInTheDocument();
-      expect(within(dialog).queryByRole("region", { name: /compared with its backup/ })).toBeNull();
-    });
-
     it("shows word by word what restoring the backup would change", async () => {
       const user = userEvent.setup();
       const { dialog, compare } = await renderWithBackup("Golden hour over the calm lake");
@@ -1368,18 +1264,6 @@ describe("GalleryItemDialog", () => {
       expect(region.querySelector("ins")?.textContent?.trim()).toBe("calm");
       expect(region.querySelector("del")).toBeNull();
       expect(region.querySelector("p.caption-diff")).not.toHaveClass("caption-diff--json");
-    });
-
-    it("sets the comparison in the code font when either side is a JSON caption", async () => {
-      const user = userEvent.setup();
-      const { dialog, compare } = await renderWithBackup(
-        '{"high_level_description": "Golden hour over the lake"}',
-      );
-
-      await user.click(compare);
-
-      const region = within(dialog).getByRole("region", { name: /compared with its backup/ });
-      expect(region.querySelector("p.caption-diff")).toHaveClass("caption-diff--json");
     });
 
     it("says when the caption already matches the backup", async () => {

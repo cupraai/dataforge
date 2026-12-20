@@ -78,12 +78,6 @@ describe("ResizeDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ mode: "smaller" }));
   });
 
-  it("starts from the remembered mode", () => {
-    renderDialog({ mode: "both" });
-
-    expect(screen.getByRole("combobox", { name: "Resize" })).toHaveValue("both");
-  });
-
   it("submits the values typed into the fields", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();

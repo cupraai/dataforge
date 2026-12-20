@@ -70,13 +70,6 @@ def set_windows_hidden(path: Path) -> None:
 
 
 class MediaTypeTests(unittest.TestCase):
-    def test_classifies_each_supported_extension(self) -> None:
-        with TempMediaFolder() as root:
-            self.assertEqual(get_media_type(write_media(root, "photo.png")), "image")
-            self.assertEqual(get_media_type(write_mp4_video(root, "clip.mp4")), "video")
-            # Its own type: the frontend picks the element from this, and a GIF needs an <img>.
-            self.assertEqual(get_media_type(write_gif(root, "loop.gif")), "gif")
-
     def test_classifies_every_image_format(self) -> None:
         with TempMediaFolder() as root:
             for name in (
@@ -110,6 +103,7 @@ class MediaTypeTests(unittest.TestCase):
 
     def test_classification_ignores_case(self) -> None:
         with TempMediaFolder() as root:
+            self.assertEqual(get_media_type(root / "loop.gif"), "gif")
             self.assertEqual(get_media_type(write_gif(root, "LOOP.GIF")), "gif")
             self.assertEqual(get_media_type(root / "CLIP.MKV"), "video")
             self.assertEqual(get_media_type(root / "PHOTO.WEBP"), "image")
@@ -270,15 +264,6 @@ class FolderScanTests(unittest.TestCase):
         with TempMediaFolder() as root:
             self.assertIsNone(scan_folder(root / "does-not-exist"))
 
-    def test_a_gif_lands_in_the_media_list(self) -> None:
-        with TempMediaFolder() as root:
-            write_gif(root, "loop.gif")
-
-            scan = scan_folder(root)
-
-            assert scan is not None
-            self.assertEqual([entry.name for entry in scan.media], ["loop.gif"])
-
     def test_separates_media_dirs_sidecars_and_sysprompt(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "alpha.png")
@@ -296,6 +281,7 @@ class FolderScanTests(unittest.TestCase):
             self.assertIsNotNone(scan.sysprompt)
             self.assertIn("alpha.txt", scan.files)
             self.assertIn("notes.md", scan.files)
+            self.assertEqual(scan.candidates, {})
 
     def test_media_is_sorted_case_insensitively(self) -> None:
         with TempMediaFolder() as root:
@@ -324,15 +310,6 @@ class FolderScanTests(unittest.TestCase):
             self.assertEqual([entry.name for entry in scan.media], ["photo.png"])
             self.assertEqual(sorted(scan.candidates), ["orphan.png", "photo.png"])
             self.assertEqual(scan.candidates["photo.png"].path, staging / "photo.png")
-
-    def test_candidates_are_empty_without_a_staging_folder(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "photo.png")
-
-            scan = scan_folder(root)
-
-            assert scan is not None
-            self.assertEqual(scan.candidates, {})
 
     def test_sidecar_lookup_matches_stat_on_disk(self) -> None:
         with TempMediaFolder() as root:
@@ -394,6 +371,8 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertFalse(by_name["plain.png"]["has_description"])
             self.assertEqual(by_name["plain.png"]["caption_status"], "none")
             self.assertFalse(by_name["plain.png"]["has_issue_file"])
+            self.assertEqual(by_name["plain.png"]["size"], (root / "plain.png").stat().st_size)
+            self.assertTrue(by_name["plain.png"]["modified_at"])
 
     def test_listing_reports_whether_a_file_has_a_candidate(self) -> None:
         with TempMediaFolder() as root:
@@ -424,15 +403,6 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertTrue(by_name["marked.png"]["has_watermarked_copy"])
             self.assertFalse(by_name["plain.png"]["has_watermarked_copy"])
             self.assertEqual(sorted(by_name), ["marked.png", "plain.png"])
-
-    def test_listing_always_carries_size_and_modified_at(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "alpha.png")
-
-            item = _listing(root)[0]
-
-            self.assertEqual(item["size"], (root / "alpha.png").stat().st_size)
-            self.assertTrue(item["modified_at"])
 
     def test_listing_carries_dimensions_for_every_media_type(self) -> None:
         with TempMediaFolder() as root:
@@ -536,10 +506,6 @@ class ScanBackedListingTests(unittest.TestCase):
 
             self.assertEqual(summary["file_count"], 1)
             self.assertEqual(summary["captioned_count"], 1)
-
-    def test_listing_is_empty_for_unreadable_folder(self) -> None:
-        with TempMediaFolder() as root:
-            self.assertIsNone(scan_folder(root / "missing"))
 
 
 def _cover_names(

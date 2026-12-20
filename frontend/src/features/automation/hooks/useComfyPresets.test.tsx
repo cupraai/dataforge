@@ -40,29 +40,21 @@ function listPresets(names: string[], generates: boolean) {
   fetchPresets.mockResolvedValue({ presets, available: true, base_url: "http://127.0.0.1:9000" });
 }
 
-const runDialog = (
-  <ComfyRunDialog
-    scope={SCOPE}
-    destinationScope={{ ...SCOPE, kind: "destination" }}
-    initialSettings={SETTINGS.comfy_run}
-    folderItems={[]}
-    onConfirm={noop}
-    onCancel={noop}
-  />
-);
-
 const DIALOGS: { title: string; generates: boolean; start: string; dialog: ReactNode }[] = [
   {
-    title: "Run ComfyUI workflow, editing",
+    title: "Run ComfyUI workflow",
     generates: false,
     start: "Start workflow",
-    dialog: runDialog,
-  },
-  {
-    title: "Run ComfyUI workflow, generating",
-    generates: true,
-    start: "Start workflow",
-    dialog: runDialog,
+    dialog: (
+      <ComfyRunDialog
+        scope={SCOPE}
+        destinationScope={{ ...SCOPE, kind: "destination" }}
+        initialSettings={SETTINGS.comfy_run}
+        folderItems={[]}
+        onConfirm={noop}
+        onCancel={noop}
+      />
+    ),
   },
   {
     title: "LoRA showcase",

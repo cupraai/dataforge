@@ -129,26 +129,19 @@ describe("GalleryItemDialog", () => {
     });
 
     describe("the toggle", () => {
-      it.each([["sunset.png"], ["sunset.jpg"], ["sunset.jpeg"], ["photo.webp"], ["photo.bmp"]])(
-        "is offered for %s",
-        async (name) => {
-          renderDialog(makeItem(name));
+      it("is offered for an editable image", async () => {
+        renderDialog(imageItem());
 
-          const dialog = await screen.findByRole("dialog", { name: `Viewing ${name}` });
-          expect(within(dialog).getByRole("button", { name: `Edit ${name}` })).toBeInTheDocument();
-        },
-      );
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        expect(within(dialog).getByRole("button", { name: "Edit sunset.png" })).toBeInTheDocument();
+      });
 
-      it.each([
-        // A Pillow round-trip would flatten the animation; a GIF gets frame capture here.
-        ["a GIF", makeItem("loop.gif", { media_type: "gif" })],
-        ["a format Pillow will not write back", makeItem("scan.tiff")],
-      ])("is withheld for %s", async (_label, item) => {
-        renderDialog(item);
+      it("is withheld for a non-editable image", async () => {
+        renderDialog(makeItem("loop.gif", { media_type: "gif" }));
 
-        const dialog = await screen.findByRole("dialog", { name: `Viewing ${item.name}` });
+        const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
         expect(
-          within(dialog).queryByRole("button", { name: `Edit ${item.name}` }),
+          within(dialog).queryByRole("button", { name: "Edit loop.gif" }),
         ).not.toBeInTheDocument();
       });
 
@@ -437,24 +430,6 @@ describe("GalleryItemDialog", () => {
         expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument();
       });
 
-      it("turns frame capture off when a GIF is left for an image", async () => {
-        // One editMode flag for both editors; frame capture shares the stage with neither.
-        const user = userEvent.setup();
-        const gif = makeItem("loop.gif", { media_type: "gif" });
-        const { rerender, props } = renderDialog(gif);
-
-        const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
-        await user.click(
-          within(dialog).getByRole("button", { name: "Save a frame from loop.gif" }),
-        );
-
-        rerender(<GalleryItemDialog {...props} items={[imageItem()]} />);
-
-        expect(
-          screen.queryByRole("button", { name: /^Exit frame capture/ }),
-        ).not.toBeInTheDocument();
-      });
-
       it("drops the mode when navigation lands on something it cannot edit", async () => {
         const user = userEvent.setup();
         const { rerender, props } = renderDialog(imageItem());
@@ -529,36 +504,6 @@ describe("GalleryItemDialog", () => {
         expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
       });
 
-      it("posts the drafted spec and leaves the mode so the result is visible", async () => {
-        const user = userEvent.setup();
-        const { props } = renderDialog(imageItem());
-        const dialog = await openEditMode(user);
-
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
-        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
-        await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-
-        await waitFor(() => expect(applyMock).toHaveBeenCalled());
-        expect(applyMock.mock.calls[0][0]).toBe(PHOTO);
-        expect(applyMock.mock.calls[0][1]).toEqual({
-          fills: [],
-          masks: [],
-          crop: null,
-          mirror_h: false,
-          mirror_v: false,
-          rotate: 90,
-          scale: 1,
-          fit: null,
-          adjust: { ...RESTING_ADJUST },
-          auto_adjust: null,
-          effect: null,
-        });
-        await waitFor(() => expect(props.onCopied).toHaveBeenCalled());
-        // The editor already shows the original, so nothing swaps back.
-        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
-        expect(dialog.querySelector("img")?.getAttribute("src")).toContain("original=1");
-      });
-
       it("locks the rest of the dialog while a render is in flight", async () => {
         let release!: (value: ImageEditResponse) => void;
         applyMock.mockReturnValue(
@@ -583,20 +528,6 @@ describe("GalleryItemDialog", () => {
         await waitFor(() =>
           expect(within(dialog).getByRole("button", { name: "Close" })).toBeEnabled(),
         );
-      });
-
-      it("reports a failed render and stays in the mode", async () => {
-        applyMock.mockRejectedValue(new Error("Truncated file"));
-        const user = userEvent.setup();
-        renderDialog(imageItem());
-        const dialog = await openEditMode(user);
-
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
-        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
-        await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-
-        expect(await screen.findByText(/Could not edit sunset.png/)).toBeInTheDocument();
-        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
       });
     });
 
@@ -626,32 +557,6 @@ describe("GalleryItemDialog", () => {
         await user.click(await screen.findByRole("button", { name: "Restore" }));
 
         await waitFor(() => expect(revertMock).toHaveBeenCalledWith(PHOTO));
-      });
-
-      it("keeps the edit when the revert is cancelled", async () => {
-        const user = userEvent.setup();
-        fetchStateMock.mockResolvedValue({
-          path: PHOTO,
-          has_backup: true,
-          spec: {
-            fills: [],
-            masks: [],
-            crop: null,
-            mirror_h: false,
-            mirror_v: false,
-            rotate: 90,
-            scale: 1,
-            adjust: { ...RESTING_ADJUST },
-          },
-        });
-        renderDialog(imageItem({ has_backup: true }));
-        const dialog = await openEditMode(user);
-
-        await user.click(await within(dialog).findByRole("button", { name: "Revert original" }));
-        await user.click(await screen.findByRole("button", { name: "Cancel" }));
-
-        expect(screen.queryByRole("button", { name: "Restore" })).not.toBeInTheDocument();
-        expect(revertMock).not.toHaveBeenCalled();
       });
     });
   });

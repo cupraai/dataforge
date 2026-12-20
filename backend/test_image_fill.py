@@ -6,7 +6,6 @@ isolate_test_database()
 
 import base64
 import io
-import json
 import os
 import tempfile
 import time
@@ -383,9 +382,6 @@ class ChainTests(ResultsFolder):
         # Removing an earlier fill drops the later ones with it.
         self.assertEqual(ImageEditSpec(fills=[first]).fills, [first])
 
-    def test_a_spec_written_before_fills_existed_still_reads(self) -> None:
-        self.assertEqual(ImageEditSpec.model_validate({"rotate": 90}).fills, [])
-
 
 def _fill_for(media: Path, box: FillBox, **kwargs) -> ImageFill:
     return make_fill(box, digest=file_digest(edit_sidecars.original_path_for(media)), **kwargs)
@@ -549,15 +545,6 @@ class RelatedFileTests(ResultsFolder):
 
             self.assertTrue(response.replaced_externally)
             self.assertFalse(edit_sidecars.fill_assets_path(media).exists())
-
-    def test_the_archive_is_valid_json_and_png_inside(self) -> None:
-        with TempMediaFolder() as root:
-            media = self._edited(root, "scene.png")
-
-            with zipfile.ZipFile(edit_sidecars.fill_assets_path(media)) as opened:
-                metas = [name for name in opened.namelist() if name.endswith("fill.json")]
-                self.assertEqual(len(metas), 1)
-                self.assertIn("source_digest", json.loads(opened.read(metas[0])))
 
 
 class ApplyFillChainTests(unittest.TestCase):

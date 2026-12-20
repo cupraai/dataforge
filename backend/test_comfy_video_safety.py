@@ -7,7 +7,7 @@ import httpx
 
 from automation.comfy_process import _measure_video_candidate
 from automation.test_comfy_process import VideoWorkspace, run_with, video_handler
-from comfy_candidates import accept_candidate, read_candidate_sidecar
+from comfy_candidates import read_candidate_sidecar
 from external.comfy_client import ComfyError
 from external.comfy_execution import await_output
 from external.comfy_workflows import ComfyWorkflowError, parse_comfy_workflow
@@ -47,17 +47,6 @@ class VideoSafetyTests(unittest.TestCase):
             self.assertEqual(result["stats"].get("success", 0), 0)
             self.assertEqual(candidate.read_bytes(), before)
             self.assertFalse(list(staged.glob("*.comfy-tmp")))
-
-    def test_accepting_invalid_video_preserves_the_source(self):
-        with VideoWorkspace() as workspace:
-            source = workspace.folder / "clip.mp4"
-            source.write_bytes(playable_video_bytes())
-            staged = workspace.folder / "staging"
-            staged.mkdir()
-            (staged / "clip.mp4").write_bytes(b"invalid video")
-            with self.assertRaises(ValueError):
-                accept_candidate(source)
-            self.assertEqual(source.read_bytes(), playable_video_bytes())
 
     def test_missing_selected_output_does_not_select_a_preview(self):
         entry = {

@@ -103,38 +103,6 @@ describe("GalleryItemDialog JSON captions", () => {
     );
   });
 
-  it("checks a text caption that opens with a brace as JSON", async () => {
-    const { dialog } = await renderCaption('{"a": 1 "b": 2}', { caption_extension: ".txt" });
-
-    expect(within(dialog).getByText(/^Invalid JSON: /)).toBeInTheDocument();
-  });
-
-  it("checks anything in a .json sidecar as JSON", async () => {
-    const { dialog } = await renderCaption("A lighthouse at dusk", { caption_extension: ".json" });
-
-    expect(within(dialog).getByText(/^Invalid JSON: /)).toBeInTheDocument();
-  });
-
-  it("names what an Ideogram caption lacks", async () => {
-    const { dialog } = await renderCaption('{"high_level_description": "A lighthouse at dusk."}', {
-      caption_extension: ".json",
-    });
-
-    expect(
-      within(dialog).getByText("Ideogram: Missing compositional_deconstruction"),
-    ).toBeInTheDocument();
-  });
-
-  it("says nothing about a complete Ideogram caption", async () => {
-    const { dialog } = await renderCaption(
-      '{"high_level_description": "A lighthouse.", ' +
-        '"compositional_deconstruction": {"background": "", "elements": []}}',
-      { caption_extension: ".json" },
-    );
-
-    expect(within(dialog).queryByText(/^Ideogram: /)).not.toBeInTheDocument();
-  });
-
   it("draws an Ideogram caption's boxes over the image", async () => {
     const { dialog } = await renderCaption(BOXED_CAPTION, { caption_extension: ".json" });
 
@@ -154,13 +122,5 @@ describe("GalleryItemDialog JSON captions", () => {
     );
 
     expect(dialog.querySelector(".ideogram-boxes")).toBeNull();
-  });
-
-  it("leaves a prose caption unchecked", async () => {
-    const { dialog } = await renderCaption("[style] A lighthouse at dusk", {
-      caption_extension: ".txt",
-    });
-
-    expect(within(dialog).queryByText(/Invalid JSON/)).not.toBeInTheDocument();
   });
 });

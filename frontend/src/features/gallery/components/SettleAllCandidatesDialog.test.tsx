@@ -31,14 +31,9 @@ describe("SettleAllCandidatesDialog", () => {
     resetScrollLockManagerForTests();
   });
 
-  it("renders nothing while closed", () => {
-    renderDialog({ action: null });
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  });
-
-  it("states its scope in the shared row, and that there is no way back", () => {
-    renderDialog();
+  it("explains accept mode, toggles metadata, and confirms or cancels", async () => {
+    const user = userEvent.setup();
+    const { props, unmount } = renderDialog();
 
     const dialog = screen.getByRole("alertdialog", { name: "Accept all staged candidates?" });
     expect(dialog).toHaveTextContent("All 12 files in Photos");
@@ -47,94 +42,63 @@ describe("SettleAllCandidatesDialog", () => {
     expect(dialog).toHaveTextContent(
       "An unreverted edit is discarded too, making the candidate the new original.",
     );
-  });
-
-  it("names the selection when files are selected", () => {
-    renderDialog({
-      scope: { itemCount: 2, folderLabel: "Photos", kind: "selected" as const },
-    });
-
-    const dialog = screen.getByRole("alertdialog", { name: "Accept selected candidates?" });
-    expect(dialog).toHaveTextContent("2 selected files in Photos");
-  });
-
-  it("confirms and cancels through its own buttons", async () => {
-    const user = userEvent.setup();
-    const { props } = renderDialog();
-
-    await user.click(screen.getByRole("button", { name: "Accept" }));
-    expect(props.onConfirm).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(props.onCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it("confirms as a primary action, since accepting is what the candidates are for", () => {
-    renderDialog();
-
-    expect(screen.getByRole("button", { name: "Accept" })).toHaveClass("button--primary");
-  });
-
-  it("offers to keep the original metadata and reports a change", async () => {
-    const user = userEvent.setup();
-    const { props } = renderDialog();
 
     const keep = screen.getByRole("checkbox", { name: "Keep original metadata" });
     expect(keep).toBeChecked();
     await user.click(keep);
-
     expect(props.onKeepMetadataChange).toHaveBeenCalledWith(false);
+
+    const accept = screen.getByRole("button", { name: "Accept" });
+    expect(accept).toHaveClass("button--primary");
+    await user.click(accept);
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    unmount();
+
+    renderDialog({ scope: { itemCount: 2, folderLabel: "Photos", kind: "selected" as const } });
+    expect(
+      screen.getByRole("alertdialog", { name: "Accept selected candidates?" }),
+    ).toHaveTextContent("2 selected files in Photos");
   });
 
-  it("shows progress while accepting", () => {
-    renderDialog({ busy: true });
+  it("explains delete mode without a metadata choice and confirms as danger", async () => {
+    const user = userEvent.setup();
+    const { props, unmount } = renderDialog({ action: "delete" });
 
+    const dialog = screen.getByRole("alertdialog", { name: "Delete all staged candidates?" });
+    expect(dialog).toHaveTextContent("All 12 files in Photos");
+    expect(dialog).toHaveTextContent("3 of them have a staged candidate.");
+    expect(dialog).toHaveTextContent("keeps the files they were made from");
+    expect(dialog).toHaveTextContent("Candidates are moved to the Trash.");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    const deleteButton = screen.getByRole("button", { name: "Delete" });
+    expect(deleteButton).toHaveClass("button--danger");
+    await user.click(deleteButton);
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    unmount();
+
+    renderDialog({
+      action: "delete",
+      scope: { itemCount: 2, folderLabel: "Photos", kind: "selected" as const },
+    });
+    expect(
+      screen.getByRole("alertdialog", { name: "Delete selected candidates?" }),
+    ).toHaveTextContent("2 selected files in Photos");
+  });
+
+  it("hides while closed and disables the confirm button while busy", () => {
+    const closed = renderDialog({ action: null });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    closed.unmount();
+
+    const accepting = renderDialog({ busy: true });
     expect(screen.getByRole("button", { name: "Accepting..." })).toBeDisabled();
-  });
+    accepting.unmount();
 
-  describe("deleting", () => {
-    it("says the source files stay and where the candidates go", () => {
-      renderDialog({ action: "delete" });
-
-      const dialog = screen.getByRole("alertdialog", { name: "Delete all staged candidates?" });
-      expect(dialog).toHaveTextContent("All 12 files in Photos");
-      expect(dialog).toHaveTextContent("3 of them have a staged candidate.");
-      expect(dialog).toHaveTextContent("keeps the files they were made from");
-      expect(dialog).toHaveTextContent("Candidates are moved to the Trash.");
-    });
-
-    it("names the selection when files are selected", () => {
-      renderDialog({
-        action: "delete",
-        scope: { itemCount: 2, folderLabel: "Photos", kind: "selected" as const },
-      });
-
-      expect(
-        screen.getByRole("alertdialog", { name: "Delete selected candidates?" }),
-      ).toHaveTextContent("2 selected files in Photos");
-    });
-
-    it("confirms as a danger action", async () => {
-      const user = userEvent.setup();
-      const { props } = renderDialog({ action: "delete" });
-
-      const deleteButton = screen.getByRole("button", { name: "Delete" });
-      expect(deleteButton).toHaveClass("button--danger");
-
-      await user.click(deleteButton);
-      expect(props.onConfirm).toHaveBeenCalledTimes(1);
-    });
-
-    it("has no metadata choice, since nothing is published", () => {
-      renderDialog({ action: "delete" });
-
-      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    });
-
-    it("shows progress while deleting", () => {
-      renderDialog({ action: "delete", busy: true });
-
-      expect(screen.getByRole("button", { name: "Deleting..." })).toBeDisabled();
-    });
+    renderDialog({ action: "delete", busy: true });
+    expect(screen.getByRole("button", { name: "Deleting..." })).toBeDisabled();
   });
 });

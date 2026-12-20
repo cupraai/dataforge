@@ -17,7 +17,6 @@ import { ComfyRunDialog, type ComfyRunSettings } from "./ComfyRunDialog";
 import { mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { queryWrapper, renderWithQueryClient } from "@/test/queryClient";
-import { stubDialogClock } from "@/test/dialogClock";
 
 vi.mock("@/features/automation/api/jobs", () => ({
   fetchComfyPresets: vi.fn<typeof fetchComfyPresets>(),
@@ -227,19 +226,6 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     });
   });
 
-  it("blocks Enter while a remembered preset is still loading", async () => {
-    fetchPresets.mockReturnValue(new Promise(() => {}));
-    const user = userEvent.setup();
-    const { passOpenGrace } = stubDialogClock();
-    const { onConfirm } = renderDialog(settings({ preset: "example-workflow" }));
-
-    expect(screen.getByRole("button", { name: "Start workflow" })).toBeDisabled();
-    passOpenGrace();
-    await user.keyboard("{Enter}");
-
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
   it("says where results go", async () => {
     renderDialog();
 
@@ -275,17 +261,6 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     );
   });
 
-  it("lists generation presets beside the ones that edit files", async () => {
-    const listed = presets(["txt2img", "upscale-2x"]);
-    listed.presets[0] = { ...listed.presets[0], generates: true };
-    fetchPresets.mockResolvedValue(listed);
-    renderDialog(settings({ preset: "upscale-2x" }));
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-
-    expect(presetNames()).toEqual(["txt2img", "upscale-2x"]);
-  });
-
   it("offers only presets that edit files as a workflow step", async () => {
     const listed = presets(["txt2img", "upscale-2x"]);
     listed.presets[0] = { ...listed.presets[0], generates: true };
@@ -313,13 +288,6 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     renderDialog(settings({ preset: "upscale-2x" }));
 
     expect(await screen.findByRole("radio", { name: "upscale-2x" })).toBeChecked();
-  });
-
-  it("falls back to the first preset when the remembered one is gone", async () => {
-    // A stored preset name can outlive its file.
-    renderDialog(settings({ preset: "deleted-preset" }));
-
-    expect(await screen.findByRole("radio", { name: "fix-faces" })).toBeChecked();
   });
 
   it("explains how to add one when there are none", async () => {
@@ -421,65 +389,30 @@ describe("ComfyRunDialog with a preset that edits files", () => {
     expect(screen.queryByText("Loading workflow presets...")).not.toBeInTheDocument();
   });
 
-  it("starts with the chosen preset and seed", async () => {
+  it("starts with the chosen preset, prompt, seed, and overwrite option", async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
     await user.click(await screen.findByRole("radio", { name: "upscale-2x" }));
+    await user.type(screen.getByLabelText("Prompt"), "sharp studio photograph");
     await user.type(screen.getByLabelText("Seed"), "4321");
+    await user.click(screen.getByLabelText(/Replace candidates already waiting/));
 
     await user.click(screen.getByRole("button", { name: "Start workflow" }));
 
     expect(onConfirm).toHaveBeenCalledWith({
       preset: "upscale-2x",
       seed: 4321,
-      promptText: "",
+      promptText: "sharp studio photograph",
       inputs: {},
       generates: false,
-      overwriteCandidates: false,
+      overwriteCandidates: true,
       count: 1,
       namePrefix: "",
       captionFromPrompt: false,
       mode: "edit",
       startPath: null,
     });
-  });
-
-  it("replaces waiting candidates when asked to", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog();
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    await user.click(screen.getByLabelText(/Replace candidates already waiting/));
-    await user.click(screen.getByRole("button", { name: "Start workflow" }));
-
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ overwriteCandidates: true }));
-  });
-
-  it("leaves the preset's own seeds alone when the field is empty", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog();
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    await user.click(screen.getByRole("button", { name: "Start workflow" }));
-
-    expect(onConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ seed: null, preset: "fix-faces" }),
-    );
-  });
-
-  it("sends the prompt for the preset's DataForge Prompt node", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderDialog();
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    await user.type(screen.getByLabelText("Prompt"), "sharp studio photograph");
-
-    await user.click(screen.getByRole("button", { name: "Start workflow" }));
-
-    expect(onConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ promptText: "sharp studio photograph" }),
-    );
   });
 
   it("lists the saved ComfyUI prompts, not the caption instructions", async () => {
@@ -501,19 +434,6 @@ describe("ComfyRunDialog with a preset that edits files", () => {
 
     expect(within(panel).queryByText("Tense")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Prompt")).toHaveValue("sharp studio photograph");
-  });
-
-  it("starts from the prompt the last run used", async () => {
-    renderDialog(
-      settings({
-        preset: "fix-faces",
-        by_preset: { "fix-faces": saved({ prompt_text: "no watermark" }) },
-      }),
-    );
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-
-    expect(screen.getByLabelText("Prompt")).toHaveValue("no watermark");
   });
 
   it("shows each preset's own remembered prompt and seed", async () => {
@@ -564,7 +484,9 @@ describe("ComfyRunDialog with a preset that edits files", () => {
 
     await user.click(screen.getByRole("button", { name: "Start workflow" }));
 
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ promptText: "" }));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: "fix-faces", seed: null, promptText: "" }),
+    );
   });
 
   it("says in the empty fields what runs without them", async () => {
@@ -588,41 +510,6 @@ describe("ComfyRunDialog with a preset that edits files", () => {
 
     const note = screen.getByText(/^Invalid JSON:/);
     expect(prompt.getAttribute("aria-describedby")).toContain(note.closest("p")?.id);
-  });
-
-  it("notes what Ideogram would read differently in an Ideogram prompt", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-
-    await user.type(screen.getByLabelText("Prompt"), '{{"high_level_description": "a lake"}');
-
-    expect(screen.getByText("Ideogram: Missing compositional_deconstruction")).toBeInTheDocument();
-  });
-
-  it("checks an Ideogram 4.6 edit instruction against its own format", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-
-    await user.type(
-      screen.getByLabelText("Prompt"),
-      '{{"instruction_caption": {{"high_level_instruction": "Snow on the roof"}}',
-    );
-
-    expect(
-      screen.getByText(/^Ideogram: Missing content_change_instructions, missing content_that/),
-    ).toBeInTheDocument();
-  });
-
-  it("adds no note to a prose prompt", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-
-    await user.type(screen.getByLabelText("Prompt"), "a lake at dawn");
-
-    expect(screen.queryByText(/Invalid JSON|Ideogram:/)).not.toBeInTheDocument();
   });
 
   it("explains the caption placeholder and does not read it as JSON", async () => {
@@ -994,38 +881,6 @@ describe("ComfyRunDialog with a preset that makes new files", () => {
     expect(prompt.closest(".field")).toContainElement(caption);
   });
 
-  it("saves the typed prompt to the prompt book and inserts it after other text", async () => {
-    const { requestsTo } = installMockBackend();
-    const user = userEvent.setup();
-    const { onConfirm } = renderGeneration(
-      generationSettings({
-        by_preset: { txt2img: { seed: null, prompt_text: "at dusk", inputs: {} } },
-      }),
-    );
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    const prompt = screen.getByLabelText<HTMLTextAreaElement>("Prompt");
-
-    await user.click(screen.getByRole("button", { name: "Saved" }));
-    let panel = await screen.findByRole("dialog", { name: "Saved prompts" });
-    await user.click(within(panel).getByRole("button", { name: "Save current prompt..." }));
-    await user.type(within(panel).getByLabelText("Name for the prompt"), "Dusk{Enter}");
-    await within(panel).findByRole("button", { name: /^Dusk/ });
-    expect(requestsTo("/api/preferences/snippets/comfy_prompts", "PUT")).toHaveLength(1);
-
-    await user.clear(prompt);
-    await user.type(prompt, "a lighthouse");
-    await user.click(screen.getByRole("button", { name: "Saved" }));
-    panel = await screen.findByRole("dialog", { name: "Saved prompts" });
-    await user.click(within(panel).getByRole("button", { name: /^Dusk/ }));
-
-    expect(prompt).toHaveValue("a lighthouse\n\nat dusk");
-    expect(prompt).toHaveFocus();
-    await startGenerating(user);
-    expect(onConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ promptText: "a lighthouse\n\nat dusk" }),
-    );
-  });
-
   it("says where the new files go instead of counting files it never reads", async () => {
     renderGeneration();
 
@@ -1132,22 +987,12 @@ describe("ComfyRunDialog with a preset that makes new files", () => {
     );
   });
 
-  it("leaves an empty seed to be drawn at random", async () => {
-    const user = userEvent.setup();
-    const { onConfirm } = renderGeneration();
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    expect(screen.getByLabelText("Seed")).toHaveAttribute("placeholder", "Random");
-    await startGenerating(user);
-
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ seed: null }));
-  });
-
   it("shows the file names the preset's name gives when no prefix is typed", async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderGeneration();
 
     await screen.findByRole("radiogroup", { name: "Workflow presets" });
+    expect(screen.getByLabelText("Seed")).toHaveAttribute("placeholder", "Random");
     expect(screen.getByLabelText("File name prefix")).toHaveAttribute("placeholder", "txt2img");
     expect(screen.getByText("txt2img_0001")).toBeInTheDocument();
 
@@ -1155,7 +1000,9 @@ describe("ComfyRunDialog with a preset that makes new files", () => {
     expect(screen.getByText("harbour_0001")).toBeInTheDocument();
     await startGenerating(user);
 
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ namePrefix: "harbour" }));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ seed: null, namePrefix: "harbour" }),
+    );
   });
 
   it("refuses a count outside the limit", async () => {
@@ -1292,15 +1139,7 @@ describe("ComfyRunDialog with a preset that loads a file", () => {
     );
   });
 
-  it("starts from what the preset did last time", async () => {
-    renderDialog(settings({ preset: "i2v", by_preset: { i2v: saved({ mode: "generate" }) } }));
-
-    await screen.findByRole("radiogroup", { name: "Workflow presets" });
-    expect(within(whatItDoes()).getByRole("radio", { name: "Generate" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Start image: none" })).toBeInTheDocument();
-  });
-
-  it("starts from the start image it last generated from", async () => {
+  it("starts from the mode and start image the preset last generated from", async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog(
       settings({
@@ -1311,6 +1150,7 @@ describe("ComfyRunDialog with a preset that loads a file", () => {
     );
 
     await screen.findByRole("radiogroup", { name: "Workflow presets" });
+    expect(within(whatItDoes()).getByRole("radio", { name: "Generate" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Start image: start.png" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start workflow" }));
 

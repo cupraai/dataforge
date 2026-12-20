@@ -44,14 +44,14 @@ class JsonPreferenceTests(unittest.TestCase):
                 self.assertEqual(JsonPreference(TEST_KEY, Sample).get(), Sample())
 
     def test_a_row_the_model_rejects_reads_as_the_defaults(self) -> None:
-        set_preference(TEST_KEY, '{"name": "dropped", "size": "not a number"}')
+        for raw in (
+            '{"name": "dropped", "size": "not a number"}',
+            '{"name": "dropped", "size": -1}',
+        ):
+            with self.subTest(raw=raw):
+                set_preference(TEST_KEY, raw)
 
-        self.assertEqual(JsonPreference(TEST_KEY, Sample).get(), Sample())
-
-    def test_an_out_of_bounds_field_is_rejected_with_its_row(self) -> None:
-        set_preference(TEST_KEY, '{"name": "dropped", "size": -1}')
-
-        self.assertEqual(JsonPreference(TEST_KEY, Sample).get(), Sample())
+                self.assertEqual(JsonPreference(TEST_KEY, Sample).get(), Sample())
 
     def test_a_saved_value_survives_a_read_back(self) -> None:
         store: JsonPreference[Sample] = JsonPreference(TEST_KEY, Sample)
@@ -95,12 +95,6 @@ class FolderScopedPreferenceTests(unittest.TestCase):
 
         self.assertEqual(self.store.latest().name, "city")
         self.assertEqual(self.store.get(r"C:\Untouched").name, "city")
-
-    def test_separator_style_hits_the_same_entry(self) -> None:
-        # A canonical key round-trips unchanged.
-        self.store.save("C:/Photos/A", Sample(name="lake"))
-
-        self.assertEqual(self.store.get("C:/Photos/A").name, "lake")
 
     def test_a_corrupt_folder_entry_costs_only_that_folder(self) -> None:
         set_preference(

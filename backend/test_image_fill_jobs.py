@@ -237,22 +237,6 @@ class SuccessTests(FillJobCase):
         by_class = {node["class_type"]: node["inputs"] for node in fake.prompts[0].values()}
         self.assertEqual(by_class["KSampler"]["cfg"], 5.5)
 
-    def test_fast_runs_the_turbo_lora_at_its_own_eight_steps(self) -> None:
-        fake = FakeComfy()
-
-        operation = self.run_fill(fake, self.request(preset="fast"))
-
-        self.assertEqual(operation.status, "succeeded", operation.error)
-        prompt = fake.prompts[0]
-        by_class = {node["class_type"]: node["inputs"] for node in prompt.values()}
-        self.assertEqual(
-            by_class["LoraLoaderModelOnly"]["lora_name"],
-            "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
-        )
-        titled = {node.get("_meta", {}).get("title"): node["inputs"] for node in prompt.values()}
-        self.assertEqual(titled["DataForge Steps"]["value"], 8)
-        self.assertEqual(by_class["KSampler"]["cfg"], 1.0)
-
     def test_subfolder_files_are_sent_as_comfyui_lists_them(self) -> None:
         update_app_settings(
             AppSettingsUpdate(

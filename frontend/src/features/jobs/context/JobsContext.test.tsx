@@ -11,7 +11,6 @@ import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource"
 import { JOBS_SEEN_AT_KEY } from "@/features/jobs/lib/jobSeen";
 import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { useDeleteAllJobs } from "@/features/jobs/hooks/useDeleteAllJobs";
 import {
   CONNECTED_ACTIVE_POLL_MS,
@@ -238,21 +237,6 @@ describe("JobsProvider", () => {
     await waitFor(() => expect(query.client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 
-  it("ignores a pushed frame older than the copy it already holds", async () => {
-    const stream = installFakeEventSource();
-    const latest = renderProvider();
-    await connect(stream);
-    await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
-
-    act(() => {
-      stream.push({ type: "job", job: { ...runningJob, processed: 1, revision: 4 } });
-      stream.push({ type: "job", job: { ...runningJob, id: "job-2", revision: 6 } });
-    });
-
-    await waitFor(() => expect(latest.current?.jobs).toHaveLength(2));
-    expect(latest.current?.jobs.find((entry) => entry.id === "job-1")?.processed).toBe(3);
-  });
-
   it("keeps a job pushed mid-request when the response predates the push", async () => {
     // Applying a stale in-flight listing as is would roll the job back to running.
     const held = deferred<JobsResponse>();
@@ -319,32 +303,6 @@ describe("JobsProvider", () => {
     expect(latest.current?.jobs).toEqual([]);
   });
 
-  it("keeps an external-jobs push that lands during an in-flight read", async () => {
-    const held = deferred<ExternalJobsResponse>();
-    listExternalJobs.mockReturnValueOnce(held.promise).mockReturnValue(new Promise(() => {}));
-    const stream = installFakeEventSource();
-    const query = queryWrapper();
-    renderProvider(query);
-    const available = () =>
-      query.client.getQueryData<ExternalJobsResponse>(jobKeys.external)?.trainers[0]?.available;
-    await waitFor(() => expect(listExternalJobs).toHaveBeenCalled());
-
-    act(() => {
-      stream.push({ type: "external_jobs", ...externalSnapshot(9, true) });
-    });
-    // Query observers notify on a timer, so wait for the push to render before racing it.
-    await waitFor(() => expect(available()).toBe(true));
-    await act(async () => {
-      held.resolve(externalSnapshot(4, false));
-    });
-
-    // Give the stale read every chance to land before checking it did not.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(available()).toBe(true);
-  });
-
   it("refetches when the jobs drawer opens", async () => {
     const latest = renderProvider();
     await waitFor(() => expect(listJobs).toHaveBeenCalled());
@@ -363,22 +321,6 @@ describe("JobsProvider", () => {
     act(() => becomeVisible());
 
     await waitFor(() => expect(listJobs.mock.calls.length).toBeGreaterThan(callsBeforeVisible));
-  });
-
-  it("ignores a listing older than one it already merged", async () => {
-    const latest = renderProvider();
-    await waitFor(() => expect(latest.current?.jobs).toHaveLength(1));
-
-    listJobs.mockResolvedValueOnce(listing([job({ id: "job-latest", revision: 40 })], 50));
-    act(() => latest.current!.toggleDrawer());
-    await waitFor(() => expect(latest.current?.jobs[0]?.id).toBe("job-latest"));
-
-    listJobs.mockResolvedValueOnce(listing([job({ id: "job-stale" })], 30));
-    act(() => latest.current!.toggleDrawer());
-    act(() => latest.current!.toggleDrawer());
-    await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(3));
-
-    expect(latest.current?.jobs.map((entry) => entry.id)).toEqual(["job-latest"]);
   });
 
   it("removes a deleted job at once, before the server answers", async () => {

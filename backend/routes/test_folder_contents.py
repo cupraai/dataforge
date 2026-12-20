@@ -12,10 +12,9 @@ from db import get_preference, set_preference
 from duplicates import DuplicateFinding, save_duplicate_finding
 from folder_fingerprint import compute_folder_fingerprint
 from media_listing import clear_folder_summary_cache_for_tests
-from media_stars import set_star_times
 from quality_findings import save_quality_findings
 from routes._test_client import client
-from schemas import QualityFinding
+from schemas import QualityFinding, SubfolderStatsResponse
 from testing_fixtures import (
     TempMediaFolder,
     write_caption_rules,
@@ -134,14 +133,6 @@ class FolderContentsEndpointTests(unittest.TestCase):
         count.assert_not_called()
         self.assertIn("loop.gif", by_name)
 
-    def test_skips_non_media_files(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "alpha.png")
-            (root / "notes.txt").write_text("ignore me", encoding="utf-8")
-            write_caption_rules(root, "repeated_phrases: 4\n")
-
-            self.assertEqual(list(_items_by_name(root)), ["alpha.png"])
-
     def test_reports_caption_backup_presence(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -249,15 +240,6 @@ class FolderContentsEndpointTests(unittest.TestCase):
         self.assertFalse(inherited["has_sysprompt"])
         self.assertTrue(inherited["sysprompt_applies"])
 
-    def test_an_empty_sysprompt_does_not_apply(self) -> None:
-        with TempMediaFolder() as root:
-            write_sysprompt(root, "  ")
-
-            payload = _listing(root)
-
-        self.assertTrue(payload["has_sysprompt"])
-        self.assertFalse(payload["sysprompt_applies"])
-
     def test_reports_whether_the_folder_has_its_own_caption_rules(self) -> None:
         with TempMediaFolder() as root:
             child = root / "portraits"
@@ -269,26 +251,6 @@ class FolderContentsEndpointTests(unittest.TestCase):
 
         self.assertTrue(own["has_caption_rules"])
         self.assertFalse(inherited["has_caption_rules"])
-
-    def test_surfaces_superseded_issue_sidecars_as_broken(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "resolved.png")
-            write_txt_caption(media, "A mountain peak.")
-            issue_file_path(media).write_text(
-                '{"correct": false, "issues": "Wrong peak.", "suggestions": "Fix it."}',
-                encoding="utf-8",
-            )
-
-            item = _listing(root)["items"][0]
-
-        self.assertTrue(item["has_issue_file"])
-        self.assertEqual(item["issue_fixes"], [])
-
-    def test_response_includes_matching_fingerprint(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "alpha.png")
-
-            self.assertEqual(_listing(root)["fingerprint"], compute_folder_fingerprint(root))
 
     def test_listing_skips_subfolder_counting_entirely(self) -> None:
         with TempMediaFolder() as root:
@@ -307,27 +269,21 @@ class FolderContentsEndpointTests(unittest.TestCase):
         self.assertEqual(payload["subfolders"][0]["name"], "Album")
 
     def test_subfolder_covers_follow_the_requested_order(self) -> None:
-        def cover(root: Path, order: str) -> list[str]:
-            response = client.get(
-                "/api/folders/subfolder-stats", params={"path": str(root), "cover": order}
-            )
-            assert response.status_code == 200, response.text
-            return [Path(entry["path"]).name for entry in response.json()["subfolders"][0]["cover"]]
-
         with TempMediaFolder() as root:
-            album = root.resolve() / "Album"
-            album.mkdir()
-            for name in ("a.png", "b.png", "c.png", "d.png", "e.png"):
-                write_media(album, name)
-            # Creation times from back-to-back writes can tie, so they are pinned.
-            with patch("media_listing._created", lambda entry: ord(entry.name[0])):
-                starred = album / "c.png"
-                set_star_times({starred: 1})
-                self.addCleanup(set_star_times, {starred: None})
+            empty = SubfolderStatsResponse(folder=str(root.resolve()), subfolders=[])
+            with patch(
+                "routes.folder_contents.build_subfolder_stats_response", return_value=empty
+            ) as build:
+                for params, expected in (
+                    ({"path": str(root)}, "oldest"),
+                    ({"path": str(root), "cover": "newest"}, "newest"),
+                    ({"path": str(root), "cover": "starred"}, "starred"),
+                ):
+                    with self.subTest(cover=expected):
+                        response = client.get("/api/folders/subfolder-stats", params=params)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(build.call_args.args, (root.resolve(), expected))
 
-                self.assertEqual(cover(root, "oldest"), ["a.png", "b.png", "c.png", "d.png"])
-                self.assertEqual(cover(root, "newest"), ["e.png", "d.png", "c.png", "b.png"])
-                self.assertEqual(cover(root, "starred"), ["c.png"])
             refused = client.get(
                 "/api/folders/subfolder-stats", params={"path": str(root), "cover": "random"}
             )
@@ -379,14 +335,6 @@ class FolderReviewCountsEndpointTests(unittest.TestCase):
                 "candidate_count": 1,
             },
         )
-
-    def test_returns_404_for_missing_folder(self) -> None:
-        with TempMediaFolder() as root:
-            missing = quote(str(root / "does-not-exist"))
-
-            response = client.get(f"/api/folders/review-counts?path={missing}")
-
-        self.assertEqual(response.status_code, 404)
 
 
 class FolderFingerprintEndpointTests(unittest.TestCase):

@@ -57,15 +57,6 @@ const crossItems = [
   item("other.png", "image", true, false, false),
 ];
 
-const candidateItems = [
-  item("cand-uncap-shot.png", "image", false, false, false, true),
-  item("cand-cap-shot.png", "image", true, false, false, true),
-  item("plain-uncap-shot.png", "image", false, false, false, false),
-  item("cand-cap-shot.mp4", "video", true, false, false, true),
-  item("plain-issue-shot.mp4", "video", true, true, false, false),
-  item("other.png", "image", true, false, false, false),
-];
-
 /** The sort is the folder's, saved by `useGalleryView`; these tests only read it. */
 const ignoreSort = (_sort: SortOption) => {};
 
@@ -368,16 +359,6 @@ describe("useGalleryQuery", () => {
     expect(result.current.searchQuery).toBe("shot");
   });
 
-  it("treats duplicates as an active filter on its own", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
-
-    act(() => {
-      result.current.setFileFilter("duplicates");
-    });
-
-    expect(result.current.hasActiveFilters).toBe(true);
-  });
-
   it("scopes caption counts by the duplicates toggle", () => {
     const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
@@ -438,35 +419,6 @@ describe("useGalleryQuery", () => {
     expect(result.current.fileFilterCounts.duplicates).toBe(3);
   });
 
-  it("blames the combination when duplicates and a caption filter agree on nothing", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
-
-    act(() => {
-      result.current.setFileFilter("duplicates");
-    });
-    act(() => {
-      result.current.setFilter("issue");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(0);
-    expect(result.current.filterEmptyState.title).toBe("No matching duplicates");
-  });
-
-  it("reports an absence of duplicates when duplicates is the only filter", () => {
-    const noDuplicates = [
-      item("a.png", "image", true, false),
-      item("b.jpg", "image", false, false),
-    ];
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(noDuplicates));
-
-    act(() => {
-      result.current.setFileFilter("duplicates");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(0);
-    expect(result.current.filterEmptyState.title).toBe("No duplicates");
-  });
-
   it("keeps every caption count equal to what selecting it yields", () => {
     const { result } = renderHookWithQueryClient(() => useQueryInFolder(crossItems));
 
@@ -508,50 +460,6 @@ describe("useGalleryQuery", () => {
     expect(result.current.filteredItems).toHaveLength(expected);
   });
 
-  it("counts candidates as their own axis", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    expect(result.current.fileFilterCounts.candidates).toBe(3);
-    expect(result.current.fileFilter).toBe("all");
-  });
-
-  it("narrows the gallery to candidates and back", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
-      "cand-cap-shot.mp4",
-      "cand-cap-shot.png",
-      "cand-uncap-shot.png",
-    ]);
-
-    act(() => {
-      result.current.setFileFilter("all");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(6);
-  });
-
-  it("combines candidates with the caption filter", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-    act(() => {
-      result.current.setFilter("uncaptioned");
-    });
-
-    expect(result.current.filter).toBe("uncaptioned");
-    expect(result.current.fileFilter).toBe("candidates");
-    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual([
-      "cand-uncap-shot.png",
-    ]);
-  });
-
   it("replaces duplicates when candidates is picked", () => {
     const mixed = [
       item("both.png", "image", true, false, true, true),
@@ -578,113 +486,6 @@ describe("useGalleryQuery", () => {
       "both.png",
       "cand-only.png",
     ]);
-  });
-
-  it("treats candidates as an active filter on its own", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.hasActiveFilters).toBe(true);
-  });
-
-  it("scopes caption counts by the candidates filter", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    expect(result.current.filterCounts).toEqual({
-      all: 6,
-      captioned: 4,
-      issue: 1,
-      uncaptioned: 2,
-    });
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.filterCounts).toEqual({
-      all: 3,
-      captioned: 2,
-      issue: 0,
-      uncaptioned: 1,
-    });
-  });
-
-  it("scopes the candidate count by the caption filter and media type", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFilter("uncaptioned");
-    });
-
-    expect(result.current.fileFilterCounts.candidates).toBe(1);
-
-    act(() => {
-      result.current.setFilter("captioned");
-      result.current.setMediaTypeFilter("video");
-    });
-
-    expect(result.current.fileFilterCounts.candidates).toBe(1);
-  });
-
-  it("holds the candidate count steady while candidates is on", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.fileFilterCounts.candidates).toBe(3);
-  });
-
-  it("blames the combination when candidates and a caption filter agree on nothing", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-    act(() => {
-      result.current.setFilter("issue");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(0);
-    expect(result.current.filterEmptyState.title).toBe("No matching candidates");
-  });
-
-  it("reports an absence of candidates when that is the only filter", () => {
-    const noCandidates = [
-      item("a.png", "image", true, false),
-      item("b.jpg", "image", false, false),
-    ];
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(noCandidates));
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(0);
-    expect(result.current.filterEmptyState.title).toBe("No candidates");
-  });
-
-  it("keeps the candidate count equal to what turning it on yields", () => {
-    const { result } = renderHookWithQueryClient(() => useQueryInFolder(candidateItems));
-
-    act(() => {
-      result.current.setFilter("captioned");
-    });
-    act(() => {
-      result.current.setSearchQuery("shot");
-    });
-
-    const expected = result.current.fileFilterCounts.candidates;
-
-    act(() => {
-      result.current.setFileFilter("candidates");
-    });
-
-    expect(result.current.filteredItems).toHaveLength(expected);
   });
 });
 

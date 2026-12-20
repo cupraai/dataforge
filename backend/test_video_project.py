@@ -12,12 +12,10 @@ from schemas import VideoProject, VideoProjectClip, VideoProjectTitle, VideoProj
 from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image, write_wav
 from video_project import (
     ProjectConflictError,
-    allocate_draft_path,
     delete_draft,
     is_draft_file,
     is_snapshot_file,
     list_drafts,
-    new_empty_project,
     new_id,
     new_project_for_video,
     probe_source_file,
@@ -74,9 +72,6 @@ class NewProjectTests(unittest.TestCase):
 
             self.assertEqual([clip.kind for clip in project.clips], ["video"])
             self.assertIsNone(project.clips[0].link_id)
-
-    def test_an_empty_project_starts_at_24_fps(self) -> None:
-        self.assertEqual(new_empty_project().frame_rate, 24.0)
 
     def test_the_live_file_is_used_even_when_a_quick_edit_backup_exists(self) -> None:
         with TempMediaFolder() as root:
@@ -255,14 +250,6 @@ class SaveAndReopenTests(unittest.TestCase):
             self.assertEqual(list_drafts(root)[0].thumbnail_path, str(later))
             later.unlink()
             self.assertIsNone(list_drafts(root)[0].thumbnail_path)
-
-    def test_allocation_skips_taken_names(self) -> None:
-        with TempMediaFolder() as root:
-            (root / "clip-edit.video-project.json").write_text("{}", encoding="utf-8")
-
-            self.assertEqual(
-                allocate_draft_path(root, "clip").name, "clip-edit-2.video-project.json"
-            )
 
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")

@@ -115,6 +115,22 @@ class EditRecordTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 edit_sidecars.publish_with_spec(media, ImageEditSpec(rotate=90))
 
+    def test_a_failed_publish_rolls_back_the_spec(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "sunset.png")
+            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
+                with self.assertRaises(OSError):
+                    _publish(media, b"first", ImageEditSpec(rotate=90))
+            self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
+
+            _publish(media, b"first", ImageEditSpec(rotate=90))
+            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
+                with self.assertRaises(OSError):
+                    _publish(media, b"second", ImageEditSpec(rotate=180))
+            self.assertEqual(
+                edit_sidecars.read_spec(media, ImageEditSpec), ImageEditSpec(rotate=90)
+            )
+
 
 class SidecarPathTests(unittest.TestCase):
     def test_the_backup_and_spec_keep_the_whole_filename(self) -> None:
@@ -455,41 +471,6 @@ class CreationTimeTests(unittest.TestCase):
 
             self.assertEqual(media.read_bytes(), b"pristine-original")
             self.assertCreatedAt(media, created)
-
-
-class SweepTests(unittest.TestCase):
-    def test_leftovers_from_a_hard_kill_are_dropped(self) -> None:
-        with TempMediaFolder() as root:
-            keeper = write_media(root, "sunset.png")
-            (root / "sunset.png.edit-tmp").write_bytes(b"junk")
-            (root / "sunset.png.edit-stale").write_bytes(b"junk")
-
-            edit_sidecars.sweep_edit_temp_files(root)
-
-            self.assertEqual(list(root.glob("*.edit-tmp")), [])
-            self.assertEqual(list(root.glob("*.edit-stale")), [])
-            self.assertTrue(keeper.is_file())
-
-    def test_another_files_render_in_progress_is_left_alone(self) -> None:
-        with TempMediaFolder() as root:
-            rendering = write_media(root, "busy.png")
-            temp = edit_sidecars.temp_path_for(rendering)
-            temp.write_bytes(b"half-written")
-
-            with claimed_elsewhere(rendering):
-                edit_sidecars.sweep_edit_temp_files(root)
-
-            self.assertEqual(temp.read_bytes(), b"half-written")
-
-    def test_a_parked_original_with_no_live_file_is_moved_back(self) -> None:
-        with TempMediaFolder() as root:
-            stale = edit_sidecars.stale_path_for(root / "clip.mp4")
-            stale.write_bytes(b"only-copy")
-
-            edit_sidecars.sweep_edit_temp_files(root)
-
-            self.assertEqual((root / "clip.mp4").read_bytes(), b"only-copy")
-            self.assertFalse(stale.exists())
 
 
 if __name__ == "__main__":

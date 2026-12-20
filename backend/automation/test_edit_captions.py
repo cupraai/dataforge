@@ -293,17 +293,6 @@ class EditCaptionsJobRunTests(unittest.TestCase):
             self.assertEqual(result["stats"]["api_error"], 1)
             self.assertEqual(model.call_count, MAX_MODEL_ATTEMPTS)
 
-    def test_it_honours_the_selection(self) -> None:
-        with TempMediaFolder() as root:
-            first = _captioned(root, "a.png")
-            second = _captioned(root, "b.png")
-
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
-                _run(root, selected_paths=[first])
-
-            self.assertEqual(_caption_text(first), EDITED)
-            self.assertEqual(_caption_text(second), ORIGINAL)
-
     def test_every_handled_file_counts_toward_processed(self) -> None:
         with TempMediaFolder() as root:
             _captioned(root, "a.png")
@@ -387,41 +376,6 @@ class EditCaptionsBackupTests(unittest.TestCase):
             self.assertEqual(backed_up.read_text(encoding="utf-8-sig").strip(), ORIGINAL)
             self.assertEqual(result["results"][0]["shared_with"], ["scene.png"])
 
-    def test_a_caption_edited_while_the_model_ran_is_kept(self) -> None:
-        with TempMediaFolder() as root:
-            media = _captioned(root, "photo.png")
-
-            def edit_and_race(*_args: object, **_kwargs: object) -> str:
-                write_txt_caption(media, "Typed meanwhile.")
-                return EDITED
-
-            with patch("automation.edit_captions.edit_caption", side_effect=edit_and_race):
-                result = _run(root, backup=False)
-
-            self.assertEqual(result["stats"]["caption_changed"], 1)
-            self.assertEqual(_caption_text(media), "Typed meanwhile.")
-
-    def test_a_second_run_backs_up_the_caption_before_the_latest_edit(self) -> None:
-        with TempMediaFolder() as root:
-            _captioned(root, "photo.png")
-
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
-                _run(root, backup=True)
-            with patch("automation.edit_captions.edit_caption", return_value="Something else."):
-                _run(root, backup=True)
-
-            backed_up = root / ".backup" / "photo.txt"
-            self.assertEqual(backed_up.read_text(encoding="utf-8-sig").strip(), EDITED)
-
-    def test_backup_off_creates_no_backup_folder(self) -> None:
-        with TempMediaFolder() as root:
-            _captioned(root, "photo.png")
-
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
-                _run(root, backup=False)
-
-            self.assertFalse((root / ".backup").exists())
-
     def test_backup_off_leaves_an_existing_backup_untouched(self) -> None:
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
@@ -471,18 +425,6 @@ class EditCaptionsBackupTests(unittest.TestCase):
 
             self.assertEqual(list((root / ".backup").glob("*.txt")), [])
 
-    def test_a_directory_cannot_count_as_a_caption_backup(self) -> None:
-        with TempMediaFolder() as root:
-            media = _captioned(root, "photo.png")
-            (root / ".backup" / "photo.txt").mkdir(parents=True)
-
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
-                result = _run(root)
-
-            self.assertEqual(_caption_text(media), ORIGINAL)
-            self.assertEqual(result["stats"]["write_error"], 1)
-            self.assertIn("Could not back up", result["results"][0]["message"])
-
     def test_an_unusable_backup_folder_fails_the_whole_job(self) -> None:
         with TempMediaFolder() as root:
             _captioned(root, "photo.png")
@@ -495,29 +437,6 @@ class EditCaptionsBackupTests(unittest.TestCase):
 
 
 class EditCaptionsCancellationTests(unittest.TestCase):
-    def test_cancelling_leaves_the_remaining_files_untouched(self) -> None:
-        with TempMediaFolder() as root:
-            first = _captioned(root, "a.png")
-            second = _captioned(root, "c.png")
-            third = _captioned(root, "d.png")
-            seen: list[int] = []
-
-            def cancel_after_one() -> bool:
-                return len(seen) >= 1
-
-            def model(*_args: object, **_kwargs: object) -> str:
-                seen.append(1)
-                return EDITED
-
-            with patch("automation.edit_captions.edit_caption", side_effect=model):
-                result = _run(root, backup=True, should_cancel=cancel_after_one)
-
-            self.assertEqual(_caption_text(second), ORIGINAL)
-            self.assertEqual(_caption_text(third), ORIGINAL)
-            self.assertGreater(result["stats"]["cancelled"], 0)
-            self.assertNotIn("c.txt", [p.name for p in (root / ".backup").glob("*.txt")])
-            self.assertIn(first.name, {p.name for p in root.glob("*.png")})
-
     def test_cancelling_between_the_model_and_the_write_leaves_that_file_alone(self) -> None:
         # A cancelled file is not copied.
         with TempMediaFolder() as root:

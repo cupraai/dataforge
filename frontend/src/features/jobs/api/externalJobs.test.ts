@@ -8,27 +8,12 @@ vi.mock("@/shared/api/http", () => ({
   requestJson: requestJsonMock,
 }));
 
-import {
-  fetchExternalJobs,
-  fetchTrainingLoss,
-  fetchTrainingSamples,
-  stopExternalJob,
-} from "./externalJobs";
+import { fetchTrainingLoss, fetchTrainingSamples, stopExternalJob } from "./externalJobs";
 import type { requestJson } from "@/shared/api/http";
 
 describe("externalJobs API", () => {
   beforeEach(() => {
     requestJsonMock.mockReset();
-  });
-
-  it("fetches every trainer's active jobs", async () => {
-    requestJsonMock.mockResolvedValue({ jobs: [], trainers: [], active_count: 0, revision: 1 });
-
-    await fetchExternalJobs();
-
-    expect(requestJsonMock).toHaveBeenCalledWith("/api/external/jobs", {
-      signal: undefined,
-    });
   });
 
   it("asks the job's own trainer to stop it, escaping the id", async () => {

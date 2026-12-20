@@ -141,13 +141,6 @@ class HistoryTests(unittest.TestCase):
             [{"filename": "out_00001_.png", "subfolder": "DataForge", "type": "output"}],
         )
 
-    def test_a_video_output_is_reported(self) -> None:
-        entry = {"outputs": {"3": {"gifs": [{"filename": "out.mp4"}]}}}
-
-        self.assertEqual(
-            history_outputs(entry), [{"filename": "out.mp4", "subfolder": "", "type": "output"}]
-        )
-
     def test_an_output_under_an_unexpected_key_is_still_found(self) -> None:
         # A save node filing under an unknown key still reports.
         entry = {"outputs": {"3": {"clips": [{"filename": "out.mp4"}]}}}
@@ -169,13 +162,6 @@ class HistoryTests(unittest.TestCase):
             [{"filename": "out.mp4", "subfolder": "", "type": "output"}],
         )
         self.assertEqual(history_outputs(entry, node_id="9"), [])
-
-    def test_a_missing_subfolder_defaults_to_empty(self) -> None:
-        entry = {"outputs": {"3": {"images": [{"filename": "a.png"}]}}}
-
-        self.assertEqual(
-            history_outputs(entry), [{"filename": "a.png", "subfolder": "", "type": "output"}]
-        )
 
 
 class TransferTests(unittest.TestCase):

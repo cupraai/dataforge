@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { resetScrollLockManagerForTests } from "./scrollLockManager";
+import { getScrollLockDepth, resetScrollLockManagerForTests } from "./scrollLockManager";
 import { useScrollLock } from "./useScrollLock";
 
 describe("useScrollLock", () => {
@@ -84,19 +84,30 @@ describe("useScrollLock", () => {
 
   it("shares one wheel listener across nested hooks", () => {
     const addSpy = vi.spyOn(document, "addEventListener");
+    const removeSpy = vi.spyOn(document, "removeEventListener");
 
+    expect(getScrollLockDepth()).toBe(0);
     const first = renderHook(() => useScrollLock(true, "gallery-item-dialog-open"));
+    expect(getScrollLockDepth()).toBe(1);
+
     const second = renderHook(() => useScrollLock(true, "dialog-open"));
+    expect(getScrollLockDepth()).toBe(2);
 
     const wheelAdds = addSpy.mock.calls.filter(([eventName]) => eventName === "wheel");
     expect(wheelAdds).toHaveLength(1);
+    expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(false);
     expect(document.documentElement.classList.contains("dialog-open")).toBe(true);
 
     second.unmount();
+    expect(getScrollLockDepth()).toBe(1);
+    expect(document.documentElement.classList.contains("dialog-open")).toBe(false);
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(true);
 
     first.unmount();
+    expect(getScrollLockDepth()).toBe(0);
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(false);
+    const wheelRemoves = removeSpy.mock.calls.filter(([eventName]) => eventName === "wheel");
+    expect(wheelRemoves).toHaveLength(1);
   });
 
   it("updates the lock class without releasing the handle", () => {

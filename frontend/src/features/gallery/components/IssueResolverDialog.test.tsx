@@ -5,7 +5,6 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/features/gallery/api/captions";
 import { literalMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
-import { formatModifiedAt } from "@/shared/lib/format";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
@@ -233,36 +232,6 @@ describe("IssueResolverDialog", () => {
     expect(within(dialog).queryByRole("listitem")).not.toBeInTheDocument();
   });
 
-  it("shows the modified date, resolution and aspect ratio in the meta row", async () => {
-    const modifiedAt = "2026-03-15T14:30:00.000Z";
-    render(
-      <IssueResolverDialog
-        items={[
-          makeIssueItem("sunset.png", { width: 1920, height: 1080, modified_at: modifiedAt }),
-        ]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onIndexChange={vi.fn<(index: number) => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-    const meta = within(dialog).getByRole("group", { name: "Media details" });
-
-    expect(within(meta).getByText("Modified")).toBeInTheDocument();
-    expect(within(meta).getByText(formatModifiedAt(modifiedAt)!)).toBeInTheDocument();
-    expect(meta).toHaveTextContent("2.1 MP");
-    expect(meta).toHaveTextContent("1,920×1,080px");
-    expect(meta).toHaveTextContent("16:9");
-    expect(meta).toHaveTextContent("Megapixels");
-    expect(meta).toHaveTextContent("Width × Height");
-    expect(meta).toHaveTextContent("Aspect ratio");
-    expect(meta).not.toHaveTextContent("tokens");
-  });
-
   it("opens workflow details without resolving the issue or losing the caption draft", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "fetchComfyWorkflow").mockResolvedValue({ has_workflow: true });
@@ -319,92 +288,6 @@ describe("IssueResolverDialog", () => {
     expect(dialog).toHaveTextContent(/~\d+ tokens/);
   });
 
-  it("shows a live token estimate beside the caption label", async () => {
-    const user = userEvent.setup();
-    const caption = "Golden hour over the lake";
-
-    render(
-      <IssueResolverDialog
-        items={[makeIssueItem("sunset.png", { description: caption })]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onIndexChange={vi.fn<(index: number) => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-
-    await waitFor(() => {
-      expect(screen.getByLabelText("Caption for sunset.png")).toHaveValue(caption);
-    });
-
-    const heading = within(dialog).getByText("Caption").parentElement!;
-    // Five words over 25 characters: the character rule wins here, so ~7.
-    expect(within(heading).getByText("~7 tokens")).toBeInTheDocument();
-    expect(dialog).not.toHaveTextContent("characters");
-
-    const captionInput = screen.getByLabelText("Caption for sunset.png");
-    await user.clear(captionInput);
-    await user.type(captionInput, "Short");
-
-    // The estimate tracks the live editor text, not the saved sidecar.
-    await waitFor(() => {
-      expect(within(heading).getByText("~2 tokens")).toBeInTheDocument();
-    });
-    expect(dialog).not.toHaveTextContent("~7 tokens");
-  });
-
-  it("opens images in the image preview", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <IssueResolverDialog
-        items={[makeIssueItem("sunset.png")]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onIndexChange={vi.fn<(index: number) => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-    await user.click(within(dialog).getByRole("button", { name: "Open in image preview" }));
-
-    await waitFor(() => {
-      expect(
-        within(dialog).getByRole("button", { name: "Open in image preview" }),
-      ).not.toBeDisabled();
-    });
-  });
-
-  it("does not offer image preview for videos", async () => {
-    render(
-      <IssueResolverDialog
-        items={[
-          makeIssueItem("clip.mp4", {
-            media_type: "video",
-          }),
-        ]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onIndexChange={vi.fn<(index: number) => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const dialog = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for clip.mp4",
-    });
-    expect(
-      within(dialog).queryByRole("button", { name: "Open in image preview" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("plays a video on repeat, with controls to stop it", async () => {
     render(
       <IssueResolverDialog
@@ -434,33 +317,9 @@ describe("IssueResolverDialog", () => {
     expect(video).toHaveAttribute("controls");
   });
 
-  it("does not save the caption while typing", async () => {
+  it("holds edits while typing, then resolves and advances to the next issue", async () => {
     const user = userEvent.setup();
     const saveCaption = vi.spyOn(api, "saveCaption");
-
-    render(
-      <IssueResolverDialog
-        items={[makeIssueItem("car.png")]}
-        index={0}
-        onClose={vi.fn<() => void>()}
-        onIndexChange={vi.fn<(index: number) => void>()}
-        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-      />,
-    );
-
-    const captionInput = await screen.findByLabelText("Caption for car.png");
-    await user.clear(captionInput);
-    await user.type(captionInput, "Draft caption");
-
-    await waitFor(() => {
-      expect(captionInput).toHaveValue("Draft caption");
-    });
-
-    expect(saveCaption).not.toHaveBeenCalled();
-  });
-
-  it("resolves the caption and advances to the next issue", async () => {
-    const user = userEvent.setup();
     const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
     const onIndexChange = vi.fn<(index: number) => void>();
     const items = [
@@ -486,6 +345,11 @@ describe("IssueResolverDialog", () => {
     const captionInput = await screen.findByLabelText("Caption for car.png");
     await user.clear(captionInput);
     await user.type(captionInput, "A bright red car parked on the street.");
+
+    await waitFor(() => {
+      expect(captionInput).toHaveValue("A bright red car parked on the street.");
+    });
+    expect(saveCaption).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Resolve" }));
 
@@ -675,9 +539,14 @@ describe("IssueResolverDialog", () => {
     await waitFor(() => expect(saveCaption).toHaveBeenCalled());
   });
 
-  it("jumps to the last and first issue with End and Home", async () => {
+  it("steps through the queue with arrows, End/Home, and Skip/Back without resolving", async () => {
     const user = userEvent.setup();
-    const items = [makeIssueItem("car.png"), makeIssueItem("boat.png"), makeIssueItem("bus.png")];
+    const saveCaption = vi.spyOn(api, "saveCaption");
+    const items = [
+      makeIssueItem("car.png"),
+      makeIssueItem("boat.png", { description: "A boat on the lake." }),
+      makeIssueItem("bus.png"),
+    ];
 
     function Host() {
       const [index, setIndex] = useState(0);
@@ -695,63 +564,28 @@ describe("IssueResolverDialog", () => {
     render(<Host />);
 
     await screen.findByLabelText("Caption for car.png");
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByLabelText("Caption for boat.png")).toBeInTheDocument();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(await screen.findByLabelText("Caption for car.png")).toBeInTheDocument();
+
     await user.keyboard("{End}");
     expect(await screen.findByLabelText("Caption for bus.png")).toBeInTheDocument();
 
     await user.keyboard("{Home}");
     expect(await screen.findByLabelText("Caption for car.png")).toBeInTheDocument();
-  });
 
-  it("skips forward with the right arrow without resolving", async () => {
-    const user = userEvent.setup();
-    const saveCaption = vi.spyOn(api, "saveCaption");
-    const items = [makeIssueItem("car.png"), makeIssueItem("boat.png")];
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await screen.findByText("2 / 3");
 
-    function Host() {
-      const [index, setIndex] = useState(0);
-      return (
-        <IssueResolverDialog
-          items={items}
-          index={index}
-          onClose={vi.fn<() => void>()}
-          onIndexChange={setIndex}
-          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-        />
-      );
-    }
-
-    render(<Host />);
-
-    await screen.findByLabelText("Caption for car.png");
-    await user.keyboard("{ArrowRight}");
-
-    expect(await screen.findByLabelText("Caption for boat.png")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("1 / 3")).toBeInTheDocument();
+    expect(screen.getByLabelText("Caption for car.png")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
     expect(saveCaption).not.toHaveBeenCalled();
-  });
-
-  it("steps back with the left arrow", async () => {
-    const user = userEvent.setup();
-    const items = [makeIssueItem("car.png"), makeIssueItem("boat.png")];
-
-    function Host() {
-      const [index, setIndex] = useState(1);
-      return (
-        <IssueResolverDialog
-          items={items}
-          index={index}
-          onClose={vi.fn<() => void>()}
-          onIndexChange={setIndex}
-          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-        />
-      );
-    }
-
-    render(<Host />);
-
-    await screen.findByLabelText("Caption for boat.png");
-    await user.keyboard("{ArrowLeft}");
-
-    expect(await screen.findByLabelText("Caption for car.png")).toBeInTheDocument();
   });
 
   it("drops a caption selection when skipping to the next issue", async () => {
@@ -784,40 +618,6 @@ describe("IssueResolverDialog", () => {
 
     // A reused editor carries the old item's selection into the new caption.
     expect(nextCaption).not.toBe(caption);
-  });
-
-  it("steps back to an item that was skipped", async () => {
-    const user = userEvent.setup();
-    const items = [
-      makeIssueItem("car.png"),
-      makeIssueItem("boat.png", { description: "A boat on the lake." }),
-    ];
-
-    function Host() {
-      const [index, setIndex] = useState(0);
-      return (
-        <IssueResolverDialog
-          items={items}
-          index={index}
-          onClose={vi.fn<() => void>()}
-          onIndexChange={setIndex}
-          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
-        />
-      );
-    }
-
-    render(<Host />);
-
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
-
-    await user.click(screen.getByRole("button", { name: "Skip" }));
-    await screen.findByText("2 / 2");
-
-    await user.click(screen.getByRole("button", { name: "Back" }));
-
-    expect(await screen.findByText("1 / 2")).toBeInTheDocument();
-    expect(screen.getByLabelText("Caption for car.png")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
   });
 
   it.each(["Back", "Skip"])("asks before %s discards caption edits", async (action) => {

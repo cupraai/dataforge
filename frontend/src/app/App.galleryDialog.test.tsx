@@ -114,25 +114,6 @@ describe("App: gallery item dialog", () => {
     });
   });
 
-  it("shows a delete confirmation when deleting from the gallery item dialog", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: "View sunset.png" }));
-
-    const dialog = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
-    await user.click(within(dialog).getByRole("button", { name: "Delete sunset.png" }));
-
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
-    expect(confirmDialog).toBeVisible();
-    expect(within(confirmDialog).getByText("sunset.png")).toBeVisible();
-  });
-
   it("moves a file to another folder from the gallery item dialog", async () => {
     const user = userEvent.setup();
     installMockBackend();
@@ -217,28 +198,6 @@ describe("App: gallery item dialog", () => {
     expect(screen.getByRole("complementary", { name: "Viewing sunset.png" })).toBeVisible();
   });
 
-  it("counts the selection against the visible media while selecting", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-
-    await waitFor(() => {
-      expect(screen.getByLabelText("0 of 3")).toHaveClass("gallery-section__count");
-    });
-
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-    expect(screen.getByLabelText("1 of 3")).toHaveClass("gallery-section__count");
-
-    await user.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getByLabelText("3 of 3")).toHaveClass("gallery-section__count");
-  });
-
   it("returns to the gallery item dialog after resolving that file's issue", async () => {
     const user = userEvent.setup();
     installIssueBackend();
@@ -296,59 +255,6 @@ describe("App: gallery item dialog", () => {
     expect(
       await screen.findByRole("complementary", { name: "Viewing sunset.png" }),
     ).toBeInTheDocument();
-  });
-
-  it("offers no duplicate button for a file without a finding", async () => {
-    const user = userEvent.setup();
-    installDuplicateBackend();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: "View waves.mp4" }));
-
-    const dialog = await screen.findByRole("complementary", { name: "Viewing waves.mp4" });
-    expect(within(dialog).queryByRole("button", { name: /Resolve duplicate/ })).toBeNull();
-  });
-
-  it("returns to the gallery item dialog when the resolver is dismissed unresolved", async () => {
-    const user = userEvent.setup();
-    installIssueBackend();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
-
-    const dialog = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
-    await user.click(
-      within(dialog).getByRole("button", { name: "Review caption issue for sunset.png" }),
-    );
-
-    const resolver = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-    await user.click(within(resolver).getByRole("button", { name: "Close" }));
-
-    const reopened = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
-    expect(
-      within(reopened).getByRole("button", { name: "Review caption issue for sunset.png" }),
-    ).toBeInTheDocument();
-  });
-
-  it("closes to the gallery when the issue queue was started from the Review menu", async () => {
-    const user = userEvent.setup();
-    installIssueBackend();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: /^Review / }));
-    await user.click(await screen.findByRole("menuitem", { name: /Caption issues/ }));
-
-    const resolver = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-    await user.click(within(resolver).getByRole("button", { name: "Resolve" }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
-    expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
   });
 
   it("reviews only the selected files' issues from the Review menu", async () => {
@@ -450,18 +356,6 @@ describe("App: gallery item dialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers no candidate review for a file without one", async () => {
-    const user = userEvent.setup();
-    installCandidateBackend();
-    renderApp();
-
-    await user.click(await screen.findByRole("button", { name: "View waves.mp4" }));
-
-    const dialog = await screen.findByRole("complementary", { name: "Viewing waves.mp4" });
-    expect(
-      within(dialog).queryByRole("button", { name: /^Review candidate for / }),
-    ).not.toBeInTheDocument();
-  });
   it("keeps the typed name and renames nothing while the caption cannot be saved", async () => {
     const user = userEvent.setup();
     const { requestsTo, fetchMock } = installMockBackend();

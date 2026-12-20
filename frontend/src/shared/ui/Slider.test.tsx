@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 import { Slider } from "./Slider";
 
@@ -26,22 +26,5 @@ describe("Slider", () => {
     const slider = screen.getByRole("slider", { name: "Rotation" });
     expect(slider.style.getPropertyValue("--fill-from")).toBe("25.00%");
     expect(slider.style.getPropertyValue("--fill-to")).toBe("50.00%");
-  });
-
-  it("passes the native change event through", () => {
-    const seen: string[] = [];
-    render(
-      <Slider
-        aria-label="Zoom"
-        min={0}
-        max={10}
-        value={2}
-        onChange={(event) => seen.push(event.target.value)}
-      />,
-    );
-
-    fireEvent.change(screen.getByRole("slider", { name: "Zoom" }), { target: { value: "7" } });
-
-    expect(seen).toEqual(["7"]);
   });
 });

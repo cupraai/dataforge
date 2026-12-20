@@ -115,20 +115,6 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("textbox", { name: "Model" })).toHaveAccessibleDescription("Edited");
   });
 
-  it("refuses a malformed number without asking the server", async () => {
-    const { onClose, user } = await openDialog();
-
-    await user.type(screen.getByRole("spinbutton", { name: "Draft threshold (chars)" }), ".5");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Draft threshold needs a whole number of at least 1.",
-    );
-    expect(screen.getByRole("spinbutton", { name: "Draft threshold (chars)" })).toBeInvalid();
-    expect(settingsRequests("PUT")).toHaveLength(0);
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
   it("keeps the dialog open with the server's reason when it refuses a value", async () => {
     const serve = backend.fetchMock.getMockImplementation()!;
     backend.fetchMock.mockImplementation(async (input, init) =>
@@ -200,7 +186,7 @@ describe("SettingsDialog", () => {
     expect(storedEpoch()).toBe(epoch + 1);
   });
 
-  it("asks the browser before turning desktop notifications on", async () => {
+  it("asks the browser before turning desktop notifications on and saves the chosen level", async () => {
     const requestPermission = vi.fn<() => Promise<NotificationPermission>>(() =>
       Promise.resolve("granted"),
     );
@@ -213,26 +199,8 @@ describe("SettingsDialog", () => {
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("checkbox", { name: "Show desktop notifications" })).toBeChecked();
     expect(screen.getByLabelText("Send to the desktop")).toHaveValue("all");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(backend.requestsTo("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = backend.requestsTo("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({
-      desktop_notifications: true,
-      desktop_notification_level: "all",
-    });
-  });
-
-  it("narrows desktop notifications to errors", async () => {
-    vi.stubGlobal("Notification", {
-      permission: "granted",
-      requestPermission: () => Promise.resolve("granted"),
-    });
-    const { user } = await openDialog("Notifications");
-
-    await user.click(screen.getByRole("checkbox", { name: "Show desktop notifications" }));
     await user.selectOptions(screen.getByLabelText("Send to the desktop"), "Errors only");
     await user.click(screen.getByRole("button", { name: "Save" }));
-
     await waitFor(() => expect(backend.requestsTo("/api/preferences/ui", "PUT")).toHaveLength(1));
     const [[, init]] = backend.requestsTo("/api/preferences/ui", "PUT");
     expect(JSON.parse(init?.body as string)).toEqual({
@@ -279,7 +247,7 @@ describe("SettingsDialog", () => {
   });
 
   it("shows the page holding a refused value, wherever the user is", async () => {
-    const { user } = await openDialog();
+    const { onClose, user } = await openDialog();
     await user.click(screen.getByRole("tab", { name: "Media input" }));
     await user.clear(screen.getByRole("spinbutton", { name: "Max keyframes (per video)" }));
     await user.click(screen.getByRole("tab", { name: "Server" }));
@@ -298,6 +266,8 @@ describe("SettingsDialog", () => {
       "aria-selected",
       "true",
     );
+    expect(screen.getByRole("spinbutton", { name: "Max keyframes (per video)" })).toBeInvalid();
     expect(settingsRequests("PUT")).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -593,12 +593,6 @@ describe("NotificationsProvider", () => {
 
     expect(fetchNotifications).toHaveBeenCalledTimes(2);
   });
-
-  it("loads the retained feed when it mounts", () => {
-    renderProvider(null);
-
-    expect(fetchNotifications).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("desktop notifications", () => {

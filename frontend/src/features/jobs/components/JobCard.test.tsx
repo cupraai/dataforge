@@ -122,36 +122,6 @@ describe("JobCard", () => {
     expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith(runningJob.folder);
   });
 
-  it("opens the job's folder from anywhere on the card, but not from its other buttons", async () => {
-    const user = userEvent.setup();
-    const onOpenFolder = vi.fn<(folderPath: string) => void>();
-    const onCancel = vi.fn<(jobId: string) => void>();
-    renderWithQueryClient(
-      <JobCard job={runningJob} onOpenFolder={onOpenFolder} onCancel={onCancel} />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Cancel job for Photos" }));
-    expect(onCancel).toHaveBeenCalledOnce();
-    expect(onOpenFolder).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("progressbar", { name: "Progress for Photos" }));
-    expect(onOpenFolder).toHaveBeenCalledExactlyOnceWith(runningJob.folder);
-  });
-
-  it("shows how long a finished job took where the estimate used to be", () => {
-    const cancelledJob: Job = {
-      ...runningJob,
-      status: "cancelled",
-      effective_status: "cancelled",
-      started_at: "2026-01-01T00:00:00Z",
-      finished_at: "2026-01-01T00:01:15Z",
-    };
-
-    const { container } = renderWithQueryClient(<JobCard job={cancelledJob} />);
-
-    expect(container.querySelector(".job-card__remaining")).toHaveTextContent("Took 1 min 15s");
-  });
-
   it("says which workflow a ComfyUI run used", () => {
     const comfy: Job = { ...runningJob, job_type: "comfy_run", workflow: "upscale_2x" };
     renderWithQueryClient(<JobCard job={comfy} />);

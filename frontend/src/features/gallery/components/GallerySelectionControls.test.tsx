@@ -291,119 +291,94 @@ describe("GallerySelectionControls", () => {
     });
   });
 
-  it("selects every visible file on Ctrl+A from the idle state", () => {
+  it.each([
+    {
+      label: "Ctrl+A from the idle state",
+      selection: { selectionMode: false, selectedPaths: new Set<string>() },
+      init: {},
+      buttonName: "Select",
+    },
+    {
+      label: "Cmd+A from the idle state",
+      selection: { selectionMode: false, selectedPaths: new Set<string>() },
+      init: { ctrlKey: false, metaKey: true },
+      buttonName: "Select",
+    },
+    {
+      label: "Ctrl+A while already in selection mode",
+      selection: { selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]) },
+      init: {},
+      buttonName: "All",
+    },
+  ])("selects every visible file on $label", ({ selection, init, buttonName }) => {
     const selectAllPaths = vi.fn<() => void>();
 
-    renderControls({
-      selectionMode: false,
-      selectedPaths: new Set(),
-      selectAllPaths,
-    });
+    renderControls({ ...selection, selectAllPaths });
 
-    const event = pressSelectAll();
+    const event = pressSelectAll(init);
 
     expect(selectAllPaths).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: buttonName })).toHaveAttribute(
       "aria-keyshortcuts",
       "Control+A Meta+A",
     );
   });
 
-  it("selects every visible file on Ctrl+A while already in selection mode", () => {
+  it.each([
+    {
+      label: "ignores Ctrl+A while scroll lock is active",
+      expectedPrevented: false,
+      run: (selectAllPaths: () => void) => {
+        const handle = acquireScrollLock("dialog-open");
+        renderControls({ selectionMode: false, selectedPaths: new Set(), selectAllPaths });
+        try {
+          return pressSelectAll();
+        } finally {
+          releaseScrollLock(handle);
+        }
+      },
+    },
+    {
+      label: "leaves Ctrl+A to an editable field",
+      expectedPrevented: false,
+      run: (selectAllPaths: () => void) => {
+        renderControls({ selectionMode: false, selectedPaths: new Set(), selectAllPaths });
+        const input = document.createElement("input");
+        document.body.appendChild(input);
+        const event = new KeyboardEvent("keydown", {
+          key: "a",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        try {
+          input.dispatchEvent(event);
+          return event;
+        } finally {
+          input.remove();
+        }
+      },
+    },
+    {
+      label: "swallows Ctrl+A while a batch action is busy",
+      expectedPrevented: true,
+      run: (selectAllPaths: () => void) => {
+        renderWithProviders(
+          withGallerySelection(<GallerySelectionControls totalCount={2} />, {
+            selectAllPaths,
+            actions: { busy: true } as GallerySelectionActions,
+          }),
+        );
+        return pressSelectAll();
+      },
+    },
+  ])("$label", ({ expectedPrevented, run }) => {
     const selectAllPaths = vi.fn<() => void>();
-
-    renderControls({
-      selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]),
-      selectAllPaths,
-    });
-
-    const event = pressSelectAll();
-
-    expect(selectAllPaths).toHaveBeenCalledTimes(1);
-    expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Control+A Meta+A",
-    );
-  });
-
-  it("treats Cmd+A the same as Ctrl+A", () => {
-    const selectAllPaths = vi.fn<() => void>();
-
-    renderControls({
-      selectionMode: false,
-      selectedPaths: new Set(),
-      selectAllPaths,
-    });
-
-    pressSelectAll({ ctrlKey: false, metaKey: true });
-
-    expect(selectAllPaths).toHaveBeenCalledTimes(1);
-  });
-
-  it("ignores Ctrl+A entirely while scroll lock is active", () => {
-    const selectAllPaths = vi.fn<() => void>();
-    const handle = acquireScrollLock("dialog-open");
-
-    renderControls({
-      selectionMode: false,
-      selectedPaths: new Set(),
-      selectAllPaths,
-    });
-
-    try {
-      const event = pressSelectAll();
-
-      expect(selectAllPaths).not.toHaveBeenCalled();
-      expect(event.defaultPrevented).toBe(false);
-    } finally {
-      releaseScrollLock(handle);
-    }
-  });
-
-  it("leaves Ctrl+A to an editable field", () => {
-    const selectAllPaths = vi.fn<() => void>();
-
-    renderControls({
-      selectionMode: false,
-      selectedPaths: new Set(),
-      selectAllPaths,
-    });
-
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    const event = new KeyboardEvent("keydown", {
-      key: "a",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-
-    try {
-      input.dispatchEvent(event);
-
-      expect(selectAllPaths).not.toHaveBeenCalled();
-      expect(event.defaultPrevented).toBe(false);
-    } finally {
-      input.remove();
-    }
-  });
-
-  it("swallows Ctrl+A while a batch action is busy, without changing the selection", () => {
-    const selectAllPaths = vi.fn<() => void>();
-
-    renderWithProviders(
-      withGallerySelection(<GallerySelectionControls totalCount={2} />, {
-        selectAllPaths,
-        actions: { busy: true } as GallerySelectionActions,
-      }),
-    );
-
-    const event = pressSelectAll();
+    const event = run(selectAllPaths);
 
     expect(selectAllPaths).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(true);
+    expect(event.defaultPrevented).toBe(expectedPrevented);
   });
 
   it("clears the selection on Escape rather than leaving selection mode", () => {
@@ -666,76 +641,6 @@ describe("GallerySelectionControls", () => {
     });
   });
 
-  it("asks whether to replace files when copying onto conflicts", async () => {
-    const user = userEvent.setup();
-    const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`]);
-
-    previewMediaTransferMock.mockResolvedValue({
-      eligible: [],
-      conflicts: ["sunset.png"],
-      skipped: [],
-    });
-    transferSelectedMediaMock.mockResolvedValue({
-      succeeded: Array.from(selectedPaths),
-      skipped: [],
-      failed: [],
-      transferred: [],
-    });
-
-    renderControls({ selectedPaths });
-
-    await user.click(screen.getByRole("button", { name: "Copy selected files" }));
-
-    const picker = await screen.findByRole("dialog", { name: "Copy to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
-    await user.click(within(picker).getByRole("button", { name: "Copy here" }));
-
-    const overwriteDialog = await screen.findByRole("alertdialog", {
-      name: "Replace existing files?",
-    });
-    expect(within(overwriteDialog).getByText(/copy only new files/i)).toBeInTheDocument();
-
-    await user.click(within(overwriteDialog).getByRole("button", { name: "Replace existing" }));
-
-    await waitFor(() => {
-      expect(transferSelectedMediaMock).toHaveBeenCalledWith(
-        "copy",
-        VACATION_PATH,
-        Array.from(selectedPaths),
-        true,
-      );
-    });
-  });
-
-  it("reports files the backend could not copy", async () => {
-    const user = userEvent.setup();
-    const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`]);
-
-    previewMediaTransferMock.mockResolvedValue({
-      eligible: ["sunset.png"],
-      conflicts: [],
-      skipped: [],
-    });
-    transferSelectedMediaMock.mockResolvedValue({
-      transferred: [],
-      succeeded: [],
-      skipped: [],
-      failed: [{ path: `${HOME_PATH}\\sunset.png`, error: "destination is read-only" }],
-    });
-
-    renderControls({ selectedPaths });
-
-    await user.click(screen.getByRole("button", { name: "Copy selected files" }));
-
-    const picker = await screen.findByRole("dialog", { name: "Copy to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
-    await user.click(within(picker).getByRole("button", { name: "Copy here" }));
-
-    expect(
-      await screen.findByText(/Could not copy sunset\.png: destination is read-only/),
-    ).toBeInTheDocument();
-  });
-
   it("reports files the backend could not delete and keeps selection mode open", async () => {
     const user = userEvent.setup();
     const onDeleted = vi.fn<(paths: string[]) => void | Promise<void>>();
@@ -804,10 +709,10 @@ describe("GallerySelectionControls", () => {
     expect(await screen.findByText("Removed the files left behind.")).toBeInTheDocument();
   });
 
-  it("opens the delete confirm on Delete", async () => {
+  it.each(["Delete", "Backspace"] as const)("opens the delete confirm on %s", async (key) => {
     renderControls();
 
-    const event = pressDelete();
+    const event = pressDelete(key);
 
     expect(
       await screen.findByRole("alertdialog", { name: "Delete selected files?" }),
@@ -819,72 +724,64 @@ describe("GallerySelectionControls", () => {
     );
   });
 
-  it("treats Backspace the same as Delete", async () => {
-    renderControls();
-
-    const event = pressDelete("Backspace");
-
-    expect(
-      await screen.findByRole("alertdialog", { name: "Delete selected files?" }),
-    ).toBeInTheDocument();
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it("leaves Delete alone outside selection mode", () => {
-    renderControls({ selectionMode: false, selectedPaths: new Set() });
-
-    const event = pressDelete();
+  it.each([
+    {
+      label: "leaves Delete alone outside selection mode",
+      run: () => {
+        renderControls({ selectionMode: false, selectedPaths: new Set() });
+        return pressDelete();
+      },
+    },
+    {
+      label: "ignores Delete while scroll lock is active",
+      run: () => {
+        const handle = acquireScrollLock("dialog-open");
+        renderControls();
+        try {
+          return pressDelete();
+        } finally {
+          releaseScrollLock(handle);
+        }
+      },
+    },
+    {
+      label: "leaves Delete to an editable field",
+      run: () => {
+        renderControls();
+        const input = document.createElement("input");
+        document.body.appendChild(input);
+        try {
+          return pressDelete("Delete", {}, input);
+        } finally {
+          input.remove();
+        }
+      },
+    },
+    {
+      label: "leaves Backspace to an editable field",
+      run: () => {
+        renderControls();
+        const input = document.createElement("input");
+        document.body.appendChild(input);
+        try {
+          return pressDelete("Backspace", {}, input);
+        } finally {
+          input.remove();
+        }
+      },
+    },
+    {
+      label: "leaves Ctrl+Delete to the operating system",
+      run: () => {
+        renderControls();
+        return pressDelete("Delete", { ctrlKey: true });
+      },
+    },
+  ])("$label", ({ run }) => {
+    const event = run();
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(event.defaultPrevented).toBe(false);
-  });
-
-  it("ignores Delete entirely while scroll lock is active", () => {
-    const handle = acquireScrollLock("dialog-open");
-
-    renderControls();
-
-    try {
-      const event = pressDelete();
-
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-      expect(event.defaultPrevented).toBe(false);
-    } finally {
-      releaseScrollLock(handle);
-    }
-  });
-
-  it.each(["Delete", "Backspace"] as const)("leaves %s to an editable field", (key) => {
-    renderControls();
-
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-
-    try {
-      const event = pressDelete(key, {}, input);
-
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-      expect(event.defaultPrevented).toBe(false);
-    } finally {
-      input.remove();
-    }
-  });
-
-  it("leaves Ctrl+Delete to the operating system", () => {
-    renderControls();
-
-    const event = pressDelete("Delete", { ctrlKey: true });
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(event.defaultPrevented).toBe(false);
-  });
-
-  it("does nothing on Delete when nothing is selected", () => {
-    renderControls({ selectedPaths: new Set() });
-
-    pressDelete();
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("deletes only the filter-visible selection when armed by the Delete key", async () => {

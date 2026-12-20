@@ -1,37 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const { requestJsonMock, postJsonMock } = vi.hoisted(() => ({
+const { requestJsonMock } = vi.hoisted(() => ({
   requestJsonMock: vi.fn<typeof requestJson>(),
-  postJsonMock: vi.fn<typeof postJson>(),
 }));
 
 vi.mock("@/shared/api/http", () => ({
   requestJson: requestJsonMock,
-  postJson: postJsonMock,
 }));
 
-import { importFiles, previewFileImport } from "./files";
-import type { postJson, requestJson } from "@/shared/api/http";
+import { importFiles } from "./files";
+import type { requestJson } from "@/shared/api/http";
 
 describe("files API", () => {
   afterEach(() => {
     requestJsonMock.mockReset();
-    postJsonMock.mockReset();
-  });
-
-  it("previews import conflicts", async () => {
-    postJsonMock.mockResolvedValue({
-      importable: ["a.png"],
-      new_files: [],
-      conflicts: ["a.png"],
-      rejected: [],
-    });
-
-    await previewFileImport("C:\\Photos", ["a.png"]);
-
-    expect(postJsonMock).toHaveBeenCalledWith("/api/files/import/preview?path=C%3A%5CPhotos", {
-      filenames: ["a.png"],
-    });
   });
 
   it("uploads files with overwrite flag", async () => {

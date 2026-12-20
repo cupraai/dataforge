@@ -104,13 +104,6 @@ describe("buildNavigationCommandItems", () => {
     expect(parent.detail).toBe("C:\\Photos");
     expect(onNavigate).toHaveBeenCalledWith("C:\\Photos");
   });
-
-  it.each([
-    ["go home", "cmd:home-folder"],
-    ["up", "cmd:parent-folder"],
-  ])("finds %s as %s", (query, id) => {
-    expect(idsFor(navigationItems(), query)).toEqual([id]);
-  });
 });
 
 describe("buildFolderCommandItems", () => {
@@ -124,22 +117,6 @@ describe("buildFolderCommandItems", () => {
     });
 
     expect(items.map((item) => item.id)).toEqual(["cmd:refresh-folder"]);
-  });
-
-  it.each([
-    ["mkdir", "cmd:new-folder"],
-    ["bookmark", "cmd:favorite-folder"],
-    ["reload", "cmd:refresh-folder"],
-  ])("finds %s as %s", (query, id) => {
-    const items = buildFolderCommandItems({
-      folderFound: true,
-      isFavorite: false,
-      onCreateFolder: vi.fn<() => void>(),
-      onToggleFavorite: vi.fn<() => void>(),
-      onRefresh: vi.fn<() => void>(),
-    });
-
-    expect(idsFor(items, query)).toEqual([id]);
   });
 
   it.each([
@@ -232,23 +209,6 @@ describe("buildReviewCommandItems", () => {
       "3 waiting",
     ]);
   });
-
-  it.each([
-    ["warnings", "cmd:resolve-issues"],
-    ["dedupe", "cmd:resolve-duplicates"],
-    ["noise", "cmd:review-quality"],
-    ["side by side", "cmd:review-candidates"],
-  ])("finds %s as %s", (query, id) => {
-    const items = buildReviewCommandItems({
-      ...counts,
-      onResolveIssues: vi.fn<() => void>(),
-      onResolveDuplicates: vi.fn<() => void>(),
-      onReviewQuality: vi.fn<() => void>(),
-      onReviewCandidates: vi.fn<() => void>(),
-    });
-
-    expect(idsFor(items, query)).toEqual([id]);
-  });
 });
 
 describe("buildFolderPathCommandItems", () => {
@@ -269,20 +229,21 @@ describe("buildFolderPathCommandItems", () => {
   });
 });
 
-describe("buildViewCommandItems", () => {
-  const viewItems = (overrides: Partial<ViewCommandOptions> = {}) =>
-    buildViewCommandItems({
-      hasGallery: true,
-      displayMode: "large",
-      onDisplayModeChange: vi.fn<(mode: GalleryDisplayMode) => void>(),
-      sort: "name-asc",
-      onSortChange: vi.fn<(sort: SortOption) => void>(),
-      onToggleSidebar: vi.fn<() => void>(),
-      onShowStats: vi.fn<() => void>(),
-      onShowJobs: vi.fn<() => void>(),
-      ...overrides,
-    });
+function viewItems(overrides: Partial<ViewCommandOptions> = {}) {
+  return buildViewCommandItems({
+    hasGallery: true,
+    displayMode: "large",
+    onDisplayModeChange: vi.fn<(mode: GalleryDisplayMode) => void>(),
+    sort: "name-asc",
+    onSortChange: vi.fn<(sort: SortOption) => void>(),
+    onToggleSidebar: vi.fn<() => void>(),
+    onShowStats: vi.fn<() => void>(),
+    onShowJobs: vi.fn<() => void>(),
+    ...overrides,
+  });
+}
 
+describe("buildViewCommandItems", () => {
   it("leaves the gallery rows out when no gallery is on screen", () => {
     expect(viewItems({ hasGallery: false }).map((item) => item.id)).toEqual([
       "cmd:toggle-sidebar",
@@ -318,14 +279,6 @@ describe("buildViewCommandItems", () => {
     items.find((item) => item.id === "cmd:sort:size-desc")?.run();
     expect(onSortChange).toHaveBeenCalledWith("size-desc");
   });
-
-  it.each([
-    ["statistics", "cmd:show-stats"],
-    ["jobs drawer", "cmd:open-jobs"],
-    ["collapse sidebar", "cmd:toggle-sidebar"],
-  ])("finds %j", (query, id) => {
-    expect(idsFor(viewItems(), query)).toContain(id);
-  });
 });
 
 describe("buildSettingsPageItems", () => {
@@ -350,32 +303,22 @@ describe("buildSettingsPageItems", () => {
   });
 });
 
-describe("buildAppCommandItems", () => {
-  const appItems = (
-    onSetTheme = vi.fn<(theme: ResolvedTheme) => void>(),
-    hideHiddenFolders = false,
-    onToggleHiddenFolders = vi.fn<() => void>(),
-  ) =>
-    buildAppCommandItems({
-      theme: "dark",
-      onOpenSettings: vi.fn<() => void>(),
-      onOpenShortcuts: vi.fn<() => void>(),
-      onSetTheme,
-      hideHiddenFolders,
-      onToggleHiddenFolders,
-    });
-
-  it.each([
-    ["preferences", "cmd:settings"],
-    ["port", "cmd:settings"],
-    ["thumbnail cache", "cmd:settings"],
-    ["night mode", "cmd:toggle-theme"],
-    ["hotkeys", "cmd:keyboard-shortcuts"],
-    ["dotfiles", "cmd:toggle-hidden-folders"],
-  ])("finds %j", (query, id) => {
-    expect(idsFor(appItems(), query)).toEqual([id]);
+function appItems(
+  onSetTheme = vi.fn<(theme: ResolvedTheme) => void>(),
+  hideHiddenFolders = false,
+  onToggleHiddenFolders = vi.fn<() => void>(),
+) {
+  return buildAppCommandItems({
+    theme: "dark",
+    onOpenSettings: vi.fn<() => void>(),
+    onOpenShortcuts: vi.fn<() => void>(),
+    onSetTheme,
+    hideHiddenFolders,
+    onToggleHiddenFolders,
   });
+}
 
+describe("buildAppCommandItems", () => {
   it("offers the scheme that is not on screen", () => {
     const onSetTheme = vi.fn<(theme: ResolvedTheme) => void>();
     const toggle = appItems(onSetTheme).find((item) => item.id === "cmd:toggle-theme");
@@ -399,24 +342,8 @@ describe("buildAppCommandItems", () => {
   });
 });
 
-describe("buildSyspromptCommandItem", () => {
-  it("is found by what the prompt is for", () => {
-    expect(idsFor([buildSyspromptCommandItem(vi.fn())], "guidelines")).toEqual([
-      "cmd:edit-sysprompt",
-    ]);
-  });
-});
-
 describe("buildManageWorkflowsCommandItem", () => {
   const workflow = (name: string): Workflow => ({ name, steps: [] });
-
-  it("is found by what a workflow is", () => {
-    const item = buildManageWorkflowsCommandItem({
-      workflows: [],
-      onEditWorkflows: vi.fn<(name: string | null) => void>(),
-    });
-    expect(idsFor([item], "chain")).toEqual(["cmd:manage-workflows"]);
-  });
 
   it("opens the first workflow, or a new one when none are saved", () => {
     const onEditWorkflows = vi.fn<(name: string | null) => void>();
@@ -543,22 +470,6 @@ describe("buildCommandItems", () => {
       "cmd:keyboard-shortcuts",
     ]);
   });
-
-  it("disables home only while at home", () => {
-    const home = (options: Partial<CommandOptions>) =>
-      commandItems(options).find((item) => item.id === "cmd:home-folder");
-
-    expect(home({})?.disabled).toBe(false);
-    expect(
-      home({ folder: { path: "C:\\Photos", home: "C:\\Photos", parent: null } })?.disabled,
-    ).toBe(true);
-    expect(
-      home({
-        folder: { path: "C:\\Photos", home: "C:\\Photos", parent: null },
-        folderFound: false,
-      })?.disabled,
-    ).toBe(false);
-  });
 });
 
 function sweepItems(overrides: Partial<SidecarSweepOptions> = {}) {
@@ -576,50 +487,35 @@ describe("buildSidecarSweepItems", () => {
     expect(sweepItems({ hasFolder: false })).toEqual([]);
   });
 
-  it.each(["cleanup", "purge", "sidecar"])("finds every sweep by %s", (query) => {
-    expect(flattenGroups(rankQuickActionItems(sweepItems(), query)).map((item) => item.id)).toEqual(
-      [
-        "cmd:delete-issue-sidecars",
-        "cmd:delete-duplicate-sidecars",
-        "cmd:delete-quality-sidecars",
-        "cmd:delete-empty_caption-sidecars",
-      ],
-    );
-  });
+  it("labels each suffix with the trash icon, counts each kind, and sweeps its own kind", () => {
+    const onSweep = vi.fn<(kind: SidecarKind) => void>();
+    const items = sweepItems({
+      counts: { issue: 1, duplicate: 4, quality: 2, empty_caption: 1 },
+      onSweep,
+    });
 
-  it.each([
-    ["warnings", "cmd:delete-issue-sidecars"],
-    ["dedupe", "cmd:delete-duplicate-sidecars"],
-    ["blur", "cmd:delete-quality-sidecars"],
-    ["blank", "cmd:delete-empty_caption-sidecars"],
-  ])("tells the sweeps apart by %s", (query, id) => {
-    expect(flattenGroups(rankQuickActionItems(sweepItems(), query)).map((item) => item.id)).toEqual(
-      [id],
-    );
-  });
-
-  it("lists every sweep, issue first, under stable ids", () => {
-    const items = sweepItems();
-
-    expect(items.map((item) => item.id)).toEqual([
-      "cmd:delete-issue-sidecars",
-      "cmd:delete-duplicate-sidecars",
-      "cmd:delete-quality-sidecars",
-      "cmd:delete-empty_caption-sidecars",
-    ]);
-    expect(items.every((item) => item.section === "commands")).toBe(true);
-  });
-
-  it("names the suffix rather than the finding", () => {
-    expect(sweepItems().map((item) => item.label)).toEqual([
+    expect(items.map((item) => item.label)).toEqual([
       "Delete all .issue.json files",
       "Delete all .duplicate.json files",
       "Delete all .quality.json files",
       "Delete empty caption files",
     ]);
+    expect(items.map((item) => item.detail)).toEqual([
+      "1 caption issue file",
+      "4 duplicate finding files",
+      "2 quality finding files",
+      "1 empty caption file",
+    ]);
+    expect(items.every((item) => item.icon === iconTrash2)).toBe(true);
+
+    const kinds: SidecarKind[] = ["issue", "duplicate", "quality", "empty_caption"];
+    items.forEach((item, index) => {
+      item.run();
+      expect(onSweep).toHaveBeenLastCalledWith(kinds[index]);
+    });
   });
 
-  it("still lists a sweep the folder has nothing for, disabled", () => {
+  it("disables empty kinds and disables every sweep while busy", () => {
     const [issue, duplicate] = sweepItems({
       counts: { issue: 0, duplicate: 2, quality: 0, empty_caption: 0 },
     });
@@ -628,42 +524,7 @@ describe("buildSidecarSweepItems", () => {
     expect(issue.detail).toBe("Nothing to delete");
     expect(duplicate.disabled).toBe(false);
     expect(duplicate.detail).toBe("2 duplicate finding files");
-  });
-
-  it("counts each kind on its own line", () => {
-    const [issue, duplicate, quality, emptyCaption] = sweepItems({
-      counts: { issue: 1, duplicate: 4, quality: 2, empty_caption: 1 },
-    });
-
-    expect(issue.detail).toBe("1 caption issue file");
-    expect(duplicate.detail).toBe("4 duplicate finding files");
-    expect(quality.detail).toBe("2 quality finding files");
-    expect(emptyCaption.detail).toBe("1 empty caption file");
-  });
-
-  it("disables both while a sweep is already running", () => {
     expect(sweepItems({ busy: true }).every((item) => item.disabled)).toBe(true);
-  });
-
-  it("sweeps its own kind", () => {
-    const onSweep = vi.fn<(kind: SidecarKind) => void>();
-    const [issue, duplicate, quality, emptyCaption] = sweepItems({ onSweep });
-
-    issue.run();
-    expect(onSweep).toHaveBeenLastCalledWith("issue");
-
-    duplicate.run();
-    expect(onSweep).toHaveBeenLastCalledWith("duplicate");
-
-    quality.run();
-    expect(onSweep).toHaveBeenLastCalledWith("quality");
-
-    emptyCaption.run();
-    expect(onSweep).toHaveBeenLastCalledWith("empty_caption");
-  });
-
-  it("wears the trash icon on every sweep, since each deletes files", () => {
-    expect(sweepItems().every((item) => item.icon === iconTrash2)).toBe(true);
   });
 });
 
@@ -684,14 +545,17 @@ describe("buildSettleAllCandidatesItems", () => {
     expect(settleAllItems({ hasFolder: false })).toEqual([]);
   });
 
-  it("offers accept and delete under stable ids, counting what is waiting", () => {
-    const [accept, remove] = settleAllItems();
+  it("builds accept and delete rows with icons, counts, and confirmation handlers", () => {
+    const onAccept = vi.fn<() => void>();
+    const onDelete = vi.fn<() => void>();
+    const [accept, remove] = settleAllItems({ onAccept, onDelete });
 
     expect(accept).toMatchObject({
       id: "cmd:accept-all-candidates",
       section: "commands",
       label: "Accept all staged candidates",
       detail: "4 candidates waiting",
+      icon: iconSquareExclamationPoint,
       disabled: false,
     });
     expect(remove).toMatchObject({
@@ -699,44 +563,9 @@ describe("buildSettleAllCandidatesItems", () => {
       section: "commands",
       label: "Delete all staged candidates",
       detail: "4 candidates waiting",
+      icon: iconTrash2,
       disabled: false,
     });
-  });
-
-  it("wears the candidate icon to accept and the trash icon to delete", () => {
-    const [accept, remove] = settleAllItems();
-
-    expect(accept.icon).toBe(iconSquareExclamationPoint);
-    expect(remove.icon).toBe(iconTrash2);
-  });
-
-  it("narrows to the selection when files are selected", () => {
-    const [accept, remove] = settleAllItems({ count: 1, fromSelection: true });
-
-    expect(accept.label).toBe("Accept selected candidates");
-    expect(remove.label).toBe("Delete selected candidates");
-    expect(remove.detail).toBe("1 candidate in the selection");
-  });
-
-  it.each([
-    ["no selected file has a candidate", { count: 0, fromSelection: true }],
-    ["nothing is waiting", { count: 0 }],
-    ["a batch is already running", { busy: true }],
-  ])("is disabled when %s", (_, overrides) => {
-    expect(settleAllItems(overrides).map((item) => item.disabled)).toEqual([true, true]);
-  });
-
-  it("says why when nothing can be settled", () => {
-    expect(settleAllItems({ count: 0, fromSelection: true })[0].detail).toBe(
-      "No candidates in the selection",
-    );
-    expect(settleAllItems({ count: 0 })[0].detail).toBe("No candidates waiting");
-  });
-
-  it("opens the matching confirmation instead of settling", () => {
-    const onAccept = vi.fn<() => void>();
-    const onDelete = vi.fn<() => void>();
-    const [accept, remove] = settleAllItems({ onAccept, onDelete });
 
     remove.run();
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -746,25 +575,24 @@ describe("buildSettleAllCandidatesItems", () => {
     expect(onAccept).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["approve", "cmd:accept-all-candidates"],
-    ["apply", "cmd:accept-all-candidates"],
-    ["reject", "cmd:delete-all-candidates"],
-    ["discard", "cmd:delete-all-candidates"],
-    ["recycle bin", "cmd:delete-all-candidates"],
-  ])("finds %j", (query, id) => {
-    const ranked = rankQuickActionItems(settleAllItems(), query);
+  it("narrows labels and detail to the selection when files are selected", () => {
+    const [accept, remove] = settleAllItems({ count: 1, fromSelection: true });
 
-    expect(flattenGroups(ranked).map((item) => item.id)).toEqual([id]);
+    expect(accept.label).toBe("Accept selected candidates");
+    expect(remove.label).toBe("Delete selected candidates");
+    expect(remove.detail).toBe("1 candidate in the selection");
   });
 
-  it.each(["comfyui", "bulk", "upscaled"])("finds both by %s", (query) => {
-    const ranked = rankQuickActionItems(settleAllItems(), query);
+  it("disables both rows and explains why when nothing can be settled or a batch is busy", () => {
+    const emptySelection = settleAllItems({ count: 0, fromSelection: true });
+    expect(emptySelection.map((item) => item.disabled)).toEqual([true, true]);
+    expect(emptySelection[0].detail).toBe("No candidates in the selection");
 
-    expect(flattenGroups(ranked).map((item) => item.id)).toEqual([
-      "cmd:accept-all-candidates",
-      "cmd:delete-all-candidates",
-    ]);
+    const emptyFolder = settleAllItems({ count: 0 });
+    expect(emptyFolder.map((item) => item.disabled)).toEqual([true, true]);
+    expect(emptyFolder[0].detail).toBe("No candidates waiting");
+
+    expect(settleAllItems({ busy: true }).map((item) => item.disabled)).toEqual([true, true]);
   });
 });
 
@@ -785,80 +613,70 @@ function selectionItems(overrides: Partial<SelectionCommandOptions> = {}) {
 }
 
 describe("buildSelectionCommandItems", () => {
-  it.each([
-    ["ctrl+a", "cmd:select-all"],
-    ["reverse", "cmd:invert-selection"],
-    ["cut", "cmd:move-selected"],
-    ["clone", "cmd:copy-selected"],
-    ["recycle", "cmd:delete-selected"],
-  ])("finds %s as %s", (query, id) => {
-    expect(
-      flattenGroups(rankQuickActionItems(selectionItems(), query)).map((item) => item.id),
-    ).toEqual([id]);
-  });
-
   it("offers nothing without a folder", () => {
     expect(selectionItems({ hasFolder: false })).toEqual([]);
   });
 
-  it("lists select all, invert, and the batch actions under stable ids", () => {
-    expect(selectionItems().map((item) => item.id)).toEqual([
+  it("lists selection commands under stable ids and runs each handler", () => {
+    const onSelectAll = vi.fn<() => void>();
+    const onInvertSelection = vi.fn<() => void>();
+    const onMove = vi.fn<() => void>();
+    const onCopy = vi.fn<() => void>();
+    const onDelete = vi.fn<() => void>();
+    const items = selectionItems({
+      onSelectAll,
+      onInvertSelection,
+      onMove,
+      onCopy,
+      onDelete,
+    });
+
+    expect(items.map((item) => item.id)).toEqual([
       "cmd:select-all",
       "cmd:invert-selection",
       "cmd:move-selected",
       "cmd:copy-selected",
       "cmd:delete-selected",
     ]);
+
+    items.forEach((item) => item.run());
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+    expect(onInvertSelection).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps select all enabled outside selection mode, and disables invert and the batch actions", () => {
+  it("enables and disables actions based on selection mode, counts, and visibility", () => {
     const [selectAll, invert, move, copy, remove] = selectionItems();
-
     expect(selectAll.disabled).toBe(false);
-    expect(invert.disabled).toBe(true);
-    expect(invert.detail).toBe("Not in selection mode");
-    expect(move.disabled).toBe(true);
-    expect(copy.disabled).toBe(true);
-    expect(remove.disabled).toBe(true);
+    expect(invert).toMatchObject({ disabled: true, detail: "Not in selection mode" });
+    expect([move.disabled, copy.disabled, remove.disabled]).toEqual([true, true, true]);
     expect(move.detail).toBe("Nothing selected");
-  });
 
-  it("enables invert once selection mode is on, even with nothing selected", () => {
-    const [, invert] = selectionItems({ selectionMode: true });
+    const [, invertActive] = selectionItems({ selectionMode: true });
+    expect(invertActive).toMatchObject({
+      disabled: false,
+      detail: "Swap selected and unselected in this view",
+    });
 
-    expect(invert.disabled).toBe(false);
-    expect(invert.detail).toBe("Swap selected and unselected in this view");
-  });
-
-  it("enables the batch actions once files are selected", () => {
-    const [, , move, copy, remove] = selectionItems({
+    const [, , moveSel, copySel, removeSel] = selectionItems({
       selectionMode: true,
       selectedCount: 2,
     });
+    expect([moveSel.disabled, copySel.disabled, removeSel.disabled]).toEqual([false, false, false]);
+    expect(moveSel.detail).toBe("2 selected files");
 
-    expect(move.disabled).toBe(false);
-    expect(copy.disabled).toBe(false);
-    expect(remove.disabled).toBe(false);
-    expect(move.detail).toBe("2 selected files");
-  });
-
-  it("disables select all once every visible file is already selected", () => {
-    const [selectAll] = selectionItems({
+    const [selectAllDone] = selectionItems({
       selectionMode: true,
       selectedCount: 3,
       visibleCount: 3,
     });
+    expect(selectAllDone.disabled).toBe(true);
 
-    expect(selectAll.disabled).toBe(true);
-  });
-
-  it("disables select all and invert when the view is empty", () => {
-    const [selectAll, invert] = selectionItems({ selectionMode: true, visibleCount: 0 });
-
-    expect(selectAll.disabled).toBe(true);
-    expect(selectAll.detail).toBe("No files in this view");
-    expect(invert.disabled).toBe(true);
-    expect(invert.detail).toBe("No files in this view");
+    const [selectAllEmpty, invertEmpty] = selectionItems({ selectionMode: true, visibleCount: 0 });
+    expect(selectAllEmpty).toMatchObject({ disabled: true, detail: "No files in this view" });
+    expect(invertEmpty).toMatchObject({ disabled: true, detail: "No files in this view" });
   });
 
   it("disables every row while a batch action is already running", () => {
@@ -867,33 +685,6 @@ describe("buildSelectionCommandItems", () => {
         (item) => item.disabled,
       ),
     ).toBe(true);
-  });
-
-  it("runs the matching handler", () => {
-    const onSelectAll = vi.fn<() => void>();
-    const onInvertSelection = vi.fn<() => void>();
-    const onMove = vi.fn<() => void>();
-    const onCopy = vi.fn<() => void>();
-    const onDelete = vi.fn<() => void>();
-    const [selectAll, invert, move, copy, remove] = selectionItems({
-      onSelectAll,
-      onInvertSelection,
-      onMove,
-      onCopy,
-      onDelete,
-    });
-
-    selectAll.run();
-    invert.run();
-    move.run();
-    copy.run();
-    remove.run();
-
-    expect(onSelectAll).toHaveBeenCalledTimes(1);
-    expect(onInvertSelection).toHaveBeenCalledTimes(1);
-    expect(onMove).toHaveBeenCalledTimes(1);
-    expect(onCopy).toHaveBeenCalledTimes(1);
-    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -932,28 +723,17 @@ function filterItems(overrides: Partial<FilterCommandOptions> = {}) {
 }
 
 describe("buildFilterItems", () => {
-  it("finds reset by unfilter", () => {
-    expect(
-      flattenGroups(rankQuickActionItems(filterItems({ hasActiveFilters: true }), "unfilter")).map(
-        (item) => item.id,
-      ),
-    ).toEqual(["filter:reset"]);
-  });
-
-  it("finds an inverted file filter by not", () => {
-    const ids = flattenGroups(rankQuickActionItems(filterItems(), "not watermarked")).map(
-      (item) => item.id,
-    );
-
-    expect(ids[0]).toBe("filter:file:not-watermarked");
-  });
-
   it("offers nothing without a folder", () => {
     expect(filterItems({ hasFolder: false })).toEqual([]);
   });
 
-  it("covers every menu option except each axis's All, then the reset", () => {
-    expect(filterItems().map((item) => item.id)).toEqual([
+  it("covers every filter axis and reset with expected labels, icons, details, and handlers", () => {
+    const onSelectMediaType = vi.fn<(value: MediaTypeFilter) => void>();
+    const onSelectCaption = vi.fn<(value: ItemFilter) => void>();
+    const onSelectFile = vi.fn<(value: FileFilter) => void>();
+    const rows = filterItems({ onSelectMediaType, onSelectCaption, onSelectFile });
+
+    expect(rows.map((item) => item.id)).toEqual([
       "filter:mediaType:image",
       "filter:mediaType:video",
       "filter:mediaType:audio",
@@ -974,83 +754,210 @@ describe("buildFilterItems", () => {
       "filter:file:not-candidates",
       "filter:reset",
     ]);
-  });
 
-  it("labels rows so they read without the menu's group heading", () => {
-    const labels = new Map(filterItems().map((item) => [item.id, item.label]));
-
-    expect(labels.get("filter:mediaType:video")).toBe("Videos and GIFs");
-    expect(labels.get("filter:caption:uncaptioned")).toBe("Missing caption");
-    expect(labels.get("filter:file:candidates")).toBe("ComfyUI candidates");
-    expect(labels.get("filter:file:not-watermarked")).toBe("Files not watermarked");
-  });
-
-  it("marks every row as a filter action, whatever the axis or subject", () => {
-    const rows = filterItems();
-    const [reset] = rows.slice(-1);
-
+    const byId = new Map(rows.map((item) => [item.id, item]));
+    expect(byId.get("filter:mediaType:video")?.label).toBe("Videos and GIFs");
+    expect(byId.get("filter:caption:uncaptioned")?.label).toBe("Missing caption");
+    expect(byId.get("filter:file:candidates")?.label).toBe("ComfyUI candidates");
+    expect(byId.get("filter:file:not-watermarked")?.label).toBe("Files not watermarked");
+    expect(byId.get("filter:mediaType:image")?.detail).toBe("Media type · 6 files");
+    expect(byId.get("filter:caption:issue")?.detail).toBe("Caption status · 1 file");
+    expect(byId.get("filter:file:duplicates")).toMatchObject({
+      detail: "Files · 0 files",
+      disabled: false,
+    });
     expect(rows.slice(0, -1).every((item) => item.icon === iconFilter)).toBe(true);
-    // The reset is the same glyph struck through, so the section still reads as one family.
-    expect(reset.icon).toBe(iconFilterX);
-  });
+    expect(rows.at(-1)?.icon).toBe(iconFilterX);
 
-  it("names the axis and what picking the row would leave", () => {
-    const details = new Map(filterItems().map((item) => [item.id, item.detail]));
-
-    expect(details.get("filter:mediaType:image")).toBe("Media type · 6 files");
-    expect(details.get("filter:caption:issue")).toBe("Caption status · 1 file");
-    expect(details.get("filter:file:duplicates")).toBe("Files · 0 files");
-  });
-
-  it("keeps a zero-count filter runnable, since the empty state explains itself", () => {
-    const duplicates = filterItems().find((item) => item.id === "filter:file:duplicates");
-
-    expect(duplicates?.disabled).toBe(false);
-  });
-
-  it("marks the filter already in force as inert rather than letting it no-op", () => {
-    const items = filterItems({ mediaType: "video", hasActiveFilters: true });
-    const active = items.find((item) => item.id === "filter:mediaType:video");
-    const other = items.find((item) => item.id === "filter:mediaType:image");
-
-    expect(active?.disabled).toBe(true);
-    expect(active?.detail).toBe("Media type · already active");
-    expect(other?.disabled).toBe(false);
-  });
-
-  it("finds a row by the terse label the menu shows", () => {
-    const missing = filterItems().find((item) => item.id === "filter:caption:uncaptioned");
-
-    expect(missing?.keywords).toContain("Missing");
-    expect(missing?.keywords).toContain("filter");
-  });
-
-  it("sets only its own axis", () => {
-    const onSelectMediaType = vi.fn<(value: MediaTypeFilter) => void>();
-    const onSelectCaption = vi.fn<(value: ItemFilter) => void>();
-    const onSelectFile = vi.fn<(value: FileFilter) => void>();
-    const items = filterItems({ onSelectMediaType, onSelectCaption, onSelectFile });
-
-    items.find((item) => item.id === "filter:mediaType:video")?.run();
-    items.find((item) => item.id === "filter:file:edited")?.run();
-
+    byId.get("filter:mediaType:video")?.run();
+    byId.get("filter:file:edited")?.run();
     expect(onSelectMediaType).toHaveBeenCalledWith("video");
     expect(onSelectFile).toHaveBeenCalledWith("edited");
     expect(onSelectCaption).not.toHaveBeenCalled();
   });
 
-  it("offers the reset only once something is filtered", () => {
-    const idle = filterItems().at(-1);
-    expect(idle?.disabled).toBe(true);
-    expect(idle?.detail).toBe("No filters active");
+  it("marks the active filter inert and enables reset only when filters are active", () => {
+    const idleReset = filterItems().at(-1);
+    expect(idleReset).toMatchObject({ disabled: true, detail: "No filters active" });
 
     const onReset = vi.fn<() => void>();
-    const active = filterItems({ hasActiveFilters: true, onReset }).at(-1);
-    expect(active?.disabled).toBe(false);
-    expect(active?.detail).toBe("Back to all media, captions, files and ranges");
+    const activeItems = filterItems({ mediaType: "video", hasActiveFilters: true, onReset });
+    expect(activeItems.find((item) => item.id === "filter:mediaType:video")).toMatchObject({
+      disabled: true,
+      detail: "Media type · already active",
+    });
+    expect(activeItems.find((item) => item.id === "filter:mediaType:image")?.disabled).toBe(false);
 
-    active?.run();
+    const activeReset = activeItems.at(-1);
+    expect(activeReset).toMatchObject({
+      disabled: false,
+      detail: "Back to all media, captions, files and ranges",
+    });
+    activeReset?.run();
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("quick action search keywords", () => {
+  const folderCommandList = () =>
+    buildFolderCommandItems({
+      folderFound: true,
+      isFavorite: false,
+      onCreateFolder: vi.fn<() => void>(),
+      onToggleFavorite: vi.fn<() => void>(),
+      onRefresh: vi.fn<() => void>(),
+    });
+
+  const reviewCommandList = () =>
+    buildReviewCommandItems({
+      issueCount: 2,
+      duplicateGroupCount: 1,
+      qualityCount: 4,
+      candidateCount: 3,
+      onResolveIssues: vi.fn<() => void>(),
+      onResolveDuplicates: vi.fn<() => void>(),
+      onReviewQuality: vi.fn<() => void>(),
+      onReviewCandidates: vi.fn<() => void>(),
+    });
+
+  it.each([
+    [
+      "navigation",
+      navigationItems,
+      [
+        ["go home", ["cmd:home-folder"]],
+        ["up", ["cmd:parent-folder"]],
+      ],
+    ],
+    [
+      "folder",
+      folderCommandList,
+      [
+        ["mkdir", ["cmd:new-folder"]],
+        ["bookmark", ["cmd:favorite-folder"]],
+        ["reload", ["cmd:refresh-folder"]],
+      ],
+    ],
+    [
+      "review",
+      reviewCommandList,
+      [
+        ["warnings", ["cmd:resolve-issues"]],
+        ["dedupe", ["cmd:resolve-duplicates"]],
+        ["noise", ["cmd:review-quality"]],
+        ["side by side", ["cmd:review-candidates"]],
+      ],
+    ],
+    [
+      "app",
+      () => appItems(),
+      [
+        ["preferences", ["cmd:settings"]],
+        ["port", ["cmd:settings"]],
+        ["thumbnail cache", ["cmd:settings"]],
+        ["night mode", ["cmd:toggle-theme"]],
+        ["hotkeys", ["cmd:keyboard-shortcuts"]],
+        ["dotfiles", ["cmd:toggle-hidden-folders"]],
+      ],
+    ],
+    [
+      "instructions and workflows",
+      () => [
+        buildSyspromptCommandItem(vi.fn()),
+        buildManageWorkflowsCommandItem({
+          workflows: [],
+          onEditWorkflows: vi.fn<(name: string | null) => void>(),
+        }),
+      ],
+      [
+        ["guidelines", ["cmd:edit-sysprompt"]],
+        ["chain", ["cmd:manage-workflows"]],
+      ],
+    ],
+    [
+      "sidecar sweeps",
+      () => sweepItems(),
+      [
+        [
+          "cleanup",
+          [
+            "cmd:delete-issue-sidecars",
+            "cmd:delete-duplicate-sidecars",
+            "cmd:delete-quality-sidecars",
+            "cmd:delete-empty_caption-sidecars",
+          ],
+        ],
+        [
+          "purge",
+          [
+            "cmd:delete-issue-sidecars",
+            "cmd:delete-duplicate-sidecars",
+            "cmd:delete-quality-sidecars",
+            "cmd:delete-empty_caption-sidecars",
+          ],
+        ],
+        [
+          "sidecar",
+          [
+            "cmd:delete-issue-sidecars",
+            "cmd:delete-duplicate-sidecars",
+            "cmd:delete-quality-sidecars",
+            "cmd:delete-empty_caption-sidecars",
+          ],
+        ],
+        ["warnings", ["cmd:delete-issue-sidecars"]],
+        ["dedupe", ["cmd:delete-duplicate-sidecars"]],
+        ["blur", ["cmd:delete-quality-sidecars"]],
+        ["blank", ["cmd:delete-empty_caption-sidecars"]],
+      ],
+    ],
+    [
+      "settle candidates",
+      () => settleAllItems(),
+      [
+        ["approve", ["cmd:accept-all-candidates"]],
+        ["apply", ["cmd:accept-all-candidates"]],
+        ["reject", ["cmd:delete-all-candidates"]],
+        ["discard", ["cmd:delete-all-candidates"]],
+        ["recycle bin", ["cmd:delete-all-candidates"]],
+        ["comfyui", ["cmd:accept-all-candidates", "cmd:delete-all-candidates"]],
+        ["bulk", ["cmd:accept-all-candidates", "cmd:delete-all-candidates"]],
+        ["upscaled", ["cmd:accept-all-candidates", "cmd:delete-all-candidates"]],
+      ],
+    ],
+    [
+      "selection",
+      () => selectionItems(),
+      [
+        ["ctrl+a", ["cmd:select-all"]],
+        ["reverse", ["cmd:invert-selection"]],
+        ["cut", ["cmd:move-selected"]],
+        ["clone", ["cmd:copy-selected"]],
+        ["recycle", ["cmd:delete-selected"]],
+      ],
+    ],
+  ] as [string, () => QuickActionItem[], [string, string[]][]][])(
+    "matches %s search keywords",
+    (_group, build, cases) => {
+      const items = build();
+      for (const [query, expected] of cases) {
+        expect(idsFor(items, query)).toEqual(expected);
+      }
+    },
+  );
+
+  it("matches view and filter search keywords", () => {
+    const views = viewItems();
+    expect(idsFor(views, "statistics")).toContain("cmd:show-stats");
+    expect(idsFor(views, "jobs drawer")).toContain("cmd:open-jobs");
+    expect(idsFor(views, "collapse sidebar")).toContain("cmd:toggle-sidebar");
+
+    const filters = filterItems({ hasActiveFilters: true });
+    expect(idsFor(filters, "unfilter")).toEqual(["filter:reset"]);
+    expect(idsFor(filters, "not watermarked")[0]).toBe("filter:file:not-watermarked");
+    const missing = filters.find((item) => item.id === "filter:caption:uncaptioned");
+    expect(missing?.keywords).toContain("Missing");
+    expect(missing?.keywords).toContain("filter");
   });
 });
 
@@ -1148,12 +1055,5 @@ describe("buildJobItems", () => {
     expect(rankQuickActionItems(rows, "ml")).toEqual([]);
     expect(rankQuickActionItems(rows, "run-ostris-1")).toEqual([]);
     expect(flattenGroups(rankQuickActionItems(rows, "gts"))).toHaveLength(1);
-  });
-
-  it("navigates to the job's folder", () => {
-    const onNavigate = vi.fn<(path: string) => void>();
-    buildJobItems([job("j1", folder)], [], onNavigate)[0].run();
-
-    expect(onNavigate).toHaveBeenCalledWith(folder);
   });
 });

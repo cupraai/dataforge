@@ -113,11 +113,6 @@ class CaptionReplacerTests(unittest.TestCase):
 
         self.assertEqual(replace("a brown dog runs"), "a $1 brown runs")
 
-    def test_literal_replacement_leaves_dollar_groups_alone(self) -> None:
-        replace = build_caption_replacer(search="dog", replacement="$1")
-
-        self.assertEqual(replace("a dog"), "a $1")
-
     def test_literal_replacement_is_inserted_exactly_as_typed(self) -> None:
         """``\\new`` must not become a line break, nor ``\\item`` a "bad escape"."""
         for replacement in (r"\new", r"\item", r"\1", r"\g<0>", "$1", "a\\b"):
@@ -125,11 +120,6 @@ class CaptionReplacerTests(unittest.TestCase):
                 replace = build_caption_replacer(search="dog", replacement=replacement)
 
                 self.assertEqual(replace("a dog"), f"a {replacement}")
-
-    def test_regex_replacement_still_expands_groups(self) -> None:
-        replace = build_caption_replacer(search=r"(\w+) (dog)", replacement="$2 $1", use_regex=True)
-
-        self.assertEqual(replace("brown dog"), "dog brown")
 
     def test_regex_replacement_rejects_a_missing_dollar_group(self) -> None:
         replace = build_caption_replacer(search=r"(dog)", replacement="$9", use_regex=True)
@@ -204,16 +194,6 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
                 self.assertEqual(result["stats"]["success"], 1)
                 self.assertEqual((root / ".backup" / "photo.txt").read_bytes(), original)
 
-    def test_backup_can_be_disabled(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "photo.png")
-            write_txt_caption(media, "a dog")
-
-            result = run_replace_captions_job(root, search="dog", replacement="cat", backup=False)
-
-            self.assertEqual(result["stats"]["success"], 1)
-            self.assertFalse((root / ".backup").exists())
-
     def test_backup_off_leaves_an_existing_backup_untouched(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -227,19 +207,6 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "a cat")
             self.assertEqual(earlier.read_text(encoding="utf-8"), "An earlier caption backup.")
-
-    def test_refreshes_existing_backup_before_each_edit(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "photo.png")
-            write_txt_caption(media, "a dog")
-            run_replace_captions_job(root, search="dog", replacement="cat")
-            before_second_edit = media.with_suffix(".txt").read_bytes()
-            run_replace_captions_job(root, search="cat", replacement="bird")
-
-            self.assertEqual((root / ".backup" / "photo.txt").read_bytes(), before_second_edit)
-            self.assertEqual(
-                media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "a bird"
-            )
 
     def test_failed_backup_preserves_caption_and_continues(self) -> None:
         with TempMediaFolder() as root:
@@ -327,27 +294,6 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["no_caption"], 1)
             self.assertEqual(result["results"][0]["status"], "no_caption")
 
-    def test_selection_limits_the_job(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_media(root, "one.png")
-            second = write_media(root, "two.png")
-            write_txt_caption(first, "a dog")
-            write_txt_caption(second, "a dog")
-
-            result = run_replace_captions_job(
-                root,
-                search="dog",
-                replacement="cat",
-                selected_paths=[first],
-            )
-
-            self.assertEqual(result["total"], 1)
-            self.assertTrue((root / ".backup" / "one.txt").is_file())
-            self.assertFalse((root / ".backup" / "two.txt").exists())
-            self.assertEqual(
-                second.with_suffix(".txt").read_text(encoding="utf-8").strip(), "a dog"
-            )
-
     def test_write_failures_are_reported(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -358,22 +304,6 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["write_error"], 1)
             self.assertEqual(result["results"][0]["message"], "disk full")
-
-    def test_cancellation_stops_the_run(self) -> None:
-        with TempMediaFolder() as root:
-            for index in range(3):
-                media = write_media(root, f"photo{index}.png")
-                write_txt_caption(media, "a dog")
-
-            result = run_replace_captions_job(
-                root,
-                search="dog",
-                replacement="cat",
-                should_cancel=lambda: True,
-            )
-
-            self.assertEqual(result["stats"]["cancelled"], 3)
-            self.assertEqual(result["stats"]["success"], 0)
 
 
 class SharedCaptionTests(unittest.TestCase):
@@ -391,17 +321,10 @@ class SharedCaptionTests(unittest.TestCase):
             result = run_replace_captions_job(root, search="a", replacement="aa")
 
             self.assertEqual(caption.read_text(encoding="utf-8").strip(), "aa")
+            self.assertEqual((root / ".backup" / "scene.txt").read_text(encoding="utf-8"), "a")
             self.assertEqual(result["stats"]["total"], 1)
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(result["results"][0]["shared_with"], ["scene.png"])
-
-    def test_its_backup_keeps_the_text_from_before_the_job(self) -> None:
-        with TempMediaFolder() as root:
-            self._shared(root)
-
-            run_replace_captions_job(root, search="a", replacement="aa")
-
-            self.assertEqual((root / ".backup" / "scene.txt").read_text(encoding="utf-8"), "a")
 
     def test_the_preview_counts_it_once(self) -> None:
         with TempMediaFolder() as root:

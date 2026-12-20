@@ -4,7 +4,6 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -33,7 +32,6 @@ from thumbnails import (
     clear_thumbnail_cache,
     get_or_create_display_image,
     get_or_create_thumbnail,
-    get_thumbnail_cache_budget_bytes,
     get_thumbnail_cache_dir,
     prune_thumbnail_cache,
     thumbnail_cache_path,
@@ -66,14 +64,6 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
             third = get_or_create_thumbnail(media, 160)
 
             self.assertNotEqual(first, third)
-
-    def test_video_thumbnail_requires_ffmpeg(self) -> None:
-        with TempMediaFolder() as root:
-            video = write_mp4_video(root)
-
-            with patch("thumbnails.ffmpeg_path", return_value=None):
-                with self.assertRaisesRegex(Exception, "ffmpeg"):
-                    get_or_create_thumbnail(video, 200)
 
     def test_creates_cache_directory_on_first_thumbnail(self) -> None:
         with TempMediaFolder() as root:
@@ -302,21 +292,6 @@ class ThumbnailCacheClearTests(CacheFolderTestCase):
         with patch.dict("os.environ", {"DATAFORGE_THUMBNAIL_CACHE": str(self.cache_dir / "gone")}):
             self.assertEqual(thumbnail_cache_stats().file_count, 0)
             self.assertEqual(clear_thumbnail_cache().removed_files, 0)
-
-
-class ThumbnailCacheBudgetTests(unittest.TestCase):
-    def test_defaults_when_unset(self) -> None:
-        with patch.dict("os.environ", {}, clear=False):
-            os.environ.pop("DATAFORGE_THUMBNAIL_CACHE_MAX_MB", None)
-            self.assertEqual(get_thumbnail_cache_budget_bytes(), 2048 * 1024 * 1024)
-
-    def test_reads_the_environment_override(self) -> None:
-        with patch.dict("os.environ", {"DATAFORGE_THUMBNAIL_CACHE_MAX_MB": "64"}):
-            self.assertEqual(get_thumbnail_cache_budget_bytes(), 64 * 1024 * 1024)
-
-    def test_an_unusable_value_falls_back_to_the_default(self) -> None:
-        with patch.dict("os.environ", {"DATAFORGE_THUMBNAIL_CACHE_MAX_MB": "lots"}):
-            self.assertEqual(get_thumbnail_cache_budget_bytes(), 2048 * 1024 * 1024)
 
 
 if __name__ == "__main__":

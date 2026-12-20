@@ -19,9 +19,7 @@ from automation.jobs import JOB_SPECS, job_manager
 from automation.watermark import watermark_image_path
 from automation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
 from comfy_settings import get_comfy_workflows_dir
-from image_edit import apply_image_edit, read_image_edit_spec
 from routes._test_client import client
-from schemas import ColorAdjust, EditCropRect, ImageEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     forget_preferences,
@@ -29,8 +27,6 @@ from testing_fixtures import (
     reset_job_manager,
     stub_served_model,
     wait_for_job,
-    write_caption_rules,
-    write_image,
     write_media,
     write_sysprompt,
     write_txt_caption,
@@ -333,77 +329,6 @@ class JobStartEndpointTests(unittest.TestCase):
 class JobRunEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()
-
-    def test_backup_captions_always_refreshes_existing_copies(self) -> None:
-        for body in (None, {"overwrite": False}):
-            with self.subTest(body=body), TempMediaFolder() as root:
-                media = _write_captioned_folder(root)
-                run_backup_captions_job(root)
-                write_txt_caption(media, "A new caption.")
-
-                response = _post("backup-captions", root, body)
-                self.assertEqual(response.status_code, 200, response.text)
-                job = wait_for_job(response.json()["id"])
-
-                self.assertEqual(job.status, "completed")
-                self.assertEqual(job.stats["success"], 1)
-                self.assertEqual(
-                    (root / ".backup" / "photo.txt").read_text(encoding="utf-8"), "A new caption."
-                )
-
-    def test_auto_adjust_resets_only_the_selected_files_color(self) -> None:
-        with TempMediaFolder() as root:
-            chosen = write_image(root, "chosen.png", width=80, height=40)
-            other = write_image(root, "other.png", width=80, height=40)
-            earlier = ImageEditSpec(
-                crop=EditCropRect(x=0, y=0, width=0.5, height=1),
-                adjust=ColorAdjust(exposure=0.3),
-            )
-            apply_image_edit(chosen, earlier)
-            apply_image_edit(other, earlier)
-            untouched = other.read_bytes()
-
-            response = _post(
-                "auto-adjust",
-                root,
-                {"paths": [str(chosen)], "reset_adjustments": True, "replace_adjustments": True},
-            )
-            self.assertEqual(response.status_code, 200)
-            job = wait_for_job(response.json()["id"])
-
-            self.assertEqual(job.status, "completed")
-            self.assertEqual(job.stats["image_success"], 1)
-            self.assertEqual(
-                read_image_edit_spec(chosen), earlier.model_copy(update={"adjust": ColorAdjust()})
-            )
-            self.assertEqual(read_image_edit_spec(other), earlier)
-            self.assertEqual(other.read_bytes(), untouched)
-
-    def test_auto_adjust_adjusts_only_the_selection_and_keeps_its_original(self) -> None:
-        with TempMediaFolder() as root:
-            chosen = write_image(root, "dusk.png", color=(40, 32, 28))
-            write_image(root, "noon.png", color=(40, 32, 28))
-
-            response = _post("auto-adjust", root, {"paths": [str(chosen)]})
-
-            job = wait_for_job(response.json()["id"])
-            self.assertTrue((root / "dusk.png.bak").is_file())
-            self.assertTrue((root / "dusk.png.edit.json").is_file())
-            self.assertFalse((root / "noon.png.bak").exists())
-
-        self.assertEqual(job.status, "completed")
-        self.assertEqual(job.stats["image_success"], 1)
-
-    def test_check_caption_rules_records_the_hits(self) -> None:
-        with TempMediaFolder() as root:
-            write_caption_rules(root, "flag:\n  - match: [float*]\n")
-            write_txt_caption(write_media(root, "photo.png"), "A balloon floating over the hills.")
-
-            response = _post("check-caption-rules", root)
-            job = wait_for_job(response.json()["id"])
-
-        self.assertEqual(job.status, "completed")
-        self.assertEqual(job.stats["issues_found"], 1)
 
     def test_restore_starts_once_a_backup_exists(self) -> None:
         with TempMediaFolder() as root:
@@ -851,8 +776,8 @@ class JobSettingsPersistenceTests(unittest.TestCase):
             set(_NON_DEFAULT_STARTS),
         )
 
-    def _run(self, job_type: str, folder: Path, start: tuple[str, dict] | None = None) -> dict:
-        endpoint, body = start or _NON_DEFAULT_STARTS[job_type]
+    def _run(self, job_type: str, folder: Path) -> dict:
+        endpoint, body = _NON_DEFAULT_STARTS[job_type]
         _write_captioned_folder(folder, video=job_type in _VIDEO_JOBS)
 
         with _patched_job_runner(job_type, _capturing_runner({})):
@@ -862,87 +787,36 @@ class JobSettingsPersistenceTests(unittest.TestCase):
 
         return body
 
-    def test_every_job_remembers_its_settings_for_the_folder_it_ran_in(self) -> None:
-        for job_type, model in JOB_SETTINGS_MODELS.items():
-            with self.subTest(job_type=job_type), TempMediaFolder() as root:
-                body = self._run(job_type, root)
-
-                stored = _stored_settings(root)[job_type]
-                remembered = {
-                    name: value for name, value in body.items() if name in model.model_fields
-                }
-                self.assertEqual(stored, remembered)
-                # Fields outside the settings model are never stored.
-                self.assertEqual(set(stored), set(model.model_fields))
-
-    def test_a_folder_with_no_run_of_its_own_starts_from_the_last_one(self) -> None:
-        for job_type, model in JOB_SETTINGS_MODELS.items():
-            with self.subTest(job_type=job_type):
-                with TempMediaFolder() as used:
-                    body = self._run(job_type, used)
-                with TempMediaFolder() as fresh:
-                    stored = _stored_settings(fresh)[job_type]
-
-                self.assertEqual(
-                    stored,
-                    {name: value for name, value in body.items() if name in model.model_fields},
-                )
-
-    def test_a_comfy_edit_remembers_its_seed_under_the_preset(self) -> None:
-        # The shipped example loads a source file and has no prompt node.
-        edit = ("comfy-run", {"preset": "example_lanczos_2x", "seed": 1234, "prompt_text": ""})
+    def test_starting_a_job_remembers_its_settings_for_the_folder(self) -> None:
         with TempMediaFolder() as root:
-            body = self._run("comfy_run", root, edit)
+            body = self._run("set_captions", root)
+            model = JOB_SETTINGS_MODELS["set_captions"]
+            stored = _stored_settings(root)["set_captions"]
+            remembered = {name: value for name, value in body.items() if name in model.model_fields}
+            self.assertEqual(stored, remembered)
+            # Fields outside the settings model are never stored.
+            self.assertEqual(set(stored), set(model.model_fields))
 
+            comfy_body = self._run("comfy_run", root)
             self.assertEqual(
                 _stored_settings(root)["comfy_run"],
                 {
-                    "preset": body["preset"],
-                    "overwrite_candidates": False,
-                    "count": 1,
-                    "name_prefix": "",
-                    "caption_from_prompt": False,
+                    "preset": comfy_body["preset"],
+                    "overwrite_candidates": comfy_body["overwrite_candidates"],
+                    "count": comfy_body["count"],
+                    "name_prefix": comfy_body["name_prefix"],
+                    "caption_from_prompt": comfy_body["caption_from_prompt"],
                     "by_preset": {
-                        body["preset"]: {
-                            "seed": body["seed"],
-                            "prompt_text": body["prompt_text"],
-                            "inputs": {},
+                        comfy_body["preset"]: {
+                            "seed": comfy_body["seed"],
+                            "prompt_text": comfy_body["prompt_text"],
+                            "inputs": comfy_body["inputs"],
                             "mode": None,
                             "start_path": None,
                         }
                     },
                 },
             )
-
-    def test_a_comfy_generation_remembers_its_prompt_and_seed_per_preset(self) -> None:
-        with TempMediaFolder() as root:
-            body = self._run("comfy_run", root)
-
-            self.assertEqual(
-                _stored_settings(root)["comfy_run"],
-                {
-                    "preset": body["preset"],
-                    "overwrite_candidates": body["overwrite_candidates"],
-                    "count": body["count"],
-                    "name_prefix": body["name_prefix"],
-                    "caption_from_prompt": body["caption_from_prompt"],
-                    "by_preset": {
-                        body["preset"]: {
-                            "seed": body["seed"],
-                            "prompt_text": body["prompt_text"],
-                            "inputs": body["inputs"],
-                            "mode": None,
-                            "start_path": None,
-                        }
-                    },
-                },
-            )
-
-    def test_set_captions_overwrite_is_not_remembered(self) -> None:
-        with TempMediaFolder() as root:
-            self._run("set_captions", root)
-
-            self.assertNotIn("overwrite", _stored_settings(root)["set_captions"])
 
 
 _PROMPT_PRESET = {

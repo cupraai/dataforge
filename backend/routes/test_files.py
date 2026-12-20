@@ -78,10 +78,8 @@ class FileImportEndpointTests(unittest.TestCase):
 
             files = [
                 ("files", ("existing.png", io.BytesIO(b"replaced"), "image/png")),
-                (
-                    "files",
-                    ("caption.txt", io.BytesIO(b"New caption.\n"), "text/plain"),
-                ),
+                ("files", ("caption.txt", io.BytesIO(b"New caption.\n"), "text/plain")),
+                ("files", (SYSPROMPT_FILENAME, io.BytesIO(b"Describe the scene."), "text/plain")),
             ]
 
             response = client.post(
@@ -91,29 +89,10 @@ class FileImportEndpointTests(unittest.TestCase):
 
             self.assertEqual(response.status_code, 200)
             payload = response.json()
-            self.assertEqual(payload["copied"], ["existing.png", "caption.txt"])
+            self.assertEqual(payload["copied"], ["existing.png", "caption.txt", SYSPROMPT_FILENAME])
             self.assertEqual(payload["skipped"], [])
             self.assertEqual((root / "existing.png").read_bytes(), b"replaced")
             self.assertEqual((root / "caption.txt").read_text(encoding="utf-8"), "New caption.\n")
-
-    def test_imports_sysprompt_file(self) -> None:
-        with TempMediaFolder() as root:
-            response = client.post(
-                f"/api/files/import?path={quote(str(root))}",
-                files=[
-                    (
-                        "files",
-                        (
-                            SYSPROMPT_FILENAME,
-                            io.BytesIO(b"Describe the scene."),
-                            "text/plain",
-                        ),
-                    )
-                ],
-            )
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()["copied"], [SYSPROMPT_FILENAME])
             self.assertEqual(
                 (root / SYSPROMPT_FILENAME).read_text(encoding="utf-8"),
                 "Describe the scene.",

@@ -35,16 +35,6 @@ def _writes(payload: bytes, returncode: int = 0):
 
 
 class ExtractAudioTests(unittest.TestCase):
-    def test_returns_the_extracted_bytes(self) -> None:
-        with TempMediaFolder() as root:
-            video = write_mp4_video(root, "clip.mp4")
-
-            with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run", side_effect=_writes(WAV_BYTES)),
-            ):
-                self.assertEqual(extract_audio_wav(video), WAV_BYTES)
-
     def test_decodes_one_short_mono_track(self) -> None:
         with TempMediaFolder() as root:
             video = write_mp4_video(root, "clip.mp4")
@@ -55,7 +45,7 @@ class ExtractAudioTests(unittest.TestCase):
                     "automation.audio.subprocess.run", side_effect=_writes(WAV_BYTES)
                 ) as run_ffmpeg,
             ):
-                extract_audio_wav(video)
+                self.assertEqual(extract_audio_wav(video), WAV_BYTES)
 
             command = run_ffmpeg.call_args.args[0]
             self.assertEqual(command[0], "ffmpeg")

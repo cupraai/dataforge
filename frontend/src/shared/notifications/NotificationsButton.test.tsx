@@ -67,64 +67,40 @@ describe("NotificationsButton", () => {
     vi.clearAllMocks();
   });
 
-  it("fetches the retained feed and counts what has not been read", async () => {
-    renderButton([
+  it("badges the unread count from the fetched feed and caps it at 99+", async () => {
+    const { unmount } = renderButton([
       record({ id: "a" }),
-      record({ id: "b", variant: "danger", message: "Auto-caption failed." }),
+      record({ id: "b" }),
       record({ id: "c", read_at: READ_AT }),
     ]);
-
-    expect(await screen.findByRole("button", { name: "Notifications (2 new)" })).toBeVisible();
-  });
-
-  it("badges the unread count from the fetched feed, like the jobs button", async () => {
-    renderButton([record({ id: "a" }), record({ id: "b" }), record({ id: "c", read_at: READ_AT })]);
 
     const button = await screen.findByRole("button", { name: "Notifications (2 new)" });
     const badge = button.querySelector(".count-badge");
     expect(badge).toHaveTextContent("2");
     expect(badge).toHaveAttribute("aria-hidden", "true");
     expect(badge).not.toHaveClass("count-badge--warning", "count-badge--danger");
-  });
+    unmount();
 
-  it("caps the badge at 99+ while the label keeps the exact number", async () => {
     renderButton(Array.from({ length: 120 }, (_, index) => record({ id: `n-${index}` })));
-
-    const button = await screen.findByRole("button", { name: "Notifications (120 new)" });
-    expect(button.querySelector(".count-badge")).toHaveTextContent("99+");
+    const capped = await screen.findByRole("button", { name: "Notifications (120 new)" });
+    expect(capped.querySelector(".count-badge")).toHaveTextContent("99+");
   });
 
-  it("tints the badge by the most severe unread entry", async () => {
+  it("rings and tints the bell and badge by the most severe unread entry", async () => {
     const { unmount } = renderButton([record({ id: "a", variant: "warning" })]);
     const warned = await screen.findByRole("button", { name: "Notifications (1 new)" });
+    expect(warned).toHaveClass("notifications-button--unread", "notifications-button--warning");
+    expect(warned).not.toHaveClass("notifications-button--urgent");
     expect(warned.querySelector(".count-badge")).toHaveClass("count-badge--warning");
     unmount();
 
     renderButton([record({ id: "a", variant: "warning" }), record({ id: "b", variant: "danger" })]);
     const urgent = await screen.findByRole("button", { name: "Notifications (2 new)" });
+    expect(urgent).toHaveClass("notifications-button--unread", "notifications-button--urgent");
+    expect(urgent).not.toHaveClass("notifications-button--warning");
+    expect(urgent.querySelector(".lucide-bell-ring")).not.toBeNull();
+    expect(urgent.querySelector(".notifications-button__dot")).toBeNull();
     expect(urgent.querySelector(".count-badge")).toHaveClass("count-badge--danger");
-  });
-
-  it("rings the bell instead of showing a dot, red while an unread one is urgent", async () => {
-    renderButton([record({ id: "a" }), record({ id: "b", variant: "danger" })]);
-
-    const button = await screen.findByRole("button", { name: "Notifications (2 new)" });
-    expect(button).toHaveClass("notifications-button--unread", "notifications-button--urgent");
-    expect(button.querySelector(".lucide-bell-ring")).not.toBeNull();
-    expect(button.querySelector(".notifications-button__dot")).toBeNull();
-  });
-
-  it("turns the bell yellow for an unread warning, red when an error is also unread", async () => {
-    const { unmount } = renderButton([record({ id: "a", variant: "warning" })]);
-    const button = await screen.findByRole("button", { name: "Notifications (1 new)" });
-    expect(button).toHaveClass("notifications-button--warning");
-    expect(button).not.toHaveClass("notifications-button--urgent");
-    unmount();
-
-    renderButton([record({ id: "a", variant: "warning" }), record({ id: "b", variant: "danger" })]);
-    const both = await screen.findByRole("button", { name: "Notifications (2 new)" });
-    expect(both).toHaveClass("notifications-button--urgent");
-    expect(both).not.toHaveClass("notifications-button--warning");
   });
 
   it("lists the retained notifications when opened", async () => {

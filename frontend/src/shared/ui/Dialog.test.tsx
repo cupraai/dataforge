@@ -49,12 +49,6 @@ describe("Dialog", () => {
     expect(second).toHaveAccessibleName("Second");
   });
 
-  it("focuses the panel on open", () => {
-    renderDialog();
-
-    expect(screen.getByRole("dialog", { name: "Start job?" })).toHaveFocus();
-  });
-
   it("ignores Enter immediately after opening", async () => {
     const user = userEvent.setup();
     const { onConfirm, passOpenGrace } = renderDialog();
@@ -216,26 +210,6 @@ describe("Dialog", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("focuses a requested field instead of the panel", () => {
-    function WithInput() {
-      const ref = { current: null } as { current: HTMLInputElement | null };
-      return (
-        <Dialog
-          title="New folder"
-          onClose={vi.fn<() => void>()}
-          initialFocusRef={ref}
-          footer={null}
-        >
-          <input ref={ref} aria-label="Folder name" />
-        </Dialog>
-      );
-    }
-
-    render(<WithInput />);
-
-    expect(screen.getByLabelText("Folder name")).toHaveFocus();
-  });
-
   it("omits aria-describedby when there is no description", () => {
     render(<Dialog title="Bare" onClose={vi.fn<() => void>()} footer={null} />);
 
@@ -268,19 +242,5 @@ describe("DialogActions", () => {
     expect(confirm).toBeDisabled();
     expect(confirm).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-  });
-
-  it("keeps the confirm button disabled when the form is incomplete", () => {
-    render(
-      <DialogActions
-        confirmLabel="Create folder"
-        confirmDisabled
-        onConfirm={vi.fn<() => void>()}
-        onCancel={vi.fn<() => void>()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Create folder" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 });

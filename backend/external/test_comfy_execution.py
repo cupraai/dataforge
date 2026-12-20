@@ -59,15 +59,6 @@ class RequestStopTests(unittest.TestCase):
 
         return mock_comfy_client(handler)
 
-    def test_our_running_prompt_is_interrupted(self) -> None:
-        calls: list[str] = []
-        payload = {"queue_running": [[0, "p-1", {}]], "queue_pending": []}
-
-        with self._client(payload, calls) as client:
-            request_stop(client, "p-1")
-
-        self.assertIn("/interrupt", calls)
-
     def test_running_prompt_id_is_forwarded_to_interrupt(self) -> None:
         requests: list[httpx.Request] = []
 

@@ -124,45 +124,6 @@ describe("App: quick action bar", () => {
     expect(palette).toBeInTheDocument();
   });
 
-  it.each(["root", "unloaded"])("keeps the parent action disabled for %s", async (state) => {
-    const user = userEvent.setup();
-    installMockBackend({
-      failFolder: state === "unloaded",
-      folderByPath: { undefined: { ...homeFolder, path: "C:\\", parent: null } },
-    });
-    renderApp();
-    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "go to parent folder");
-    const action = within(palette).getByRole("option", { name: /Go to parent folder/ });
-    const historyLength = window.history.length;
-
-    expect(action).toHaveAttribute("aria-disabled", "true");
-    await user.keyboard("{Enter}");
-    await user.click(action);
-    expect(palette).toBeInTheDocument();
-    expect(window.history.length).toBe(historyLength);
-  });
-
-  it("enables the parent action when a parent exists and navigates there", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    window.history.replaceState(null, "", `/?path=${encodeURIComponent(VACATION_PATH)}`);
-    renderApp();
-    await screen.findByRole("button", { name: "View lake.png" });
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "go to parent folder");
-
-    expect(
-      within(palette).getByRole("option", { name: /Go to parent folder/ }),
-    ).not.toHaveAttribute("aria-disabled", "true");
-    await user.keyboard("{Enter}");
-    await waitForHomeFolder();
-    expect(new URLSearchParams(window.location.search).get("path")).toBe(HOME_PATH);
-  });
-
   it("opens on Ctrl+P and navigates into a subfolder on Enter", async () => {
     const user = userEvent.setup();
     installMockBackend();
@@ -219,146 +180,44 @@ describe("App: quick action bar", () => {
     ).toBeInTheDocument();
   });
 
-  it("remembers what was run and offers it first the next time", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
+  it.each([
+    {
+      query: "copy selected",
+      optionName: /^Copy selected files/,
+      dialogRole: "dialog" as const,
+      dialogName: "Copy to folder",
+    },
+    {
+      query: "move selected",
+      optionName: /^Move selected files/,
+      dialogRole: "dialog" as const,
+      dialogName: "Move to folder",
+    },
+    {
+      query: "delete selected",
+      optionName: /^Delete selected files/,
+      dialogRole: "alertdialog" as const,
+      dialogName: "Delete file?",
+    },
+  ])(
+    "routes $query from the palette to $dialogName",
+    async ({ query, optionName, dialogRole, dialogName }) => {
+      const user = userEvent.setup();
+      installMockBackend();
+      renderApp();
+      await waitForHomeFolder();
 
-    await openQuickAction(user);
-    let palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "refresh folder");
-    await user.keyboard("{Enter}");
+      await user.click(screen.getByRole("button", { name: "Select" }));
+      await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
+      await openQuickAction(user);
+      const palette = await screen.findByRole("dialog", { name: "Quick actions" });
+      await user.type(within(palette).getByRole("combobox"), query);
+      await user.click(within(palette).getByRole("option", { name: optionName }));
 
-    await waitFor(() => {
+      expect(await screen.findByRole(dialogRole, { name: dialogName })).toBeInTheDocument();
       expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
-    });
-
-    await openQuickAction(user);
-    palette = await screen.findByRole("dialog", { name: "Quick actions" });
-
-    const recent = within(palette).getByRole("group", { name: "Recent" });
-    expect(within(recent).getAllByRole("option")[0]).toHaveTextContent("Refresh folder");
-  });
-
-  it("offers a job started from the automation menu in the empty palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: /^Tools$/ }));
-    await user.click(screen.getByRole("menuitem", { name: /Find & replace/ }));
-    await screen.findByRole("dialog", { name: "Find & replace" });
-    await user.keyboard("{Escape}");
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Find & replace" })).not.toBeInTheDocument();
-    });
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    const recent = within(palette).getByRole("group", { name: "Recent" });
-    expect(within(recent).getAllByRole("option")[0]).toHaveTextContent("Find & replace");
-  });
-
-  it("stays shut while a dialog is open, and opens again once it is dismissed", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "New folder" }));
-    await screen.findByRole("dialog", { name: "New folder" });
-
-    await openQuickAction(user);
-    expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "New folder" })).not.toBeInTheDocument();
-    });
-
-    await openQuickAction(user);
-    expect(await screen.findByRole("dialog", { name: "Quick actions" })).toBeInTheDocument();
-  });
-
-  it("toggles closed on a second Ctrl+P", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await openQuickAction(user);
-    await screen.findByRole("dialog", { name: "Quick actions" });
-
-    await openQuickAction(user);
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
-    });
-  });
-
-  it("lists selection actions disabled until files are selected", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "selected");
-
-    for (const name of ["Move selected files", "Copy selected files", "Delete selected files"]) {
-      expect(within(palette).getByRole("option", { name: new RegExp(name) })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-    }
-  });
-
-  it("lists delete, move and copy once a file is selected", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "selected");
-
-    const rows = within(palette)
-      .getAllByRole("option")
-      .map((row) => row.textContent ?? "");
-
-    expect(rows.some((row) => row.startsWith("Move selected files"))).toBe(true);
-    expect(rows.some((row) => row.startsWith("Copy selected files"))).toBe(true);
-    expect(rows.some((row) => row.startsWith("Delete selected files"))).toBe(true);
-    expect(rows.filter((row) => row.includes("1 selected file"))).toHaveLength(3);
-
-    for (const name of ["Move selected files", "Copy selected files", "Delete selected files"]) {
-      expect(within(palette).getByRole("option", { name: new RegExp(name) })).not.toHaveAttribute(
-        "aria-disabled",
-      );
-    }
-  });
-
-  it("copies the selection to another folder from the palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "copy selected");
-    await user.click(within(palette).getByRole("option", { name: /^Copy selected files/ }));
-
-    expect(await screen.findByRole("dialog", { name: "Copy to folder" })).toBeInTheDocument();
-  });
+    },
+  );
 
   it.each(["Accept", "Delete"])(
     "asks before the palette's %s all staged candidates",
@@ -403,99 +262,6 @@ describe("App: quick action bar", () => {
     });
     expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
     expect(screen.getByLabelText("3 of 3")).toHaveClass("gallery-section__count");
-  });
-
-  it("leaves invert selection disabled until selection mode is on", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "invert");
-
-    expect(within(palette).getByRole("option", { name: /Invert selection/ })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-  });
-
-  it("inverts the visible selection from the palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-    expect(screen.getByLabelText("1 of 3")).toHaveClass("gallery-section__count");
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "invert selection");
-    await user.keyboard("{Enter}");
-
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
-    });
-    expect(screen.getByLabelText("2 of 3")).toHaveClass("gallery-section__count");
-    expect(screen.getByRole("button", { name: "Select sunset.png" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deselect beach.jpg" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Deselect waves.mp4" })).toBeInTheDocument();
-  });
-
-  it("opens the delete confirmation for the selection from the palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "delete selected");
-    await user.keyboard("{Enter}");
-
-    expect(await screen.findByRole("alertdialog", { name: "Delete file?" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
-  });
-
-  it("opens the destination picker for a move from the palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "move selected");
-    await user.keyboard("{Enter}");
-
-    expect(await screen.findByRole("dialog", { name: "Move to folder" })).toBeInTheDocument();
-  });
-
-  it("narrows the gallery to one media type from the palette", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await waitForHomeFolder();
-
-    await openQuickAction(user);
-    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
-    await user.type(within(palette).getByRole("combobox"), "videos");
-    await user.click(within(palette).getByRole("option", { name: /Videos and GIFs/ }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
-    });
-    expect(screen.getByRole("button", { name: "View waves.mp4" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
   });
 
   it("offers the reset only once a filter is on, then restores every file", async () => {

@@ -44,54 +44,45 @@ describe("JobsButton", () => {
     expect(screen.getByRole("button")).not.toHaveClass("jobs-button--failed");
   });
 
-  it("caps the visible count at 99+ while the label keeps the exact number", () => {
-    jobsContext.unseenCount = 120;
-    const { container } = render(<JobsButton />);
-
-    expect(
-      screen.getByRole("button", { name: "Open automation jobs (120 new)" }),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".count-badge")).toHaveTextContent("99+");
-  });
-
-  it("turns the count red when an unseen job failed", () => {
-    Object.assign(jobsContext, { activeCount: 1, unseenCount: 1, unseenFailed: true });
-    const { container } = render(<JobsButton />);
-
-    expect(
-      screen.getByRole("button", { name: "Open automation jobs (running, 1 new, some failed)" }),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".count-badge--danger")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /running/ })).toHaveClass(
-      "jobs-button--running",
-      "jobs-button--failed",
-    );
-    expect(container.querySelector(".jobs-button__dot")).toBeNull();
-    expect(container.querySelectorAll(".count-badge")).toHaveLength(1);
-  });
-
-  it("turns the anvil buddy amber when an unseen job finished with warnings", () => {
+  it("tints the button and badge by unseen severity, letting failures outrank warnings", () => {
     Object.assign(jobsContext, { unseenCount: 2, unseenWarning: true });
-    const { container } = render(<JobsButton />);
-
-    const button = screen.getByRole("button", {
+    const { container, unmount } = render(<JobsButton />);
+    const warned = screen.getByRole("button", {
       name: "Open automation jobs (2 new, some with warnings)",
     });
-    expect(button).toHaveClass("jobs-button--warning");
-    expect(button).not.toHaveClass("jobs-button--failed");
+    expect(warned).toHaveClass("jobs-button--warning");
+    expect(warned).not.toHaveClass("jobs-button--failed");
     expect(container.querySelector(".count-badge--warning")).toBeInTheDocument();
-  });
+    unmount();
 
-  it("lets a failure outrank a warning", () => {
-    Object.assign(jobsContext, { unseenCount: 2, unseenFailed: true, unseenWarning: true });
-    const { container } = render(<JobsButton />);
+    Object.assign(jobsContext, {
+      activeCount: 1,
+      unseenCount: 1,
+      unseenFailed: true,
+      unseenWarning: false,
+    });
+    const runningFailed = render(<JobsButton />);
+    expect(
+      screen.getByRole("button", { name: "Open automation jobs (running, 1 new, some failed)" }),
+    ).toHaveClass("jobs-button--running", "jobs-button--failed");
+    expect(runningFailed.container.querySelector(".count-badge--danger")).toBeInTheDocument();
+    expect(runningFailed.container.querySelector(".jobs-button__dot")).toBeNull();
+    expect(runningFailed.container.querySelectorAll(".count-badge")).toHaveLength(1);
+    runningFailed.unmount();
 
-    const button = screen.getByRole("button", {
+    Object.assign(jobsContext, {
+      activeCount: 0,
+      unseenCount: 2,
+      unseenFailed: true,
+      unseenWarning: true,
+    });
+    const both = render(<JobsButton />);
+    const failed = screen.getByRole("button", {
       name: "Open automation jobs (2 new, some failed, some with warnings)",
     });
-    expect(button).toHaveClass("jobs-button--failed");
-    expect(button).not.toHaveClass("jobs-button--warning");
-    expect(container.querySelector(".count-badge--danger")).toBeInTheDocument();
+    expect(failed).toHaveClass("jobs-button--failed");
+    expect(failed).not.toHaveClass("jobs-button--warning");
+    expect(both.container.querySelector(".count-badge--danger")).toBeInTheDocument();
   });
 
   // _jobs-dialog.scss finds the eyes by path data; a redrawn eye would silently stop moving.

@@ -27,6 +27,7 @@ class ListTrainingSamplesTests(unittest.TestCase):
                 "1780000000000__000000250_1.jpg",
                 "1780000600000__000000500_1.jpg",
                 "1780000600000__000000500_0.jpg",
+                "1780000600000__000000500_0.txt",
                 "notes.txt",
             ):
                 (samples_folder / filename).write_text("", encoding="utf-8")
@@ -69,7 +70,6 @@ class ListTrainingSamplesTests(unittest.TestCase):
             for filename in (
                 "1780000600000__000000500_0.jpg",
                 "1780000600000__000000500_0.mp4",
-                "1780000600000__000000500_1.jpg",
                 "1780000600000__000000500_1.mp4",
             ):
                 (samples_folder / filename).write_text("", encoding="utf-8")
@@ -87,32 +87,6 @@ class ListTrainingSamplesTests(unittest.TestCase):
         )
         self.assertEqual(samples[0]["prompt"], "a mountain lake at sunrise")
         self.assertEqual(samples[1]["prompt"], "a red hatchback on a wet street")
-
-    def test_keeps_a_video_sample_when_there_is_no_still(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            samples_folder = Path(tmp) / "sample_train_v1" / "samples"
-            samples_folder.mkdir(parents=True)
-            (samples_folder / "1780000600000__000000500_0.mp4").write_text("", encoding="utf-8")
-
-            samples, step = list_training_samples(
-                tmp,
-                "sample_train_v1",
-                ["a mountain lake at sunrise"],
-            )
-
-        self.assertEqual(step, 500)
-        self.assertEqual(samples[0]["name"], "1780000600000__000000500_0.mp4")
-
-    def test_ignores_a_sidecar_that_shares_the_sample_stem(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            samples_folder = Path(tmp) / "sample_train_v1" / "samples"
-            samples_folder.mkdir(parents=True)
-            (samples_folder / "1780000600000__000000500_0.jpg").write_text("", encoding="utf-8")
-            (samples_folder / "1780000600000__000000500_0.txt").write_text("", encoding="utf-8")
-
-            samples, _ = list_training_samples(tmp, "sample_train_v1", [])
-
-        self.assertEqual([sample["name"] for sample in samples], ["1780000600000__000000500_0.jpg"])
 
 
 class FetchTrainingSamplesTests(unittest.TestCase):

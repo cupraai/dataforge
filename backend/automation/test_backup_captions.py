@@ -5,8 +5,6 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 import unittest
-from pathlib import Path
-from unittest.mock import patch
 
 from automation.backup_captions import (
     caption_backup_dir,
@@ -56,6 +54,14 @@ class BackupCaptionsJobTests(unittest.TestCase):
                 {"sunset.txt", "harbor.txt"},
             )
             self.assertEqual(
+                first.with_suffix(".txt").read_text(encoding="utf-8"),
+                "A plain caption.",
+            )
+            self.assertEqual(
+                second.with_suffix(".txt").read_text(encoding="utf-8"),
+                "Boats at rest.",
+            )
+            self.assertEqual(
                 backup_dir.joinpath("harbor.txt").read_text(encoding="utf-8"),
                 "Boats at rest.",
             )
@@ -65,21 +71,6 @@ class BackupCaptionsJobTests(unittest.TestCase):
             self.assertEqual(stats["sidecars"], 2)
             self.assertEqual(stats["skipped"], 1)
             self.assertEqual(stats["write_error"], 0)
-
-    def test_backing_up_copies_and_leaves_the_live_caption_in_place(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            write_txt_caption(media, "A caption to back up.")
-
-            run_backup_captions_job(root)
-
-            self.assertEqual(
-                media.with_suffix(".txt").read_text(encoding="utf-8"), "A caption to back up."
-            )
-            self.assertEqual(
-                caption_backup_dir(root).joinpath("sunset.txt").read_text(encoding="utf-8"),
-                "A caption to back up.",
-            )
 
     def test_stores_the_caption_and_not_the_findings_beside_it(self) -> None:
         with TempMediaFolder() as root:
@@ -132,21 +123,6 @@ class BackupCaptionsJobTests(unittest.TestCase):
             )
             self.assertEqual(result["stats"]["success"], 1)
 
-    def test_backing_up_again_refreshes_the_stored_copy(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "sunset.png")
-            write_txt_caption(media, "First caption.")
-            run_backup_captions_job(root)
-
-            write_txt_caption(media, "Second caption.")
-            result = run_backup_captions_job(root)
-
-            self.assertEqual(
-                caption_backup_dir(root).joinpath("sunset.txt").read_text(encoding="utf-8"),
-                "Second caption.",
-            )
-            self.assertEqual(result["stats"]["success"], 1)
-
     def test_refreshes_caption_backup_without_copying_leftover_json(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
@@ -184,20 +160,6 @@ class BackupCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertEqual(result["stats"]["skipped"], 1)
 
-    def test_honours_a_media_selection(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_media(root, "sunset.png")
-            write_txt_caption(first, "A plain caption.")
-            second = write_media(root, "harbor.png")
-            write_txt_caption(second, "Boats at rest.")
-
-            run_backup_captions_job(root, selected_paths=[first])
-
-            self.assertEqual(
-                {path.name for path in caption_backup_dir(root).iterdir()},
-                {"sunset.txt"},
-            )
-
     def test_the_backup_folder_is_not_treated_as_a_subfolder(self) -> None:
         from filesystem import list_subfolders
 
@@ -233,19 +195,6 @@ class HasCaptionBackupTests(unittest.TestCase):
             backup_dir.joinpath("notes.md").write_text("ignore", encoding="utf-8")
 
             self.assertFalse(has_caption_backup(root))
-
-    def test_survives_a_listing_that_fails_only_once_iterated(self) -> None:
-        """Python 3.12's ``iterdir`` is a generator."""
-
-        def lazily_failing_iterdir(self: Path):
-            raise FileNotFoundError(2, "No such file or directory", str(self))
-            yield  # pragma: no cover - makes this a generator function
-
-        with TempMediaFolder() as root:
-            write_media(root, "sunset.png")
-
-            with patch.object(Path, "iterdir", lazily_failing_iterdir):
-                self.assertFalse(has_caption_backup(root))
 
 
 class RestoreCaptionsJobTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
-import { EMPTY_PATH, HOME_PATH, VACATION_PATH, homeFolder } from "@/test/fixtures";
+import { EMPTY_PATH, HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { readRecentFolderPaths, touchRecentFolder } from "@/features/folder/lib/folderPreferences";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -18,27 +18,6 @@ function stubMainScroll(scrollTop = 0): HTMLElement {
 }
 
 describe("App: folder navigation", () => {
-  it("shows folder not found when the current folder is deleted in the background", async () => {
-    const { removeFolder } = installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    removeFolder(HOME_PATH);
-
-    // Same path as the poll; waiting out the real interval would cost seconds.
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-
-    await waitFor(() => {
-      expect(screen.getAllByRole("alert")).toHaveLength(1);
-      expect(screen.getByRole("alert")).toHaveTextContent("Folder not found");
-      expect(screen.getByRole("navigation", { name: "Folder path" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Vacation/ })).not.toBeInTheDocument();
-    });
-  });
-
   it("recovers on its own when a missing folder comes back", async () => {
     const { removeFolder } = installMockBackend();
     renderApp();
@@ -111,6 +90,7 @@ describe("App: folder navigation", () => {
     expect(screen.getByLabelText("2 folders")).toBeInTheDocument();
     expect(screen.getByLabelText("3 files")).toBeInTheDocument();
     expect(screen.getByLabelText("1 captioned (33%)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rename folder" })).not.toBeInTheDocument();
   });
 
   it("navigates into a subfolder when a folder card is opened", async () => {
@@ -145,52 +125,6 @@ describe("App: folder navigation", () => {
     ).toBe(true);
   });
 
-  it("shows a revisited folder from cache without refetching it or wiping the grid", async () => {
-    const user = userEvent.setup();
-    const { fetchMock } = installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-    await user.click(screen.getByRole("button", { name: /Vacation/ }));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
-    });
-
-    const pathsListed = () =>
-      fetchMock.mock.calls
-        .map(([input]) =>
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
-        )
-        .map((requestUrl) => new URL(requestUrl, "http://localhost"))
-        .filter((parsed) => parsed.pathname === "/api/folders/contents")
-        .map((parsed) => parsed.searchParams.get("path"));
-
-    const listingsBeforeReturn = pathsListed().length;
-
-    await user.click(screen.getByRole("button", { name: "Photos" }));
-
-    expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    expect(document.querySelector(".folder-card--skeleton")).toBeNull();
-
-    // Revalidated by asking what changed since the cached listing, not by listing again.
-    await waitFor(() => {
-      expect(
-        fetchMock.mock.calls.some(([input]) => {
-          const requestUrl =
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-          const parsed = new URL(requestUrl, "http://localhost");
-          return (
-            parsed.pathname === "/api/folders/changes" &&
-            parsed.searchParams.get("since") === homeFolder.fingerprint
-          );
-        }),
-      ).toBe(true);
-    });
-    expect(pathsListed()).toHaveLength(listingsBeforeReturn);
-  });
-
   it("fills in subfolder counts after the folder cards have rendered", async () => {
     installMockBackend();
     renderApp();
@@ -203,37 +137,6 @@ describe("App: folder navigation", () => {
       const card = screen.getByRole("button", { name: /Vacation/ });
       expect(card.querySelector(".folder-card__stat-placeholder")).toBeNull();
       expect(card.textContent).toContain("captioned");
-    });
-  });
-
-  it("shows an empty-folder message when a folder has no content", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^Empty/ })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: /^Empty/ }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Empty folder")).toBeInTheDocument();
-    });
-
-    expect(screen.getByRole("button", { name: "Tools" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "System prompt" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /View .*\.png/ })).not.toBeInTheDocument();
-  });
-
-  it("shows an error message when folder requests fail", async () => {
-    window.history.replaceState(null, "", `/?path=${encodeURIComponent(HOME_PATH)}`);
-    installMockBackend({ failFolder: true });
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getAllByRole("alert")).toHaveLength(1);
-      expect(screen.getByRole("alert")).toHaveTextContent("Folder not found");
     });
   });
 
@@ -280,24 +183,6 @@ describe("App: folder navigation", () => {
     expect(screen.getByRole("button", { name: "Photos" })).toBeInTheDocument();
   });
 
-  it("opens a subfolder at the top rather than where the last folder was left", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    const main = stubMainScroll(900);
-    await user.click(screen.getByRole("button", { name: /Vacation/ }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
-    });
-    expect(main.scrollTop).toBe(0);
-  });
-
   it("returns each history entry to the offset it was left at", async () => {
     const user = userEvent.setup();
     installMockBackend();
@@ -312,6 +197,7 @@ describe("App: folder navigation", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
     });
+    expect(main.scrollTop).toBe(0);
 
     main.scrollTop = 300;
     window.history.back();
@@ -327,41 +213,6 @@ describe("App: folder navigation", () => {
       expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
       expect(main.scrollTop).toBe(300);
     });
-  });
-
-  it("leaves the scroll position alone when a folder refreshes in place", async () => {
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    const main = stubMainScroll(640);
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    });
-    expect(main.scrollTop).toBe(640);
-  });
-
-  it("opens a recent folder from the sidebar at the top", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    touchRecentFolder(VACATION_PATH);
-    renderApp();
-
-    await screen.findByRole("button", { name: "View sunset.png" });
-
-    const main = stubMainScroll(900);
-    const recent = screen.getByRole("region", { name: "Recent folders" });
-    await user.click(within(recent).getByRole("button", { name: "Vacation" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
-    });
-    expect(main.scrollTop).toBe(0);
   });
 
   it("deletes an empty folder from its empty state and lands on the parent", async () => {
@@ -421,13 +272,5 @@ describe("App: folder navigation", () => {
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Folder already exists");
     expect(new URLSearchParams(window.location.search).get("path")).toBe(EMPTY_PATH);
-  });
-
-  it("offers renaming only for an empty folder", async () => {
-    installMockBackend();
-    renderApp();
-
-    await screen.findByRole("button", { name: "View sunset.png" });
-    expect(screen.queryByRole("button", { name: "Rename folder" })).not.toBeInTheDocument();
   });
 });

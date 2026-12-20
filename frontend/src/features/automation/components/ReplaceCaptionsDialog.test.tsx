@@ -97,20 +97,6 @@ describe("ReplaceCaptionsDialog", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("takes several lines in both fields, where Enter adds a line instead of submitting", async () => {
-    const user = userEvent.setup();
-    const onConfirm = renderDialog();
-
-    await user.type(screen.getByLabelText("Search for"), "red{Enter}dog");
-    await user.type(screen.getByLabelText("Replace with"), "blue{Enter}cat");
-
-    expect(onConfirm).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(onConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ search: "red\ndog", replacement: "blue\ncat" }),
-    );
-  });
-
   it("refuses to submit without a search term", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();

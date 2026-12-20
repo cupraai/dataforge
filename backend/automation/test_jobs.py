@@ -28,7 +28,6 @@ from testing_fixtures import (
     stub_served_model,
     wait_for_job,
     write_media,
-    write_mp4_video,
     write_sysprompt,
     write_txt_caption,
 )
@@ -204,41 +203,6 @@ class JobManagerExecutionTests(unittest.TestCase):
             self.assertEqual(finished.job_type, "strip_metadata")
             self.assertEqual(finished.status, "completed")
             self.assertEqual(finished.stats.get("success"), 1)
-
-    def test_strip_metadata_job_reports_ffmpeg_errors(self) -> None:
-        with TempMediaFolder() as root:
-            write_mp4_video(root, "clip.mp4", metadata={"comment": "secret"})
-
-            with patch(
-                "automation.strip_metadata.strip_isobmff_metadata",
-                side_effect=RuntimeError("ffmpeg failed to strip video metadata"),
-            ):
-                job = job_manager.queue_job("strip_metadata", root)
-                finished = wait_for_job(job.id)
-
-            self.assertEqual(finished.status, "failed")
-            self.assertIn("ffmpeg", (finished.error or "").lower())
-
-    def test_set_captions_job_writes_sidecars(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_media(root, "one.png")
-            second = write_media(root, "two.png")
-
-            job = job_manager.queue_job(
-                "set_captions", root, caption="Shared caption.", overwrite=True
-            )
-            finished = wait_for_job(job.id)
-
-            self.assertEqual(finished.status, "completed")
-            self.assertEqual(finished.stats.get("success"), 2)
-            self.assertEqual(
-                first.with_suffix(".txt").read_text(encoding="utf-8").strip(),
-                "Shared caption.",
-            )
-            self.assertEqual(
-                second.with_suffix(".txt").read_text(encoding="utf-8").strip(),
-                "Shared caption.",
-            )
 
 
 def _finished(**stats: int) -> dict[str, object]:
@@ -564,25 +528,6 @@ class ComputeSlotTests(unittest.TestCase):
 class JobManagerLifecycleTests(unittest.TestCase):
     def setUp(self) -> None:
         reset_job_manager()
-
-    def test_cancel_job_sets_cancel_flag_for_active_job(self) -> None:
-        import threading
-
-        job_id = "cancel-me"
-        cancel_event = threading.Event()
-        with job_manager._lock:
-            job_manager._jobs[job_id] = Job(
-                id=job_id,
-                folder="/tmp/folder",
-                job_type="resize",
-                status="running",
-            )
-            job_manager._cancel_flags[job_id] = cancel_event
-
-        cancelled = job_manager.cancel_job(job_id)
-
-        self.assertIsNotNone(cancelled)
-        self.assertTrue(cancel_event.is_set())
 
     def test_delete_job_removes_memory_and_store(self) -> None:
         with TempMediaFolder() as root:

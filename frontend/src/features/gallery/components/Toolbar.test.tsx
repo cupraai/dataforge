@@ -399,16 +399,6 @@ describe("Toolbar", () => {
     }
   });
 
-  it("picks the edited filter", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Edited files (3)" }));
-
-    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("edited");
-  });
-
   // Sized in but never shown, so turning on Invert leaves the menu's width alone.
   it("holds room in the Edited files row for the Unedited label and its count", async () => {
     const user = userEvent.setup();
@@ -495,14 +485,16 @@ describe("Toolbar", () => {
     expect(await screen.findByText("Filtering by Unedited")).toBeInTheDocument();
   });
 
-  it("picks a file filter and reports the value", async () => {
+  it("picks file filters and keeps the menu open", async () => {
     const user = userEvent.setup();
     renderToolbar();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Duplicates (2)" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Edited files (3)" }));
+    expect(defaultProps.onFileFilterChange).toHaveBeenLastCalledWith("edited");
 
-    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("duplicates");
+    await user.click(screen.getByRole("menuitemradio", { name: "Duplicates (2)" }));
+    expect(defaultProps.onFileFilterChange).toHaveBeenLastCalledWith("duplicates");
     // Same as the other axes: selecting does not close the menu.
     expect(screen.getByRole("menu", { name: "Filters" })).toBeInTheDocument();
   });
@@ -519,17 +511,6 @@ describe("Toolbar", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "All files (5)" }));
 
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("all");
-  });
-
-  it("counts the file options against the active search", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ searchQuery: "sun" });
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-
-    expect(
-      screen.getByRole("menuitemradio", { name: /Duplicates \(2 matching/ }),
-    ).toBeInTheDocument();
   });
 
   it("marks the trigger as filtering when a file filter is the only active axis", () => {
@@ -551,7 +532,7 @@ describe("Toolbar", () => {
     expect(screen.queryByRole("menu", { name: "Filters" })).not.toBeInTheDocument();
   });
 
-  it("counts filter options against the active search", async () => {
+  it("counts caption and file filter options against the active search", async () => {
     const user = userEvent.setup();
     renderToolbar({ searchQuery: "sun" });
 
@@ -560,127 +541,70 @@ describe("Toolbar", () => {
     expect(
       screen.getByRole("menuitemradio", { name: 'Captioned (2 matching "sun")' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Duplicates \(2 matching/ }),
+    ).toBeInTheDocument();
   });
 
-  it("shows caption issues as a warning count next to the other stats", () => {
-    renderToolbar({ issueCount: 2 });
+  it("shows clickable caption and issue counts, with singular and hidden issue states", () => {
+    const { unmount } = renderToolbar();
+    expect(screen.getByLabelText("2 captioned (67%)")).toHaveClass("stat--filter");
+    expect(screen.queryByLabelText(/caption issue/)).not.toBeInTheDocument();
+    unmount();
 
+    const single = renderToolbar({ issueCount: 1 });
+    expect(screen.getByLabelText("1 caption issue")).toBeInTheDocument();
+    single.unmount();
+
+    renderToolbar({ issueCount: 2 });
     const stat = screen.getByLabelText("2 caption issues");
     expect(stat).toHaveClass("stat--warning");
     expect(stat).toHaveTextContent("2");
     expect(stat.closest(".toolbar__stats")).not.toBeNull();
   });
 
-  it("filters to caption issues when the issue count is clicked", async () => {
+  it("toggles caption and issue count filters by click and keyboard", async () => {
     const user = userEvent.setup();
-    renderToolbar({ issueCount: 2 });
+    const { unmount } = renderToolbar({ issueCount: 2 });
 
+    await user.click(screen.getByLabelText("2 captioned (67%)"));
+    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("captioned");
     await user.click(screen.getByLabelText("2 caption issues"));
+    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("issue");
+    unmount();
 
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith("issue");
-  });
+    const captionedView = renderToolbar({ filter: "captioned" });
+    await user.click(screen.getByLabelText("2 captioned (67%)"));
+    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("all");
+    captionedView.unmount();
 
-  it("clears the filter when the active issue count is clicked again", async () => {
-    const user = userEvent.setup();
     renderToolbar({ issueCount: 2, filter: "issue" });
-
-    const stat = screen.getByLabelText("2 caption issues");
-
-    await user.click(stat);
-
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith("all");
-  });
-
-  it("filters to captioned files when the captioned count is clicked", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    const stat = screen.getByLabelText("2 captioned (67%)");
-    expect(stat).toHaveClass("stat--filter");
-
-    await user.click(stat);
-
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith("captioned");
-  });
-
-  it("clears the filter when the active captioned count is clicked again", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ filter: "captioned" });
-
-    const stat = screen.getByLabelText("2 captioned (67%)");
-
-    await user.click(stat);
-
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith("all");
-  });
-
-  it("toggles the count filters from the keyboard and says which one is on", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ issueCount: 2, filter: "issue" });
-
     const captioned = screen.getByRole("button", { name: "2 captioned (67%)" });
     const issues = screen.getByRole("button", { name: "2 caption issues" });
     expect(captioned).toHaveAttribute("aria-pressed", "false");
     expect(issues).toHaveAttribute("aria-pressed", "true");
 
+    await user.click(issues);
+    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("all");
+
     captioned.focus();
     await user.keyboard("{Enter}");
-
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith("captioned");
+    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("captioned");
   });
 
-  it("names a single caption issue in the singular", () => {
-    renderToolbar({ issueCount: 1 });
-
-    expect(screen.getByLabelText("1 caption issue")).toBeInTheDocument();
-  });
-
-  it("hides the issue count when the folder has none", () => {
-    renderToolbar();
-
-    expect(screen.queryByLabelText(/caption issue/)).not.toBeInTheDocument();
-  });
-
-  it("marks the stats when the open folder has backed up captions", () => {
-    renderToolbar({ hasCaptionBackup: true });
-
-    const marker = screen.getByLabelText("This folder has backed up captions");
-    expect(marker.closest(".toolbar__markers")).not.toBeNull();
-    expect(marker.closest(".toolbar__stats")).not.toBeNull();
-  });
-
-  it("marks the stats when the open folder has its own system prompt", () => {
-    renderToolbar({
+  it("groups every folder marker behind one divider, instructions first", () => {
+    const { unmount } = renderToolbar({
       instructions: {
         sysprompt: instructionFile({ has_file: true, text: "Describe." }),
         caption_rules: instructionFile(),
         caption_rules_template: "",
       },
     });
-
-    const marker = screen.getByLabelText("System prompt: Local: .sysprompt");
-    expect(marker.closest(".toolbar__markers")).not.toBeNull();
+    expect(screen.getByLabelText("System prompt: Local: .sysprompt")).toBeInTheDocument();
     expect(screen.queryByLabelText(/caption rules/)).not.toBeInTheDocument();
-  });
+    expect(screen.queryByLabelText("This folder has backed up captions")).not.toBeInTheDocument();
+    unmount();
 
-  it("marks the stats when the open folder has its own caption rules", () => {
-    renderToolbar({
-      instructions: {
-        sysprompt: instructionFile(),
-        caption_rules: instructionFile(
-          { has_file: true, text: "trigger: example" },
-          ".captionrules",
-        ),
-        caption_rules_template: "",
-      },
-    });
-
-    const marker = screen.getByLabelText("Caption rules: Local: .captionrules");
-    expect(marker.closest(".toolbar__markers")).not.toBeNull();
-    expect(screen.queryByLabelText(/system prompt/)).not.toBeInTheDocument();
-  });
-
-  it("groups every folder marker behind one divider, instructions first", () => {
     renderToolbar({
       instructions: {
         sysprompt: instructionFile({ has_file: true, text: "Describe." }),
@@ -695,6 +619,7 @@ describe("Toolbar", () => {
 
     const groups = document.querySelectorAll(".toolbar__markers");
     expect(groups).toHaveLength(1);
+    expect(groups[0].closest(".toolbar__stats")).not.toBeNull();
     expect(
       Array.from(groups[0].querySelectorAll(".stat"), (marker) =>
         marker.getAttribute("aria-label"),

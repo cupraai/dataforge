@@ -55,34 +55,25 @@ def _read(path: Path) -> str:
 
 
 class SetupBatShimTests(unittest.TestCase):
-    def test_setup_bat_exists(self) -> None:
-        self.assertTrue(SETUP_BAT.is_file())
-
-    def test_setup_bat_runs_setup_ps1_with_execution_policy_bypass(self) -> None:
+    def test_setup_bat_delegates_to_setup_ps1_without_installer(self) -> None:
         text = _read(SETUP_BAT)
         self.assertIn("ExecutionPolicy Bypass", text)
         self.assertIn("setup.ps1", text)
         self.assertIn("-File", text)
-
-    def test_setup_bat_does_not_download_or_run_the_python_installer(self) -> None:
-        text = _read(SETUP_BAT)
         self.assertNotIn("python-installer.exe", text)
         self.assertNotIn("python-%PY_VER%-amd64.exe", text)
 
 
 class SetupPs1BootstrapTests(unittest.TestCase):
-    def test_checks_the_pinned_ffmpeg_after_installing_backend_dependencies(self) -> None:
-        text = _read(SETUP_PS1)
-        self.assertLess(text.index("requirements.txt"), text.index("check_ffmpeg.py"))
-        self.assertLess(text.index("check_ffmpeg.py"), text.index("generate_types.py"))
+    def test_setup_orders_dependencies_ffmpeg_check_and_typegen(self) -> None:
+        ps1 = _read(SETUP_PS1)
+        self.assertLess(ps1.index("requirements.txt"), ps1.index("check_ffmpeg.py"))
+        self.assertLess(ps1.index("check_ffmpeg.py"), ps1.index("generate_types.py"))
+        self.assertLess(ps1.index("npm ci"), ps1.index("generate_types.py"))
 
-    def test_unix_setup_checks_the_pinned_ffmpeg_before_reporting_success(self) -> None:
-        text = _read(SETUP_SH)
-        self.assertLess(text.index("requirements.txt"), text.index("check_ffmpeg.py"))
-        self.assertLess(text.index("check_ffmpeg.py"), text.index("Setup complete"))
-
-    def test_setup_ps1_exists(self) -> None:
-        self.assertTrue(SETUP_PS1.is_file())
+        sh = _read(SETUP_SH)
+        self.assertLess(sh.index("requirements.txt"), sh.index("check_ffmpeg.py"))
+        self.assertLess(sh.index("check_ffmpeg.py"), sh.index("Setup complete"))
 
     def test_forces_tls12_before_any_download(self) -> None:
         text = _read(SETUP_PS1)
@@ -93,7 +84,7 @@ class SetupPs1BootstrapTests(unittest.TestCase):
         )
         self.assertLess(tls_at, download_at)
 
-    def test_python_comes_from_the_nuget_zip_not_the_installer(self) -> None:
+    def test_downloads_portable_python_and_node_zips(self) -> None:
         text = _read(SETUP_PS1)
         self.assertIn("nuget.org", text)
         self.assertIn("package/{0}", text)
@@ -101,9 +92,6 @@ class SetupPs1BootstrapTests(unittest.TestCase):
         self.assertNotIn("python-installer.exe", text)
         self.assertNotIn("-amd64.exe", text)
         self.assertNotIn("/quiet", text)
-
-    def test_node_comes_from_the_official_zip(self) -> None:
-        text = _read(SETUP_PS1)
         self.assertIn("nodejs.org/dist/", text)
         self.assertIn("win-x64", text)
         self.assertIn(".zip", text)
@@ -123,24 +111,12 @@ class SetupPs1BootstrapTests(unittest.TestCase):
                 msg=f"setup.ps1 must not call PATH npm: {line}",
             )
 
-    def test_creates_the_venv_with_the_downloaded_python(self) -> None:
+    def test_creates_the_venv_and_prepends_local_tools_to_path(self) -> None:
         text = _read(SETUP_PS1)
         self.assertIn("-FilePath $PyExe -ArgumentList @('-m', 'venv'", text)
         self.assertIn(".python", text)
-        self.assertIn("backend\\.venv", text)
-
-    def test_generates_frontend_types_after_installing_deps(self) -> None:
-        text = _read(SETUP_PS1)
-        gen_at = text.index("generate_types.py")
-        pip_at = text.index("requirements.txt")
-        npm_at = text.index("npm ci")
-        self.assertLess(pip_at, gen_at)
-        self.assertLess(npm_at, gen_at)
-
-    def test_prepends_local_python_and_node_to_path(self) -> None:
-        text = _read(SETUP_PS1)
-        self.assertIn(".python", text)
         self.assertIn(".node", text)
+        self.assertIn("backend\\.venv", text)
         self.assertRegex(text, r"\$env:PATH\s*=")
 
 
@@ -209,13 +185,14 @@ class StartLauncherBootstrapTests(unittest.TestCase):
         self.assertIn("ExecutionPolicy Bypass", text)
         self.assertIn("start.ps1", text)
 
-    def test_npm_prefers_the_portable_copy_from_setup(self) -> None:
+    def test_npm_prefers_the_portable_copy_and_puts_node_on_path(self) -> None:
         text = _read(DEV_COMMON)
         start = text.index("function Get-NpmCommand")
         end = text.index("$DevGeneratedSources")
         body = text[start:end]
         self.assertIn(".node", body)
         self.assertIn("npm.cmd", body)
+        self.assertIn("$env:PATH", body)
 
     def test_frontend_build_uses_the_portable_npm(self) -> None:
         text = _read(DEV_COMMON)
@@ -226,14 +203,6 @@ class StartLauncherBootstrapTests(unittest.TestCase):
             r"(^|[|&;])\s*&?\s*npm\.cmd\s+run\s+build",
         )
 
-    def test_portable_npm_puts_node_on_path(self) -> None:
-        text = _read(DEV_COMMON)
-        start = text.index("function Get-NpmCommand")
-        end = text.index("$DevGeneratedSources")
-        body = text[start:end]
-        self.assertIn(".node", body)
-        self.assertIn("$env:PATH", body)
-
     def test_start_ps1_does_not_call_path_python(self) -> None:
         text = _read(START_PS1)
         self.assertIn("VenvPy", text)
@@ -242,9 +211,13 @@ class StartLauncherBootstrapTests(unittest.TestCase):
 
 class FrontendLockfileTests(unittest.TestCase):
     def test_setup_scripts_install_the_locked_frontend_dependency_tree(self) -> None:
-        self.assertIn("-FilePath $NpmCmd", _read(SETUP_PS1))
-        self.assertIn("{ 'ci' } else { 'install' }", _read(SETUP_PS1))
-        self.assertIn("NPM_VERB=ci; else NPM_VERB=install", _read(SETUP_SH))
+        ps1 = _read(SETUP_PS1)
+        sh = _read(SETUP_SH)
+        self.assertIn("-FilePath $NpmCmd", ps1)
+        self.assertIn("package-lock.json", ps1)
+        self.assertIn("{ 'ci' } else { 'install' }", ps1)
+        self.assertIn("package-lock.json", sh)
+        self.assertIn("NPM_VERB=ci; else NPM_VERB=install", sh)
 
     def test_shared_launch_helpers_resync_changed_lockfiles_with_npm_ci(self) -> None:
         for path, function_name in (
@@ -265,13 +238,6 @@ class FrontendLockfileTests(unittest.TestCase):
             (DEV_SH, "sync_frontend_dependencies"),
         ):
             self.assertIn(function_name, _read(path))
-
-    def test_setup_scripts_fall_back_to_npm_install_without_a_lockfile(self) -> None:
-        # npm ci refuses to run without a lockfile.
-        for path in (SETUP_PS1, SETUP_SH):
-            text = _read(path)
-            self.assertIn("package-lock.json", text)
-            self.assertIn("npm install", text)
 
     def test_only_the_setup_fallback_may_run_npm_install(self) -> None:
         # Every launcher and the hook installer name npm ci.
@@ -352,8 +318,6 @@ class SharedConsoleTests(unittest.TestCase):
         self.assertEqual(re.findall(r'"([.a-z]+)"', sh_rows.group(1)), grid[1:17])
         self.assertEqual(dict(re.findall(r"([a-z]) = '([\d;]+)'", ps_colors.group(1))), rgb)
         self.assertEqual(dict(re.findall(r'2:([a-z])\) CONSOLE_PIXEL="2;([\d;]+)"', bash)), rgb)
-
-    def test_the_app_launchers_open_with_the_anvil_buddy(self) -> None:
         for path, call in (
             (DEV_PS1, "Write-ConsoleAnvilBuddy"),
             (START_PS1, "Write-ConsoleAnvilBuddy"),

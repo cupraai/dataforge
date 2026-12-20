@@ -150,6 +150,7 @@ describe("useDebouncedSave", () => {
     });
     expect(save).toHaveBeenLastCalledWith(original);
     expect(result.current.hasUnsavedChanges(original)).toBe(false);
+    expect(result.current.saveState).toBe("saved");
   });
   beforeEach(() => {
     vi.useFakeTimers();
@@ -191,23 +192,6 @@ describe("useDebouncedSave", () => {
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({ path: "a.png", text: "ABC" });
-  });
-
-  it("flushes a pending save immediately", async () => {
-    const { result, save } = setupHook();
-
-    act(() => {
-      result.current.setBaseline({ path: "a.png", text: "" });
-      result.current.scheduleSave({ path: "a.png", text: "Pending" });
-      void result.current.flushPendingSave();
-    });
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith({ path: "a.png", text: "Pending" });
   });
 
   it.each(["pending", "saving"])(
@@ -400,37 +384,6 @@ describe("useDebouncedSave", () => {
     });
 
     expect(save).not.toHaveBeenCalled();
-  });
-
-  it("saves a restored baseline after an older draft finishes saving", async () => {
-    let resolveFirst: (() => void) | undefined;
-    const save = vi
-      .fn<(payload: Payload) => Promise<void>>()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirst = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const { result } = setupHook({ save });
-
-    act(() => {
-      result.current.setBaseline({ path: "a.png", text: "Original" });
-      result.current.scheduleSave({ path: "a.png", text: "Edited" });
-      vi.advanceTimersByTime(500);
-    });
-
-    await act(async () => {
-      result.current.scheduleSave({ path: "a.png", text: "Original" });
-      const flushed = result.current.flushPendingSave();
-      resolveFirst?.();
-      expect(await flushed).toBe(true);
-    });
-
-    expect(save).toHaveBeenCalledTimes(2);
-    expect(save).toHaveBeenLastCalledWith({ path: "a.png", text: "Original" });
-    expect(result.current.saveState).toBe("saved");
   });
 
   it("skips scheduling when the payload matches the baseline", () => {

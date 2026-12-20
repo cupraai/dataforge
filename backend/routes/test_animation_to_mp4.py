@@ -30,27 +30,21 @@ def encode_into(command, **_kwargs) -> None:
 
 class GifToMp4StateTests(unittest.TestCase):
     def test_a_gif_reports_the_mp4_it_would_write(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_gif(root, "loop.gif")
+        cases = (
+            ("loop.gif", write_gif),
+            ("loop.webp", write_animated_webp),
+        )
+        for name, writer in cases:
+            with self.subTest(name=name), TempMediaFolder() as root:
+                media = writer(root, name)
 
-            response = client.get(convert_url(media))
+                response = client.get(convert_url(media))
 
-            self.assertEqual(response.status_code, 200)
-            payload = response.json()
-            self.assertEqual(payload["path"], str(media))
-            self.assertEqual(payload["target"], str(root / "loop.mp4"))
-            self.assertFalse(payload["target_exists"])
-
-    def test_an_mp4_already_beside_the_gif_is_reported(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_gif(root, "loop.gif")
-            write_mp4_video(root, "loop.mp4")
-
-            self.assertTrue(client.get(convert_url(media)).json()["target_exists"])
-
-    def test_a_missing_file_is_a_404(self) -> None:
-        with TempMediaFolder() as root:
-            self.assertEqual(client.get(convert_url(root / "missing.gif")).status_code, 404)
+                self.assertEqual(response.status_code, 200)
+                payload = response.json()
+                self.assertEqual(payload["path"], str(media))
+                self.assertEqual(payload["target"], str(root / "loop.mp4"))
+                self.assertFalse(payload["target_exists"])
 
     def test_a_still_image_is_a_400(self) -> None:
         with TempMediaFolder() as root:
@@ -58,15 +52,6 @@ class GifToMp4StateTests(unittest.TestCase):
                 media = write_image(root, name)
 
                 self.assertEqual(client.get(convert_url(media)).status_code, 400)
-
-    def test_an_animated_webp_reports_the_mp4_it_would_write(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_animated_webp(root, "loop.webp")
-
-            response = client.get(convert_url(media))
-
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()["target"], str(root / "loop.mp4"))
 
 
 class ConvertGifTests(unittest.TestCase):

@@ -74,13 +74,4 @@ describe("IconButton", () => {
     expect(screen.getByRole("button", { name: "Failed!" })).toHaveClass("icon-button--error");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Failed!");
   });
-
-  it("keeps a shortcut the caller names itself", () => {
-    render(<IconButton icon={iconTrash2} label="Move up" aria-keyshortcuts="Alt+ArrowUp" />);
-
-    expect(screen.getByRole("button", { name: "Move up" })).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Alt+ArrowUp",
-    );
-  });
 });

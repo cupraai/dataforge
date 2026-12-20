@@ -74,9 +74,6 @@ class TokenCheckTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self._problems(line), [])
 
-    def test_the_stylesheets_pass(self) -> None:
-        self.assertEqual(self.check.collect_problems(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

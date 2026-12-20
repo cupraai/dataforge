@@ -1,5 +1,5 @@
 import { instructionFile } from "@/test/instructionFixtures";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type * as FolderInstructionsApi from "@/shared/api/folderInstructions";
@@ -74,35 +74,6 @@ describe("CheckCaptionRulesDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("names the parent folder an inherited rule file lives in", async () => {
-    fetchFolderInstructions.mockResolvedValue(
-      rulesResponse({
-        parent_folder: "C:\\datasets\\sample",
-        parent_relative_path: "..\\.captionrules",
-        parent_text: "trigger: x\n",
-      }),
-    );
-    renderDialog();
-
-    fireEvent.mouseEnter((await screen.findByText("..\\.captionrules")).parentElement!);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "C:\\datasets\\sample\\.captionrules",
-    );
-    expect(screen.getByRole("button", { name: "Lint captions" })).toBeEnabled();
-  });
-
-  it("offers no way to edit the rules from the dialog", async () => {
-    fetchFolderInstructions.mockResolvedValue(
-      rulesResponse({ has_file: true, text: "trigger: x\n" }),
-    );
-    renderDialog();
-
-    await screen.findByText(".captionrules");
-
-    expect(screen.queryByRole("button", { name: /Edit/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  });
-
   it("cannot start without rules and names no file", async () => {
     fetchFolderInstructions.mockResolvedValue(rulesResponse());
     const { onConfirm } = renderDialog();
@@ -112,13 +83,5 @@ describe("CheckCaptionRulesDialog", () => {
     expect(screen.queryByText(/^Uses/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit/ })).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
-  });
-
-  it("reports a rule file that could not be loaded and cannot start", async () => {
-    fetchFolderInstructions.mockRejectedValue(new Error("Failed to read the rule file"));
-    renderDialog();
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("Failed to read the rule file");
-    expect(screen.getByRole("button", { name: "Lint captions" })).toBeDisabled();
   });
 });

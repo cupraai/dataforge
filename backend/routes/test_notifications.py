@@ -39,20 +39,17 @@ class NotificationRouteTests(unittest.TestCase):
 
         self.assertEqual([row["message"] for row in listed], ["Third.", "Second.", "First."])
 
-    def test_a_blank_message_is_rejected(self) -> None:
-        response = client.post("/api/notifications", json={"message": "   ", "variant": "success"})
+    def test_invalid_payloads_are_rejected(self) -> None:
+        cases = (
+            ("blank message", {"message": "   ", "variant": "success"}),
+            ("empty message", {"message": "", "variant": "success"}),
+            ("unknown variant", {"message": "Hi.", "variant": "info"}),
+        )
+        for label, body in cases:
+            with self.subTest(label):
+                response = client.post("/api/notifications", json=body)
 
-        self.assertEqual(response.status_code, 422)
-
-    def test_an_empty_message_is_rejected(self) -> None:
-        response = client.post("/api/notifications", json={"message": "", "variant": "success"})
-
-        self.assertEqual(response.status_code, 422)
-
-    def test_an_unknown_variant_is_rejected(self) -> None:
-        response = client.post("/api/notifications", json={"message": "Hi.", "variant": "info"})
-
-        self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.status_code, 422)
 
     def test_marking_read_returns_the_stamped_feed(self) -> None:
         client.post("/api/notifications", json={"message": "First.", "variant": "success"})

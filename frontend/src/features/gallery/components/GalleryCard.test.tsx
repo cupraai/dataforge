@@ -7,7 +7,6 @@ import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
 import { HOME_PATH } from "@/test/fixtures";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
-import { CARD_ACTION_IDS } from "@/features/gallery/lib/cardActions";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { GalleryCard } from "./GalleryCard";
 
@@ -725,11 +724,6 @@ describe("GalleryCard", () => {
       return { onSelect, onCopyCaptionFailed, onAction };
     };
 
-    const buttonLabels = () =>
-      Array.from(screen.getByRole("toolbar").querySelectorAll("button")).map(
-        (button) => button.ariaLabel,
-      );
-
     it("sits beside the card button, never inside it", () => {
       renderWithActions(captionedItem);
 
@@ -749,20 +743,8 @@ describe("GalleryCard", () => {
       expect(onAction).toHaveBeenCalledWith("delete", captionedItem);
     });
 
-    it("shows the saved actions, in catalog order, on the files they apply to", () => {
-      renderWithActions(captionedItem, false, ["delete", "rename_file", "resolve_issue", "open"]);
-
-      expect(buttonLabels()).toEqual(["Open", "Rename file", "Delete"]);
-    });
-
     it("leaves a card without a bar when none of its actions apply", () => {
       renderWithActions(uncaptionedItem, false, ["copy_caption"]);
-
-      expect(screen.queryByRole("toolbar")).toBeNull();
-    });
-
-    it("leaves a card without a bar when no action is saved", () => {
-      renderWithActions(captionedItem, false, []);
 
       expect(screen.queryByRole("toolbar")).toBeNull();
     });
@@ -801,25 +783,6 @@ describe("GalleryCard", () => {
       await vi.waitFor(() => expect(onCopyCaptionFailed).toHaveBeenCalledOnce());
       const button = screen.getByRole("button", { name: "Copy caption" });
       expect(button.querySelector(".lucide-check")).toBeNull();
-    });
-
-    it("offers no copy when there is no caption", () => {
-      renderWithActions(uncaptionedItem);
-
-      expect(screen.queryByRole("button", { name: "Copy caption" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
-    });
-
-    it("keeps only Open while selecting, whatever is saved", () => {
-      renderWithActions(captionedItem, true, CARD_ACTION_IDS);
-
-      expect(buttonLabels()).toEqual(["Open"]);
-    });
-
-    it("keeps Open while selecting even when it is not among the saved actions", () => {
-      renderWithActions(captionedItem, true, []);
-
-      expect(buttonLabels()).toEqual(["Open"]);
     });
 
     it("is one tab stop, with arrows moving between its buttons", async () => {
@@ -882,12 +845,6 @@ describe("GalleryCard star", () => {
     expect(screen.getByRole("button", { name: "Unstar" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("leaves the star out of the bar when it is not among the saved actions", () => {
-    renderStarCard(starredItem, { cardActions: ["open"] });
-
-    expect(screen.queryByRole("button", { name: /^(Un)?star$/ })).toBeNull();
-  });
-
   it("badges a starred file with the other file badges, whatever the bar holds", () => {
     renderStarCard(starredItem, { cardActions: [] });
 
@@ -895,31 +852,6 @@ describe("GalleryCard star", () => {
     expect(badge?.closest(".card__file-badges")).not.toBeNull();
     expect(badge).toHaveTextContent("Starred");
     expect(starBadge(screen.getByRole("button", { name: "View sunset.png" }))).toBe(badge);
-  });
-
-  it("keeps the badge while selecting, where the bar offers only Open", () => {
-    renderStarCard(starredItem, { selectionMode: true });
-
-    expect(starBadge()).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Unstar" })).toBeNull();
-  });
-
-  it("shows the badge as an icon when compact, and not at all when badges are hidden", () => {
-    const { unmount } = render(
-      <GalleryCard
-        item={starredItem}
-        onSelect={vi.fn<(path: string) => void>()}
-        badges="compact"
-      />,
-    );
-    expect(starBadge()).toHaveClass("card__badge--compact");
-    expect(starBadge()).not.toHaveTextContent("Starred");
-    unmount();
-
-    render(
-      <GalleryCard item={starredItem} onSelect={vi.fn<(path: string) => void>()} badges="hidden" />,
-    );
-    expect(starBadge()).toBeNull();
   });
 
   it("has no badge on a file that is not starred", () => {

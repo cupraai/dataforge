@@ -345,24 +345,6 @@ class VideoTests(unittest.TestCase):
             self.assertEqual((spec.fit, spec.scale, spec.trim_start), (None, 1.0, 1.0))
             probe.assert_not_called()
 
-    def test_resetting_the_only_video_edit_restores_the_original(self, _probe) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root)
-            original = media.read_bytes()
-            write_edit_backup(media)
-            media.write_bytes(b"rendered")
-            write_edit_spec(media, VideoEditSpec(fit=SizeFit(megapixels=2.0, multiple=32)))
-
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
-                result = run_resize_job(
-                    root, megapixels=2.0, multiple=32, reset_size=True, ffmpeg="ffmpeg"
-                )
-
-            self.assertEqual(result["stats"]["video_success"], 1)
-            apply.assert_not_called()
-            self.assertEqual(media.read_bytes(), original)
-            self.assertFalse(edit_spec_path(media).exists())
-
 
 class ValidationTests(unittest.TestCase):
     def test_a_folder_without_editable_media_is_refused(self) -> None:

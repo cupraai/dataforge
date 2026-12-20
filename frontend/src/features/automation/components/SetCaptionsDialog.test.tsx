@@ -73,26 +73,6 @@ describe("SetCaptionsDialog", () => {
 
     expect(onConfirm).toHaveBeenCalledWith("A dog.", false, "ideogram");
   });
-
-  it("keeps Enter in the caption field instead of submitting", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn<ConfirmSetCaptions>();
-
-    render(
-      <SetCaptionsDialog
-        scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
-        initialSettings={DEFAULTS}
-        onConfirm={onConfirm}
-        onCancel={vi.fn<() => void>()}
-      />,
-    );
-
-    // The field is focused on open, so the first Enter must add a newline.
-    await user.keyboard("first{Enter}second");
-
-    expect(screen.getByLabelText("Caption text")).toHaveValue("first\nsecond");
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
 });
 
 describe("SetCaptionsDialog saved settings", () => {

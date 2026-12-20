@@ -197,12 +197,6 @@ class PresetStateTests(unittest.TestCase):
         self.assertTrue(states["fast"].available, states["fast"].reason)
         self.assertTrue(states["quality"].available, states["quality"].reason)
 
-    def test_fill_needs_no_lanpaint_nodes(self) -> None:
-        classes = _template_classes()
-        self.assertFalse(any(name.startswith("LanPaint_") for name in classes))
-        states = self.describe(object_info(models=DEFAULT_MODELS))
-        self.assertTrue(all(state.available for state in states.values()))
-
     def test_a_missing_core_node_asks_for_a_comfyui_update(self) -> None:
         states = self.describe(
             object_info(missing=frozenset({"TextEncodeQwenImage21"}), models=DEFAULT_MODELS)

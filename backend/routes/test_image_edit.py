@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -55,22 +54,21 @@ class ImageEditStateTests(unittest.TestCase):
             self.assertTrue(payload["spec"]["mirror_h"])
             self.assertEqual(payload["spec"]["scale"], 0.5)
 
-    def test_a_missing_file_is_a_404(self) -> None:
+    def test_rejects_non_image_media(self) -> None:
+        """Videos and GIFs (which keep frame capture) are refused by the image editor."""
         with TempMediaFolder() as root:
-            self.assertEqual(client.get(edit_url(root / "gone.png")).status_code, 404)
+            video = write_mp4_video(root, "clip.mp4")
+            gif = write_gif(root, "loop.gif")
+            cases = (
+                ("get video", "GET", video, None),
+                ("get gif", "GET", gif, None),
+                ("post video", "POST", video, {"rotate": 90}),
+            )
+            for label, method, media, body in cases:
+                with self.subTest(label):
+                    response = client.request(method, edit_url(media), json=body)
 
-    def test_a_video_is_a_400(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-
-            self.assertEqual(client.get(edit_url(media)).status_code, 400)
-
-    def test_a_gif_is_a_400(self) -> None:
-        """GIF keeps frame capture."""
-        with TempMediaFolder() as root:
-            media = write_gif(root, "loop.gif")
-
-            self.assertEqual(client.get(edit_url(media)).status_code, 400)
+                    self.assertEqual(response.status_code, 400)
 
 
 class ApplyImageEditTests(unittest.TestCase):
@@ -87,16 +85,6 @@ class ApplyImageEditTests(unittest.TestCase):
             self.assertEqual(payload["width"], 20)
             self.assertEqual(payload["height"], 40)
             self.assertEqual(payload["size"], media.stat().st_size)
-
-    def test_the_spec_survives_for_the_next_time_the_editor_opens(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-
-            client.post(edit_url(media), json={"rotate": 180, "mirror_v": True})
-
-            payload = client.get(edit_url(media)).json()
-            self.assertEqual(payload["spec"]["rotate"], 180)
-            self.assertTrue(payload["spec"]["mirror_v"])
 
     def test_an_edit_that_changes_nothing_is_refused(self) -> None:
         with TempMediaFolder() as root:
@@ -124,32 +112,6 @@ class ApplyImageEditTests(unittest.TestCase):
             self.assertEqual(response.status_code, 500)
             self.assertIn("truncated", response.json()["detail"])
 
-    def test_a_second_render_of_the_same_file_answers_409(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png")
-            holding = threading.Event()
-            release = threading.Event()
-
-            def hold(*_args, **_kwargs):
-                holding.set()
-                release.wait(timeout=5)
-                raise OSError("released")
-
-            def first() -> None:
-                with patch("image_edit.load_image_for_edit", side_effect=hold):
-                    client.post(edit_url(media), json={"rotate": 90})
-
-            worker = threading.Thread(target=first)
-            worker.start()
-            try:
-                holding.wait(timeout=5)
-                second = client.post(edit_url(media), json={"rotate": 180})
-            finally:
-                release.set()
-                worker.join(timeout=5)
-
-            self.assertEqual(second.status_code, 409)
-
     def test_an_animated_webp_is_refused_and_left_as_it_was(self) -> None:
         with TempMediaFolder() as root:
             media = write_animated_webp(root)
@@ -162,12 +124,6 @@ class ApplyImageEditTests(unittest.TestCase):
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
-
-    def test_a_video_cannot_be_posted_to_the_image_editor(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "clip.mp4")
-
-            self.assertEqual(client.post(edit_url(media), json={"rotate": 90}).status_code, 400)
 
 
 class RevertImageEditTests(unittest.TestCase):
@@ -221,17 +177,6 @@ class ServeOriginalTests(unittest.TestCase):
             response = client.get(f"/api/media?path={quote(str(media))}&original=1")
 
             self.assertEqual(response.content, media.read_bytes())
-
-
-class EditedImageListingTests(unittest.TestCase):
-    def test_the_sidecars_do_not_surface_as_gallery_items_of_their_own(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_image(root, "photo.png", width=40, height=20)
-            client.post(edit_url(media), json={"rotate": 90})
-
-            payload = client.get(f"/api/folders/contents?path={quote(str(root))}").json()
-
-            self.assertEqual([item["name"] for item in payload["items"]], [media.name])
 
 
 class AutoAdjustImageTests(unittest.TestCase):

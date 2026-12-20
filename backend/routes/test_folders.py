@@ -29,23 +29,6 @@ class FolderChildrenEndpointTests(unittest.TestCase):
             for entry in body["children"]:
                 self.assertEqual(set(entry.keys()), {"name", "path", "hidden"})
 
-    def test_flags_dot_folders_as_hidden(self) -> None:
-        with TempMediaFolder() as root:
-            (root / "Album").mkdir()
-            (root / ".cache").mkdir()
-
-            response = client.get(f"/api/folders/children?path={quote(str(root))}")
-
-            self.assertEqual(response.status_code, 200)
-            hidden = {entry["name"]: entry["hidden"] for entry in response.json()["children"]}
-            self.assertEqual(hidden, {".cache": True, "Album": False})
-
-    def test_returns_404_for_missing_folder(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "does-not-exist"
-            response = client.get(f"/api/folders/children?path={quote(str(missing))}")
-            self.assertEqual(response.status_code, 404)
-
     def test_does_not_update_last_opened_folder(self) -> None:
         from constants import LAST_FOLDER_KEY
         from db import get_preference, set_preference
@@ -70,14 +53,6 @@ class FolderOpenEndpointTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["path"], str(root.resolve()))
             open_folder.assert_called_once()
-
-    def test_returns_404_for_missing_folder(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "does-not-exist"
-
-            response = client.post(f"/api/folders/open?path={quote(str(missing))}")
-
-            self.assertEqual(response.status_code, 404)
 
     def test_returns_500_when_file_manager_fails(self) -> None:
         from filesystem import FolderExplorerError
@@ -168,14 +143,6 @@ class FolderFavoritesEndpointTests(unittest.TestCase):
             paths = [entry["path"] for entry in response.json()["favorites"]]
             self.assertEqual(paths, [str(second.resolve()), str(first.resolve())])
 
-    def test_add_favorite_rejects_missing_folder(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "does-not-exist"
-
-            response = client.post(f"/api/folders/favorites?path={quote(str(missing))}")
-
-            self.assertEqual(response.status_code, 404)
-
     @unittest.skipUnless(os.name == "nt", "Windows drive roots only")
     def test_add_drive_root_favorite(self) -> None:
         from pathlib import Path
@@ -206,16 +173,6 @@ class FolderCreateEndpointTests(unittest.TestCase):
             self.assertTrue(created_path.is_dir())
             self.assertEqual(payload["file_count"], 0)
             self.assertEqual(payload["captioned_count"], 0)
-
-    def test_returns_404_for_missing_parent(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "does-not-exist"
-
-            response = client.post(
-                f"/api/folders/create?path={quote(str(missing))}&name={quote('Album')}"
-            )
-
-            self.assertEqual(response.status_code, 404)
 
     def test_rejects_invalid_folder_name(self) -> None:
         with TempMediaFolder() as root:
@@ -294,10 +251,6 @@ class FolderDeleteEndpointTests(unittest.TestCase):
             self.assertEqual(response.status_code, 409)
             self.assertEqual(response.json()["detail"], "Folder is not empty: contains .git")
             self.assertTrue((folder / ".git").is_dir())
-
-    def test_returns_404_for_a_missing_folder(self) -> None:
-        with TempMediaFolder() as root:
-            self.assertEqual(delete_folder(root / "does-not-exist").status_code, 404)
 
 
 def rename_folder(folder: object, name: str):
@@ -398,9 +351,22 @@ class FolderRenameEndpointTests(unittest.TestCase):
                     self.assertEqual(response.json()["detail"], "Invalid folder name")
             self.assertTrue(folder.is_dir())
 
-    def test_returns_404_for_a_missing_folder(self) -> None:
+
+class FolderMissingPathTests(unittest.TestCase):
+    def test_folder_routes_return_404_for_missing_folder(self) -> None:
         with TempMediaFolder() as root:
-            self.assertEqual(rename_folder(root / "does-not-exist", "Holiday").status_code, 404)
+            missing = quote(str(root / "does-not-exist"))
+            cases = (
+                ("GET", f"/api/folders/children?path={missing}"),
+                ("POST", f"/api/folders/open?path={missing}"),
+                ("POST", f"/api/folders/favorites?path={missing}"),
+                ("POST", f"/api/folders/create?path={missing}&name=Album"),
+                ("POST", f"/api/folders/delete?path={missing}"),
+                ("POST", f"/api/folders/rename?path={missing}&name=Holiday"),
+            )
+            for method, url in cases:
+                with self.subTest(method=method, url=url):
+                    self.assertEqual(client.request(method, url).status_code, 404)
 
 
 if __name__ == "__main__":

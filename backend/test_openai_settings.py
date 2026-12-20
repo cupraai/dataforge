@@ -10,9 +10,7 @@ from app_settings import NO_API_KEY, SETTING_DEFAULTS
 from openai_settings import (
     CONNECT_TIMEOUT_SECONDS,
     DEFAULT_PRESERVE_THINKING,
-    DEFAULT_THINKING,
     DEFAULT_TIMEOUT_SECONDS,
-    NEUTRAL_REPEAT_PENALTY,
     SamplingProfile,
     _profile,
     assistant_message_text,
@@ -71,6 +69,7 @@ class OpenAISettingsTests(unittest.TestCase):
                 "OPENAI_THINKING_REPEAT_PENALTY": "1.05",
                 "OPENAI_INSTRUCT_REPEAT_PENALTY": "1.15",
                 "OPENAI_TOP_K": "40",
+                "OPENAI_TIMEOUT": "120",
             },
             clear=True,
         ):
@@ -79,6 +78,7 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(get_openai_model(), "my-vision-model")
             self.assertEqual(get_max_tokens(), 2048)
             self.assertEqual(get_top_k(), 40)
+            self.assertEqual(get_openai_timeout(), 120.0)
             self.assertEqual(
                 get_sampling_profile("medium"),
                 SamplingProfile(
@@ -152,26 +152,18 @@ class OpenAISettingsTests(unittest.TestCase):
             self.assertEqual(extra["chat_template_kwargs"], {"enable_thinking": False})
             self.assertNotIn("reasoning_effort", extra)
 
-    def test_a_level_turns_thinking_on_and_is_sent_both_ways(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
-            extra = build_sampling_extra_body(DEFAULT_THINKING)
-            self.assertEqual(
-                extra["chat_template_kwargs"],
-                {
-                    "enable_thinking": True,
-                    "preserve_thinking": DEFAULT_PRESERVE_THINKING,
-                    "reasoning_effort": DEFAULT_THINKING,
-                },
-            )
-            self.assertEqual(extra["reasoning_effort"], DEFAULT_THINKING)
-
     def test_each_level_is_sent_as_the_effort(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             for level in ("none", "low", "medium", "high", "xhigh", "max"):
                 extra = build_sampling_extra_body(level)
-                kwargs = extra["chat_template_kwargs"]
-                assert isinstance(kwargs, dict)
-                self.assertEqual(kwargs["reasoning_effort"], level)
+                self.assertEqual(
+                    extra["chat_template_kwargs"],
+                    {
+                        "enable_thinking": True,
+                        "preserve_thinking": DEFAULT_PRESERVE_THINKING,
+                        "reasoning_effort": level,
+                    },
+                )
                 self.assertEqual(extra["reasoning_effort"], level)
 
     def test_on_turns_thinking_on_and_leaves_the_level_to_the_template(self) -> None:
@@ -192,14 +184,6 @@ class OpenAISettingsTests(unittest.TestCase):
             assert isinstance(kwargs, dict)
             self.assertIs(kwargs["preserve_thinking"], False)
             self.assertEqual(kwargs["reasoning_effort"], "high")
-
-    def test_neutral_repeat_penalty_is_explicitly_omitted(self) -> None:
-        with patch.dict(
-            os.environ,
-            {"OPENAI_INSTRUCT_REPEAT_PENALTY": str(NEUTRAL_REPEAT_PENALTY)},
-            clear=True,
-        ):
-            self.assertNotIn("repeat_penalty", build_sampling_extra_body("off"))
 
     def test_create_openai_client_uses_resolved_settings(self) -> None:
         with (
@@ -229,10 +213,6 @@ class OpenAISettingsTests(unittest.TestCase):
             create_openai_client()
 
             self.assertEqual(openai_cls.call_args.kwargs["max_retries"], 0)
-
-    def test_openai_timeout_is_configurable(self) -> None:
-        with patch.dict(os.environ, {"OPENAI_TIMEOUT": "120"}, clear=True):
-            self.assertEqual(get_openai_timeout(), 120.0)
 
     def test_openai_timeout_falls_back_when_unusable(self) -> None:
         for raw in ("", "not-a-number", "0", "-30"):

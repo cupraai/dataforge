@@ -196,13 +196,6 @@ class ImageCheckTests(unittest.TestCase):
             self.assertEqual(checks(plain), {})
             self.assertEqual(checks(odd), {"color_profile": "warning"})
 
-    def test_an_animated_image_trains_its_first_frame(self) -> None:
-        with TempMediaFolder() as root:
-            first = Image.fromarray(textured())
-            path = root / "loop.webp"
-            first.save(path, save_all=True, append_images=[first.rotate(90)], lossless=True)
-            self.assertEqual(checks(path), {"animated": "warning"})
-
     def test_only_an_animated_webp_points_to_the_mp4_conversion(self) -> None:
         with TempMediaFolder() as root:
             first = Image.fromarray(textured())
@@ -211,6 +204,7 @@ class ImageCheckTests(unittest.TestCase):
 
             def animated(path: Path) -> str:
                 [finding] = [f for f in check_image_file(path, TARGET) if f.check == "animated"]
+                self.assertEqual(finding.severity, "warning")
                 return finding.message
 
             self.assertIn("Convert it to MP4", animated(root / "loop.webp"))

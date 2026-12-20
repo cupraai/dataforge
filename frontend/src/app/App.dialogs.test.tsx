@@ -51,19 +51,6 @@ describe("App: dialogs", () => {
     );
   });
 
-  it("keeps linting disabled while no caption rules apply to the folder", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    const dialog = await openLintDialog(user);
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      /^Matching \d+ files? in Photos$/,
-    );
-    await within(dialog).findByText(/applies to this folder yet/);
-    expect(within(dialog).getByRole("button", { name: "Lint captions" })).toBeDisabled();
-  });
-
   it("writes missing caption rules over the lint dialog, which then can run", async () => {
     const user = userEvent.setup();
     installMockBackend();

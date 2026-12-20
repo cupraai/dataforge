@@ -22,91 +22,23 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             conn.execute("DELETE FROM preferences WHERE key = ?", (UI_SETTINGS_KEY,))
             conn.commit()
 
-    def test_read_default_automation_specs_visibility(self) -> None:
+    def test_reads_documented_defaults(self) -> None:
         response = client.get("/api/preferences/ui")
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.json()["show_automation_specs"])
-
-    def test_update_automation_specs_visibility(self) -> None:
-        response = client.put("/api/preferences/ui", json={"show_automation_specs": True})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()["show_automation_specs"])
-
-        read_back = client.get("/api/preferences/ui")
-        self.assertTrue(read_back.json()["show_automation_specs"])
-
-    def test_candidate_metadata_is_kept_by_default_and_remembered(self) -> None:
-        self.assertTrue(client.get("/api/preferences/ui").json()["keep_candidate_metadata"])
-
-        client.put("/api/preferences/ui", json={"keep_candidate_metadata": False})
-
-        read_back = client.get("/api/preferences/ui").json()
-        self.assertFalse(read_back["keep_candidate_metadata"])
-
-    def test_hidden_folders_are_listed_by_default_and_the_choice_is_remembered(self) -> None:
-        self.assertFalse(client.get("/api/preferences/ui").json()["hide_hidden_folders"])
-
-        client.put("/api/preferences/ui", json={"hide_hidden_folders": True})
-
-        self.assertTrue(client.get("/api/preferences/ui").json()["hide_hidden_folders"])
-
-    def test_desktop_notifications_are_off_by_default_and_the_choice_is_remembered(self) -> None:
-        self.assertFalse(client.get("/api/preferences/ui").json()["desktop_notifications"])
-
-        client.put("/api/preferences/ui", json={"desktop_notifications": True})
-
-        self.assertTrue(client.get("/api/preferences/ui").json()["desktop_notifications"])
-
-    def test_desktop_notifications_cover_everything_until_narrowed(self) -> None:
-        def level() -> str:
-            return client.get("/api/preferences/ui").json()["desktop_notification_level"]
-
-        self.assertEqual(level(), "all")
-
-        client.put("/api/preferences/ui", json={"desktop_notification_level": "errors"})
-        self.assertEqual(level(), "errors")
-
-        refused = client.put("/api/preferences/ui", json={"desktop_notification_level": "loud"})
-        self.assertEqual(refused.status_code, 422)
-        self.assertEqual(level(), "errors")
-
-    def test_the_theme_follows_the_system_by_default(self) -> None:
-        self.assertEqual(client.get("/api/preferences/ui").json()["theme"], "system")
-
-    def test_update_theme(self) -> None:
-        response = client.put("/api/preferences/ui", json={"theme": "light"})
-
-        self.assertEqual(response.json()["theme"], "light")
-        self.assertEqual(client.get("/api/preferences/ui").json()["theme"], "light")
-
-    def test_an_unknown_theme_is_refused(self) -> None:
-        response = client.put("/api/preferences/ui", json={"theme": "sepia"})
-
-        self.assertEqual(response.status_code, 422)
-
-    def test_the_jobs_drawer_shows_everything_by_default(self) -> None:
+        body = response.json()
+        self.assertFalse(body["show_automation_specs"])
+        self.assertTrue(body["keep_candidate_metadata"])
+        self.assertFalse(body["hide_hidden_folders"])
+        self.assertFalse(body["desktop_notifications"])
+        self.assertEqual(body["desktop_notification_level"], "all")
+        self.assertEqual(body["theme"], "system")
         self.assertEqual(
-            client.get("/api/preferences/ui").json()["jobs_drawer_filters"],
+            body["jobs_drawer_filters"],
             {"job_types": [], "status": "all", "folder": "all"},
         )
-
-    def test_update_jobs_drawer_filters(self) -> None:
-        filters = {
-            "job_types": ["auto_caption", "watermark"],
-            "status": "failed",
-            "folder": "current",
-        }
-
-        client.put("/api/preferences/ui", json={"jobs_drawer_filters": filters})
-
-        read_back = client.get("/api/preferences/ui").json()
-        self.assertEqual(read_back["jobs_drawer_filters"], filters)
-
-    def test_gallery_cards_default_to_captions_and_file_facts_without_list_preview(self) -> None:
         self.assertEqual(
-            client.get("/api/preferences/ui").json()["gallery_cards"],
+            body["gallery_cards"],
             {
                 "small_caption_lines": 2,
                 "large_caption_lines": 4,
@@ -117,46 +49,8 @@ class UiPreferencesEndpointTests(unittest.TestCase):
                 "card_actions": ["star", "open", "copy_caption", "delete"],
             },
         )
-
-    def test_update_gallery_cards(self) -> None:
-        cards = {
-            "small_caption_lines": 0,
-            "large_caption_lines": 6,
-            "megapixels": False,
-            "large_aspect_ratio": False,
-            "list_caption_preview": True,
-            "badges": "hidden",
-            "card_actions": ["open", "rename_file"],
-        }
-
-        client.put("/api/preferences/ui", json={"gallery_cards": cards})
-
-        self.assertEqual(client.get("/api/preferences/ui").json()["gallery_cards"], cards)
-
-    def test_an_empty_card_action_list_stays_empty(self) -> None:
-        client.put("/api/preferences/ui", json={"gallery_cards": {"card_actions": []}})
-
-        read_back = client.get("/api/preferences/ui").json()["gallery_cards"]
-        self.assertEqual(read_back["card_actions"], [])
-
-    def test_gallery_cards_saved_without_card_actions_get_the_default(self) -> None:
-        client.put("/api/preferences/ui", json={"gallery_cards": {"megapixels": False}})
-
-        read_back = client.get("/api/preferences/ui").json()["gallery_cards"]
-        self.assertEqual(read_back["card_actions"], ["star", "open", "copy_caption", "delete"])
-
-    def test_an_unknown_card_action_is_refused(self) -> None:
-        response = client.put(
-            "/api/preferences/ui", json={"gallery_cards": {"card_actions": ["launch"]}}
-        )
-
-        self.assertEqual(response.status_code, 422)
-
-    def test_editor_defaults_to_wrapped_numbered_lines_with_spelling_and_suggestions(
-        self,
-    ) -> None:
         self.assertEqual(
-            client.get("/api/preferences/ui").json()["editor"],
+            body["editor"],
             {
                 "line_wrap": True,
                 "line_numbers": True,
@@ -167,35 +61,84 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             },
         )
 
-    def test_update_editor(self) -> None:
-        editor = {
-            "line_wrap": False,
-            "line_numbers": False,
-            "caption_spellcheck": False,
-            "caption_spellcheck_language": "de",
-            "caption_suggestions": False,
-            "show_ideogram_boxes": False,
+    def test_updates_and_remembers_all_sections(self) -> None:
+        update = {
+            "show_automation_specs": True,
+            "keep_candidate_metadata": False,
+            "hide_hidden_folders": True,
+            "desktop_notifications": True,
+            "desktop_notification_level": "errors",
+            "theme": "light",
+            "jobs_drawer_filters": {
+                "job_types": ["auto_caption", "watermark"],
+                "status": "failed",
+                "folder": "current",
+            },
+            "gallery_cards": {
+                "small_caption_lines": 0,
+                "large_caption_lines": 6,
+                "megapixels": False,
+                "large_aspect_ratio": False,
+                "list_caption_preview": True,
+                "badges": "hidden",
+                "card_actions": ["open", "rename_file"],
+            },
+            "editor": {
+                "line_wrap": False,
+                "line_numbers": False,
+                "caption_spellcheck": False,
+                "caption_spellcheck_language": "de",
+                "caption_suggestions": False,
+                "show_ideogram_boxes": False,
+            },
         }
 
-        client.put("/api/preferences/ui", json={"editor": editor})
+        response = client.put("/api/preferences/ui", json=update)
 
-        read_back = client.get("/api/preferences/ui").json()
-        self.assertEqual(read_back["editor"], editor)
-        self.assertEqual(read_back["gallery_cards"]["small_caption_lines"], 2)
+        self.assertEqual(response.status_code, 200)
+        for body in (response.json(), client.get("/api/preferences/ui").json()):
+            for key, value in update.items():
+                self.assertEqual(body[key], value)
 
-    def test_an_unknown_spellcheck_language_is_refused(self) -> None:
-        response = client.put(
-            "/api/preferences/ui", json={"editor": {"caption_spellcheck_language": "xx"}}
+    def test_partial_update_preserves_other_fields_and_card_action_defaults(self) -> None:
+        client.put("/api/preferences/ui", json={"editor": {"line_wrap": False}})
+        body = client.get("/api/preferences/ui").json()
+        self.assertFalse(body["editor"]["line_wrap"])
+        self.assertEqual(body["gallery_cards"]["small_caption_lines"], 2)
+
+        client.put("/api/preferences/ui", json={"gallery_cards": {"card_actions": []}})
+        self.assertEqual(
+            client.get("/api/preferences/ui").json()["gallery_cards"]["card_actions"], []
         )
 
-        self.assertEqual(response.status_code, 422)
-
-    def test_a_caption_line_count_outside_the_options_is_refused(self) -> None:
-        response = client.put(
-            "/api/preferences/ui", json={"gallery_cards": {"large_caption_lines": 3}}
+        # Reset and save gallery_cards without card_actions to verify the default is filled in.
+        with get_connection() as conn:
+            conn.execute("DELETE FROM preferences WHERE key = ?", (UI_SETTINGS_KEY,))
+            conn.commit()
+        client.put("/api/preferences/ui", json={"gallery_cards": {"megapixels": False}})
+        self.assertEqual(
+            client.get("/api/preferences/ui").json()["gallery_cards"]["card_actions"],
+            ["star", "open", "copy_caption", "delete"],
         )
 
-        self.assertEqual(response.status_code, 422)
+    def test_rejects_invalid_values(self) -> None:
+        client.put("/api/preferences/ui", json={"desktop_notification_level": "errors"})
+        cases = (
+            ("notification level", {"desktop_notification_level": "loud"}),
+            ("theme", {"theme": "sepia"}),
+            ("card action", {"gallery_cards": {"card_actions": ["launch"]}}),
+            ("spellcheck language", {"editor": {"caption_spellcheck_language": "xx"}}),
+            ("caption line count", {"gallery_cards": {"large_caption_lines": 3}}),
+        )
+        for label, payload in cases:
+            with self.subTest(label):
+                response = client.put("/api/preferences/ui", json=payload)
+
+                self.assertEqual(response.status_code, 422)
+
+        self.assertEqual(
+            client.get("/api/preferences/ui").json()["desktop_notification_level"], "errors"
+        )
 
 
 class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
@@ -207,13 +150,15 @@ class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
             )
             conn.commit()
 
-    def test_read_default_mode(self) -> None:
+    def test_reads_defaults(self) -> None:
         folder = r"C:\Photos"
         response = client.get(f"/api/preferences/gallery-display?path={quote(folder)}")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["mode"], "large")
-        self.assertTrue(response.json()["folder_path"])
+        body = response.json()
+        self.assertEqual(body["mode"], "large")
+        self.assertEqual(body["sort"], "date-desc")
+        self.assertTrue(body["folder_path"])
 
     def test_path_is_required_on_read(self) -> None:
         response = client.get("/api/preferences/gallery-display")
@@ -268,32 +213,30 @@ class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
 
     def test_returning_to_default_drops_the_stored_entry(self) -> None:
         folder = r"C:\Photos\A"
-        client.put(
-            "/api/preferences/gallery-display",
-            json={"mode": "list", "folder_path": folder},
+        cases = (
+            ("mode", "list", "large", "mode_by_folder"),
+            ("sort", "name-asc", "date-desc", "sort_by_folder"),
+            ("file_filter", "candidates", "all", "file_filter_by_folder"),
         )
-        client.put(
-            "/api/preferences/gallery-display",
-            json={"mode": "large", "folder_path": folder},
-        )
+        for field, non_default, default, storage_key in cases:
+            with self.subTest(field=field):
+                for value in (non_default, default):
+                    client.put(
+                        "/api/preferences/gallery-display",
+                        json={field: value, "folder_path": folder},
+                    )
 
-        read_back = client.get(f"/api/preferences/gallery-display?path={quote(folder)}")
-        self.assertEqual(read_back.json()["mode"], "large")
+                read_back = client.get(f"/api/preferences/gallery-display?path={quote(folder)}")
+                self.assertEqual(read_back.json()[field], default)
 
-        with get_connection() as conn:
-            row = conn.execute(
-                "SELECT value FROM preferences WHERE key = ?",
-                (GALLERY_DISPLAY_SETTINGS_KEY,),
-            ).fetchone()
+                with get_connection() as conn:
+                    row = conn.execute(
+                        "SELECT value FROM preferences WHERE key = ?",
+                        (GALLERY_DISPLAY_SETTINGS_KEY,),
+                    ).fetchone()
 
-        # An absent key means the default.
-        stored = json.loads(row[0])
-        self.assertEqual(stored["mode_by_folder"], {})
-
-    def test_sort_defaults_to_newest_first(self) -> None:
-        response = client.get(f"/api/preferences/gallery-display?path={quote(r'C:\Photos')}")
-
-        self.assertEqual(response.json()["sort"], "date-desc")
+                # An absent key means the default.
+                self.assertEqual(json.loads(row[0])[storage_key], {})
 
     def test_sort_is_stored_per_folder(self) -> None:
         output = r"C:\ComfyUI\output"
@@ -328,89 +271,32 @@ class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
         self.assertEqual(response.json()["mode"], "list")
         self.assertEqual(response.json()["sort"], "size-desc")
 
-    def test_an_unknown_sort_leaves_the_folders_sort_alone(self) -> None:
+    def test_unknown_values_leave_stored_settings_alone(self) -> None:
         folder = r"C:\Photos\A"
-        client.put(
-            "/api/preferences/gallery-display", json={"sort": "name-desc", "folder_path": folder}
+        cases = (
+            ("sort", {"sort": "name-desc"}, {"sort": "not-a-real-sort"}),
+            ("file_filter", {"file_filter": "duplicates"}, {"file_filter": "not-a-real-filter"}),
+            (
+                "caption and media_type filters",
+                {"caption_filter": "captioned", "media_type_filter": "audio"},
+                {"caption_filter": "bogus", "media_type_filter": "bogus"},
+            ),
         )
+        for label, valid, bogus in cases:
+            with self.subTest(label):
+                client.put(
+                    "/api/preferences/gallery-display", json={**valid, "folder_path": folder}
+                )
 
-        response = client.put(
-            "/api/preferences/gallery-display",
-            json={"sort": "not-a-real-sort", "folder_path": folder},
-        )
+                response = client.put(
+                    "/api/preferences/gallery-display",
+                    json={**bogus, "folder_path": folder},
+                )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["sort"], "name-desc")
-
-    def test_the_default_sort_is_not_stored(self) -> None:
-        folder = r"C:\Photos\A"
-        client.put(
-            "/api/preferences/gallery-display", json={"sort": "name-asc", "folder_path": folder}
-        )
-        client.put(
-            "/api/preferences/gallery-display", json={"sort": "date-desc", "folder_path": folder}
-        )
-
-        with get_connection() as conn:
-            row = conn.execute(
-                "SELECT value FROM preferences WHERE key = ?",
-                (GALLERY_DISPLAY_SETTINGS_KEY,),
-            ).fetchone()
-
-        self.assertEqual(json.loads(row[0])["sort_by_folder"], {})
-
-    def test_file_filter_is_stored_per_folder(self) -> None:
-        folder = r"C:\datasets\sample"
-        client.put(
-            "/api/preferences/gallery-display", json={"sort": "name-asc", "folder_path": folder}
-        )
-
-        response = client.put(
-            "/api/preferences/gallery-display",
-            json={"file_filter": "not-edited", "folder_path": folder},
-        )
-
-        self.assertEqual(response.json()["file_filter"], "not-edited")
-        self.assertEqual(response.json()["sort"], "name-asc")
-
-        def file_filter_of(folder: str) -> str:
-            return client.get(f"/api/preferences/gallery-display?path={quote(folder)}").json()[
-                "file_filter"
-            ]
-
-        self.assertEqual(file_filter_of(folder), "not-edited")
-        self.assertEqual(file_filter_of(r"C:\datasets\other"), "all")
-
-    def test_an_unknown_file_filter_leaves_the_folders_filter_alone(self) -> None:
-        folder = r"C:\Photos\A"
-        client.put(
-            "/api/preferences/gallery-display",
-            json={"file_filter": "duplicates", "folder_path": folder},
-        )
-
-        response = client.put(
-            "/api/preferences/gallery-display",
-            json={"file_filter": "not-a-real-filter", "folder_path": folder},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["file_filter"], "duplicates")
-
-    def test_the_default_file_filter_is_not_stored(self) -> None:
-        folder = r"C:\Photos\A"
-        for file_filter in ("candidates", "all"):
-            client.put(
-                "/api/preferences/gallery-display",
-                json={"file_filter": file_filter, "folder_path": folder},
-            )
-
-        with get_connection() as conn:
-            row = conn.execute(
-                "SELECT value FROM preferences WHERE key = ?",
-                (GALLERY_DISPLAY_SETTINGS_KEY,),
-            ).fetchone()
-
-        self.assertEqual(json.loads(row[0])["file_filter_by_folder"], {})
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                for key, expected in valid.items():
+                    self.assertEqual(body[key], expected)
 
     def test_every_filter_axis_is_stored_per_folder(self) -> None:
         folder = r"C:\datasets\sample"
@@ -488,29 +374,6 @@ class GalleryDisplayPreferencesEndpointTests(unittest.TestCase):
 
         self.assertEqual(json.loads(row[0])["ranges_by_folder"], {})
 
-    def test_an_unknown_caption_or_media_type_filter_is_ignored(self) -> None:
-        folder = r"C:\Photos\A"
-        client.put(
-            "/api/preferences/gallery-display",
-            json={
-                "caption_filter": "captioned",
-                "media_type_filter": "audio",
-                "folder_path": folder,
-            },
-        )
-
-        response = client.put(
-            "/api/preferences/gallery-display",
-            json={"caption_filter": "bogus", "media_type_filter": "bogus", "folder_path": folder},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["caption_filter"], "captioned")
-        self.assertEqual(response.json()["media_type_filter"], "audio")
-
-    def test_ui_settings_no_longer_carry_a_sort(self) -> None:
-        self.assertNotIn("sort", client.get("/api/preferences/ui").json())
-
 
 class AutomationPreferencesEndpointTests(unittest.TestCase):
     def tearDown(self) -> None:
@@ -534,34 +397,6 @@ class AutomationPreferencesEndpointTests(unittest.TestCase):
             set(JOB_SETTINGS_MODELS) | {"comfy_run"},
         )
         self.assertTrue(body["folder_path"])
-
-    def test_read_returns_the_documented_defaults(self) -> None:
-        body = client.get(f"/api/preferences/automation?path={quote(r'C:\Photos')}").json()
-
-        for job_type in ("auto_caption", "verify_captions", "edit_captions"):
-            self.assertEqual(body[job_type]["thinking"], "max")
-        self.assertEqual(body["find_duplicates"]["threshold"], "near")
-        self.assertEqual(
-            body["watermark"],
-            {
-                "text_enabled": True,
-                "text": "",
-                "size": "medium",
-                "opacity": 50,
-                "position": "bottom_right",
-                "image_enabled": False,
-                "image_size": "medium",
-                "image_opacity": 100,
-                "image_position": "top_right",
-                "strip_metadata": False,
-            },
-        )
-
-    def test_there_is_no_write_endpoint(self) -> None:
-        # Stored by the job-start routes.
-        response = client.put("/api/preferences/automation", json={})
-
-        self.assertEqual(response.status_code, 405)
 
 
 class RememberedDataEndpointTests(unittest.TestCase):

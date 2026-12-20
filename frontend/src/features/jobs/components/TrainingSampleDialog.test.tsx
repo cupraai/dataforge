@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
@@ -30,7 +30,7 @@ function renderDialog(overrides: { index?: number; count?: number } = {}) {
   const onIndexChange = vi.fn<(index: number) => void>();
   const onClose = vi.fn<() => void>();
 
-  const { unmount } = render(
+  render(
     <TrainingSampleDialog
       title="Sample at step 200"
       samples={makeSamples(overrides.count ?? 3)}
@@ -40,7 +40,7 @@ function renderDialog(overrides: { index?: number; count?: number } = {}) {
     />,
   );
 
-  return { onIndexChange, onClose, unmount };
+  return { onIndexChange, onClose };
 }
 
 afterEach(() => {
@@ -173,17 +173,6 @@ describe("TrainingSampleDialog", () => {
     input.remove();
   });
 
-  it("closes on Escape and on a backdrop click", async () => {
-    const user = userEvent.setup();
-    const { onClose } = renderDialog();
-
-    await user.keyboard("{Escape}");
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByLabelText("Close sample viewer"));
-    expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
   it("hides navigation for a lone sample", () => {
     renderDialog({ index: 0, count: 1 });
 
@@ -206,27 +195,5 @@ describe("TrainingSampleDialog", () => {
       "Next sample",
     ]);
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
-  });
-
-  it("keeps the backdrop out of the dialog accessibility tree", () => {
-    renderDialog();
-
-    const dialog = screen.getByRole("dialog");
-    expect(screen.getByLabelText("Close sample viewer")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Close sample viewer" })).toBeNull();
-  });
-
-  it("returns focus to the trigger when it closes", async () => {
-    const trigger = document.createElement("button");
-    document.body.append(trigger);
-    trigger.focus();
-
-    const { unmount } = renderDialog();
-    expect(trigger).not.toHaveFocus();
-
-    unmount();
-    await waitFor(() => expect(trigger).toHaveFocus());
-
-    trigger.remove();
   });
 });

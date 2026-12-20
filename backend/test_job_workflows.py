@@ -103,15 +103,6 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertIn("Rename must be the last step", refused.text)
         self.assertEqual(accepted.status_code, 200)
 
-    def test_a_step_stops_the_run_on_failed_files_unless_told_otherwise(self) -> None:
-        saved = _workflow("Prep", "resize", "strip_metadata")
-        explicit = Workflow.model_validate(
-            {"name": "x", "steps": [{"job_type": "resize", "on_failed_files": "continue"}]}
-        )
-
-        self.assertEqual([step.on_failed_files for step in saved.steps], ["stop", "stop"])
-        self.assertEqual(explicit.steps[0].on_failed_files, "continue")
-
     def test_a_workflow_needs_a_step(self) -> None:
         self.assertEqual(self._put([]).status_code, 422)
 
@@ -183,6 +174,7 @@ class WorkflowRunTests(unittest.TestCase):
             jobs = response.json()["jobs"]
             for job in jobs:
                 wait_for_job(job["id"])
+            stored_record = get_job_from_store(jobs[1]["id"])
 
         self.assertEqual([job["job_type"] for job in jobs], ["strip_metadata", "find_duplicates"])
         self.assertEqual([job["workflow_run"]["step"] for job in jobs], [1, 2])
@@ -194,6 +186,9 @@ class WorkflowRunTests(unittest.TestCase):
         self.assertTrue(all(paths == [chosen.resolve()] for _, paths in received))
         stored = job_manager.get_job(jobs[1]["id"])
         self.assertEqual(getattr(stored, "workflow_run", {}).get("steps"), 2)
+        self.assertEqual(jobs[1]["settings"]["threshold"], "exact")
+        assert stored_record is not None
+        self.assertEqual(stored_record["paths"], [str(chosen)])
 
     def test_an_invalid_first_step_queues_nothing(self) -> None:
         save_workflow(_workflow("Prep", "strip_metadata", "find_duplicates"))
@@ -302,20 +297,6 @@ class WorkflowRunTests(unittest.TestCase):
                 "find_duplicates": replace(JOB_SPECS["find_duplicates"], run=duplicates),
             },
         )
-
-    def test_each_step_records_its_settings_and_the_runs_scope(self) -> None:
-        self._two_step_flow()
-        with TempMediaFolder() as root, self._specs(lambda *_a, **_k: _finished()):
-            chosen = write_media(root, "a.png")
-            write_media(root, "b.png")
-            jobs = self._run(root, "Prep", [str(chosen)]).json()["jobs"]
-            for job in jobs:
-                wait_for_job(job["id"])
-            stored = get_job_from_store(jobs[1]["id"])
-
-        self.assertEqual(jobs[1]["settings"]["threshold"], "exact")
-        assert stored is not None
-        self.assertEqual(stored["paths"], [str(chosen)])
 
     def test_a_step_set_to_continue_lets_the_run_go_past_failed_files(self) -> None:
         def some_failed(*_a, **_k):

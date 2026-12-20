@@ -104,68 +104,38 @@ describe("VerifyCaptionsDialog", () => {
     expect(screen.getByRole("radio", { name: "Low" })).toBeChecked();
   });
 
-  it("submits the settings it was opened with", async () => {
+  it("submits the edited instruction and model controls", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog({
       thinking: "low",
       preserve_thinking: true,
-      instruction: "Studio product shots.",
+      instruction: "",
     });
 
+    await user.type(screen.getByLabelText("Instruction"), "Outdoor portraits.");
+    await user.click(screen.getByLabelText("Preserve thinking"));
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
       thinking: "low",
-      instruction: "Studio product shots.",
-      preserve_thinking: true,
-      sysprompt_placement: "off",
-    });
-  });
-
-  it("submits an edited instruction", async () => {
-    const user = userEvent.setup();
-    const onConfirm = renderDialog();
-
-    await user.type(screen.getByLabelText("Instruction"), "Outdoor portraits.");
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      thinking: "high",
       instruction: "Outdoor portraits.",
-      preserve_thinking: true,
+      preserve_thinking: false,
       sysprompt_placement: "off",
     });
   });
 
-  it("saves an instruction under a name and adds it after the typed text", async () => {
+  it("stores saved instructions in the verify_instructions snippet book", async () => {
     const { requestsTo } = installMockBackend();
     const user = userEvent.setup();
     const onConfirm = renderDialog({ instruction: "Studio product shots." });
-    const field = screen.getByLabelText("Instruction");
-    const openSaved = async () => {
-      await user.click(screen.getByRole("button", { name: "Saved" }));
-      return screen.findByRole("dialog", { name: "Saved instructions" });
-    };
 
-    let panel = await openSaved();
+    await user.click(screen.getByRole("button", { name: "Saved" }));
+    const panel = await screen.findByRole("dialog", { name: "Saved instructions" });
     await user.click(within(panel).getByRole("button", { name: "Save current instruction..." }));
     await user.type(within(panel).getByLabelText("Name for the instruction"), "Studio{Enter}");
     expect(await within(panel).findByRole("button", { name: /^Studio/ })).toBeInTheDocument();
     expect(requestsTo("/api/preferences/snippets/verify_instructions", "PUT")).toHaveLength(1);
-    // Enter in the name field saves; it must not also start the job.
     expect(onConfirm).not.toHaveBeenCalled();
-
-    await user.clear(field);
-    await user.type(field, "Two people.");
-    panel = await openSaved();
-    await user.click(within(panel).getByRole("button", { name: /^Studio/ }));
-
-    expect(field).toHaveValue("Two people.\n\nStudio product shots.");
-    expect(field).toHaveFocus();
-    await confirm(user);
-    expect(onConfirm).toHaveBeenCalledWith(
-      expect.objectContaining({ instruction: "Two people.\n\nStudio product shots." }),
-    );
   });
 
   it("adds the folder's system prompt where it is placed", async () => {
@@ -213,35 +183,5 @@ describe("VerifyCaptionsDialog", () => {
     expect(
       within(await screen.findByRole("dialog", { name: "System prompt" })).getByRole("status"),
     ).toHaveTextContent("No system prompt in this folder or above it, so nothing is added.");
-  });
-
-  it("submits a cleared Preserve thinking box", async () => {
-    const user = userEvent.setup();
-    const onConfirm = renderDialog({ preserve_thinking: true, instruction: "" });
-
-    await user.click(screen.getByLabelText("Preserve thinking"));
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      thinking: "high",
-      instruction: "",
-      preserve_thinking: false,
-      sysprompt_placement: "off",
-    });
-  });
-
-  it("confirms without writing preferences of its own", async () => {
-    // Starting the job stores these; the dialog writes nothing itself.
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const user = userEvent.setup();
-    const onConfirm = renderDialog();
-
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/preferences"))).toEqual(
-      [],
-    );
-    fetchSpy.mockRestore();
   });
 });

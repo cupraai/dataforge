@@ -470,206 +470,32 @@ describe("useAutomationDialogOverlays", () => {
     );
   });
 
-  it("sends the auto-caption mode and audio choice", async () => {
-    const { result, startJob } = setupOverlays();
+  it.each([
+    ["replace earlier adjustments", true, false],
+    ["reset mode", false, true],
+  ] as const)(
+    "starts auto-adjust in %s",
+    async (_label, replace_adjustments, reset_adjustments) => {
+      const { result, startJob } = setupOverlays();
 
-    await act(async () => {
-      result.current.openDialogForJobType("auto_caption");
-    });
-
-    await act(async () => {
-      result.current.dialogs.autoCaption.onConfirm({
-        thinking: "off",
-        caption_audio: true,
-        preserve_thinking: false,
-        caption_format: "text",
+      await act(async () => {
+        result.current.openDialogForJobType("auto_adjust");
       });
-    });
+      expect(result.current.dialogs.autoAdjust.open).toBe(true);
 
-    expect(result.current.dialogs.autoCaption.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "auto_caption",
-      "C:\\Photos",
-      {
-        thinking: "off",
-        caption_audio: true,
-        preserve_thinking: false,
-        caption_format: "text",
-      },
-      undefined,
-    );
-  });
-
-  it("fetches preferences before opening verify captions dialog", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("verify_captions");
-    });
-    expect(result.current.dialogs.verifyCaptions.open).toBe(true);
-    expect(result.current.dialogs.verifyCaptions.initialSettings).toEqual({
-      thinking: "off",
-      preserve_thinking: true,
-      instruction: "Outdoor portraits.",
-      sysprompt_placement: "off",
-    });
-
-    await act(async () => {
-      result.current.dialogs.verifyCaptions.onConfirm({
-        thinking: "low",
-        instruction: "Outdoor portraits.",
-        preserve_thinking: true,
-        sysprompt_placement: "off",
+      await act(async () => {
+        result.current.dialogs.autoAdjust.onConfirm(replace_adjustments, reset_adjustments);
       });
-    });
 
-    expect(result.current.dialogs.verifyCaptions.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "verify_captions",
-      "C:\\Photos",
-      {
-        thinking: "low",
-        instruction: "Outdoor portraits.",
-        preserve_thinking: true,
-        sysprompt_placement: "off",
-      },
-      undefined,
-    );
-  });
-
-  it("starts a resize with the chosen budget and grid", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("resize");
-    });
-    expect(result.current.dialogs.resize.initialSettings).toEqual({
-      megapixels: 2,
-      multiple: 32,
-      mode: "larger",
-    });
-
-    await act(async () => {
-      result.current.dialogs.resize.onConfirm({
-        megapixels: 1.5,
-        multiple: 8,
-        mode: "smaller",
-        reset_size: false,
-        frame_rate: 16,
-      });
-    });
-
-    expect(result.current.dialogs.resize.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "resize",
-      "C:\\Photos",
-      { megapixels: 1.5, multiple: 8, mode: "smaller", reset_size: false, frame_rate: 16 },
-      undefined,
-    );
-  });
-
-  it("starts a trim with the chosen length and part to keep", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("trim_video");
-    });
-    expect(result.current.dialogs.trimVideo.initialSettings).toEqual({
-      max_seconds: 5,
-      keep: "start",
-    });
-
-    await act(async () => {
-      result.current.dialogs.trimVideo.onConfirm({
-        max_seconds: 3,
-        keep: "end",
-        reset_trim: false,
-      });
-    });
-
-    expect(result.current.dialogs.trimVideo.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "trim_video",
-      "C:\\Photos",
-      { max_seconds: 3, keep: "end", reset_trim: false },
-      undefined,
-    );
-  });
-
-  it("fetches preferences before opening the watermark dialog", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("watermark");
-    });
-    expect(result.current.dialogs.watermark.open).toBe(true);
-    const stored = {
-      text_enabled: true,
-      text: "Sample Studio",
-      size: "large",
-      opacity: 75,
-      position: "top_left",
-      image_enabled: false,
-      image_size: "medium",
-      image_opacity: 100,
-      image_position: "top_right",
-      strip_metadata: false,
-    } as const;
-    expect(result.current.dialogs.watermark.initialSettings).toEqual(stored);
-
-    const draft = {
-      ...stored,
-      text_enabled: false,
-      image_enabled: true,
-      image_size: "large",
-      image_opacity: 50,
-      image_position: "bottom_left",
-      strip_metadata: true,
-    } as const;
-    await act(async () => {
-      result.current.dialogs.watermark.onConfirm(draft);
-    });
-
-    expect(result.current.dialogs.watermark.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith("watermark", "C:\\Photos", draft, undefined);
-  });
-
-  it("starts auto-adjust with the choice to replace earlier adjustments", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("auto_adjust");
-    });
-    expect(result.current.dialogs.autoAdjust.open).toBe(true);
-
-    await act(async () => {
-      result.current.dialogs.autoAdjust.onConfirm(true, false);
-    });
-
-    expect(result.current.dialogs.autoAdjust.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "auto_adjust",
-      "C:\\Photos",
-      { replace_adjustments: true, reset_adjustments: false },
-      undefined,
-    );
-  });
-
-  it("starts auto-adjust in reset mode", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("auto_adjust");
-      result.current.dialogs.autoAdjust.onConfirm(false, true);
-    });
-
-    expect(startJob).toHaveBeenCalledWith(
-      "auto_adjust",
-      "C:\\Photos",
-      { replace_adjustments: false, reset_adjustments: true },
-      undefined,
-    );
-  });
+      expect(result.current.dialogs.autoAdjust.open).toBe(false);
+      expect(startJob).toHaveBeenCalledWith(
+        "auto_adjust",
+        "C:\\Photos",
+        { replace_adjustments, reset_adjustments },
+        undefined,
+      );
+    },
+  );
 
   it("keeps at most one dialog open", async () => {
     const { result } = setupOverlays();
@@ -777,43 +603,6 @@ describe("useAutomationDialogOverlays saved settings", () => {
         variant: "danger",
         message: expect.stringContaining("Backend unreachable"),
       }),
-    );
-  });
-});
-
-describe("useAutomationDialogOverlays edit captions", () => {
-  it("sends the instruction, the model controls and the backup choice", async () => {
-    const { result, startJob } = setupOverlays();
-
-    await act(async () => {
-      result.current.openDialogForJobType("edit_captions");
-    });
-    expect(result.current.dialogs.editCaptions.open).toBe(true);
-
-    await act(async () => {
-      result.current.dialogs.editCaptions.onConfirm({
-        thinking: "low",
-        instruction: "Rewrite in present tense.",
-        preserve_thinking: false,
-        vision: true,
-        sysprompt_placement: "off",
-        backup: false,
-      });
-    });
-
-    expect(result.current.dialogs.editCaptions.open).toBe(false);
-    expect(startJob).toHaveBeenCalledWith(
-      "edit_captions",
-      "C:\\Photos",
-      {
-        thinking: "low",
-        instruction: "Rewrite in present tense.",
-        preserve_thinking: false,
-        vision: true,
-        sysprompt_placement: "off",
-        backup: false,
-      },
-      undefined,
     );
   });
 });

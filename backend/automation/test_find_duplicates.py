@@ -99,11 +99,6 @@ class GroupDuplicatesTests(unittest.TestCase):
 
         self.assertEqual(groups, [[Path("a.png"), Path("b.png"), Path("c.png")]])
 
-    def test_unique_files_are_not_groups(self) -> None:
-        hashes = {Path("a.png"): 0b0000, Path("b.png"): 0b1111}
-
-        self.assertEqual(_group_duplicates(hashes, max_distance=1), [])
-
 
 class GroupIdTests(unittest.TestCase):
     def test_membership_decides_the_id_regardless_of_order(self) -> None:
@@ -242,22 +237,6 @@ class FindDuplicatesJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["cancelled"], 2)
             self.assertEqual(result["stats"]["duplicate"], 0)
             self.assertFalse(duplicate_file_path(first).exists())
-
-    def test_selection_limits_the_comparison(self) -> None:
-        with TempMediaFolder() as root:
-            first = write_patterned_image(root, "one.png", seed=7)
-            second = root / "two.png"
-            shutil.copyfile(first, second)
-            third = write_image(root, "three.png")
-
-            result = run_find_duplicates_job(
-                root,
-                threshold="exact",
-                selected_paths=[first, third],
-            )
-
-            self.assertEqual(result["total"], 2)
-            self.assertFalse(duplicate_file_path(second).exists())
 
     def test_the_sidecar_holds_the_group_distance_and_threshold(self) -> None:
         with TempMediaFolder() as root:

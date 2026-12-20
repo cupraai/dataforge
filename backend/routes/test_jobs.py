@@ -63,16 +63,7 @@ class JobsEndpointTests(unittest.TestCase):
             self.assertEqual(matching["status"], "failed")
             # Must ignore this finished job and stale rows.
             self.assertEqual(payload["active_count"], 0)
-
-    def test_the_list_revision_is_above_every_listed_job(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "photo.png")
-            started = client.post(f"/api/automation/strip-metadata?path={quote(str(root))}")
-            wait_for_job(started.json()["id"])
-
-        payload = client.get("/api/jobs").json()
-        self.assertTrue(payload["jobs"])
-        self.assertTrue(all(job["revision"] < payload["revision"] for job in payload["jobs"]))
+            self.assertTrue(all(job["revision"] < payload["revision"] for job in payload["jobs"]))
 
     def test_job_list_omits_per_file_results(self) -> None:
         """Results never ride the polled list."""
@@ -152,23 +143,6 @@ class JobsEndpointTests(unittest.TestCase):
 
             missing = client.get(f"/api/jobs/{job_id}")
             self.assertEqual(missing.status_code, 404)
-
-    def test_delete_all_jobs(self) -> None:
-        with TempMediaFolder() as root:
-            write_sysprompt(root, "# Describe the scene.")
-            media = write_media(root, "photo.png")
-            write_txt_caption(media, "Draft.")
-
-            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
-                wait_for_job(started.json()["id"])
-
-            deleted = client.delete("/api/jobs")
-            self.assertEqual(deleted.status_code, 200)
-            self.assertGreaterEqual(deleted.json()["deleted_count"], 1)
-
-            listed = client.get("/api/jobs")
-            self.assertEqual(listed.json()["jobs"], [])
 
     def test_delete_all_jobs_removes_more_than_one_page(self) -> None:
         for index in range(120):

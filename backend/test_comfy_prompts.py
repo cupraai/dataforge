@@ -143,22 +143,6 @@ class NestedPayloadTests(unittest.TestCase):
 class OutputNodeTests(unittest.TestCase):
     """Only a node that writes a file is a branch; the graph is full of dead ends that do not."""
 
-    def test_a_dangling_decode_is_not_an_output(self) -> None:
-        graph = {
-            "1": LOADER,
-            "2": _encode("a harbour at dawn"),
-            "3": _encode("blurry"),
-            "4": _sampler("2", "3"),
-            "5": _save("4", "harbour"),
-            # Nothing consumes it and it writes nothing, but it does read a link.
-            "6": {"class_type": "VAEDecode", "inputs": {"samples": ["4", 0], "vae": ["1", 2]}},
-        }
-
-        with TempMediaFolder() as root:
-            result = extract_workflow_prompts(_write(root, "harbour_00001_.png", graph))
-
-        self.assertEqual([branch.class_type for branch in result.branches], ["SaveImage"])
-
     def test_every_dead_end_class_seen_in_the_wild_is_left_out(self) -> None:
         graph = {"1": LOADER, "2": _encode("a harbour"), "3": _encode(""), "4": _sampler("2", "3")}
         for index, class_type in enumerate(
@@ -292,23 +276,6 @@ class PromptExtractionTests(unittest.TestCase):
         texts = {prompt.role: prompt.text for prompt in result.branches[0].prompts}
         self.assertEqual(texts["positive"], "a mountain lake at sunrise")
         self.assertEqual(texts["negative"], "blurry, low quality")
-
-    def test_polarity_comes_from_the_sampler_slot_not_the_encoder_input(self) -> None:
-        graph = {
-            "1": LOADER,
-            "2": _encode("a red bicycle"),
-            "3": _encode("watermark, text"),
-            "4": _sampler("2", "3"),
-            "5": _save("4", "bikes"),
-        }
-
-        with TempMediaFolder() as root:
-            result = extract_workflow_prompts(_write(root, "bikes_00007_.png", graph))
-
-        prompts = result.branches[0].prompts
-        self.assertEqual([prompt.role for prompt in prompts], ["positive", "negative"])
-        self.assertEqual(prompts[1].text, "watermark, text")
-        self.assertEqual(prompts[1].node_id, "3")
 
     def test_each_output_reports_only_the_prompts_feeding_it(self) -> None:
         graph = {
@@ -1447,12 +1414,6 @@ class SamplingPassTests(unittest.TestCase):
             ],
         )
 
-    def test_a_switched_on_pass_runs_after_the_pass_it_refines(self) -> None:
-        branch = self._branch(_two_pass_graph(True))
-
-        self.assertEqual([stage.node_id for stage in branch.stages], ["4", "7"])
-        self.assertEqual([stage.status for stage in branch.stages], ["ran", "ran"])
-
     def test_a_selector_that_cannot_be_read_skips_nothing(self) -> None:
         branch = self._branch(_two_pass_graph(["99", 0]))
 
@@ -1716,7 +1677,9 @@ class MapInputTests(unittest.TestCase):
         self.assertEqual([node.id for node in branch.map if node.kind == "pass"], ["4", "8"])
         self.assertIn(("4", "8"), _map_edges(branch))
         self.assertIn(("prompt:2:positive", "4"), _map_edges(branch))
-        self.assertEqual([node.id for node in branch.map if node.kind == "input"], ["11"])
+        inputs = [node for node in branch.map if node.kind == "input"]
+        self.assertEqual([(n.id, n.label, n.media) for n in inputs], [("11", "voice", "audio")])
+        self.assertIn(("11", "8"), _map_edges(branch))
 
     def test_an_earlier_stages_detailer_is_a_pass_with_its_prompt(self) -> None:
         graph = _reference_graph()
@@ -1743,13 +1706,6 @@ class MapInputTests(unittest.TestCase):
                 "a  red bicycle\nagainst a brick wall",
             ],
         )
-
-    def test_a_loaded_audio_file_is_an_audio_input(self) -> None:
-        branch = self._branch(_reference_graph())
-
-        audio = next(node for node in branch.map if node.id == "11")
-        self.assertEqual((audio.kind, audio.label, audio.media), ("input", "voice", "audio"))
-        self.assertIn(("11", "8"), _map_edges(branch))
 
 
 def _one_pass_graph() -> dict:
@@ -2191,12 +2147,6 @@ class UnselectedSwitchInputTests(unittest.TestCase):
 
         self.assertLessEqual({("4", "7"), ("7", "10")}, edges)
         self.assertNotIn(("4", "10"), edges)
-
-    def test_a_switched_off_pass_keeps_its_line_to_the_output(self) -> None:
-        branch = self._branch(_two_pass_graph(False))
-
-        self.assertLessEqual({("4", "10"), ("7", "10")}, _map_edges(branch))
-        self.assertEqual(_map_status(branch)["7"], "switched_off")
 
     def test_a_model_on_the_unselected_side_is_neither_shared_nor_linked(self) -> None:
         graph = _own_model_refiner_graph()

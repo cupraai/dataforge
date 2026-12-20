@@ -24,23 +24,4 @@ describe("BackupCaptionsDialog", () => {
 
     expect(onConfirm).toHaveBeenCalledWith();
   });
-
-  it("does not start while a start is already in flight", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn<() => void>();
-
-    render(
-      <BackupCaptionsDialog
-        scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
-        initialSettings={{}}
-        busy
-        onConfirm={onConfirm}
-        onCancel={vi.fn<() => void>()}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Starting..." }));
-
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
 });

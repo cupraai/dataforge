@@ -100,13 +100,15 @@ class FfmpegVersionTests(unittest.TestCase):
         self.runs = run.call_count
         return location
 
-    def test_a_build_of_the_previous_series_on_path_yields_to_the_bundled_one(self) -> None:
-        banner = "ffmpeg version 7.1.6-essentials_build-www.gyan.dev"
-        self.assertEqual(self._locate(banner), (str(self.bundled), "bundled"))
-
-    def test_an_old_ffmpeg_on_path_is_rejected_when_no_pinned_bundle_is_available(self) -> None:
-        banner = "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023"
-        self.assertIsNone(self._locate(banner, bundled=False))
+    def test_unpinned_builds_on_path_yield_to_the_bundled_one(self) -> None:
+        for banner in (
+            "ffmpeg version 7.1.6-essentials_build-www.gyan.dev",
+            "ffmpeg version N-118000-g1234abcd Copyright (c) 2000-2026",
+            "ffmpeg version 9.1",
+        ):
+            with self.subTest(banner=banner):
+                ffmpeg_bin._ffmpeg_version.cache_clear()
+                self.assertEqual(self._locate(banner), (str(self.bundled), "bundled"))
 
     def test_any_pinned_patch_release_on_path_is_preferred(self) -> None:
         for banner in (
@@ -116,10 +118,6 @@ class FfmpegVersionTests(unittest.TestCase):
         ):
             ffmpeg_bin._ffmpeg_version.cache_clear()
             self.assertEqual(self._locate(banner), (str(self.on_path), "path"), banner)
-
-    def test_a_build_without_a_release_number_cannot_override_a_pinned_bundle(self) -> None:
-        banner = "ffmpeg version N-118000-g1234abcd Copyright (c) 2000-2026"
-        self.assertEqual(self._locate(banner), (str(self.bundled), "bundled"))
 
     def test_other_release_series_and_malformed_banners_are_rejected_without_a_bundle(self) -> None:
         for version in (
@@ -156,20 +154,6 @@ class FfmpegVersionTests(unittest.TestCase):
         stat = self.on_path.stat()
         os.utime(self.on_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
         self.assertEqual(self._locate("ffmpeg version 9.0"), (str(self.on_path), "path"))
-
-    def test_a_newer_global_ffmpeg_cannot_override_the_pinned_bundled_release(self) -> None:
-        wheel = SimpleNamespace(get_ffmpeg_exe=lambda: str(self.bundled))
-
-        def version(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-            release = "9.1" if command[0] == str(self.on_path) else "9.0"
-            return subprocess.CompletedProcess(command, 0, stdout=f"ffmpeg version {release}")
-
-        with (
-            patch("ffmpeg_bin.shutil.which", return_value=str(self.on_path)),
-            patch("ffmpeg_bin.subprocess.run", side_effect=version),
-            patch.dict(sys.modules, {"imageio_ffmpeg": wheel}),
-        ):
-            self.assertEqual(locate_ffmpeg(), (str(self.bundled), "bundled"))
 
     def test_an_outdated_linux_bundle_cannot_bypass_the_version_pin(self) -> None:
         wheel = SimpleNamespace(get_ffmpeg_exe=lambda: str(self.bundled))

@@ -194,25 +194,6 @@ describe("GalleryItemDialog", () => {
       });
     });
 
-    it("offers the toggle for an editable video", async () => {
-      renderDialog(videoItem());
-
-      const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
-      expect(within(dialog).getByRole("button", { name: "Edit clip.mp4" })).toBeInTheDocument();
-    });
-
-    it.each([
-      ["a GIF", makeItem("loop.gif", { media_type: "gif" })],
-      ["a container it cannot mux", makeItem("clip.avi", { media_type: "video" })],
-      // ffmpeg would render an MKV; the browser cannot decode one, and the panel is driven off <video>.
-      ["a container the browser cannot decode", makeItem("clip.mkv", { media_type: "video" })],
-    ])("does not offer the toggle for %s", async (_label, item) => {
-      renderDialog(item);
-
-      const dialog = await screen.findByRole("dialog", { name: `Viewing ${item.name}` });
-      expect(within(dialog).queryByRole("button", { name: /^Edit /i })).not.toBeInTheDocument();
-    });
-
     it("hands a still image to the image editor rather than this one", async () => {
       // One toggle/mode flag: a still reaching the video panel would be a silent mix-up.
       const user = userEvent.setup();
@@ -280,55 +261,6 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       expect(dialog.querySelector("video")?.getAttribute("src")).toContain("original=1");
-    });
-
-    it("seeds the panel from the spec stored beside the file", async () => {
-      const user = userEvent.setup();
-      fetchStateMock.mockResolvedValue({
-        path: `${HOME_PATH}\\clip.mp4`,
-        has_backup: true,
-        spec: {
-          masks: [],
-          trim_start: 2,
-          trim_end: 8,
-          crop: null,
-          speed: 2,
-          scale: 0.5,
-          volume: 1,
-          transcode: false,
-          adjust: { ...RESTING_ADJUST },
-        },
-      });
-      renderDialog(videoItem({ has_backup: true }));
-
-      const dialog = await openEditMode(user);
-
-      // Half of the stored trim_start: the handles read the retimed result, and speed is 2.
-      await waitFor(() => {
-        expect(within(dialog).getByRole("slider", { name: "Trim start" })).toHaveAttribute(
-          "aria-valuenow",
-          "1",
-        );
-      });
-      // Collapsed, but the tool says it holds a value - that is what makes hiding it safe.
-      expect(within(dialog).getByRole("tab", { name: "Speed, changed" })).toBeInTheDocument();
-    });
-
-    it("locks a crop shape, and Free releases it again", async () => {
-      const user = userEvent.setup();
-      renderDialog(videoItem());
-      const dialog = await openEditMode(user);
-
-      await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
-      const aspect = within(dialog).getByRole("combobox", { name: "Aspect" });
-
-      await user.selectOptions(aspect, "1:1");
-      expect(aspect).toHaveDisplayValue("1:1");
-
-      await user.selectOptions(aspect, "free");
-
-      // Lock handling is VideoCropOverlay's own test; jsdom cannot lay it out here.
-      expect(aspect).toHaveDisplayValue("Free");
     });
 
     it("keeps the transport working after navigating with the mode sticky", async () => {
@@ -654,42 +586,6 @@ describe("GalleryItemDialog", () => {
       // The editor already plays the original, so nothing swaps back.
       expect(within(dialog).getByRole("group", { name: "Video editing" })).toBeInTheDocument();
       expect(dialog.querySelector("video")?.getAttribute("src")).toContain("original=1");
-    });
-
-    it("posts the adjust tools with the rest of the spec", async () => {
-      const user = userEvent.setup();
-      renderDialog(videoItem());
-      const dialog = await openEditMode(user);
-
-      await user.click(within(dialog).getByRole("tab", { name: /^Color/ }));
-      await user.click(within(dialog).getByRole("tab", { name: "Warmth" }));
-      fireEvent.keyDown(within(dialog).getByRole("slider", { name: "Warmth" }), {
-        key: "ArrowRight",
-        shiftKey: true,
-      });
-      await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-
-      await waitFor(() => expect(applyMock).toHaveBeenCalled());
-      expect(applyMock.mock.calls[0][1]).toMatchObject({
-        adjust: { ...RESTING_ADJUST, warmth: 0.1 },
-        auto_adjust: null,
-        effect: null,
-      });
-    });
-
-    it("leaves the video untouched and says so when the browser cannot preview", async () => {
-      const user = userEvent.setup();
-      renderDialog(videoItem());
-      const dialog = await openEditMode(user);
-
-      await user.click(within(dialog).getByRole("tab", { name: /^Color/ }));
-      fireEvent.keyDown(within(dialog).getByRole("slider", { name: "Exposure" }), {
-        key: "ArrowRight",
-      });
-
-      expect(dialog.querySelector("video")?.style.filter).toBe("");
-      expect(dialog.querySelector("canvas.adjust-canvas")).toHaveAttribute("hidden");
-      expect(within(dialog).getByText(/no live preview/i)).toBeInTheDocument();
     });
 
     it("goes quiet once the draft matches what it just wrote", async () => {

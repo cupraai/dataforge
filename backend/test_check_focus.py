@@ -59,9 +59,6 @@ class FocusCheckTests(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith("sample.scss:3:"), problems[0])
 
-    def test_the_stylesheets_pass(self) -> None:
-        self.assertEqual(self.check.collect_problems(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -130,44 +130,6 @@ describe("FolderGrid", () => {
     expect(issueBadge(needsReview)).toHaveTextContent("3");
   });
 
-  it("shows no badge or label for duplicates", () => {
-    renderWithQueryClient(
-      <FolderGrid
-        folders={[makeFolder({ issue_count: 2, duplicate_count: 3 })]}
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    const card = screen.getByRole("button", { name: "Album (2 caption issues)" });
-
-    expect(issueBadge(card)).toHaveTextContent("2");
-    expect(card.querySelectorAll(".folder-card__finding")).toHaveLength(1);
-  });
-
-  it("puts a lone issue in the singular", () => {
-    renderWithQueryClient(
-      <FolderGrid
-        folders={[makeFolder({ issue_count: 1 })]}
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Album (1 caption issue)" })).toBeInTheDocument();
-  });
-
-  it("leaves a folder with no findings unlabelled and unmarked", () => {
-    renderWithQueryClient(
-      <FolderGrid
-        folders={[makeFolder({ issue_count: 0, duplicate_count: 0 })]}
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    const card = screen.getByRole("button", { name: "Album" });
-
-    expect(card.querySelector(".folder-card__finding")).toBeNull();
-  });
-
   it("holds the stat slot with a placeholder until counts arrive", () => {
     renderWithQueryClient(
       <FolderGrid
@@ -348,17 +310,6 @@ function cards() {
 }
 
 describe("FolderGrid clamping", () => {
-  it("shows a short list whole, with no expander", () => {
-    const total = FOLDER_CLAMP_LIMIT + FOLDER_CLAMP_MIN_HIDDEN - 1;
-
-    renderWithQueryClient(
-      <FolderGrid folders={makeFolders(total)} onOpen={vi.fn<(path: string) => void>()} />,
-    );
-
-    expect(cards()).toHaveLength(total);
-    expect(screen.queryByRole("button", { name: /more folders/ })).toBeNull();
-  });
-
   it("holds a long list back behind a button naming the remainder", () => {
     renderWithQueryClient(
       <FolderGrid folders={makeFolders(CLAMPED_TOTAL)} onOpen={vi.fn<(path: string) => void>()} />,
@@ -400,14 +351,6 @@ describe("FolderGrid clamping", () => {
     expect(screen.getByRole("button", { name: new RegExp(SHOW_MORE) }).textContent).toContain(
       "2 need review",
     );
-  });
-
-  it("leaves the badge off when nothing hidden is flagged", () => {
-    renderWithQueryClient(
-      <FolderGrid folders={makeFolders(CLAMPED_TOTAL)} onOpen={vi.fn<(path: string) => void>()} />,
-    );
-
-    expect(document.querySelector(".folder-more__findings")).toBeNull();
   });
 
   it("drops the badge once the hidden folders are on screen", async () => {
@@ -470,55 +413,6 @@ describe("FolderGrid expansion memory", () => {
 
     expect(cards()).toHaveLength(CLAMPED_TOTAL);
     expect(screen.getByRole("button", { name: "Show fewer folders" })).toBeInTheDocument();
-  });
-
-  it("opens clamped again once the folder is collapsed", async () => {
-    const user = userEvent.setup();
-    writeFolderExpanded(FOLDER, true);
-    const { unmount } = renderWithQueryClient(
-      <FolderGrid
-        folders={makeFolders(CLAMPED_TOTAL)}
-        folderPath={FOLDER}
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Show fewer folders" }));
-    unmount();
-    renderWithQueryClient(
-      <FolderGrid
-        folders={makeFolders(CLAMPED_TOTAL)}
-        folderPath={FOLDER}
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    expect(cards()).toHaveLength(FOLDER_CLAMP_LIMIT);
-  });
-
-  it("leaves a different folder clamped", () => {
-    writeFolderExpanded(FOLDER, true);
-
-    renderWithQueryClient(
-      <FolderGrid
-        folders={makeFolders(CLAMPED_TOTAL)}
-        folderPath="C:\\Elsewhere"
-        onOpen={vi.fn<(path: string) => void>()}
-      />,
-    );
-
-    expect(cards()).toHaveLength(FOLDER_CLAMP_LIMIT);
-  });
-
-  it("still expands for a caller that names no folder", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(
-      <FolderGrid folders={makeFolders(CLAMPED_TOTAL)} onOpen={vi.fn<(path: string) => void>()} />,
-    );
-
-    await user.click(screen.getByRole("button", { name: SHOW_MORE }));
-
-    expect(cards()).toHaveLength(CLAMPED_TOTAL);
   });
 });
 

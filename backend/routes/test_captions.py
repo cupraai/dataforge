@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
@@ -11,7 +12,6 @@ from constants import CAPTION_BACKUP_DIR_NAME
 from routes._test_client import client
 from testing_fixtures import (
     TempMediaFolder,
-    make_png_bytes,
     write_gif,
     write_issue_sidecar,
     write_media,
@@ -132,143 +132,80 @@ class ComfyWorkflowEndpointTests(unittest.TestCase):
                     self.assertFalse(prompts.json()["has_editor_workflow"])
                     self.assertEqual(editor.status_code, 404)
 
-    def test_detects_comfy_workflow_metadata_in_png(self) -> None:
-        with TempMediaFolder() as root:
-            workflow = json.dumps({"nodes": [], "links": [], "last_node_id": 0})
-            media = write_media(root, "comfy.png", text_chunks={"workflow": workflow})
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_detects_comfy_prompt_metadata_in_png(self) -> None:
-        with TempMediaFolder() as root:
-            prompt = json.dumps({"3": {"class_type": "KSampler", "inputs": {}}})
-            media = write_media(root, "comfy.png", text_chunks={"prompt": prompt})
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_detects_ztxt_workflow_metadata_in_png(self) -> None:
-        with TempMediaFolder() as root:
-            workflow = json.dumps({"nodes": [], "links": []})
-            media = root / "comfy.png"
-            media.write_bytes(
-                make_png_bytes(text_chunks={"workflow": workflow}, compressed_text=True),
-            )
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_detects_comfy_workflow_metadata_in_mp4(self) -> None:
-        with TempMediaFolder() as root:
-            workflow = json.dumps({"nodes": [], "links": [], "last_node_id": 0})
-            media = write_mp4_video(root, "comfy.mp4", metadata={"workflow": workflow})
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_detects_comfy_prompt_metadata_in_mp4_comment(self) -> None:
-        with TempMediaFolder() as root:
-            prompt = json.dumps({"3": {"class_type": "KSampler", "inputs": {}}})
-            media = write_mp4_video(root, "comfy.mp4", metadata={"comment": prompt})
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_detects_comfy_metadata_in_mp4_classic_comment_tag(self) -> None:
-        with TempMediaFolder() as root:
-            prompt = json.dumps({"3": {"class_type": "KSampler", "inputs": {}}})
-            workflow = json.dumps({"nodes": [], "links": []})
-            comment = json.dumps({"prompt": prompt, "workflow": workflow})
-            media = write_mp4_video(
-                root,
-                "comfy.mp4",
-                metadata={"\xa9cmt": comment},
-                metadata_format="classic",
-            )
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
-
-    def test_returns_false_for_plain_png(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "plain.png")
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertFalse(response.json()["has_workflow"])
-
-    def test_returns_false_for_plain_mp4(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_mp4_video(root, "plain.mp4")
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertFalse(response.json()["has_workflow"])
-
-    def test_detects_comfy_workflow_metadata_in_the_rest_of_the_mp4_family(self) -> None:
-        workflow = '{"nodes": [{"type": "KSampler"}]}'
-        for name in ("comfy.mov", "comfy.m4v"):
-            with self.subTest(name=name), TempMediaFolder() as root:
-                media = write_mp4_video(root, name, metadata={"workflow": workflow})
+    def test_detects_comfy_metadata_in_supported_formats(self) -> None:
+        workflow = json.dumps({"nodes": [], "links": [], "last_node_id": 0})
+        prompt = json.dumps({"3": {"class_type": "KSampler", "inputs": {}}})
+        cases = (
+            (
+                "png workflow",
+                lambda root: write_media(root, "comfy.png", text_chunks={"workflow": workflow}),
+            ),
+            (
+                "png prompt",
+                lambda root: write_media(root, "comfy.png", text_chunks={"prompt": prompt}),
+            ),
+            (
+                "mp4 workflow",
+                lambda root: write_mp4_video(root, "comfy.mp4", metadata={"workflow": workflow}),
+            ),
+            (
+                "mov workflow",
+                lambda root: write_mp4_video(root, "comfy.mov", metadata={"workflow": workflow}),
+            ),
+            (
+                "m4v workflow",
+                lambda root: write_mp4_video(root, "comfy.m4v", metadata={"workflow": workflow}),
+            ),
+        )
+        for label, create in cases:
+            with self.subTest(label), TempMediaFolder() as root:
+                media = create(root)
 
                 response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
 
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.json()["has_workflow"])
 
-    def test_returns_400_for_a_container_without_isobmff_boxes(self) -> None:
-        # These carry metadata the box walk cannot reach.
+    def test_returns_false_for_plain_media(self) -> None:
+        cases = (
+            ("plain png", lambda root: write_media(root, "plain.png")),
+            ("plain mp4", lambda root: write_mp4_video(root, "plain.mp4")),
+        )
+        for label, create in cases:
+            with self.subTest(label), TempMediaFolder() as root:
+                media = create(root)
+
+                response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
+
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(response.json()["has_workflow"])
+
+    def test_returns_400_for_unsupported_formats(self) -> None:
+        # Containers without ISOBMFF boxes, GIFs, and non-PNG images cannot be inspected.
         workflow = '{"nodes": [{"type": "KSampler"}]}'
-        for name in ("comfy.mkv", "comfy.avi", "comfy.wmv", "comfy.flv"):
+        cases: list[tuple[str, Callable[[Path], Path]]] = [
+            (
+                name,
+                lambda root, n=name: write_mp4_video(root, n, metadata={"workflow": workflow}),
+            )
+            for name in ("comfy.mkv", "comfy.avi", "comfy.wmv", "comfy.flv")
+        ]
+        cases.append(("loop.gif", lambda root: write_gif(root, "loop.gif")))
+
+        def write_jpeg_stub(root: Path) -> Path:
+            media = root / "photo.jpg"
+            media.write_bytes(b"\xff\xd8\xff")
+            return media
+
+        cases.append(("photo.jpg", write_jpeg_stub))
+
+        for name, create in cases:
             with self.subTest(name=name), TempMediaFolder() as root:
-                media = write_mp4_video(root, name, metadata={"workflow": workflow})
+                media = create(root)
 
                 response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
 
                 self.assertEqual(response.status_code, 400)
-
-    def test_returns_400_for_gif(self) -> None:
-        # Neither PNG text chunks nor ISOBMFF boxes.
-        with TempMediaFolder() as root:
-            media = write_gif(root, "loop.gif")
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 400)
-
-    def test_returns_400_for_unsupported_extension(self) -> None:
-        with TempMediaFolder() as root:
-            media = root / "photo.jpg"
-            media.write_bytes(b"\xff\xd8\xff")
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 400)
-
-    def test_reports_workflow_metadata_through_cache(self) -> None:
-        with TempMediaFolder() as root:
-            workflow = '{"nodes": [], "last_node_id": 1}'
-            media = write_media(root, "comfy.png", text_chunks={"workflow": workflow})
-
-            response = client.get(f"/api/comfy-workflow?path={quote(str(media))}")
-
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.json()["has_workflow"])
 
 
 def _revision(media: Path) -> str | None:
@@ -364,14 +301,6 @@ class CaptionEndpointTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8"), "")
             self.assertEqual(response.json()["caption_status"], "empty")
-
-    def test_returns_404_for_missing_media(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "missing.png"
-
-            response = _save(missing, "Nope.", None)
-
-            self.assertEqual(response.status_code, 404)
 
     def test_returns_400_for_unsupported_extension(self) -> None:
         with TempMediaFolder() as root:

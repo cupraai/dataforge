@@ -20,64 +20,31 @@ describe("folder API", () => {
     requestJsonMock.mockReset();
   });
 
-  it("fetches the default folder response without a path", async () => {
-    requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", images: [] });
+  it("sends tab, optional path, prefetch flag, and abort signal for folder contents", async () => {
+    requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", items: [] });
+    const controller = new AbortController();
 
     await fetchFolder();
+    await fetchFolder("C:\\Photos\\Vacation", { prefetch: true, signal: controller.signal });
 
-    expect(requestJsonMock).toHaveBeenCalledWith(`/api/folders/contents?${tab()}`, {
+    expect(requestJsonMock).toHaveBeenNthCalledWith(1, `/api/folders/contents?${tab()}`, {
       signal: undefined,
     });
-  });
-
-  it("fetches a specific folder", async () => {
-    requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", images: [] });
-
-    await fetchFolder("C:\\Photos\\Vacation");
-
-    expect(requestJsonMock).toHaveBeenCalledWith(
-      `/api/folders/contents?path=C%3A%5CPhotos%5CVacation&${tab()}`,
-      {
-        signal: undefined,
-      },
+    expect(requestJsonMock).toHaveBeenNthCalledWith(
+      2,
+      `/api/folders/contents?path=C%3A%5CPhotos%5CVacation&${tab()}&prefetch=true`,
+      { signal: controller.signal },
     );
   });
 
-  it("fetches subfolder stats for a folder", async () => {
+  it("fetches subfolder stats with the chosen cover mode", async () => {
     requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", subfolders: [] });
 
     await fetchSubfolderStats("C:\\Photos", "starred");
 
     expect(requestJsonMock).toHaveBeenCalledWith(
       "/api/folders/subfolder-stats?path=C%3A%5CPhotos&cover=starred",
-      {
-        signal: undefined,
-      },
-    );
-  });
-
-  it("lists speculatively without asking the server to watch or remember it", async () => {
-    requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", items: [] });
-
-    await fetchFolder("C:\\Photos", { prefetch: true });
-
-    expect(requestJsonMock).toHaveBeenCalledWith(
-      `/api/folders/contents?path=C%3A%5CPhotos&${tab()}&prefetch=true`,
       { signal: undefined },
-    );
-  });
-
-  it("passes an abort signal through to the request", async () => {
-    const controller = new AbortController();
-    requestJsonMock.mockResolvedValue({ folder: "C:\\Photos", items: [] });
-
-    await fetchFolder("C:\\Photos", { signal: controller.signal });
-
-    expect(requestJsonMock).toHaveBeenCalledWith(
-      `/api/folders/contents?path=C%3A%5CPhotos&${tab()}`,
-      {
-        signal: controller.signal,
-      },
     );
   });
 });

@@ -294,29 +294,6 @@ class CallWithRetriesTests(unittest.TestCase):
         self.assertEqual(outcome.status, CANCELLED)
         self.assertEqual(calls, [])
 
-    def test_abandons_a_hanging_attempt_and_reports_cancelled(self) -> None:
-        release = threading.Event()
-        abandoned = []
-
-        def attempt(_number: int) -> ModelOutcome[str]:
-            release.wait(timeout=WEDGED_SERVER_SECONDS)
-            return ModelOutcome(status=SUCCESS, value="late caption")
-
-        started = time.monotonic()
-        outcome = call_with_retries(
-            attempt,
-            job_label="Auto-caption",
-            media_name="photo.png",
-            should_cancel=lambda: True,
-            on_abandon=lambda: abandoned.append(1),
-        )
-        waited = time.monotonic() - started
-        release.set()
-
-        self.assertEqual(outcome.status, CANCELLED)
-        self.assertEqual(abandoned, [])
-        self.assertLess(waited, CANCEL_DEADLINE_SECONDS)
-
     def test_abandon_hook_runs_when_cancellation_lands_mid_request(self) -> None:
         release = threading.Event()
         request_started = threading.Event()

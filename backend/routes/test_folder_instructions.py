@@ -229,22 +229,6 @@ class FolderInstructionsEndpointTests(unittest.TestCase):
             self.assertIn("permissions", state["message"])
             self.assertEqual(reported["caption_rules"]["state"]["status"], "missing")
 
-    def test_a_missing_folder_is_not_found(self) -> None:
-        with TempMediaFolder() as root:
-            missing = root / "does-not-exist"
-
-            self.assertEqual(
-                client.get(f"/api/folder-instructions?path={quote(str(missing))}").status_code,
-                404,
-            )
-            for filename, (_, text) in FILES.items():
-                with self.subTest(filename=filename):
-                    self.assertEqual(_save(missing, filename, text).status_code, 404)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
 
 class InstructionsLockedByJobTests(unittest.TestCase):
     """A running job reads the file it started with."""
@@ -373,3 +357,7 @@ class InstructionsLockedByJobTests(unittest.TestCase):
             self.assertEqual(
                 _save(root, CAPTION_RULES_FILENAME, "repeated_phrases: 4").status_code, 200
             )
+
+
+if __name__ == "__main__":
+    unittest.main()

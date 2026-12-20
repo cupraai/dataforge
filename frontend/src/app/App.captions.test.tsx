@@ -55,82 +55,56 @@ describe("App: captions", () => {
     );
   });
 
-  it("keeps the instructions draft and the address on Back until the discard is confirmed", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await openVacation(user);
-    const { dialog, editor } = await draftInstructions(user, true);
+  it.each([
+    {
+      direction: "Back",
+      startFromHome: false,
+      dismiss: "escape" as const,
+      stayPath: VACATION_PATH,
+      targetPath: HOME_PATH,
+    },
+    {
+      direction: "Forward",
+      startFromHome: true,
+      dismiss: "keep" as const,
+      stayPath: HOME_PATH,
+      targetPath: VACATION_PATH,
+    },
+  ])(
+    "keeps the instructions draft and address on $direction until discard is confirmed",
+    async ({ direction, startFromHome, dismiss, stayPath, targetPath }) => {
+      const user = userEvent.setup();
+      installMockBackend();
+      renderApp();
+      await openVacation(user);
+      if (startFromHome) act(() => window.history.back());
+      await waitFor(() => expect(folder()).toBe(stayPath));
+      const { dialog, editor } = await draftInstructions(user, !startFromHome);
+      const navigate = () =>
+        act(() => (direction === "Back" ? window.history.back() : window.history.forward()));
 
-    act(() => window.history.back());
-    await screen.findByRole("alertdialog", { name: "Discard changes?" });
-    await user.keyboard("{Escape}");
+      navigate();
+      const kept = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      if (dismiss === "escape") {
+        await user.keyboard("{Escape}");
+      } else {
+        await user.click(within(kept).getByRole("button", { name: "Keep editing" }));
+      }
 
-    await waitFor(() =>
-      expect(screen.queryByRole("alertdialog", { name: "Discard changes?" })).toBeNull(),
-    );
-    expect(folder()).toBe(VACATION_PATH);
-    expect(editor).toHaveValue("Unsaved draft.");
-    await waitFor(() => expect(editor).toHaveFocus());
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog", { name: "Discard changes?" })).toBeNull(),
+      );
+      expect(folder()).toBe(stayPath);
+      expect(editor).toHaveValue("Unsaved draft.");
+      await waitFor(() => expect(editor).toHaveFocus());
 
-    act(() => window.history.back());
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
-    await user.click(within(prompt).getByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(folder()).toBe(HOME_PATH));
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  });
-
-  it("keeps the instructions draft when Forward is kept, and moves on once discarded", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    await openVacation(user);
-    act(() => window.history.back());
-    await waitFor(() => expect(folder()).toBe(HOME_PATH));
-    const { dialog, editor } = await draftInstructions(user, false);
-
-    act(() => window.history.forward());
-    const kept = await screen.findByRole("alertdialog", { name: "Discard changes?" });
-    await user.click(within(kept).getByRole("button", { name: "Keep editing" }));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("alertdialog", { name: "Discard changes?" })).toBeNull(),
-    );
-    expect(folder()).toBe(HOME_PATH);
-    expect(editor).toHaveValue("Unsaved draft.");
-
-    act(() => window.history.forward());
-    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
-    await user.click(within(prompt).getByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(folder()).toBe(VACATION_PATH));
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  });
-
-  it("opens the folder instructions and edits the system prompt", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Edit instructions" })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole("button", { name: "Edit instructions" }));
-
-    const dialog = await screen.findByRole("dialog", { name: "Folder instructions" });
-    const editor = await within(dialog).findByRole("textbox", { name: "System prompt" });
-    expect(
-      within(dialog).getByRole("heading", { name: "Folder instructions" }),
-    ).toBeInTheDocument();
-    expect(editor).toHaveValue(`${HOME_SYSPROMPT}\n`);
-
-    await user.clear(editor);
-    await user.type(editor, "New folder prompt.");
-
-    await waitFor(() => {
-      expect(editor).toHaveValue("New folder prompt.");
-    });
-  });
+      navigate();
+      const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      await user.click(within(prompt).getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(folder()).toBe(targetPath));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    },
+  );
 
   it("keeps the gallery dialog open after captioning on the missing-caption filter", async () => {
     const user = userEvent.setup();

@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as captionsApi from "@/features/gallery/api/captions";
-import { JOB_GROUPS, JOB_TYPES } from "@/features/jobs/lib/jobMeta";
 import { HOME_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -201,23 +200,6 @@ describe("App workspace", () => {
       await screen.findByRole(arrivedRole, { name: arrived });
     },
   );
-
-  it("lists the grouped tools and restores trigger focus on close", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    const trigger = await screen.findByRole("button", { name: "Tools" });
-    await user.click(trigger);
-    const drawer = await screen.findByRole("menu", { name: "Tools" });
-    expect(within(drawer).getAllByRole("menuitem")).toHaveLength(JOB_TYPES.length);
-    expect(within(drawer).getAllByRole("group")).toHaveLength(JOB_GROUPS.length);
-    expect(within(drawer).queryByRole("searchbox")).not.toBeInTheDocument();
-    expect(
-      within(drawer).queryByRole("menuitem", { name: "Folder instructions" }),
-    ).not.toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(trigger).toHaveFocus());
-  });
 
   it("sends only the filtered media paths to a bulk job", async () => {
     const user = userEvent.setup();

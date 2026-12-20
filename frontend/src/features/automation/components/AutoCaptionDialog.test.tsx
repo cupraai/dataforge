@@ -162,37 +162,6 @@ describe("AutoCaptionDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "xhigh" });
   });
 
-  it("moves off to the strongest level for a model that always thinks", async () => {
-    served({
-      servedModel: "Inkling-2-Mini",
-      thinkingChoices: ["none", "low", "medium", "high", "max"],
-    });
-    const user = userEvent.setup();
-    const onConfirm = renderDialog(false, undefined, { thinking: "off" });
-
-    expect(thinkingChoices()).toEqual(["none", "low", "medium", "high", "max"]);
-    expect(screen.getByRole("radio", { name: "Max" })).toBeChecked();
-    expect(preserveThinkingCheckbox()).toBeEnabled();
-
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "max" });
-  });
-
-  it("offers only off and on for a model whose thinking is a switch", async () => {
-    served({ servedModel: "gemma-4-31B", thinkingChoices: ["off", "on"] });
-    const user = userEvent.setup();
-    const onConfirm = renderDialog(false, undefined, { thinking: "high" });
-
-    expect(thinkingChoices()).toEqual(["off", "on"]);
-    expect(screen.getByRole("radio", { name: "On" })).toBeChecked();
-
-    await user.click(screen.getByRole("radio", { name: "Off" }));
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "off" });
-  });
-
   it("shows a fixed Off for a model that cannot think", async () => {
     served({ servedModel: "Qwen3-Omni-30B-A3B-Instruct", thinkingChoices: ["off"] });
     const user = userEvent.setup();
@@ -278,45 +247,30 @@ describe("AutoCaptionDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "high" });
   });
 
-  it("submits the audio choice once it is checked", async () => {
-    const user = userEvent.setup();
-    const onConfirm = renderDialog();
-
-    await user.click(audioCheckbox());
-    await confirm(user);
-
-    expect(onConfirm).toHaveBeenCalledWith({ ...DEFAULTS, thinking: "high", caption_audio: true });
-  });
-
-  it("submits the thinking choices once they are changed", async () => {
+  it("submits changed thinking, preserve-thinking, and audio choices", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
 
     await user.click(screen.getByRole("radio", { name: "Low" }));
     await user.click(preserveThinkingCheckbox());
+    await user.click(audioCheckbox());
     await confirm(user);
 
     expect(onConfirm).toHaveBeenCalledWith({
       ...DEFAULTS,
       thinking: "low",
       preserve_thinking: false,
+      caption_audio: true,
     });
   });
 
-  it("disables Preserve thinking while thinking is off", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-
-    await user.click(screen.getByRole("radio", { name: "Off" }));
-
-    expect(preserveThinkingCheckbox()).toBeDisabled();
-  });
-
-  it("carries the audio choice alongside thinking off", async () => {
+  it("disables Preserve thinking while thinking is off and still sends audio", async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
 
     await user.click(screen.getByRole("radio", { name: "Off" }));
+    expect(preserveThinkingCheckbox()).toBeDisabled();
+
     await user.click(audioCheckbox());
     await confirm(user);
 

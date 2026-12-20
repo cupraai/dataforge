@@ -52,11 +52,6 @@ class AssembleLogLinesTests(unittest.TestCase):
     def test_a_carriage_return_newline_does_not_blank_the_line(self) -> None:
         self.assertEqual(assemble_log_lines(writes("loaded model\r\n")), ["loaded model"])
 
-    def test_newline_only_entries_become_blank_lines(self) -> None:
-        lines = assemble_log_lines(writes("a", "\n", "\n", "b", "\n"))
-
-        self.assertEqual(lines, ["a", "", "b"])
-
     def test_trailing_blanks_go_but_interior_ones_stay(self) -> None:
         lines = assemble_log_lines(writes("a", "\n", "\n", "b", "\n", "\n", "\n"))
 

@@ -98,50 +98,9 @@ describe("JobFileResults", () => {
       "done.png",
       "skipped.png",
     ]);
+    expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
     expect(within(rows[0]).getByText("Write error")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Permission denied")).toBeInTheDocument();
-  });
-
-  it("displays failed, cancelled, completed, then skipped files", async () => {
-    const user = userEvent.setup();
-    fetchResults.mockResolvedValue([...results, makeResult("interrupted.png", "cancelled")]);
-    renderWithQueryClient(<JobFileResults job={cancelledJob} />);
-
-    await user.click(screen.getByRole("button", { name: /Per-file results/ }));
-
-    const rows = await screen.findAllByRole("listitem");
-    expect(rows.map((row) => row.querySelector(".job-file-results__name")?.textContent)).toEqual([
-      "broken.png",
-      "interrupted.png",
-      "done.png",
-      "skipped.png",
-    ]);
-  });
-
-  it("names no group for an outcome the job never produced", async () => {
-    const user = userEvent.setup();
-    fetchResults.mockResolvedValue([results[0]]);
-    renderWithQueryClient(
-      <JobFileResults job={{ ...finishedJob, stats: { total: 1, success: 1 } }} />,
-    );
-
-    await user.click(screen.getByRole("button", { name: /Per-file results/ }));
-
-    expect(await screen.findByText("Completed")).toBeInTheDocument();
-    expect(screen.queryByText("Failed")).not.toBeInTheDocument();
-    expect(screen.queryByText("Skipped", { selector: "p" })).not.toBeInTheDocument();
-  });
-
-  it("still shows a file and its status when rows cannot be opened", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(<JobFileResults job={finishedJob} />);
-
-    await user.click(screen.getByRole("button", { name: /1 failed/ }));
-
-    const rows = await screen.findAllByRole("listitem");
-    expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(rows[0]).getByText("broken.png")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Write error")).toBeInTheDocument();
   });
 
   it("retries only the files that failed", async () => {
