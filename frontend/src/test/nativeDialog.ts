@@ -1,4 +1,4 @@
-// jsdom has no modal lifecycle. Browser E2E tests cover native focus containment and inertness.
+// jsdom has no modal lifecycle, so native focus containment and inertness go untested here.
 const dialogs: HTMLDialogElement[] = [];
 const openers = new WeakMap<HTMLDialogElement, Element | null>();
 

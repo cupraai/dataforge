@@ -196,6 +196,7 @@ describe("edit identity", () => {
     ["an exposure change", draft({ adjust: { ...RESTING_ADJUST, exposure: 0.2 } })],
     ["a noise reduction", draft({ adjust: { ...RESTING_ADJUST, noise_reduction: 0.3 } })],
     ["a hue turn", draft({ adjust: { ...RESTING_ADJUST, hue: 30 } })],
+    ["a style effect", draft({ effect: { preset: "golden", strength: 0.5 } })],
   ])("%s is a real edit on its own", (_label, value) => {
     expect(isIdentityEdit(value)).toBe(false);
   });
@@ -307,6 +308,12 @@ describe("specsEqual", () => {
     ],
     ["a crop against none", spec({ crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }), spec()],
     ["a tool", spec({ adjust: { ...RESTING_ADJUST, contrast: 0.2 } }), spec()],
+    ["an effect against none", spec({ effect: { preset: "noir", strength: 1 } }), spec()],
+    [
+      "the effect's strength",
+      spec({ effect: { preset: "noir", strength: 1 } }),
+      spec({ effect: { preset: "noir", strength: 0.5 } }),
+    ],
     [
       "the wand's amount",
       spec({ auto_adjust: { amount: 0.5, suggestion: { ...RESTING_ADJUST } } }),

@@ -375,7 +375,7 @@ describe("GalleryItemDialog", () => {
       );
     });
 
-    it("locks the header and refuses to close while the frame uploads", async () => {
+    it("locks the header and refuses to close while the frame uploads, then unlocks", async () => {
       const user = userEvent.setup();
       let releaseImport: (() => void) | undefined;
       importFilesMock.mockImplementation(
@@ -405,6 +405,10 @@ describe("GalleryItemDialog", () => {
 
       releaseImport?.();
       await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+      const save = await within(dialog).findByRole("button", { name: "Save frame" });
+      expect(save).toBeEnabled();
+      expect(save).not.toHaveAttribute("aria-busy");
+      expect(within(dialog).getByRole("button", { name: "Close" })).toBeEnabled();
     });
   });
 });

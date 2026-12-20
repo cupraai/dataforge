@@ -73,7 +73,7 @@ DataForge/
 │   └── data/               SQLite, thumbnails, and models (gitignored)
 ├── frontend/               React UI
 │   ├── src/shared/         Shared modules and generated API files
-│   ├── e2e/                Playwright end-to-end tests
+│   ├── e2e/                Playwright smoke test
 │   └── dist/               Production build (gitignored)
 ├── scripts/                Launchers, checks, generation, and Git hooks
 ├── docs/                   User and contributor documentation
@@ -132,7 +132,7 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | `--fix` | Apply formatting and lint fixes |
 | `--scope backend` / `--scope frontend` | Check one side |
 | `--lint-only` | Skip tests but keep type checks |
-| `--e2e` | Also run the end-to-end tests after the frontend tests |
+| `--e2e` | Also run the end-to-end smoke test after the frontend tests |
 | `--no-coverage` | Skip coverage |
 
 - `--fix`. If it changes files, the run finishes but fails so you review them; rerun afterwards.
@@ -181,7 +181,7 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | Type check | `cd frontend && npm run typecheck` |
 | Tests | `cd frontend && npm test` |
 | Tests in watch mode | `cd frontend && npm run test:watch` |
-| End-to-end tests | `cd frontend && npm run test:e2e` |
+| End-to-end smoke test | `cd frontend && npm run test:e2e` |
 
 Before the first end-to-end run, install Chromium once with `npx playwright install chromium`.
 
@@ -199,21 +199,22 @@ The **Checks** workflow has three jobs: backend, frontend, and end-to-end.
 
 - **Backend** runs the scoped checks against the pinned FFmpeg 9.0.3.
 - **Frontend** generates files with Python, runs its scoped checks, and then `npm run build`. Vite reports asset sizes and gzip estimates in the build log.
-- **End-to-end** runs separately from `run_checks.py` and the pre-commit hook. Locally, `run_checks.py --e2e` adds the suite to a full run.
+- **End-to-end** runs the smoke test separately from `run_checks.py` and the pre-commit hook. Locally, `run_checks.py --e2e` adds it to a full run.
 
 **Python version.** All three jobs use the exact Python 3.14.11 release recorded in `.python-version`, as does Windows setup. Local setup and server startup accept any final Python 3.14.x and reject other release series and prereleases.
 
-**End-to-end suite**
+**End-to-end smoke test**
+
+`frontend/e2e/smoke.spec.ts` is the only browser test. It checks that the stack starts and works together, not any one feature; the unit and component tests cover behavior.
 
 - **Ports.** It drives Chromium against its own backend on port 18090 and Vite on 18091.
-- **Coverage.** The gallery, inspector, toolbar, captioning jobs, caption backups, folder instructions, review queues, media editing and generative fill, the video editor and preview playback, the workflow inspector, notifications, quick actions, and the jobs drawer.
+- **Scenario.** It opens a folder, auto-captions an image and a clip through the stand-in model, and checks the captions in the gallery, in their sidecars, and in the requests the model received. A reload then reads the captions and the finished job back.
 
 Results do not depend on what runs on the machine:
 
 - **Local service fixtures.** `scripts/e2e_backend.py` clears app settings from the environment and uses temporary storage.
-    - A stand-in model answers caption requests.
-    - The ComfyUI stub handles generative fill, including cancellation, and reports the service offline for connection checks.
-    - The AI-Toolkit stub returns HTTP 503.
+    - A stand-in model answers caption requests and records them for the test to read.
+    - The ComfyUI and AI-Toolkit stubs return HTTP 503.
 - **One folder per run.** `frontend/e2e/runDirectory.ts` makes a `dataforge-e2e-*` temp folder with an owner marker. A run deletes only folders whose marker names a process that has exited, so the last run's fixtures stay for inspection until the next run, and two runs never delete each other's.
 - **Two runs at once** still collide on the ports; the second fails to start.
 

@@ -689,6 +689,23 @@ describe("useGalleryQuery", () => {
 });
 
 describe("useGalleryQuery regex search", () => {
+  it("matches nothing for an invalid pattern and says so until it compiles", () => {
+    const { result } = renderHookWithQueryClient(() => useQueryInFolder(items));
+
+    act(() => {
+      result.current.setSearchRegex(true);
+      result.current.setSearchQuery("a[");
+    });
+    expect(result.current.filteredItems).toEqual([]);
+    expect(result.current.filterEmptyState?.title).toBe("Invalid regular expression");
+
+    act(() => {
+      result.current.setSearchQuery("a[.]png");
+    });
+    expect(result.current.filteredItems.map((entry) => entry.name)).toEqual(["a.png"]);
+    expect(result.current.filterEmptyState?.title).not.toBe("Invalid regular expression");
+  });
+
   it("shows nothing for a pattern that runs out of time, and says why", async () => {
     // A worker that never answers, as one stuck backtracking would not.
     class SilentWorker {

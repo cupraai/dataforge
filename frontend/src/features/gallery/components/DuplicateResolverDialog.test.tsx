@@ -287,6 +287,16 @@ describe("DuplicateResolverDialog", () => {
     expect(screen.getByRole("button", { name: "Resolve" })).toBeInTheDocument();
   });
 
+  it("lays a group of six out in three columns", () => {
+    const names = ["a.png", "b.png", "c.png", "d.png", "e.png", "f.png"];
+    renderDialog({ groups: [group({ members: names.map((name) => member(name)) })] });
+
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(screen.getByRole("radiogroup", { name: "Which file to keep" })).toHaveStyle({
+      "--duplicate-columns": "3",
+    });
+  });
+
   it("deletes without a dialog where the Recycle Bin catches the files", async () => {
     const user = userEvent.setup();
     renderDialog();

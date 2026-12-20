@@ -31,18 +31,30 @@ describe("AdjustTools", () => {
     expect(screen.getByRole("tab", { name: "Saturation" })).toHaveFocus();
   });
 
-  it("reads Auto once and lets a second click turn it off", async () => {
+  it("names each tab after its value, and a resting tool after itself", () => {
+    const values = { ...RESTING_ADJUST, exposure: 0.3, shadows: 0.2, warmth: -0.2, hue: 15 };
+    render(<AdjustTools controls={makeAdjustControls({ values })} disabled={false} />);
+
+    for (const name of ["Exposure, +30", "Shadows, +20", "Warmth, -20", "Hue, +15°", "Contrast"]) {
+      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("reads Auto once, shows its amount and what it added, and a second click turns it off", async () => {
     const user = userEvent.setup();
     const controls = makeAdjustControls();
     const view = render(<AdjustTools controls={controls} disabled={false} />);
     await user.click(screen.getByRole("tab", { name: "Auto" }));
     expect(controls.activateAuto).toHaveBeenCalledTimes(1);
+    const suggestion = { ...RESTING_ADJUST, exposure: 0.25 };
     view.rerender(
       <AdjustTools
-        controls={{ ...controls, auto: { amount: 0.5, suggestion: RESTING_ADJUST } }}
+        controls={{ ...controls, values: suggestion, auto: { amount: 0.5, suggestion } }}
         disabled={false}
       />,
     );
+    expect(screen.getByRole("tab", { name: "Exposure, +25" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Auto" })).toHaveAttribute("aria-valuetext", "50");
     await user.click(screen.getByRole("tab", { name: "Auto, 50" }));
     expect(controls.deactivateAuto).toHaveBeenCalledTimes(1);
   });

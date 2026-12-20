@@ -16,7 +16,15 @@ import image_edit
 import schemas
 from automation.strip_metadata import iter_png_chunks, strip_file_metadata
 from media_claims import claim
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, MaskRegion, SizeFit
+from schemas import (
+    AutoAdjust,
+    ColorAdjust,
+    EditCropRect,
+    ImageEditSpec,
+    MaskRegion,
+    SizeFit,
+    StyleEffect,
+)
 from testing_fixtures import (
     TempMediaFolder,
     make_png_bytes,
@@ -494,6 +502,7 @@ class IdentitySpecTests(unittest.TestCase):
             ImageEditSpec(rotate=90),
             ImageEditSpec(scale=0.5),
             ImageEditSpec(fit=SizeFit(megapixels=1.0, multiple=8)),
+            ImageEditSpec(effect=StyleEffect(preset="blue_hour", strength=0.99)),
         ):
             with self.subTest(spec=spec):
                 self.assertFalse(image_edit.is_identity_spec(spec))
@@ -563,6 +572,17 @@ class RenderAdjustTests(unittest.TestCase):
 
         self.assertGreater(warm[0], cool[0])
         self.assertLess(warm[2], cool[2])
+
+    def test_a_cool_effect_alone_raises_blue_against_red(self) -> None:
+        source = graded()
+        red, _, blue = channel_means(source)
+
+        styled = image_edit.render_image_edit(
+            source, ImageEditSpec(effect=StyleEffect(preset="blue_hour", strength=0.99))
+        )
+        styled_red, _, styled_blue = channel_means(styled)
+
+        self.assertGreater(styled_blue - styled_red, blue - red + 10)
 
     def test_a_hue_turn_moves_red_toward_green(self) -> None:
         red = Image.new("RGB", (4, 4), (255, 0, 0))
@@ -677,6 +697,15 @@ class ApplyImageEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png")
             spec = ImageEditSpec(rotate=180, mirror_v=True, scale=0.5)
+
+            image_edit.apply_image_edit(media, spec)
+
+            self.assertEqual(image_edit.read_image_edit_spec(media), spec)
+
+    def test_an_effect_alone_survives_for_the_next_time_the_editor_opens(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "photo.png")
+            spec = ImageEditSpec(effect=StyleEffect(preset="blue_hour", strength=0.99))
 
             image_edit.apply_image_edit(media, spec)
 

@@ -40,6 +40,24 @@ describe("MenuItem", () => {
     expect(plain.parentElement).toHaveRole("menuitem");
   });
 
+  it("sizes in a reserved label and count without showing or naming them", () => {
+    render(
+      <MenuItem
+        kind="radio"
+        label="Edited"
+        count={3}
+        reserve={{ label: "Unedited", count: 12 }}
+        onSelect={vi.fn<() => void>()}
+      />,
+    );
+
+    const item = screen.getByRole("menuitemradio");
+    expect(item).toHaveAccessibleName(/^Edited\s*3$/);
+    const reserved = Array.from(item.querySelectorAll(".menu__reserve"));
+    expect(reserved.map((element) => element.textContent)).toEqual(["Unedited", "12"]);
+    for (const element of reserved) expect(element).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("marks the current place and runs its action on click", async () => {
     const onSelect = vi.fn<() => void>();
     render(<MenuItem icon={iconFolder} label="Photos" current onSelect={onSelect} />);

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -91,6 +92,14 @@ function renderToolbar(props: Partial<typeof defaultProps> = {}) {
   return render(<Toolbar {...defaultProps} {...props} />);
 }
 
+/** Owns the query as the gallery does, so typing and clearing reach the field. */
+function SearchHarness() {
+  const [searchQuery, setSearchQuery] = useState("");
+  return (
+    <Toolbar {...defaultProps} searchQuery={searchQuery} onSearchQueryChange={setSearchQuery} />
+  );
+}
+
 describe("Toolbar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -157,6 +166,50 @@ describe("Toolbar", () => {
     expect(search).toHaveFocus();
     expect(search.selectionStart).toBe(0);
     expect(search.selectionEnd).toBe("sunset".length);
+  });
+
+  it("expands search while focused or holding a query, and collapses once cleared and blurred", async () => {
+    const user = userEvent.setup();
+    render(<SearchHarness />);
+    const search = screen.getByRole("searchbox", {
+      name: "Search files and folders by name or caption",
+    });
+    const field = search.closest(".toolbar__search");
+    expect(field).toHaveClass("toolbar__search--collapsed");
+
+    await user.click(search);
+    expect(field).toHaveClass("toolbar__search--expanded");
+
+    await user.type(search, "photo");
+    await user.click(document.body);
+    expect(search).not.toHaveFocus();
+    expect(field).toHaveClass("toolbar__search--expanded");
+
+    await user.keyboard("{Control>}f{/Control}");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(field).toHaveClass("toolbar__search--expanded");
+
+    await user.click(document.body);
+    expect(field).toHaveClass("toolbar__search--collapsed");
+  });
+
+  it("explains the search toggles in a tooltip, and drops it while the field is focused", async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+    const search = screen.getByRole("searchbox", {
+      name: "Search files and folders by name or caption",
+    });
+
+    await user.hover(search);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("Include file and folder names");
+    expect(tooltip).toHaveTextContent("Use regular expressions");
+
+    await user.keyboard("{Control>}f{/Control}");
+    expect(search).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 
   it("tracks the query length so the expanded field can grow with it", () => {
@@ -354,6 +407,19 @@ describe("Toolbar", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "Edited files (3)" }));
 
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("edited");
+  });
+
+  // Sized in but never shown, so turning on Invert leaves the menu's width alone.
+  it("holds room in the Edited files row for the Unedited label and its count", async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+
+    await user.click(screen.getByRole("button", { name: "Filter media" }));
+    const edited = screen.getByRole("menuitemradio", { name: "Edited files (3)" });
+    const reserved = Array.from(edited.querySelectorAll(".menu__reserve"));
+
+    expect(reserved.map((element) => element.textContent)).toEqual(["Unedited", "2"]);
+    for (const element of reserved) expect(element).toHaveAttribute("aria-hidden", "true");
   });
 
   it("picks an inverted filter through Invert", async () => {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as api from "@/features/gallery/api/captions";
 import { literalMatchHighlight } from "@/shared/lib/codeEditorQueryHighlight";
+import { formatModifiedAt } from "@/shared/lib/format";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
@@ -232,10 +233,13 @@ describe("IssueResolverDialog", () => {
     expect(within(dialog).queryByRole("listitem")).not.toBeInTheDocument();
   });
 
-  it("shows resolution and aspect ratio in the meta row", async () => {
+  it("shows the modified date, resolution and aspect ratio in the meta row", async () => {
+    const modifiedAt = "2026-03-15T14:30:00.000Z";
     render(
       <IssueResolverDialog
-        items={[makeIssueItem("sunset.png", { width: 1920, height: 1080 })]}
+        items={[
+          makeIssueItem("sunset.png", { width: 1920, height: 1080, modified_at: modifiedAt }),
+        ]}
         index={0}
         onClose={vi.fn<() => void>()}
         onIndexChange={vi.fn<(index: number) => void>()}
@@ -248,6 +252,8 @@ describe("IssueResolverDialog", () => {
     });
     const meta = within(dialog).getByRole("group", { name: "Media details" });
 
+    expect(within(meta).getByText("Modified")).toBeInTheDocument();
+    expect(within(meta).getByText(formatModifiedAt(modifiedAt)!)).toBeInTheDocument();
     expect(meta).toHaveTextContent("2.1 MP");
     expect(meta).toHaveTextContent("1,920×1,080px");
     expect(meta).toHaveTextContent("16:9");
@@ -816,6 +822,7 @@ describe("IssueResolverDialog", () => {
 
   it.each(["Back", "Skip"])("asks before %s discards caption edits", async (action) => {
     const user = userEvent.setup();
+    const saveCaption = vi.spyOn(api, "saveCaption");
     const onIndexChange = vi.fn<(index: number) => void>();
     render(
       <IssueResolverDialog
@@ -837,6 +844,8 @@ describe("IssueResolverDialog", () => {
     await user.click(screen.getByRole("button", { name: action }));
     await user.click(await screen.findByRole("button", { name: "Discard" }));
     expect(onIndexChange).toHaveBeenCalledExactlyOnceWith(action === "Back" ? 0 : 2);
+    // Discarding throws the draft away rather than writing it on the way out.
+    expect(saveCaption).not.toHaveBeenCalled();
   });
 
   it("presents an item resolved earlier in the session as settled, not outstanding", async () => {

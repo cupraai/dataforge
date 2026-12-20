@@ -1363,6 +1363,33 @@ class SamplingPassTests(unittest.TestCase):
             result = extract_workflow_prompts(_write(root, "storm_00001_.png", graph, workflow))
         return result.branches[0]
 
+    def test_passes_and_the_output_are_named_by_their_titles(self) -> None:
+        graph = _two_pass_graph(True)
+        for node_id, title in (
+            ("4", "Base pass"),
+            ("7", "Refine pass"),
+            ("10", "Landscape render"),
+        ):
+            graph[node_id]["_meta"] = {"title": title}
+
+        branch = self._branch(graph)
+
+        self.assertEqual(branch.label, "Landscape render")
+        self.assertEqual([stage.label for stage in branch.stages], ["Base pass", "Refine pass"])
+        passes = [node.label for node in branch.map if node.kind == "pass"]
+        self.assertEqual(passes, ["Base pass", "Refine pass"])
+
+    def test_a_blank_title_falls_back_to_the_class_name(self) -> None:
+        graph = _two_pass_graph(True)
+        for node_id in ("4", "10"):
+            graph[node_id]["_meta"] = {"title": "   "}
+
+        branch = self._branch(graph)
+
+        self.assertEqual(branch.label, "SaveImage")
+        self.assertEqual(branch.stages[0].label, "KSampler")
+        self.assertEqual([node.label for node in branch.map if node.id == "4"], ["KSampler"])
+
     def test_a_switched_off_pass_is_reported_as_skipped_with_its_own_settings(self) -> None:
         branch = self._branch(_two_pass_graph(False))
 

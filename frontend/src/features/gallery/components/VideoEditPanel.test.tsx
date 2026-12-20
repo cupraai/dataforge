@@ -190,10 +190,18 @@ describe("VideoEditPanel", () => {
       ["Crop & size", { scale: 0.5 }],
       ["Blur", { masks: [newMaskDraft("blur", 0.12, 0)] }],
       ["Color", { adjust: { ...RESTING_ADJUST, definition: 0.4 } }],
+      ["Effects", { effect: { preset: "glacier" as const, strength: 1 } }],
     ])("marks %s when it holds a value", (label, overrides) => {
       renderPanel(makeEdit({ draft: { ...emptyDraft(12), ...overrides } }));
 
       expect(screen.getByRole("tab", { name: `${label}, changed` })).toBeInTheDocument();
+    });
+
+    it("names every tool plainly while each is at its default", () => {
+      renderPanel(makeEdit());
+
+      expect(screen.getByRole("tab", { name: "Effects" })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /, changed$/ })).not.toBeInTheDocument();
     });
   });
 

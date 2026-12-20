@@ -214,6 +214,20 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
             self.assertFalse((root / ".backup").exists())
 
+    def test_backup_off_leaves_an_existing_backup_untouched(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            write_txt_caption(media, "a dog")
+            (root / ".backup").mkdir()
+            earlier = root / ".backup" / "photo.txt"
+            earlier.write_text("An earlier caption backup.", encoding="utf-8")
+
+            result = run_replace_captions_job(root, search="dog", replacement="cat", backup=False)
+
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(media.with_suffix(".txt").read_text(encoding="utf-8").strip(), "a cat")
+            self.assertEqual(earlier.read_text(encoding="utf-8"), "An earlier caption backup.")
+
     def test_refreshes_existing_backup_before_each_edit(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")

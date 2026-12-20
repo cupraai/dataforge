@@ -1,10 +1,19 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import * as captionsApi from "@/features/gallery/api/captions";
+import * as imageEditApi from "@/features/gallery/api/imageEdit";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
+import { stubImageElement } from "@/test/imageElement";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
+import { installThumbnailImages } from "@/test/thumbnailImages";
 import type { FolderResponse } from "@/shared/types";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 const issueFolder: FolderResponse = {
   ...homeFolder,
@@ -451,5 +460,166 @@ describe("App: gallery item dialog", () => {
     expect(
       within(dialog).queryByRole("button", { name: /^Review candidate for / }),
     ).not.toBeInTheDocument();
+  });
+  it("keeps the typed name and renames nothing while the caption cannot be saved", async () => {
+    const user = userEvent.setup();
+    const { requestsTo, fetchMock } = installMockBackend();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
+    const dialog = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    const save = vi.spyOn(captionsApi, "saveCaption").mockRejectedValue(new Error("Write failed"));
+    const caption = within(dialog).getByLabelText("Caption for sunset.png");
+    await user.clear(caption);
+    await user.type(caption, "Golden hour");
+    await user.click(within(dialog).getByRole("button", { name: "Rename sunset.png" }));
+
+    const rename = await screen.findByRole("dialog", { name: "Rename file" });
+    const input = within(rename).getByLabelText("File name");
+    await user.clear(input);
+    await user.type(input, "dusk");
+    await user.click(within(rename).getByRole("button", { name: "Rename" }));
+
+    expect(await within(rename).findByRole("alert")).toHaveTextContent(
+      "The caption could not be saved",
+    );
+    expect(input).toHaveValue("dusk");
+    const renameUrl = `/api/media/rename?path=${encodeURIComponent(`${HOME_PATH}\\sunset.png`)}&name=dusk`;
+    expect(requestsTo(renameUrl, "POST")).toHaveLength(0);
+
+    save.mockRestore();
+    await user.click(within(rename).getByRole("button", { name: "Rename" }));
+
+    const renamed = await screen.findByRole("complementary", { name: "Viewing dusk.png" });
+    expect(screen.queryByRole("dialog", { name: "Rename file" })).not.toBeInTheDocument();
+    expect(requestsTo(renameUrl, "POST")).toHaveLength(1);
+    expect(renamed).toBeVisible();
+    // The caption is written under the old name first, so the rename carries it along.
+    const requests = fetchMock.mock.calls.map(([input, init]) => [init?.method, String(input)]);
+    const captionSave = requests.findIndex(
+      ([method, url]) => method === "PUT" && url?.startsWith("/api/caption?"),
+    );
+    expect(JSON.parse(fetchMock.mock.calls[captionSave][1]?.body as string)).toMatchObject({
+      text: "Golden hour",
+    });
+    expect(requests[captionSave][1]).toContain(encodeURIComponent(`${HOME_PATH}\\sunset.png`));
+    expect(captionSave).toBeLessThan(
+      requests.findIndex(([method, url]) => method === "POST" && url === renameUrl),
+    );
+  });
+
+  it("asks once when browser Back would lose an unapplied image edit", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const restoreImage = stubImageElement();
+    vi.spyOn(imageEditApi, "fetchImageEditState").mockImplementation(async (path) => ({
+      path,
+      has_backup: false,
+      spec: null,
+    }));
+    renderApp();
+    try {
+      // Home, then Vacation, then Home again: Back leads to Vacation.
+      await user.click(await screen.findByRole("button", { name: /Vacation/ }));
+      await screen.findByRole("button", { name: "View lake.png" });
+      await user.click(screen.getByRole("button", { name: "Photos" }));
+      await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
+      const inspector = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      await user.click(within(inspector).getByRole("button", { name: "Edit sunset.png" }));
+      const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+      fireEvent.load(dialog.querySelector("img")!);
+      await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
+      await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+      const canvas = () => dialog.querySelector(".image-edit-stage__canvas");
+      expect(canvas()).toHaveStyle({ "--edit-rotate": "90deg" });
+
+      act(() => window.history.back());
+      await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      await user.keyboard("{ArrowRight}");
+      expect(canvas()).toHaveStyle({ "--edit-rotate": "90deg" });
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("alertdialog", { name: "Discard changes?" }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole("dialog", { name: "Viewing sunset.png" })).toBeVisible();
+      expect(canvas()).toHaveStyle({ "--edit-rotate": "90deg" });
+
+      act(() => window.history.back());
+      const confirm = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      await user.click(within(confirm).getByRole("button", { name: "Discard" }));
+
+      expect(await screen.findByRole("button", { name: "View lake.png" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Viewing sunset.png" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    } finally {
+      restoreImage();
+    }
+  });
+
+  it.each([
+    ["Pending candidates", installCandidateBackend, "Review candidate 1 of 2"],
+    ["Duplicate groups", installDuplicateBackend, "Resolve duplicate group 1 of 2"],
+  ])("opens the %s review from the Review menu", async (row, install, name) => {
+    const user = userEvent.setup();
+    install();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^Review / }));
+    await user.click(await screen.findByRole("menuitem", { name: new RegExp(`^${row}`) }));
+
+    expect(await screen.findByRole("dialog", { name })).toBeInTheDocument();
+  });
+
+  it("marks only the inspected card, across display modes, until the inspector closes", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    const card = (name: string) => screen.getByRole("button", { name: `View ${name}` });
+
+    await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
+    const inspector = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    expect(card("sunset.png")).toHaveAttribute("data-inspected");
+    expect(card("beach.jpg")).not.toHaveAttribute("data-inspected");
+    expect(card("waves.mp4")).not.toHaveAttribute("data-inspected");
+
+    await user.click(screen.getByRole("button", { name: "Display mode" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Small cards" }));
+    await waitFor(() => expect(card("sunset.png")).toHaveClass("card--small"));
+    expect(card("sunset.png")).toHaveAttribute("data-inspected");
+    expect(card("beach.jpg")).not.toHaveAttribute("data-inspected");
+
+    await user.click(within(inspector).getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(card("sunset.png")).not.toHaveAttribute("data-inspected"));
+    expect(document.querySelector("[data-inspected]")).toBeNull();
+  });
+
+  it("holds new thumbnails while the expanded view covers the gallery", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("gallery-focus-view", "true");
+    const loads = installThumbnailImages();
+    const { renameItem } = installMockBackend();
+    renderApp();
+    const requested = (name: string) =>
+      loads.images.filter(
+        (image) =>
+          image.src.includes("/api/thumbnail") &&
+          image.src.includes(encodeURIComponent(`${HOME_PATH}\\${name}`)),
+      );
+
+    await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
+    const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+    renameItem(HOME_PATH, "beach.jpg", "shore.jpg");
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "View shore.jpg", hidden: true }),
+      ).toBeInTheDocument(),
+    );
+    expect(requested("shore.jpg")).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(requested("shore.jpg")).toHaveLength(1));
   });
 });

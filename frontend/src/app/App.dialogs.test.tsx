@@ -136,6 +136,21 @@ describe("App: dialogs", () => {
     expect(await screen.findByRole("button", { name: "Edit instructions" })).toBeInTheDocument();
   });
 
+  it("returns focus to Tools once a changed auto-caption form is closed and discarded", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+
+    const dialog = await openAutoCaptionDialog(user);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Caption audio" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    const confirmation = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    await user.click(within(confirmation).getByRole("button", { name: "Discard" }));
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tools" })).toHaveFocus());
+  });
+
   it("asks for confirmation before starting an auto-caption job", async () => {
     const user = userEvent.setup();
     const { fetchMock } = installMockBackend();

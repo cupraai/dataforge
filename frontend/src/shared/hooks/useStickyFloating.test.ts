@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { createRef } from "react";
 import { useStickyFloating } from "./useStickyFloating";
@@ -62,6 +62,26 @@ describe("useStickyFloating", () => {
     await waitFor(() => {
       expect(result.current).toBe(true);
     });
+  });
+
+  it("follows the scroll root as the element docks and comes back to rest", async () => {
+    const { sentinelRef, elementRef } = setup(150, 150);
+    const sentinel = sentinelRef.current!;
+    const element = elementRef.current!;
+    const { result } = renderHook(() => useStickyFloating(sentinelRef, elementRef));
+    await waitFor(() => {
+      expect(result.current).toBe(false);
+    });
+
+    mockRect(sentinel, 40, 40);
+    mockRect(element, 160, 250);
+    fireEvent.scroll(sentinel.parentElement!);
+    expect(result.current).toBe(true);
+
+    mockRect(sentinel, 150, 150);
+    mockRect(element, 150, 240);
+    fireEvent.scroll(sentinel.parentElement!);
+    expect(result.current).toBe(false);
   });
 
   it("ignores sub-pixel layout drift", async () => {

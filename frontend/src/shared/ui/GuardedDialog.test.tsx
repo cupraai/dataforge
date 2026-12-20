@@ -50,4 +50,17 @@ describe("GuardedDialog", () => {
       expect(onConfirm).not.toHaveBeenCalled();
     },
   );
+
+  it("marks the discard confirmation as stacked above the dialog, and not the dialog", async () => {
+    const user = userEvent.setup();
+    renderDialog({ unsavedChanges: true });
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Only the base dialog blurs the page; a stacked one only dims the dialog beneath it.
+    const confirmation = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    expect(confirmation).toHaveAttribute("data-dialog-stacked");
+    // `hidden: true` because the dialog is suspended out of the tree while it asks.
+    expect(screen.getByRole("dialog", { hidden: true })).not.toHaveAttribute("data-dialog-stacked");
+  });
 });

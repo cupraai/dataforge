@@ -553,6 +553,58 @@ describe("GalleryItemDialog", () => {
       expect(edge.setPointerCapture).toHaveBeenCalledWith(1);
       expect(edge).toHaveAttribute("aria-valuenow", "400");
     });
+
+    it("steps the inspector width with the arrow keys, remembers it, and stops at its limits", async () => {
+      const user = userEvent.setup();
+      renderDocked();
+      const edge = await screen.findByRole("separator", { name: "Caption inspector width" });
+      expect(edge).toHaveAttribute("aria-valuenow", "380");
+
+      edge.focus();
+      await user.keyboard("{ArrowLeft}");
+      expect(edge).toHaveAttribute("aria-valuenow", "400");
+      expect(localStorage.getItem("workspace-inspector-width")).toBe("400");
+
+      await user.keyboard("{ArrowLeft>8/}");
+      expect(edge).toHaveAttribute("aria-valuenow", "520");
+      await user.keyboard("{ArrowRight>12/}");
+      expect(edge).toHaveAttribute("aria-valuenow", "320");
+      expect(localStorage.getItem("workspace-inspector-width")).toBe("320");
+    });
+
+    it("opens at the inspector width it remembered", async () => {
+      localStorage.setItem("workspace-inspector-width", "460");
+      renderDocked();
+
+      const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      expect(
+        within(panel).getByRole("separator", { name: "Caption inspector width" }),
+      ).toHaveAttribute("aria-valuenow", "460");
+      expect(panel).toHaveStyle({ "--inspector-width": "460px" });
+    });
+
+    it("opens as a dialog with paging and the caption below the docking width", async () => {
+      // Mirrors the stylesheet's breakpoint, which useMediaQuery reads through matchMedia.
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: 800 <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      renderDocked();
+
+      const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+      expect(within(dialog).getByRole("button", { name: "Previous item" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Next item" })).toBeInTheDocument();
+      expect(within(dialog).getByText("1 / 2")).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("textbox", { name: "Caption for sunset.png" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("separator", { name: "Caption inspector width" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("does not navigate with arrow keys while a child overlay is open", async () => {
@@ -631,6 +683,63 @@ describe("GalleryItemDialog", () => {
         await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
         cleanup();
       });
+
+      it.each(["the Close button", "Escape on Close"])(
+        "locks the panel while %s waits for the caption save, then closes once",
+        async (close) => {
+          const user = userEvent.setup();
+          let release!: (saved: CaptionSaveResponse) => void;
+          vi.spyOn(captionsApi, "saveCaption").mockReturnValue(
+            new Promise((resolve) => {
+              release = resolve;
+            }),
+          );
+          const props = renderKeyboardDialog({
+            ...docked,
+            onRenamed: vi.fn<(path: string, renamedPath: string) => void>(),
+          });
+          const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+          const caption = within(panel).getByRole("textbox", { name: "Caption for sunset.png" });
+          await waitFor(() => expect(caption).toHaveValue("Golden hour over the lake"));
+          await user.click(caption);
+          await user.keyboard(" at dusk");
+
+          const closeButton = within(panel).getByRole("button", { name: "Close" });
+          if (close === "the Close button") await user.click(closeButton);
+          else {
+            closeButton.focus();
+            await user.keyboard("{Escape}");
+          }
+
+          await waitFor(() => expect(panel).toHaveAttribute("inert"));
+          // Inert hides the panel from the accessibility tree, so the queries opt in to hidden.
+          expect(
+            within(panel).getByRole("button", { name: "Edit sunset.png", hidden: true }),
+          ).toBeDisabled();
+          expect(
+            within(panel).getByRole("button", { name: "Rename sunset.png", hidden: true }),
+          ).toBeDisabled();
+          await user.keyboard("{Enter}{ArrowRight}");
+          expect(props.onNext).not.toHaveBeenCalled();
+          expect(props.onClose).not.toHaveBeenCalled();
+
+          release({
+            description: "Golden hour over the lake at dusk",
+            has_description: true,
+            has_caption_file: true,
+            caption_status: "text",
+            caption_file: `${HOME_PATH}\\sunset.txt`,
+            issue_fixes: [],
+            rule_findings: [],
+            has_issue_file: false,
+          });
+          await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+          expect(screen.queryByRole("dialog", { name: "Rename file" })).not.toBeInTheDocument();
+          expect(
+            screen.queryByRole("alertdialog", { name: "Discard changes?" }),
+          ).not.toBeInTheDocument();
+        },
+      );
 
       it("leaves Escape to a text field outside the panel", async () => {
         const user = userEvent.setup();

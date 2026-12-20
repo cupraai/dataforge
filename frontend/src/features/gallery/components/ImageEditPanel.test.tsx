@@ -278,6 +278,7 @@ describe("ImageEditPanel", () => {
       ["Crop & size", draftWith({ scale: 0.5 })],
       ["Blur", draftWith({ masks: [newMaskDraft("blur", 0.12, 0)] })],
       ["Color", draftWith({ adjust: { ...RESTING_ADJUST, tint: 0.2 } })],
+      ["Effects", draftWith({ effect: { preset: "noir", strength: 0.5 } })],
     ])("says %s holds a value once it is off its default", (label, draft) => {
       // Collapsed, the tool is the only thing that can say it carries a change.
       renderPanel(makeEdit({ draft }));

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { stubDialogClock } from "@/test/dialogClock";
 import { HOME_PATH, VACATION_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -22,6 +23,7 @@ function currentPath() {
 
 afterEach(() => {
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe("App: keyboard shortcuts", () => {
@@ -119,6 +121,20 @@ describe("App: keyboard shortcuts", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("gives the shortcut list one Close button, and Enter after opening leaves it open", async () => {
+    const { passOpenGrace } = stubDialogClock();
+    const user = await renderAt();
+
+    await user.keyboard("?");
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(1);
+    passOpenGrace();
+    await user.keyboard("{Enter}");
+
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBe(dialog);
   });
 
   it("opens the shortcut list from the palette, which shows each row's keys", async () => {

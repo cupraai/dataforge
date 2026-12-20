@@ -15,14 +15,23 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 from pydantic import ValidationError
 
 import edit_sidecars
 import video_edit
-from color_adjust import adjust_lut
+from color_adjust import adjust_lut, adjust_pixels
 from constants import EDIT_STALE_SUFFIX, EDIT_TEMP_SUFFIX, VIDEO_EDIT_MUXERS
 from ffmpeg_run import FfmpegCancelled
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion, SizeFit, VideoEditSpec
+from schemas import (
+    AutoAdjust,
+    ColorAdjust,
+    EditCropRect,
+    MaskRegion,
+    SizeFit,
+    StyleEffect,
+    VideoEditSpec,
+)
 from testing_fixtures import TempMediaFolder, write_mp4_video
 
 SOURCE = Path("clip.mp4.bak")
@@ -545,6 +554,7 @@ class SpecHelperTests(unittest.TestCase):
             VideoEditSpec(volume=0.5),
             VideoEditSpec(volume=0.0),
             VideoEditSpec(transcode=True),
+            VideoEditSpec(effect=StyleEffect(preset="blue_hour", strength=0.99)),
             *(
                 VideoEditSpec(adjust=ColorAdjust(**{tool: 0.2}))
                 for tool in ColorAdjust.model_fields
@@ -804,10 +814,10 @@ class ApplyVideoEditTests(unittest.TestCase):
         self.probe = patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_the_lut_is_written_where_ffmpeg_runs(self) -> None:
+    def _written_cube(self, spec: VideoEditSpec) -> tuple[str, list[str]]:
+        """The cube ffmpeg found beside it, and the command it ran."""
         cubes: list[str] = []
         commands: list[list[str]] = []
-        adjust = ColorAdjust(exposure=0.3, warmth=0.2)
 
         def run(command, *, cwd, **_kwargs):
             cube = Path(cwd) / video_edit.ADJUST_CUBE_NAME
@@ -821,9 +831,16 @@ class ApplyVideoEditTests(unittest.TestCase):
                 patch("video_edit.run_ffmpeg", side_effect=run),
                 patch("video_edit.probe_stream_color", return_value=video_edit.StreamColor()),
             ):
-                video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust), ffmpeg="ffmpeg")
+                video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
 
-        lines = cubes[0].splitlines()
+        return cubes[0], commands[0]
+
+    def test_the_lut_is_written_where_ffmpeg_runs(self) -> None:
+        adjust = ColorAdjust(exposure=0.3, warmth=0.2)
+
+        cube, command = self._written_cube(VideoEditSpec(adjust=adjust))
+
+        lines = cube.splitlines()
         lut = adjust_lut(adjust)
         self.assertEqual(lines[0], f"LUT_3D_SIZE {lut.shape[0]}")
         self.assertEqual(len(lines), 1 + lut.shape[0] ** 3)
@@ -831,7 +848,16 @@ class ApplyVideoEditTests(unittest.TestCase):
         self.assertAlmostEqual(green, float(lut[0, 0, 1, 1]), places=5)
         self.assertAlmostEqual(red, float(lut[0, 0, 1, 0]), places=5)
         self.assertAlmostEqual(blue, float(lut[0, 0, 1, 2]), places=5)
-        self.assertIn(f"lut3d=file={video_edit.ADJUST_CUBE_NAME}", " ".join(commands[0]))
+        self.assertIn(f"lut3d=file={video_edit.ADJUST_CUBE_NAME}", " ".join(command))
+
+    def test_an_effect_alone_writes_the_lut_of_the_style_over_a_resting_grade(self) -> None:
+        effect = StyleEffect(preset="blue_hour", strength=0.99)
+
+        cube, _ = self._written_cube(VideoEditSpec(effect=effect))
+
+        written = np.loadtxt(cube.splitlines()[1:])
+        expected = adjust_lut(ColorAdjust(), effect=effect).reshape(-1, 3)
+        np.testing.assert_allclose(written, expected, atol=1e-5)
 
     def _render(self, content: bytes = b"rendered"):
         def run(command, **_kwargs):
@@ -1100,6 +1126,101 @@ class TranscodeTests(unittest.TestCase):
             self.assertEqual(_video_codec(media), "h264")
             self.assertEqual(_video_codec(edit_sidecars.backup_path_for(media)), "mpeg4")
             self.assertTrue(video_edit.read_edit_spec(media).transcode)
+
+
+#: Flat 16-pixel patches, so each centre is clear of 4:2:0 chroma bleed and block edges.
+PARITY_PATCHES = ((180, 90, 60), (60, 120, 200), (128, 128, 128), (90, 160, 70))
+PATCH_SIDE = 16
+
+
+def _decoded_patches(executable: str, media: Path) -> np.ndarray:
+    """The first frame read as a browser reads a tagged BT.709 limited-range stream."""
+    raw = subprocess.run(
+        [
+            executable,
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            str(media),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=in_color_matrix=bt709:in_range=tv,format=rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    ).stdout
+    frame = np.frombuffer(raw, np.uint8).reshape(PATCH_SIDE, -1, 3).astype(np.float64)
+    quarter = PATCH_SIDE // 4
+    rows = slice(quarter, PATCH_SIDE - quarter)
+    return np.array(
+        [
+            frame[rows, start + quarter : start + PATCH_SIDE - quarter].mean(axis=(0, 1))
+            for start in range(0, frame.shape[1], PATCH_SIDE)
+        ]
+    )
+
+
+class AdjustRenderParityTests(unittest.TestCase):
+    """What ffmpeg writes is what the pixel function, and so the preview, promised."""
+
+    def test_a_limited_range_clip_renders_as_the_pixel_function_predicts(self) -> None:
+        from ffmpeg_bin import ffmpeg_path
+
+        executable = ffmpeg_path()
+        if executable is None:
+            self.skipTest("ffmpeg is not available")
+        patches = np.array(PARITY_PATCHES, dtype=np.uint8)
+        frame = np.repeat(np.repeat(patches[None], PATCH_SIDE, axis=0), PATCH_SIDE, axis=1)
+        for label, adjust in (
+            ("exposure", ColorAdjust(exposure=0.3)),
+            ("vibrance", ColorAdjust(vibrance=0.5)),
+        ):
+            with self.subTest(label), TempMediaFolder() as root:
+                media = root / "clip.mp4"
+                subprocess.run(
+                    [
+                        executable,
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-f",
+                        "rawvideo",
+                        "-pix_fmt",
+                        "rgb24",
+                        "-s",
+                        f"{frame.shape[1]}x{frame.shape[0]}",
+                        "-r",
+                        "10",
+                        "-i",
+                        "-",
+                        "-vf",
+                        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                        "-c:v",
+                        "libx264",
+                        "-crf",
+                        "12",
+                        *("-colorspace", "bt709", "-color_primaries", "bt709"),
+                        *("-color_trc", "bt709", "-color_range", "tv"),
+                        str(media),
+                    ],
+                    input=frame.tobytes() * 5,
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                source = _decoded_patches(executable, media)
+
+                video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust))
+
+                predicted = adjust_pixels(source / 255.0, adjust) * 255.0
+                rendered = _decoded_patches(executable, media)
+                np.testing.assert_allclose(rendered, predicted, atol=2.0)
 
 
 if __name__ == "__main__":

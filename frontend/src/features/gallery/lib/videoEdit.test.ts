@@ -211,6 +211,7 @@ describe("edit identity", () => {
     ["a definition adjustment", { adjust: { ...RESTING_ADJUST, definition: 0.4 } }],
     ["a crop", { crop: { x: 0, y: 0, width: 0.5, height: 1 } }],
     ["a blur region", { masks: [newMaskDraft("blur", 0.12, 0)] }],
+    ["a style effect", { effect: { preset: "glacier" as const, strength: 0.5 } }],
   ])("counts %s as an edit", (_label, overrides) => {
     expect(isIdentityEdit(draft(overrides), 12)).toBe(false);
   });
@@ -239,6 +240,7 @@ describe("wire conversion", () => {
       adjust: { ...RESTING_ADJUST, warmth: 0.4, hue: 30, noise_reduction: 0.5 },
       autoAdjust: { amount: 0.5, suggestion: { ...RESTING_ADJUST, warmth: 0.2 } },
       crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+      effect: { preset: "moonlight", strength: 0.65 },
     });
 
     expect(draftFromSpec(toVideoEditSpec(original, 12), 12)).toEqual(original);
@@ -309,6 +311,7 @@ describe("specsEqual", () => {
       "the wand's reading",
       { auto_adjust: { amount: 0.5, suggestion: { ...RESTING_ADJUST, tint: 0.1 } } },
     ],
+    ["an effect", { effect: { preset: "cinema" as const, strength: 1 } }],
   ])("sees a change of %s", (_label, overrides) => {
     expect(specsEqual(base(), { ...base(), ...overrides })).toBe(false);
   });

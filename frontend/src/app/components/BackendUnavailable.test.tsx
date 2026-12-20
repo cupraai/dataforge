@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { useQuery } from "@tanstack/react-query";
 import { BACKEND_UNREACHABLE, NetworkError } from "@/shared/api/http";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
+import { getTopModalDialog } from "@/shared/lib/modalDialogs";
+import { DialogShell } from "@/shared/ui/DialogShell";
 import { installFakeEventSource } from "@/test/fakeEventSource";
 import { queryWrapper } from "@/test/queryClient";
 import { BackendUnavailable, HEALTH_TIMEOUT_MS } from "./BackendUnavailable";
@@ -60,6 +63,32 @@ describe("BackendUnavailable", () => {
     expect(screen.getByRole("alertdialog", { name: BACKEND_UNREACHABLE.title })).toHaveAttribute(
       "open",
     );
+  });
+
+  it("stays above an open dialog, and Escape neither lifts it nor closes the dialog", async () => {
+    installFakeEventSource();
+    vi.stubGlobal("fetch", unreachable());
+    const user = userEvent.setup();
+    const closeSettings = vi.fn<() => void>();
+    const { wrapper } = queryWrapper();
+    render(
+      <ServerEventsProvider>
+        <DialogShell block="settings-dialog" label="Settings" onClose={closeSettings}>
+          <button type="button">Theme</button>
+        </DialogShell>
+        <BackendUnavailable />
+      </ServerEventsProvider>,
+      { wrapper },
+    );
+
+    const cover = await screen.findByRole("alertdialog", { name: BACKEND_UNREACHABLE.title });
+    expect(getTopModalDialog()).toBe(cover);
+    await user.keyboard("{Escape}");
+
+    expect(cover).toHaveAttribute("open");
+    expect(screen.getByRole("alert")).toHaveTextContent(BACKEND_UNREACHABLE.title);
+    expect(closeSettings).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toHaveAttribute("open");
   });
 
   it("covers the app when the API accepts requests but never answers them", async () => {

@@ -1,5 +1,5 @@
 import { StrictMode, useRef } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
@@ -73,6 +73,58 @@ describe("DialogShell", () => {
       </StrictMode>,
     );
     expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("sends reverse Tab from the panel to its last enabled control, not out to the page", async () => {
+    // jsdom lays nothing out, so without a box every control would count as hidden.
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue({
+      length: 1,
+    } as unknown as DOMRectList);
+    const trigger = mountTrigger();
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <DialogShell block="test-dialog" label="Test dialog" onClose={vi.fn<() => void>()}>
+          <button type="button">First</button>
+          <button type="button">Last enabled</button>
+          <button type="button" disabled>
+            Disabled
+          </button>
+        </DialogShell>
+      </StrictMode>,
+    );
+    expect(screen.getByRole("dialog")).toHaveFocus();
+
+    await user.tab({ shift: true });
+
+    expect(screen.getByRole("button", { name: "Last enabled" })).toHaveFocus();
+    trigger.remove();
+  });
+
+  it("returns focus to the control focused before it was suspended", async () => {
+    const tree = (suspended: boolean) => (
+      <StrictMode>
+        <DialogShell
+          block="test-dialog"
+          label="Test dialog"
+          onClose={vi.fn<() => void>()}
+          suspended={suspended}
+        >
+          <button type="button">First</button>
+          <button type="button">Second</button>
+        </DialogShell>
+      </StrictMode>
+    );
+    const { rerender } = render(tree(false));
+    const second = screen.getByRole("button", { name: "Second" });
+    act(() => second.focus());
+
+    rerender(tree(true));
+    // A dialog stacked above took focus and has gone, leaving it on the page.
+    act(() => second.blur());
+    rerender(tree(false));
+
+    await waitFor(() => expect(second).toHaveFocus());
   });
 
   it("keeps the deepest dialog on top when nested dialogs mount together", async () => {

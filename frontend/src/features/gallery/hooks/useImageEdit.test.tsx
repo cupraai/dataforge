@@ -139,6 +139,14 @@ describe("useImageEdit", () => {
       });
       expect(result.current.dirty).toBe(false);
     });
+
+    it("opens locked to the picture's own shape", async () => {
+      const { result } = await renderReady();
+      await waitFor(() => expect(result.current.ready).toBe(true));
+
+      expect(result.current.aspectId).toBe("original");
+      expect(result.current.aspectRatio).toBeCloseTo(1920 / 1080);
+    });
   });
 
   describe("mode", () => {
@@ -765,6 +773,20 @@ describe("useImageEdit", () => {
       act(() => result.current.rotateClockwise());
       act(() => result.current.resetDraft());
 
+      expect(result.current.draft.rotate).toBe(0);
+    });
+
+    it("locks the crop to the picture's own shape again after a free crop and a turn", async () => {
+      const { result } = await renderReady();
+      await waitFor(() => expect(result.current.ready).toBe(true));
+
+      act(() => result.current.selectAspect("free"));
+      act(() => result.current.rotateClockwise());
+      expect(result.current.aspectId).toBe("free");
+      act(() => result.current.resetDraft());
+
+      expect(result.current.aspectId).toBe("original");
+      expect(result.current.aspectRatio).toBeCloseTo(1920 / 1080);
       expect(result.current.draft.rotate).toBe(0);
     });
   });

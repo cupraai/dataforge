@@ -422,6 +422,20 @@ class EditCaptionsBackupTests(unittest.TestCase):
 
             self.assertFalse((root / ".backup").exists())
 
+    def test_backup_off_leaves_an_existing_backup_untouched(self) -> None:
+        with TempMediaFolder() as root:
+            media = _captioned(root, "photo.png")
+            (root / ".backup").mkdir()
+            earlier = root / ".backup" / "photo.txt"
+            earlier.write_text("An earlier caption backup.", encoding="utf-8")
+
+            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
+                result = _run(root, backup=False)
+
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(_caption_text(media), EDITED)
+            self.assertEqual(earlier.read_text(encoding="utf-8"), "An earlier caption backup.")
+
     def test_a_failed_backup_leaves_the_caption_and_carries_on(self) -> None:
         # A failed backup must not be followed by a write.
         with TempMediaFolder() as root:

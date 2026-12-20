@@ -316,26 +316,38 @@ describe("GalleryItemDialog", () => {
     });
 
     describe("alongside the dialog's other modes", () => {
+      // The arrows have nowhere to go with a single item.
       it.each([
-        ["Home", 0],
-        ["End", 1],
-      ] as const)("%s leaves edits intact when already at its destination", async (key, index) => {
-        const user = userEvent.setup();
-        const other = imageItem({ name: "other.png", path: `${HOME_PATH}\\other.png` });
-        const onGoTo = vi.fn<(index: number) => void>();
-        renderDialog(imageItem(), { items: [imageItem(), other], index, onGoTo });
-        const dialog = await openEditMode(user, index === 0 ? "sunset.png" : "other.png");
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
-        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
-        await user.keyboard(`{${key}}`);
-        expect(onGoTo).not.toHaveBeenCalled();
-        expect(
-          screen.queryByRole("alertdialog", { name: "Discard changes?" }),
-        ).not.toBeInTheDocument();
-        expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
-          "--edit-rotate": "90deg",
-        });
-      });
+        ["Home", 0, 2],
+        ["End", 1, 2],
+        ["ArrowLeft", 0, 1],
+        ["ArrowRight", 0, 1],
+      ] as const)(
+        "%s leaves edits intact when already at its destination",
+        async (key, index, count) => {
+          const user = userEvent.setup();
+          const other = imageItem({ name: "other.png", path: `${HOME_PATH}\\other.png` });
+          const onGoTo = vi.fn<(index: number) => void>();
+          const { props } = renderDialog(imageItem(), {
+            items: [imageItem(), other].slice(0, count),
+            index,
+            onGoTo,
+          });
+          const dialog = await openEditMode(user, index === 0 ? "sunset.png" : "other.png");
+          await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
+          await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+          await user.keyboard(`{${key}}`);
+          expect(onGoTo).not.toHaveBeenCalled();
+          expect(props.onPrevious).not.toHaveBeenCalled();
+          expect(props.onNext).not.toHaveBeenCalled();
+          expect(
+            screen.queryByRole("alertdialog", { name: "Discard changes?" }),
+          ).not.toBeInTheDocument();
+          expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+            "--edit-rotate": "90deg",
+          });
+        },
+      );
 
       it.each(["Close", "Escape", "Next item"])(
         "protects unapplied image edits on %s",
@@ -368,6 +380,51 @@ describe("GalleryItemDialog", () => {
           );
         },
       );
+
+      it("asks before a rename drops unapplied image edits, and renames once on Discard", async () => {
+        const user = userEvent.setup();
+        const renameRequests = () =>
+          fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/media/rename"));
+        const onRenamed = vi.fn<(path: string, renamedPath: string) => void>();
+        const { props, rerender } = renderDialog(imageItem(), { onRenamed });
+        const dialog = await openEditMode(user);
+        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+
+        await user.click(within(dialog).getByRole("button", { name: "Rename sunset.png" }));
+        const rename = await screen.findByRole("dialog", { name: "Rename file" });
+        const field = within(rename).getByRole("textbox", { name: "File name" });
+        await user.clear(field);
+        await user.type(field, "renamed");
+        await user.click(within(rename).getByRole("button", { name: "Rename" }));
+
+        expect(
+          await screen.findByRole("alertdialog", { name: "Discard changes?" }),
+        ).toHaveTextContent("Your unapplied media edits will be lost when this file is renamed.");
+        expect(renameRequests()).toHaveLength(0);
+        await user.keyboard("{Escape}");
+        expect(field).toHaveValue("renamed");
+        expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+          "--edit-rotate": "90deg",
+        });
+
+        await user.click(within(rename).getByRole("button", { name: "Rename" }));
+        await user.click(await screen.findByRole("button", { name: "Discard" }));
+        await waitFor(() =>
+          expect(onRenamed).toHaveBeenCalledExactlyOnceWith(PHOTO, `${HOME_PATH}\\renamed.png`),
+        );
+        expect(renameRequests()).toHaveLength(1);
+
+        const renamedItem = imageItem({ name: "renamed.png", path: `${HOME_PATH}\\renamed.png` });
+        rerender(<GalleryItemDialog {...props} items={[renamedItem]} />);
+        const renamed = await screen.findByRole("dialog", { name: "Viewing renamed.png" });
+        fireEvent.load(renamed.querySelector("img")!);
+        await waitFor(() =>
+          expect(renamed.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+            "--edit-rotate": "0deg",
+          }),
+        );
+      });
 
       it("steps out of the mode on Escape before it closes the dialog", async () => {
         const user = userEvent.setup();

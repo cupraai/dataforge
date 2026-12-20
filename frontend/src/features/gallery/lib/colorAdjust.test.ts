@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { COLOR_ADJUST_CASES } from "@/test/colorAdjustCases";
+import { STYLE_PRESETS } from "@/shared/constants";
+import {
+  COLOR_ADJUST_CASES,
+  COLOR_EFFECT_CASES,
+  COLOR_EFFECT_LUT_SIZE,
+} from "@/test/colorAdjustCases";
 import {
   RESTING_ADJUST,
   adjustEqual,
@@ -62,6 +67,23 @@ describe("buildAdjustLut", () => {
     const expected = adjustPixel([red / 4, green / 4, blue / 4], adjust);
     expected.forEach((value, channel) => expect(lut[index + channel]).toBeCloseTo(value, 6));
     expect(lut[index + 3]).toBe(1);
+  });
+
+  it("blends every style over a grade as backend/color_adjust.py does", () => {
+    const size = COLOR_EFFECT_LUT_SIZE;
+    const presets = new Set(COLOR_EFFECT_CASES.map(({ effect }) => effect.preset));
+    expect([...presets].sort()).toEqual(Object.keys(STYLE_PRESETS).sort());
+    const luts = new Map<string, Float32Array>();
+    for (const { adjust, effect, input, output } of COLOR_EFFECT_CASES) {
+      const key = JSON.stringify([adjust, effect]);
+      const lut = luts.get(key) ?? buildAdjustLut({ ...RESTING_ADJUST, ...adjust }, size, effect);
+      luts.set(key, lut);
+      const [red, green, blue] = input.map((value) => Math.round(value * (size - 1)));
+      const index = ((blue * size + green) * size + red) * 4;
+      output.forEach((value, channel) => {
+        expect(Math.abs(lut[index + channel] - value)).toBeLessThan(1e-5);
+      });
+    }
   });
 
   it("is an identity cube at rest", () => {

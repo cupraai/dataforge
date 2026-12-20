@@ -1,6 +1,6 @@
 import { renderWithThumbnails as render } from "@/test/renderWithThumbnails";
 import { installThumbnailImages } from "@/test/thumbnailImages";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as captionStatus from "@/features/gallery/lib/captionStatus";
 import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
@@ -106,6 +106,31 @@ function scrollMain(main: HTMLElement, scrollTop: number): void {
   fireEvent.scroll(main);
 }
 
+function landscapes(count: number): GalleryItem[] {
+  return Array.from({ length: count }, (_, index) => {
+    const name = `landscape-${String(index).padStart(4, "0")}.png`;
+    return { ...imageItem, name, path: `${HOME_PATH}\\${name}`, width: 1600, height: 900 };
+  });
+}
+
+/** Records every write to the view's offset, whether it assigns scrollTop or calls scrollTo. */
+function recordScrollWrites(main: HTMLElement): unknown[] {
+  const writes: unknown[] = [];
+  let scrollTop = main.scrollTop;
+  Object.defineProperty(main, "scrollTop", {
+    configurable: true,
+    get: () => scrollTop,
+    set: (value: number) => {
+      writes.push(value);
+      scrollTop = value;
+    },
+  });
+  main.scrollTo = (...args: unknown[]) => {
+    writes.push(args);
+  };
+  return writes;
+}
+
 function captureResizeObservers() {
   const callbacks: ResizeObserverCallback[] = [];
   const original = window.ResizeObserver;
@@ -200,6 +225,72 @@ describe("Gallery", () => {
     });
     expect(container.querySelectorAll("img.card__img")).toHaveLength(2);
     expect(container.querySelector("video.card__video")).toBeNull();
+  });
+
+  it.each(["large", "small", "list"] as const)(
+    "mounts moved and new %s cards and loads the new thumbnail without a scroll",
+    (displayMode) => {
+      const loads = installThumbnailImages();
+      const items = landscapes(60);
+      const moved = items[59];
+      const added = { ...imageItem, name: "new-frame.png", path: `${HOME_PATH}\\new-frame.png` };
+      const gallery = (shown: GalleryItem[]) =>
+        withGallerySelection(
+          <main className="main">
+            <Gallery
+              items={shown}
+              onSelect={vi.fn<(path: string) => void>()}
+              displayMode={displayMode}
+            />
+          </main>,
+        );
+      const { container, rerender } = render(gallery(items));
+      // Settles what is on screen, so the new card waits on no earlier thumbnail.
+      for (let index = 0; index < loads.images.length; index++) {
+        act(() => {
+          loads.load(index);
+        });
+      }
+      const writes = recordScrollWrites(container.querySelector("main.main") as HTMLElement);
+
+      // A caption edit sorts the last file first, and a new file arrives beside it.
+      rerender(gallery([added, moved, ...items.slice(0, 59)]));
+
+      expect(screen.getByRole("button", { name: `View ${moved.name}` })).toBeInTheDocument();
+      const card = screen.getByRole("button", { name: `View ${added.name}` });
+      const request = loads.images.findIndex((image) =>
+        image.getAttribute("src")?.includes(encodeURIComponent(added.path)),
+      );
+      expect(request).toBeGreaterThanOrEqual(0);
+      act(() => {
+        loads.load(request);
+      });
+      expect(card.querySelector("img.card__img")).toBeInTheDocument();
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it("renders only a window of a 2000-item gallery, also far down it", async () => {
+    const { container } = render(
+      withGallerySelection(
+        <main className="main">
+          <Gallery items={landscapes(2000)} onSelect={vi.fn<(path: string) => void>()} />
+        </main>,
+      ),
+    );
+    const cardCount = () => container.querySelectorAll(".card").length;
+    expect(screen.getByRole("button", { name: "View landscape-0000.png" })).toBeInTheDocument();
+    expect(cardCount()).toBeLessThan(100);
+
+    scrollMain(container.querySelector("main.main") as HTMLElement, 15000);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "View landscape-0000.png" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(cardCount()).toBeGreaterThan(0);
+    expect(cardCount()).toBeLessThan(100);
   });
 
   it("toggles selection in selection mode instead of opening the item", () => {

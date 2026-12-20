@@ -423,6 +423,47 @@ COLOR_CASE_INPUTS: tuple[tuple[float, float, float], ...] = (
 )
 
 
+#: The manual grade every style is blended over, at a partial and a full strength.
+COLOR_EFFECT_GRADE: dict[str, float] = {"exposure": 0.3, "shadows": 0.4, "warmth": 0.25}
+COLOR_EFFECT_STRENGTHS: tuple[float, ...] = (0.4, 1.0)
+#: The blend is only defined on the LUT, so the inputs are nodes of a small one.
+COLOR_EFFECT_LUT_SIZE = 5
+COLOR_EFFECT_NODES: tuple[tuple[int, int, int], ...] = (
+    (0, 0, 0),
+    (4, 4, 4),
+    (1, 1, 1),
+    (2, 2, 2),
+    (4, 0, 0),
+    (0, 4, 0),
+    (0, 0, 4),
+    (3, 1, 1),
+    (1, 2, 3),
+    (4, 3, 0),
+)
+
+
+def _color_effect_rows() -> list[str]:
+    from color_adjust import adjust_lut  # noqa: PLC0415
+    from constants import STYLE_PRESETS  # noqa: PLC0415
+    from schemas import ColorAdjust, StyleEffect  # noqa: PLC0415
+
+    rows: list[str] = []
+    last = COLOR_EFFECT_LUT_SIZE - 1
+    for preset in STYLE_PRESETS:
+        for strength in COLOR_EFFECT_STRENGTHS:
+            effect = StyleEffect.model_validate({"preset": preset, "strength": strength})
+            grade = ColorAdjust(**COLOR_EFFECT_GRADE)
+            lut = adjust_lut(grade, COLOR_EFFECT_LUT_SIZE, effect=effect)
+            for red, green, blue in COLOR_EFFECT_NODES:
+                source = (red / last, green / last, blue / last)
+                rows.append(
+                    f"  {{ adjust: {json.dumps(COLOR_EFFECT_GRADE)},"
+                    f" effect: {json.dumps(effect.model_dump())},"
+                    f" input: {_triple(source)}, output: {_triple(lut[blue, green, red])} }},"
+                )
+    return rows
+
+
 def render_color_cases() -> str:
     import numpy as np  # noqa: PLC0415
 
@@ -445,7 +486,7 @@ def render_color_cases() -> str:
                 "backend/color_adjust.py",
                 "Python's answers the TS port of the pixel pipeline must reproduce.",
             ),
-            'import type { ColorAdjust } from "@/shared/types";',
+            'import type { ColorAdjust, StyleEffect } from "@/shared/types";',
             "",
             "export interface ColorAdjustCase {",
             "  adjust: Partial<ColorAdjust>;",
@@ -455,6 +496,17 @@ def render_color_cases() -> str:
             "",
             "export const COLOR_ADJUST_CASES: readonly ColorAdjustCase[] = [",
             *rows,
+            "];",
+            "",
+            "export interface ColorEffectCase extends ColorAdjustCase {",
+            "  effect: StyleEffect;",
+            "}",
+            "",
+            "/** Inputs sit on the nodes of a LUT this size, where its answers are exact. */",
+            f"export const COLOR_EFFECT_LUT_SIZE = {COLOR_EFFECT_LUT_SIZE};",
+            "",
+            "export const COLOR_EFFECT_CASES: readonly ColorEffectCase[] = [",
+            *_color_effect_rows(),
             "];",
             "",
         ]

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -20,6 +21,38 @@ describe("SegmentedControl", () => {
 
     await userEvent.setup().click(screen.getByRole("radio", { name: /^Month/ }));
     expect(onChange).toHaveBeenCalledWith("month");
+  });
+
+  it("moves the choice between options with the arrow keys", async () => {
+    function Grouping() {
+      const [value, setValue] = useState<string>("day");
+      return (
+        <SegmentedControl
+          label="Grouping"
+          value={value}
+          options={[
+            { value: "day", label: "Day" },
+            { value: "month", label: "Month" },
+            { value: "year", label: "Year" },
+          ]}
+          onChange={setValue}
+        />
+      );
+    }
+    const user = userEvent.setup();
+    render(<Grouping />);
+
+    screen.getByRole("radio", { name: "Day" }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "Month" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Month" })).toHaveFocus();
+
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "Year" })).toBeChecked();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("radio", { name: "Month" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Day" })).not.toBeChecked();
   });
 
   it("gives a swatch option its look and leaves the others on the accent", () => {

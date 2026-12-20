@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as captionsApi from "@/features/gallery/api/captions";
 import { JOB_GROUPS, JOB_TYPES } from "@/features/jobs/lib/jobMeta";
+import { HOME_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 
@@ -14,23 +15,28 @@ async function openInspector(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("App workspace", () => {
-  it("keeps the inspected file and caption when opening folder instructions", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-    const inspector = await openInspector(user);
-    const caption = within(inspector).getByLabelText("Caption for sunset.png");
-    await user.clear(caption);
-    await user.type(caption, "A lake at sunset");
-    await user.click(screen.getByRole("button", { name: "Edit instructions" }));
-    const instructions = await screen.findByRole("dialog", { name: "Folder instructions" });
-    expect(inspector).toBeInTheDocument();
-    await user.click(within(instructions).getByRole("button", { name: "Close" }));
-    expect(await screen.findByRole("complementary", { name: "Viewing sunset.png" })).toBe(
-      inspector,
-    );
-    expect(caption).toHaveValue("A lake at sunset");
-  });
+  it.each(["its Close button", "Escape"])(
+    "keeps the inspected file and caption when folder instructions close with %s",
+    async (close) => {
+      const user = userEvent.setup();
+      installMockBackend();
+      renderApp();
+      const inspector = await openInspector(user);
+      const caption = within(inspector).getByLabelText("Caption for sunset.png");
+      await user.clear(caption);
+      await user.type(caption, "A lake at sunset");
+      const opener = screen.getByRole("button", { name: "Edit instructions" });
+      await user.click(opener);
+      const instructions = await screen.findByRole("dialog", { name: "Folder instructions" });
+      expect(inspector).toBeInTheDocument();
+      if (close === "Escape") await user.keyboard("{Escape}");
+      else await user.click(within(instructions).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(instructions).not.toBeInTheDocument());
+      expect(screen.getByRole("complementary", { name: "Viewing sunset.png" })).toBe(inspector);
+      expect(caption).toHaveValue("A lake at sunset");
+      await waitFor(() => expect(opener).toHaveFocus());
+    },
+  );
 
   it("pages the docked inspector from the gallery and its header", async () => {
     const user = userEvent.setup();
@@ -63,7 +69,14 @@ describe("App workspace", () => {
     const focus = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await user.click(within(focus).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "View beach.jpg" }));
-    expect(await screen.findByRole("dialog", { name: "Viewing beach.jpg" })).toBeInTheDocument();
+    const beach = await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+    await user.click(within(beach).getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Vacation" }));
+    await user.click(await screen.findByRole("button", { name: "View lake.png" }));
+    const lake = await screen.findByRole("dialog", { name: "Viewing lake.png" });
+    await user.click(within(lake).getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Photos" }));
+    await screen.findByRole("button", { name: "View sunset.png" });
     app.unmount();
     renderApp();
     await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
@@ -160,9 +173,14 @@ describe("App workspace", () => {
     expect(save.mock.calls.at(-1)?.[1]).toBe("A lakeside sunset");
   });
 
-  it.each(["Retry and continue", "Discard and continue"])(
-    "retains a failed draft until %s before navigating folders",
-    async (choice) => {
+  it.each([
+    ["Retry and continue", "a folder", "Vacation", "button", "View lake.png"],
+    ["Discard and continue", "a folder", "Vacation", "button", "View lake.png"],
+    ["Retry and continue", "a card", "View beach.jpg", "complementary", "Viewing beach.jpg"],
+    ["Discard and continue", "a card", "View beach.jpg", "complementary", "Viewing beach.jpg"],
+  ] as const)(
+    "retains a failed draft until %s before opening %s",
+    async (choice, _target, trigger, arrivedRole, arrived) => {
       const user = userEvent.setup();
       installMockBackend();
       renderApp();
@@ -173,13 +191,14 @@ describe("App workspace", () => {
       const caption = within(inspector).getByLabelText("Caption for sunset.png");
       await user.clear(caption);
       await user.type(caption, "Unsaved lake caption");
-      await user.click(screen.getByRole("button", { name: "Vacation" }));
+      await user.click(screen.getByRole("button", { name: trigger }));
       await screen.findByText(/The caption could not be saved/);
       expect(caption).toHaveValue("Unsaved lake caption");
-      expect(screen.queryByRole("button", { name: "View lake.png" })).not.toBeInTheDocument();
+      expect(inspector).toBeInTheDocument();
+      expect(screen.queryByRole(arrivedRole, { name: arrived })).not.toBeInTheDocument();
       save.mockRestore();
       await user.click(screen.getByRole("button", { name: choice }));
-      await screen.findByRole("button", { name: "View lake.png" });
+      await screen.findByRole(arrivedRole, { name: arrived });
     },
   );
 
@@ -198,6 +217,29 @@ describe("App workspace", () => {
     ).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("sends only the filtered media paths to a bulk job", async () => {
+    const user = userEvent.setup();
+    const { requestsTo } = installMockBackend();
+    renderApp();
+    const search = await screen.findByRole("searchbox", {
+      name: "Search files and folders by name or caption",
+    });
+    await user.type(search, "sunset.png");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: "Tools" }));
+    await user.click(screen.getByRole("menuitem", { name: /^Set captions/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Set captions" });
+    await user.type(within(dialog).getByRole("textbox"), "A dataset caption");
+    await user.click(within(dialog).getByRole("button", { name: "Set captions" }));
+
+    const url = `/api/automation/set-captions?path=${encodeURIComponent(HOME_PATH)}`;
+    await waitFor(() => expect(requestsTo(url, "POST")).toHaveLength(1));
+    const [[, init]] = requestsTo(url, "POST");
+    expect(JSON.parse(init?.body as string).paths).toEqual([`${HOME_PATH}\\sunset.png`]);
   });
 
   it("uses visible results for bulk tools and disables empty scopes in the command palette", async () => {

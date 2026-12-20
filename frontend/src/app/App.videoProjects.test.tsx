@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ApiError } from "@/shared/api/http";
 import type { VideoProjectDocument, VideoProjectSummary } from "@/shared/types";
 import * as videoProjectsApi from "@/features/videoEditor/api/videoProjects";
+import { AUTOSAVE_DELAY_MS } from "@/features/videoEditor/hooks/useVideoProject";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
+import { advanceFakeClock } from "@/test/timers";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -18,6 +20,76 @@ const at = () => ({
   path: new URLSearchParams(window.location.search).get("path"),
 });
 const projectName = () => screen.queryByRole("textbox", { name: "Project name" });
+
+const discardPrompt = () => screen.queryByRole("alertdialog", { name: "Discard changes?" });
+/** Project settings' Width, found even while a navigation holds its dialog out of reach. */
+const widthField = () => screen.queryByRole("textbox", { name: "Width", hidden: true });
+const settingsDialog = () => widthField()?.closest("dialog") ?? null;
+
+/** Each save waits for `release`, or rejects at once while `failing`. */
+function holdProjectSaves() {
+  const held: (() => void)[] = [];
+  const saves = {
+    failing: false,
+    saved: null as VideoProjectDocument["project"] | null,
+    save: vi
+      .spyOn(videoProjectsApi, "saveVideoProject")
+      .mockImplementation(async (_folder, _path, _base, project) => {
+        if (saves.failing) throw new ApiError(503, "Save unavailable");
+        await new Promise<void>((resolve) => held.push(resolve));
+        saves.saved = { ...project, revision: project.revision + 1 };
+        return { path: DRAFT_PATH, revision: project.revision + 1, updated_at: "" };
+      }),
+    release: () => {
+      for (const resolve of held.splice(0)) resolve();
+    },
+  };
+  return saves;
+}
+
+const discard = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(
+    within(await screen.findByRole("alertdialog", { name: "Discard changes?" })).getByRole(
+      "button",
+      { name: "Discard" },
+    ),
+  );
+
+async function openLakeTrip(user: ReturnType<typeof userEvent.setup>) {
+  const section = await screen.findByRole("region", { name: "Video projects" });
+  await user.click(
+    within(section).getByRole("button", {
+      name: "Open the video project Lake trip in the video editor",
+    }),
+  );
+  const name = await screen.findByRole("textbox", { name: "Project name" });
+  await waitFor(() => expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH }));
+  return name;
+}
+
+/** Puts 800 in Project settings' Width without applying it. */
+async function editWidth(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^Project settings:/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Project settings" });
+  const width = within(dialog).getByRole("textbox", { name: "Width" });
+  await user.clear(width);
+  await user.paste("800");
+  return width;
+}
+
+/** Renames the project so a save starts, then leaves a Width draft in Project settings. */
+async function renameThenEditWidth(
+  user: ReturnType<typeof userEvent.setup>,
+  save: ReturnType<typeof holdProjectSaves>["save"],
+) {
+  const name = await openLakeTrip(user);
+  await user.clear(name);
+  await user.paste("Lake trip 2");
+  // Leaving the field commits the name; the autosave then starts without the real wait.
+  await advanceFakeClock(AUTOSAVE_DELAY_MS, () => name.blur());
+  expect(save).toHaveBeenCalled();
+  return editWidth(user);
+}
 
 const summary: VideoProjectSummary = {
   path: DRAFT_PATH,
@@ -298,6 +370,206 @@ describe("App video projects", () => {
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
     await waitFor(() => expect(document.querySelector(".video-editor")).toBeNull());
     expect(await screen.findByRole("region", { name: "Media" })).toBeVisible();
+  });
+
+  it("asks before Back drops nested project settings, and Escape keeps them", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    renderApp();
+    await openLakeTrip(user);
+    const width = await editWidth(user);
+
+    act(() => window.history.back());
+    expect(await screen.findByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(discardPrompt()).not.toBeInTheDocument());
+    expect(width).toHaveValue("800");
+    await waitFor(() => expect(width).toHaveFocus());
+    expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH });
+
+    act(() => window.history.back());
+    await discard(user);
+    await waitFor(() => expect(projectName()).not.toBeInTheDocument());
+    expect(settingsDialog()).not.toBeInTheDocument();
+    expect(at()).toEqual({ pathname: "/", path: HOME_PATH });
+  });
+
+  it("keeps nested settings inert after a discard until the slow save lets the editor go", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    const saves = holdProjectSaves();
+    renderApp();
+    await renameThenEditWidth(user, saves.save);
+
+    act(() => window.history.back());
+    await discard(user);
+    await waitFor(() => expect(discardPrompt()).not.toBeInTheDocument());
+    // The save still writes: the settings stay on screen but out of reach.
+    expect(screen.queryByRole("dialog", { name: "Project settings" })).not.toBeInTheDocument();
+    expect(settingsDialog()).toHaveAttribute("inert");
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Enter}");
+    expect(discardPrompt()).not.toBeInTheDocument();
+    expect(settingsDialog()).toBeInTheDocument();
+    expect(widthField()).toHaveValue("800");
+    expect(projectName()).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Project name", hidden: true })).toBeInTheDocument();
+
+    saves.release();
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Project name", hidden: true })).toBeNull(),
+    );
+    expect(settingsDialog()).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Media" })).toBeVisible();
+  });
+
+  it("cancelling a slow retry keeps newer nested settings and the editor", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    const saves = holdProjectSaves();
+    saves.failing = true;
+    renderApp();
+    await renameThenEditWidth(user, saves.save);
+    expect(screen.getByText("Save failed", { exact: false })).toBeInTheDocument();
+
+    act(() => window.history.back());
+    await discard(user);
+    const failure = await screen.findByRole("alertdialog", {
+      name: "Your latest changes are not saved",
+    });
+    saves.failing = false;
+    const calls = saves.save.mock.calls.length;
+    await user.click(within(failure).getByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(saves.save.mock.calls.length).toBeGreaterThan(calls));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(failure).not.toBeInTheDocument());
+    const width = screen.getByRole("textbox", { name: "Width" });
+    await user.clear(width);
+    await user.paste("900");
+
+    saves.release();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(width).toHaveValue("900");
+    expect(discardPrompt()).not.toBeInTheDocument();
+    expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH });
+    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("alertdialog", { name: "Discard changes?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(discardPrompt()).not.toBeInTheDocument());
+    expect(width).toHaveValue("900");
+    expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH });
+  });
+
+  it.each([1, 3])(
+    "holds the pending Back and the nested settings through %i more Back presses",
+    async (repeats) => {
+      const user = userEvent.setup();
+      installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+      vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+      const saves = holdProjectSaves();
+      renderApp();
+      // Each visit to Vacation and back leaves two entries behind the gallery for the presses.
+      for (let step = 0; step < Math.ceil(repeats / 2); step++) {
+        // The folder card, and the sidebar's recent entry once Vacation was visited.
+        const [vacation] = await screen.findAllByRole("button", { name: "Vacation" });
+        await user.click(vacation);
+        await screen.findByRole("button", { name: "View lake.png" });
+        await user.click(screen.getByRole("button", { name: "Photos" }));
+      }
+      await renameThenEditWidth(user, saves.save);
+
+      act(() => window.history.back());
+      await discard(user);
+      act(() => {
+        for (let step = 0; step < repeats; step++) window.history.back();
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(settingsDialog()).toHaveAttribute("inert");
+      await user.keyboard("{Escape}");
+
+      saves.release();
+      await waitFor(() => expect(projectName()).not.toBeInTheDocument());
+      await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+      expect(settingsDialog()).toBeNull();
+      expect(discardPrompt()).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the editor's Back and Forward entries when nested edits are kept past an autosave", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const empty = { ...draft(), path: null };
+    empty.project = { ...empty.project, name: "Untitled project", revision: 0 };
+    vi.spyOn(videoProjectsApi, "newVideoProject").mockResolvedValue(empty);
+    const saves = holdProjectSaves();
+    const open = vi
+      .spyOn(videoProjectsApi, "openVideoProject")
+      .mockImplementation(async () => ({ ...draft(), project: saves.saved ?? draft().project }));
+    renderApp();
+    const sidebar = await screen.findByRole("complementary", { name: "Folder navigation" });
+    await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
+    await user.click(within(sidebar).getByRole("button", { name: "Open video editor" }));
+    const name = await screen.findByRole("textbox", { name: "Project name" });
+    await waitFor(() => expect(at()).toEqual({ pathname: "/editor/new", path: HOME_PATH }));
+    await user.clear(name);
+    await user.paste("Beach");
+    await advanceFakeClock(AUTOSAVE_DELAY_MS, () => name.blur());
+    expect(saves.save).toHaveBeenCalled();
+    await editWidth(user);
+
+    act(() => window.history.back());
+    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    saves.release();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await user.click(within(prompt).getByRole("button", { name: "Keep editing" }));
+
+    await waitFor(() => expect(discardPrompt()).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Width" })).toHaveValue("800");
+    await waitFor(() => expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH }));
+
+    act(() => window.history.back());
+    await discard(user);
+    await waitFor(() => expect(projectName()).not.toBeInTheDocument());
+    expect(at()).toEqual({ pathname: "/", path: HOME_PATH });
+
+    act(() => window.history.forward());
+    expect(await screen.findByRole("textbox", { name: "Project name" })).toHaveValue("Beach");
+    expect(open).toHaveBeenCalledWith(DRAFT_PATH);
+    expect(settingsDialog()).toBeNull();
+  });
+
+  it("gives a failed save on Back the keyboard, then returns the nested settings as they were", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    const saves = holdProjectSaves();
+    saves.failing = true;
+    const { unmount } = renderApp();
+    await renameThenEditWidth(user, saves.save);
+
+    act(() => window.history.back());
+    await discard(user);
+    const failure = await screen.findByRole("alertdialog", {
+      name: "Your latest changes are not saved",
+    });
+    expect(screen.queryByRole("textbox", { name: "Width" })).not.toBeInTheDocument();
+    await waitFor(() => expect(failure).toContainElement(document.activeElement as HTMLElement));
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(failure).not.toBeInTheDocument());
+    expect(discardPrompt()).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Width" })).toHaveValue("800");
+    expect(at()).toEqual({ pathname: "/editor/project", path: DRAFT_PATH });
+
+    // Unmounting saves what is still owed; that attempt must reach the mock, not the network.
+    const attempts = saves.save.mock.calls.length;
+    unmount();
+    await waitFor(() => expect(saves.save.mock.calls.length).toBeGreaterThan(attempts));
   });
 
   it("shows no section for a folder without drafts", async () => {

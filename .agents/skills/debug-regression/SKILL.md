@@ -16,7 +16,8 @@ observed failure to choose which layer to inspect.
   `testing_fixtures.isolate_test_database()` before discovery. Preserve that isolation when
   running a focused reproduction; inspect the relevant test's fixture setup.
 - Frontend unit and component tests are colocated as `*.test.ts` and `*.test.tsx`.
-  Browser regressions belong in `frontend/e2e/` when they depend on real browser behavior.
+  `frontend/e2e/` holds only the smoke test: reproduce a browser regression in a component test
+  that sets what jsdom lacks, and record what it cannot show.
 - If the frontend cannot import generated API modules, check generation and the backend
   environment before treating that setup failure as the reported bug.
 - For model-server, ComfyUI, or training failures, reuse existing test doubles and neutral

@@ -66,6 +66,21 @@ class BackupCaptionsJobTests(unittest.TestCase):
             self.assertEqual(stats["skipped"], 1)
             self.assertEqual(stats["write_error"], 0)
 
+    def test_backing_up_copies_and_leaves_the_live_caption_in_place(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "sunset.png")
+            write_txt_caption(media, "A caption to back up.")
+
+            run_backup_captions_job(root)
+
+            self.assertEqual(
+                media.with_suffix(".txt").read_text(encoding="utf-8"), "A caption to back up."
+            )
+            self.assertEqual(
+                caption_backup_dir(root).joinpath("sunset.txt").read_text(encoding="utf-8"),
+                "A caption to back up.",
+            )
+
     def test_stores_the_caption_and_not_the_findings_beside_it(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
