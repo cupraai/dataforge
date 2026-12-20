@@ -47,15 +47,17 @@ function renderEditor(
 ) {
   const backend = installMockBackend({ workflows });
   const onClose = vi.fn<() => void>();
-  renderWithQueryClient(
+  const onRun = vi.fn<(name: string) => void>();
+  const result = renderWithQueryClient(
     <WorkflowEditorDialog
       workflows={workflows}
       initialName={initialName}
       stepDialogs={{ ...stepDialogs, ...scope }}
+      onRun={onRun}
       onClose={onClose}
     />,
   );
-  return { ...backend, onClose };
+  return { ...backend, ...result, onClose, onRun };
 }
 
 function stepCards() {
@@ -209,5 +211,32 @@ describe("WorkflowEditorDialog", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent('A workflow named "prep" already exists');
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("runs a saved, clean workflow from the editor", async () => {
+    const user = userEvent.setup();
+    const { onRun } = renderEditor([prep], "Prep");
+
+    const runButton = screen.getByRole("button", { name: "Run..." });
+    expect(runButton).toBeEnabled();
+    await user.click(runButton);
+
+    expect(onRun).toHaveBeenCalledExactlyOnceWith("Prep");
+  });
+
+  it("disables Run... while a workflow is unsaved or modified", async () => {
+    const user = userEvent.setup();
+    const first = renderEditor();
+
+    expect(screen.getByRole("button", { name: "Run..." })).toBeDisabled();
+    await user.type(screen.getByLabelText("Name"), "Quick");
+    await addStep(user, "Strip metadata");
+    expect(screen.getByRole("button", { name: "Run..." })).toBeDisabled();
+    first.unmount();
+
+    renderEditor([prep], "Prep");
+    expect(screen.getByRole("button", { name: "Run..." })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Remove Strip metadata" }));
+    expect(screen.getByRole("button", { name: "Run..." })).toBeDisabled();
   });
 });

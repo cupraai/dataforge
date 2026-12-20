@@ -21,6 +21,7 @@ from pydantic import ValidationError
 import edit_sidecars
 import video_edit
 from color_adjust import adjust_lut, adjust_pixels
+from color_detail import apply_detail
 from constants import EDIT_STALE_SUFFIX, EDIT_TEMP_SUFFIX, VIDEO_EDIT_MUXERS
 from ffmpeg_run import FfmpegCancelled
 from schemas import (
@@ -1133,7 +1134,41 @@ PARITY_PATCHES = ((180, 90, 60), (60, 120, 200), (128, 128, 128), (90, 160, 70))
 PATCH_SIDE = 16
 
 
-def _decoded_patches(executable: str, media: Path) -> np.ndarray:
+def _write_bt709_clip(executable: str, media: Path, frame: np.ndarray) -> None:
+    subprocess.run(
+        [
+            executable,
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{frame.shape[1]}x{frame.shape[0]}",
+            "-r",
+            "10",
+            "-i",
+            "-",
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "12",
+            *("-colorspace", "bt709", "-color_primaries", "bt709"),
+            *("-color_trc", "bt709", "-color_range", "tv"),
+            str(media),
+        ],
+        input=frame.tobytes() * 5,
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+
+
+def _decoded_frame(executable: str, media: Path, height: int, width: int) -> np.ndarray:
     """The first frame read as a browser reads a tagged BT.709 limited-range stream."""
     raw = subprocess.run(
         [
@@ -1155,7 +1190,11 @@ def _decoded_patches(executable: str, media: Path) -> np.ndarray:
         capture_output=True,
         timeout=30,
     ).stdout
-    frame = np.frombuffer(raw, np.uint8).reshape(PATCH_SIDE, -1, 3).astype(np.float64)
+    return np.frombuffer(raw, np.uint8).reshape(height, width, 3).astype(np.float64)
+
+
+def _decoded_patches(executable: str, media: Path) -> np.ndarray:
+    frame = _decoded_frame(executable, media, PATCH_SIDE, PATCH_SIDE * len(PARITY_PATCHES))
     quarter = PATCH_SIDE // 4
     rows = slice(quarter, PATCH_SIDE - quarter)
     return np.array(
@@ -1164,6 +1203,18 @@ def _decoded_patches(executable: str, media: Path) -> np.ndarray:
             for start in range(0, frame.shape[1], PATCH_SIDE)
         ]
     )
+
+
+def _textured_parity_frame() -> np.ndarray:
+    """Colored mid-frequency texture, sized above 256px so definition downscales its base."""
+    height, width = 288, 320
+    y, x = np.mgrid[0:height, 0:width]
+    wave = 24.0 * np.sin(2.0 * np.pi * x / 24.0) * np.sin(2.0 * np.pi * y / 24.0)
+    base = np.zeros((height, width, 3), dtype=np.float64)
+    base[..., 0] = 140.0 + 30.0 * np.sin(2.0 * np.pi * x / width) + wave
+    base[..., 1] = 120.0 + 25.0 * np.cos(2.0 * np.pi * y / height) + wave
+    base[..., 2] = 110.0 - 25.0 * np.sin(2.0 * np.pi * x / width) + wave
+    return np.clip(np.round(base), 0, 255).astype(np.uint8)
 
 
 class AdjustRenderParityTests(unittest.TestCase):
@@ -1183,37 +1234,7 @@ class AdjustRenderParityTests(unittest.TestCase):
         ):
             with self.subTest(label), TempMediaFolder() as root:
                 media = root / "clip.mp4"
-                subprocess.run(
-                    [
-                        executable,
-                        "-nostdin",
-                        "-v",
-                        "error",
-                        "-f",
-                        "rawvideo",
-                        "-pix_fmt",
-                        "rgb24",
-                        "-s",
-                        f"{frame.shape[1]}x{frame.shape[0]}",
-                        "-r",
-                        "10",
-                        "-i",
-                        "-",
-                        "-vf",
-                        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-                        "-c:v",
-                        "libx264",
-                        "-crf",
-                        "12",
-                        *("-colorspace", "bt709", "-color_primaries", "bt709"),
-                        *("-color_trc", "bt709", "-color_range", "tv"),
-                        str(media),
-                    ],
-                    input=frame.tobytes() * 5,
-                    check=True,
-                    capture_output=True,
-                    timeout=30,
-                )
+                _write_bt709_clip(executable, media, frame)
                 source = _decoded_patches(executable, media)
 
                 video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust))
@@ -1221,6 +1242,41 @@ class AdjustRenderParityTests(unittest.TestCase):
                 predicted = adjust_pixels(source / 255.0, adjust) * 255.0
                 rendered = _decoded_patches(executable, media)
                 np.testing.assert_allclose(rendered, predicted, atol=2.0)
+
+    def test_definition_and_combined_grade_render_as_detail_and_pixel_functions_predict(
+        self,
+    ) -> None:
+        from ffmpeg_bin import ffmpeg_path
+
+        executable = ffmpeg_path()
+        if executable is None:
+            self.skipTest("ffmpeg is not available")
+        frame = _textured_parity_frame()
+        height, width = frame.shape[:2]
+        # Inset avoids border-padding differences between OpenCV's Gaussian and ffmpeg's gblur.
+        interior = (slice(16, height - 16), slice(16, width - 16))
+        for label, adjust in (
+            ("definition", ColorAdjust(definition=0.8)),
+            (
+                "exposure+vibrance+definition",
+                ColorAdjust(exposure=0.3, vibrance=0.5, definition=0.8),
+            ),
+        ):
+            with self.subTest(label), TempMediaFolder() as root:
+                media = root / "clip.mp4"
+                _write_bt709_clip(executable, media, frame)
+                source = _decoded_frame(executable, media, height, width)
+
+                video_edit.apply_video_edit(media, VideoEditSpec(adjust=adjust))
+
+                detailed = apply_detail(source / 255.0, adjust)
+                predicted = adjust_pixels(detailed, adjust) * 255.0
+                rendered = _decoded_frame(executable, media, height, width)
+
+                delta = np.abs(rendered[interior] - predicted[interior])
+                self.assertGreater(float(np.abs(rendered[interior] - source[interior]).mean()), 4.0)
+                self.assertLess(float(delta.mean()), 3.0)
+                self.assertLess(float(np.percentile(delta, 99)), 8.0)
 
 
 if __name__ == "__main__":

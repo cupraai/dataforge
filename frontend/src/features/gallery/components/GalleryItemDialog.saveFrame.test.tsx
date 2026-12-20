@@ -410,5 +410,39 @@ describe("GalleryItemDialog", () => {
       expect(save).not.toHaveAttribute("aria-busy");
       expect(within(dialog).getByRole("button", { name: "Close" })).toBeEnabled();
     });
+
+    it("reports frame capture expansion and clears it on exit or unmount", async () => {
+      const user = userEvent.setup();
+      const onEditExpandedChange = vi.fn<(expanded: boolean) => void>();
+      const { unmount } = renderWithProviders(
+        <GalleryItemDialog
+          items={[videoItem()]}
+          index={0}
+          currentFolder={HOME_PATH}
+          onClose={vi.fn<() => void>()}
+          onPrevious={vi.fn<() => void>()}
+          onNext={vi.fn<() => void>()}
+          onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+          onCopied={vi.fn<() => void | Promise<void>>()}
+          onEditExpandedChange={onEditExpandedChange}
+        />,
+      );
+
+      expect(onEditExpandedChange).not.toHaveBeenCalled();
+
+      const dialog = await openFrameMode(user);
+      expect(onEditExpandedChange).toHaveBeenLastCalledWith(true);
+
+      await user.click(
+        within(dialog).getByRole("button", { name: "Exit frame capture for clip.mp4" }),
+      );
+      expect(onEditExpandedChange).toHaveBeenLastCalledWith(false);
+
+      await user.click(within(dialog).getByRole("button", { name: "Save a frame from clip.mp4" }));
+      expect(onEditExpandedChange).toHaveBeenLastCalledWith(true);
+
+      unmount();
+      expect(onEditExpandedChange).toHaveBeenLastCalledWith(false);
+    });
   });
 });

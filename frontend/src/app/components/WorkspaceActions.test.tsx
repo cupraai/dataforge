@@ -179,6 +179,35 @@ describe("Workspace tools", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("renders job progress and Cancel job while a job is active", () => {
+    renderActions({ job: job({ status: "running", processed: 2, total: 8 }) });
+
+    expect(screen.getByRole("progressbar", { name: "Job progress" })).toHaveAttribute(
+      "aria-valuenow",
+      "25",
+    );
+    expect(screen.getByRole("button", { name: "Cancel job" })).toBeEnabled();
+  });
+
+  it("keeps a cancelled job visible without progress or Cancel until dismissed", async () => {
+    const user = userEvent.setup();
+    renderActions({
+      job: job({ id: "job-cancelled", status: "cancelled", processed: 3, total: 8 }),
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `${jobTypeLabelFor("auto_caption")}: Cancelled`,
+    );
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel job" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss job status" }));
+    const strip = screen.getByRole("status").closest(".collapse")!;
+    expect(strip).toHaveClass("collapse--exit");
+    fireEvent.animationEnd(strip);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("keeps a failed job's message until it is dismissed", async () => {
     const user = userEvent.setup();
     renderActions({

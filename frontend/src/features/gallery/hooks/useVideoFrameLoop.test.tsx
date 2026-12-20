@@ -71,4 +71,49 @@ describe("useVideoFrameLoop", () => {
     view.rerender(false);
     expect(callbacks.size).toBe(0);
   });
+
+  it("cancels the outgoing video callback and paints from the incoming video on handoff", () => {
+    function videoWithCallbacks() {
+      const video = document.createElement("video");
+      const callbacks = new Map<number, VideoFrameRequestCallback>();
+      let nextId = 1;
+      const request = vi.fn<(callback: VideoFrameRequestCallback) => number>((callback) => {
+        const id = nextId++;
+        callbacks.set(id, callback);
+        return id;
+      });
+      const cancel = vi.fn<(handle: number) => void>((id) => {
+        callbacks.delete(id);
+      });
+      video.requestVideoFrameCallback = request;
+      video.cancelVideoFrameCallback = cancel;
+      return { video, callbacks, request, cancel };
+    }
+
+    const first = videoWithCallbacks();
+    const second = videoWithCallbacks();
+    const paint = vi.fn<() => void>();
+    const view = renderHook((mediaRef) => useVideoFrameLoop(mediaRef, paint), {
+      initialProps: { current: first.video },
+    });
+
+    expect(first.request).toHaveBeenCalledTimes(1);
+
+    view.rerender({ current: second.video });
+
+    expect(first.cancel).toHaveBeenCalledWith(1);
+    expect(first.callbacks.size).toBe(0);
+    expect(second.request).toHaveBeenCalledTimes(1);
+
+    const callback = second.callbacks.get(1)!;
+    second.callbacks.delete(1);
+    act(() => callback(0, {} as VideoFrameCallbackMetadata));
+
+    expect(paint).toHaveBeenCalledTimes(1);
+    expect(second.request).toHaveBeenCalledTimes(2);
+
+    view.unmount();
+    expect(second.cancel).toHaveBeenCalledWith(2);
+    expect(second.callbacks.size).toBe(0);
+  });
 });

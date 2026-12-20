@@ -1,6 +1,6 @@
 import { vi } from "vite-plus/test";
 import { clearFolderScrollMemory } from "@/features/folder/lib/folderScrollMemory";
-import { WEBP_EXTENSION } from "@/shared/constants";
+import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY, WEBP_EXTENSION } from "@/shared/constants";
 import type {
   AppSettingKey,
   AppSettingsResponse,
@@ -773,7 +773,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       const { folder_path: _folder, ...change } = body as Record<string, unknown>;
       const view = {
         mode: "large",
-        sort: FIXTURE_SORT,
+        sort: folder === STARRED_VIEW_KEY ? DEFAULT_STARRED_SORT : FIXTURE_SORT,
         caption_filter: "all",
         media_type_filter: "all",
         file_filter: "all",

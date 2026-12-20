@@ -5,9 +5,11 @@ import { AdjustCanvas } from "./AdjustCanvas";
 import { IDENTITY_CROP, type CropRect } from "@/features/gallery/lib/crop";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
 import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
 import type * as RendererModule from "@/features/gallery/lib/adjustRenderer";
 import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
+import type { StyleEffect } from "@/shared/types";
 
 const gpu = vi.hoisted(() => ({
   create: vi.fn<(...args: unknown[]) => unknown>(),
@@ -29,7 +31,11 @@ vi.mock("@/features/gallery/hooks/usePaintedBox", () => ({
   usePaintedBox: () => ({ left: 0, top: 0, width: 320, height: 180 }),
 }));
 
-function preview(overrides: Partial<ColorAdjustControls> = {}, crop: CropRect = IDENTITY_CROP) {
+function preview(
+  overrides: Partial<ColorAdjustControls> = {},
+  crop: CropRect = IDENTITY_CROP,
+  effect: StyleEffect | null = null,
+) {
   const video = document.createElement("video");
   Object.defineProperties(video, {
     videoWidth: { value: 640 },
@@ -48,6 +54,7 @@ function preview(overrides: Partial<ColorAdjustControls> = {}, crop: CropRect = 
         crop={crop}
         scale={1}
         controls={controls}
+        effect={effect}
         onPictureChange={onPictureChange}
         onShowingChange={onShowingChange}
       />
@@ -195,5 +202,40 @@ describe("AdjustCanvas", () => {
     expect(gpu.renderer.render).toHaveBeenCalledWith(
       expect.objectContaining({ view: expect.objectContaining({ width: 0.5, height: 0.5 }) }),
     );
+  });
+
+  it("stays live and uploads the effect LUT when Color is inactive, then hides when cleared", () => {
+    const view = preview({ active: false, values: { ...RESTING_ADJUST } }, IDENTITY_CROP, {
+      preset: "cinema",
+      strength: 0.7,
+    });
+
+    expect(view.canvas).not.toHaveAttribute("hidden");
+    expect(view.onShowingChange).toHaveBeenLastCalledWith(true);
+    expect(view.onPictureChange.mock.calls.at(-1)?.[0]).not.toBeNull();
+    expect(gpu.renderer.setLut).toHaveBeenCalledWith(
+      expect.any(Float32Array),
+      ADJUST_PREVIEW_LUT_SIZE,
+    );
+
+    view.rerender(
+      <StrictMode>
+        <AdjustCanvas
+          mediaRef={{ current: view.video }}
+          sourceWidth={640}
+          sourceHeight={360}
+          crop={IDENTITY_CROP}
+          scale={1}
+          controls={view.controls}
+          effect={null}
+          onPictureChange={view.onPictureChange}
+          onShowingChange={view.onShowingChange}
+        />
+      </StrictMode>,
+    );
+
+    expect(view.canvas).toHaveAttribute("hidden");
+    expect(view.onShowingChange).toHaveBeenLastCalledWith(false);
+    expect(view.onPictureChange).toHaveBeenLastCalledWith(null);
   });
 });

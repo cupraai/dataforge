@@ -531,6 +531,43 @@ describe("JobsDialog", () => {
     expect(confirm).toHaveTextContent("The job queued after it is cancelled too.");
   });
 
+  it("shows each queued job's place in line and what it waits for without a progress bar", () => {
+    const firstQueued: Job = {
+      ...captionJob,
+      id: "job-3",
+      job_type: "resize",
+      status: "queued",
+      effective_status: "queued",
+      processed: 0,
+      created_at: "2026-01-01T00:01:00.000Z",
+      started_at: null,
+    };
+    const secondQueued: Job = {
+      ...captionJob,
+      id: "job-4",
+      job_type: "strip_metadata",
+      status: "queued",
+      effective_status: "queued",
+      processed: 0,
+      created_at: "2026-01-01T00:02:00.000Z",
+      started_at: null,
+    };
+
+    renderDrawer([secondQueued, captionJob, firstQueued]);
+
+    const firstCard = screen.getByRole("article", { name: "Resize job for landscapes" });
+    expect(within(firstCard).getByText("Next up")).toBeInTheDocument();
+    expect(within(firstCard).getByText(/Starts after/)).toHaveTextContent(
+      "Starts after Auto-caption",
+    );
+    expect(within(firstCard).queryByRole("progressbar")).not.toBeInTheDocument();
+
+    const secondCard = screen.getByRole("article", { name: "Strip metadata job for landscapes" });
+    expect(within(secondCard).getByText("2nd in line")).toBeInTheDocument();
+    expect(within(secondCard).getByText(/Starts after/)).toHaveTextContent("Starts after Resize");
+    expect(within(secondCard).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("undoes a finished caption job from its card", async () => {
     const user = userEvent.setup();
     vi.mocked(undoJob).mockResolvedValue({ restored: ["a.png"], changed: [], failed: [] });

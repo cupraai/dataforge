@@ -275,4 +275,27 @@ describe("App workspace", () => {
       "true",
     );
   });
+
+  it("focuses toolbar search with Ctrl+F and filters while the docked inspector stays open", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    const inspector = await openInspector(user);
+    await user.click(within(inspector).getByLabelText("Caption for sunset.png"));
+
+    await user.keyboard("{Control>}f{/Control}");
+
+    const search = screen.getByRole("searchbox", {
+      name: "Search files and folders by name or caption",
+    });
+    expect(search).toHaveFocus();
+
+    await user.keyboard("sunset");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "View waves.mp4" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Viewing sunset.png" })).toBe(inspector);
+  });
 });

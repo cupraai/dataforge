@@ -523,4 +523,44 @@ describe("ClipInspector", () => {
     expect(vi.mocked(onEdit).mock.lastCall?.[0].adjust?.exposure).toBeCloseTo(0.8);
     expect(vi.mocked(onEdit).mock.lastCall?.[0].auto_adjust?.amount).toBe(1);
   });
+
+  it("applies a style effect, adjusts its strength, switches styles and clears it", async () => {
+    const user = userEvent.setup();
+    const { onEdit, unmount } = renderInspector({ selection: [after] });
+
+    await user.click(screen.getByRole("button", { name: "Effects" }));
+    expect(screen.queryByRole("slider", { name: "Effect strength" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Style"), "blue_hour");
+    expect(onEdit).toHaveBeenLastCalledWith({ effect: { preset: "blue_hour", strength: 1 } }, true);
+    unmount();
+
+    const styled = { ...after, effect: { preset: "blue_hour" as const, strength: 1 } };
+    const second = renderInspector({ project: projectWith([styled]), selection: [styled], onEdit });
+    fireEvent.change(screen.getByRole("slider", { name: "Effect strength" }), {
+      target: { value: "0.4" },
+    });
+    expect(onEdit).toHaveBeenLastCalledWith(
+      { effect: { preset: "blue_hour", strength: 0.4 } },
+      false,
+    );
+    second.unmount();
+
+    const softened = { ...after, effect: { preset: "blue_hour" as const, strength: 0.4 } };
+    const third = renderInspector({
+      project: projectWith([softened]),
+      selection: [softened],
+      onEdit,
+    });
+    await user.selectOptions(screen.getByLabelText("Style"), "cinema");
+    expect(onEdit).toHaveBeenLastCalledWith({ effect: { preset: "cinema", strength: 0.4 } }, true);
+
+    await user.selectOptions(screen.getByLabelText("Style"), "");
+    expect(onEdit).toHaveBeenLastCalledWith({ effect: null }, true);
+    third.unmount();
+
+    const cleared = { ...after, effect: null };
+    renderInspector({ project: projectWith([cleared]), selection: [cleared], onEdit });
+    expect(screen.queryByRole("slider", { name: "Effect strength" })).not.toBeInTheDocument();
+  });
 });

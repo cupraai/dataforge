@@ -4,6 +4,7 @@ import {
   NO_GALLERY_FILTERS,
   type GalleryView,
 } from "@/features/gallery/preferences/galleryDisplayPreferences";
+import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY } from "@/shared/constants";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { galleryViewKey, useGalleryView } from "./useGalleryView";
 
@@ -252,6 +253,17 @@ describe("useGalleryView", () => {
     await waitFor(() => expect(loadMock).toHaveBeenCalled());
     expect(result.current.displayMode).toBe("list");
     expect(result.current.sort).toBe("name-asc");
+  });
+
+  it("defaults the Starred gallery to newest stars first", () => {
+    readCachedMock.mockReturnValue(null);
+    loadMock.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHookWithQueryClient(() => useGalleryView(STARRED_VIEW_KEY));
+
+    expect(result.current.displayMode).toBe("large");
+    expect(result.current.sort).toBe(DEFAULT_STARRED_SORT);
+    expect(loadMock).toHaveBeenCalledWith(STARRED_VIEW_KEY);
   });
 
   it("does not call the backend without an open folder", () => {

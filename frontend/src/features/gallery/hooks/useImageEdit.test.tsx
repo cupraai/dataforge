@@ -377,6 +377,44 @@ describe("useImageEdit", () => {
     );
   });
 
+  describe("effect", () => {
+    it("marks the draft dirty and sends the chosen effect when applied", async () => {
+      const effect = { preset: "cinema", strength: 0.7 } as const;
+      const { result } = await renderReady();
+
+      act(() => result.current.setEffect(effect));
+
+      expect(result.current.draft.effect).toEqual(effect);
+      expect(result.current.dirty).toBe(true);
+
+      await act(async () => result.current.apply());
+
+      await waitFor(() => expect(applyMock).toHaveBeenCalled());
+      expect(applyMock.mock.calls[0][1]).toEqual(spec({ effect }));
+      expect(revertMock).not.toHaveBeenCalled();
+    });
+
+    it("seeds from a stored effect and clears it without touching manual adjust values", async () => {
+      const effect = { preset: "golden", strength: 0.6 } as const;
+      fetchStateMock.mockResolvedValue({
+        path: PHOTO,
+        has_backup: true,
+        spec: spec({ adjust: { ...RESTING_ADJUST, shadows: 0.2 }, effect }),
+      });
+      const { result } = await renderReady();
+
+      await waitFor(() => expect(result.current.draft.effect).toEqual(effect));
+      expect(result.current.draft.adjust.shadows).toBe(0.2);
+      expect(result.current.dirty).toBe(false);
+
+      act(() => result.current.setEffect(null));
+
+      expect(result.current.draft.effect).toBeNull();
+      expect(result.current.draft.adjust.shadows).toBe(0.2);
+      expect(result.current.dirty).toBe(true);
+    });
+  });
+
   describe("blur regions", () => {
     it("selects a region as it is added, so the controls act on it", async () => {
       const { result } = await renderReady();

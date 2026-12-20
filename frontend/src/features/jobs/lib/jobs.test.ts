@@ -21,6 +21,7 @@ import {
   jobWarningMessage,
   progressPercent,
   queuedFolderJobs,
+  queueSpot,
   selectFolderJob,
   statusLabel,
   statusTone,
@@ -391,6 +392,77 @@ describe("queuedFolderJobs", () => {
     expect(
       queuedFolderJobs([later, running, elsewhere, sooner], folder).map((entry) => entry.id),
     ).toEqual(["sooner", "later"]);
+  });
+});
+
+describe("queueSpot", () => {
+  it("returns null for non-queued jobs", () => {
+    const running = makeJob({ id: "running", status: "running" });
+    const completed = makeJob({ id: "done", status: "completed" });
+
+    expect(queueSpot(running, [running, completed])).toBeNull();
+    expect(queueSpot(completed, [running, completed])).toBeNull();
+  });
+
+  it("scopes positions to the same folder and links each queued job to the one ahead", () => {
+    const folder = "C:\\Photos";
+    const other = "C:\\Other";
+    const running = makeJob({
+      id: "running",
+      folder,
+      status: "running",
+      created_at: "2026-01-01T12:00:00.000Z",
+    });
+    const first = makeJob({
+      id: "first",
+      folder,
+      status: "queued",
+      created_at: "2026-01-01T12:02:00.000Z",
+    });
+    const second = makeJob({
+      id: "second",
+      folder,
+      status: "queued",
+      created_at: "2026-01-01T12:03:00.000Z",
+    });
+    const otherRunning = makeJob({
+      id: "other-running",
+      folder: other,
+      status: "running",
+      created_at: "2026-01-01T11:55:00.000Z",
+    });
+    const otherQueued = makeJob({
+      id: "other-queued",
+      folder: other,
+      status: "queued",
+      created_at: "2026-01-01T12:01:00.000Z",
+    });
+    const jobs = [second, otherQueued, running, otherRunning, first];
+
+    expect(queueSpot(first, jobs)).toEqual({ position: 1, waitsFor: running });
+    expect(queueSpot(second, jobs)).toEqual({ position: 2, waitsFor: first });
+    expect(queueSpot(otherQueued, jobs)).toEqual({ position: 1, waitsFor: otherRunning });
+  });
+
+  it("leaves waitsFor null for the first queued job when nothing is running in its folder", () => {
+    const folder = "C:\\Photos";
+    const otherRunning = makeJob({ id: "other-running", folder: "C:\\Other", status: "running" });
+    const first = makeJob({
+      id: "first",
+      folder,
+      status: "queued",
+      created_at: "2026-01-01T12:00:00.000Z",
+    });
+    const second = makeJob({
+      id: "second",
+      folder,
+      status: "queued",
+      created_at: "2026-01-01T12:05:00.000Z",
+    });
+    const jobs = [second, otherRunning, first];
+
+    expect(queueSpot(first, jobs)).toEqual({ position: 1, waitsFor: null });
+    expect(queueSpot(second, jobs)).toEqual({ position: 2, waitsFor: first });
   });
 });
 

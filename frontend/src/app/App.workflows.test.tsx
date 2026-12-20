@@ -130,6 +130,31 @@ describe("App: workflows", () => {
     expect(within(editor).getByLabelText("Name")).toHaveValue("");
   });
 
+  it("closes the editor and opens Run workflow when Run... is clicked", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ workflows: [prep] });
+    renderApp();
+    await waitForHomeFolder();
+
+    await user.click(screen.getByRole("button", { name: "Workflows" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Manage" }));
+
+    const editor = await screen.findByRole("dialog", { name: "Workflows" });
+    await user.click(within(editor).getByRole("button", { name: "Run..." }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Workflows" })).not.toBeInTheDocument();
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
+    const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
+      "listitem",
+    );
+    expect(steps.map((step) => step.textContent)).toEqual([
+      "1Resize1 MP · multiple of 16 · only larger",
+      "2Strip metadataNo settings",
+    ]);
+  });
+
   it("names each step in a workflow's menu row", async () => {
     const user = userEvent.setup();
     installMockBackend({ workflows: [prep] });

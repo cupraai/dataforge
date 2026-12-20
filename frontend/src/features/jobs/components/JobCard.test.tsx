@@ -42,6 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
@@ -157,6 +158,38 @@ describe("JobCard", () => {
 
     expect(screen.getByText("Workflow")).toBeInTheDocument();
     expect(screen.getByText("upscale_2x")).toBeInTheDocument();
+  });
+
+  it("fetches and shows ComfyUI output on demand without opening the folder", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      if (String(input) === "/api/automation/comfy-process/logs") {
+        return Promise.resolve(
+          Response.json({ lines: ["Phase 3: VAE decoding", "Saved output.png"], available: true }),
+        );
+      }
+      return Promise.resolve(new Response("Not found", { status: 404 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onOpenFolder = vi.fn<(folderPath: string) => void>();
+    const comfy: Job = { ...runningJob, job_type: "comfy_run", workflow: "upscale_2x" };
+
+    renderWithQueryClient(<JobCard job={comfy} onOpenFolder={onOpenFolder} />);
+
+    const toggle = await screen.findByRole("button", { name: "ComfyUI output" });
+    await user.click(toggle);
+
+    const region = screen.getByRole("region", { name: "ComfyUI output" });
+    expect(region).toHaveTextContent("Phase 3: VAE decoding");
+    expect(region).toHaveTextContent("Saved output.png");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/automation/comfy-process/logs",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(onOpenFolder).not.toHaveBeenCalled();
+
+    await user.click(region);
+    expect(onOpenFolder).not.toHaveBeenCalled();
   });
 
   it("names the file it is working on", () => {

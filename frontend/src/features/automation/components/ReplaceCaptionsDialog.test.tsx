@@ -22,6 +22,7 @@ const preview = vi.mocked(previewCaptionReplacements);
 function renderDialog(
   onConfirm = vi.fn<ComponentProps<typeof ReplaceCaptionsDialog>["onConfirm"]>(),
   overrides: Partial<JobSettingsByType["replace_captions"]> = {},
+  onCancel = vi.fn<() => void>(),
 ) {
   renderWithQueryClient(
     <ReplaceCaptionsDialog
@@ -29,7 +30,7 @@ function renderDialog(
       initialSettings={{ ...DEFAULTS, ...overrides }}
       folderPath="C:/datasets/photos"
       onConfirm={onConfirm}
-      onCancel={vi.fn<() => void>()}
+      onCancel={onCancel}
     />,
   );
   return onConfirm;
@@ -76,6 +77,24 @@ describe("ReplaceCaptionsDialog", () => {
     await user.click(screen.getByRole("button", { name: "Replace" }));
 
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ backup: false }));
+  });
+
+  it("warns that backups overwrite and guards closing once backup is unchecked", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn<() => void>();
+    renderDialog(vi.fn(), {}, onCancel);
+    const backup = screen.getByRole("checkbox", { name: "Back up captions first" });
+
+    expect(backup).toHaveAccessibleDescription(/Existing backups are overwritten\./);
+
+    await user.click(backup);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.click(within(prompt).getByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it("takes several lines in both fields, where Enter adds a line instead of submitting", async () => {

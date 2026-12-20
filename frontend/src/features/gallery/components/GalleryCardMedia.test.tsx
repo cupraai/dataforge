@@ -21,6 +21,7 @@ beforeEach(() => {
   loads = installThumbnailImages();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -218,6 +219,57 @@ describe("GalleryCardMedia", () => {
     });
     fireEvent.load(container.querySelector("img")!);
     expect(container.querySelector(".card__media-placeholder")).toBeNull();
+  });
+
+  it("retries /api/thumbnail after both thumbnail and fallback fail transiently", () => {
+    vi.useFakeTimers();
+    vi.spyOn(scrollRoot, "getGalleryMediaZones").mockReturnValue(visible);
+    const { container } = renderWithThumbnails(<GalleryCardMedia item={item} />);
+
+    act(() => {
+      loads.fail();
+      loads.fail();
+    });
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+    expect(container.querySelector(".card__media-placeholder")).not.toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    const retrySrc = loads.images.at(-1)?.getAttribute("src") ?? "";
+    expect(retrySrc).toContain("/api/thumbnail?");
+    expect(retrySrc).toContain("retry=1");
+
+    act(() => {
+      loads.load();
+    });
+    const image = container.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe(retrySrc);
+    fireEvent.load(image);
+    expect(image).toHaveClass("card__img--ready");
+    expect(container.querySelector(".card__media-placeholder")).toBeNull();
+  });
+
+  it("keeps the placeholder when both thumbnail and fallback fail persistently", () => {
+    vi.useFakeTimers();
+    vi.spyOn(scrollRoot, "getGalleryMediaZones").mockReturnValue(visible);
+    const { container } = renderWithThumbnails(<GalleryCardMedia item={item} />);
+
+    // Exhaust initial try plus all backoff retries (1 s, 2 s, 4 s, 8 s).
+    for (const delay of [0, 1000, 2000, 4000, 8000]) {
+      if (delay > 0) {
+        act(() => {
+          vi.advanceTimersByTime(delay);
+        });
+      }
+      act(() => {
+        loads.fail();
+        loads.fail();
+      });
+    }
+
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+    expect(container.querySelector(".card__media-placeholder")).not.toBeNull();
   });
 
   it("keeps an unreadable video as a placeholder", () => {

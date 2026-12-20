@@ -12,6 +12,14 @@ import type { VisionLlmState } from "@/features/automation/hooks/useVisionLlmInf
 import type { ComponentProps } from "react";
 import { installMockBackend } from "@/test/mockBackend";
 
+const READY_VISION_LLM: VisionLlmState = {
+  ready: true,
+  info: null,
+  unreachable: false,
+  service: "ready",
+  issue: null,
+};
+
 const visionLlm = vi.hoisted(() => ({
   state: {
     ready: true,
@@ -41,21 +49,31 @@ function previewPanel(): HTMLElement {
 const DEFAULTS: JobSettingsByType["edit_captions"] =
   emptyAutomationSettings("C:/datasets/photos").edit_captions;
 
-function renderDialog(
+function buildDialog(
   overrides: Partial<JobSettingsByType["edit_captions"]> = {},
   onConfirm = vi.fn<ComponentProps<typeof EditCaptionsDialog>["onConfirm"]>(),
   selectedPaths?: string[],
+  onCancel = vi.fn<() => void>(),
 ) {
-  renderWithQueryClient(
+  return (
     <EditCaptionsDialog
       scope={{ itemCount: 12, folderLabel: "Photos", kind: "folder" as const }}
       initialSettings={{ ...DEFAULTS, ...overrides }}
       folderPath="C:/datasets/photos"
       selectedPaths={selectedPaths}
       onConfirm={onConfirm}
-      onCancel={vi.fn<() => void>()}
-    />,
+      onCancel={onCancel}
+    />
   );
+}
+
+function renderDialog(
+  overrides: Partial<JobSettingsByType["edit_captions"]> = {},
+  onConfirm = vi.fn<ComponentProps<typeof EditCaptionsDialog>["onConfirm"]>(),
+  selectedPaths?: string[],
+  onCancel = vi.fn<() => void>(),
+) {
+  renderWithQueryClient(buildDialog(overrides, onConfirm, selectedPaths, onCancel));
 
   return onConfirm;
 }
@@ -80,6 +98,7 @@ beforeEach(() => {
 
 describe("EditCaptionsDialog", () => {
   beforeEach(() => {
+    visionLlm.state = { ...READY_VISION_LLM };
     vi.mocked(previewCaptionEdits).mockReset();
   });
 
@@ -243,6 +262,60 @@ describe("EditCaptionsDialog", () => {
     renderDialog({ instruction: "Rewrite in present tense." });
 
     expect(backupCheckbox()).toBeChecked();
+  });
+
+  it("warns that backups overwrite and guards closing once backup is unchecked", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn<() => void>();
+    renderDialog({ instruction: INSTRUCTION_TEXT }, vi.fn(), undefined, onCancel);
+    const backup = backupCheckbox();
+
+    expect(backup).toHaveAccessibleDescription(/Existing backups are overwritten\./);
+
+    await user.click(backup);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.click(within(prompt).getByRole("button", { name: "Discard" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables dry run and start until the vision server is ready and reachable", () => {
+    const onConfirm = vi.fn<ComponentProps<typeof EditCaptionsDialog>["onConfirm"]>();
+    const onCancel = vi.fn<() => void>();
+    const ui = () => buildDialog({ instruction: INSTRUCTION_TEXT }, onConfirm, undefined, onCancel);
+
+    visionLlm.state = {
+      ready: false,
+      info: null,
+      unreachable: false,
+      service: "checking",
+      issue: null,
+    };
+    const { rerender } = renderWithQueryClient(ui());
+
+    expect(screen.getByRole("button", { name: "Dry run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start edit captions" })).toBeDisabled();
+
+    visionLlm.state = {
+      ready: true,
+      info: null,
+      unreachable: true,
+      service: "offline",
+      issue: null,
+    };
+    rerender(ui());
+
+    expect(screen.getByRole("button", { name: "Dry run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start edit captions" })).toBeDisabled();
+
+    visionLlm.state = { ...READY_VISION_LLM };
+    rerender(ui());
+
+    expect(screen.getByRole("button", { name: "Dry run" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Start edit captions" })).toBeEnabled();
   });
 
   it("submits the instruction, the model controls and the backup choice", async () => {

@@ -536,6 +536,93 @@ describe("FolderInstructionsDialog", () => {
     expect(saveInstructionFile).not.toHaveBeenCalled();
   });
 
+  it("retries an unreadable file while keeping the sibling tab readable", async () => {
+    const user = userEvent.setup();
+    const unreadablePrompt = own("");
+    unreadablePrompt.state = {
+      ...unreadablePrompt.state,
+      status: "unreadable",
+      message: "Could not read .sysprompt.",
+    };
+    fetchFolderInstructions
+      .mockResolvedValueOnce(
+        instructions({ sysprompt: unreadablePrompt, caption_rules: own(TEMPLATE) }),
+      )
+      .mockResolvedValueOnce(
+        instructions({ sysprompt: own("Recovered prompt."), caption_rules: own(TEMPLATE) }),
+      );
+    renderDialog();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not read .sysprompt.");
+    const source = screen.getByRole("group", { name: "Instruction source" });
+    expect(within(source).getByText("Unreadable")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Caption rules" }));
+    expect(await editor("caption_rules")).toHaveValue(TEMPLATE);
+    expect(await editor("caption_rules")).toBeEnabled();
+
+    await user.click(screen.getByRole("tab", { name: "System prompt" }));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    await waitFor(() => expect(fetchFolderInstructions).toHaveBeenCalledTimes(2));
+    expect(await editor("sysprompt")).toHaveValue("Recovered prompt.");
+    expect(await editor("sysprompt")).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Instruction source" })).queryByText("Unreadable"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches a non-empty local override to inherited preview and restores it on Reset", async () => {
+    const user = userEvent.setup();
+    fetchFolderInstructions.mockResolvedValue(
+      instructions({
+        sysprompt: file({
+          has_file: true,
+          text: "# Local override",
+          parent_folder: PARENT,
+          parent_relative_path: "..\\.sysprompt",
+          parent_text: "# Inherited prompt",
+        }),
+      }),
+    );
+    renderDialog();
+
+    expect(await editor("sysprompt")).toHaveValue("# Local override");
+    expect(await editor("sysprompt")).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Use inherited instructions" }));
+    expect(await editor("sysprompt")).toHaveValue("# Inherited prompt");
+    expect(await editor("sysprompt")).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await editor("sysprompt")).toHaveValue("# Local override");
+    expect(await editor("sysprompt")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+  });
+
+  it("shows invalid local instructions as editable without a customize or replace gate", async () => {
+    const rules = own("unknown: value");
+    rules.state = {
+      ...rules.state,
+      origin: "local",
+      status: "invalid",
+      message: "unknown: unknown setting",
+    };
+    fetchFolderInstructions.mockResolvedValue(instructions({ caption_rules: rules }));
+    renderDialog({ initialTab: "caption_rules" });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("unknown: unknown setting");
+    const source = screen.getByRole("group", { name: "Instruction source" });
+    expect(within(source).getByText("Invalid")).toBeInTheDocument();
+    const rulesEditor = await editor("caption_rules");
+    expect(rulesEditor).toHaveValue("unknown: value");
+    expect(rulesEditor).toBeEnabled();
+    expect(rulesEditor).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("button", { name: /Customize/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Replace/ })).not.toBeInTheDocument();
+  });
+
   it("stays on the rules tab and keeps the prompt unsaved when the rules are refused", async () => {
     const user = userEvent.setup();
     saveInstructionFile.mockRejectedValue(new Error("colour: unknown setting"));

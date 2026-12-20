@@ -2,6 +2,7 @@ import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { MaskOverlay } from "./MaskOverlay";
+import { createAdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
 import { newMaskDraft, type MaskDraft } from "@/features/gallery/lib/mask";
 import type { CropRect } from "@/features/gallery/lib/crop";
 
@@ -459,5 +460,99 @@ describe("MaskOverlay", () => {
     expect(document.querySelector(".mask-overlay__region")).toHaveStyle({
       "--mask-remove-transform": "scaleX(-1) scaleY(1) rotate(-90deg) translate(112.5px, -200px)",
     });
+  });
+
+  function stubCanvas2d() {
+    const drawImage = vi.fn<(...args: unknown[]) => void>();
+    const fillRect = vi.fn<(...args: unknown[]) => void>();
+    const context = {
+      drawImage,
+      fillRect,
+      imageSmoothingEnabled: true,
+      filter: "",
+      fillStyle: "",
+    } as unknown as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    return { drawImage, fillRect };
+  }
+
+  function readyImage(ref: ReturnType<typeof mediaRefWithBox>) {
+    const image = ref.current as HTMLImageElement;
+    Object.defineProperty(image, "complete", { value: true, configurable: true });
+    Object.defineProperty(image, "naturalWidth", { value: SOURCE.width, configurable: true });
+    return image;
+  }
+
+  it("paints from a live adjusted picture on publish and unsubscribes on switch or unmount", () => {
+    const { drawImage } = stubCanvas2d();
+    const mediaRef = mediaRefWithBox();
+    const image = readyImage(mediaRef);
+    const firstCanvas = document.createElement("canvas");
+    firstCanvas.width = 640;
+    firstCanvas.height = 360;
+    const firstPicture = createAdjustedPicture(firstCanvas);
+
+    const props = maskProps({ mediaRef, picture: firstPicture });
+    const view = render(<MaskOverlay {...props} />);
+
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(drawImage.mock.calls[0][0]).toBe(firstCanvas);
+    expect(drawImage.mock.calls[0][0]).not.toBe(image);
+
+    drawImage.mockClear();
+    firstPicture.publish();
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(drawImage.mock.calls[0][0]).toBe(firstCanvas);
+
+    const secondCanvas = document.createElement("canvas");
+    secondCanvas.width = 640;
+    secondCanvas.height = 360;
+    const secondPicture = createAdjustedPicture(secondCanvas);
+    view.rerender(<MaskOverlay {...props} picture={secondPicture} />);
+
+    drawImage.mockClear();
+    firstPicture.publish();
+    expect(drawImage).not.toHaveBeenCalled();
+
+    secondPicture.publish();
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(drawImage.mock.calls[0][0]).toBe(secondCanvas);
+
+    view.unmount();
+    drawImage.mockClear();
+    secondPicture.publish();
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a swapped media element when the adjusted picture clears", () => {
+    const { drawImage } = stubCanvas2d();
+    const firstRef = mediaRefWithBox("video");
+    readyVideo(firstRef, 4);
+    const secondRef = mediaRefWithBox("video");
+    const secondVideo = readyVideo(secondRef, 4);
+
+    const adjustedCanvas = document.createElement("canvas");
+    adjustedCanvas.width = 640;
+    adjustedCanvas.height = 360;
+    const picture = createAdjustedPicture(adjustedCanvas);
+
+    const props = maskProps({ mediaRef: firstRef, picture });
+    const view = render(<MaskOverlay {...props} />);
+    expect(drawImage.mock.calls[0][0]).toBe(adjustedCanvas);
+
+    drawImage.mockClear();
+    view.rerender(<MaskOverlay {...props} mediaRef={secondRef} picture={null} />);
+
+    expect(drawImage).toHaveBeenCalled();
+    expect(drawImage.mock.calls.every(([source]) => source === secondVideo)).toBe(true);
+
+    drawImage.mockClear();
+    picture.publish();
+    fireEvent.seeked(firstRef.current!);
+    expect(drawImage).not.toHaveBeenCalled();
+
+    fireEvent.seeked(secondVideo);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(drawImage.mock.calls[0][0]).toBe(secondVideo);
   });
 });

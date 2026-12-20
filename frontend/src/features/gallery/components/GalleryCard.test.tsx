@@ -573,6 +573,23 @@ describe("GalleryCard", () => {
       expect(video.playbackRate).toBe(2);
     });
 
+    it("marks the preview ready only once playback starts", () => {
+      const { container } = render(
+        <GalleryCard item={uncaptionedItem} onSelect={vi.fn<(path: string) => void>()} />,
+      );
+
+      hover(screen.getByRole("button", { name: /^View / }));
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+
+      const video = preview(container)!;
+      expect(video).not.toHaveClass("card__video-preview--ready");
+
+      fireEvent.playing(video);
+      expect(video).toHaveClass("card__video-preview--ready");
+    });
+
     // StrictMode replays the effect; its cleanup strips src, which a JSX prop never restores.
     it("keeps the preview source through an effect replay", () => {
       const { container } = render(

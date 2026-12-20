@@ -10,7 +10,7 @@ import { useVideoEdit, type UseVideoEditOptions } from "./useVideoEdit";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
 import { HOME_PATH } from "@/test/fixtures";
-import type { VideoEditStateResponse } from "@/shared/types";
+import type { VideoEditResponse, VideoEditStateResponse } from "@/shared/types";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import type { cancelVideoEdit, revertVideoEdit } from "@/features/gallery/api/videoEdit";
 import { installMockBackend } from "@/test/mockBackend";
@@ -25,9 +25,20 @@ vi.mock("@/features/gallery/api/videoEdit", () => ({
 }));
 
 const fetchStateMock = vi.mocked(fetchVideoEditState);
+const applyMock = vi.mocked(applyVideoEdit);
 const autoMock = vi.mocked(fetchVideoAutoAdjust);
 
 const CLIP = `${HOME_PATH}\\clip.mp4`;
+
+const EDITED: VideoEditResponse = {
+  path: CLIP,
+  size: 4096,
+  modified_at: "2026-03-15T15:00:00.000Z",
+  width: 1920,
+  height: 1080,
+  has_backup: true,
+  replaced_externally: false,
+};
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
@@ -96,6 +107,7 @@ beforeEach(() => {
     has_backup: false,
     spec: null,
   } satisfies VideoEditStateResponse);
+  applyMock.mockReset().mockResolvedValue(EDITED);
 });
 
 beforeEach(() => {
@@ -253,6 +265,54 @@ describe("useVideoEdit", () => {
 
     act(() => result.current.adjust.reset());
     expect(result.current.draft.adjust).toEqual(RESTING_ADJUST);
+  });
+
+  it("sets an effect, includes it in apply, seeds it on reopen, and clears it cleanly", async () => {
+    const effect = { preset: "cinema", strength: 0.7 } as const;
+    const { result } = renderEdit();
+
+    await act(async () => {
+      result.current.handleLoadedMetadata(videoMeta(12));
+    });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    act(() => result.current.setEffect(effect));
+    expect(result.current.draft.effect).toEqual(effect);
+    expect(result.current.dirty).toBe(true);
+
+    await act(async () => result.current.apply());
+    await waitFor(() => expect(applyMock).toHaveBeenCalled());
+    expect(applyMock.mock.calls[0][1]).toMatchObject({ effect });
+
+    fetchStateMock.mockResolvedValue({
+      path: CLIP,
+      has_backup: true,
+      spec: {
+        masks: [],
+        trim_start: 0,
+        trim_end: null,
+        crop: null,
+        speed: 1,
+        scale: 1,
+        volume: 1,
+        transcode: false,
+        adjust: { ...RESTING_ADJUST, shadows: 0.2 },
+        effect,
+      },
+    });
+    const reopened = renderEdit();
+    await act(async () => {
+      reopened.result.current.handleLoadedMetadata(videoMeta(12));
+    });
+
+    await waitFor(() => expect(reopened.result.current.draft.effect).toEqual(effect));
+    expect(reopened.result.current.draft.adjust.shadows).toBe(0.2);
+    expect(reopened.result.current.dirty).toBe(false);
+
+    act(() => reopened.result.current.setEffect(null));
+    expect(reopened.result.current.draft.effect).toBeNull();
+    expect(reopened.result.current.draft.adjust.shadows).toBe(0.2);
+    expect(reopened.result.current.dirty).toBe(true);
   });
 
   it("asks the wand about the kept range of the clip", async () => {

@@ -8,6 +8,7 @@ import { stubImageElement } from "@/test/imageElement";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 import { installThumbnailImages } from "@/test/thumbnailImages";
+import { stubVideoElement } from "@/test/videoElement";
 import type { FolderResponse } from "@/shared/types";
 
 afterEach(() => {
@@ -621,5 +622,46 @@ describe("App: gallery item dialog", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(requested("shore.jpg")).toHaveLength(1));
+  });
+
+  it("holds new thumbnails while frame capture expands a docked inspector", async () => {
+    const user = userEvent.setup();
+    const restoreVideo = stubVideoElement({ duration: 12 });
+    const loads = installThumbnailImages();
+    const { renameItem } = installMockBackend();
+    renderApp();
+    const requested = (name: string) =>
+      loads.images.filter(
+        (image) =>
+          image.src.includes("/api/thumbnail") &&
+          image.src.includes(encodeURIComponent(`${HOME_PATH}\\${name}`)),
+      );
+    try {
+      await user.click(await screen.findByRole("button", { name: "View waves.mp4" }));
+      const inspector = await screen.findByRole("complementary", { name: "Viewing waves.mp4" });
+      await user.click(
+        within(inspector).getByRole("button", { name: "Save a frame from waves.mp4" }),
+      );
+      const dialog = await screen.findByRole("dialog", { name: "Viewing waves.mp4" });
+
+      renameItem(HOME_PATH, "beach.jpg", "shore.jpg");
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "View shore.jpg", hidden: true }),
+        ).toBeInTheDocument(),
+      );
+      expect(requested("shore.jpg")).toHaveLength(0);
+
+      await user.click(
+        within(dialog).getByRole("button", { name: "Exit frame capture for waves.mp4" }),
+      );
+      expect(
+        await screen.findByRole("complementary", { name: "Viewing waves.mp4" }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(requested("shore.jpg")).toHaveLength(1));
+    } finally {
+      restoreVideo();
+    }
   });
 });

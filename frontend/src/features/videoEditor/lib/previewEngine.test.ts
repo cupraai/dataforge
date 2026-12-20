@@ -5,7 +5,8 @@ import { AdjustRenderer } from "@/features/gallery/lib/adjustRenderer";
 import { MEDIA_STALL_MS, problemFromError } from "@/shared/lib/mediaProblems";
 import { peakOf, PreviewEngine, SCRUB_GRAIN_MS, type SourceLocation } from "./previewEngine";
 import { type Project } from "./timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
+import { buildAdjustLut, RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 
 function project(duration: number): Project {
   return {
@@ -344,6 +345,76 @@ describe("PreviewEngine media problems and fidelity", () => {
     engine.setProject(graded, located());
     engine.seek(1);
     expect(engine.previewFidelity).toEqual({ adjustUnavailable: false, adjustReduced: true });
+  });
+
+  it("routes a style-only clip through AdjustRenderer, updates its LUT and drops back when cleared", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(360);
+    const fake = {
+      setLut: vi.fn<AdjustRenderer["setLut"]>(),
+      setSource: vi.fn<AdjustRenderer["setSource"]>(),
+      render: vi.fn<AdjustRenderer["render"]>(),
+      dispose: vi.fn<AdjustRenderer["dispose"]>(),
+    };
+    const createRenderer = vi
+      .spyOn(AdjustRenderer, "create")
+      .mockReturnValue(fake as unknown as AdjustRenderer);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn<() => void>(),
+    } as unknown as CanvasRenderingContext2D);
+    const { canvas, calls } = recordingCanvas();
+    engine.attach(canvas);
+
+    const firstEffect = { preset: "blue_hour" as const, strength: 0.8 };
+    const styled = makeProject({
+      clips: [
+        makeClip("first", "v1", 0, 2, { adjust: { ...RESTING_ADJUST }, effect: firstEffect }),
+      ],
+    });
+    engine.setProject(styled, located());
+
+    expect(createRenderer).toHaveBeenCalledTimes(1);
+    expect(fake.setLut).toHaveBeenCalledTimes(1);
+    const firstLut = fake.setLut.mock.calls[0][0];
+    expect(firstLut).toBeInstanceOf(Float32Array);
+    expect(fake.setLut.mock.calls[0][1]).toBe(ADJUST_PREVIEW_LUT_SIZE);
+    expect(firstLut).toEqual(buildAdjustLut(RESTING_ADJUST, ADJUST_PREVIEW_LUT_SIZE, firstEffect));
+    expect(fake.render).toHaveBeenCalledTimes(1);
+    const firstDraw = calls.find((call) => call.name === "drawImage");
+    expect(firstDraw?.args[0]).toBeInstanceOf(HTMLCanvasElement);
+
+    const nextEffect = { preset: "golden" as const, strength: 0.5 };
+    engine.setProject(
+      makeProject({
+        clips: [
+          makeClip("first", "v1", 0, 2, { adjust: { ...RESTING_ADJUST }, effect: nextEffect }),
+        ],
+      }),
+      located(),
+    );
+
+    expect(fake.setLut).toHaveBeenCalledTimes(2);
+    const secondLut = fake.setLut.mock.calls[1][0];
+    expect(secondLut).toBeInstanceOf(Float32Array);
+    expect(secondLut).toEqual(buildAdjustLut(RESTING_ADJUST, ADJUST_PREVIEW_LUT_SIZE, nextEffect));
+    expect(secondLut).not.toEqual(firstLut);
+    expect(fake.render).toHaveBeenCalledTimes(2);
+
+    fake.setLut.mockClear();
+    fake.render.mockClear();
+    calls.length = 0;
+    engine.setProject(
+      makeProject({
+        clips: [makeClip("first", "v1", 0, 2, { adjust: { ...RESTING_ADJUST }, effect: null })],
+      }),
+      located(),
+    );
+
+    expect(fake.setLut).not.toHaveBeenCalled();
+    expect(fake.render).not.toHaveBeenCalled();
+    const directDraw = calls.find((call) => call.name === "drawImage");
+    expect(directDraw?.args[0]).toBeInstanceOf(HTMLImageElement);
   });
 
   it("names media errors by their code and measures a peak in either polarity", () => {

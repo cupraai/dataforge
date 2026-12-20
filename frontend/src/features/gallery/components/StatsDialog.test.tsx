@@ -594,6 +594,69 @@ describe("StatsDialog", () => {
     expect(bar).toHaveTextContent(/^1$/);
   });
 
+  it("shows a creation timeline bar tooltip on hover and focus", async () => {
+    vi.useFakeTimers();
+    renderDrawer({
+      items: [
+        mediaItem("one.png", HOME_PATH, { created_at: "2025-06-01T12:00:00" }),
+        mediaItem("two.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
+        mediaItem("three.png", HOME_PATH, { created_at: "2026-07-01T12:00:00" }),
+      ],
+    });
+    const chart = screen.getByRole("figure", { name: "Distribution by media creation date" });
+    const singularBar = within(chart).getByRole("img", { name: "1 file" });
+    const pluralBar = within(chart).getByRole("img", { name: "2 files" });
+
+    fireEvent.mouseEnter(singularBar.closest(".tooltip")!);
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2025: 1 file");
+
+    fireEvent.mouseLeave(singularBar.closest(".tooltip")!);
+    fireEvent.focus(pluralBar);
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2026: 2 files");
+  });
+
+  it("replays the timeline bar count-up after closing and reopening", () => {
+    stubReducedMotion(false);
+    const frames = stubCountUpFrames();
+    const datedItems = [
+      ...Array.from({ length: 40 }, (_, index) =>
+        mediaItem(`photo-${index}.png`, HOME_PATH, { created_at: "2025-06-01T12:00:00" }),
+      ),
+      mediaItem("two.png", HOME_PATH, { created_at: "2026-06-01T12:00:00" }),
+    ];
+    const onClose = vi.fn<() => void>();
+    const { rerender } = render(<StatsDialog open items={datedItems} onClose={onClose} />);
+    const timelineBar = () =>
+      within(screen.getByRole("figure", { name: "Distribution by media creation date" })).getByRole(
+        "img",
+        { name: "40 files" },
+      );
+
+    frames.playTo(COUNT_UP_MS);
+    expect(timelineBar()).toHaveStyle({ height: "100%" });
+    expect(timelineBar()).toHaveTextContent(/^40$/);
+
+    rerender(<StatsDialog open={false} items={datedItems} onClose={onClose} />);
+    fireEvent.animationEnd(document.querySelector(".stats-dialog__panel")!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    rerender(<StatsDialog open items={datedItems} onClose={onClose} />);
+    expect(timelineBar()).toHaveStyle({ height: "0%" });
+    expect(timelineBar()).toHaveTextContent(/^0$/);
+
+    // Prime the reopened animation clock, then advance to the end of COUNT_UP_MS.
+    frames.playTo(COUNT_UP_MS);
+    frames.playTo(COUNT_UP_MS * 2);
+    expect(timelineBar()).toHaveStyle({ height: "100%" });
+    expect(timelineBar()).toHaveTextContent(/^40$/);
+  });
+
   it("draws a mix bar whose segments follow each extension's share of the folder", () => {
     renderDrawer({
       items: [
