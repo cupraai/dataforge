@@ -3,6 +3,31 @@ import { clearWorkspaceFilters, openWorkspace, settleAnimations } from "./worksp
 
 test.afterEach(async ({ request }) => clearWorkspaceFilters(request));
 
+test("toolbar counts rest on plain digits, with the rolling stack hidden", async ({ page }) => {
+  await openWorkspace(page);
+  const digits = page.locator(".toolbar .rolling-number__digit");
+  await expect(digits.first()).toBeVisible();
+  // Under browser zoom a stack left showing snaps its lines to the pixel grid one by one, so
+  // some digits sat a pixel off their row; at rest each column shows its digit as text instead.
+  await expect
+    .poll(() =>
+      digits.evaluateAll((columns) =>
+        columns.every((column) => {
+          const stack = getComputedStyle(column, "::before");
+          const digit = getComputedStyle(column, "::after");
+          return (
+            stack.opacity === "0" &&
+            digit.opacity === "1" &&
+            digit.visibility === "visible" &&
+            getComputedStyle(column).getPropertyValue("--rolling-digit").trim() ===
+              column.style.getPropertyValue("--digit")
+          );
+        }),
+      ),
+    )
+    .toBe(true);
+});
+
 test("search expands on focus, retains a query on blur, and collapses when cleared", async ({
   page,
 }) => {

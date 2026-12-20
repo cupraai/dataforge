@@ -63,7 +63,10 @@ vi.mock("@codemirror/search", () => ({
   search: () => [],
 }));
 
-function createVirtualizerMock(options: { count: number }) {
+function createVirtualizerMock(options: {
+  count: number;
+  getScrollElement?: () => Element | null;
+}) {
   const items = Array.from({ length: options.count }, (_, index) => ({
     key: index,
     index,
@@ -75,13 +78,17 @@ function createVirtualizerMock(options: { count: number }) {
     measurementsCache: items,
     measureElement: () => {},
     measure: () => {},
+    scrollToOffset: (offset: number) => {
+      const element = options.getScrollElement?.();
+      if (element) element.scrollTop = offset;
+    },
     options: { scrollMargin: 0 },
   };
 }
 
 vi.mock("@tanstack/react-virtual", () => ({
-  useVirtualizer: (options: { count: number }) => createVirtualizerMock(options),
-  useWindowVirtualizer: (options: { count: number }) => createVirtualizerMock(options),
+  useVirtualizer: createVirtualizerMock,
+  useWindowVirtualizer: createVirtualizerMock,
 }));
 
 class MemoryStorage implements Storage {
@@ -133,6 +140,16 @@ Object.defineProperty(navigator, "clipboard", {
 
 Object.defineProperty(window, "scrollY", { value: 0, writable: true });
 window.scrollTo = vi.fn<(...args: unknown[]) => void>();
+
+// jsdom has no Element.scrollTo; with no layout, an instant scroll is just the scrollTop write.
+Element.prototype.scrollTo = function scrollTo(
+  this: Element,
+  optionsOrX?: ScrollToOptions | number,
+  y?: number,
+) {
+  const top = typeof optionsOrX === "number" ? y : optionsOrX?.top;
+  if (top !== undefined) this.scrollTop = top;
+};
 
 // jsdom logs "Not implemented" for HTMLMediaElement.load during video prefetch, and for pause
 // when a card's hover preview unmounts.

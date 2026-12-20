@@ -101,7 +101,7 @@ describe("useGalleryView", () => {
   it("applies a filter update to the view as it is at call time", async () => {
     readCachedMock.mockReturnValue(null);
     loadMock.mockResolvedValue(view({ ranges: { megapixels: { min: 1 } } }));
-    updateMock.mockReturnValue(new Promise(() => {}));
+    updateMock.mockImplementation((_path, next) => Promise.resolve(next));
 
     const { result } = renderHookWithQueryClient(() => useGalleryView(OUTPUT));
     await waitFor(() => expect(result.current.ranges).toEqual({ megapixels: { min: 1 } }));
@@ -117,10 +117,16 @@ describe("useGalleryView", () => {
       expect(result.current.mediaTypeFilter).toBe("video");
       expect(result.current.ranges).toEqual({ megapixels: { min: 1 }, duration: { max: 4 } });
     });
-    expect(updateMock).toHaveBeenLastCalledWith(
-      OUTPUT,
-      view({ mediaTypeFilter: "video", ranges: { megapixels: { min: 1 }, duration: { max: 4 } } }),
-      { ranges: { megapixels: { min: 1 }, duration: { max: 4 } } },
+    // Saves go one at a time: the second is sent once the first answers.
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenLastCalledWith(
+        OUTPUT,
+        view({
+          mediaTypeFilter: "video",
+          ranges: { megapixels: { min: 1 }, duration: { max: 4 } },
+        }),
+        { ranges: { megapixels: { min: 1 }, duration: { max: 4 } } },
+      ),
     );
   });
 

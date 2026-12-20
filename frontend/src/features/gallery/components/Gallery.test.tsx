@@ -91,6 +91,21 @@ function stubClientWidth(width: number): void {
   });
 }
 
+/**
+ * Scrolls `.main` as a browser would. jsdom has no layout, so a gallery measured against the view
+ * would seem to keep its place on screen and its scroll margin would follow the offset. Only the
+ * two tops' difference counts, so moving the view's top down stands in for the gallery's going up.
+ */
+function scrollMain(main: HTMLElement, scrollTop: number): void {
+  Object.defineProperty(main, "scrollTop", {
+    value: scrollTop,
+    writable: true,
+    configurable: true,
+  });
+  main.getBoundingClientRect = () => ({ top: main.scrollTop }) as DOMRect;
+  fireEvent.scroll(main);
+}
+
 function captureResizeObservers() {
   const callbacks: ResizeObserverCallback[] = [];
   const original = window.ResizeObserver;
@@ -325,7 +340,7 @@ describe("Gallery", () => {
         ),
       );
       const main = container.querySelector("main.main") as HTMLElement;
-      Object.defineProperty(main, "scrollTop", { value: 300, writable: true, configurable: true });
+      scrollMain(main, 300);
       const cardTop = () => {
         const title = [...container.querySelectorAll(".card__title")].find(
           (candidate) => candidate.textContent === inspected.name,
@@ -364,7 +379,7 @@ describe("Gallery", () => {
       stubClientWidth(640);
       const { container, rerender } = render(gallery(inspected.path));
       const main = container.querySelector("main.main") as HTMLElement;
-      Object.defineProperty(main, "scrollTop", { value: 300, writable: true, configurable: true });
+      scrollMain(main, 600);
       const cardTop = () => {
         const title = [...container.querySelectorAll(".card__title")].find(
           (candidate) => candidate.textContent === inspected.name,
@@ -379,7 +394,7 @@ describe("Gallery", () => {
       act(() => observers.fire());
 
       expect(cardTop()).not.toBe(before);
-      expect(main.scrollTop).toBe(300 + cardTop() - before);
+      expect(main.scrollTop).toBe(600 + cardTop() - before);
     } finally {
       observers.restore();
     }
@@ -402,7 +417,7 @@ describe("Gallery", () => {
         ),
       );
       const main = container.querySelector("main.main") as HTMLElement;
-      Object.defineProperty(main, "scrollTop", { value: 100, writable: true, configurable: true });
+      scrollMain(main, 100);
 
       // One column puts the second card on the second row, 340px lower in the suite's mock.
       stubClientWidth(180);

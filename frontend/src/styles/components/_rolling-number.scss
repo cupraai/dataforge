@@ -1,5 +1,13 @@
 @use "../abstracts/mixins" as *;
 
+// The digit a column's stack shows: it trails `--digit` while the column rolls, and equals it at
+// rest. Inherited, so the stack (`::before`) and the resting digit (`::after`) both read it.
+@property --rolling-digit {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 // Digits drawn from `--digit` by `RollingNumber`; the real value is the visually hidden text.
 .rolling-number {
   display: inline-flex;
@@ -13,15 +21,30 @@
     display: inline-flex;
   }
 
-  // A hidden in-flow zero gives the column its width and baseline; the stack rolls over it.
   &__digit {
+    --rolling-digit: var(--digit, 0);
+    // 1 while the stack is on its way, 0 once it has arrived.
+    --rolling: clamp(
+      0,
+      max(var(--rolling-digit) - var(--digit, 0), var(--digit, 0) - var(--rolling-digit)) * 100,
+      1
+    );
+
     position: relative;
     display: inline-block;
     clip-path: inset(0);
 
+    @include motion-safe {
+      transition: --rolling-digit var(--duration-moderate) var(--ease-spring);
+    }
+
+    // At rest the digit is plain in-flow text, which also gives the column its width and
+    // baseline. Under browser zoom the stack's lines snap to the pixel grid one by one while its
+    // offset does not, so a stack left showing would put some digits a pixel off their row.
     &::after {
-      content: "0";
-      visibility: hidden;
+      content: counter(rolling-digit);
+      counter-reset: rolling-digit var(--digit, 0);
+      opacity: calc(1 - var(--rolling));
     }
 
     &::before {
@@ -31,11 +54,8 @@
       inset-inline: 0;
       text-align: center;
       white-space: pre;
-      translate: 0 calc(var(--digit, 0) * -1lh);
-
-      @include motion-safe {
-        transition: translate var(--duration-moderate) var(--ease-spring);
-      }
+      opacity: var(--rolling);
+      translate: 0 calc(var(--rolling-digit) * -1lh);
     }
   }
 

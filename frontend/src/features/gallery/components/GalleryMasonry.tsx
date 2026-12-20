@@ -62,7 +62,7 @@ export function GalleryMasonry({
     width,
   ]);
   const { visible: backToTopVisible, scrollToTop } = useGalleryBackToTop(scrollElement);
-  const viewport = useScrollViewport(scrollElement);
+  const { viewport, scrollTo } = useScrollViewport(scrollElement);
 
   const columnWidth = galleryColumnWidth(width, columnCount, layout.gap);
 
@@ -83,10 +83,16 @@ export function GalleryMasonry({
     () => new Map(items.map((item, index) => [item.path, index])),
     [items],
   );
-  useInspectedCardAnchor(scrollElement, inspectedPath, `${columnCount}:${width}`, (path) => {
-    const card = packed.cards[indexByPath.get(path) ?? -1];
-    return card ? scrollMargin + card.top : null;
-  });
+  useInspectedCardAnchor(
+    scrollElement,
+    inspectedPath,
+    `${columnCount}:${width}`,
+    (path) => {
+      const card = packed.cards[indexByPath.get(path) ?? -1];
+      return card ? scrollMargin + card.top : null;
+    },
+    scrollTo,
+  );
 
   const overscanPx = layout.overscan * layout.rowEstimate;
   const viewHeight = viewport.height > 0 ? viewport.height : overscanPx;

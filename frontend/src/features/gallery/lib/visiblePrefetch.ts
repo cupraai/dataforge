@@ -55,9 +55,10 @@ function usePrefetchTargets(
       clearTimeout(timer);
       timer = setTimeout(() => store.setScrolling(false), 150);
     };
-    scrollElement.addEventListener("scroll", onScroll, { passive: true });
+    // Capturing: the gallery counts as scrolling before the rows a scroll reveals ask for theirs.
+    scrollElement.addEventListener("scroll", onScroll, { passive: true, capture: true });
     return () => {
-      scrollElement.removeEventListener("scroll", onScroll);
+      scrollElement.removeEventListener("scroll", onScroll, { capture: true });
       clearTimeout(timer);
       store.setScrolling(false);
     };

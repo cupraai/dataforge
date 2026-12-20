@@ -24,6 +24,8 @@ version heading when a minor or major version is cut.
 
 ### Fixed
 
+- Opening or closing the inspector keeps the file you inspect where it was in the gallery. Before, closing it far down a folder jumped the gallery to the top, and on small cards opening it scrolled the file out of view.
+- Uncompressed TIFFs stored turned a quarter, such as some scans and camera exports, show the right way up in the gallery and viewer. Before, their pixels came out scrambled, and saving an edit of one wrote the scrambled picture back.
 - ComfyUI workflow details no longer credit a pass with a model and LoRAs it only takes the text encoder from, such as an upscale subgraph that loads its own model, so the pass, the shared settings and the workflow map list only what it uses. The map also no longer draws lines through a switch's unselected input, such as from the base pass straight to the output when an upscale pass is switched on.
 
 ## 0.20.0 - 2026-12-17

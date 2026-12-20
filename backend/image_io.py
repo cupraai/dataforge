@@ -5,11 +5,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageOps, PngImagePlugin
+from PIL import Image, ImageOps, PngImagePlugin, TiffImagePlugin
 from pillow_heif import register_heif_opener
 
 # Registered process-wide, so every `Image.open` reads HEIC.
 register_heif_opener()
+
+
+class _StripReadTiffImageFile(TiffImagePlugin.TiffImageFile):
+    """Pillow 13 memory-maps an uncompressed TIFF at its turned size, scrambling a frame its
+    Orientation turns a quarter; a seek of its own makes Pillow read the strips instead."""
+
+    def load_seek(self, pos: int) -> None:
+        assert self.fp is not None
+        self.fp.seek(pos)
+
+
+# Registered process-wide like HEIC, in place of Pillow's own TIFF reader.
+Image.register_open("TIFF", _StripReadTiffImageFile, Image.OPEN["TIFF"][1])
 
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
 JPEG_QUALITY = 92

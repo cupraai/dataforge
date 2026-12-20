@@ -70,6 +70,22 @@ class ExifOrientationReaderTests(unittest.TestCase):
             with Image.open(get_or_create_thumbnail(media, 1200)) as thumbnail:
                 self.assertEqual(thumbnail.size, DISPLAYED)
 
+    def test_an_uncompressed_turned_tiff_reads_the_same_pixels_as_a_compressed_one(self) -> None:
+        """Pillow 13 maps an uncompressed strip at its turned size, scrambling the frame."""
+        with TempMediaFolder() as root:
+            stored = Image.new("L", STORED, 0)
+            stored.paste(255, (STORED[0] // 2, 0, *STORED))
+            raw, packed = root / "raw.tiff", root / "packed.tiff"
+            stored.save(raw, format="TIFF", tiffinfo={274: 6})
+            stored.save(packed, format="TIFF", tiffinfo={274: 6}, compression="tiff_lzw")
+
+            frame = media_first_frame(raw)
+            reference = media_first_frame(packed)
+
+        assert frame is not None and reference is not None
+        self.assertEqual(frame.size, DISPLAYED)
+        self.assertEqual(frame.tobytes(), reference.tobytes())
+
     def test_an_unrotated_photo_keeps_its_stored_size(self) -> None:
         with TempMediaFolder() as root:
             media = write_jpeg(root, "landscape.jpg", width=STORED[0], height=STORED[1])

@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vite-plus/test";
-import { collectGalleryPreviewTargets } from "./visiblePrefetch";
+import { fireEvent, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
+import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
+import { installThumbnailImages } from "@/test/thumbnailImages";
+import { collectGalleryPreviewTargets, useGalleryItemPrefetch } from "./visiblePrefetch";
+import type { ThumbnailStore } from "./thumbnailStore";
 import type { GalleryItem } from "@/shared/types";
 
 const rows = Array.from({ length: 8 }, (_, i) => [
@@ -47,5 +52,36 @@ describe("gallery prefetch targets", () => {
   });
   it("returns no demands for an empty virtual range", () => {
     expect(collectGalleryPreviewTargets((i) => rows[i], rows.length, [])).toEqual([]);
+  });
+});
+
+describe("gallery prefetch while scrolling", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("counts a scroll before the rows it reveals ask for their thumbnails", () => {
+    const loads = installThumbnailImages();
+    const element = document.createElement("div");
+    let store: ThumbnailStore | undefined;
+    // Registered first, like the virtualizer's: its synchronous re-render mounts the new rows.
+    element.addEventListener("scroll", () => {
+      store?.setDemand(
+        {},
+        Array.from({ length: 12 }, (_, i) => ({ url: `/row-${i}.jpg`, priority: "visible" })),
+      );
+    });
+    renderHook(
+      () => {
+        store = useThumbnailRuntime().store;
+        useGalleryItemPrefetch(element, [], null);
+      },
+      { wrapper: ThumbnailProvider },
+    );
+
+    fireEvent.scroll(element);
+
+    // The store starts at most eight new loads while the gallery scrolls.
+    expect(loads.images).toHaveLength(8);
   });
 });

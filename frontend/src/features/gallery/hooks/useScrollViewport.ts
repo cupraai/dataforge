@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
 export interface ScrollViewport {
   scrollTop: number;
@@ -7,9 +7,26 @@ export interface ScrollViewport {
 
 const AT_TOP: ScrollViewport = { scrollTop: 0, height: 0 };
 
-/** One update per frame so a scroll burst is not a burst of visible-card searches. */
-export function useScrollViewport(scrollElement: HTMLElement | null): ScrollViewport {
+/**
+ * One update per frame so a scroll burst is not a burst of visible-card searches. `scrollTo` reads
+ * the offset back at once instead, so a jump draws before paint rather than as an empty frame.
+ */
+export function useScrollViewport(scrollElement: HTMLElement | null): {
+  viewport: ScrollViewport;
+  scrollTo: (offset: number) => void;
+} {
   const [viewport, setViewport] = useState<ScrollViewport>(AT_TOP);
+
+  const sync = useCallback(() => {
+    if (!scrollElement) return;
+    const scrollTop = scrollElement.scrollTop;
+    const height = scrollElement.clientHeight;
+    setViewport((current) =>
+      current.scrollTop === scrollTop && current.height === height
+        ? current
+        : { scrollTop, height },
+    );
+  }, [scrollElement]);
 
   useLayoutEffect(() => {
     if (!scrollElement) return;
@@ -18,13 +35,7 @@ export function useScrollViewport(scrollElement: HTMLElement | null): ScrollView
 
     const read = () => {
       frame = null;
-      const scrollTop = scrollElement.scrollTop;
-      const height = scrollElement.clientHeight;
-      setViewport((current) =>
-        current.scrollTop === scrollTop && current.height === height
-          ? current
-          : { scrollTop, height },
-      );
+      sync();
     };
 
     const schedule = () => {
@@ -42,7 +53,16 @@ export function useScrollViewport(scrollElement: HTMLElement | null): ScrollView
       scrollElement.removeEventListener("scroll", schedule);
       observer.disconnect();
     };
-  }, [scrollElement]);
+  }, [scrollElement, sync]);
 
-  return scrollElement ? viewport : AT_TOP;
+  const scrollTo = useCallback(
+    (offset: number) => {
+      if (!scrollElement) return;
+      scrollElement.scrollTo({ top: offset, behavior: "instant" });
+      sync();
+    },
+    [scrollElement, sync],
+  );
+
+  return { viewport: scrollElement ? viewport : AT_TOP, scrollTo };
 }

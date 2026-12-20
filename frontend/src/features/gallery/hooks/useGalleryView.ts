@@ -54,6 +54,8 @@ export function useGalleryView(folderPath: string | undefined) {
   const view = (folderPath && data) || defaultViewFor(folderPath);
 
   const { mutate } = useMutation({
+    // One save at a time, in pick order: the backend keeps whichever save reaches it last.
+    scope: { id: ALL_GALLERY_VIEWS_KEY[0] },
     mutationFn: ({
       path,
       next,
@@ -67,16 +69,18 @@ export function useGalleryView(folderPath: string | undefined) {
       await queryClient.cancelQueries({ queryKey: galleryViewKey(path) });
       queryClient.setQueryData(galleryViewKey(path), next);
     },
-    // Only the fields this save changed: a reply can predate a quicker change to another.
+    // A reply confirms only the fields it changed that no later pick has changed again.
     // The choice stays applied and mirrored locally even when the save fails.
-    onSuccess: (saved, { path, change }) => {
-      const confirmed = Object.fromEntries(
-        Object.keys(change).map((field) => [field, saved[field as keyof GalleryView]]),
-      ) as Partial<GalleryView>;
-      queryClient.setQueryData<GalleryView>(galleryViewKey(path), (current) => ({
-        ...(current ?? saved),
-        ...confirmed,
-      }));
+    onSuccess: (saved, { path, next, change }) => {
+      queryClient.setQueryData<GalleryView>(galleryViewKey(path), (current) => {
+        const shown = current ?? saved;
+        const confirmed = Object.fromEntries(
+          (Object.keys(change) as (keyof GalleryView)[])
+            .filter((field) => sameChoice(shown[field], next[field]))
+            .map((field) => [field, saved[field]]),
+        ) as Partial<GalleryView>;
+        return { ...shown, ...confirmed };
+      });
     },
   });
 

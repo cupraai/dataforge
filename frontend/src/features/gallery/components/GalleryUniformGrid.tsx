@@ -102,11 +102,20 @@ export function GalleryUniformGrid({
     [items],
   );
   // Row starts already include the scroll margin.
-  useInspectedCardAnchor(scrollElement, inspectedPath, String(columnCount), (path) => {
-    const index = indexByPath.get(path);
-    if (index === undefined) return null;
-    return virtualizer.measurementsCache[Math.floor(index / columnCount)]?.start ?? null;
-  });
+  useInspectedCardAnchor(
+    scrollElement,
+    inspectedPath,
+    String(columnCount),
+    (path) => {
+      const index = indexByPath.get(path);
+      if (index === undefined) return null;
+      // Rows measured this commit reach the cache only when it is rebuilt, which the total size does.
+      virtualizer.getTotalSize();
+      return virtualizer.measurementsCache[Math.floor(index / columnCount)]?.start ?? null;
+    },
+    // Through the virtualizer, whose own size corrections would start from the offset it last read.
+    (offset) => virtualizer.scrollToOffset(offset),
+  );
 
   const rowAt = useCallback((index: number) => rows[index] ?? [], [rows]);
   useGalleryVisiblePrefetch(scrollElement, rowAt, rows.length, virtualizer);
