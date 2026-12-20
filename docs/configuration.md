@@ -25,16 +25,17 @@ Environment variables cover startup options and supply defaults for Settings; se
 | Section | Contains |
 | --- | --- |
 | **Appearance > Color scheme** | Light, Dark, or System |
-| **Appearance > Gallery** | Caption length on large and small cards; megapixels and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview |
+| **Appearance > Gallery** | Caption length on large and small cards; megapixels on cards and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview; hidden folders and folder mosaic order |
 | **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, word suggestions, and whether Ideogram captions show their bounding boxes |
 | **Notifications** | **Show desktop notifications** and **Send to the desktop** |
 | **Vision model > Server** | Connection and limits |
 | **Vision model > Sampling** | Separate profiles for thinking and for thinking off |
 | **Vision model > Media input** | Image and video budgets |
-| **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files and steps, AI-Toolkit URL, and Fizgig URL |
-| **Data & storage > History** | Job and notification retention; **Clear** for recent folders, recent quick actions, per-folder job options, and per-folder display modes |
-| **Data & storage > Storage** | Thumbnail-cache size and limit; **Clear cache** |
-| **About** | Version, runtimes, GPU, and storage/config paths; **Copy diagnostics** |
+| **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files, Quality steps, and Quality CFG, AI-Toolkit URL, and Fizgig URL |
+| **Data > History** | Job and notification retention; **Delete all jobs**; **Clear** for recent folders, recent quick actions, per-folder job options, and per-folder display, sort, and filters |
+| **Data > Storage** | Thumbnail-cache size and limit; **Clear cache** |
+| **About > About** | Version, runtimes, GPU, and storage/config paths; **Copy diagnostics** |
+| **About > Performance** | Live CPU, RAM, GPU, VRAM, disk, and network telemetry |
 
 - **Desktop notifications** appear while DataForge is in the background, after the browser asks for permission. **Send to the desktop** narrows them to warnings and errors, or errors only.
 - **Copy diagnostics** leaves out the API key.
@@ -121,7 +122,7 @@ All of these are under **Settings > Vision model > Server**, except `OPENAI_TIME
 
 - **Too short.** A generated caption at or under the threshold is retried, and reported as `too_short` if every attempt is too short.
 - **Longer captions.** Raise the threshold and make sure the system prompt asks for enough detail.
-- **Other jobs.** Verify captions and Edit captions ignore the threshold.
+- **Other jobs.** Verify captions and Edit captions ignore the threshold. In Auto-caption's **Ideogram 4** format, the threshold applies to `high_level_description`, and complete JSON captions are skipped.
 
 ## Media input budgets
 
@@ -140,7 +141,7 @@ Tune **Settings > Vision model > Media input** when captions miss detail, or whe
 
 ### Defaults and sampling rules
 
-All five are positive integers under **Settings > Vision model > Media input**. They apply to Auto-caption and Verify captions. Originals never change; request images are converted to JPEG. Only a video's first 15 seconds are sent, the same span as **Caption audio**.
+All five are positive integers under **Settings > Vision model > Media input**. They apply to Auto-caption, Verify captions, and Edit captions when **Send media** is on. Originals never change; request images are converted to JPEG. Only a video's first 15 seconds are sent, the same span as **Caption audio**.
 
 | Variable | Default | Controls |
 | --- | --- | --- |
@@ -173,7 +174,7 @@ At the default floor, a 1920 × 1080 frame becomes:
 | 524,288 pixels | 960 × 512 |
 | 262,144 pixels | 896 × 512 |
 
-As the last two show, the floor can exceed the budget; the aspect ratio is kept. To shrink frames below it, lower the long-clip budget as well as the short-clip one. Actual vision-token use depends on the model and server, not on frame counts alone.
+As the last row shows, the floor can exceed the budget (458,752 pixels for a 262,144-pixel budget); the aspect ratio is kept. To shrink frames below it, lower the long-clip budget as well as the short-clip one. Actual vision-token use depends on the model and server, not on frame counts alone.
 
 ### Audio
 
@@ -182,7 +183,7 @@ As the last two show, the floor can exceed the budget; the aspect ratio is kept.
 - **Server support.** The server and model must accept OpenAI `input_audio` parts; a vision-only setup may reject or ignore them.
 - **FFmpeg** is required.
 - **Videos without audio** are still captioned from their frames, and the result notes that the video had no audio.
-- **Never sent.** Images, GIFs, and Verify captions never send audio.
+- **Never sent.** Images, GIFs, Verify captions, and Edit captions never send audio.
 
 ## Sampling
 
@@ -244,6 +245,7 @@ These are choices in each job's dialog, not environment variables. Most are reme
 
 | Option | Jobs | Default | Effect |
 | --- | --- | --- | --- |
+| **Format** | Set captions, Auto-caption | **Prose** | Writes **Prose** or **Ideogram 4** JSON captions; in Auto-caption, Ideogram 4 captions images only and turns **Caption audio** off |
 | **Thinking** | Auto-caption, Verify captions, Edit captions | **Max** | How much the model thinks before answering; picks the sampling profile |
 | **Preserve thinking** | All three | On | Keeps earlier reasoning in multi-turn prompts |
 | **Caption audio** | Auto-caption | Off | Sends audio alongside video frames |
@@ -260,12 +262,13 @@ These are choices in each job's dialog, not environment variables. Most are reme
 - **Back up captions first** in Edit captions and Find & replace starts on. It refreshes existing backups before editing.
 - **Set captions** asks for overwrite permission again each time.
 - Auto-adjust's **Replace earlier adjustments** and **Reset all color adjustments to zero** start off.
+- Resize's **Reset size to the original** and Trim to length's **Clear the trim** start off.
 
 **Always overwrite:** Backup captions replaces existing copies, and Watermark replaces earlier output in `watermarked/`.
 
 **ComfyUI jobs:**
 
-- **Run ComfyUI workflow** remembers the last preset globally; per preset, its prompt, inputs, mode (**Edit** or **Generate**), the seed after **Edit**, and the last start file while it is still in the open folder; per folder, overwrite permission, generations, prefix, and caption.
+- **Run ComfyUI workflow** remembers the last preset globally; per preset, its prompt, inputs, mode (**Edit** or **Generate**), seed, and the last start file while it is still in the open folder; per folder, overwrite permission, generations, prefix, and caption. Running a file's embedded workflow is not remembered.
 - **LoRA showcase** remembers its whole last run per folder, seeds included; showcase sets are shared by every folder.
 - **Keep original metadata** is on by default and remembered across individual and bulk acceptance; see [candidate review](comfyui.md#review-candidates).
 
@@ -322,7 +325,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 | `DATAFORGE_DATA_DIR` | `backend/data/` | env | Folder for everything below; each variable below moves one item |
 | `DATAFORGE_DB_PATH` | `backend/data/app.db` | env | SQLite file for settings, jobs, and notifications |
 | `DATAFORGE_THUMBNAIL_CACHE` | `backend/data/thumbnails/` | env | Thumbnail folder |
-| `DATAFORGE_THUMBNAIL_CACHE_MAX_MB` | `2048` | Settings > Data & storage > Storage | Cache limit in MiB |
+| `DATAFORGE_THUMBNAIL_CACHE_MAX_MB` | `2048` | Settings > Data > Storage | Cache limit in MiB |
 | `DATAFORGE_FILL_RESULTS` | `backend/data/fill_results/` | env | Generative fill results not yet kept and applied |
 
 - **Folders** are created as needed.
@@ -333,8 +336,8 @@ For a setting that also appears in **Settings**, the first of these wins:
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `DATAFORGE_JOB_HISTORY_DAYS` | `30` | Settings > Data & storage > History | Days to keep finished jobs |
-| `DATAFORGE_NOTIFICATION_HISTORY_DAYS` | `3` | Settings > Data & storage > History | Days to keep notifications |
+| `DATAFORGE_JOB_HISTORY_DAYS` | `30` | Settings > Data > History | Days to keep finished jobs |
+| `DATAFORGE_NOTIFICATION_HISTORY_DAYS` | `3` | Settings > Data > History | Days to keep notifications |
 
 - **Jobs.** Running jobs are never removed. `0` keeps finished jobs forever.
 - **Notifications.** The feed holds at most 50 either way. `0` turns off age pruning.

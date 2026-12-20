@@ -53,7 +53,7 @@ A DataForge folder can be an AI-Toolkit dataset as it is: the media and the capt
 
 ## Monitor
 
-The jobs drawer has an **AI-Toolkit** section while AI-Toolkit has a run. It shows the current run (status, step, time remaining, model, dataset folder), its loss graph, queued runs in AI-Toolkit's order, and the latest sample step's previews, refreshed every 10 seconds.
+The jobs drawer has an **AI-Toolkit** section while AI-Toolkit has a run. It shows the current run (status, step, time remaining, model), its loss graph, queued runs in AI-Toolkit's order, and the latest sample step's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
 
 Checkpoints and samples stay in AI-Toolkit's training folder. DataForge keeps no history of AI-Toolkit runs; they leave the drawer when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
 

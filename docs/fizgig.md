@@ -36,7 +36,7 @@ A password-protected Fizgig, or one on another machine or a pod, is not supporte
 
 ## Monitor
 
-The jobs drawer has a **Fizgig** section while Fizgig has a run. It shows the current run (status, stage such as caching, step and epoch, loss, time remaining, model, dataset folder), its loss graph, paused runs, queued runs with Fizgig's reason when its queue is on hold, and the latest epoch's previews, refreshed every 10 seconds.
+The jobs drawer has a **Fizgig** section while Fizgig has a run. It shows the current run (status, stage such as caching, step and epoch, loss, time remaining, model), its loss graph, a paused run, queued runs with Fizgig's reason when its queue is on hold, and the latest epoch's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
 
 - **Samples.** Previews made before the first epoch read **Samples before training**. Of a strength sweep, the full-strength preview is shown.
 - **Caption jobs** in Fizgig's queue are left out.
@@ -46,7 +46,7 @@ Checkpoints and samples stay in Fizgig's output folder. DataForge keeps no histo
 
 ## Stop a run
 
-**Stop** keeps the training done so far wherever it can. Its tooltip says **Stop job and save checkpoint** when it saves first, and **Stop job** when it does not:
+**Stop** keeps the training done so far wherever it can. Its tooltip says **Stop job and save checkpoint** when it saves first (or for a paused run, which keeps its saves), and **Stop job** when it does not:
 
 - **Training.** DataForge asks Fizgig to save a checkpoint after the next step (`<name>-step<step>.safetensors` in the output folder), waits until it is written, then stops the run. The run shows **Saving checkpoint** until it stops.
 - **Caching or starting.** Nothing is trained yet, so the run stops at once.

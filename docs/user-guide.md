@@ -5,7 +5,7 @@
 A dataset is a folder: `scene.jpg` is captioned by `scene.txt` beside it, or by `scene.json` when there is no `.txt`. DataForge reads and writes those files directly, and the gallery updates when files change outside the app.
 
 - [Browse and organize](#browse-and-organize)
-  - [Layout](#layout) · [Find files](#find-files) · [Select, copy, move, rename, delete](#select-copy-move-rename-delete) · [Video playback](#video-playback)
+  - [Layout](#layout) · [Find files](#find-files) · [Select, copy, move, rename, delete](#select-copy-move-rename-delete) · [Starred files](#starred-files) · [Video playback](#video-playback)
 - [Captions](#captions)
   - [Edit a caption](#edit-a-caption) · [Folder instructions](#folder-instructions) · [Caption issues](#caption-issues) · [Caption rules](#caption-rules) · [Duplicates](#duplicates) · [Caption backups](#caption-backups)
 - [Edit media](#edit-media)
@@ -23,7 +23,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 ### Layout
 
-The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, view, **Review**, **Tools**, **Workflows**, and the CPU button (CPU, RAM, and GPU details); the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos.
+The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, **Review**, **Tools**, **Workflows**, **Statistics**, and the CPU button (CPU, RAM, and GPU details); the **Media** section header holds view and badge controls; the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos by default (configurable under **Settings > Appearance > Gallery**).
 
 - **Sidebar.** Below 1600px wide it starts collapsed; below 1200px it opens over the gallery.
 - **Breadcrumbs** can also copy the folder path or open it in the system file manager. The drive button switches to another drive, or on Linux and macOS to a mounted volume such as a USB stick or a network share.
@@ -34,18 +34,18 @@ The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favor
 | Control | What it does |
 | --- | --- |
 | **Search** (`Ctrl+F` or `/`) | Matches file names, folder names, and captions |
-| **Filters** | Narrow by media type, caption state, issues, stars, edits, duplicates, or ComfyUI results |
+| **Filters** | Narrow by media type, caption state, issues, stars, edits, watermarks, duplicates, quality findings, or ComfyUI results (file filters can be inverted) |
 | **Ranges** (in the filter menu) | Narrow by megapixels, video duration, or caption length in characters |
-| **Sort** | By name, date modified, date starred, caption length, megapixels, or duration |
+| **Sort** | By name, date modified, date created, date starred, file size, caption length, megapixels, or duration |
 | **View** | Large cards, small cards, or a list, with full, compact, or no card badges |
 
 - **Regex search.** A pattern that takes more than a second is stopped and reported as **Pattern too slow**.
 - **Ranges.** Each range charts the files the other filters keep. A range includes its minimum but not its maximum, and leaves out files without that value, such as stills for duration. Clicking a bar in the statistics drawer sets the same range.
 - **Remembered per folder.** Each folder remembers its own view, sort, and filters, ranges included. A folder you have not sorted yet starts newest first. The search stays as it is when you open another folder.
 
-**Cards** mark missing, empty, and unreadable captions, and show badges for stars, findings, ComfyUI candidates, and edits. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
+**Cards** mark missing, empty, and unreadable captions, and show badges for stars, findings, ComfyUI candidates, edits, and watermarks. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
 
-**Statistics.** The statistics drawer covers the whole folder, ignoring filters: caption coverage and lengths, issues, duplicates, formats, durations, megapixels, aspect ratios, unreadable files, and a word cloud of up to 32 terms.
+**Statistics.** The statistics drawer covers the whole folder, ignoring filters: caption coverage and lengths, creation dates, issues, duplicates, formats, durations, megapixels, aspect ratios, and a word cloud of up to 32 terms.
 
 **Review** appears when there are findings. It opens caption issues, duplicate groups, quality findings, or ComfyUI candidates for the same [scope as jobs](#scope). A duplicate group always opens with all its members.
 
@@ -54,9 +54,9 @@ The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favor
 - **Selection.** A selected file hidden by a filter stays selected, but no action touches it until it is visible again. Toolbar tools run on the selection.
 - **Copy and move** preview conflicts and ask before overwriting. If an overwrite fails, DataForge tries to restore the previous destination file.
 - **Rename** (a Tool) gives files sequential numbered names and has **no undo**. To rename one file, use the pencil in the inspector (`F2`); the extension stays. Rename an empty folder from its empty view or Quick actions.
-- **Import.** Drag media and `.txt` captions into the app. An import takes only the files you drop.
+- **Import.** Drag media, `.txt` or `.json` captions, and `.sysprompt` files into the app. An import takes only the files you drop.
 
-**Related files move too.** Copy, move, rename, and delete take a file's [related files](#files-dataforge-creates) along: caption, findings, edit original, caption backup, and staged ComfyUI result. Folder instructions stay with the folder.
+**Related files move too.** Copy, move, rename, and delete take a file's [related files](#files-dataforge-creates) along: caption, findings, edit original and settings (including fills), video project export snapshot, caption backup, and staged ComfyUI result. Folder instructions and folder notes stay with the folder.
 
 **Deleting** moves files to the Recycle Bin or Trash, and the notice offers **Undo**. On a Linux drive that has no Trash, such as some network shares, deleting is permanent. If a related file cannot be removed, the notice names it and offers **Retry**.
 
@@ -186,7 +186,7 @@ Every setting is optional, but at least one rule must be active. Unknown keys ar
 
 **Back up before a bulk rewrite.** Undo covers one job's writes. To get back to a state from before several jobs or hand edits, use a backup:
 
-- **Backup captions** copies `.txt` files into `.backup/`, overwriting older copies.
+- **Backup captions** copies caption files (`.txt` and `.json`) into `.backup/`, overwriting older copies.
 - **Edit captions** and **Find & replace** start with **Back up captions first** on, so the backup holds each caption from just before the latest edit.
 - **Restore captions** reviews every caption that differs from its backup, word by word. Filters narrow the review, but the restore still covers everything under **All**. It skips files whose media is gone and keeps the backups.
 
@@ -265,8 +265,8 @@ A file keeps its format:
 | Format | Keeps |
 | --- | --- |
 | WAV | Sample format |
-| FLAC | Bit depth |
-| MP3, M4A | Bitrate, tags, and cover |
+| FLAC | Bit depth, tags, and cover |
+| MP3, M4A | Bitrate (or ALAC), tags, and cover |
 | AAC, OGG, Opus | Codec, bitrate, and tags; an embedded cover is lost |
 
 ### Auto-adjust a batch
@@ -373,10 +373,10 @@ Jobs are grouped as in the **Tools** menu.
 
 | Job | Writes | Notes |
 | --- | --- | --- |
-| **Set captions** | `.txt` captions | One caption for every file; overwriting existing captions needs permission |
-| **Auto-caption** | `.txt` captions | Writes missing captions and expands short drafts using the media and [system prompt](#folder-instructions) |
-| **Find & replace** | `.txt` captions | Text or regex replace, or add a prefix or suffix. Previews counts and examples first; backs up first by default |
-| **Edit captions** | `.txt` captions | A model rewrites captions to your instruction. Backs up first by default. **Dry run** previews it |
+| **Set captions** | `.txt` or `.json` captions | One caption for every file; overwriting existing captions needs permission |
+| **Auto-caption** | `.txt` or `.json` captions | Writes missing captions and expands short drafts using the media and [system prompt](#folder-instructions) |
+| **Find & replace** | `.txt` or `.json` captions | Text or regex replace, or add a prefix or suffix. Previews counts and examples first; backs up first by default |
+| **Edit captions** | `.txt` or `.json` captions | A model rewrites captions to your instruction. Backs up first by default. **Dry run** previews it |
 
 - **Auto-caption.** **Caption audio** also sends the video's audio to a compatible model. The dialog previews how many captions the job will write or skip based on the [draft threshold](configuration.md#vision-model-settings).
 - **Format.** **Set captions** and **Auto-caption** write a **Prose** caption or an **Ideogram 4** style [Ideogram JSON caption](https://docs.ideogram.ai/prompting/json-prompting) (Ideogram 4.0, 4.5 and 4.6). An Ideogram 4 caption is a new `<stem>.json` file, or is written into an existing `.txt` caption in place. A caption that starts with `{` but is not valid JSON is never overwritten: it is reported as **Invalid JSON**.
@@ -418,7 +418,7 @@ Jobs are grouped as in the **Tools** menu.
 | **Rename** | New file names | Sequential, with related files; **no undo** |
 | **Strip metadata** | Files in place | Removes EXIF, XMP, text and workflow metadata, video tags, and chapters; **no undo**. Keeps image color and density data and every stream; video is remuxed, not re-encoded |
 | **Backup captions** | `.backup/` copies | See [Caption backups](#caption-backups) |
-| **Restore captions** | `.txt` captions | See [Caption backups](#caption-backups) |
+| **Restore captions** | `.txt` or `.json` captions | See [Caption backups](#caption-backups) |
 
 **Integrations**
 
@@ -436,7 +436,7 @@ Jobs are grouped as in the **Tools** menu.
 
 ## Supported formats
 
-Every format below shows in the gallery and takes a `.txt` caption. AI caption jobs and ComfyUI accept images and videos; jobs skip audio, which you caption by hand.
+Every format below shows in the gallery and takes a `.txt` or `.json` caption. AI caption jobs and ComfyUI accept images and videos; jobs skip audio, which you caption by hand.
 
 | Format | Gallery | Editor | Strip metadata | Watermark | ComfyUI workflow shown |
 | --- | --- | --- | --- | --- | --- |
@@ -483,8 +483,8 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | `<name>.issue.json` | Caption findings | Verify or Lint captions | Findings are resolved or cleared |
 | `<name>.duplicate.json` | A duplicate group | Find duplicates | The group is resolved, dismissed, or cleared |
 | `<name>.quality.json` | Quality findings | Check quality | The file is kept, changed, or deleted |
-| `<name>.bak` | The original | The editor or Auto-adjust | **Revert original**, or accepting a ComfyUI result |
-| `<name>.edit.json` | The edit settings | The editor or Auto-adjust | **Revert original**, or accepting a ComfyUI result |
+| `<name>.bak` | The original | The editor, Convert to H.264, Auto-adjust, Resize, or Trim to length | **Revert original**, or accepting a ComfyUI result |
+| `<name>.edit.json` | The edit settings | The editor, Convert to H.264, Auto-adjust, Resize, or Trim to length | **Revert original**, or accepting a ComfyUI result |
 | `<name>.fills` | The pixels of [generative fills](#generative-fill) | Applying an edit with fills | **Revert original**, or accepting a ComfyUI result |
 | `<stem>-edit.video-project.json` | A video editor draft, beside its first video | The video editor | **Delete project**; its media and exports stay |
 | `<name>.video-project.json` | The edit an export came from, beside the exported video | Exporting from the video editor | It moves, copies, and deletes with the video |
@@ -494,6 +494,7 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 | Path | Holds | Made by | Removed when |
 | --- | --- | --- | --- |
 | `.sysprompt`, `.captionrules` | Folder instructions, in the dataset or a parent folder | Folder instructions | You save that tab empty |
+| `.note` | Folder note shown above the gallery (not inherited) | **Add note** / **Edit note** in the sidebar | You delete it or save it empty |
 | `.backup/<stem>.txt`, `.backup/<stem>.json` | A caption backup | Backup captions | You delete it; restoring keeps it |
 | `watermarked/` | Watermarked media | Watermark | You delete it |
 | `clips/<stem>_001.mp4`, ... | Video clips | Split into clips | You delete it, or split the same video again |

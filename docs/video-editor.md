@@ -92,7 +92,7 @@ Clips stay at their times until you move them or use a ripple operation. Draggin
 
 ### Tracks
 
-Higher video tracks cover lower ones, so put titles and overlays above the picture. Track headers rename (double-click), reorder, remove (when empty), **Lock**, **Hide** a video track, and **Mute** or **Solo** an audio track; mute takes priority over solo. **Snapping** (`S`) aligns edits with clip edges, the playhead, and markers.
+Higher video tracks cover lower ones, so put titles and overlays above the picture. Track headers collapse or expand, rename (double-click), reorder, remove (when empty), **Lock**, **Hide** a video track, and **Mute** or **Solo** an audio track; mute takes priority over solo. **Snapping** (`S`) aligns edits with clip edges, the playhead, and markers.
 
 ### Trim and enter exact times
 
@@ -124,7 +124,7 @@ Limits:
 ### Copy clips and attributes
 
 - **Copy and paste** take clips with their linked sound and dissolves, and paste at the playhead, including into another project opened in the same session. Pasting into another folder checks for the referenced files there; missing or changed sources need relinking.
-- **Paste attributes** (`Ctrl+Shift+V`) transfers chosen groups from the first copied clip onto the selection: color, transform, crop, fades, gain, EQ and noise reduction, or title style.
+- **Paste attributes** (`Ctrl+Shift+V`) transfers chosen groups from the first copied clip onto the selection: color, effects, transform, crop, fades, gain, EQ and noise reduction, or title style.
 
 ### Markers
 

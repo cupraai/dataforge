@@ -26,7 +26,7 @@ Use the project's venv interpreter from `AGENTS.md` to run
 they are gitignored.
 
 Verify representative serialized values at the backend boundary and their frontend use.
-Start with `backend/test_schemas.py` and the affected route/client tests where relevant.
+Start with the affected backend route/unit tests and frontend client tests where relevant.
 A type check alone cannot prove the server returns the promised shape.
 
 Treat this as a cross-stack change for the checks required by `AGENTS.md`. Update user

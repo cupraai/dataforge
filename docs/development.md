@@ -70,7 +70,7 @@ DataForge/
 ├── backend/                API, media handling, captions, and persistence
 │   ├── automation/         Job runners
 │   ├── routes/             HTTP endpoints
-│   └── data/               SQLite, thumbnails, and models (gitignored)
+│   └── data/               SQLite, logs, thumbnails, and caches (gitignored)
 ├── frontend/               React UI
 │   ├── src/shared/         Shared modules and generated API files
 │   ├── e2e/                Playwright smoke test
@@ -119,7 +119,7 @@ Before finishing code changes, run the checks:
 <python> scripts/run_checks.py --fix
 ```
 
-- **Steps.** It generates API files, then runs formatting, lint, type checks, the comment, theme, and transition checks, and the backend and frontend tests.
+- **Steps.** It generates API files, then runs formatting, lint, type checks, the comment, theme-color, design-token, transition, and focus-ring checks, and the backend and frontend tests.
 - **Backend tools.** Ruff and ty. Off Linux, ty runs a second time for Linux, the platform CI checks on.
 - **Frontend tools.** npm scripts use the project-local Vite+ CLI for development, builds, Oxlint, Oxfmt, and Vitest. Their configuration lives in `frontend/vite.config.ts`. The TypeScript and Playwright commands also run through npm.
 - **Output.** Each step prints one compact line; a failed step prints its output and stops the run.
@@ -142,8 +142,8 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 **Coverage.** Tests run under coverage by default.
 
 - The run ends with one coverage line per side (coverage.py and Vitest's v8 provider).
-- While coverage is on, Vitest's per-test timeout is 20s instead of 5s, because instrumentation slows the heaviest tests enough to time out.
-- Plain `npm test` keeps the 5s budget.
+- While coverage is on, Vitest's per-test timeout is 20s instead of 10s, because instrumentation slows the heaviest tests enough to time out.
+- Plain `npm test` keeps the 10s budget.
 
 ### Other commands
 
@@ -168,7 +168,7 @@ See [AGENTS.md](../AGENTS.md) for verification requirements.
 | Type check | `<python> scripts/run_typecheck.py` |
 | Tests | `<python> scripts/run_tests.py` |
 
-`run_lint.py` takes `--fix` and `--check`; `run_tests.py` takes `-v`.
+`run_lint.py` checks by default and takes `--fix`; `run_tests.py` takes `-v`.
 
 **Frontend lint, format, type check, and tests**
 
@@ -214,7 +214,7 @@ Results do not depend on what runs on the machine:
 
 - **Local service fixtures.** `scripts/e2e_backend.py` clears app settings from the environment and uses temporary storage.
     - A stand-in model answers caption requests and records them for the test to read.
-    - The ComfyUI and AI-Toolkit stubs return HTTP 503.
+    - The ComfyUI, AI-Toolkit, and Fizgig stubs return HTTP 503.
 - **One folder per run.** `frontend/e2e/runDirectory.ts` makes a `dataforge-e2e-*` temp folder with an owner marker. A run deletes only folders whose marker names a process that has exited, so the last run's fixtures stay for inspection until the next run, and two runs never delete each other's.
 - **Two runs at once** still collide on the ports; the second fails to start.
 
@@ -222,12 +222,12 @@ Results do not depend on what runs on the machine:
 
 - **Shared policy.** [AGENTS.md](../AGENTS.md) holds the shared repository policy; [CLAUDE.md](../CLAUDE.md) imports it for Claude Code, and `.github/copilot-instructions.md` points to it as well.
 - **Models.** Model and reasoning-effort choices belong in the host application, not in repository instructions.
-- **Skills** add repository-specific context for debugging, change review, API contracts, and UI verification. They load when relevant instead of imposing a workflow on every change.
+- **Skills** add repository-specific context for debugging, change review, API contracts, UI verification, and releases. They load when relevant instead of imposing a workflow on every change (`bump-version` is only invoked when asked for a release).
 
 | Host | Skill discovery | Explicit invocation |
 | --- | --- | --- |
-| Codex | Shared sources in `.agents/skills/` | `$debug-regression`, `$review-changes`, `$change-api-contract`, `$verify-ui` |
-| Claude Code | Entry points in `.claude/skills/` link to the shared sources | `/debug-regression`, `/review-changes`, `/change-api-contract`, `/verify-ui` |
+| Codex | Shared sources in `.agents/skills/` | `$debug-regression`, `$review-changes`, `$change-api-contract`, `$verify-ui`, `$bump-version` |
+| Claude Code | Entry points in `.claude/skills/` link to the shared sources | `/debug-regression`, `/review-changes`, `/change-api-contract`, `/verify-ui`, `/bump-version` |
 
 - **Claude entry points** duplicate only discovery metadata; keep workflow guidance in the shared sources. When adding or renaming a skill, keep its name and description aligned in both places.
 
@@ -246,7 +246,7 @@ When a change moves a control, changes what is kept or replaced, or touches star
 
 ## Versioning
 
-Settings > About reads `version` from `backend/pyproject.toml`. The installed pre-commit hook runs the checks and bumps the patch version.
+Settings > About reads `version` from `backend/pyproject.toml`. The installed pre-commit hook runs the lint-only checks (with `--fix`) and bumps the patch version.
 
 - **Minor or major release.** Edit and stage the version yourself. The hook keeps a staged value that differs from the parent commit, so amending does not bump it twice. An unstaged manual edit is not overwritten.
 - **Path-limited commits** (`git commit <paths>`). The post-commit hook stages the bumped version to keep the index aligned.

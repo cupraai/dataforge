@@ -40,7 +40,7 @@ The minimum covers browsing, manual captioning, editing, and local checks; DataF
 | Node | 26.x LTS, with npm | The release pinned in [`.node-version`](../.node-version) | The release pinned in [`.node-version`](../.node-version) |
 | FFmpeg | 9.0.x | 9.0.2 (x64 only) | Exactly 9.0.3 |
 
-- **FFmpeg** is needed for video and audio work. The build must include `drawtext`, `libmp3lame`, `libvorbis`, and `libopus`.
+- **FFmpeg** is needed for video and audio work. The build must include `drawtext`, `libmp3lame`, `libvorbis`, `libopus`, and `libwebp_anim`.
 - **Browser playback** depends on the browser's codec support.
 
 ### FFmpeg selection
@@ -123,7 +123,7 @@ Datasets stay where they are. The launcher rebuilds the UI when dependencies cha
 - **Setup cannot find Python or Node.** On Windows, setup downloads both; read the download error it reports. On Linux and macOS, install supported versions and rerun setup, with `DATAFORGE_PYTHON` if needed.
 - **Python is outside the supported 3.14.x series.** On Windows, run `setup.bat`. On Linux and macOS, install any final 3.14.x release and rerun `./scripts/setup.sh`. Other release series and prereleases are rejected, and setup recreates a backend virtual environment built with one.
 - **Setup cannot find FFmpeg 9.0.x.** Install a 9.0.x build, put its binary folder on PATH, and run setup again. A global 7.x, 8.x, 9.1, or unversioned development build does not count.
-    - The build must include the `drawtext` filter (libfreetype and libharfbuzz) for watermarking and the `libmp3lame`, `libvorbis`, and `libopus` encoders for MP3, OGG, and Opus audio edits.
+    - The build must include the `drawtext` filter (libfreetype and libharfbuzz) for watermarking, `libmp3lame`, `libvorbis`, and `libopus` for MP3, OGG, and Opus audio edits, and `libwebp_anim` (libwebp) for animated WebP watermarks.
     - On Windows x64, setup installs a matching build into `.ffmpeg/`. To repair it, delete that folder and run setup again.
     - Check which FFmpeg DataForge selects with `backend/.venv/Scripts/python scripts/check_ffmpeg.py` on Windows or `backend/.venv/bin/python scripts/check_ffmpeg.py` on Linux and macOS.
 - **Setup refuses the folder on Windows.** npm's Windows scripts cannot run from a path containing `&` or `^`. Move DataForge to a folder without them; spaces are fine.
