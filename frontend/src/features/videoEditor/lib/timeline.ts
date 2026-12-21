@@ -582,6 +582,7 @@ export function rippleDelete(project: Project, range: TimeRange): EditResult {
       ? clip.source_in + by * clip.speed
       : clip.source_in;
 
+  const splitRightIds = new Map<string, string>();
   for (const clip of project.clips) {
     const clipStart = clip.start;
     const clipStop = clipEnd(clip);
@@ -613,13 +614,15 @@ export function rippleDelete(project: Project, range: TimeRange): EditResult {
         link = rightLinks.get(clip.link_id) ?? newId();
         rightLinks.set(clip.link_id, link);
       }
+      const rightId = newId();
+      splitRightIds.set(clip.id, rightId);
       clips.push(clampFades({ ...clip, duration: start - clipStart, fade_out: 0 }));
       clips.push(
         clampFades(
           shiftKeyframes(
             {
               ...clip,
-              id: newId(),
+              id: rightId,
               link_id: link,
               start,
               duration: clipStop - end,
@@ -633,7 +636,14 @@ export function rippleDelete(project: Project, range: TimeRange): EditResult {
     }
   }
   const kept = clips.filter((clip) => clip.duration >= MIN_CLIP_SECONDS - EPSILON);
-  return finish({ ...project, clips: kept });
+  const transitions =
+    splitRightIds.size === 0
+      ? project.transitions
+      : project.transitions.map((transition) => {
+          const remapped = splitRightIds.get(transition.from_clip_id);
+          return remapped ? { ...transition, from_clip_id: remapped } : transition;
+        });
+  return finish({ ...project, clips: kept, transitions });
 }
 
 /** Changes the constant speed of a clip and its linked partners; the take stays the same. */

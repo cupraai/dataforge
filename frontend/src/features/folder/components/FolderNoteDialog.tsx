@@ -19,7 +19,8 @@ export function FolderNoteDialog({ folderPath, initialText, onClose }: FolderNot
   const textRef = useRef<HTMLTextAreaElement>(null);
   const adding = initialText === "";
   const busy = save.isPending;
-  const canSave = text.trim() !== "" && text.trim() !== initialText;
+  const trimmed = text.trim();
+  const canSave = adding ? trimmed !== "" : trimmed !== initialText.trim();
 
   const handleConfirm = useCallback(() => {
     if (busy || !canSave) return;

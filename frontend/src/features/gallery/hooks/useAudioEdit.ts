@@ -283,7 +283,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
 
   const sourceUrl = !path
     ? null
-    : wantedProxy !== null && proxy
+    : wantedProxy !== null && proxy?.key === wantedProxy
       ? proxy.url
       : audioOriginalUrl(path);
 
@@ -315,7 +315,9 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     const timer = window.setTimeout(() => {
       void measureAudioLoudness(path, body, controller.signal)
         .then((result) => {
-          if (mountedRef.current) setLoudness({ key: measuredKey, lufs: result.integrated_lufs });
+          if (!mountedRef.current) return;
+          setPreviewError(null);
+          setLoudness({ key: measuredKey, lufs: result.integrated_lufs });
         })
         .catch((error: unknown) => {
           if (!isAbortError(error) && mountedRef.current) setPreviewError(formatApiError(error));

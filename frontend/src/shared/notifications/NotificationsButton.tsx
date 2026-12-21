@@ -29,7 +29,10 @@ export function NotificationsButton() {
     if (!open) return;
 
     refreshHistory();
-    return () => markAllRead();
+    return () => {
+      setPanelOpen(false);
+      markAllRead();
+    };
   }, [open, setPanelOpen, markAllRead, refreshHistory]);
 
   const unread = unreadCount > 0;

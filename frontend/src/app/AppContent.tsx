@@ -167,7 +167,7 @@ export function AppContent() {
     (path: string) => {
       closeEditor(() => {
         const target = parentFolderPath(path);
-        if (folder?.path !== target) void navigateTo(target);
+        if (!foldersMatch(folder?.path, target)) void navigateTo(target);
         setPendingOpen({ path, folder: target });
       });
     },

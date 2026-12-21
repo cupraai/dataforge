@@ -51,6 +51,7 @@ export function useGalleryOverlays({
     goToNext,
     goToIndex,
     removeGalleryItem,
+    removeGalleryItems,
     renameGalleryItem,
   } = useGalleryItemDialog(images, filteredItems, folderResetToken);
 
@@ -102,6 +103,7 @@ export function useGalleryOverlays({
     goToNext,
     goToIndex,
     removeGalleryItem,
+    removeGalleryItems,
     renameGalleryItem,
     openSysPrompt,
     openInstructions,

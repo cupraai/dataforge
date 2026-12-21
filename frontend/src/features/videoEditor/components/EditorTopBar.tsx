@@ -1,7 +1,7 @@
 import { ProgressBar } from "@/shared/ui/ProgressBar";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   iconArrowLeft,
   iconCircleCheck,
@@ -165,6 +165,7 @@ export function EditorTopBar({
 function ProjectName({ state }: { state: VideoProjectState }) {
   const { project } = state;
   const [name, setName] = useState(project.name);
+  const cancelledRef = useRef(false);
   if (useChanged(project.name)) {
     setName(project.name);
   }
@@ -178,6 +179,10 @@ function ProjectName({ state }: { state: VideoProjectState }) {
         size={Math.min(40, Math.max(8, name.length + 1))}
         onChange={(event) => setName(event.target.value)}
         onBlur={() => {
+          if (cancelledRef.current) {
+            cancelledRef.current = false;
+            return;
+          }
           const trimmed = name.trim();
           if (trimmed && trimmed !== project.name) state.commit({ ...project, name: trimmed });
           else setName(project.name);
@@ -185,6 +190,7 @@ function ProjectName({ state }: { state: VideoProjectState }) {
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
           if (event.key === "Escape") {
+            cancelledRef.current = true;
             setName(project.name);
             event.currentTarget.blur();
           }

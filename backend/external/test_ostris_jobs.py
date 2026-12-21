@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 import httpx
 
 from external.ostris_jobs import (
+    _ostris_job_path,
     fetch_active_ostris_jobs,
     normalize_ostris_job,
     ostris_job_speed_seconds_per_step,
@@ -43,6 +44,9 @@ def _fetch_active_with(payload: object) -> TrainerSnapshot:
 
 
 class OstrisJobSpeedTests(unittest.TestCase):
+    def test_quotes_special_characters_in_job_id_paths(self) -> None:
+        self.assertEqual(_ostris_job_path("run/1?x=2"), "/api/jobs/run%2F1%3Fx%3D2")
+
     def test_parses_seconds_per_step_from_the_speed_string(self) -> None:
         self.assertEqual(ostris_job_speed_seconds_per_step({"speed_string": "2.15 sec/iter"}), 2.15)
         self.assertEqual(ostris_job_speed_seconds_per_step({"speed_string": "3 SEC/ITER"}), 3.0)

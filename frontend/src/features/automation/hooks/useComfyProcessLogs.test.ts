@@ -62,6 +62,19 @@ describe("useComfyProcessLogs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("does not poll for queued ComfyUI jobs and does poll for running showcase jobs", async () => {
+    const fetchMock = vi.spyOn(jobsApi, "fetchComfyLogs").mockResolvedValue(logs(["Showcase"]));
+    renderHookWithQueryClient(() => useComfyProcessLogs(comfyJob({ status: "queued" })));
+
+    await advanceFakeClock(POLL_MS * 2);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const { result } = renderHookWithQueryClient(() =>
+      useComfyProcessLogs(job({ job_type: "comfy_showcase", status: "running" })),
+    );
+    await waitFor(() => expect(result.current?.lines).toEqual(["Showcase"]));
+  });
+
   it("never runs two reads at once", async () => {
     // Chained off the response, so a slow ComfyUI backs the poll off instead of queueing at it.
     const fetchMock = vi.spyOn(jobsApi, "fetchComfyLogs").mockReturnValue(new Promise(() => {}));

@@ -174,6 +174,24 @@ class FolderFingerprintTests(unittest.TestCase):
             recalled = recall_folder_signature(Path(str(root).upper()), fingerprint)
             self.assertIsNotNone(recalled)
 
+    def test_video_project_draft_changes_invalidate_shell_signature(self) -> None:
+        from folder_fingerprint import folder_signature_from_scan
+        from folder_scan import scan_folder
+
+        with TempMediaFolder() as root:
+            write_media(root, "alpha.png")
+            before_scan = scan_folder(root)
+            assert before_scan is not None
+            before = folder_signature_from_scan(before_scan)
+
+            draft = root / f"edit{VIDEO_PROJECT_SUFFIX}"
+            draft.write_text("{}", encoding="utf-8")
+            after_scan = scan_folder(root)
+            assert after_scan is not None
+            after = folder_signature_from_scan(after_scan)
+
+            self.assertNotEqual(before.shell, after.shell)
+
 
 if __name__ == "__main__":
     unittest.main()

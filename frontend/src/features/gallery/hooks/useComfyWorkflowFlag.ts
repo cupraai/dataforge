@@ -3,11 +3,11 @@ import { fetchComfyWorkflow } from "@/features/gallery/api/captions";
 import { supportsComfyWorkflow } from "@/features/gallery/lib/comfyWorkflow";
 import { deferNonCriticalWork } from "@/shared/lib/defer";
 
-export function useComfyWorkflowFlag(path: string | undefined): boolean {
+export function useComfyWorkflowFlag(path: string | undefined, cacheKey?: string): boolean {
   const supported = Boolean(path) && supportsComfyWorkflow(path!);
 
   const { data } = useQuery({
-    queryKey: ["comfy-workflow-flag", path],
+    queryKey: ["comfy-workflow-flag", path, cacheKey ?? ""],
     queryFn: async () => {
       // The badge can wait; the image the dialog opened for cannot.
       await new Promise<void>((resolve) => deferNonCriticalWork(resolve));

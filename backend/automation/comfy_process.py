@@ -316,26 +316,29 @@ def _process_one(
         download_view_to(client, ref, temp_path)
 
     # Only staging competes with an accept, rename or delete.
-    with claim([media_path, destination], "stage"):
-        if _is_motion(suffix):
-            facts = _stage_video_candidate(media_path, temp_path, destination, suffix=suffix)
-        else:
-            facts = _stage_image_candidate(media_path, temp_path, destination)
+    try:
+        with claim([media_path, destination], "stage"):
+            if _is_motion(suffix):
+                facts = _stage_video_candidate(media_path, temp_path, destination, suffix=suffix)
+            else:
+                facts = _stage_image_candidate(media_path, temp_path, destination)
 
-        discard_stale_candidate(media_path, keeping=destination)
-        write_candidate_sidecar(
-            destination,
-            ComfyCandidateSidecar(
-                source_name=media_path.name,
-                preset=workflow.preset,
-                prompt_id=prompt_id,
-                seed=seed,
-                prompt_text=prompt_text,
-                inputs=custom_values,
-                created_at=datetime.now(tz=UTC).isoformat(),
-                **asdict(facts),
-            ),
-        )
+            discard_stale_candidate(media_path, keeping=destination)
+            write_candidate_sidecar(
+                destination,
+                ComfyCandidateSidecar(
+                    source_name=media_path.name,
+                    preset=workflow.preset,
+                    prompt_id=prompt_id,
+                    seed=seed,
+                    prompt_text=prompt_text,
+                    inputs=custom_values,
+                    created_at=datetime.now(tz=UTC).isoformat(),
+                    **asdict(facts),
+                ),
+            )
+    finally:
+        unlink_quietly(temp_path)
 
     return destination
 

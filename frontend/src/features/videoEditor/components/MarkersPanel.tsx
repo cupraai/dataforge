@@ -1,5 +1,5 @@
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { iconBookmark, iconBookmarkPlus, iconTrash2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -170,6 +170,7 @@ function DraftInput({
   onCommit: (value: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
+  const cancelledRef = useRef(false);
   if (useChanged(value)) {
     setDraft(value);
   }
@@ -181,11 +182,16 @@ function DraftInput({
       spellCheck={false}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
+        if (cancelledRef.current) {
+          cancelledRef.current = false;
+          return;
+        }
         if (draft !== value) onCommit(draft);
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
+          cancelledRef.current = true;
           setDraft(value);
           event.currentTarget.blur();
         }

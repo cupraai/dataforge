@@ -26,6 +26,7 @@ from testing_fixtures import (
 )
 from thumbnails import (
     _GENERATION_LOCK_STRIPES,
+    ADTS_PLAYBACK_SUFFIX,
     PARTIAL_SUFFIX,
     WAVEFORM_ASPECT,
     ThumbnailUnavailableError,
@@ -286,12 +287,14 @@ class ThumbnailCacheClearTests(CacheFolderTestCase):
     def test_clearing_removes_every_thumbnail_but_keeps_the_folder(self) -> None:
         first = self.write_thumbnail("aa" * 8, 100, used_at=1_000)
         second = self.write_thumbnail("bb" * 8, 50, used_at=2_000)
+        adts = self.write_thumbnail("cc" * 8, 75, used_at=3_000, suffix=ADTS_PLAYBACK_SUFFIX)
 
         cleared = clear_thumbnail_cache()
 
-        self.assertEqual((cleared.removed_files, cleared.freed_bytes), (2, 150))
+        self.assertEqual((cleared.removed_files, cleared.freed_bytes), (3, 225))
         self.assertFalse(first.exists())
         self.assertFalse(second.exists())
+        self.assertFalse(adts.exists())
         self.assertTrue(get_thumbnail_cache_dir().is_dir())
 
     def test_clearing_leaves_a_render_in_progress_alone(self) -> None:

@@ -33,13 +33,22 @@ export function useInspectorWidth(panelRef: RefObject<HTMLElement | null>) {
       setWidth(next);
       writeStored(STORAGE_KEY, String(next));
     },
-    onPointerDown: (event) => event.currentTarget.setPointerCapture(event.pointerId),
+    onPointerDown: (event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
     onPointerMove: (event) => {
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
       const right = panelRef.current?.getBoundingClientRect().right ?? window.innerWidth;
       setWidth(clampWidth(right - event.clientX));
     },
     onPointerUp: (event) => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      writeStored(STORAGE_KEY, String(width));
+    },
+    onPointerCancel: (event) => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
       event.currentTarget.releasePointerCapture(event.pointerId);
       writeStored(STORAGE_KEY, String(width));
     },

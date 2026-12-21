@@ -77,7 +77,12 @@ function insertAtLineStart(view: EditorView, prefix: string) {
 
     let newRange;
     if (range.empty) {
-      newRange = EditorSelection.cursor(range.from + prefix.length);
+      const trimmedLead = lines[0].length - lines[0].trimStart().length;
+      const nextPos = Math.min(
+        from + newText.length,
+        Math.max(from + prefix.length, range.from - trimmedLead + prefix.length),
+      );
+      newRange = EditorSelection.cursor(nextPos);
     } else {
       newRange = EditorSelection.range(from, from + newText.length);
     }

@@ -222,35 +222,41 @@ export function GalleryItemDialog({
   suspended = false,
 }: GalleryItemDialogProps) {
   const item = items[index];
+  const itemPath = item?.path ?? "";
   const { recordResolution, getResolution } = useMediaResolution();
-  const hasComfyWorkflow = useComfyWorkflowFlag(item?.path);
+  const hasComfyWorkflow = useComfyWorkflowFlag(
+    item?.path,
+    item ? mediaCacheKey(item.modified_at, item.size) : undefined,
+  );
 
   const captionEditor = useGalleryItemCaption({ item, onCaptionSaved });
   const { showIdeogramBoxes } = useEditorOptions();
   const boxesShown =
-    showIdeogramBoxes && isJsonCaption(captionEditor.caption, item.caption_extension);
+    Boolean(item) &&
+    showIdeogramBoxes &&
+    isJsonCaption(captionEditor.caption, item.caption_extension);
   // `null` while the JSON does not parse, as when a key is half typed.
   const parsedBoxes = useMemo(
     () => (boxesShown ? ideogramBoxes(captionEditor.caption) : null),
     [boxesShown, captionEditor.caption],
   );
   // The last boxes that parsed stay up mid-edit instead of blinking out with every keystroke.
-  const [heldBoxes, setHeldBoxes] = useState({ path: item.path, boxes: NO_BOXES });
-  if (parsedBoxes !== null && (heldBoxes.path !== item.path || heldBoxes.boxes !== parsedBoxes)) {
-    setHeldBoxes({ path: item.path, boxes: parsedBoxes });
+  const [heldBoxes, setHeldBoxes] = useState({ path: itemPath, boxes: NO_BOXES });
+  if (parsedBoxes !== null && (heldBoxes.path !== itemPath || heldBoxes.boxes !== parsedBoxes)) {
+    setHeldBoxes({ path: itemPath, boxes: parsedBoxes });
   }
   const captionBoxes = !boxesShown
     ? NO_BOXES
-    : (parsedBoxes ?? (heldBoxes.path === item.path ? heldBoxes.boxes : NO_BOXES));
+    : (parsedBoxes ?? (heldBoxes.path === itemPath ? heldBoxes.boxes : NO_BOXES));
   // The element the caption's cursor is in, kept with the file it was reported for.
   const [activeElement, setActiveElement] = useState<{
     path: string;
     index: number | null;
   } | null>(null);
-  const activeBox = activeElement?.path === item.path ? activeElement.index : null;
+  const activeBox = activeElement?.path === itemPath ? activeElement.index : null;
   const handleActiveElementChange = useCallback(
-    (index: number | null) => setActiveElement({ path: item.path, index }),
-    [item.path],
+    (index: number | null) => setActiveElement({ path: itemPath, index }),
+    [itemPath],
   );
   const {
     caption,

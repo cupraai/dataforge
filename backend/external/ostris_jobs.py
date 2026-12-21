@@ -8,6 +8,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -228,7 +229,7 @@ def resolve_sqlite_db_path(raw_job: dict[str, Any]) -> Path | None:
 
 
 def _ostris_job_path(job_id: str) -> str:
-    return f"{OSTRIS_JOBS_PATH}/{job_id}"
+    return f"{OSTRIS_JOBS_PATH}/{quote(job_id, safe='')}"
 
 
 def _get_ok(client: httpx.Client, path: str) -> None:

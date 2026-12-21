@@ -143,6 +143,7 @@ export function useGallerySession({
     goToNext,
     goToIndex,
     removeGalleryItem,
+    removeGalleryItems,
     renameGalleryItem,
     openSysPrompt,
     openInstructions,
@@ -227,13 +228,11 @@ export function useGallerySession({
   // Deleted and moved files both leave the folder.
   const onGalleryItemsRemoved = useCallback(
     async (paths: string[]) => {
-      for (const path of paths) {
-        removeGalleryItem(path);
-      }
+      removeGalleryItems(paths);
       removeSelectedPaths(paths);
       await refreshFolder();
     },
-    [removeGalleryItem, removeSelectedPaths, refreshFolder],
+    [removeGalleryItems, removeSelectedPaths, refreshFolder],
   );
 
   const handleToggleSelectPath = useCallback(

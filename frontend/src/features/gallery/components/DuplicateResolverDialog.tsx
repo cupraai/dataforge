@@ -64,7 +64,7 @@ export function DuplicateResolverDialog({
   onRestored,
 }: DuplicateResolverDialogProps) {
   // Frozen at mount: resolving a group removes files and would reshuffle it under the index.
-  const [queue] = useState(() => groups);
+  const [queue, setQueue] = useState(() => groups);
   const notifyDeleteLeftovers = useDeleteLeftoversNotice();
   const notifyDeleteUndo = useDeleteUndoNotice();
   const group = queue[index];
@@ -147,6 +147,21 @@ export function DuplicateResolverDialog({
       notifyDeleteLeftovers(result.deletes);
       notifyDeleteUndo(result.deletes, onRestored);
       if (result.failed.length > 0) {
+        const removedPaths = result.deletes.map((entry) => entry.path);
+        if (removedPaths.length > 0) {
+          const removedSet = new Set(removedPaths);
+          setQueue((current) =>
+            current.map((entry) =>
+              entry.group === group.group
+                ? {
+                    ...entry,
+                    members: entry.members.filter((member) => !removedSet.has(member.path)),
+                  }
+                : entry,
+            ),
+          );
+          onResolved(removedPaths);
+        }
         setError(`Could not delete ${result.failed.join(", ")}.`);
         return;
       }
@@ -165,6 +180,7 @@ export function DuplicateResolverDialog({
     group,
     notifyDeleteLeftovers,
     notifyDeleteUndo,
+    onResolved,
     onRestored,
     selectedPath,
     settle,

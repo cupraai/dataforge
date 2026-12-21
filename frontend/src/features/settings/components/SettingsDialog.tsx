@@ -1,8 +1,9 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { VISION_MODEL_QUERY_KEY } from "@/features/automation/api/visionLlm";
+import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { sameCardOptions } from "@/features/gallery/lib/cardOptions";
 import { formatApiError } from "@/shared/api/http";
 import { useTabList } from "@/shared/hooks/useTabList";
@@ -155,8 +156,11 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
     mutationFn: saveAppSettings,
     onSuccess: (saved) => {
       queryClient.setQueryData(settingsKeys.app, saved);
-      // The kept answer may describe another server now; the next job dialog asks again.
+      // The kept answers may describe another server or retention window now.
       queryClient.removeQueries({ queryKey: VISION_MODEL_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["comfy-presets"] });
+      void queryClient.invalidateQueries({ queryKey: jobKeys.external });
+      void queryClient.invalidateQueries({ queryKey: jobKeys.live });
     },
   });
   const savedTheme = useThemePreference();
@@ -184,6 +188,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const [error, setError] = useState<SaveError | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const [probes, setProbes] = useState<Partial<Record<ProbedService, ProbeState>>>({});
+  const probeTokensRef = useRef(new Map<ProbedService, number>());
   const tabs = useTabList(SECTION_IDS, section, setSection, "vertical");
   const active = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0];
   const pageOf = (entry: Section) =>
@@ -252,6 +257,7 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
     updateDraft(editDraftValue(state.draft, key, value));
     const stale = PROBE_OF[key];
     if (stale) {
+      probeTokensRef.current.set(stale, (probeTokensRef.current.get(stale) ?? 0) + 1);
       setProbes((current) => {
         const next = { ...current };
         delete next[stale];
@@ -263,6 +269,8 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
   const testConnection = async (service: ProbedService) => {
     if (state.status !== "ready") return;
     const { draft } = state;
+    const token = (probeTokensRef.current.get(service) ?? 0) + 1;
+    probeTokensRef.current.set(service, token);
     setProbes((current) => ({ ...current, [service]: { status: "testing" } }));
     try {
       const result = await probeService({
@@ -270,8 +278,10 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
         base_url: draft.values[PROBE_URL_KEY[service]],
         api_key: service === "vision" ? draft.values.vision_api_key.trim() || null : null,
       });
+      if (probeTokensRef.current.get(service) !== token) return;
       setProbes((current) => ({ ...current, [service]: { status: "done", result } }));
     } catch (probeError) {
+      if (probeTokensRef.current.get(service) !== token) return;
       setProbes((current) => ({
         ...current,
         [service]: { status: "failed", message: formatApiError(probeError) },

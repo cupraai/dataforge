@@ -42,9 +42,16 @@ export function GallerySelectionControls({ totalCount }: GallerySelectionControl
   });
 
   // Backspace for Mac keyboards; the confirm refuses while busy or empty.
-  useGlobalShortcut(SHORTCUTS.deleteSelection, () => openDeleteConfirm(), {
-    enabled: selectionMode,
-  });
+  useGlobalShortcut(
+    SHORTCUTS.deleteSelection,
+    (event) => {
+      if (event.target instanceof Element && event.target.closest(".gallery-item-dialog")) {
+        return false;
+      }
+      openDeleteConfirm();
+    },
+    { enabled: selectionMode },
+  );
 
   if (!selectionMode) {
     return (

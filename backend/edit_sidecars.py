@@ -206,9 +206,10 @@ def publish_rewrite(rewritten: Path, media: Path) -> None:
     A file with no edit state, or one replaced outside DataForge, has no lineage to keep:
     the rewrite simply replaces it, and an external replacement is adopted by the next edit.
     """
+    _keep_creation_time(media, rewritten)
     record = _read_record(media)
     if record is None or _is_replaced(media, record):
-        os.replace(rewritten, media)
+        publish_replacing(rewritten, media, stale_path_for(media))
         return
 
     _require_claim(media)

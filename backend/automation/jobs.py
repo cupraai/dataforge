@@ -1229,7 +1229,9 @@ class JobManager:
 
     def _begin_job(self, job_id: str, cancel_event: threading.Event) -> bool:
         with self._lock:
-            job = self._jobs[job_id]
+            job = self._jobs.get(job_id)
+            if job is None:
+                return False
             if cancel_event.is_set():
                 job.status = "cancelled"
                 job.finished_at = _utc_now()

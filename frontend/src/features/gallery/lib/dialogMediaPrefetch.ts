@@ -75,7 +75,7 @@ function prefetchDialogMedia(targets: readonly DialogMediaPrefetchTarget[]): () 
 
   return () => {
     for (const image of images) {
-      image.src = "";
+      image.removeAttribute("src");
     }
     for (const video of videos) {
       video.removeAttribute("src");

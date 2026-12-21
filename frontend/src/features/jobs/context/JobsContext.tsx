@@ -91,6 +91,7 @@ const readLiveJobs = mergedRead((signal) => fetchJobs({ signal }), mergeJobsList
 
 interface JobsContextValue {
   jobs: Job[];
+  jobsLoaded: boolean;
   externalJobs: ExternalJob[];
   /** Video exports still rendering; they run outside the job queue but show beside its jobs. */
   videoExports: VideoProjectExportState[];
@@ -211,6 +212,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
   useJobPushes(queryClient);
 
+  const jobsLoaded = liveQuery.data !== undefined;
   const jobs = (liveQuery.data ?? EMPTY_LIVE_JOBS).jobs;
   const external = externalQuery.data ?? NO_EXTERNAL_JOBS;
   const { refetch: refetchLive } = liveQuery;
@@ -492,6 +494,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<JobsContextValue>(
     () => ({
       jobs,
+      jobsLoaded,
       externalJobs: external.jobs,
       videoExports,
       activeCount,
@@ -522,6 +525,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }),
     [
       jobs,
+      jobsLoaded,
       external,
       videoExports,
       activeCount,
@@ -594,14 +598,17 @@ export function useFolderJob(folderPath: string | undefined) {
 }
 
 export function useJobTransitions(onTerminalForFolder: (folderPath: string) => void) {
-  const { jobs } = useJobs();
+  const { jobs, jobsLoaded } = useJobs();
   const previousStatusesRef = useRef<Map<string, Job["status"]>>(new Map());
+  const seededRef = useRef(false);
 
   useEffect(() => {
+    if (!jobsLoaded) return;
     for (const job of jobs) {
       const previousStatus = previousStatusesRef.current.get(job.id);
-      const becameTerminal =
-        previousStatus && !isTerminalJobStatus(previousStatus) && isTerminalJobStatus(job.status);
+      const becameTerminal = previousStatus
+        ? !isTerminalJobStatus(previousStatus) && isTerminalJobStatus(job.status)
+        : seededRef.current && isTerminalJobStatus(job.status);
 
       if (becameTerminal) {
         onTerminalForFolder(job.folder);
@@ -609,5 +616,6 @@ export function useJobTransitions(onTerminalForFolder: (folderPath: string) => v
 
       previousStatusesRef.current.set(job.id, job.status);
     }
-  }, [jobs, onTerminalForFolder]);
+    seededRef.current = true;
+  }, [jobs, jobsLoaded, onTerminalForFolder]);
 }

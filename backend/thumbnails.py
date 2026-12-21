@@ -51,6 +51,8 @@ _generation_locks: tuple[threading.Lock, ...] = tuple(
 THUMBNAIL_SUFFIX = ".webp"
 #: Sound rendered for the preview to play (``audio_effects.audio_proxy``); evicted with the rest.
 AUDIO_PROXY_SUFFIX = ".flac"
+#: ADTS AAC remuxed to MP4 for accurate browser seeking; evicted with the rest.
+ADTS_PLAYBACK_SUFFIX = ".m4a"
 # In-progress renders share the shard folder; a different suffix keeps eviction off them.
 PARTIAL_SUFFIX = ".partial"
 
@@ -285,7 +287,11 @@ def _cached_thumbnails() -> list[tuple[float, int, Path]]:
     entries: list[tuple[float, int, Path]] = []
 
     root = get_thumbnail_cache_dir()
-    for path in chain(root.rglob(f"*{THUMBNAIL_SUFFIX}"), root.rglob(f"*{AUDIO_PROXY_SUFFIX}")):
+    for path in chain(
+        root.rglob(f"*{THUMBNAIL_SUFFIX}"),
+        root.rglob(f"*{AUDIO_PROXY_SUFFIX}"),
+        root.rglob(f"*{ADTS_PLAYBACK_SUFFIX}"),
+    ):
         try:
             stat = path.stat()
         except OSError:

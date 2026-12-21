@@ -114,6 +114,7 @@ export function QualityReviewDialog({
   const [hintSlot, setHintSlot] = useState<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const standbyVideoRef = useRef<HTMLVideoElement | null>(null);
+  const recheckTokensRef = useRef(new Map<string, number>());
   const parentSuspended = useContext(DialogSuspendedContext);
   const outcome = item ? outcomes.get(item.path) : undefined;
   const editTarget = outcome === "deleted" ? undefined : item;
@@ -121,9 +122,12 @@ export function QualityReviewDialog({
 
   const recheck = useCallback(
     async (path: string, name: string) => {
+      const token = (recheckTokensRef.current.get(path) ?? 0) + 1;
+      recheckTokensRef.current.set(path, token);
       setChecking((current) => new Set(current).add(path));
       try {
         const { item: checked } = await checkMediaQuality(path);
+        if (recheckTokensRef.current.get(path) !== token) return;
         setQueue((current) => current.map((entry) => (entry.path === path ? checked : entry)));
         setOutcomes((current) => {
           const next = new Map(current);
@@ -132,17 +136,20 @@ export function QualityReviewDialog({
           return next;
         });
       } catch (caught) {
+        if (recheckTokensRef.current.get(path) !== token) return;
         notify({
           variant: "danger",
           message: `Could not check ${name} again: ${formatApiError(caught)}`,
         });
       } finally {
-        setChecking((current) => {
-          const next = new Set(current);
-          next.delete(path);
-          return next;
-        });
-        onEdited();
+        if (recheckTokensRef.current.get(path) === token) {
+          setChecking((current) => {
+            const next = new Set(current);
+            next.delete(path);
+            return next;
+          });
+          onEdited();
+        }
       }
     },
     [notify, onEdited],

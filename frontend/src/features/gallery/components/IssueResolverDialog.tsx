@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { saveCaption } from "@/features/gallery/api/captions";
 import { openMediaInViewer } from "@/features/gallery/api/media";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+import { galleryItemMediaUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
 import { formatApiError, isApiErrorCode } from "@/shared/api/http";
 import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStatus";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
@@ -54,7 +54,10 @@ export function IssueResolverDialog({
 }: IssueResolverDialogProps) {
   const [queue] = useState(() => items);
   const item = queue[index];
-  const hasComfyWorkflow = useComfyWorkflowFlag(item?.path);
+  const hasComfyWorkflow = useComfyWorkflowFlag(
+    item?.path,
+    item ? mediaCacheKey(item.modified_at, item.size) : undefined,
+  );
   const [comfyWorkflowOpen, setComfyWorkflowOpen] = useState(false);
   const { recordResolution, getResolution } = useMediaResolution();
   const [saving, setSaving] = useState(false);

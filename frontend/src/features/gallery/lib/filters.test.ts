@@ -93,6 +93,17 @@ describe("getFilterEmptyState", () => {
     expect(state.variant).toBe("success");
   });
 
+  it("does not celebrate whole-folder coverage when a media type filter is also active", () => {
+    const state = getFilterEmptyState({
+      ...baseOptions,
+      filter: "uncaptioned",
+      mediaTypeFilter: "video",
+    });
+
+    expect(state.title).toBe("No uncaptioned matches");
+    expect(state.variant).toBe("muted");
+  });
+
   it("describes an empty captioned filter", () => {
     const state = getFilterEmptyState({
       ...baseOptions,

@@ -21,7 +21,7 @@ from constants import (
 )
 from ffmpeg_run import run_ffmpeg
 from schemas import AudioEffects
-from thumbnails import AUDIO_PROXY_SUFFIX
+from thumbnails import ADTS_PLAYBACK_SUFFIX, AUDIO_PROXY_SUFFIX
 from video_edit import IDENTITY_EPSILON, atempo_chain
 from video_project_media import cache_path, cached_render
 
@@ -32,7 +32,6 @@ AUDIO_PROXY_TIMEOUT_SECONDS = 1800
 AUDIO_PROXY_VERSION = 1
 #: Bump when the browser's copy of an ADTS file is made differently.
 ADTS_PLAYBACK_VERSION = 1
-ADTS_PLAYBACK_SUFFIX = ".m4a"
 ADTS_PLAYBACK_TIMEOUT_SECONDS = 300
 PROBE_TIMEOUT_SECONDS = 15
 DELAY_CLICK_SECONDS = 0.1

@@ -69,9 +69,11 @@ export function useSearchPopup({ opensAt = () => 0 }: SearchPopupOptions = {}) {
       if (step !== undefined) {
         event.preventDefault();
         move(step, count, columns);
-      } else if (event.key === "Enter" && count > 0) {
+      } else if (event.key === "Enter") {
+        // Never let Enter in a search popup submit an enclosing dialog when nothing matches.
         event.preventDefault();
-        onPick(activeOf(count));
+        event.stopPropagation();
+        if (count > 0) onPick(activeOf(count));
       }
     },
   });

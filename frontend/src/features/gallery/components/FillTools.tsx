@@ -1,6 +1,7 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { Button } from "@/shared/ui/Button";
-import type { KeyboardEvent } from "react";
+import { useContext, type KeyboardEvent } from "react";
+import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import type { ImageFillControls } from "@/features/gallery/hooks/useImageFill";
 import {
   BRUSH_FRACTION_STEP,
@@ -63,8 +64,9 @@ interface FillToolsProps {
 }
 
 export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsProps) {
+  const suspended = useContext(DialogSuspendedContext);
   const deciding = fill.candidate !== null;
-  const paintLocked = disabled || !fill.canPaint;
+  const paintLocked = disabled || !fill.canPaint || suspended;
   const requestLocked = disabled || fill.generating;
   const canUndoStroke = !paintLocked && fill.strokes.length > 0;
 

@@ -367,15 +367,22 @@ function TimelinePreview({
           )}
           {reference && <ReferenceWipe reference={reference} onClear={() => setReference(null)} />}
           {scopes && duration > 0 && <PreviewScopes source={canvasRef} />}
-          {selectedClip && selectedClip.kind !== "audio" && (
-            <TransformHandles
-              clip={selectedClip}
-              project={project}
-              scale={box.width / project.width}
-              time={time}
-              onTransform={onTransform}
-            />
-          )}
+          {selectedClip &&
+            selectedClip.kind !== "audio" &&
+            time >= selectedClip.start &&
+            time < selectedClip.start + selectedClip.duration &&
+            (() => {
+              const track = project.tracks.find((entry) => entry.id === selectedClip.track_id);
+              return !track?.hidden && !track?.locked;
+            })() && (
+              <TransformHandles
+                clip={selectedClip}
+                project={project}
+                scale={box.width / project.width}
+                time={time}
+                onTransform={onTransform}
+              />
+            )}
           {duration <= 0 && (
             <span className="video-editor__stage-empty">
               Add media to the timeline to see it here

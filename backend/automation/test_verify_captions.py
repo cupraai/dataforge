@@ -93,6 +93,11 @@ class VerificationCaptionTests(unittest.TestCase):
 
 
 class VerifyCaptionsParsingTests(unittest.TestCase):
+    def test_extracts_json_when_a_string_value_contains_unbalanced_braces(self) -> None:
+        raw = 'Verdict: {"correct": false, "issues": "Remove the stray } character from the text."}'
+        parsed = parse_verification_response(raw)
+        self.assertEqual(parsed.fixes, ("Remove the stray } character from the text.",))
+
     def test_normalizes_decoded_quotes_before_splitting_sentences(self) -> None:
         for escape in ("", "\\", "\\\\"):
             with self.subTest(escape=escape):

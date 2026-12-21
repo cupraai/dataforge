@@ -209,6 +209,10 @@ def folder_signature_from_scan(scan: FolderScan) -> FolderSignature:
     if scan.note is not None:
         note = scan.note
         shell.append(("note", note.name, note.mtime_ns, note.size))
+    for name in sorted(scan.files):
+        entry = scan.files[name]
+        if is_draft_file(entry.path):
+            shell.append(("video_project", name, entry.mtime_ns, entry.size))
 
     return FolderSignature(
         fingerprint=fingerprint_from_scan(scan, flags, stars),

@@ -239,7 +239,7 @@ def _build_user_text(
 
             {keyframe_sentence(frame_count, seconds)}{audio_note}
 
-            Use the provided description as **very close guidance** â€” keep its overall meaning and wording style as much as possible.
+            Use the provided description as **very close guidance** — keep its overall meaning and wording style as much as possible.
             Follow **all** rules from the system instructions exactly.
 
             User description:
@@ -251,7 +251,7 @@ def _build_user_text(
         f"""
         Caption the image for LoRA training.
 
-        Use the provided description as **very close guidance** â€” keep its overall meaning and wording style as much as possible.
+        Use the provided description as **very close guidance** — keep its overall meaning and wording style as much as possible.
         Follow **all** rules from the system instructions exactly.
 
         User description:

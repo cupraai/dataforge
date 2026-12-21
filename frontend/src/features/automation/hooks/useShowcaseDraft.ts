@@ -210,6 +210,9 @@ export function resolveShowcase(
   const resolved = resolveContent(draft, preset);
   if ("error" in resolved) return resolved;
   if (draft.subjects.length === 0) return { error: "Choose the LoRA to showcase." };
+  if (!draft.items.some((item) => item.enabled)) {
+    return { error: "Enable at least one item to run." };
+  }
   return {
     body: {
       ...resolved.content,
@@ -279,7 +282,12 @@ export function useShowcaseDraft(initial: ComfyShowcaseJobSettings) {
       items.splice(target, 0, moved);
       return { ...current, items };
     });
-    setSelection((current) => (current === index ? target : current));
+    setSelection((current) => {
+      if (current === index) return target;
+      if (index < current && target >= current) return current - 1;
+      if (index > current && target <= current) return current + 1;
+      return current;
+    });
   };
 
   /** A saved set replaces the preset and items; the LoRAs and output stay. */

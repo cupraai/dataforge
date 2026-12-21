@@ -215,7 +215,22 @@ export function shiftKeyframes(clip: Clip, seconds: number): Clip {
 /** The take retimed by ``factor``: keyframes stay on the same moments of it. */
 export function scaleKeyframes(clip: Clip, factor: number): Clip {
   if (Math.abs(factor - 1) < 1e-9 || !hasKeyframes(clip)) return clip;
-  return mapKeyframes(clip, (key) => ({ ...key, time: key.time * factor }));
+  const keyframes = noKeyframes();
+  for (const property of Object.keys(keyframes) as AnimatedProperty[]) {
+    const deduped: VideoProjectKeyframe[] = [];
+    for (const key of clip.keyframes[property]) {
+      const scaled = { ...key, time: key.time * factor };
+      const previous = deduped.at(-1);
+      // Speeding up can collapse nearby keys within epsilon; replace to keep schema validity.
+      if (previous && scaled.time - previous.time <= SAME_KEY_SECONDS) {
+        deduped[deduped.length - 1] = scaled;
+      } else {
+        deduped.push(scaled);
+      }
+    }
+    keyframes[property] = deduped;
+  }
+  return { ...clip, keyframes };
 }
 
 export function hasKeyframes(clip: Clip): boolean {

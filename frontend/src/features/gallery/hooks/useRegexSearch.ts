@@ -72,14 +72,28 @@ export function useRegexSearch(pattern: string | null, texts: readonly string[])
       clearTimeout(timer);
       setSettled({ pattern, texts, status: "ready", matches: matchedSet(texts, data.matches) });
     };
+    const onError = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      retire();
+      setSettled({
+        pattern,
+        texts,
+        status: "ready",
+        matches: matchedSet(texts, matchRegexTexts(pattern, texts)),
+      });
+    };
 
     worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError);
     const request: RegexSearchRequest = { id, pattern, texts: [...texts] };
     worker.postMessage(request);
 
     return () => {
       clearTimeout(timer);
       worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
       // A worker still on this pattern would make the next one queue behind it.
       if (!done) retire();
     };

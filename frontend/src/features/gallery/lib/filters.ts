@@ -383,6 +383,14 @@ export function getFilterEmptyState(options: {
   }
 
   if (options.filter === "uncaptioned") {
+    if (options.mediaTypeFilter !== "all") {
+      return {
+        icon: iconSearch,
+        title: "No uncaptioned matches",
+        description: "Every file matching the media type filter already has caption text.",
+        variant: "muted",
+      };
+    }
     return {
       icon: iconCircleCheck,
       title: "All files captioned",
@@ -392,6 +400,14 @@ export function getFilterEmptyState(options: {
   }
 
   if (options.filter === "issue") {
+    if (options.mediaTypeFilter !== "all") {
+      return {
+        icon: iconSearch,
+        title: "No matching files with issues",
+        description: "None of the files matching the media type filter have caption issues.",
+        variant: "muted",
+      };
+    }
     return {
       icon: iconCircleCheck,
       title: "No files with issues",
@@ -401,6 +417,14 @@ export function getFilterEmptyState(options: {
   }
 
   if (options.filter === "captioned") {
+    if (options.mediaTypeFilter !== "all") {
+      return {
+        icon: iconMessageDashed,
+        title: "No captioned matches",
+        description: "None of the files matching the media type filter have caption text yet.",
+        variant: "muted",
+      };
+    }
     return {
       icon: iconMessageDashed,
       title: "No captioned files",

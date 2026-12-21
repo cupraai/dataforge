@@ -52,28 +52,21 @@ class VerificationResult:
 
 
 def _extract_json_object(text: str) -> dict | None:
+    decoder = json.JSONDecoder()
     start = 0
     while start < len(text):
         start = text.find("{", start)
         if start < 0:
             return None
 
-        depth = 0
-        for index in range(start, len(text)):
-            char = text[index]
-            if char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    candidate = text[start : index + 1]
-                    try:
-                        data = json.loads(candidate)
-                    except json.JSONDecodeError:
-                        break
-                    if isinstance(data, dict):
-                        return data
-                    break
+        try:
+            data, _end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            start += 1
+            continue
+
+        if isinstance(data, dict):
+            return data
         start += 1
 
     return None

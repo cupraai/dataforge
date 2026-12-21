@@ -106,23 +106,26 @@ export function useGalleryItemDialog(
     [dialogItems],
   );
 
-  const removeGalleryItem = useCallback(
-    (deletedPath: string) => {
+  const removeGalleryItems = useCallback(
+    (deletedPaths: readonly string[]) => {
+      if (deletedPaths.length === 0) return;
+      const removed = new Set(deletedPaths);
       setDialogNavigationPaths((paths) => {
         if (!paths) return null;
-        return paths.filter((path) => path !== deletedPath);
+        return paths.filter((path) => !removed.has(path));
       });
 
       setSelectedPath((current) => {
-        if (current !== deletedPath) return current;
-        return successorPath(
-          dialogNavigationPaths ?? [],
-          deletedPath,
-          (path) => path !== deletedPath,
-        );
+        if (!current || !removed.has(current)) return current;
+        return successorPath(dialogNavigationPaths ?? [], current, (path) => !removed.has(path));
       });
     },
     [dialogNavigationPaths],
+  );
+
+  const removeGalleryItem = useCallback(
+    (deletedPath: string) => removeGalleryItems([deletedPath]),
+    [removeGalleryItems],
   );
 
   const renameGalleryItem = useCallback((path: string, renamedPath: string) => {
@@ -142,6 +145,7 @@ export function useGalleryItemDialog(
     goToNext,
     goToIndex,
     removeGalleryItem,
+    removeGalleryItems,
     renameGalleryItem,
   };
 }

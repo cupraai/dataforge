@@ -5,6 +5,7 @@ import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -37,6 +38,7 @@ import { iconArrowRight, iconEye, iconTriangleAlert, iconX } from "@/shared/icon
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogShell } from "@/shared/ui/DialogShell";
+import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, queueIndexAfter, queueStepFor, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { isVideo } from "@/features/gallery/lib/itemKind";
@@ -88,6 +90,7 @@ export function CandidateReviewDialog({
   //. bak present means an unreverted edit; the editors render every change from that file.
   const edited = entry?.source?.has_backup === true;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const parentSuspended = useContext(DialogSuspendedContext);
   const [compareLayout, setCompareLayout] = useState<CompareLayout>("split");
   const canOverlayCompare = Boolean(entry && !orphaned && !isVideoEntry(entry));
   const activeLayout: CompareLayout = canOverlayCompare ? compareLayout : "split";
@@ -160,7 +163,7 @@ export function CandidateReviewDialog({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // The shell is inert while the question stands, but this listener is on the window.
-      if (confirmingDiscard) return;
+      if (confirmingDiscard || parentSuspended) return;
       if (isEditableTarget(event)) return;
       // A focused player owns the arrows, or seeking a clip walks the queue out from under it.
       if (event.target instanceof Element && event.target.closest("video")) return;
@@ -184,7 +187,7 @@ export function CandidateReviewDialog({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmingDiscard, goTo, index, queue.length, requestAccept, settle]);
+  }, [confirmingDiscard, goTo, index, parentSuspended, queue.length, requestAccept, settle]);
 
   if (!entry) return null;
 
