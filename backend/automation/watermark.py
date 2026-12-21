@@ -10,7 +10,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import BinaryIO, Literal
 
@@ -96,6 +96,7 @@ MAX_WATERMARK_TEXT_LENGTH = 120
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 
 WATERMARK_IMAGE_FILE_NAME = "watermark.png"
+WATERMARK_TEXT_FILE_NAME = "watermark.txt"
 MAX_WATERMARK_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_WATERMARK_IMAGE_PIXELS = 40_000_000
 
@@ -142,6 +143,8 @@ class TextMark:
     size: WatermarkSize
     alpha: float
     position: WatermarkPosition
+    #: UTF-8 text file for ffmpeg ``drawtext=textfile=...``, avoiding filtergraph escaping.
+    text_file: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -492,15 +495,8 @@ def watermark_image(
 
 
 def escape_drawtext_path(path: Path) -> str:
-    return str(path).replace("\\", "/").replace(":", "\\:")
-
-
-def escape_drawtext_text(text: str) -> str:
-    """Escape for a single-quoted ``drawtext`` value; backslashes first."""
-    escaped = text.replace("\\", "\\\\")
-    escaped = escaped.replace("'", "\\'")
-    escaped = escaped.replace(":", "\\:")
-    return escaped.replace("%", "\\%")
+    # Single-quoted at the filtergraph level, then option-parsed by drawtext.
+    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "'\\\\\\''")
 
 
 def _scaled_expression(minimum: int, scale: float, length: str = "h") -> str:
@@ -510,13 +506,15 @@ def _scaled_expression(minimum: int, scale: float, length: str = "h") -> str:
 
 def build_drawtext_filter(mark: TextMark) -> str:
     """Every frame, hence no ``enable`` expression."""
+    if mark.text_file is None:
+        raise ValueError("drawtext requires a prepared text file")
     margin = _scaled_expression(WATERMARK_MIN_MARGIN_PX, WATERMARK_MARGIN_SCALE)
     stroke_alpha = mark.alpha * WATERMARK_STROKE_ALPHA_FACTOR
     x_expr, y_expr = _drawtext_xy(margin, _spot(mark.position))
     return (
         "drawtext="
         f"fontfile='{escape_drawtext_path(mark.font_path)}'"
-        f":text='{escape_drawtext_text(mark.text)}'"
+        f":textfile='{escape_drawtext_path(mark.text_file)}'"
         # Otherwise '%' reads as a strftime directive.
         ":expansion=none"
         f":fontsize={_scaled_expression(WATERMARK_MIN_FONT_PX, mark.size.font_scale)}"
@@ -606,6 +604,10 @@ def _prepare_for_ffmpeg(
     The other mark joins it on that one layer, which keeps the PNG under the text.
     """
     if all(mark is None or mark.position != "tiled" for mark in (text, image)):
+        if text is not None and text.text_file is None:
+            text_file = scratch / WATERMARK_TEXT_FILE_NAME
+            text_file.write_text(text.text, encoding="utf-8")
+            return replace(text, text_file=text_file), image
         return text, image
     size = decoded_frame_size(source, executable, scratch=scratch, should_cancel=should_cancel)
     layer = scratch / "layer.png"
@@ -1006,6 +1008,10 @@ def run_watermark_job(
     with tempfile.TemporaryDirectory(
         prefix="dataforge-watermark-", ignore_cleanup_errors=True
     ) as scratch:
+        if text_mark is not None and text_mark.position != "tiled":
+            text_file = Path(scratch) / WATERMARK_TEXT_FILE_NAME
+            text_file.write_text(text_mark.text, encoding="utf-8")
+            text_mark = replace(text_mark, text_file=text_file)
         image_mark: ImageMark | None = None
         if image_enabled:
             # A snapshot: replacing the PNG mid-job must not change later files.

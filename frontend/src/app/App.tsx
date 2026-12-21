@@ -14,6 +14,7 @@ import { useUiSettings } from "@/shared/preferences/uiPreferences";
 import { createQueryClient } from "@/shared/query/queryClient";
 import { useThemeSync } from "@/shared/theme/theme";
 import { DialogNavigationProvider } from "@/shared/ui/DialogNavigationProvider";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 
 function ThemeSync() {
   useThemeSync();
@@ -35,27 +36,29 @@ export default function App() {
   const [router] = useState(() => createAppRouter());
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeSync />
-      <EditorOptionsProvider>
-        <DesktopNotificationsProvider>
-          <ServerEventsProvider>
-            <NotificationsProvider>
-              <JobsProvider>
-                <BusyFavicon />
-                <RouterContextProvider router={router}>
-                  <DialogNavigationProvider>
-                    {/* Resolves each new location; the routes render nothing of their own. */}
-                    <Matches />
-                    <AppContent />
-                    <BackendUnavailable />
-                  </DialogNavigationProvider>
-                </RouterContextProvider>
-              </JobsProvider>
-            </NotificationsProvider>
-          </ServerEventsProvider>
-        </DesktopNotificationsProvider>
-      </EditorOptionsProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <ThemeSync />
+        <EditorOptionsProvider>
+          <DesktopNotificationsProvider>
+            <ServerEventsProvider>
+              <NotificationsProvider>
+                <JobsProvider>
+                  <BusyFavicon />
+                  <RouterContextProvider router={router}>
+                    <DialogNavigationProvider>
+                      {/* Resolves each new location; the routes render nothing of their own. */}
+                      <Matches />
+                      <AppContent />
+                      <BackendUnavailable />
+                    </DialogNavigationProvider>
+                  </RouterContextProvider>
+                </JobsProvider>
+              </NotificationsProvider>
+            </ServerEventsProvider>
+          </DesktopNotificationsProvider>
+        </EditorOptionsProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

@@ -1169,6 +1169,7 @@ function EditorSession({
               // Pending edits land first, so no save can write the file back after it is gone.
               await state.flush();
               await deleteVideoProject(path);
+              state.discard();
               onExit();
             }}
           />
@@ -1209,7 +1210,10 @@ function EditorSession({
           saveError={state.saveError}
           conflict={state.saveState === "conflict"}
           onSave={() => (state.saveState === "conflict" ? state.saveAsCopy() : state.flush())}
-          onExit={onExit}
+          onExit={() => {
+            state.discard();
+            onExit();
+          }}
           onClose={() => setLeaveOpen(false)}
         />
       )}

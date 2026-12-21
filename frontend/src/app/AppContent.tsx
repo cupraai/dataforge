@@ -22,6 +22,7 @@ import { VIDEO_PROJECTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoP
 import { useVideoEditorRoute } from "@/features/videoEditor/hooks/useVideoEditorRoute";
 import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
 import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
+import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 
 /** How long an exported video may take to show up in the listing before the open gives up. */
 const OPEN_EXPORT_TIMEOUT_MS = 15_000;
@@ -365,14 +366,21 @@ export function AppContent() {
             />
           </VideoEditorContext>
           {editorRequest && (
-            <VideoEditorWorkspace
-              request={editorRequest}
-              items={items}
-              onExit={() => closeEditor()}
-              onOpenInGallery={openExport}
-              onRelocate={editor.relocate}
-              onOpenProject={openProjectElsewhere}
-            />
+            <ErrorBoundary
+              title="The video editor ran into an error"
+              description="The editor could not finish drawing this project. Saved changes remain on disk."
+              resetLabel="Back to gallery"
+              onReset={() => closeEditor()}
+            >
+              <VideoEditorWorkspace
+                request={editorRequest}
+                items={items}
+                onExit={() => closeEditor()}
+                onOpenInGallery={openExport}
+                onRelocate={editor.relocate}
+                onOpenProject={openProjectElsewhere}
+              />
+            </ErrorBoundary>
           )}
         </div>
       </GallerySelectionProvider>

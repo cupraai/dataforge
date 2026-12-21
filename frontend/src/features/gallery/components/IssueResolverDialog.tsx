@@ -157,7 +157,7 @@ export function IssueResolverDialog({
   }, [item, openingInViewer, saving]);
 
   const handleResolve = useCallback(async () => {
-    if (!item || saving) return;
+    if (!item || saving || captionLocked) return;
 
     setSaving(true);
     setSaveError(null);
@@ -187,6 +187,7 @@ export function IssueResolverDialog({
   }, [
     baseRevisionFor,
     caption,
+    captionLocked,
     index,
     item,
     onCaptionSaved,
@@ -204,7 +205,7 @@ export function IssueResolverDialog({
       // Checked before the editable guard: the caption editor is where this gets pressed.
       if (matchesShortcut(event, SHORTCUTS.resolveOrAccept)) {
         event.preventDefault();
-        void handleResolve();
+        if (!captionLocked) void handleResolve();
         return;
       }
       if (isEditableTarget(event)) return;
@@ -219,6 +220,7 @@ export function IssueResolverDialog({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [
+    captionLocked,
     comfyWorkflowOpen,
     discard.confirming,
     parentSuspended,
@@ -409,10 +411,20 @@ export function IssueResolverDialog({
           Skip
         </Button>
         {/* Held open while the failure stands: nothing else says why the save did not happen. */}
-        <Tooltip content={saveError ?? undefined} open={saveError !== null} placement="top">
+        <Tooltip
+          content={
+            saveError ??
+            (captionLocked
+              ? "The caption file could not be read and cannot be resolved here."
+              : undefined)
+          }
+          open={saveError !== null}
+          placement="top"
+        >
           <Button
             variant="primary"
             busy={saving}
+            disabled={captionLocked}
             onClick={() => {
               void handleResolve();
             }}

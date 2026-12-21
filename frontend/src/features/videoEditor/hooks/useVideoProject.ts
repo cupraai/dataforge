@@ -40,6 +40,8 @@ export interface VideoProjectState {
   redo: () => void;
   /** Saves anything pending now; resolves false when the save did not succeed. */
   flush: () => Promise<boolean>;
+  /** Drops pending unsaved changes so unmounting does not write them to disk. */
+  discard: () => void;
   /** After a conflict: keep these edits as a new draft instead of overwriting. */
   saveAsCopy: () => Promise<boolean>;
   setSources: (sources: VideoProjectSourceStatus[]) => void;
@@ -64,6 +66,9 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
   const timerRef = useRef<number | null>(null);
   const chainRef = useRef<Promise<boolean>>(Promise.resolve(true));
   const blockedRef = useRef(false);
+  // Incremented on load/discard so an in-flight save cannot stamp an older project onto a new one.
+  const sessionRef = useRef(0);
+  const skipUnmountSaveRef = useRef(false);
 
   const clearTimer = () => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -73,7 +78,9 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
   /** Saves are chained, so a slow one can never land after, and undo, a newer one. */
   const save = useCallback((asCopy = false): Promise<boolean> => {
     clearTimer();
+    const session = sessionRef.current;
     const run = async (): Promise<boolean> => {
+      if (sessionRef.current !== session) return false;
       if (!dirtyRef.current && !asCopy) return true;
       if (blockedRef.current && !asCopy) return false;
       const snapshot = settledProject(historyRef.current);
@@ -85,6 +92,7 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
           asCopy ? null : revisionRef.current,
           snapshot,
         );
+        if (sessionRef.current !== session) return false;
         pathRef.current = response.path;
         revisionRef.current = response.revision;
         blockedRef.current = false;
@@ -98,6 +106,7 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
         }
         return true;
       } catch (error) {
+        if (sessionRef.current !== session) return false;
         const conflict = error instanceof ApiError && error.status === 409;
         blockedRef.current = conflict;
         setSaveState(conflict ? "conflict" : "error");
@@ -110,6 +119,7 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
   }, []);
 
   const schedule = useCallback(() => {
+    skipUnmountSaveRef.current = false;
     dirtyRef.current = true;
     if (!blockedRef.current) setSaveState("unsaved");
     clearTimer();
@@ -150,12 +160,21 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
     settle();
     return save();
   }, [save, settle]);
+  const discard = useCallback(() => {
+    sessionRef.current += 1;
+    clearTimer();
+    dirtyRef.current = false;
+    blockedRef.current = false;
+    skipUnmountSaveRef.current = true;
+  }, []);
   const saveAsCopy = useCallback(() => {
     dirtyRef.current = true;
     return save(true);
   }, [save]);
 
   const load = useCallback((document: VideoProjectDocument) => {
+    sessionRef.current += 1;
+    skipUnmountSaveRef.current = false;
     clearTimer();
     dirtyRef.current = false;
     blockedRef.current = false;
@@ -174,6 +193,8 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
   // A pending save, or a gesture never let go, must not be lost when the editor unmounts.
   useEffect(
     () => () => {
+      clearTimer();
+      if (skipUnmountSaveRef.current) return;
       const before = settledProject(historyRef.current);
       historyRef.current = settleGesture(historyRef.current);
       if (historyRef.current.present !== before) dirtyRef.current = true;
@@ -197,6 +218,7 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
     undo,
     redo,
     flush,
+    discard,
     saveAsCopy,
     setSources,
     load,

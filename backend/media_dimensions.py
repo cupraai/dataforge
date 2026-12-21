@@ -70,6 +70,7 @@ def _read_moov(handle: BinaryIO, file_size: int) -> bytes | None:
 
         size = struct.unpack(">I", header[:4])[0]
         box_type = header[4:8]
+        header_size = 8
         payload = position + 8
 
         if size == 1:
@@ -77,11 +78,12 @@ def _read_moov(handle: BinaryIO, file_size: int) -> bytes | None:
             if len(extended) < 8:
                 return None
             size = struct.unpack(">Q", extended)[0]
+            header_size = 16
             payload = position + 16
         elif size == 0:
             size = file_size - position
 
-        if size < 8 or position + size > file_size:
+        if size < header_size or position + size > file_size:
             return None
 
         if box_type == b"moov":
@@ -101,17 +103,19 @@ def _iter_boxes(data: bytes, start: int, end: int) -> Iterator[tuple[bytes, int,
     while position + 8 <= end:
         size = struct.unpack(">I", data[position : position + 4])[0]
         box_type = data[position + 4 : position + 8]
+        header_size = 8
         payload = position + 8
 
         if size == 1:
             if position + 16 > end:
                 return
             size = struct.unpack(">Q", data[position + 8 : position + 16])[0]
+            header_size = 16
             payload = position + 16
         elif size == 0:
             size = end - position
 
-        if size < 8 or position + size > end:
+        if size < header_size or position + size > end:
             return
 
         yield box_type, payload, position + size

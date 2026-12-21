@@ -412,15 +412,46 @@ describe("JobsDialog", () => {
     expect(within(fizgig).getByText("Fizgig")).toBeInTheDocument();
   });
 
-  it("stops the run on its own trainer", async () => {
+  it("asks before stopping an external training run on its own trainer", async () => {
     const user = userEvent.setup();
     jobsContext.stopExternalJob.mockResolvedValue(true);
-    const fizgigRun = makeExternalJob({ provider: "fizgig", id: "run:0123456789ab" });
+    const fizgigRun = makeExternalJob({
+      provider: "fizgig",
+      id: "run:0123456789ab",
+      stop_saves_checkpoint: false,
+    });
 
-    renderDrawer([], [fizgigRun]);
+    const { baseElement } = renderDrawer([], [fizgigRun]);
+    const panel = baseElement.querySelector("dialog.jobs-dialog")!;
+
     await user.click(screen.getByRole("button", { name: "Stop job sample_train_v1" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Stop Fizgig training?" });
+    expect(panel).toHaveAttribute("inert");
+    expect(confirm).toHaveTextContent(/without saving a new checkpoint/i);
+    expect(jobsContext.stopExternalJob).not.toHaveBeenCalled();
+
+    await user.click(within(confirm).getByRole("button", { name: "Stop job" }));
 
     expect(jobsContext.stopExternalJob).toHaveBeenCalledExactlyOnceWith(fizgigRun);
+    expect(screen.queryByRole("alertdialog", { name: "Stop Fizgig training?" })).toBeNull();
+  });
+
+  it("keeps an external training run going when stopping is declined", async () => {
+    const user = userEvent.setup();
+    const toolkitRun = makeExternalJob({
+      provider: "ai_toolkit",
+      stop_saves_checkpoint: true,
+    });
+
+    renderDrawer([], [toolkitRun]);
+    await user.click(screen.getByRole("button", { name: "Stop job sample_train_v1" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Stop AI-Toolkit training?" });
+    expect(confirm).toHaveTextContent(/saving a checkpoint/i);
+
+    await user.click(within(confirm).getByRole("button", { name: "Keep running" }));
+
+    expect(screen.queryByRole("alertdialog", { name: "Stop AI-Toolkit training?" })).toBeNull();
+    expect(jobsContext.stopExternalJob).not.toHaveBeenCalled();
   });
 
   it("stands down while a sample lightbox is open above it", async () => {

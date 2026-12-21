@@ -75,6 +75,24 @@ class ProbeTests(unittest.TestCase):
 
         self.assertEqual(seen[0].headers["Authorization"], "Bearer sk-env")
 
+    def test_saved_key_is_not_sent_to_a_different_origin(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(200, json={"data": []})
+
+        with serving(handler), patch.dict("os.environ", {"OPENAI_API_KEY": "sk-secret"}):
+            probe_service(
+                ServiceProbeRequest(service="vision", base_url="https://other.example.com/v1")
+            )
+            probe_service(
+                ServiceProbeRequest(service="vision", base_url="http://127.0.0.1:9999/v1")
+            )
+
+        for request in seen:
+            self.assertNotIn("Authorization", request.headers)
+
     def test_a_refused_key_says_so_without_repeating_it(self) -> None:
         with serving(lambda _request: httpx.Response(401)):
             result = probe_service(

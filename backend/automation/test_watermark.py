@@ -30,7 +30,6 @@ from automation.watermark import (
     build_gif_watermark_command,
     build_mark_graph,
     escape_drawtext_path,
-    escape_drawtext_text,
     list_watermark_files,
     normalize_watermark_text,
     resolve_watermark_alpha,
@@ -54,6 +53,7 @@ from testing_fixtures import (
 )
 
 SAMPLE_FONT = Path(r"C:\Windows\Fonts\segoeui.ttf")
+SAMPLE_TEXT_FILE = Path(r"C:\Temp\watermark.txt")
 
 
 def text_mark(
@@ -62,6 +62,7 @@ def text_mark(
     size: str = "medium",
     alpha: float = 0.5,
     position: str = "bottom_right",
+    text_file: Path | None = SAMPLE_TEXT_FILE,
 ) -> TextMark:
     return TextMark(
         text=text,
@@ -69,6 +70,7 @@ def text_mark(
         size=WATERMARK_SIZES[size],
         alpha=alpha,
         position=resolve_watermark_position(position),
+        text_file=text_file,
     )
 
 
@@ -93,25 +95,11 @@ class DrawtextEscapingTests(unittest.TestCase):
             "C\\:/Windows/Fonts/segoeui.ttf",
         )
 
-    def test_escapes_filtergraph_metacharacters(self) -> None:
-        cases = {
-            "ab": "ab",
-            "a:b": "a\\:b",
-            "it's mine": "it\\'s mine",
-            "100% sure": "100\\% sure",
-            "a\\b": "a\\\\b",
-        }
-        for text, expected in cases.items():
-            with self.subTest(text=text):
-                self.assertEqual(escape_drawtext_text(text), expected)
-
-    def test_escapes_backslash_before_the_escapes_it_adds(self) -> None:
-        # Escaping ':' first would leave a stray backslash.
-        self.assertEqual(escape_drawtext_text("a:b"), "a\\:b")
-        self.assertEqual(escape_drawtext_text("a\\:b"), "a\\\\\\:b")
-
-    def test_leaves_braces_and_commas_alone(self) -> None:
-        self.assertEqual(escape_drawtext_text("x{y}z, w[q]"), "x{y}z, w[q]")
+    def test_escapes_single_quotes_in_paths(self) -> None:
+        self.assertEqual(
+            escape_drawtext_path(Path(r"C:\Users\O'Brien\watermark.txt")),
+            "C\\:/Users/O'\\\\\\''Brien/watermark.txt",
+        )
 
 
 class DrawtextFilterTests(unittest.TestCase):
@@ -128,7 +116,7 @@ class DrawtextFilterTests(unittest.TestCase):
         self.assertEqual(
             self.filter_for(),
             "drawtext=fontfile='C\\:/Windows/Fonts/segoeui.ttf'"
-            ":text='Sample'"
+            ":textfile='C\\:/Temp/watermark.txt'"
             ":expansion=none"
             ":fontsize=max(12\\,h*0.045)"
             ":fontcolor=white@0.50"
@@ -1415,6 +1403,19 @@ class WatermarkGraphTests(unittest.TestCase):
         graph = build_mark_graph(text_mark(), None)
         self.assertTrue(graph.startswith("[0:v:0]drawtext="))
         self.assertNotIn("[1:v]", graph)
+
+    @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
+    def test_video_watermark_renders_apostrophes_and_filtergraph_metacharacters(self) -> None:
+        with TempMediaFolder() as root:
+            make_black_mp4(root, "clip.mp4")
+
+            result = run_watermark_job(root, text="Alice's Art, 2026 [draft]; 100% \\ :")
+
+            stats = result["stats"]
+            assert isinstance(stats, dict)
+            self.assertEqual(stats["video_success"], 1)
+            self.assertEqual(stats["ffmpeg_error"], 0)
+            self.assertTrue(watermarked(root, "clip.mp4").exists())
 
     def test_the_video_command_loops_the_png_and_drops_the_display_matrix(self) -> None:
         commands: list[list[str]] = []

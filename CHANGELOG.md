@@ -21,12 +21,16 @@ version heading when a minor or major version is cut.
 - Auto-caption, Verify captions, and Edit captions with **Send media** send more detail by default: images at up to 2 MP instead of 1.5 MP, and video frames at up to 1 MP instead of 0.5 MP, falling to 0.25 MP by 15 seconds. They look only at a video's first 15 seconds, the part its audio already covered, instead of spreading frames across the whole clip. Budgets saved in **Settings > Vision model > Media input** are kept.
 - DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
 - The sidebar anvil buddy perks up when you point at it, and blinks briefly every so often between its longer plays.
+- Stopping an AI-Toolkit or Fizgig training run from the Jobs drawer now asks for confirmation first and says whether a checkpoint will be saved.
 
 ### Fixed
 
 - Opening or closing the inspector keeps the file you inspect where it was in the gallery. Before, closing it far down a folder jumped the gallery to the top, and on small cards opening it scrolled the file out of view.
 - Uncompressed TIFFs stored turned a quarter, such as some scans and camera exports, show the right way up in the gallery and viewer. Before, their pixels came out scrambled, and saving an edit of one wrote the scrambled picture back.
 - ComfyUI workflow details no longer credit a pass with a model and LoRAs it only takes the text encoder from, such as an upscale subgraph that loads its own model, so the pass, the shared settings and the workflow map list only what it uses. The map also no longer draws lines through a switch's unselected input, such as from the base pass straight to the output when an upscale pass is switched on.
+- **Watermark** on videos, GIFs, and animated WebP files keeps apostrophes and punctuation such as commas, brackets, and semicolons in the text instead of dropping them or failing the encode.
+- **Settings** connection tests no longer send a saved Vision model API key to a different server address when the URL is changed, and the caption issue resolver no longer lets an unreadable caption be overwritten with an empty one.
+- Leaving or switching away from a video editor project no longer lets an in-flight autosave stamp onto another project or write back changes after exiting without saving or deleting the draft, and an unexpected UI render error now shows a recovery screen instead of a blank page.
 
 ## 0.20.0 - 2026-12-17
 

@@ -44,7 +44,8 @@ import { Icon } from "@/shared/ui/Icon";
 import { CancelJobDialog } from "./CancelJobDialog";
 import { JobCard } from "./JobCard";
 import { JobsSectionTitle } from "./JobsSectionTitle";
-import type { Job } from "@/shared/types";
+import { StopExternalJobDialog } from "./StopExternalJobDialog";
+import type { ExternalJob, Job } from "@/shared/types";
 
 const RETICK_MS = 30_000;
 /** How long a card Show job brought into view stays marked. */
@@ -78,6 +79,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
   } = useJobs();
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Job | null>(null);
+  const [stopExternalTarget, setStopExternalTarget] = useState<ExternalJob | null>(null);
   const { jobsDrawerFilters: filters } = useUiSettings();
   const updateUiSettings = useUpdateUiSettings();
 
@@ -113,7 +115,8 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
     setClosing(renderedOpen && !drawerOpen);
   }
 
-  const overlayAbove = !closing && (lightboxOpen || cancelTarget !== null);
+  const overlayAbove =
+    !closing && (lightboxOpen || cancelTarget !== null || stopExternalTarget !== null);
 
   // Show job: a filter hiding the card gives way, then the card scrolls into view and is marked.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -389,9 +392,7 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
                         isCurrentFolder={foldersMatch(currentFolder, job.dataset_folder)}
                         onOpenFolder={openFolder}
                         stopping={stoppingExternalJobKey === externalJobKey(job)}
-                        onStop={(stopped) => {
-                          stopExternalJob(stopped).catch(() => {});
-                        }}
+                        onStop={(stopped) => setStopExternalTarget(stopped)}
                         onLightboxOpenChange={setLightboxOpen}
                       />
                     ))}
@@ -455,6 +456,18 @@ export function JobsDialog({ currentFolder, onOpenFolder, currentActions }: Jobs
             cancelJob(cancelTarget.id).catch(() => {});
           }}
           onCancel={() => setCancelTarget(null)}
+        />
+      )}
+
+      {stopExternalTarget && !closing && (
+        <StopExternalJobDialog
+          job={stopExternalTarget}
+          onConfirm={() => {
+            const target = stopExternalTarget;
+            setStopExternalTarget(null);
+            stopExternalJob(target).catch(() => {});
+          }}
+          onCancel={() => setStopExternalTarget(null)}
         />
       )}
     </>

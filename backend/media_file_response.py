@@ -179,7 +179,7 @@ class MediaFileResponse(FileResponse):
         content_length, header_generator = self.generate_multipart(
             ranges, boundary, file_size, self.headers["content-type"]
         )
-        self.headers["content-range"] = f"multipart/byteranges; boundary={boundary}"
+        self.headers["content-type"] = f"multipart/byteranges; boundary={boundary}"
         self.headers["content-length"] = str(content_length)
         await send(
             {
@@ -211,11 +211,11 @@ class MediaFileResponse(FileResponse):
                         return
                     position += len(chunk)
                     await send({"type": "http.response.body", "body": chunk, "more_body": True})
-                await send({"type": "http.response.body", "body": b"\n", "more_body": True})
+                await send({"type": "http.response.body", "body": b"\r\n", "more_body": True})
             await send(
                 {
                     "type": "http.response.body",
-                    "body": f"\n--{boundary}--\n".encode("latin-1"),
+                    "body": f"--{boundary}--".encode("latin-1"),
                     "more_body": False,
                 }
             )

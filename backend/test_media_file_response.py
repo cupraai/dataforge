@@ -311,15 +311,24 @@ class RangeRequestTests(unittest.TestCase):
             payload = os.urandom(4096)
             media.write_bytes(payload)
 
-            recorder = _serve(
-                MediaFileResponse(media),
-                _asgi_scope([(b"range", b"bytes=0-9,100-109")]),
-            )
+            for range_header, slices in (
+                (b"bytes=0-9,100-109", (payload[0:10], payload[100:110])),
+                (b"bytes=0-9,100-109,200-219", (payload[0:10], payload[100:110], payload[200:220])),
+            ):
+                with self.subTest(range=range_header):
+                    recorder = _serve(
+                        MediaFileResponse(media),
+                        _asgi_scope([(b"range", range_header)]),
+                    )
 
-            self.assertEqual(recorder.status, 206)
-            self.assertIn("multipart/byteranges", recorder.headers["content-range"])
-            self.assertIn(payload[0:10], recorder.body)
-            self.assertIn(payload[100:110], recorder.body)
+                    self.assertEqual(recorder.status, 206)
+                    self.assertTrue(
+                        recorder.headers["content-type"].startswith("multipart/byteranges;")
+                    )
+                    self.assertNotIn("content-range", recorder.headers)
+                    self.assertEqual(len(recorder.body), int(recorder.headers["content-length"]))
+                    for chunk in slices:
+                        self.assertIn(chunk, recorder.body)
 
     def test_multiple_ranges_end_when_the_file_shrinks_mid_response(self) -> None:
         """The ranges were planned from an earlier stat; a replacement can end the file early."""

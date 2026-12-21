@@ -1,0 +1,37 @@
+@use "../abstracts/variables" as *;
+
+.error-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--panel-padding);
+  background: var(--bg);
+
+  .empty-state {
+    width: min($dialog-width-md, 100%);
+    background: var(--bg-elevated);
+    border-style: solid;
+    box-shadow: var(--elevation-4);
+  }
+
+  &__detail {
+    max-width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+}

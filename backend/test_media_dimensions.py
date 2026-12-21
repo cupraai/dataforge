@@ -144,6 +144,23 @@ class VideoDimensionTests(unittest.TestCase):
 
             self.assertIsNone(_dimensions(video, "video"))
 
+    def test_rejects_extended_64_bit_moov_box_shorter_than_its_header(self) -> None:
+        """A 64-bit box with length 8..15 must not compute a negative read size."""
+        from media_dimensions import _iter_boxes, _read_moov
+
+        with TempMediaFolder() as root:
+            for extended_size in (8, 15):
+                with self.subTest(extended_size=extended_size):
+                    crafted = root / f"crafted-{extended_size}.mp4"
+                    # size=1 (64-bit), type=moov, extended_size < 16 header bytes, trailing data.
+                    raw = b"\x00\x00\x00\x01moov" + extended_size.to_bytes(8, "big") + b"\x00" * 64
+                    crafted.write_bytes(raw)
+
+                    with crafted.open("rb") as handle:
+                        self.assertIsNone(_read_moov(handle, len(raw)))
+                    self.assertEqual(list(_iter_boxes(raw, 0, len(raw))), [])
+                    self.assertIsNone(_dimensions(crafted, "video"))
+
 
 class VideoDurationTests(unittest.TestCase):
     def setUp(self) -> None:

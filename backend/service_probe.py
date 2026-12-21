@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from app_settings import effective_settings, validate_url
@@ -11,6 +13,18 @@ from schemas import ServiceProbeRequest, ServiceProbeResponse
 PROBE_TIMEOUT_SECONDS = 5.0
 
 _HEALTH_PATHS = {"comfy": "/system_stats", "ai_toolkit": "/api/gpu"}
+
+
+def _url_origin(url: str) -> tuple[str, str, int] | None:
+    parts = urlsplit(url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    default_port = 443 if parts.scheme == "https" else 80
+    return (parts.scheme.lower(), parts.hostname.lower(), port or default_port)
 
 
 def _unreachable(detail: str) -> ServiceProbeResponse:
@@ -39,8 +53,13 @@ def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
 
     headers: dict[str, str] = {}
     if request.service == "vision":
-        key = (request.api_key or "").strip() or effective_settings().vision_api_key
-        headers["Authorization"] = f"Bearer {key}"
+        typed_key = (request.api_key or "").strip()
+        if typed_key:
+            headers["Authorization"] = f"Bearer {typed_key}"
+        else:
+            settings = effective_settings()
+            if _url_origin(base_url) == _url_origin(settings.vision_base_url):
+                headers["Authorization"] = f"Bearer {settings.vision_api_key}"
         path = "/models"
     else:
         path = _HEALTH_PATHS[request.service]

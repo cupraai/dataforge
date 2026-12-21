@@ -754,4 +754,49 @@ describe("IssueResolverDialog", () => {
     // mark correct text.
     expect(literalMatchHighlight).toHaveBeenCalledWith(["a blue car", "parked at the curb"]);
   });
+
+  it("refuses to resolve or overwrite an unreadable caption", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "fetchCaption").mockResolvedValue({
+      caption_file: `${HOME_PATH}\\broken.txt`,
+      description: null,
+      has_description: false,
+      has_caption_file: true,
+      caption_status: "unreadable",
+      caption_read_error: "encoding",
+      caption_revision: null,
+      caption_extension: ".txt",
+      has_issue_file: true,
+      issue_fixes: ['Replace "a blue car" with "a red car".'],
+      rule_findings: [],
+    });
+    const saveCaption = vi.spyOn(api, "saveCaption");
+    const onClose = vi.fn<() => void>();
+
+    render(
+      <IssueResolverDialog
+        items={[
+          makeIssueItem("broken.png", {
+            description: null,
+            has_description: false,
+            caption_status: "unreadable",
+            caption_read_error: "encoding",
+          }),
+        ]}
+        index={0}
+        onClose={onClose}
+        onIndexChange={vi.fn<(index: number) => void>()}
+        onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
+      />,
+    );
+
+    const resolveButton = await screen.findByRole("button", { name: "Resolve" });
+    await waitFor(() => {
+      expect(resolveButton).toBeDisabled();
+    });
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(saveCaption).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

@@ -209,4 +209,75 @@ describe("useVideoProject", () => {
     expect(result.current.project).toMatchObject({ name: "Edit", width: 1280 });
     expect(result.current.canUndo).toBe(false);
   });
+
+  it("ignores an in-flight save from the previous project after loading another", async () => {
+    let resolveFirstSave!: (value: { path: string; revision: number; updated_at: string }) => void;
+    saveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirstSave = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() =>
+      useVideoProject(document("C:\\media\\first.video-project.json")),
+    );
+
+    act(() => result.current.commit({ ...result.current.project, name: "Edited first" }));
+    const pending = result.current.flush();
+    // Let the chained save start its network request before switching projects.
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => result.current.load(document("C:\\media\\second.video-project.json")));
+    expect(result.current.path).toBe("C:\\media\\second.video-project.json");
+
+    await act(async () => {
+      resolveFirstSave({
+        path: "C:\\media\\first.video-project.json",
+        revision: 99,
+        updated_at: "",
+      });
+      await pending;
+    });
+
+    expect(result.current.path).toBe("C:\\media\\second.video-project.json");
+    expect(result.current.saveState).toBe("saved");
+
+    saveMock.mockResolvedValueOnce({
+      path: "C:\\media\\second.video-project.json",
+      revision: 4,
+      updated_at: "",
+    });
+    act(() => result.current.commit({ ...result.current.project, name: "Edited second" }));
+    await act(async () => {
+      await result.current.flush();
+    });
+
+    expect(saveMock).toHaveBeenLastCalledWith(
+      "C:\\media",
+      "C:\\media\\second.video-project.json",
+      3,
+      expect.objectContaining({ name: "Edited second" }),
+    );
+  });
+
+  it("skips saving on unmount after pending edits are discarded", async () => {
+    saveMock.mockRejectedValue(new ApiError(500, "Disk full"));
+    const { result, unmount } = renderHook(() =>
+      useVideoProject(document("C:\\media\\a.video-project.json")),
+    );
+
+    act(() => result.current.commit({ ...result.current.project, name: "Unsaved" }));
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(saveMock).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.discard());
+    unmount();
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+  });
 });
