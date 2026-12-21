@@ -99,13 +99,13 @@ export function useAutomationHost({
   const [pendingScope, setPendingScope] = useState<DialogScopeInfo | null>(null);
 
   const queuedAfter = queuedAfterLabel(automation.folderJob, automation.queuedJobs);
-  const { jobs: knownJobs, folderJob, queuedJobs } = automation;
+  const { getJobs, folderJob, queuedJobs } = automation;
   const estimate = useCallback<JobEstimator>(
     (key, files, ahead = true) => {
       const before = ahead ? [...(folderJob ? [folderJob] : []), ...queuedJobs] : [];
-      return estimateSeconds(knownJobs, key, files, before);
+      return estimateSeconds(getJobs(), key, files, before);
     },
-    [folderJob, knownJobs, queuedJobs],
+    [folderJob, getJobs, queuedJobs],
   );
 
   const workflowHost = useWorkflowHost({

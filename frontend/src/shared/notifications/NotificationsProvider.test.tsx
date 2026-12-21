@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { NotificationRecord, ServerEvent } from "@/shared/types";
@@ -713,5 +714,25 @@ describe("desktop notifications", () => {
     });
 
     expect(shown).toEqual([]);
+  });
+
+  it("does not re-render action-only consumers when notifications arrive", () => {
+    const onRender = vi.fn<() => void>();
+    const ActionOnly = memo(function ActionOnly({ recordRender }: { recordRender: () => void }) {
+      recordRender();
+      useNotify();
+      useUndoLast();
+      return null;
+    });
+
+    renderProvider(<ActionOnly recordRender={onRender} />);
+    const initialRenders = onRender.mock.calls.length;
+
+    act(() => {
+      emit({ type: "notification", notification: record({ id: "n-1" }) });
+      emit({ type: "notification", notification: record({ id: "n-2" }) });
+    });
+
+    expect(onRender).toHaveBeenCalledTimes(initialRenders);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
-import { applyFolderItemRename } from "./folderItemPatch";
+import type { CaptionSaveResponse } from "@/shared/types";
+import { applyFolderCaptionSave, applyFolderItemRename } from "./folderItemPatch";
 
 describe("applyFolderItemRename", () => {
   it("gives the item its new path and name and leaves the rest of the listing", () => {
@@ -21,5 +22,45 @@ describe("applyFolderItemRename", () => {
     applyFolderItemRename(homeFolder, `${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\dusk.png`);
 
     expect(homeFolder.items[0].name).toBe("sunset.png");
+  });
+});
+
+describe("applyFolderCaptionSave", () => {
+  it("returns the same listing reference when the caption update matches the item", () => {
+    const target = homeFolder.items[0];
+    const unchanged: CaptionSaveResponse = {
+      description: target.description,
+      has_description: target.has_description,
+      has_caption_file: target.has_caption_file,
+      caption_status: target.caption_status,
+      caption_revision: target.caption_revision ?? null,
+      caption_read_error: target.caption_read_error ?? null,
+      caption_file: `${HOME_PATH}\\sunset.txt`,
+      issue_fixes: [...target.issue_fixes],
+      rule_findings: [...target.rule_findings],
+      has_issue_file: target.has_issue_file,
+      issue_fixes_revision: target.issue_fixes_revision ?? null,
+      rule_findings_revision: target.rule_findings_revision ?? null,
+    };
+
+    expect(applyFolderCaptionSave(homeFolder, target.path, unchanged)).toBe(homeFolder);
+  });
+
+  it("patches the listing when a caption field changes", () => {
+    const target = homeFolder.items[0];
+    const changed: CaptionSaveResponse = {
+      description: "Updated sunset caption",
+      has_description: true,
+      has_caption_file: true,
+      caption_status: "text",
+      caption_file: `${HOME_PATH}\\sunset.txt`,
+      issue_fixes: [],
+      rule_findings: [],
+      has_issue_file: false,
+    };
+
+    const next = applyFolderCaptionSave(homeFolder, target.path, changed);
+    expect(next).not.toBe(homeFolder);
+    expect(next.items[0].description).toBe("Updated sunset caption");
   });
 });

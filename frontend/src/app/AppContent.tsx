@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
 import { AppFolderContent } from "@/app/components/AppFolderContent";
@@ -13,16 +13,21 @@ import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner"
 import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { DEFAULT_STARRED_SORT } from "@/shared/constants";
 import { WorkspaceActions, WorkspaceActivity } from "@/app/components/WorkspaceActions";
-import { VideoEditorWorkspace } from "@/features/videoEditor/components/VideoEditorWorkspace";
 import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
 import { useJobUndoNotifications } from "@/features/jobs/hooks/useJobUndoNotifications";
 import { useJobOutcomeNotificationActions } from "@/features/jobs/hooks/useJobOutcomeNotificationActions";
-import { useJobs } from "@/features/jobs/context/JobsContext";
+import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import { VIDEO_PROJECTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoProjectList";
 import { useVideoEditorRoute } from "@/features/videoEditor/hooks/useVideoEditorRoute";
 import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
 import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+
+const VideoEditorWorkspace = lazy(() =>
+  import("@/features/videoEditor/components/VideoEditorWorkspace").then((module) => ({
+    default: module.VideoEditorWorkspace,
+  })),
+);
 
 /** How long an exported video may take to show up in the listing before the open gives up. */
 const OPEN_EXPORT_TIMEOUT_MS = 15_000;
@@ -167,7 +172,7 @@ export function AppContent() {
   useExportNotifications(editorRequest === null ? openExport : null);
   // After Undo, which a toast offers first: providers answer in the order they registered.
   useJobUndoNotifications();
-  const { showJob } = useJobs();
+  const { showJob } = useJobsActions();
   useJobOutcomeNotificationActions({
     currentFolder: folder?.path,
     actions: automation.actions,
@@ -372,14 +377,16 @@ export function AppContent() {
               resetLabel="Back to gallery"
               onReset={() => closeEditor()}
             >
-              <VideoEditorWorkspace
-                request={editorRequest}
-                items={items}
-                onExit={() => closeEditor()}
-                onOpenInGallery={openExport}
-                onRelocate={editor.relocate}
-                onOpenProject={openProjectElsewhere}
-              />
+              <Suspense fallback={null}>
+                <VideoEditorWorkspace
+                  request={editorRequest}
+                  items={items}
+                  onExit={() => closeEditor()}
+                  onOpenInGallery={openExport}
+                  onRelocate={editor.relocate}
+                  onOpenProject={openProjectElsewhere}
+                />
+              </Suspense>
             </ErrorBoundary>
           )}
         </div>

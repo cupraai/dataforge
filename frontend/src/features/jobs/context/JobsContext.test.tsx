@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { startAutomationJob } from "@/features/automation/api/jobs";
@@ -18,6 +19,7 @@ import {
   JobsProvider,
   useJobs,
 } from "./JobsContext";
+import { useJobsActions } from "./jobsActions";
 import type { fetchLatestFolderJob } from "@/features/jobs/api/jobs";
 import { installMockBackend } from "@/test/mockBackend";
 
@@ -526,5 +528,44 @@ describe("JobsProvider", () => {
 
       expect(latest.current?.unseenCount).toBe(0);
     });
+  });
+
+  it("does not re-render useJobsActions consumers on SSE job progress ticks", async () => {
+    const stream = installFakeEventSource();
+    const onRender = vi.fn<(actions: ReturnType<typeof useJobsActions>) => void>();
+
+    const ActionConsumer = memo(function ActionConsumer({
+      recordRender,
+    }: {
+      recordRender: (actions: ReturnType<typeof useJobsActions>) => void;
+    }) {
+      recordRender(useJobsActions());
+      return null;
+    });
+
+    const { wrapper } = queryWrapper();
+    render(
+      <NotificationsProvider>
+        <ServerEventsProvider>
+          <JobsProvider>
+            <ActionConsumer recordRender={onRender} />
+          </JobsProvider>
+        </ServerEventsProvider>
+      </NotificationsProvider>,
+      { wrapper },
+    );
+
+    await connect(stream);
+    const getLatestActions = () => onRender.mock.calls.at(-1)?.[0];
+    await waitFor(() => expect(getLatestActions()?.getJobs()).toHaveLength(1));
+    const rendersBeforeTicks = onRender.mock.calls.length;
+
+    act(() => {
+      stream.push({ type: "job", job: { ...runningJob, processed: 6, revision: 20 } });
+      stream.push({ type: "job", job: { ...runningJob, processed: 8, revision: 21 } });
+    });
+
+    await waitFor(() => expect(getLatestActions()?.getJobs()[0]?.processed).toBe(8));
+    expect(onRender).toHaveBeenCalledTimes(rendersBeforeTicks);
   });
 });

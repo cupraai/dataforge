@@ -110,8 +110,24 @@ export function GalleryMasonry({
     visibleCards.length === 0
       ? null
       : { min: visibleCards[0].index, max: visibleCards[visibleCards.length - 1].index };
+  // Give only genuinely on-screen cards "visible" priority; overscan cards load as "prefetch".
+  let visibleRange = prefetchRange;
+  if (visibleCards.length > 0 && viewport.height > 0) {
+    const viewEnd = viewTop + viewHeight;
+    let visMin: number | undefined;
+    let visMax: number | undefined;
+    for (const card of visibleCards) {
+      if (card.top + card.height > viewTop && card.top < viewEnd) {
+        if (visMin === undefined) visMin = card.index;
+        visMax = card.index;
+      }
+    }
+    if (visMin !== undefined && visMax !== undefined) {
+      visibleRange = { min: visMin, max: visMax };
+    }
+  }
 
-  useGalleryItemPrefetch(scrollElement, items, prefetchRange, prefetchNeighbors);
+  useGalleryItemPrefetch(scrollElement, items, prefetchRange, prefetchNeighbors, visibleRange);
 
   return (
     <>

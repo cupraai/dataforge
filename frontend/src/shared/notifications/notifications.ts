@@ -56,9 +56,15 @@ export const NOTIFICATION_DURATION_MS: Record<NotificationVariant, number> = {
   success: 4000,
 };
 
-export interface NotificationsContextValue {
+export interface NotificationsActionsContextValue {
   notify: (options: NotifyOptions) => void;
   dismiss: (id: string) => void;
+  provideActions: (key: string, actionFor: NotificationActionFor | null) => void;
+  /** Runs the newest undo still on the session stack; false when there is none. */
+  undoLast: () => boolean;
+}
+
+export interface NotificationsContextValue extends NotificationsActionsContextValue {
   history: NotificationRecord[];
   unreadCount: number;
   panelOpen: boolean;
@@ -67,10 +73,11 @@ export interface NotificationsContextValue {
   clearHistory: () => void;
   refreshHistory: () => void;
   actionFor: NotificationActionFor;
-  provideActions: (key: string, actionFor: NotificationActionFor | null) => void;
-  /** Runs the newest undo still on the session stack; false when there is none. */
-  undoLast: () => boolean;
 }
+
+export const NotificationsActionsContext = createContext<NotificationsActionsContextValue | null>(
+  null,
+);
 
 export const NotificationsContext = createContext<NotificationsContextValue | null>(null);
 
@@ -82,12 +89,20 @@ function useNotifications() {
   return context;
 }
 
+function useNotificationActionsContext() {
+  const context = useContext(NotificationsActionsContext);
+  if (!context) {
+    throw new Error("useNotifications must be used within NotificationsProvider");
+  }
+  return context;
+}
+
 export function useNotify() {
-  return useNotifications().notify;
+  return useNotificationActionsContext().notify;
 }
 
 export function useUndoLast() {
-  return useNotifications().undoLast;
+  return useNotificationActionsContext().undoLast;
 }
 
 export function useNotificationHistory() {
@@ -115,7 +130,7 @@ export function useNotificationHistory() {
 
 /** Offers a feature's follow-ups on the toasts and rows of what it reported, while mounted. */
 export function useNotificationActions(key: string, actionFor: NotificationActionFor) {
-  const { provideActions } = useNotifications();
+  const { provideActions } = useNotificationActionsContext();
   useEffect(() => {
     provideActions(key, actionFor);
   }, [provideActions, key, actionFor]);

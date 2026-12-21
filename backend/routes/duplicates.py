@@ -39,10 +39,22 @@ def list_duplicates(
     if scan is None:
         raise folder_not_found()
 
+    grouped = group_duplicate_findings(scan)
+    all_names = {media_path.name for members in grouped.values() for media_path, _ in members}
+    listed = (
+        [GalleryItem(**item) for item in media_items_named(scan, all_names)] if all_names else []
+    )
+    items_by_name = {item.name: (order, item) for order, item in enumerate(listed)}
+
     groups: list[DuplicateGroup] = []
-    for group_id, members in group_duplicate_findings(scan).items():
-        names = {media_path.name for media_path, _finding in members}
-        items = [GalleryItem(**item) for item in media_items_named(scan, names)]
+    for group_id, members in grouped.items():
+        resolved = [
+            items_by_name[media_path.name]
+            for media_path, _finding in members
+            if media_path.name in items_by_name
+        ]
+        resolved.sort(key=lambda pair: pair[0])
+        items = [item for _order, item in resolved]
         if len(items) < 2:
             continue
 

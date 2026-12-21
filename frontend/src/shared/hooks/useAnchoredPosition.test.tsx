@@ -47,7 +47,15 @@ function stubLayout(anchor: Partial<DOMRect>, floating: Partial<DOMRect>, scale 
   });
 }
 
-function Fixture({ active, placement }: { active: boolean; placement?: AnchoredPlacement }) {
+function Fixture({
+  active,
+  placement,
+  tick,
+}: {
+  active: boolean;
+  placement?: AnchoredPlacement;
+  tick?: number;
+}) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const floatingRef = useRef<HTMLDivElement>(null);
 
@@ -55,7 +63,7 @@ function Fixture({ active, placement }: { active: boolean; placement?: AnchoredP
 
   return (
     <>
-      <div ref={anchorRef} className="anchor" />
+      <div ref={anchorRef} className="anchor" data-tick={tick} />
       <div ref={floatingRef} className="floating" data-testid="floating" />
     </>
   );
@@ -181,5 +189,71 @@ describe("useAnchoredPosition", () => {
     unmount();
 
     expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function), { capture: true });
+  });
+
+  it("does not re-measure layout on unrelated parent re-renders", () => {
+    const rect = stubLayout(ANCHOR, FLOATING);
+    const { rerender } = render(<Fixture active placement="bottom-end" tick={1} />);
+    expect(rect).toHaveBeenCalledTimes(1);
+    rect.mockClear();
+
+    rerender(<Fixture active placement="bottom-end" tick={2} />);
+    rerender(<Fixture active placement="bottom-end" tick={3} />);
+
+    expect(rect).not.toHaveBeenCalled();
+  });
+
+  it("re-places the surface when its size changes via ResizeObserver", () => {
+    vi.useFakeTimers();
+    const OriginalResizeObserver = window.ResizeObserver;
+    let observerCallback: ResizeObserverCallback | undefined;
+    class StubResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        observerCallback = callback;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    window.ResizeObserver = StubResizeObserver;
+
+    try {
+      const rect = stubLayout(ANCHOR, FLOATING);
+      const { getByTestId } = render(<Fixture active placement="bottom-end" />);
+      const floating = getByTestId("floating");
+      rect.mockClear();
+
+      // First observation records the initial size without scheduling a redundant reflow.
+      act(() => {
+        observerCallback?.(
+          [
+            {
+              target: floating,
+              contentRect: fakeRect({ width: 200, height: 120 }),
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+        vi.advanceTimersToNextFrame();
+      });
+      expect(rect).not.toHaveBeenCalled();
+
+      // A genuine resize schedules one reposition on the next frame.
+      act(() => {
+        observerCallback?.(
+          [
+            {
+              target: floating,
+              contentRect: fakeRect({ width: 200, height: 60 }),
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+        vi.advanceTimersToNextFrame();
+      });
+      expect(rect).toHaveBeenCalledTimes(1);
+    } finally {
+      window.ResizeObserver = OriginalResizeObserver;
+    }
   });
 });

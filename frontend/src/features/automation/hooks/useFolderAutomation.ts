@@ -1,22 +1,15 @@
 import { useCallback, useMemo } from "react";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useFolderJob, useJobTransitions, useJobs } from "@/features/jobs/context/JobsContext";
+import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import type { JobType } from "@/shared/types";
 
 export function useFolderAutomation(
   folder: string | undefined,
   reloadFolder: () => Promise<unknown>,
 ) {
-  const {
-    jobs,
-    startJob,
-    cancelJob,
-    cancellingJobId,
-    startingJob,
-    runWorkflow,
-    startingWorkflow,
-    openDrawer,
-  } = useJobs();
+  const { cancellingJobId, startingJob, startingWorkflow } = useJobs();
+  const { startJob, cancelJob, runWorkflow, openDrawer, getJobs } = useJobsActions();
   const { job: folderJob, queuedJobs } = useFolderJob(folder);
 
   const handleTerminalJob = useCallback(
@@ -45,8 +38,8 @@ export function useFolderAutomation(
   }, [folder, startingJob]);
 
   return {
-    /** Every job the app knows of, newest first; past runs pace the dialogs' estimates. */
-    jobs,
+    /** Reads the latest known jobs on demand so estimates do not churn on SSE ticks. */
+    getJobs,
     folderJob,
     queuedJobs,
     startingJobType,

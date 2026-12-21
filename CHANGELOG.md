@@ -22,6 +22,7 @@ version heading when a minor or major version is cut.
 - DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
 - The sidebar anvil buddy perks up when you point at it, and blinks briefly every so often between its longer plays.
 - Stopping an AI-Toolkit or Fizgig training run from the Jobs drawer now asks for confirmation first and says whether a checkpoint will be saved.
+- Faster startup, gallery browsing, and duplicate detection: the video editor and dialogs load on demand, scrolling prioritizes on-screen thumbnails over off-screen overscan rows, paging through the inspector avoids rebuilding unchanged folder listings, and duplicate grouping and review scale smoothly on large folders.
 
 ### Fixed
 
@@ -36,6 +37,7 @@ version heading when a minor or major version is cut.
 - Turning an image 90° or 270° in the editor now applies named crop aspect ratios and **Flip horizontal** / **Flip vertical** along the visible picture axes instead of the unrotated axes.
 - The video editor preview now releases WebGL contexts and cached title images when clips change and resumes suspended browser audio contexts so playback sound and the mix meter recover cleanly.
 - Automation dialogs now stay open until the server accepts the run (preserving typed prompts and settings if starting fails), starring files in another tab updates open folder views and starred folder mosaics, navigating from a closing drawer no longer snaps the new folder back to the previous scroll position, and dropping files while busy or in Starred view no longer navigates the browser tab away.
+- Transparent PNG and WebP thumbnails keep their alpha channel instead of baking onto a dark gray background, so transparent assets display cleanly in Light theme.
 
 ## 0.20.0 - 2026-12-17
 

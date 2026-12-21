@@ -85,6 +85,29 @@ describe("useGalleryItemCaption", () => {
     expect(fetchCaption).toHaveBeenCalledWith(`${HOME_PATH}\\sunset.png`);
   });
 
+  it("skips onCaptionSaved when the fetched caption matches the listing item", async () => {
+    const fetchCaption = vi
+      .spyOn(api, "fetchCaption")
+      .mockResolvedValue(captionResponse("Cached caption"));
+    const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
+
+    renderHook(() =>
+      useGalleryItemCaption({
+        item: makeItem("sunset.png"),
+        onCaptionSaved,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(fetchCaption).toHaveBeenCalledTimes(1);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(onCaptionSaved).not.toHaveBeenCalled();
+  });
+
   it("syncs folder caption updates without re-fetching when there are no local edits", async () => {
     const fetchCaption = vi
       .spyOn(api, "fetchCaption")

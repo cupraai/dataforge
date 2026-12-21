@@ -192,6 +192,7 @@ describe("GalleryItemDialog", () => {
 
   it("copies the caption without re-fetch loops", async () => {
     const user = userEvent.setup();
+    const fetchCaption = vi.spyOn(captionsApi, "fetchCaption");
     const onCaptionSaved = vi.fn<(path: string, update: CaptionSaveResponse) => void>();
     const copyText = vi
       .fn<(text: string | Promise<string>) => Promise<boolean>>()
@@ -217,7 +218,7 @@ describe("GalleryItemDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
 
     await waitFor(() => {
-      expect(onCaptionSaved).toHaveBeenCalledTimes(1);
+      expect(fetchCaption).toHaveBeenCalledTimes(1);
     });
 
     const copyButton = within(dialog).getByRole("button", { name: "Copy" });
@@ -226,7 +227,8 @@ describe("GalleryItemDialog", () => {
     await user.click(copyButton);
 
     expect(copyText).toHaveBeenCalledWith("Golden hour over the lake");
-    expect(onCaptionSaved).toHaveBeenCalledTimes(1);
+    expect(fetchCaption).toHaveBeenCalledTimes(1);
+    expect(onCaptionSaved).not.toHaveBeenCalled();
   });
 
   it("deletes the file after confirmation", async () => {

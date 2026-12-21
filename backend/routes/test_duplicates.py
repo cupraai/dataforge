@@ -85,6 +85,27 @@ class ListDuplicatesTests(unittest.TestCase):
 
             self.assertEqual([group["group"] for group in payload["groups"]], ["trio", "pair"])
 
+    def test_batches_listing_lookup_across_multiple_groups(self) -> None:
+        with TempMediaFolder() as root:
+            for group_index in range(4):
+                finding = DuplicateFinding(
+                    group=f"group-{group_index}", max_distance=0, threshold="exact"
+                )
+                for member_index in range(2):
+                    path = write_media(root, f"g{group_index}_{member_index}.png")
+                    save_duplicate_finding(path, finding)
+
+            from routes import duplicates as duplicates_route
+
+            with patch(
+                "routes.duplicates.media_items_named",
+                wraps=duplicates_route.media_items_named,
+            ) as lookup:
+                payload = list_duplicates(root)
+
+            self.assertEqual(len(payload["groups"]), 4)
+            self.assertEqual(lookup.call_count, 1)
+
     def test_reports_whether_a_delete_can_be_undone(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "one.png")

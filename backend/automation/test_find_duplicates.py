@@ -99,6 +99,44 @@ class GroupDuplicatesTests(unittest.TestCase):
 
         self.assertEqual(groups, [[Path("a.png"), Path("b.png"), Path("c.png")]])
 
+    def test_vectorised_blocks_group_across_block_boundaries(self) -> None:
+        """Pairs split across chunk boundaries still merge cleanly."""
+        # Spread 300 distinct hashes apart by at least 4 bits, then duplicate across blocks.
+        hashes: dict[Path, int] = {}
+        for index in range(300):
+            # Multiplying by a 64-bit odd constant disperses bits far apart.
+            value = ((index + 1) * 0x9E3779B97F4A7C15) & ((1 << 64) - 1)
+            hashes[Path(f"item_{index:03d}.png")] = value
+
+        # Plant a near match between block 0 (index 5) and block 1 (index 290).
+        hashes[Path("item_290.png")] = hashes[Path("item_005.png")] ^ 0b1
+        # Plant an exact match inside block 1 (indices 260 and 295).
+        hashes[Path("item_295.png")] = hashes[Path("item_260.png")]
+
+        groups = _group_duplicates(hashes, max_distance=1)
+
+        self.assertEqual(
+            groups,
+            [
+                [Path("item_005.png"), Path("item_290.png")],
+                [Path("item_260.png"), Path("item_295.png")],
+            ],
+        )
+
+    def test_grouping_returns_none_when_cancelled_between_blocks(self) -> None:
+        hashes = {Path(f"item_{index:03d}.png"): index for index in range(300)}
+        checks = 0
+
+        def cancel_on_second_block() -> bool:
+            nonlocal checks
+            checks += 1
+            return checks >= 2
+
+        result = _group_duplicates(hashes, max_distance=0, should_cancel=cancel_on_second_block)
+
+        self.assertIsNone(result)
+        self.assertEqual(checks, 2)
+
 
 class GroupIdTests(unittest.TestCase):
     def test_membership_decides_the_id_regardless_of_order(self) -> None:

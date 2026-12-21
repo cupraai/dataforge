@@ -10,7 +10,10 @@ import unittest
 from captions import save_issue_findings
 from constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX, WATERMARK_DIR_NAME
 from duplicates import DuplicateFinding, save_duplicate_finding
-from folder_fingerprint import compute_folder_fingerprint
+from folder_fingerprint import (
+    compute_folder_fingerprint,
+    recall_folder_signature,
+)
 from testing_fixtures import (
     TempMediaFolder,
     write_media,
@@ -144,6 +147,32 @@ class FolderFingerprintTests(unittest.TestCase):
 
             self.assertNotEqual(first, second)
             self.assertNotEqual(between, third)
+
+    def test_compute_folder_fingerprint_caches_signature_for_recall(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "alpha.png")
+            fingerprint = compute_folder_fingerprint(root)
+
+            self.assertIsNotNone(fingerprint)
+            assert fingerprint is not None
+            recalled = recall_folder_signature(root, fingerprint)
+            self.assertIsNotNone(recalled)
+            assert recalled is not None
+            self.assertEqual(recalled.fingerprint, fingerprint)
+
+    @unittest.skipUnless(os.name == "nt", "Windows path casing is case-insensitive")
+    def test_recall_matches_across_windows_path_casing(self) -> None:
+        from pathlib import Path
+
+        with TempMediaFolder() as root:
+            write_media(root, "alpha.png")
+            folded = Path(str(root).lower())
+            fingerprint = compute_folder_fingerprint(folded)
+
+            self.assertIsNotNone(fingerprint)
+            assert fingerprint is not None
+            recalled = recall_folder_signature(Path(str(root).upper()), fingerprint)
+            self.assertIsNotNone(recalled)
 
 
 if __name__ == "__main__":

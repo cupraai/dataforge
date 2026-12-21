@@ -12,6 +12,7 @@ import { NotificationContainer } from "./NotificationContainer";
 import {
   MAX_VISIBLE_TOASTS,
   NOTIFICATION_DURATION_MS,
+  NotificationsActionsContext,
   NotificationsContext,
   upsertNotification,
   type NotificationActionFor,
@@ -293,10 +294,19 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = useMemo(() => history.filter((entry) => !entry.read_at).length, [history]);
 
-  const value = useMemo(
+  const actionsValue = useMemo(
     () => ({
       notify,
       dismiss,
+      provideActions,
+      undoLast,
+    }),
+    [notify, dismiss, provideActions, undoLast],
+  );
+
+  const value = useMemo(
+    () => ({
+      ...actionsValue,
       history,
       unreadCount,
       panelOpen,
@@ -305,12 +315,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       clearHistory,
       refreshHistory,
       actionFor,
-      provideActions,
-      undoLast,
     }),
     [
-      notify,
-      dismiss,
+      actionsValue,
       history,
       unreadCount,
       panelOpen,
@@ -318,21 +325,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       clearHistory,
       refreshHistory,
       actionFor,
-      provideActions,
-      undoLast,
     ],
   );
 
   return (
-    <NotificationsContext.Provider value={value}>
-      {children}
-      <NotificationContainer
-        toasts={toasts}
-        onDismiss={dismiss}
-        onRemove={removeToast}
-        onPauseAutoDismiss={timers.pause}
-        onResumeAutoDismiss={timers.resume}
-      />
-    </NotificationsContext.Provider>
+    <NotificationsActionsContext.Provider value={actionsValue}>
+      <NotificationsContext.Provider value={value}>
+        {children}
+        <NotificationContainer
+          toasts={toasts}
+          onDismiss={dismiss}
+          onRemove={removeToast}
+          onPauseAutoDismiss={timers.pause}
+          onResumeAutoDismiss={timers.resume}
+        />
+      </NotificationsContext.Provider>
+    </NotificationsActionsContext.Provider>
   );
 }

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -64,6 +65,7 @@ import {
   upsertByRevision,
   type LiveJobs,
 } from "@/features/jobs/lib/jobsCache";
+import { JobsActionsContext, type JobsActionsContextValue } from "./jobsActions";
 
 type StartingJob = {
   folder: string;
@@ -232,9 +234,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const jobsRef = useRef(jobs);
-  useEffect(() => {
+  const externalJobsRef = useRef(external.jobs);
+  useLayoutEffect(() => {
     jobsRef.current = jobs;
-  }, [jobs]);
+    externalJobsRef.current = external.jobs;
+  }, [jobs, external.jobs]);
+  const getJobs = useCallback(() => jobsRef.current, []);
+  const getExternalJobs = useCallback(() => externalJobsRef.current, []);
 
   const shownJobFilterRef = useRef<((job: Job) => boolean) | null>(null);
   const setShownJobFilter = useCallback((isShown: ((job: Job) => boolean) | null) => {
@@ -446,6 +452,43 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearFocusedJob = useCallback(() => setFocusedJobId(null), []);
 
+  const actionsValue = useMemo<JobsActionsContextValue>(
+    () => ({
+      openDrawer,
+      closeDrawer,
+      toggleDrawer,
+      showJob,
+      clearFocusedJob,
+      setShownJobFilter,
+      startJob,
+      runWorkflow,
+      resumeWorkflow,
+      cancelJob: cancelJobImpl,
+      stopExternalJob,
+      cancelVideoExport,
+      deleteJob: deleteJobImpl,
+      getJobs,
+      getExternalJobs,
+    }),
+    [
+      openDrawer,
+      closeDrawer,
+      toggleDrawer,
+      showJob,
+      clearFocusedJob,
+      setShownJobFilter,
+      startJob,
+      runWorkflow,
+      resumeWorkflow,
+      cancelJobImpl,
+      stopExternalJob,
+      cancelVideoExport,
+      deleteJobImpl,
+      getJobs,
+      getExternalJobs,
+    ],
+  );
+
   const value = useMemo<JobsContextValue>(
     () => ({
       jobs,
@@ -460,18 +503,18 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
+      focusedJobId,
+      startingWorkflow,
+      resumingJobId,
       openDrawer,
       closeDrawer,
       toggleDrawer,
       showJob,
-      focusedJobId,
       clearFocusedJob,
       setShownJobFilter,
       startJob,
       runWorkflow,
-      startingWorkflow,
       resumeWorkflow,
-      resumingJobId,
       cancelJob: cancelJobImpl,
       stopExternalJob,
       cancelVideoExport,
@@ -490,18 +533,18 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
+      focusedJobId,
+      startingWorkflow,
+      resumingJobId,
       openDrawer,
       closeDrawer,
       toggleDrawer,
       showJob,
-      focusedJobId,
       clearFocusedJob,
       setShownJobFilter,
       startJob,
       runWorkflow,
-      startingWorkflow,
       resumeWorkflow,
-      resumingJobId,
       cancelJobImpl,
       stopExternalJob,
       cancelVideoExport,
@@ -509,7 +552,11 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <JobsContext.Provider value={value}>{children}</JobsContext.Provider>;
+  return (
+    <JobsActionsContext.Provider value={actionsValue}>
+      <JobsContext.Provider value={value}>{children}</JobsContext.Provider>
+    </JobsActionsContext.Provider>
+  );
 }
 
 export function useJobs() {

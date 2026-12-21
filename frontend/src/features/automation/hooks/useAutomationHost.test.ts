@@ -35,7 +35,7 @@ function setupHost(
   const startJob = vi.fn<StartJob>().mockResolvedValue({ id: "job-1" });
 
   const automation = {
-    jobs: [],
+    getJobs: () => [],
     folderJob: null,
     queuedJobs: [],
     runWorkflow: vi.fn<() => Promise<null>>(),

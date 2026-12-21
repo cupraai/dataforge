@@ -8,6 +8,10 @@ import type { GalleryItem } from "@/shared/types";
 
 export type RowAt = (index: number) => readonly GalleryItem[];
 type Neighbors = { before?: number; after?: number };
+export interface IndexRange {
+  min: number;
+  max: number;
+}
 
 export function collectGalleryPreviewTargets(
   rowAt: RowAt,
@@ -15,10 +19,13 @@ export function collectGalleryPreviewTargets(
   virtualItems: { index: number }[],
   neighbors: Neighbors = {},
   epoch = 0,
+  visibleRange?: IndexRange | null,
 ): ThumbnailDemand[] {
   if (!virtualItems.length) return [];
   const min = virtualItems[0].index;
   const max = virtualItems[virtualItems.length - 1].index;
+  const visMin = visibleRange ? visibleRange.min : min;
+  const visMax = visibleRange ? visibleRange.max : max;
   const start = Math.max(0, min - (neighbors.before ?? 1));
   const end = Math.min(rowCount - 1, max + (neighbors.after ?? 3));
   const targets: ThumbnailDemand[] = [];
@@ -27,7 +34,7 @@ export function collectGalleryPreviewTargets(
       targets.push({
         url: galleryItemThumbnailPreviewUrl(item, epoch),
         fallbackUrl: galleryItemThumbnailFallbackUrl(item),
-        priority: index >= min && index <= max ? "visible" : "prefetch",
+        priority: index >= visMin && index <= visMax ? "visible" : "prefetch",
       });
     }
   }
@@ -68,11 +75,14 @@ function usePrefetchTargets(
 export function useGalleryItemPrefetch(
   scrollElement: HTMLElement | null,
   items: GalleryItem[],
-  range: { min: number; max: number } | null,
+  range: IndexRange | null,
   neighbors?: Neighbors,
+  visibleRange?: IndexRange | null,
 ): void {
   const min = range?.min;
   const max = range?.max;
+  const visMin = visibleRange?.min;
+  const visMax = visibleRange?.max;
   const epoch = useThumbnailEpoch();
   const targets = useMemo(
     () =>
@@ -82,8 +92,9 @@ export function useGalleryItemPrefetch(
         min === undefined || max === undefined ? [] : [{ index: min }, { index: max }],
         neighbors,
         epoch,
+        visMin === undefined || visMax === undefined ? undefined : { min: visMin, max: visMax },
       ),
-    [items, min, max, neighbors, epoch],
+    [items, min, max, neighbors, epoch, visMin, visMax],
   );
   usePrefetchTargets(scrollElement, targets);
 }
@@ -98,6 +109,26 @@ export function useGalleryVisiblePrefetch(
   const virtualItems = virtualizer.getVirtualItems();
   const min = virtualItems[0]?.index;
   const max = virtualItems.at(-1)?.index;
+  // Separate on-screen rows from virtualizer overscan so scrolling loads visible cards first.
+  const viewHeight = virtualizer.scrollRect?.height ?? scrollElement?.clientHeight ?? 0;
+  const viewStart = virtualizer.scrollOffset ?? scrollElement?.scrollTop ?? 0;
+  let visMin = min;
+  let visMax = max;
+  if (virtualItems.length > 0 && viewHeight > 0) {
+    const viewEnd = viewStart + viewHeight;
+    let firstVisible: number | undefined;
+    let lastVisible: number | undefined;
+    for (const item of virtualItems) {
+      if (typeof item.end === "number" && item.end > viewStart && item.start < viewEnd) {
+        if (firstVisible === undefined) firstVisible = item.index;
+        lastVisible = item.index;
+      }
+    }
+    if (firstVisible !== undefined && lastVisible !== undefined) {
+      visMin = firstVisible;
+      visMax = lastVisible;
+    }
+  }
   const epoch = useThumbnailEpoch();
   const targets = useMemo(
     () =>
@@ -107,8 +138,9 @@ export function useGalleryVisiblePrefetch(
         min === undefined || max === undefined ? [] : [{ index: min }, { index: max }],
         neighbors,
         epoch,
+        visMin === undefined || visMax === undefined ? undefined : { min: visMin, max: visMax },
       ),
-    [rowAt, rowCount, min, max, neighbors, epoch],
+    [rowAt, rowCount, min, max, neighbors, epoch, visMin, visMax],
   );
   usePrefetchTargets(scrollElement, targets);
 }

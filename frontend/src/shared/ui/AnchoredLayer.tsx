@@ -63,9 +63,10 @@ export function AnchoredLayer({
     return () => window.clearTimeout(timer);
   }, [exiting, exitDuration]);
 
-  useAnchoredPosition(anchorRef, resolvedRef, open || exiting, options);
+  const mounted = (open || exiting) && portalTarget !== null;
+  useAnchoredPosition(anchorRef, resolvedRef, mounted, options);
 
-  if (!(open || exiting) || !portalTarget) return null;
+  if (!mounted) return null;
 
   return createPortal(
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- keys come with a role

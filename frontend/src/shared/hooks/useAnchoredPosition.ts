@@ -57,7 +57,7 @@ export function useAnchoredPosition(
 
   useLayoutEffect(() => {
     if (active) reposition();
-  });
+  }, [active, reposition]);
 
   useLayoutEffect(() => {
     if (!active) return;
@@ -75,10 +75,33 @@ export function useAnchoredPosition(
     window.addEventListener("resize", schedule);
     document.addEventListener("scroll", schedule, { capture: true, passive: true });
 
+    let observer: ResizeObserver | undefined;
+    const anchor = anchorRef.current;
+    const floating = floatingRef.current;
+    if (typeof ResizeObserver !== "undefined" && (anchor || floating)) {
+      // Ignore the initial observation; the layout effect above already placed the surface.
+      const seen = new Map<Element, { width: number; height: number }>();
+      observer = new ResizeObserver((entries) => {
+        let resized = false;
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          const previous = seen.get(entry.target);
+          seen.set(entry.target, { width, height });
+          if (previous && (previous.width !== width || previous.height !== height)) {
+            resized = true;
+          }
+        }
+        if (resized) schedule();
+      });
+      if (anchor) observer.observe(anchor);
+      if (floating) observer.observe(floating);
+    }
+
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       window.removeEventListener("resize", schedule);
       document.removeEventListener("scroll", schedule, { capture: true });
+      observer?.disconnect();
     };
-  }, [active, reposition]);
+  }, [active, anchorRef, floatingRef, reposition]);
 }

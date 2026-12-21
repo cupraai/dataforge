@@ -42,8 +42,11 @@ AUDIO_THUMBNAIL_TIMEOUT_SECONDS = 120
 #: A prune walks the whole cache tree; a gallery scrolling a new folder generates in bursts.
 PRUNE_EVERY_N_THUMBNAILS = 200
 
-_lock_guard = threading.Lock()
-_generation_locks: dict[str, threading.Lock] = {}
+#: Striped lock table so concurrent renders of the same key serialize without unbounded RAM.
+_GENERATION_LOCK_STRIPES = 256
+_generation_locks: tuple[threading.Lock, ...] = tuple(
+    threading.Lock() for _ in range(_GENERATION_LOCK_STRIPES)
+)
 
 THUMBNAIL_SUFFIX = ".webp"
 #: Sound rendered for the preview to play (``audio_effects.audio_proxy``); evicted with the rest.
@@ -63,8 +66,8 @@ class ThumbnailUnavailableError(ThumbnailError):
     """Raised when a thumbnail cannot be produced (for example, ffmpeg missing)."""
 
 
-#: Part of the cache key; bump when rendering changes. 2: EXIF Orientation applied.
-THUMBNAIL_RENDER_VERSION = 2
+#: Part of the cache key; bump when rendering changes. 3: preserve alpha in WebP thumbnails.
+THUMBNAIL_RENDER_VERSION = 3
 
 #: The width a display rendition is cached under; no thumbnail is ever this narrow.
 _DISPLAY_RENDITION_KEY = 0
@@ -94,22 +97,16 @@ def thumbnail_cache_path(source: Path, width: int) -> Path:
 
 
 def _generation_lock(cache_key: str) -> threading.Lock:
-    with _lock_guard:
-        lock = _generation_locks.get(cache_key)
-        if lock is None:
-            lock = threading.Lock()
-            _generation_locks[cache_key] = lock
-        return lock
+    return _generation_locks[hash(cache_key) % _GENERATION_LOCK_STRIPES]
 
 
 def _prepare_thumbnail_image(image: Image.Image, width: int) -> Image.Image:
     working = image
-    if working.mode in {"RGBA", "LA", "P"}:
-        rgba = working.convert("RGBA")
-        working = Image.new("RGB", rgba.size, (24, 24, 24))
-        working.paste(rgba.convert("RGB"), mask=rgba.split()[-1])
-    elif working.mode != "RGB":
-        working = working.convert("RGB")
+    if working.mode not in {"RGB", "RGBA"}:
+        transparent = working.mode in {"LA", "PA"} or "transparency" in working.info
+        working = working.convert("RGBA" if transparent else "RGB")
+    else:
+        working = working.copy()
 
     if working.width > width:
         max_height = max(1, round(working.height * width / working.width))
@@ -120,7 +117,7 @@ def _prepare_thumbnail_image(image: Image.Image, width: int) -> Image.Image:
 
 def _save_thumbnail_webp(image: Image.Image, destination: Path, width: int) -> None:
     working = _prepare_thumbnail_image(image, width)
-    working.save(destination, format="WEBP", quality=WEBP_QUALITY, method=6)
+    working.save(destination, format="WEBP", quality=WEBP_QUALITY)
 
 
 def _render_image_thumbnail(source: Path, destination: Path, width: int) -> None:

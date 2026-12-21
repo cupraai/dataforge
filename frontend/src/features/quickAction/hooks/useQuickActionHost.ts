@@ -12,7 +12,7 @@ import type { GallerySelectionActions } from "@/features/gallery/hooks/useGaller
 import type { SidecarSweepActions } from "@/features/gallery/hooks/useSidecarSweep";
 import { readRecentFolderPaths } from "@/features/folder/lib/folderPreferences";
 import { fetchFolderRoots, openFolderInExplorer } from "@/features/folder/api/folders";
-import { useJobs } from "@/features/jobs/context/JobsContext";
+import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import { resolveTheme, setThemePreference, useThemePreference } from "@/shared/theme/theme";
@@ -40,6 +40,7 @@ import { useCommandShortcuts } from "./useCommandShortcuts";
 import { useQuickAction } from "./useQuickAction";
 
 const TOP_UP_SECTIONS = new Set<QuickActionSection>(["subfolders", "recentFolders", "favorites"]);
+const EMPTY_QUICK_ACTIONS: QuickActionItem[] = [];
 
 interface UseQuickActionHostOptions {
   folder: FolderResponse | null;
@@ -107,7 +108,7 @@ export function useQuickActionHost({
   onSearchGallery,
 }: UseQuickActionHostOptions) {
   const { open, close, show } = useQuickAction();
-  const { jobs, externalJobs } = useJobs();
+  const { getJobs, getExternalJobs } = useJobsActions();
   const notify = useNotify();
   const themePreference = useThemePreference();
   const { hideHidden, toggleHidden } = useHiddenFolders();
@@ -180,13 +181,19 @@ export function useQuickActionHost({
   }, [folderPath, isFavorite, mutateFavorite, notify]);
 
   const subfolderItems = useMemo(
-    () => buildSubfolderItems(visibleFolders(folder?.subfolders ?? [], hideHidden), goTo),
-    [folder?.subfolders, goTo, hideHidden],
+    () =>
+      open
+        ? buildSubfolderItems(visibleFolders(folder?.subfolders ?? [], hideHidden), goTo)
+        : EMPTY_QUICK_ACTIONS,
+    [folder?.subfolders, goTo, hideHidden, open],
   );
 
   const recentFolderItems = useMemo(
-    () => buildRecentFolderItems(recentFolderPaths, folder?.path, favoritePaths, goTo),
-    [favoritePaths, folder?.path, goTo, recentFolderPaths],
+    () =>
+      open
+        ? buildRecentFolderItems(recentFolderPaths, folder?.path, favoritePaths, goTo)
+        : EMPTY_QUICK_ACTIONS,
+    [favoritePaths, folder?.path, goTo, open, recentFolderPaths],
   );
 
   const commandItems = useMemo(
@@ -302,16 +309,18 @@ export function useQuickActionHost({
   const hasGallery = (Boolean(folder) && !folderNotFound) || starredView;
   const viewItems = useMemo(
     () =>
-      buildViewCommandItems({
-        hasGallery,
-        displayMode,
-        onDisplayModeChange,
-        sort,
-        onSortChange,
-        onToggleSidebar,
-        onShowStats,
-        onShowJobs: panel.onShowJobs,
-      }),
+      open
+        ? buildViewCommandItems({
+            hasGallery,
+            displayMode,
+            onDisplayModeChange,
+            sort,
+            onSortChange,
+            onToggleSidebar,
+            onShowStats,
+            onShowJobs: panel.onShowJobs,
+          })
+        : EMPTY_QUICK_ACTIONS,
     [
       displayMode,
       hasGallery,
@@ -319,43 +328,47 @@ export function useQuickActionHost({
       onShowStats,
       onSortChange,
       onToggleSidebar,
+      open,
       panel.onShowJobs,
       sort,
     ],
   );
   const settingsPageItems = useMemo(
-    () => buildSettingsPageItems(onOpenSettingsPage),
-    [onOpenSettingsPage],
+    () => (open ? buildSettingsPageItems(onOpenSettingsPage) : EMPTY_QUICK_ACTIONS),
+    [onOpenSettingsPage, open],
   );
 
   const items = useMemo<QuickActionItem[]>(
     () =>
-      orderQuickActionItems({
-        subfolders: subfolderItems,
-        recentFolders: recentFolderItems,
-        favorites: buildFavoriteItems(favorites, goTo),
-        jobs: buildJobItems(jobs, externalJobs, goTo),
-        run: buildRunJobItems({
-          startContext: {
-            ...panel.startContext,
-            hasFolder: panel.startContext.hasFolder && !folderNotFound,
-          },
-          onRequestStart: panel.onRequestStart,
-          workflows: panel.workflows.workflows,
-          onRunWorkflow: panel.workflows.onRunWorkflow,
-        }),
-        commands: [...commandItems, ...viewItems, ...settingsPageItems],
-        filters: buildFilterItems({ ...filters, hasFolder: hasGallery }),
-      }),
+      open
+        ? orderQuickActionItems({
+            subfolders: subfolderItems,
+            recentFolders: recentFolderItems,
+            favorites: buildFavoriteItems(favorites, goTo),
+            jobs: buildJobItems(getJobs(), getExternalJobs(), goTo),
+            run: buildRunJobItems({
+              startContext: {
+                ...panel.startContext,
+                hasFolder: panel.startContext.hasFolder && !folderNotFound,
+              },
+              onRequestStart: panel.onRequestStart,
+              workflows: panel.workflows.workflows,
+              onRunWorkflow: panel.workflows.onRunWorkflow,
+            }),
+            commands: [...commandItems, ...viewItems, ...settingsPageItems],
+            filters: buildFilterItems({ ...filters, hasFolder: hasGallery }),
+          })
+        : EMPTY_QUICK_ACTIONS,
     [
       commandItems,
-      externalJobs,
       favorites,
       filters,
       folderNotFound,
+      getExternalJobs,
+      getJobs,
       goTo,
       hasGallery,
-      jobs,
+      open,
       panel.startContext,
       panel.onRequestStart,
       panel.workflows,
@@ -368,16 +381,18 @@ export function useQuickActionHost({
 
   const recentItems = useMemo(
     () =>
-      resolveRecentActions(
-        recentActionIds,
-        items,
-        (id) => {
-          const path = folderPathFromQuickActionId(id);
-          return path ? folderQuickAction(path, "recentFolders", goTo) : null;
-        },
-        items.filter((item) => TOP_UP_SECTIONS.has(item.section)),
-      ),
-    [goTo, items, recentActionIds],
+      open
+        ? resolveRecentActions(
+            recentActionIds,
+            items,
+            (id) => {
+              const path = folderPathFromQuickActionId(id);
+              return path ? folderQuickAction(path, "recentFolders", goTo) : null;
+            },
+            items.filter((item) => TOP_UP_SECTIONS.has(item.section)),
+          )
+        : EMPTY_QUICK_ACTIONS,
+    [goTo, items, open, recentActionIds],
   );
 
   return {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchCaption, saveCaption } from "@/features/gallery/api/captions";
+import { captionUpdateDiffers } from "@/features/gallery/lib/folderItemPatch";
 import { isCaptionable } from "@/features/gallery/lib/itemKind";
 import type { CaptionReadError, CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { isApiErrorCode } from "@/shared/api/http";
@@ -172,6 +173,8 @@ export function useGalleryItemCaption({
           if (hasUnsavedChanges({ path: itemPath, text: captionRef.current })) {
             return;
           }
+
+          if (!captionUpdateDiffers(item, fresh)) return;
 
           adoptServerCaption(itemPath, fresh);
           onCaptionSaved(itemPath, fresh);

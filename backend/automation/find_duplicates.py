@@ -4,6 +4,7 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
@@ -24,6 +25,10 @@ HASH_SIZE = 8
 # dHash sees only luminance, so Exact also compares small RGB copies.
 COLOUR_SIGNATURE_SIZE = 16
 EXACT_COLOUR_TOLERANCE = 6.0
+
+_POPCOUNT_LUT = np.array([value.bit_count() for value in range(256)], dtype=np.uint8)
+#: Bounds temporary XOR buffer size while staying vectorised and responsive to cancellation.
+_HAMMING_BLOCK_SIZE = 256
 
 
 def difference_hash(image: Image.Image, size: int = HASH_SIZE) -> int:
@@ -91,29 +96,39 @@ def _group_duplicates(
 ) -> list[list[Path]] | None:
     """Groups within ``max_distance``; ``None`` if cancelled."""
     paths = list(hashes)
-    parent = {path: path for path in paths}
+    count = len(paths)
+    if count < 2:
+        return []
 
-    def find(path: Path) -> Path:
-        while parent[path] != path:
-            parent[path] = parent[parent[path]]
-            path = parent[path]
-        return path
+    parent = list(range(count))
 
-    def union(left: Path, right: Path) -> None:
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(left: int, right: int) -> None:
         left_root, right_root = find(left), find(right)
         if left_root != right_root:
             parent[right_root] = left_root
 
-    for index, left in enumerate(paths):
+    values = np.fromiter((hashes[path] for path in paths), dtype=np.uint64, count=count)
+    for start in range(0, count, _HAMMING_BLOCK_SIZE):
         if should_cancel and should_cancel():
             return None
-        for right in paths[index + 1 :]:
-            if hamming_distance(hashes[left], hashes[right]) <= max_distance:
-                union(left, right)
+        end = min(start + _HAMMING_BLOCK_SIZE, count)
+        tail = values[start:]
+        xor = np.bitwise_xor(values[start:end, None], tail[None, :])
+        distances = _POPCOUNT_LUT[xor.view(np.uint8).reshape(end - start, len(tail), 8)].sum(axis=2)
+        rows, cols = np.nonzero(distances <= max_distance)
+        for row, col in zip(rows.tolist(), cols.tolist(), strict=True):
+            if col > row:
+                union(start + row, start + col)
 
-    groups: dict[Path, list[Path]] = {}
-    for path in paths:
-        groups.setdefault(find(path), []).append(path)
+    groups: dict[int, list[Path]] = {}
+    for index, path in enumerate(paths):
+        groups.setdefault(find(index), []).append(path)
 
     return [sorted(group) for group in groups.values() if len(group) > 1]
 

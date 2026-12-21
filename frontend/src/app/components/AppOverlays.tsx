@@ -1,28 +1,107 @@
-import { AutomationDialogOverlays } from "@/features/automation/components/AutomationDialogOverlays";
-import { WorkflowOverlays } from "@/features/workflows/components/WorkflowOverlays";
+import { lazy, Suspense, useState } from "react";
 import { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
 import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
 import { QuickActionDialog } from "@/features/quickAction/components/QuickActionDialog";
 import { FileRenameDialog } from "@/features/gallery/components/FileRenameDialog";
-import { GalleryItemDialog } from "@/features/gallery/components/GalleryItemDialog";
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
-import { IssueResolverDialog } from "@/features/gallery/components/IssueResolverDialog";
+import { useJobs } from "@/features/jobs/context/JobsContext";
 import { JOB_START_CONFIRM, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
-import { JobsDialog } from "@/features/jobs/components/JobsDialog";
-import { DuplicateResolverDialog } from "@/features/gallery/components/DuplicateResolverDialog";
-import { QualityReviewDialog } from "@/features/gallery/components/QualityReviewDialog";
-import { CandidateReviewDialog } from "@/features/gallery/components/CandidateReviewDialog";
-import { FolderInstructionsDialog } from "@/features/gallery/components/FolderInstructionsDialog";
+import type { CurrentJobActions } from "@/features/jobs/lib/jobFollowUps";
 import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
 import { SidecarSweepDialog } from "@/features/gallery/components/SidecarSweepDialog";
 import { SettleAllCandidatesDialog } from "@/features/gallery/components/SettleAllCandidatesDialog";
-import { StatsDialog } from "@/features/gallery/components/StatsDialog";
-import { SettingsDialog } from "@/features/settings/components/SettingsDialog";
-import { ShortcutsDialog } from "@/features/shortcuts/components/ShortcutsDialog";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { RenameDialog } from "@/shared/ui/RenameDialog";
 import type { AppOverlaysProps } from "./overlays";
 import { trashName } from "@/shared/lib/platform";
+
+const AutomationDialogOverlays = lazy(() =>
+  import("@/features/automation/components/AutomationDialogOverlays").then((module) => ({
+    default: module.AutomationDialogOverlays,
+  })),
+);
+const WorkflowOverlays = lazy(() =>
+  import("@/features/workflows/components/WorkflowOverlays").then((module) => ({
+    default: module.WorkflowOverlays,
+  })),
+);
+const GalleryItemDialog = lazy(() =>
+  import("@/features/gallery/components/GalleryItemDialog").then((module) => ({
+    default: module.GalleryItemDialog,
+  })),
+);
+const IssueResolverDialog = lazy(() =>
+  import("@/features/gallery/components/IssueResolverDialog").then((module) => ({
+    default: module.IssueResolverDialog,
+  })),
+);
+const JobsDialog = lazy(() =>
+  import("@/features/jobs/components/JobsDialog").then((module) => ({
+    default: module.JobsDialog,
+  })),
+);
+const DuplicateResolverDialog = lazy(() =>
+  import("@/features/gallery/components/DuplicateResolverDialog").then((module) => ({
+    default: module.DuplicateResolverDialog,
+  })),
+);
+const QualityReviewDialog = lazy(() =>
+  import("@/features/gallery/components/QualityReviewDialog").then((module) => ({
+    default: module.QualityReviewDialog,
+  })),
+);
+const CandidateReviewDialog = lazy(() =>
+  import("@/features/gallery/components/CandidateReviewDialog").then((module) => ({
+    default: module.CandidateReviewDialog,
+  })),
+);
+const FolderInstructionsDialog = lazy(() =>
+  import("@/features/gallery/components/FolderInstructionsDialog").then((module) => ({
+    default: module.FolderInstructionsDialog,
+  })),
+);
+const StatsDialog = lazy(() =>
+  import("@/features/gallery/components/StatsDialog").then((module) => ({
+    default: module.StatsDialog,
+  })),
+);
+const SettingsDialog = lazy(() =>
+  import("@/features/settings/components/SettingsDialog").then((module) => ({
+    default: module.SettingsDialog,
+  })),
+);
+const ShortcutsDialog = lazy(() =>
+  import("@/features/shortcuts/components/ShortcutsDialog").then((module) => ({
+    default: module.ShortcutsDialog,
+  })),
+);
+
+/** Loads JobsDialog on first drawer open and keeps it mounted so its slide-out exit plays. */
+function JobsDrawerHost({
+  currentFolder,
+  onOpenFolder,
+  currentActions,
+}: {
+  currentFolder?: string;
+  onOpenFolder: (folderPath: string) => void;
+  currentActions?: Partial<CurrentJobActions>;
+}) {
+  const { drawerOpen } = useJobs();
+  const [mounted, setMounted] = useState(drawerOpen);
+  if (drawerOpen && !mounted) {
+    setMounted(true);
+  }
+  if (!mounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <JobsDialog
+        currentFolder={currentFolder}
+        onOpenFolder={onOpenFolder}
+        currentActions={currentActions}
+      />
+    </Suspense>
+  );
+}
 
 export function AppOverlays({
   currentJobActions,
@@ -53,16 +132,27 @@ export function AppOverlays({
   shortcuts,
 }: AppOverlaysProps) {
   const { selectedPaths, toggleSelectedPath } = useGallerySelectionContext();
+  // Keep StatsDialog mounted once opened so its slide-out exit animation finishes.
+  const [statsMounted, setStatsMounted] = useState(stats.open);
+  if (stats.open && !statsMounted) {
+    setStatsMounted(true);
+  }
+  const hasOpenAutomationDialog = Object.values(automation).some((dialog) => dialog.open);
+  const hasOpenWorkflowOverlay = Boolean(workflows.run || workflows.editor);
 
   return (
     <>
-      <JobsDialog
+      <JobsDrawerHost
         currentFolder={currentFolder}
         onOpenFolder={onOpenFolder}
         currentActions={currentJobActions}
       />
 
-      <StatsDialog {...stats} />
+      {statsMounted && (
+        <Suspense fallback={null}>
+          <StatsDialog {...stats} />
+        </Suspense>
+      )}
 
       <SelectionActionOverlays {...selectionActions} />
 
@@ -92,40 +182,52 @@ export function AppOverlays({
       )}
 
       {issueResolver.open && issueResolver.items.length > 0 && (
-        <IssueResolverDialog {...issueResolver} onCaptionSaved={onCaptionSaved} />
+        <Suspense fallback={null}>
+          <IssueResolverDialog {...issueResolver} onCaptionSaved={onCaptionSaved} />
+        </Suspense>
       )}
 
       {duplicateResolver.open && duplicateResolver.groups.length > 0 && (
-        <DuplicateResolverDialog {...duplicateResolver} />
+        <Suspense fallback={null}>
+          <DuplicateResolverDialog {...duplicateResolver} />
+        </Suspense>
       )}
 
       {qualityReview.open && qualityReview.items.length > 0 && (
-        <QualityReviewDialog {...qualityReview} />
+        <Suspense fallback={null}>
+          <QualityReviewDialog {...qualityReview} />
+        </Suspense>
       )}
 
       {candidateReview.open && candidateReview.entries.length > 0 && (
-        <CandidateReviewDialog {...candidateReview} />
+        <Suspense fallback={null}>
+          <CandidateReviewDialog {...candidateReview} />
+        </Suspense>
       )}
 
       {gallery.selectedPath && gallery.index >= 0 && (
-        <GalleryItemDialog
-          {...gallery}
-          suspended={instructions.open || gallery.suspended}
-          currentFolder={itemFolder}
-          onCaptionSaved={onCaptionSaved}
-          selected={selectedPaths.has(gallery.selectedPath)}
-          onToggleSelect={toggleSelectedPath}
-        />
+        <Suspense fallback={null}>
+          <GalleryItemDialog
+            {...gallery}
+            suspended={instructions.open || gallery.suspended}
+            currentFolder={itemFolder}
+            onCaptionSaved={onCaptionSaved}
+            selected={selectedPaths.has(gallery.selectedPath)}
+            onToggleSelect={toggleSelectedPath}
+          />
+        </Suspense>
       )}
 
       {instructions.open && instructions.folderPath && (
-        <FolderInstructionsDialog
-          key={instructions.folderPath}
-          folderPath={instructions.folderPath}
-          initialTab={instructions.tab}
-          onClose={instructions.onClose}
-          onSaved={instructions.onSaved}
-        />
+        <Suspense fallback={null}>
+          <FolderInstructionsDialog
+            key={instructions.folderPath}
+            folderPath={instructions.folderPath}
+            initialTab={instructions.tab}
+            onClose={instructions.onClose}
+            onSaved={instructions.onSaved}
+          />
+        </Suspense>
       )}
 
       {jobStart.pending && (
@@ -140,9 +242,17 @@ export function AppOverlays({
         />
       )}
 
-      <AutomationDialogOverlays dialogs={automation} />
+      {hasOpenAutomationDialog && (
+        <Suspense fallback={null}>
+          <AutomationDialogOverlays dialogs={automation} />
+        </Suspense>
+      )}
 
-      <WorkflowOverlays state={workflows} />
+      {hasOpenWorkflowOverlay && (
+        <Suspense fallback={null}>
+          <WorkflowOverlays state={workflows} />
+        </Suspense>
+      )}
 
       {fileImport && <FileImportOverwriteDialog {...fileImport} />}
 
@@ -183,8 +293,16 @@ export function AppOverlays({
         />
       )}
 
-      {settings.open && <SettingsDialog onClose={settings.close} initialPage={settings.target} />}
-      {shortcuts.open && <ShortcutsDialog onClose={shortcuts.close} />}
+      {settings.open && (
+        <Suspense fallback={null}>
+          <SettingsDialog onClose={settings.close} initialPage={settings.target} />
+        </Suspense>
+      )}
+      {shortcuts.open && (
+        <Suspense fallback={null}>
+          <ShortcutsDialog onClose={shortcuts.close} />
+        </Suspense>
+      )}
     </>
   );
 }

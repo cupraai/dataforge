@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -145,7 +146,9 @@ def compute_folder_fingerprint(folder: Path) -> str | None:
     if scan is None:
         return None
 
-    return fingerprint_from_scan(scan, read_folder_flags(folder), folder_star_times(folder))
+    signature = folder_signature_from_scan(scan)
+    remember_folder_signature(folder, signature)
+    return signature.fingerprint
 
 
 @dataclass(frozen=True)
@@ -221,8 +224,12 @@ _remembered: OrderedDict[tuple[str, str], FolderSignature] = OrderedDict()
 _remembered_lock = threading.Lock()
 
 
+def _signature_key(folder: Path, fingerprint: str) -> tuple[str, str]:
+    return (os.path.normcase(str(folder)), fingerprint)
+
+
 def remember_folder_signature(folder: Path, signature: FolderSignature) -> None:
-    key = (str(folder), signature.fingerprint)
+    key = _signature_key(folder, signature.fingerprint)
 
     with _remembered_lock:
         _remembered[key] = signature
@@ -235,7 +242,7 @@ def recall_folder_signature(folder: Path, fingerprint: str) -> FolderSignature |
     if not fingerprint:
         return None
 
-    key = (str(folder), fingerprint)
+    key = _signature_key(folder, fingerprint)
 
     with _remembered_lock:
         signature = _remembered.get(key)

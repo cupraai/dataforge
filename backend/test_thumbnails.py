@@ -25,9 +25,11 @@ from testing_fixtures import (
     write_wav,
 )
 from thumbnails import (
+    _GENERATION_LOCK_STRIPES,
     PARTIAL_SUFFIX,
     WAVEFORM_ASPECT,
     ThumbnailUnavailableError,
+    _generation_lock,
     _video_thumbnail_commands,
     clear_thumbnail_cache,
     get_or_create_display_image,
@@ -50,6 +52,26 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
             with Image.open(thumbnail) as image:
                 self.assertEqual(image.format, "WEBP")
                 self.assertLessEqual(image.width, 200)
+
+    def test_preserves_alpha_in_transparent_image_thumbnails(self) -> None:
+        with TempMediaFolder() as root:
+            media = root / "sticker.png"
+            source = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+            for x in range(32, 96):
+                for y in range(32, 96):
+                    source.putpixel((x, y), (40, 180, 220, 255))
+            source.save(media, format="PNG")
+
+            thumbnail = get_or_create_thumbnail(media, 64)
+
+            with Image.open(thumbnail) as image:
+                self.assertEqual(image.format, "WEBP")
+                self.assertEqual(image.mode, "RGBA")
+                self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
+
+    def test_generation_locks_stay_bounded_across_many_keys(self) -> None:
+        locks = {id(_generation_lock(f"key-{index}")) for index in range(1000)}
+        self.assertLessEqual(len(locks), _GENERATION_LOCK_STRIPES)
 
     def test_reuses_cached_thumbnail_until_source_changes(self) -> None:
         with TempMediaFolder() as root:
