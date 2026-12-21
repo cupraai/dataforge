@@ -1,3 +1,4 @@
+import { aspectRatioLabel } from "./aspectRatio";
 import { isResolvableIssueItem } from "./issues";
 import { isDuplicateItem } from "./duplicates";
 import { hasQualityFindings } from "./quality";
@@ -435,6 +436,37 @@ export function formatRange(axis: RangeAxis, range: GalleryRange): string {
   return `< ${formatBound(range.max ?? 0)} ${unit}`;
 }
 
+/** Dotted lowercase file extension (e.g. `".png"`), or null when the name has none. */
+export function itemExtension(item: GalleryItem): string | null {
+  const dot = item.name.lastIndexOf(".");
+  if (dot <= 0) return null;
+  return item.name.slice(dot).toLowerCase();
+}
+
+export function applyAspectRatioFilter(
+  items: GalleryItem[],
+  aspectRatio: string | null,
+): GalleryItem[] {
+  if (!aspectRatio) return items;
+  return items.filter(
+    (item) =>
+      item.width != null &&
+      item.height != null &&
+      item.width > 0 &&
+      item.height > 0 &&
+      aspectRatioLabel(item.width, item.height) === aspectRatio,
+  );
+}
+
+export function applyExtensionFilter(
+  items: GalleryItem[],
+  extension: string | null,
+): GalleryItem[] {
+  if (!extension) return items;
+  const target = extension.toLowerCase();
+  return items.filter((item) => itemExtension(item) === target);
+}
+
 export function processGalleryItems(
   items: GalleryItem[],
   options: {
@@ -442,6 +474,8 @@ export function processGalleryItems(
     mediaTypeFilter: MediaTypeFilter;
     fileFilter: FileFilter;
     ranges?: GalleryRanges;
+    aspectFilter?: string | null;
+    extensionFilter?: string | null;
     searchQuery: string;
     searchRegex: boolean;
     searchNames: boolean;
@@ -451,12 +485,18 @@ export function processGalleryItems(
 ): GalleryItem[] {
   return sortGalleryItems(
     filterBySearch(
-      applyRanges(
-        applyFileFilter(
-          applyItemFilter(applyMediaTypeFilter(items, options.mediaTypeFilter), options.filter),
-          options.fileFilter,
+      applyExtensionFilter(
+        applyAspectRatioFilter(
+          applyRanges(
+            applyFileFilter(
+              applyItemFilter(applyMediaTypeFilter(items, options.mediaTypeFilter), options.filter),
+              options.fileFilter,
+            ),
+            options.ranges ?? {},
+          ),
+          options.aspectFilter ?? null,
         ),
-        options.ranges ?? {},
+        options.extensionFilter ?? null,
       ),
       options.searchQuery,
       options.searchRegex,

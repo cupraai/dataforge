@@ -23,7 +23,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 ### Layout
 
-The folder sidebar holds **Open video editor**, **Settings**, **Starred**, favorites, and recent folders; the toolbar holds search, filters, sort, **Review**, **Tools**, **Workflows**, **Statistics**, and the CPU button (CPU, RAM, and GPU details); the **Media** section header holds view and badge controls; the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos by default (configurable under **Settings > Appearance > Gallery**).
+The folder sidebar holds **Open video editor**, **Starred**, **Settings**, favorites (drag to reorder), recent folders, and folder notes (**Add note** / **Edit note**); the toolbar holds search, filters, sort, **Review**, **Tools**, **Workflows**, **Statistics**, clickable folder stats/markers, and the CPU button (CPU, RAM, and GPU details); the **Media** section header holds view and badge controls; the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos by default (configurable under **Settings > Appearance > Gallery**). Middle-click any folder in the sidebar, breadcrumbs, or folder grid to open it in a new browser tab.
 
 - **Sidebar.** Below 1600px wide it starts collapsed; below 1200px it opens over the gallery.
 - **Breadcrumbs** can also copy the folder path or open it in the system file manager. The drive button switches to another drive, or on Linux and macOS to a mounted volume such as a USB stick or a network share.
@@ -252,8 +252,7 @@ The audio editor plays the original while you work.
 | **Trim** | Drag the waveform handles or set them at the playhead; length presets keep that many seconds |
 | **Fades** | Fade in and out over the chosen seconds. **Equal power** sounds even; **Linear** dips in the middle |
 | **Volume** | Gain from 25% to 200%. **Limit peaks** holds peaks under -1 dB; **Normalize** brings the sound to -14 LUFS, then limits peaks |
-| **Speed** | Any rate from 0.25x to 4x, typed; changes the length and keeps the pitch |
-| **Pitch** | Moves up to 12 semitones either way and keeps the length |
+| **Speed** | Any rate from 0.25x to 4x, typed; changes the length and keeps the pitch. Also holds **Pitch** (up to 12 semitones either way, keeping the length) |
 | **EQ** | **Low cut** removes rumble, **High cut** hiss; **Bass**, **Mid**, and **Treble** move their range by up to 12 dB |
 | **Clean** | Noise reduction learns the noise from the quietest half second and lowers it by up to 30 dB |
 
@@ -454,7 +453,7 @@ Every format below shows in the gallery and takes a `.txt` or `.json` caption. A
 
 - **HEIC and TIFF.** The viewer shows a WebP copy kept in the thumbnail cache. The file itself is never changed, and caption jobs read the original.
 - **Auto-adjust** covers the image and video editor formats.
-- **Caption jobs** use a GIF's first frame and sample frames across a video, including containers the browser cannot play.
+- **Caption jobs** use a GIF's or animated WebP's first frame and sample frames across a video's first 15 seconds, including containers the browser cannot play.
 - **Watermarked GIFs and animated WebPs** stay animated, with their frame timing, loop count, and transparency.
 - **Animated WebP** is told apart from a still WebP when the viewer opens it. **Resize**, **Auto-adjust**, and the editor skip it rather than keep only its first frame.
 
@@ -550,17 +549,17 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `M` | Inspector: move the file to another folder |
 | `X` | Inspector: select or deselect the file |
 | `R` | Inspector: mark the file's caption issue resolved |
-| `E` / `F2` | Inspector: edit / rename the file |
+| `E` / `F2` | Inspector: edit / rename the file. Quality review: `E` opens inline editing |
 | `S` | Inspector: star or unstar the file |
 | `C` | Inspector: save a frame from a video, GIF, or animated WebP |
 | `F` | Inspector: expand the media view, or dock it beside the gallery again |
-| Wheel, `+` / `-` | Inspector and Fill: zoom an image in / out around the pointer; click toggles zoom, drag pans |
-| `1` / `0` | Inspector and Fill: zoom an image to 100% / fit it |
-| `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept |
+| Wheel, `+` / `-` | Inspector, Quality review edit, and Fill: zoom an image in / out around the pointer (click toggles zoom and drag pans in the inspector; in Fill, left-drag paints and middle-drag pans) |
+| `1` / `0` | Inspector, Quality review edit, and Fill: zoom an image to 100% / fit it |
+| `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept. Quality review: keep (or apply edit while editing) |
 | `1`–`9` | Duplicate resolver: keep the file with that number |
 | `Ctrl+Shift+Enter` | Inspector: save and go to the next uncaptioned file |
 | `Ctrl+Backspace` | Candidate review: reject |
-| `Delete` or `Backspace` | Inspector: delete the file, after confirmation |
+| `Delete` or `Backspace` | Inspector and Quality review: delete the file, after confirmation |
 
 ### Editors
 

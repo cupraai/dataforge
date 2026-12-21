@@ -27,7 +27,7 @@ import {
   buildSettingsPageItems,
   buildSubfolderItems,
   buildViewCommandItems,
-  quickActionFolderId,
+  quickActionJobFolderId,
   type ViewCommandOptions,
   type SettleAllCandidatesOptions,
   type CommandOptions,
@@ -36,7 +36,6 @@ import {
   type SidecarSweepOptions,
 } from "./buildQuickActionItems";
 import { flattenGroups, orderQuickActionItems, rankQuickActionItems } from "./quickActionResults";
-import type { ResolvedTheme } from "@/shared/theme/theme";
 import {
   SORT_OPTIONS,
   type FileFilter,
@@ -48,7 +47,7 @@ import {
   SETTINGS_SECTIONS,
   type SettingsPageTarget,
 } from "@/features/settings/lib/settingsSections";
-import type { GalleryDisplayMode } from "@/shared/types";
+import type { GalleryDisplayMode, ThemePreference } from "@/shared/types";
 
 function sections(overrides: Partial<Record<QuickActionSection, QuickActionItem[]>> = {}) {
   return {
@@ -304,7 +303,7 @@ describe("buildSettingsPageItems", () => {
 });
 
 function appItems(
-  onSetTheme = vi.fn<(theme: ResolvedTheme) => void>(),
+  onSetTheme = vi.fn<(theme: ThemePreference) => void>(),
   hideHiddenFolders = false,
   onToggleHiddenFolders = vi.fn<() => void>(),
 ) {
@@ -320,7 +319,7 @@ function appItems(
 
 describe("buildAppCommandItems", () => {
   it("offers the scheme that is not on screen", () => {
-    const onSetTheme = vi.fn<(theme: ResolvedTheme) => void>();
+    const onSetTheme = vi.fn<(theme: ThemePreference) => void>();
     const toggle = appItems(onSetTheme).find((item) => item.id === "cmd:toggle-theme");
 
     toggle?.run();
@@ -406,7 +405,7 @@ function commandItems(overrides: Partial<CommandOptions> = {}) {
       theme: "dark",
       onOpenSettings: vi.fn<() => void>(),
       onOpenShortcuts: vi.fn<() => void>(),
-      onSetTheme: vi.fn<(theme: ResolvedTheme) => void>(),
+      onSetTheme: vi.fn<(theme: ThemePreference) => void>(),
       hideHiddenFolders: false,
       onToggleHiddenFolders: vi.fn<() => void>(),
     },
@@ -993,7 +992,7 @@ function externalJob(id: string, folder: string): ExternalJob {
 describe("buildJobItems", () => {
   const folder = "C:\\Data\\gts_dataset";
 
-  it("shares the folder's id so a history of runs collapses to its newest", () => {
+  it("uses a folder-scoped job id so a history of runs collapses to its newest", () => {
     const items = buildJobItems(
       [job("j1", folder, { job_type: "watermark" }), job("j2", folder)],
       [],
@@ -1001,8 +1000,8 @@ describe("buildJobItems", () => {
     );
 
     expect(items.map((item) => item.id)).toEqual([
-      quickActionFolderId(folder),
-      quickActionFolderId(folder),
+      quickActionJobFolderId(folder),
+      quickActionJobFolderId(folder),
     ]);
     expect(orderQuickActionItems(sections({ jobs: items }))).toHaveLength(1);
   });
@@ -1015,7 +1014,7 @@ describe("buildJobItems", () => {
     expect(surviving.detail).toBe("Auto-caption · Completed");
   });
 
-  it("yields to a plainer row for the same folder", () => {
+  it("keeps its job row alongside a folder row so job status and trainer stay searchable", () => {
     const onNavigate = vi.fn<(path: string) => void>();
     const subfolders = buildSubfolderItems(
       [{ name: "gts_dataset", path: folder, hidden: false, cover: [] }],
@@ -1025,8 +1024,8 @@ describe("buildJobItems", () => {
 
     const ordered = orderQuickActionItems(sections({ subfolders, jobs }));
 
-    expect(ordered).toHaveLength(1);
-    expect(ordered[0].section).toBe("subfolders");
+    expect(ordered.map((item) => item.section)).toEqual(["subfolders", "jobs"]);
+    expect(idsFor(ordered, "auto-caption")).toEqual([quickActionJobFolderId(folder)]);
   });
 
   it("opens a live training run's dataset folder", () => {
@@ -1055,5 +1054,76 @@ describe("buildJobItems", () => {
     expect(rankQuickActionItems(rows, "ml")).toEqual([]);
     expect(rankQuickActionItems(rows, "run-ostris-1")).toEqual([]);
     expect(flattenGroups(rankQuickActionItems(rows, "gts"))).toHaveLength(1);
+  });
+
+  it("keeps selection commands available in the Starred gallery when folder is null", () => {
+    const onSelectAll = vi.fn<() => void>();
+    const onStarSelection = vi.fn<(starred: boolean) => void>();
+    const items = buildCommandItems({
+      folder: null,
+      starredView: true,
+      folderFound: false,
+      onGoHome: vi.fn<() => void>(),
+      onNavigate: vi.fn<(path: string) => void>(),
+      isFavorite: false,
+      onCreateFolder: vi.fn<() => void>(),
+      onToggleFavorite: vi.fn<() => void>(),
+      onRefresh: vi.fn<() => void>(),
+      onCopyPath: vi.fn<(path: string) => void>(),
+      onRevealInExplorer: vi.fn<(path: string) => void>(),
+      onEditSysprompt: vi.fn<() => void>(),
+      workflows: { workflows: [], onEditWorkflows: vi.fn<(name: string | null) => void>() },
+      review: { issueCount: 0, duplicateGroupCount: 0, qualityCount: 0, candidateCount: 0 },
+      settleAllCandidates: {
+        count: 0,
+        fromSelection: false,
+        busy: false,
+        onAccept: vi.fn<() => void>(),
+        onDelete: vi.fn<() => void>(),
+      },
+      sidecarSweep: {
+        counts: { issue: 0, duplicate: 0, quality: 0, empty_caption: 0 },
+        busy: false,
+        onSweep: vi.fn<(kind: SidecarKind) => void>(),
+      },
+      selection: {
+        selectionMode: true,
+        selectedCount: 2,
+        visibleCount: 4,
+        busy: false,
+        onSelectAll,
+        onInvertSelection: vi.fn<() => void>(),
+        onMove: vi.fn<() => void>(),
+        onCopy: vi.fn<() => void>(),
+        onDelete: vi.fn<() => void>(),
+        selectionStarred: true,
+        onStarSelection,
+      },
+      app: {
+        theme: "dark",
+        themePreference: "dark",
+        onOpenSettings: vi.fn<() => void>(),
+        onOpenShortcuts: vi.fn<() => void>(),
+        onSetTheme: vi.fn<() => void>(),
+        hideHiddenFolders: false,
+        onToggleHiddenFolders: vi.fn<() => void>(),
+        onUndoLast: vi.fn<() => void>(),
+      },
+    });
+
+    const ids = items.map((item) => item.id);
+    expect(ids).toContain("cmd:select-all");
+    expect(ids).toContain("cmd:star-selected");
+    expect(ids).toContain("cmd:move-selected");
+    expect(ids).toContain("cmd:system-theme");
+    expect(ids).toContain("cmd:undo-last");
+  });
+
+  it("matches settings pages via their dedicated keywords", () => {
+    const pages = buildSettingsPageItems(vi.fn<(target: SettingsPageTarget) => void>());
+
+    expect(idsFor(pages, "vram")).toContain("cmd:settings:about:performance");
+    expect(idsFor(pages, "bounding boxes")).toContain("cmd:settings:appearance:editor");
+    expect(idsFor(pages, "desktop")).toContain("cmd:settings:notifications:notifications");
   });
 });

@@ -220,8 +220,6 @@ export function MaskOverlay({
                 aria-label={name}
                 aria-pressed={selected}
                 disabled={disabled}
-                // Off the tab ring: pointerdown focuses it, so the arrow keys still reach it.
-                tabIndex={-1}
                 onFocus={() => onSelect(mask.id)}
                 onPointerDown={startDrag(mask)}
                 onPointerMove={dragSurface(mask)}
@@ -242,7 +240,6 @@ export function MaskOverlay({
                   className="mask-overlay__remove"
                   aria-label={`Remove ${name.toLowerCase()}`}
                   disabled={disabled}
-                  tabIndex={-1}
                   onClick={() => onRemove(mask.id)}
                 >
                   <Icon icon={iconX} />
@@ -257,7 +254,6 @@ export function MaskOverlay({
                     )}
                     aria-label={`${name} ${CROP_HANDLE_NAMES[handle]}`}
                     disabled={disabled}
-                    tabIndex={-1}
                     onPointerDown={startDrag(mask)}
                     onPointerMove={dragHandle(mask, handle)}
                     onPointerUp={drag.end}

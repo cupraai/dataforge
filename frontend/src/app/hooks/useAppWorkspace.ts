@@ -248,6 +248,11 @@ export function useAppWorkspace() {
   // The sidebar owns its collapse state and motion; it lends its toggle to Quick actions.
   const sidebarToggleRef = useRef<(() => void) | null>(null);
   const toggleSidebar = useCallback(() => sidebarToggleRef.current?.(), []);
+  // AppContent owns the video editor route; it lends its opener to Quick actions.
+  const openVideoEditorRef = useRef<(() => void) | null>(null);
+  const openVideoEditor = useCallback(() => openVideoEditorRef.current?.(), []);
+  const { openInstructions } = gallery;
+  const openCaptionRules = useCallback(() => openInstructions("caption_rules"), [openInstructions]);
   const settings = useSettingsDialogState();
   useGlobalShortcut(SHORTCUTS.settings, settings.show, { inEditable: true });
   const notify = useNotify();
@@ -501,10 +506,14 @@ export function useAppWorkspace() {
     onCreateFolder: createFolder.openDialog,
     onRenameFolder: renameFolder.openDialog,
     onDeleteFolder: deleteFolder.openDialog,
+    onEditCaptionRules: openCaptionRules,
+    onOpenVideoEditor: openVideoEditor,
     panel: automation.actions,
     selection: selectionActions,
     selectedCount: gallery.visibleSelectedCount,
     selectionMode: selection.selectionMode,
+    selectionStarred: stars.selectionStarred,
+    onStarSelection: stars.starSelection,
     visibleCount: gallery.query.filteredItems.length,
     onSelectAll: gallery.handleSelectAllPaths,
     onInvertSelection: gallery.handleInvertSelection,
@@ -526,6 +535,7 @@ export function useAppWorkspace() {
   return {
     mainRef,
     sidebarToggleRef,
+    openVideoEditorRef,
     transitionRef,
     requestTransition,
     starredView,

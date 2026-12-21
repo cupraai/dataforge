@@ -28,7 +28,7 @@ export interface ShortcutDefinition {
 export const SHORTCUTS = {
   commandPalette: {
     group: "global",
-    label: "Open the command palette",
+    label: "Open Quick actions",
     chords: [{ key: "p", mod: true }],
   },
   search: {
@@ -108,11 +108,11 @@ export const SHORTCUTS = {
   previousItem: { group: "viewer", label: "Previous item", chords: [{ key: "ArrowLeft" }] },
   nextItem: { group: "viewer", label: "Next item", chords: [{ key: "ArrowRight" }] },
   firstItem: { group: "viewer", label: "First item", chords: [{ key: "Home" }] },
+  lastItem: { group: "viewer", label: "Last item", chords: [{ key: "End" }] },
   zoomIn: { group: "viewer", label: "Zoom in", chords: [{ key: "+" }, { key: "=" }] },
   zoomOut: { group: "viewer", label: "Zoom out", chords: [{ key: "-" }] },
   zoomActualSize: { group: "viewer", label: "Zoom to 100%", chords: [{ key: "1" }] },
   zoomFit: { group: "viewer", label: "Fit the image", chords: [{ key: "0" }] },
-  lastItem: { group: "viewer", label: "Last item", chords: [{ key: "End" }] },
   saveAndNext: {
     group: "viewer",
     label: "Save the caption and go to the next item",
@@ -152,7 +152,7 @@ export const SHORTCUTS = {
   renameItem: { group: "viewer", label: "Inspector: rename the file", chords: [{ key: "F2" }] },
   captureFrame: {
     group: "viewer",
-    label: "Inspector: save a frame from the video or GIF",
+    label: "Inspector: save a frame from the video, GIF, or animated WebP",
     chords: [{ key: "c" }],
   },
   toggleFocusView: {
@@ -202,15 +202,33 @@ export const SHORTCUTS = {
     label: "Find in a text editor",
     chords: [{ key: "f", mod: true }],
   },
+  captionComplete: {
+    group: "editors",
+    label: "Show caption completions",
+    chords: [{ key: " ", mod: true }],
+  },
   nudgeHandle: {
     group: "editors",
-    label: "Nudge a crop, mask or trim handle, or an Adjust ruler",
+    label: "Nudge a crop, mask or trim handle, or a Color ruler",
     chords: [{ key: "Arrows" }],
   },
   nudgeHandleCoarse: {
     group: "editors",
     label: "Nudge it in bigger steps",
     chords: [{ key: "Arrows", shift: true }],
+  },
+  handleRangeEnds: {
+    group: "editors",
+    label: "Move a trim handle or Color ruler to its start or end",
+    chords: [{ key: "Home" }, { key: "End" }],
+  },
+  workflowReorderStep: {
+    group: "editors",
+    label: "Workflow editor: move the focused step",
+    chords: [
+      { key: "ArrowUp", alt: true },
+      { key: "ArrowDown", alt: true },
+    ],
   },
   removeMask: { group: "editors", label: "Remove the focused mask", chords: [{ key: "Delete" }] },
   fillBrush: { group: "editors", label: "Fill: paint the selection", chords: [{ key: "b" }] },

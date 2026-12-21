@@ -178,6 +178,7 @@ export function AppOverlays({
           recentItems={quickAction.recentItems}
           onClose={quickAction.close}
           onSearchGallery={quickAction.searchGallery}
+          onNavigateFolder={quickAction.navigateFolder}
         />
       )}
 

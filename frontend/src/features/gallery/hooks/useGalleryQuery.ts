@@ -5,6 +5,8 @@ import {
   readGallerySessionQuery,
 } from "@/features/gallery/lib/sessionPreferences";
 import {
+  applyAspectRatioFilter,
+  applyExtensionFilter,
   applyFileFilter,
   applyItemFilter,
   applyMediaTypeFilter,
@@ -44,10 +46,19 @@ export interface FolderQueryChoices extends GalleryFilters {
 export function useGalleryQuery(
   items: GalleryItem[],
   { sort, setSort, filter, mediaTypeFilter, fileFilter, ranges, setFilters }: FolderQueryChoices,
+  viewKey?: string,
 ) {
   const [searchQuery, setSearchQueryState] = useState(() => readGallerySessionQuery().searchQuery);
   const [searchRegex, setSearchRegexState] = useState(() => readGallerySessionQuery().searchRegex);
   const [searchNames, setSearchNamesState] = useState(() => readGallerySessionQuery().searchNames);
+  const [aspectFilter, setAspectFilter] = useState<string | null>(null);
+  const [extensionFilter, setExtensionFilter] = useState<string | null>(null);
+  const [scopedViewKey, setScopedViewKey] = useState(viewKey);
+  if (scopedViewKey !== viewKey) {
+    setScopedViewKey(viewKey);
+    setAspectFilter(null);
+    setExtensionFilter(null);
+  }
 
   // Typing stays responsive in a large folder: the grid catches up with the query.
   const filterQuery = useDeferredValue(searchQuery);
@@ -82,7 +93,11 @@ export function useGalleryQuery(
   );
 
   // Search is deliberately untouched: it has its own clear button and its own intent.
-  const resetFilters = useCallback(() => setFilters(NO_GALLERY_FILTERS), [setFilters]);
+  const resetFilters = useCallback(() => {
+    setAspectFilter(null);
+    setExtensionFilter(null);
+    setFilters(NO_GALLERY_FILTERS);
+  }, [setFilters]);
 
   const setSearchQuery = useCallback((value: string) => {
     setSearchQueryState(value);
@@ -115,8 +130,15 @@ export function useGalleryQuery(
       ? filterQuery
       : "";
 
-  // Ranges narrow every axis below, menu counts included, so they are applied first.
-  const rangedItems = useMemo(() => applyRanges(items, ranges), [items, ranges]);
+  // Ranges, aspect ratio, and extension narrow every axis below, menu counts included.
+  const rangedItems = useMemo(
+    () =>
+      applyExtensionFilter(
+        applyAspectRatioFilter(applyRanges(items, ranges), aspectFilter),
+        extensionFilter,
+      ),
+    [items, ranges, aspectFilter, extensionFilter],
+  );
 
   const mediaTypeFilteredItems = useMemo(
     () => applyMediaTypeFilter(rangedItems, mediaTypeFilter),
@@ -166,15 +188,26 @@ export function useGalleryQuery(
   const hasActiveSearch = searchQuery.trim().length > 0;
   const rangesActive = hasActiveRanges(ranges);
   const hasActiveFilters =
-    filter !== "all" || mediaTypeFilter !== "all" || fileFilter !== "all" || rangesActive;
+    filter !== "all" ||
+    mediaTypeFilter !== "all" ||
+    fileFilter !== "all" ||
+    rangesActive ||
+    aspectFilter !== null ||
+    extensionFilter !== null;
 
   /** What every filter but the ranges keeps; read on demand, as only the range dialog needs it. */
   const rangeBaseItems = useCallback(
     () =>
       filterBySearch(
-        applyFileFilter(
-          applyItemFilter(applyMediaTypeFilter(items, mediaTypeFilter), filter),
-          fileFilter,
+        applyExtensionFilter(
+          applyAspectRatioFilter(
+            applyFileFilter(
+              applyItemFilter(applyMediaTypeFilter(items, mediaTypeFilter), filter),
+              fileFilter,
+            ),
+            aspectFilter,
+          ),
+          extensionFilter,
         ),
         filterQuery,
         searchRegex,
@@ -186,6 +219,8 @@ export function useGalleryQuery(
       mediaTypeFilter,
       filter,
       fileFilter,
+      aspectFilter,
+      extensionFilter,
       filterQuery,
       searchRegex,
       searchNames,
@@ -264,7 +299,7 @@ export function useGalleryQuery(
         searchError: searchRegex ? searchRegexError(filterQuery) : null,
         searchTooSlow: regexSearch.status === "too-expensive",
         hasFilterMatches: filterMatchedItems.length > 0,
-        hasRanges: rangesActive,
+        hasRanges: rangesActive || aspectFilter !== null || extensionFilter !== null,
         imageCount: countMediaType(items, "image"),
         videoCount: countMediaType(items, "video"),
         audioCount: countMediaType(items, "audio"),
@@ -279,6 +314,8 @@ export function useGalleryQuery(
       searchRegex,
       regexSearch.status,
       rangesActive,
+      aspectFilter,
+      extensionFilter,
     ],
   );
 
@@ -289,6 +326,10 @@ export function useGalleryQuery(
     setMediaTypeFilter,
     fileFilter,
     setFileFilter,
+    aspectFilter,
+    setAspectFilter,
+    extensionFilter,
+    setExtensionFilter,
     ranges,
     setRange,
     setRanges,

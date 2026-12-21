@@ -14,7 +14,8 @@ import { readRecentFolderPaths } from "@/features/folder/lib/folderPreferences";
 import { fetchFolderRoots, openFolderInExplorer } from "@/features/folder/api/folders";
 import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import { formatApiError } from "@/shared/api/http";
-import { useNotify } from "@/shared/notifications/notifications";
+import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
+import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import { resolveTheme, setThemePreference, useThemePreference } from "@/shared/theme/theme";
 import type { SortOption } from "@/features/gallery/lib/query";
 import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
@@ -54,10 +55,14 @@ interface UseQuickActionHostOptions {
   /** Set only while the open folder is empty. */
   onRenameFolder?: () => void;
   onDeleteFolder?: () => void;
+  onEditCaptionRules?: () => void;
+  onOpenVideoEditor?: () => void;
   panel: AutomationActions;
   selection: GallerySelectionActions;
   selectedCount: number;
   selectionMode: boolean;
+  selectionStarred?: boolean;
+  onStarSelection?: (starred: boolean) => void;
   visibleCount: number;
   onSelectAll: () => void;
   onInvertSelection: () => void;
@@ -86,10 +91,14 @@ export function useQuickActionHost({
   onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
+  onEditCaptionRules,
+  onOpenVideoEditor,
   panel,
   selection,
   selectedCount,
   selectionMode,
+  selectionStarred,
+  onStarSelection,
   visibleCount,
   onSelectAll,
   onInvertSelection,
@@ -110,7 +119,10 @@ export function useQuickActionHost({
   const { open, close, show } = useQuickAction();
   const { getJobs, getExternalJobs } = useJobsActions();
   const notify = useNotify();
+  const undoLast = useUndoLast();
   const themePreference = useThemePreference();
+  const { galleryCards } = useUiSettings();
+  const updateUiSettings = useUpdateUiSettings();
   const { hideHidden, toggleHidden } = useHiddenFolders();
 
   // Re-read whenever the palette opens; the cached list shows meanwhile.
@@ -214,6 +226,8 @@ export function useQuickActionHost({
         onCopyPath: copyFolderPath,
         onRevealInExplorer: revealInExplorer,
         onEditSysprompt: panel.onEditSysprompt,
+        onEditCaptionRules,
+        onOpenVideoEditor,
         workflows: {
           workflows: panel.workflows.workflows,
           onEditWorkflows: panel.workflows.onEditWorkflows,
@@ -251,14 +265,20 @@ export function useQuickActionHost({
           onMove: () => selection.startTransfer("move"),
           onCopy: () => selection.startTransfer("copy"),
           onDelete: selection.openDeleteConfirm,
+          selectionStarred,
+          onStarSelection,
         },
         app: {
           theme: resolveTheme(themePreference),
+          themePreference,
           onOpenSettings,
           onOpenShortcuts,
           onSetTheme: setThemePreference,
           hideHiddenFolders: hideHidden,
           onToggleHiddenFolders: toggleHidden,
+          onUndoLast: () => {
+            undoLast();
+          },
         },
       }),
     [
@@ -271,12 +291,15 @@ export function useQuickActionHost({
       isFavorite,
       onCreateFolder,
       onDeleteFolder,
+      onEditCaptionRules,
       onInvertSelection,
       onOpenSettings,
       onOpenShortcuts,
       onOpenStarred,
+      onOpenVideoEditor,
       onRenameFolder,
       onSelectAll,
+      onStarSelection,
       panel.candidateCount,
       panel.duplicateGroupCount,
       panel.issueCount,
@@ -294,12 +317,14 @@ export function useQuickActionHost({
       selectedCount,
       selection,
       selectionMode,
+      selectionStarred,
       settleAllCandidates,
       sidecarSweep,
       starredView,
       themePreference,
       toggleFavorite,
       toggleHidden,
+      undoLast,
       visibleCount,
     ],
   );
@@ -319,9 +344,13 @@ export function useQuickActionHost({
             onToggleSidebar,
             onShowStats,
             onShowJobs: panel.onShowJobs,
+            cardBadges: galleryCards.badges,
+            onCardBadgesChange: (mode) =>
+              updateUiSettings({ galleryCards: { ...galleryCards, badges: mode } }),
           })
         : EMPTY_QUICK_ACTIONS,
     [
+      galleryCards,
       displayMode,
       hasGallery,
       onDisplayModeChange,
@@ -331,6 +360,7 @@ export function useQuickActionHost({
       open,
       panel.onShowJobs,
       sort,
+      updateUiSettings,
     ],
   );
   const settingsPageItems = useMemo(
@@ -402,6 +432,7 @@ export function useQuickActionHost({
     items,
     recentItems,
     searchGallery: hasGallery ? onSearchGallery : undefined,
+    navigateFolder: goTo,
   };
 }
 

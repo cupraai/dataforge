@@ -128,7 +128,6 @@ export function JobFileResults({ job, onOpenItem, onRetryFailed }: JobFileResult
         controls={panelId}
         label="Per-file results"
         onClick={() => setExpanded((current) => !current)}
-        tabIndex={-1}
       >
         {failedCount > 0 && (
           <Badge tone="danger" className="job-file-results__chip">

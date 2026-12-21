@@ -24,7 +24,7 @@
   --warning: #b45309;
   --warning-soft: rgba(180, 83, 9, 0.08);
   --warning-border: rgba(180, 83, 9, 0.28);
-  --star: #ca8a04;
+  --star: #9a6700;
   --note: #8a7a2e;
   --note-soft: #fcf9e3;
   --note-border: #ece5bb;
@@ -76,15 +76,15 @@
   --warning-glow: 0 0 0 1px rgba(180, 83, 9, 0.32), 0 0 18px -4px rgba(180, 83, 9, 0.32);
   --shadow-drawer: -12px 0 40px rgba(15, 23, 42, 0.12);
 
-  // Monokai Pro Light.
+  // Monokai Pro Light (adjusted for WCAG AA contrast on --bg-media).
   --code-text: #29242a;
   --code-bright: #1c1a1c;
-  --code-muted: #8a8486;
-  --code-yellow: #b36b00;
-  --code-orange: #d9531e;
+  --code-muted: #5c5759;
+  --code-yellow: #8a5200;
+  --code-orange: #b33c0f;
   --code-pink: #d62f63;
-  --code-green: #1f8a5b;
-  --code-cyan: #117f9b;
+  --code-green: #136e47;
+  --code-cyan: #0b6780;
   --code-purple: #6a4fc4;
   --code-gutter-border: rgba(15, 23, 42, 0.08);
   --code-selection: rgba(17, 127, 155, 0.18);

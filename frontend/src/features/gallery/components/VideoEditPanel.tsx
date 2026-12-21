@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { isIdentityCrop } from "@/features/gallery/lib/crop";
 import { isAdjustIdentity } from "@/features/gallery/lib/colorAdjust";
 import {
+  TRAINER_FRAME_PRESETS,
   TRIM_LENGTH_PRESETS,
   VOLUME_PRESETS,
   evenTrunc,
@@ -12,6 +13,7 @@ import {
   hasTrimLength,
   scaleForTargetHeight,
   scaleForTargetWidth,
+  secondsForFrameCount,
   trimForLength,
 } from "@/features/gallery/lib/videoEdit";
 import { describeMasks } from "@/features/gallery/lib/mask";
@@ -186,6 +188,44 @@ export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanel
                 }))}
                 disabled={locked}
                 onChange={edit.setTrimLength}
+              />
+              <ToolChoices
+                label="Frames"
+                value={
+                  TRAINER_FRAME_PRESETS.find((frames) => {
+                    const seconds = secondsForFrameCount(
+                      frames,
+                      edit.draft.frameRate,
+                      edit.frameDuration,
+                    );
+                    return (
+                      seconds !== null && hasTrimLength(seconds, edit.draft, edit.frameDuration)
+                    );
+                  }) ?? null
+                }
+                options={TRAINER_FRAME_PRESETS.map((frames) => {
+                  const seconds = secondsForFrameCount(
+                    frames,
+                    edit.draft.frameRate,
+                    edit.frameDuration,
+                  );
+                  return {
+                    value: frames,
+                    label: `${frames}f`,
+                    disabled:
+                      seconds === null ||
+                      !trimForLength(seconds, edit.draft, edit.duration, edit.frameDuration),
+                  };
+                })}
+                disabled={locked}
+                onChange={(frames) => {
+                  const seconds = secondsForFrameCount(
+                    frames,
+                    edit.draft.frameRate,
+                    edit.frameDuration,
+                  );
+                  if (seconds !== null) edit.setTrimLength(seconds);
+                }}
               />
             </>
           )}

@@ -37,7 +37,6 @@ export function ComfyProcessLog({ job }: ComfyProcessLogProps) {
         controls={panelId}
         label="ComfyUI output"
         onClick={() => setExpandedJobId(expanded ? null : (job?.id ?? null))}
-        tabIndex={-1}
       />
 
       <div id={panelId} hidden={!expanded}>

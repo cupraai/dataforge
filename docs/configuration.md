@@ -145,7 +145,7 @@ All five are positive integers under **Settings > Vision model > Media input**. 
 
 | Variable | Default | Controls |
 | --- | --- | --- |
-| `IMAGE_MAX_PIXELS` | `2097152` | Pixel budget for a still, or a GIF's first frame |
+| `IMAGE_MAX_PIXELS` | `2097152` | Pixel budget for a still, or a GIF's or animated WebP's first frame |
 | `VIDEO_KEYFRAMES_PER_SECOND` | `2` | Requested frames per second, before the cap |
 | `VIDEO_MAX_KEYFRAMES` | `42` | Maximum frames sent per video |
 | `VIDEO_FRAME_MAX_PIXELS` | `1048576` | Per-frame pixel budget for clips up to 7 seconds |
@@ -183,7 +183,7 @@ As the last row shows, the floor can exceed the budget (458,752 pixels for a 262
 - **Server support.** The server and model must accept OpenAI `input_audio` parts; a vision-only setup may reject or ignore them.
 - **FFmpeg** is required.
 - **Videos without audio** are still captioned from their frames, and the result notes that the video had no audio.
-- **Never sent.** Images, GIFs, Verify captions, and Edit captions never send audio.
+- **Never sent.** Images, GIFs, animated WebPs, Verify captions, and Edit captions never send audio.
 
 ## Sampling
 

@@ -1,6 +1,7 @@
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Checkbox } from "@/shared/ui/Checkbox";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import {
   Fragment,
   useCallback,
@@ -32,7 +33,7 @@ import {
   formatFileSize,
   formatMegapixels,
 } from "@/shared/lib/format";
-import { iconArrowRight, iconTriangleAlert, iconX } from "@/shared/icons";
+import { iconArrowRight, iconEye, iconTriangleAlert, iconX } from "@/shared/icons";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogShell } from "@/shared/ui/DialogShell";
@@ -49,6 +50,12 @@ type CandidateDetails = ComfyCandidateStateResponse;
 const PLAYBACK_DRIFT_SECONDS = 0.1;
 
 type PendingAction = "accept" | "reject" | null;
+type CompareLayout = "split" | "overlay";
+
+const COMPARE_LAYOUT_OPTIONS = [
+  { value: "split" as const, label: "Side by side" },
+  { value: "overlay" as const, label: "Hold to compare" },
+];
 
 interface CandidateReviewDialogProps {
   entries: CandidateReviewEntry[];
@@ -81,6 +88,9 @@ export function CandidateReviewDialog({
   //. bak present means an unreverted edit; the editors render every change from that file.
   const edited = entry?.source?.has_backup === true;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [compareLayout, setCompareLayout] = useState<CompareLayout>("split");
+  const canOverlayCompare = Boolean(entry && !orphaned && !isVideoEntry(entry));
+  const activeLayout: CompareLayout = canOverlayCompare ? compareLayout : "split";
 
   if (useChanged(entry?.path)) {
     setError(null);
@@ -196,6 +206,17 @@ export function CandidateReviewDialog({
             </span>
           </div>
 
+          {canOverlayCompare && (
+            <SegmentedControl
+              label="Comparison view"
+              size="sm"
+              value={activeLayout}
+              options={COMPARE_LAYOUT_OPTIONS}
+              disabled={busy}
+              onChange={setCompareLayout}
+            />
+          )}
+
           <IconButton
             icon={iconX}
             label="Close"
@@ -206,7 +227,7 @@ export function CandidateReviewDialog({
         </header>
 
         <div className="candidate-review-dialog__body" data-scroll-lock-allow>
-          <CompareStage entry={entry} />
+          <CompareStage entry={entry} layout={activeLayout} suspended={confirmingDiscard} />
 
           {orphaned && (
             <p className="candidate-review-dialog__warning" role="status">
@@ -482,13 +503,22 @@ function CompareMeta({
   );
 }
 
-function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
+function CompareStage({
+  entry,
+  layout,
+  suspended,
+}: {
+  entry: CandidateReviewEntry;
+  layout: CompareLayout;
+  suspended: boolean;
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const players = useRef<Record<"before" | "after", HTMLVideoElement | null>>({
     before: null,
     after: null,
   });
   const [loadedSize, setLoadedSize] = useState<{ width: number; height: number } | null>(null);
+  const [holdingBefore, setHoldingBefore] = useState(false);
   // The after pane is measured whichever pane is used, so both take the same transform; with a
   // video after, the image pane measures itself.
   const zoom = useImageZoom({ resetKey: entry.path, measureRef: rootRef });
@@ -504,7 +534,33 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
   // Drop with the entry like useImageZoom, or the next candidate keeps the old shape until decode.
   if (useChanged(entry.path)) {
     setLoadedSize(null);
+    setHoldingBefore(false);
   }
+  if (useChanged(layout)) {
+    setHoldingBefore(false);
+  }
+
+  useEffect(() => {
+    if (layout !== "overlay" || suspended) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== " " || event.repeat || isEditableTarget(event)) return;
+      event.preventDefault();
+      setHoldingBefore(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== " ") return;
+      setHoldingBefore(false);
+    };
+    const release = () => setHoldingBefore(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, [layout, suspended]);
 
   const afterSrc = galleryItemMediaUrl(entry.candidate);
   const beforeSrc = entry.source ? galleryItemMediaUrl(entry.source) : null;
@@ -629,6 +685,81 @@ function CompareStage({ entry }: { entry: CandidateReviewEntry }) {
       </div>
     );
   };
+
+  if (layout === "overlay" && beforeSrc !== null) {
+    return (
+      <div
+        ref={compareRef}
+        className="candidate-review-dialog__compare candidate-review-dialog__compare--overlay"
+        style={{ "--stage-aspect": aspect } as CSSProperties}
+      >
+        <div className="candidate-review-dialog__pane">
+          <div className="candidate-review-dialog__pane-header">
+            <span className="candidate-review-dialog__pane-label">
+              {holdingBefore ? "Before (original)" : "After (candidate)"}
+            </span>
+            <Button
+              size="xs"
+              icon={iconEye}
+              variant={holdingBefore ? "primary" : "secondary"}
+              aria-pressed={holdingBefore}
+              onPointerDown={() => setHoldingBefore(true)}
+              onPointerUp={() => setHoldingBefore(false)}
+              onPointerLeave={() => setHoldingBefore(false)}
+              onPointerCancel={() => setHoldingBefore(false)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setHoldingBefore(true);
+                }
+              }}
+              onKeyUp={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  setHoldingBefore(false);
+                }
+              }}
+              onBlur={() => setHoldingBefore(false)}
+            >
+              Hold to compare (Space)
+            </Button>
+          </div>
+          <div
+            className={classNames(
+              "zoomable-image",
+              zoomed && "zoomable-image--zoomed",
+              panning && "zoomable-image--panning",
+              "candidate-review-dialog__stage",
+            )}
+            {...zoom.pointerHandlers}
+            role="button"
+            tabIndex={0}
+            aria-label={zoomed ? `Zoom out ${entry.name}` : `Zoom in ${entry.name}`}
+            aria-pressed={zoomed}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              toggleZoom(event.currentTarget);
+            }}
+            ref={rootRef}
+          >
+            <div className="zoomable-image__canvas" style={canvasStyle}>
+              <img
+                className="zoomable-image__img"
+                src={holdingBefore ? beforeSrc : afterSrc}
+                alt={`${holdingBefore ? "Original" : "Processed"} ${entry.name}`}
+                draggable={false}
+                onLoad={(event) => {
+                  if (holdingBefore) return;
+                  const img = event.currentTarget;
+                  setLoadedSize({ width: img.naturalWidth, height: img.naturalHeight });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

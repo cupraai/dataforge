@@ -671,4 +671,30 @@ describe("StatsDialog", () => {
 
     expect(screen.getByText("1 video has an unknown duration.")).toBeInTheDocument();
   });
+
+  it("filters by aspect ratio and file extension when clicking chart bars and format segments", async () => {
+    const user = userEvent.setup();
+    const onFilterAspect = vi.fn<(label: string) => void>();
+    const onFilterExtension = vi.fn<(extension: string) => void>();
+
+    render(
+      <StatsDialog
+        open
+        items={[
+          mediaItem("wide.png", HOME_PATH, { width: 1920, height: 1080 }),
+          mediaItem("square.jpg", HOME_PATH, { width: 1024, height: 1024 }),
+        ]}
+        onClose={vi.fn<() => void>()}
+        onFilterAspect={onFilterAspect}
+        onFilterExtension={onFilterExtension}
+      />,
+    );
+
+    const aspectChart = screen.getByRole("figure", { name: "Distribution by aspect ratio" });
+    await user.click(within(aspectChart).getByRole("button", { name: "16:9" }));
+    expect(onFilterAspect).toHaveBeenCalledWith("16:9");
+
+    await user.click(screen.getByRole("button", { name: "Show PNG files" }));
+    expect(onFilterExtension).toHaveBeenCalledWith(".png");
+  });
 });

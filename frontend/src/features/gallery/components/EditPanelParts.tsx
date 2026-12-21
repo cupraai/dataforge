@@ -429,7 +429,10 @@ export function SpeedField({
   );
 }
 
-/** Scale presets and W/H; `step` 2 for video. A Resize fit shows as a pressed preset. */
+/** Standard training bucket resolutions for the longer output side. */
+const BUCKET_SIZE_PRESETS = [512, 768, 1024, 1280, 1536] as const;
+
+/** Scale presets, bucket sizes, and W/H; `step` 2 for video. A Resize fit shows as a preset. */
 export function SizeTools({
   scale,
   fit,
@@ -451,6 +454,12 @@ export function SizeTools({
   onWidth: (width: number) => void;
   onHeight: (height: number) => void;
 }) {
+  const longSide = Math.max(width, height);
+  const currentBucket =
+    !fit && BUCKET_SIZE_PRESETS.includes(longSide as (typeof BUCKET_SIZE_PRESETS)[number])
+      ? longSide
+      : null;
+
   return (
     <>
       {fit && (
@@ -467,6 +476,14 @@ export function SizeTools({
         format={formatScale}
         disabled={disabled}
         onSelect={onScale}
+      />
+      <PresetChoices
+        label="Long side"
+        values={BUCKET_SIZE_PRESETS}
+        current={currentBucket}
+        format={(pixels) => `${pixels}`}
+        disabled={disabled}
+        onSelect={(pixels) => (width >= height ? onWidth(pixels) : onHeight(pixels))}
       />
       <PixelFields
         label="Output"

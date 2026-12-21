@@ -705,4 +705,29 @@ describe("CandidateReviewDialog", () => {
       expect(acceptOne).toHaveBeenCalledWith(`${HOME_PATH}\\a.png`, false, true);
     });
   });
+
+  describe("hold-to-compare overlay mode", () => {
+    it("switches to overlay mode and swaps to the original while holding Space or the compare button", async () => {
+      const user = userEvent.setup();
+      renderDialog(["a.png"]);
+
+      await user.click(screen.getByRole("radio", { name: "Hold to compare" }));
+
+      expect(screen.getByText("After (candidate)")).toBeInTheDocument();
+      expect(screen.getByAltText("Processed a.png")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: " " });
+      expect(screen.getByText("Before (original)")).toBeInTheDocument();
+      expect(screen.getByAltText("Original a.png")).toBeInTheDocument();
+
+      fireEvent.keyUp(window, { key: " " });
+      expect(screen.getByText("After (candidate)")).toBeInTheDocument();
+
+      const compareButton = screen.getByRole("button", { name: /Hold to compare/ });
+      fireEvent.pointerDown(compareButton);
+      expect(screen.getByText("Before (original)")).toBeInTheDocument();
+      fireEvent.pointerUp(compareButton);
+      expect(screen.getByText("After (candidate)")).toBeInTheDocument();
+    });
+  });
 });

@@ -399,6 +399,17 @@ $hero-font-size: 3rem;
         z-index: 1;
       }
 
+      &--button {
+        padding: 0;
+        border: 0;
+        cursor: pointer;
+
+        &:focus-visible {
+          @include focus-ring;
+          z-index: 1;
+        }
+      }
+
       &[data-extension=".png"] {
         background: var(--accent);
       }

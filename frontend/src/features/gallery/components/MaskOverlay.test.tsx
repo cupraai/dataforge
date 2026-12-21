@@ -277,10 +277,13 @@ describe("MaskOverlay", () => {
     expect(props.onRemove).toHaveBeenCalledWith(FIRST.id);
   });
 
-  it("keeps the rectangle and its handles reachable by pointer and arrow keys", () => {
-    // tabIndex -1, not disabled: a click still focuses them, so a nudge lands on the right one.
+  it("keeps the rectangle and its handles reachable by keyboard and pointer", () => {
     const props = renderOverlay();
     const surface = screen.getByRole("button", { name: "Blur region 1" });
+    const remove = screen.getByRole("button", { name: "Remove blur region 1" });
+
+    expect(surface).not.toHaveAttribute("tabindex", "-1");
+    expect(remove).not.toHaveAttribute("tabindex", "-1");
 
     fireEvent.pointerDown(surface, { pointerId: 1, clientX: 100, clientY: 100 });
     expect(surface).toHaveFocus();

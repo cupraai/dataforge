@@ -8,7 +8,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { iconSearch } from "@/shared/icons";
+import { iconFolder, iconSearch } from "@/shared/icons";
+import { folderLeafName, parseDirectFolderPath } from "@/features/folder/lib/folderPath";
 import { classNames } from "@/shared/lib/classNames";
 import { findSearchMatchRanges } from "@/shared/lib/searchMatchRanges";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -30,10 +31,13 @@ interface QuickActionDialogProps {
   onClose: () => void;
   /** Set while a gallery is on screen; a query nothing matches is offered to its search. */
   onSearchGallery?: (query: string) => void;
+  /** Navigates directly when the user types or pastes an absolute folder path. */
+  onNavigateFolder?: (path: string) => void;
 }
 
 // Made per query, so it never resolves from the recent list.
 const SEARCH_FALLBACK_ID = "search:gallery";
+const DIRECT_PATH_ID = "navigate:direct-path";
 
 function HighlightedMatch({ text, query }: { text: string; query: string }) {
   const ranges = findSearchMatchRanges(text, query, false);
@@ -62,6 +66,7 @@ export function QuickActionDialog({
   recentItems,
   onClose,
   onSearchGallery,
+  onNavigateFolder,
 }: QuickActionDialogProps) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,7 +75,22 @@ export function QuickActionDialog({
 
   const groups = useMemo(() => {
     const trimmed = query.trim();
+    const directPath = onNavigateFolder ? parseDirectFolderPath(trimmed) : null;
     const built = trimmed ? rankQuickActionItems(items, query) : recentActionsGroup(recentItems);
+    if (directPath && onNavigateFolder) {
+      const openPath: QuickActionItem = {
+        id: DIRECT_PATH_ID,
+        section: "subfolders",
+        label: `Open folder: ${folderLeafName(directPath)}`,
+        detail: directPath,
+        icon: iconFolder,
+        run: () => onNavigateFolder(directPath),
+      };
+      return withUniqueIds([
+        { id: "go-to-path", label: "Go to path", items: [openPath] },
+        ...built,
+      ]);
+    }
     if (built.length === 0 && trimmed && onSearchGallery) {
       const search: QuickActionItem = {
         id: SEARCH_FALLBACK_ID,
@@ -82,7 +102,7 @@ export function QuickActionDialog({
       return [{ id: "search", label: "Search", items: [search] }];
     }
     return withUniqueIds(built);
-  }, [items, onSearchGallery, query, recentItems]);
+  }, [items, onNavigateFolder, onSearchGallery, query, recentItems]);
 
   const rows = useMemo(() => flattenGroups(groups), [groups]);
   // Where each group's items start in `rows`, so a row's option id matches its flat index.
@@ -136,7 +156,7 @@ export function QuickActionDialog({
   const runItem = (item: QuickActionItem) => {
     if (item.disabled) return;
 
-    if (item.id !== SEARCH_FALLBACK_ID) touchRecentAction(item.id);
+    if (item.id !== SEARCH_FALLBACK_ID && item.id !== DIRECT_PATH_ID) touchRecentAction(item.id);
     onClose();
     item.run();
   };
@@ -192,7 +212,7 @@ export function QuickActionDialog({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search jobs, actions, and folders"
+          placeholder="Search jobs, actions, folders, or paste a path"
           aria-label="Search jobs, actions, and folders"
           role="combobox"
           aria-expanded

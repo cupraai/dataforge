@@ -18,7 +18,7 @@ export const HANDLE_GESTURES: readonly StageGesture[] = [
   { shortcut: SHORTCUTS.nudgeHandleCoarse, does: "Bigger steps" },
 ];
 
-/** A focused Adjust ruler takes the same keys as a handle. */
+/** A focused Color ruler takes the same keys as a handle. */
 export const ADJUST_GESTURES: readonly StageGesture[] = [
   { shortcut: SHORTCUTS.nudgeHandle, does: "Turn the ruler" },
   { shortcut: SHORTCUTS.nudgeHandleCoarse, does: "Bigger steps" },
@@ -32,7 +32,7 @@ export const CROP_HINT: ToolHintEntry = {
 };
 
 export const EFFECTS_HINT: ToolHintEntry = {
-  message: "Pick a style, then set how strongly it applies; it goes on top of Adjust.",
+  message: "Pick a style, then set how strongly it applies; it goes on top of Color.",
 };
 
 export const BLUR_HINT: ToolHintEntry = {

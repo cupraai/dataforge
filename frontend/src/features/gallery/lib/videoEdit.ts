@@ -39,6 +39,20 @@ export const VOLUME_PRESETS = [0, 0.25, 0.5, 1, 1.5, 2] as const;
 /** Output lengths in seconds, the clip lengths video trainers commonly take. */
 export const TRIM_LENGTH_PRESETS = [3, 4, 5, 7, 9] as const;
 
+/** 4k+1 frame counts used by video trainers (Wan, HunyuanVideo, LTX, CogVideoX). */
+export const TRAINER_FRAME_PRESETS = [49, 81, 121] as const;
+
+/** Converts a target output frame count into played seconds at the saved frame rate. */
+export function secondsForFrameCount(
+  frames: number,
+  frameRate: VideoFrameRate | null,
+  frameDuration: number,
+): number | null {
+  const fps = frameRate ?? (frameDuration > 0 ? 1 / frameDuration : 0);
+  if (!Number.isFinite(fps) || fps <= 0) return null;
+  return frames / fps;
+}
+
 export const MIN_TRIM_SECONDS = 0.1;
 
 /** A trim that reaches this close to the end is sent as "run to the end". */

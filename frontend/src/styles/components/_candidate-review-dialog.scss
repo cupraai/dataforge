@@ -51,6 +51,11 @@
     // No aspect ratio makes a pane taller than this, so paging never resizes the panel.
     min-height: calc(var(--stage-max-h) + var(--pane-label-h) + var(--pane-gap));
     margin-inline: auto;
+
+    &--overlay {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: calc(var(--stage-max-h) * var(--stage-aspect, 1));
+    }
   }
 
   &__pane {
@@ -58,6 +63,13 @@
     flex-direction: column;
     gap: var(--pane-gap);
     min-width: 0;
+  }
+
+  &__pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
   }
 
   &__pane-label {

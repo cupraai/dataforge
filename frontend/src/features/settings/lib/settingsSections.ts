@@ -54,6 +54,8 @@ export interface Page {
   groups: Group[];
   /** Groups sit side by side instead of stacking. */
   columns?: boolean;
+  /** Extra terms for Quick Actions search on pages whose fields are rendered outside `groups`. */
+  keywords?: string;
 }
 
 export interface Section {
@@ -83,16 +85,19 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         id: "appearance",
         label: "Color scheme",
         groups: [],
+        keywords: "theme dark light system mode",
       },
       {
         id: "gallery",
         label: "Gallery",
         groups: [],
+        keywords: "cards list grid badges thumbnails megapixels aspect ratio caption lines",
       },
       {
         id: "editor",
         label: "Editor",
         groups: [],
+        keywords: "crop mask blur mosaic fill bounding boxes ideogram overlays inspector",
       },
     ],
   },
@@ -106,6 +111,7 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         id: "notifications",
         label: "Notifications",
         groups: [],
+        keywords: "desktop browser alerts toast warnings errors",
       },
     ],
   },
@@ -158,7 +164,7 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
           {
             title: "Stills",
             icon: iconImage,
-            hint: "Images, and a GIF's first frame, are downscaled to fit this budget. Lower it first when VRAM or context runs out.",
+            hint: "Images, and a GIF's or animated WebP's first frame, are downscaled to fit this budget. Lower it first when VRAM or context runs out.",
             rows: [["image_max_pixels"]],
           },
           {
@@ -256,11 +262,13 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         id: "about",
         label: "About",
         groups: [],
+        keywords: "version build updates changelog license",
       },
       {
         id: "performance",
         label: "Performance",
         groups: [],
+        keywords: "system specs cpu gpu ram vram memory hardware monitor",
       },
     ],
   },

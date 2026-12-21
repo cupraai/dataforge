@@ -14,6 +14,7 @@ version heading when a minor or major version is cut.
 - The loss graph of an external training job marks the lowest loss so far with a green dot.
 - ComfyUI workflow maps show Spectrum nodes (MiniMax H3 and MOSS-Image) as a box between the LoRAs and the pass they speed up. Its tooltip lists the blend, degree, window, flex window, warmup steps, and tail steps. A Spectrum node that is switched off is drawn dimmed and marked **Off**.
 - Animated WebP files, such as ComfyUI's animated WebP output, can be stepped through frame by frame, have a frame saved, and be converted to MP4 in the viewer, as GIFs can. **Watermark** keeps them animated, with their frame timing, loop count, transparency and metadata. The editor, **Resize**, **Auto-adjust** and generative fill now refuse or skip them instead of saving only the first frame, and **Check quality** points to **Convert to MP4**.
+- Paste any folder path into **Quick actions** (`Ctrl+P`) to jump directly to that folder, filter the gallery by aspect ratio or file extension by clicking bars or format segments in **Statistics**, switch **Candidate review** to **Hold to compare** (`Space`) for full-width before/after flips, and pick `49f` / `81f` / `121f` trainer frame counts in the video trimmer or `512`–`1536` long-side bucket sizes in the image and video editors.
 
 ### Changed
 
@@ -38,6 +39,7 @@ version heading when a minor or major version is cut.
 - The video editor preview now releases WebGL contexts and cached title images when clips change and resumes suspended browser audio contexts so playback sound and the mix meter recover cleanly.
 - Automation dialogs now stay open until the server accepts the run (preserving typed prompts and settings if starting fails), starring files in another tab updates open folder views and starred folder mosaics, navigating from a closing drawer no longer snaps the new folder back to the previous scroll position, and dropping files while busy or in Starred view no longer navigates the browser tab away.
 - Transparent PNG and WebP thumbnails keep their alpha channel instead of baking onto a dark gray background, so transparent assets display cleanly in Light theme.
+- Improved keyboard access (per-file job results, ComfyUI output disclosures, sidebar folder actions, blur/mask overlays, and Markdown toolbar buttons), strengthened Light-theme syntax and star contrast for WCAG AA legibility, kept **Recent jobs** searchable alongside visited/favorite folders in Quick actions (plus Starred selection commands and settings keywords), and brought documentation and the shortcut list back in sync with the app.
 
 ## 0.20.0 - 2026-12-17
 

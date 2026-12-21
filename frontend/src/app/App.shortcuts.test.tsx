@@ -112,7 +112,7 @@ describe("App: keyboard shortcuts", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     const global = within(dialog).getByRole("region", { name: "Global" });
-    expect(within(global).getByText("Open the command palette")).toBeInTheDocument();
+    expect(within(global).getByText("Open Quick actions")).toBeInTheDocument();
     expect(within(global).getByText("Ctrl+P")).toBeInTheDocument();
     expect(within(dialog).getByRole("region", { name: "Review queues" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("region", { name: "Video editor" })).not.toBeInTheDocument();

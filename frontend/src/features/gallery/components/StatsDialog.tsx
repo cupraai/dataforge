@@ -52,6 +52,10 @@ interface StatsDialogProps {
   onSearchWord?: (word: string) => void;
   /** A numeric bucket was picked; its range selects exactly the files it counts. */
   onFilterRange?: (axis: RangeAxis, range: GalleryRange) => void;
+  /** An aspect ratio bar was picked; filters the gallery to that bucket. */
+  onFilterAspect?: (label: string) => void;
+  /** A format segment was picked; filters the gallery to that dotted extension (e.g. `.png`). */
+  onFilterExtension?: (extension: string) => void;
 }
 
 export function StatsDialog({
@@ -60,6 +64,8 @@ export function StatsDialog({
   onClose,
   onSearchWord,
   onFilterRange,
+  onFilterAspect,
+  onFilterExtension,
 }: StatsDialogProps) {
   // Slides out rather than vanishing, so it outlives open by the animation length.
   const [closing, setClosing] = useState(false);
@@ -94,7 +100,13 @@ export function StatsDialog({
       </header>
 
       <div className="stats-dialog__content" data-scroll-lock-allow>
-        <StatsContent items={items} onSearchWord={onSearchWord} onFilterRange={onFilterRange} />
+        <StatsContent
+          items={items}
+          onSearchWord={onSearchWord}
+          onFilterRange={onFilterRange}
+          onFilterAspect={onFilterAspect}
+          onFilterExtension={onFilterExtension}
+        />
       </div>
     </DialogShell>
   );
@@ -110,10 +122,14 @@ function StatsContent({
   items,
   onSearchWord,
   onFilterRange,
+  onFilterAspect,
+  onFilterExtension,
 }: {
   items: GalleryItem[];
   onSearchWord?: (word: string) => void;
   onFilterRange?: (axis: RangeAxis, range: GalleryRange) => void;
+  onFilterAspect?: (label: string) => void;
+  onFilterExtension?: (extension: string) => void;
 }) {
   const rangeSelect = (axis: RangeAxis) =>
     onFilterRange && ((index: number) => onFilterRange(axis, BUCKET_RANGES[axis][index]));
@@ -226,7 +242,11 @@ function StatsContent({
           <Tile value={stats.mediaTypes.gifs} label="GIFs" />
           {stats.mediaTypes.audio > 0 && <Tile value={stats.mediaTypes.audio} label="Audio" />}
         </div>
-        <MediaMix buckets={stats.mediaTypes.byExtension} total={stats.total} />
+        <MediaMix
+          buckets={stats.mediaTypes.byExtension}
+          total={stats.total}
+          onSelect={onFilterExtension}
+        />
       </Section>
 
       {stats.mediaTypes.videos > 0 && (
@@ -261,7 +281,15 @@ function StatsContent({
 
       {stats.aspectRatios.some((bucket) => bucket.count > 0) && (
         <Section title="Aspect ratio" icon={iconProportions}>
-          <BarChart buckets={stats.aspectRatios} unit="aspect ratio" />
+          <BarChart
+            buckets={stats.aspectRatios}
+            unit="aspect ratio"
+            onSelect={
+              onFilterAspect
+                ? (index) => onFilterAspect(stats.aspectRatios[index].label)
+                : undefined
+            }
+          />
         </Section>
       )}
 
@@ -382,7 +410,15 @@ function formatName(extension: string): string {
   return extension.replace(/^\./, "").toUpperCase();
 }
 
-function MediaMix({ buckets, total }: { buckets: StatBucket[]; total: number }) {
+function MediaMix({
+  buckets,
+  total,
+  onSelect,
+}: {
+  buckets: StatBucket[];
+  total: number;
+  onSelect?: (extension: string) => void;
+}) {
   if (buckets.length === 0 || total === 0) return null;
 
   const summary = buckets
@@ -392,15 +428,33 @@ function MediaMix({ buckets, total }: { buckets: StatBucket[]; total: number }) 
   return (
     <figure className="stats-dialog__mix" aria-label={`File extensions: ${summary}`}>
       <div className="stats-dialog__mix-track">
-        {buckets.map((bucket) => (
-          <Tooltip key={bucket.label} content={formatName(bucket.label)} delay={0}>
-            <span
-              className="stats-dialog__mix-segment"
-              data-extension={bucket.label}
-              style={{ flexGrow: bucket.count }}
-            />
-          </Tooltip>
-        ))}
+        {buckets.map((bucket) => {
+          const name = formatName(bucket.label);
+          return (
+            <Tooltip
+              key={bucket.label}
+              content={onSelect ? `Show ${name} files (${bucket.count})` : name}
+              delay={0}
+            >
+              {onSelect ? (
+                <button
+                  type="button"
+                  className="stats-dialog__mix-segment stats-dialog__mix-segment--button"
+                  data-extension={bucket.label}
+                  style={{ flexGrow: bucket.count }}
+                  aria-label={`Show ${name} files`}
+                  onClick={() => onSelect(bucket.label)}
+                />
+              ) : (
+                <span
+                  className="stats-dialog__mix-segment"
+                  data-extension={bucket.label}
+                  style={{ flexGrow: bucket.count }}
+                />
+              )}
+            </Tooltip>
+          );
+        })}
       </div>
     </figure>
   );

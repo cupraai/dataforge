@@ -54,8 +54,29 @@ export function isInsideFolder(path: string, ancestor: string): boolean {
   return child.startsWith(prefix);
 }
 
+/** Parses a pasted/typed absolute filesystem path (Windows drive, UNC, or POSIX) for navigation. */
+export function parseDirectFolderPath(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const unquoted =
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+  if (!unquoted) return null;
+  const isWindowsDrive = /^[A-Za-z]:[\\/]/.test(unquoted);
+  const isUnc = /^\\\\[^\\/\s]+[\\/][^\\/\s]+/.test(unquoted);
+  const isPosix = /^\/(?!\/)/.test(unquoted);
+  if (!isWindowsDrive && !isUnc && !isPosix) return null;
+  return normalizeFolderPath(unquoted);
+}
+
 /** The folder holding a file; a path with no separator is its own folder. */
 export function parentFolderPath(path: string): string {
   const cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
-  return cut > 0 ? path.slice(0, cut) : path;
+  if (cut < 0) return path;
+  if (cut === 0) return "/";
+  const parent = path.slice(0, cut);
+  if (/^[A-Za-z]:$/.test(parent)) return `${parent}\\`;
+  return parent;
 }

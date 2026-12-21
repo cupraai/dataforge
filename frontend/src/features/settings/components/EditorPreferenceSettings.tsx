@@ -29,7 +29,7 @@ export function EditorPreferenceSettings({
       <SettingsGroup
         title="All editors"
         icon={iconFileText}
-        hint="Line layout in every text editor: captions, folder instructions, and training templates."
+        hint="Line layout in every text editor: captions and folder instructions."
       >
         <div className="settings-group__checks">
           <Checkbox

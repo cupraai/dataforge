@@ -41,6 +41,7 @@ import {
   iconArrowDownWideNarrow,
   iconAnvilBuddy,
   iconChartBar,
+  iconClapperboard,
   iconPanelLeftClose,
   iconBrain,
   iconCode,
@@ -70,10 +71,12 @@ import {
   iconHeartPlus,
   iconSun,
   iconTrash2,
+  iconUndo2,
   iconWorkflow,
   type AppIcon,
 } from "@/shared/icons";
 import type {
+  CardBadgeMode,
   ExternalJob,
   FolderFavorite,
   FolderResponse,
@@ -82,6 +85,7 @@ import type {
   JobType,
   SidecarKind,
   Subfolder,
+  ThemePreference,
   Workflow,
 } from "@/shared/types";
 import type { ResolvedTheme } from "@/shared/theme/theme";
@@ -91,6 +95,10 @@ import { fileManagerName } from "@/shared/lib/platform";
 
 export function quickActionFolderId(path: string): string {
   return `folder:${normalizeFolderPath(path)}`;
+}
+
+export function quickActionJobFolderId(path: string): string {
+  return `job-folder:${normalizeFolderPath(path)}`;
 }
 
 export function quickActionRunJobId(type: JobType): string {
@@ -156,7 +164,8 @@ export function buildFavoriteItems(
 }
 
 /**
- * Shares the folder id, so a folder's job history collapses to its newest run.
+ * Collapses a folder's job history to its newest/live run while keeping a distinct id from
+ * plain folder rows so job status, type, and trainer stay searchable for visited/favorite folders.
  * No keywords: matching the full path showed rows with nothing to highlight.
  */
 export function buildJobItems(
@@ -167,7 +176,7 @@ export function buildJobItems(
   const externalItems = externalJobs
     .filter((job): job is ExternalJob & { dataset_folder: string } => Boolean(job.dataset_folder))
     .map<QuickActionItem>((job) => ({
-      id: quickActionFolderId(job.dataset_folder),
+      id: quickActionJobFolderId(job.dataset_folder),
       section: "jobs",
       label: job.dataset_folder_name || folderLeafName(job.dataset_folder),
       detail: `${EXTERNAL_TRAINER_LABELS[job.provider]} · ${externalJobStatusLabel(job)}`,
@@ -176,7 +185,7 @@ export function buildJobItems(
     }));
 
   const localItems = jobs.map<QuickActionItem>((job) => ({
-    id: quickActionFolderId(job.folder),
+    id: quickActionJobFolderId(job.folder),
     section: "jobs",
     label: job.folder_name || folderLeafName(job.folder),
     detail: `${jobTypeLabel(job)} · ${statusLabel(job)}`,
@@ -586,6 +595,8 @@ export interface SelectionCommandOptions {
   onMove: () => void;
   onCopy: () => void;
   onDelete: () => void;
+  selectionStarred?: boolean;
+  onStarSelection?: (starred: boolean) => void;
 }
 
 function selectedCountDetail(count: number): string {
@@ -604,6 +615,8 @@ export function buildSelectionCommandItems({
   onMove,
   onCopy,
   onDelete,
+  selectionStarred = false,
+  onStarSelection,
 }: SelectionCommandOptions): QuickActionItem[] {
   if (!hasFolder) return [];
 
@@ -637,6 +650,20 @@ export function buildSelectionCommandItems({
       disabled: busy || !selectionMode || nothingVisible,
       run: onInvertSelection,
     },
+    ...(onStarSelection
+      ? [
+          {
+            id: "cmd:star-selected",
+            section: "commands",
+            label: selectionStarred ? "Unstar selected files" : "Star selected files",
+            detail: selectionDetail,
+            icon: iconStar,
+            keywords: "selection star unstar favorite bookmark mark",
+            disabled: !canActOnSelection,
+            run: () => onStarSelection(!selectionStarred),
+          } satisfies QuickActionItem,
+        ]
+      : []),
     {
       id: "cmd:move-selected",
       section: "commands",
@@ -680,6 +707,30 @@ export function buildSyspromptCommandItem(onEditSysprompt: () => void): QuickAct
     icon: iconCode,
     keywords: "sysprompt instructions captioning rules guidelines template",
     run: onEditSysprompt,
+  };
+}
+
+export function buildCaptionRulesCommandItem(onEditCaptionRules: () => void): QuickActionItem {
+  return {
+    id: "cmd:edit-caption-rules",
+    section: "commands",
+    label: "Edit caption rules",
+    detail: "Lint rules for captions in this folder",
+    icon: iconCode,
+    keywords: "caption rules lint yaml validation instructions",
+    run: onEditCaptionRules,
+  };
+}
+
+export function buildVideoEditorCommandItem(onOpenVideoEditor: () => void): QuickActionItem {
+  return {
+    id: "cmd:open-video-editor",
+    section: "commands",
+    label: "Open video editor",
+    detail: "Start a multi-track video project in this folder",
+    icon: iconClapperboard,
+    keywords: "video editor timeline cut edit clip project compose",
+    run: onOpenVideoEditor,
   };
 }
 
@@ -742,21 +793,26 @@ export function buildFolderPathCommandItems({
 export interface AppCommandOptions {
   /** The scheme on screen now, so the toggle can name the other one. */
   theme: ResolvedTheme;
+  /** The stored preference; offered a "System theme" reset when explicitly overridden. */
+  themePreference?: ThemePreference;
   onOpenSettings: () => void;
   onOpenShortcuts: () => void;
-  onSetTheme: (theme: ResolvedTheme) => void;
+  onSetTheme: (theme: ThemePreference) => void;
   /** Whether hidden folders are left out of folder lists now, which picks the row's wording. */
   hideHiddenFolders: boolean;
   onToggleHiddenFolders: () => void;
+  onUndoLast?: () => void;
 }
 
 export function buildAppCommandItems({
   theme,
+  themePreference,
   onOpenSettings,
   onOpenShortcuts,
   onSetTheme,
   hideHiddenFolders,
   onToggleHiddenFolders,
+  onUndoLast,
 }: AppCommandOptions): QuickActionItem[] {
   const other = theme === "dark" ? "light" : "dark";
   return [
@@ -766,7 +822,7 @@ export function buildAppCommandItems({
       label: "Settings...",
       detail: "Theme, server addresses, and the thumbnail cache",
       icon: iconSettings,
-      keywords: "preferences options configure port url vision comfyui ai-toolkit",
+      keywords: "preferences options configure port url vision comfyui ai-toolkit fizgig",
       shortcut: "settings",
       run: onOpenSettings,
     },
@@ -779,6 +835,33 @@ export function buildAppCommandItems({
       keywords: "appearance color scheme dark mode light mode night mode day mode toggle",
       run: () => onSetTheme(other),
     },
+    ...(themePreference && themePreference !== "system"
+      ? [
+          {
+            id: "cmd:system-theme",
+            section: "commands",
+            label: "Use system theme",
+            detail: "Follow the operating system color scheme",
+            icon: iconSun,
+            keywords: "appearance color scheme auto os default dark light",
+            run: () => onSetTheme("system"),
+          } satisfies QuickActionItem,
+        ]
+      : []),
+    ...(onUndoLast
+      ? [
+          {
+            id: "cmd:undo-last",
+            section: "commands",
+            label: "Undo last delete or move",
+            detail: "Restore the most recent reversible file action",
+            icon: iconUndo2,
+            keywords: "undo restore revert recycle bin trash move delete",
+            shortcut: "undoLast",
+            run: onUndoLast,
+          } satisfies QuickActionItem,
+        ]
+      : []),
     {
       id: "cmd:toggle-hidden-folders",
       section: "commands",
@@ -812,7 +895,18 @@ export interface ViewCommandOptions {
   onToggleSidebar: () => void;
   onShowStats: () => void;
   onShowJobs?: () => void;
+  cardBadges?: CardBadgeMode;
+  onCardBadgesChange?: (mode: CardBadgeMode) => void;
 }
+
+const CARD_BADGE_OPTIONS: readonly {
+  value: CardBadgeMode;
+  shortcut: "badgesFull" | "badgesCompact" | "badgesHidden";
+}[] = [
+  { value: "full", shortcut: "badgesFull" },
+  { value: "compact", shortcut: "badgesCompact" },
+  { value: "hidden", shortcut: "badgesHidden" },
+];
 
 /** The sidebar, the jobs drawer, and with a gallery its display, sort and statistics. */
 export function buildViewCommandItems({
@@ -824,6 +918,8 @@ export function buildViewCommandItems({
   onToggleSidebar,
   onShowStats,
   onShowJobs,
+  cardBadges,
+  onCardBadgesChange,
 }: ViewCommandOptions): QuickActionItem[] {
   const panels: QuickActionItem[] = [
     {
@@ -856,7 +952,7 @@ export function buildViewCommandItems({
       id: "cmd:show-stats",
       section: "commands",
       label: "Show statistics",
-      detail: "Counts, sizes and caption words of the files in view",
+      detail: "Counts, sizes and caption words across this folder",
       icon: iconChartBar,
       keywords: "stats charts overview histogram words resolution duration",
       run: onShowStats,
@@ -872,6 +968,19 @@ export function buildViewCommandItems({
       disabled: option.value === displayMode,
       run: () => onDisplayModeChange(option.value),
     })),
+    ...(onCardBadgesChange
+      ? CARD_BADGE_OPTIONS.map((option): QuickActionItem => ({
+          id: `cmd:badges:${option.value}`,
+          section: "commands",
+          label: SHORTCUTS[option.shortcut].label,
+          detail: "Card badges",
+          icon: iconBadgeCheck,
+          keywords: "badges pills overlays tags cards full compact hide",
+          shortcut: option.shortcut,
+          disabled: option.value === cardBadges,
+          run: () => onCardBadgesChange(option.value),
+        }))
+      : []),
     ...SORT_OPTIONS.map((option): QuickActionItem => ({
       id: `cmd:sort:${option.value}`,
       section: "commands",
@@ -900,8 +1009,11 @@ export function buildSettingsPageItems(
         "preferences options",
         section.label,
         section.caption,
+        page.keywords,
         ...page.groups.map((group) => group.title),
-      ].join(" "),
+      ]
+        .filter(Boolean)
+        .join(" "),
       run: () => onOpenPage({ section: section.id, page: page.id }),
     })),
   );
@@ -925,6 +1037,8 @@ export interface CommandOptions {
   onCopyPath: (path: string) => void;
   onRevealInExplorer: (path: string) => void;
   onEditSysprompt: () => void;
+  onEditCaptionRules?: () => void;
+  onOpenVideoEditor?: () => void;
   workflows: ManageWorkflowsCommandOptions;
   review: ReviewCommandOptions;
   settleAllCandidates: Omit<SettleAllCandidatesOptions, "hasFolder">;
@@ -950,6 +1064,8 @@ export function buildCommandItems({
   onCopyPath,
   onRevealInExplorer,
   onEditSysprompt,
+  onEditCaptionRules,
+  onOpenVideoEditor,
   workflows,
   review,
   settleAllCandidates,
@@ -968,7 +1084,13 @@ export function buildCommandItems({
 
   const appCommands = buildAppCommandItems(app);
 
-  if (!folder) return [...navigation, ...appCommands];
+  if (!folder) {
+    return [
+      ...navigation,
+      ...(starredView ? buildSelectionCommandItems({ ...selection, hasFolder: true }) : []),
+      ...appCommands,
+    ];
+  }
 
   return [
     ...navigation,
@@ -981,11 +1103,13 @@ export function buildCommandItems({
       onToggleFavorite,
       onRefresh,
     }),
+    ...(folderFound && onOpenVideoEditor ? [buildVideoEditorCommandItem(onOpenVideoEditor)] : []),
     ...buildReviewCommandItems(review),
     ...buildSettleAllCandidatesItems({ ...settleAllCandidates, hasFolder: folderFound }),
     ...buildSidecarSweepItems({ ...sidecarSweep, hasFolder: folderFound }),
     ...buildSelectionCommandItems({ ...selection, hasFolder: folderFound }),
     buildSyspromptCommandItem(onEditSysprompt),
+    ...(onEditCaptionRules ? [buildCaptionRulesCommandItem(onEditCaptionRules)] : []),
     buildManageWorkflowsCommandItem(workflows),
     ...(folderFound
       ? buildFolderPathCommandItems({ folderPath: folder.path, onCopyPath, onRevealInExplorer })

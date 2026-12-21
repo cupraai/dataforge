@@ -189,7 +189,6 @@ export function WorkspaceSidebar({
       size="xs"
       variant="ghost"
       className={classNames(active && "workspace-sidebar__row-action--active")}
-      tabIndex={-1}
       onClick={onClick}
     />
   );

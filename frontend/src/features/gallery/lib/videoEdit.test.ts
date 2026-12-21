@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { IDENTITY_CROP, type CropRect } from "./crop";
 import {
   MIN_TRIM_SECONDS,
+  TRAINER_FRAME_PRESETS,
   clampTrimEnd,
   clampTrimStart,
   draftForDuration,
@@ -16,6 +17,7 @@ import {
   outputTime,
   scaleForTargetHeight,
   scaleForTargetWidth,
+  secondsForFrameCount,
   snapTrimEnd,
   snapTrimStart,
   specsEqual,
@@ -117,6 +119,13 @@ describe("a corrected duration", () => {
       trimStart: 2,
       trimEnd: 11.9,
     });
+  });
+
+  it("converts 4k+1 trainer frame counts into seconds at the saved frame rate", () => {
+    expect(TRAINER_FRAME_PRESETS).toEqual([49, 81, 121]);
+    expect(secondsForFrameCount(49, 16, 1 / 24)).toBeCloseTo(49 / 16);
+    expect(secondsForFrameCount(81, null, 1 / 24)).toBeCloseTo(81 / 24);
+    expect(secondsForFrameCount(81, null, 0)).toBeNull();
   });
 });
 

@@ -1,4 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
 import { AppFolderContent } from "@/app/components/AppFolderContent";
@@ -38,6 +46,7 @@ export function AppContent() {
     transitionRef,
     requestTransition,
     sidebarToggleRef,
+    openVideoEditorRef,
     starredView,
     unavailableStarredCount,
     openStarred,
@@ -101,6 +110,11 @@ export function AppContent() {
   // A file to open once its folder is shown: a fresh export, or a starred file's own folder.
   const [pendingOpen, setPendingOpen] = useState<{ path: string; folder: string } | null>(null);
   const { open: openEditor, close: closeEditor } = editor;
+  useInsertionEffect(() => {
+    openVideoEditorRef.current = folder
+      ? () => openEditor({ kind: "new", path: folder.path })
+      : null;
+  });
   const editorLauncher = useMemo(
     () => ({
       open: (path: string) => openEditor({ kind: "video", path }),
@@ -302,10 +316,14 @@ export function AppContent() {
                     filter={query.filter}
                     mediaTypeFilter={query.mediaTypeFilter}
                     fileFilter={query.fileFilter}
+                    aspectFilter={query.aspectFilter}
+                    extensionFilter={query.extensionFilter}
                     ranges={query.ranges}
                     onFilterChange={query.setFilter}
                     onMediaTypeFilterChange={query.setMediaTypeFilter}
                     onFileFilterChange={query.setFileFilter}
+                    onAspectFilterChange={query.setAspectFilter}
+                    onExtensionFilterChange={query.setExtensionFilter}
                     onRangeChange={query.setRange}
                     onClearFilters={query.resetFilters}
                   />
@@ -353,6 +371,14 @@ export function AppContent() {
                 },
                 onFilterRange: (axis, range) => {
                   query.setRange(axis, range);
+                  statsDialog.close();
+                },
+                onFilterAspect: (label) => {
+                  query.setAspectFilter(label);
+                  statsDialog.close();
+                },
+                onFilterExtension: (extension) => {
+                  query.setExtensionFilter(extension);
                   statsDialog.close();
                 },
               }}

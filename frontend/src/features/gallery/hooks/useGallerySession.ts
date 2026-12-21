@@ -83,7 +83,7 @@ export function useGallerySession({
   }, [items, removeSelectedPaths, selectedPathsList]);
 
   const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(viewKey);
-  const query = useGalleryQuery(items, folderQueryChoices);
+  const query = useGalleryQuery(items, folderQueryChoices, viewKey);
   const { searchQuery, searchRegex, searchNames, sort } = query;
   const modelNames = useMemo(() => models.map((model) => model.name), [models]);
   const trimmedSearch = searchQuery.trim();

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { folderPathsEqual, isInsideFolder, normalizeFolderPath } from "./folderPath";
+import {
+  folderPathsEqual,
+  isInsideFolder,
+  normalizeFolderPath,
+  parentFolderPath,
+  parseDirectFolderPath,
+} from "./folderPath";
 
 describe("folderPath", () => {
   it("preserves Windows drive roots when normalizing", () => {
@@ -32,5 +38,20 @@ describe("folderPath", () => {
 
   it("still treats a forward-slash network share as Windows", () => {
     expect(normalizeFolderPath("//server/share/")).toBe("\\\\server\\share");
+  });
+
+  it("parses pasted Windows, UNC, quoted, and POSIX absolute folder paths", () => {
+    expect(parseDirectFolderPath("C:\\Datasets\\portraits")).toBe("C:\\Datasets\\portraits");
+    expect(parseDirectFolderPath('"D:/Clips/raw/"')).toBe("D:\\Clips\\raw");
+    expect(parseDirectFolderPath("\\\\nas\\media\\dataset")).toBe("\\\\nas\\media\\dataset");
+    expect(parseDirectFolderPath("/mnt/data/photos/")).toBe("/mnt/data/photos");
+    expect(parseDirectFolderPath("portraits")).toBeNull();
+    expect(parseDirectFolderPath("   ")).toBeNull();
+  });
+
+  it("keeps drive and POSIX roots intact in parentFolderPath", () => {
+    expect(parentFolderPath("C:\\file.png")).toBe("C:\\");
+    expect(parentFolderPath("/file.png")).toBe("/");
+    expect(parentFolderPath("C:\\Photos\\file.png")).toBe("C:\\Photos");
   });
 });

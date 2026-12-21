@@ -28,7 +28,7 @@ Combine videos, still images, audio, and titles on a multi-track timeline, then 
 - **Continue an edit.** Open it under **Video projects** in the gallery or in the editor's **Projects** tab.
 - **From an export.** Opening an exported video that has a project snapshot restores the recorded edit as a new draft; see [Save and manage projects](#save-and-manage-projects).
 
-With nothing selected, the inspector shows **Markers** and **Mix**. Double-click a panel divider to reset its size.
+With nothing selected, the inspector shows **Markers**, **Mix**, and **Keys**. Double-click a panel divider to reset its size.
 
 ### Set the canvas and frame rate
 

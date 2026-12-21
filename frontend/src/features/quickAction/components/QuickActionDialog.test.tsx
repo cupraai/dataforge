@@ -317,4 +317,19 @@ describe("QuickActionDialog", () => {
       .querySelector(".quick-action__option-detail mark");
     expect(detail).toHaveTextContent("renders");
   });
+
+  it("offers direct navigation when an absolute folder path is pasted", async () => {
+    const user = userEvent.setup();
+    const onNavigateFolder = vi.fn<(path: string) => void>();
+    const { onClose } = renderBar({ onNavigateFolder });
+
+    await user.type(screen.getByRole("combobox"), '"D:\\Datasets\\portraits"');
+    const option = screen.getByRole("option", { name: /Open folder: portraits/ });
+    expect(option).toHaveTextContent("D:\\Datasets\\portraits");
+
+    await user.keyboard("{Enter}");
+
+    expect(onNavigateFolder).toHaveBeenCalledWith("D:\\Datasets\\portraits");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

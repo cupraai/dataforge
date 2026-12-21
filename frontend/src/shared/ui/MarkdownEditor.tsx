@@ -39,7 +39,6 @@ function ToolbarButton({ icon, title, onClick }: ToolbarButtonProps) {
       size="xs"
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      tabIndex={-1}
     />
   );
 }

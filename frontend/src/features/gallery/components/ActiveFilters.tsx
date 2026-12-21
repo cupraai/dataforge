@@ -28,10 +28,14 @@ interface ActiveFiltersProps {
   filter: ItemFilter;
   mediaTypeFilter: MediaTypeFilter;
   fileFilter: FileFilter;
+  aspectFilter?: string | null;
+  extensionFilter?: string | null;
   ranges: GalleryRanges;
   onFilterChange: (value: ItemFilter) => void;
   onMediaTypeFilterChange: (value: MediaTypeFilter) => void;
   onFileFilterChange: (value: FileFilter) => void;
+  onAspectFilterChange?: (value: string | null) => void;
+  onExtensionFilterChange?: (value: string | null) => void;
   onRangeChange: (axis: RangeAxis, range: GalleryRange | null) => void;
   /** Every axis and range; the search has its own clear button. */
   onClearFilters: () => void;
@@ -42,10 +46,14 @@ export function ActiveFilters({
   filter,
   mediaTypeFilter,
   fileFilter,
+  aspectFilter = null,
+  extensionFilter = null,
   ranges,
   onFilterChange,
   onMediaTypeFilterChange,
   onFileFilterChange,
+  onAspectFilterChange,
+  onExtensionFilterChange,
   onRangeChange,
   onClearFilters,
 }: ActiveFiltersProps) {
@@ -57,12 +65,15 @@ export function ActiveFilters({
     filter !== "all" ||
     mediaTypeFilter !== "all" ||
     fileFilter !== "all" ||
+    aspectFilter !== null ||
+    extensionFilter !== null ||
     activeRanges.length > 0;
   if (!anyFilter) return null;
   const captionLabel = FILTER_OPTIONS.find((option) => option.value === filter)?.label;
   const mediaTypeLabel = MEDIA_TYPE_FILTER_OPTIONS.find(
     (option) => option.value === mediaTypeFilter,
   )?.label;
+  const extensionLabel = extensionFilter ? extensionFilter.replace(/^\./, "").toUpperCase() : null;
 
   return (
     <div className="active-filters">
@@ -97,6 +108,28 @@ export function ActiveFilters({
           size="xs"
         >
           {fileFilterLabel(fileFilter)}
+        </Button>
+      )}
+      {aspectFilter && onAspectFilterChange && (
+        <Button
+          iconEnd={iconX}
+          onClick={() => onAspectFilterChange(null)}
+          aria-label={`Remove aspect ratio filter: ${aspectFilter}`}
+          variant="primary"
+          size="xs"
+        >
+          {`Aspect ${aspectFilter}`}
+        </Button>
+      )}
+      {extensionLabel && onExtensionFilterChange && (
+        <Button
+          iconEnd={iconX}
+          onClick={() => onExtensionFilterChange(null)}
+          aria-label={`Remove format filter: ${extensionLabel}`}
+          variant="primary"
+          size="xs"
+        >
+          {extensionLabel}
         </Button>
       )}
       {activeRanges.map(({ axis, range }) => (
