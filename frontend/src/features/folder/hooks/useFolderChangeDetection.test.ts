@@ -189,6 +189,26 @@ describe("useFolderChangeDetection", () => {
       await flush();
       expect(api.fetchFolderChanges).toHaveBeenCalledTimes(1);
     });
+
+    it("refreshes the open folder and starred subfolder covers on cross-tab star events", async () => {
+      const stream = installFakeEventSource();
+      const { client } = renderDetection();
+      client.setQueryData(folderKeys.coverOrder(PATH), "starred");
+      await connect(stream);
+      vi.mocked(api.fetchFolderChanges).mockResolvedValue(delta("fp-starred"));
+
+      act(() => stream.push({ type: "stars" }));
+      await flush();
+
+      expect(api.fetchFolderChanges).toHaveBeenCalledExactlyOnceWith(
+        PATH,
+        "fp-v1",
+        expect.any(AbortSignal),
+        false,
+      );
+      expect(heldFingerprint(client)).toBe("fp-starred");
+      expect(client.getQueryData(folderKeys.recount(PATH))).toBe("fp-v1");
+    });
   });
 
   it("keeps a change made elsewhere when the tab wrote to the folder itself", async () => {

@@ -23,6 +23,7 @@ import {
   outputDimensions,
   rotateBy,
   specsEqual,
+  swapsAxes,
   toImageEditSpec,
   type ImageEditDraft,
 } from "@/features/gallery/lib/imageEdit";
@@ -102,9 +103,10 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const draftRef = useLatestRef(draft);
   const savedSpecRef = useLatestRef(savedSpec);
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
+  const turnedRef = useLatestRef(swapsAxes(draft.rotate));
 
   const { setMasks, setCrop, selectAspect, setEffect, setScale, updateAdjust } =
-    useEditDraftSetters({ setDraft, sourceRef, setAspectId, setCropActive });
+    useEditDraftSetters({ setDraft, sourceRef, turnedRef, setAspectId, setCropActive });
 
   const {
     clearSelection: clearMaskSelection,
@@ -145,7 +147,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     (spec: ImageEditSpec | null) => {
       const seeded = draftFromSpec(spec);
       setDraft(seeded);
-      setAspectId(aspectIdForCrop(seeded.crop, sourceRef.current));
+      setAspectId(aspectIdForCrop(seeded.crop, sourceRef.current, swapsAxes(seeded.rotate)));
       clearMaskSelection();
     },
     [clearMaskSelection, sourceRef],
@@ -176,19 +178,38 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     };
   }, [editMode, mountedRef, path, seedDraft, setHasBackup, sized]);
 
-  const turn = useCallback((turns: number) => {
-    setDraft((current) => ({ ...current, rotate: rotateBy(current.rotate, turns) }));
-  }, []);
+  const aspectIdRef = useLatestRef(aspectId);
+  const turn = useCallback(
+    (turns: number) => {
+      const nextRotate = rotateBy(draftRef.current.rotate, turns);
+      setDraft((current) => ({ ...current, rotate: rotateBy(current.rotate, turns) }));
+      if (aspectIdRef.current !== "free") {
+        setAspectId(
+          aspectIdForCrop(draftRef.current.crop, sourceRef.current, swapsAxes(nextRotate)),
+        );
+      }
+    },
+    [aspectIdRef, draftRef, sourceRef],
+  );
 
   const rotateClockwise = useCallback(() => turn(1), [turn]);
   const rotateCounterClockwise = useCallback(() => turn(-1), [turn]);
 
+  // Mirror runs before rotate in the render pipeline, so a quarter turn swaps screen flip axes.
   const toggleMirrorH = useCallback(() => {
-    setDraft((current) => ({ ...current, mirrorH: !current.mirrorH }));
+    setDraft((current) =>
+      swapsAxes(current.rotate)
+        ? { ...current, mirrorV: !current.mirrorV }
+        : { ...current, mirrorH: !current.mirrorH },
+    );
   }, []);
 
   const toggleMirrorV = useCallback(() => {
-    setDraft((current) => ({ ...current, mirrorV: !current.mirrorV }));
+    setDraft((current) =>
+      swapsAxes(current.rotate)
+        ? { ...current, mirrorH: !current.mirrorH }
+        : { ...current, mirrorV: !current.mirrorV },
+    );
   }, []);
 
   const requestSuggestion = useCallback(
@@ -314,7 +335,11 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     cropActive,
     ...maskControls,
     aspectId,
-    aspectRatio: cropAspectRatio(aspectId, { width: sourceWidth, height: sourceHeight }),
+    aspectRatio: cropAspectRatio(
+      aspectId,
+      { width: sourceWidth, height: sourceHeight },
+      swapsAxes(draft.rotate),
+    ),
     orientation: orientationOf(draft),
     outputWidth: output.width,
     outputHeight: output.height,

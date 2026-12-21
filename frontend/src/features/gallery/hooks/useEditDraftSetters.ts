@@ -21,6 +21,7 @@ export interface PictureEditDraft extends AdjustDraft {
 interface EditDraftSetterOptions<D extends PictureEditDraft> {
   setDraft: Dispatch<SetStateAction<D>>;
   sourceRef: RefObject<Size>;
+  turnedRef?: RefObject<boolean>;
   setAspectId: (aspectId: string) => void;
   setCropActive: (active: boolean) => void;
 }
@@ -29,6 +30,7 @@ interface EditDraftSetterOptions<D extends PictureEditDraft> {
 export function useEditDraftSetters<D extends PictureEditDraft>({
   setDraft,
   sourceRef,
+  turnedRef,
   setAspectId,
   setCropActive,
 }: EditDraftSetterOptions<D>) {
@@ -52,7 +54,7 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
       setAspectId(nextAspectId);
 
       // Free only releases the lock; keep the rectangle the user already shaped.
-      const ratio = cropAspectRatio(nextAspectId, sourceRef.current);
+      const ratio = cropAspectRatio(nextAspectId, sourceRef.current, turnedRef?.current ?? false);
       if (ratio === null) return;
 
       setCropActive(true);
@@ -61,7 +63,7 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
       if (!Number.isFinite(frame) || frame <= 0) return;
       setDraft((current) => ({ ...current, crop: cropForAspect(ratio / frame) }));
     },
-    [setAspectId, setCropActive, setDraft, sourceRef],
+    [setAspectId, setCropActive, setDraft, sourceRef, turnedRef],
   );
 
   const setEffect = useCallback(

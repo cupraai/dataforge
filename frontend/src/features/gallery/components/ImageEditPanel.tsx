@@ -164,7 +164,7 @@ export function ImageEditPanel({ edit, busy, onRevertRequested }: ImageEditPanel
               </ToolPresets>
               <ToolPresets label="Mirror">
                 <PresetButton
-                  active={edit.draft.mirrorH}
+                  active={swapsAxes(edit.draft.rotate) ? edit.draft.mirrorV : edit.draft.mirrorH}
                   disabled={locked}
                   onClick={edit.toggleMirrorH}
                 >
@@ -172,7 +172,7 @@ export function ImageEditPanel({ edit, busy, onRevertRequested }: ImageEditPanel
                   Flip horizontal
                 </PresetButton>
                 <PresetButton
-                  active={edit.draft.mirrorV}
+                  active={swapsAxes(edit.draft.rotate) ? edit.draft.mirrorH : edit.draft.mirrorV}
                   disabled={locked}
                   onClick={edit.toggleMirrorV}
                 >

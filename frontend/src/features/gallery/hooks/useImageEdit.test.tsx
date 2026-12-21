@@ -200,6 +200,29 @@ describe("useImageEdit", () => {
       expect(result.current.draft).toMatchObject({ mirrorH: true, mirrorV: true });
     });
 
+    it("mirrors along the visible axes when the image is turned a quarter", async () => {
+      const { result } = await renderReady();
+
+      act(() => result.current.rotateClockwise());
+      // A 90-degree turn swaps source axes, so a screen horizontal flip toggles mirrorV.
+      act(() => result.current.toggleMirrorH());
+      expect(result.current.draft).toMatchObject({ rotate: 90, mirrorH: false, mirrorV: true });
+
+      act(() => result.current.toggleMirrorV());
+      expect(result.current.draft).toMatchObject({ rotate: 90, mirrorH: true, mirrorV: true });
+    });
+
+    it("applies named crop aspects in visible orientation after a quarter turn", async () => {
+      const { result } = await renderReady();
+
+      act(() => result.current.rotateClockwise());
+      act(() => result.current.selectAspect("16:9"));
+
+      expect(result.current.aspectId).toBe("16:9");
+      expect(result.current.outputWidth / result.current.outputHeight).toBeCloseTo(16 / 9, 2);
+      expect(result.current.aspectRatio).toBeCloseTo(9 / 16);
+    });
+
     it("brings the handles out when a shape is picked, and shapes the rectangle", async () => {
       const { result } = await renderReady();
 
@@ -562,7 +585,7 @@ describe("useImageEdit", () => {
 
       await waitFor(() => expect(applyMock).toHaveBeenCalled());
       expect(applyMock.mock.calls[0][0]).toBe(PHOTO);
-      expect(applyMock.mock.calls[0][1]).toEqual(spec({ rotate: 90, mirror_h: true }));
+      expect(applyMock.mock.calls[0][1]).toEqual(spec({ rotate: 90, mirror_v: true }));
       await waitFor(() => expect(onEdited).toHaveBeenCalled());
       expect(setEditMode).not.toHaveBeenCalled();
     });

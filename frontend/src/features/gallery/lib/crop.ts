@@ -158,10 +158,20 @@ export function resizeCrop(
   return clampCrop({ x, y, width, height }, min);
 }
 
-/** The width/height lock for an aspect id, or null when it locks nothing or the size is unknown. */
-export function cropAspectRatio(aspectId: string, source: Size): number | null {
+/**
+ * Stored-pixel width/height lock for an aspect id, or null when unlocked or unsized. A quarter
+ * turn swaps visible axes, so named presets invert in source space while Original keeps the frame.
+ */
+export function cropAspectRatio(
+  aspectId: string,
+  source: Size,
+  quarterTurn = false,
+): number | null {
   const ratio = CROP_ASPECTS.find((aspect) => aspect.id === aspectId)?.ratio ?? null;
-  if (ratio !== "source") return ratio;
+  if (ratio !== "source") {
+    if (ratio === null) return null;
+    return quarterTurn ? 1 / ratio : ratio;
+  }
   const own = source.width / source.height;
   return Number.isFinite(own) && own > 0 ? own : null;
 }
@@ -170,13 +180,13 @@ export function cropAspectRatio(aspectId: string, source: Size): number | null {
  * Restores the aspect lock from a stored spec so the first drag cannot break the ratio. An
  * uncropped frame is the source's own shape, so it locks to Original, the editor's default.
  */
-export function aspectIdForCrop(crop: CropRect, source: Size): string {
+export function aspectIdForCrop(crop: CropRect, source: Size, quarterTurn = false): string {
   const width = source.width * crop.width;
   const height = source.height * crop.height;
   if (isIdentityCrop(crop)) return ORIGINAL_ASPECT_ID;
   if (!(width > 0) || !(height > 0)) return "free";
 
-  const ratio = width / height;
+  const ratio = quarterTurn ? height / width : width / height;
   const near = (candidate: number | null) =>
     candidate !== null && Math.abs(candidate - ratio) <= ASPECT_TOLERANCE * ratio;
   // Named presets win, so a 16:9 crop of a 16:9 source still reads as 16:9.
@@ -184,7 +194,8 @@ export function aspectIdForCrop(crop: CropRect, source: Size): string {
     (aspect) => typeof aspect.ratio === "number" && near(aspect.ratio),
   );
   if (match) return match.id;
-  return near(cropAspectRatio(ORIGINAL_ASPECT_ID, source)) ? ORIGINAL_ASPECT_ID : "free";
+  const own = quarterTurn ? source.height / source.width : source.width / source.height;
+  return near(Number.isFinite(own) && own > 0 ? own : null) ? ORIGINAL_ASPECT_ID : "free";
 }
 
 export function cropForAspect(ratio: number): CropRect {

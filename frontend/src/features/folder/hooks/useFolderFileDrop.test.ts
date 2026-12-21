@@ -12,8 +12,8 @@ const FOLDER_B = "/datasets/b";
 
 function dropOf(files: File[]): DragEvent {
   return {
-    preventDefault: () => {},
-    dataTransfer: { types: ["Files"], files, dropEffect: "none" },
+    preventDefault: vi.fn<() => void>(),
+    dataTransfer: { types: ["Files"], files, dropEffect: "copy" },
   } as unknown as DragEvent;
 }
 
@@ -33,16 +33,16 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function renderDrop(folderPath: string) {
+function renderDrop(folderPath: string, enabled = true) {
   return renderHook(
-    ({ path }) =>
+    ({ path, isEnabled }) =>
       useFolderFileDrop({
         folderPath: path,
         folderLabel: "Photos",
-        enabled: true,
+        enabled: isEnabled,
         onImported: () => {},
       }),
-    { initialProps: { path: folderPath }, wrapper: AppProviders },
+    { initialProps: { path: folderPath, isEnabled: enabled }, wrapper: AppProviders },
   );
 }
 
@@ -64,7 +64,7 @@ describe("useFolderFileDrop", () => {
     const view = renderDrop(FOLDER_A);
 
     act(() => view.result.current.dropZone.onDrop(dropOf([photo()])));
-    view.rerender({ path: FOLDER_B });
+    view.rerender({ path: FOLDER_B, isEnabled: true });
     await act(async () => preview.resolve(conflictPreview(["photo.png"])));
 
     expect(view.result.current.overlay).toBeNull();
@@ -80,7 +80,7 @@ describe("useFolderFileDrop", () => {
     const prompt = view.result.current.overlay;
     expect(prompt).not.toBeNull();
 
-    view.rerender({ path: FOLDER_B });
+    view.rerender({ path: FOLDER_B, isEnabled: true });
     expect(view.result.current.overlay).toBeNull();
     // A confirm still in flight from the closed prompt imports nothing.
     act(() => prompt?.onReplaceExisting());
@@ -141,5 +141,50 @@ describe("useFolderFileDrop", () => {
     await act(async () => pending.resolve({ copied: [], skipped: [], rejected: [] }));
 
     expect(importFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("prevents browser navigation when files are dropped while disabled or mid-preview", async () => {
+    const preview = deferred<FileImportPreviewResponse>();
+    const previewSpy = vi.spyOn(api, "previewFileImport").mockReturnValue(preview.promise);
+    const view = renderDrop(FOLDER_A, false);
+
+    const disabledOver = dropOf([photo()]);
+    const disabledDrop = dropOf([photo()]);
+    act(() => {
+      view.result.current.dropZone.onDragOver(disabledOver);
+      view.result.current.dropZone.onDrop(disabledDrop);
+    });
+    expect(disabledOver.preventDefault).toHaveBeenCalledTimes(1);
+    expect(disabledOver.dataTransfer.dropEffect).toBe("none");
+    expect(disabledDrop.preventDefault).toHaveBeenCalledTimes(1);
+    expect(previewSpy).not.toHaveBeenCalled();
+
+    view.rerender({ path: FOLDER_A, isEnabled: true });
+    const firstDrop = dropOf([photo()]);
+    const secondDrop = dropOf([photo()]);
+    act(() => {
+      view.result.current.dropZone.onDrop(firstDrop);
+      view.result.current.dropZone.onDrop(secondDrop);
+    });
+    expect(secondDrop.preventDefault).toHaveBeenCalledTimes(1);
+    expect(previewSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => preview.resolve(newFilesPreview([])));
+  });
+
+  it("clears an active drag overlay when the folder changes or drop is disabled", () => {
+    const view = renderDrop(FOLDER_A, true);
+
+    act(() => view.result.current.dropZone.onDragEnter(dropOf([photo()])));
+    expect(view.result.current.dropZone.active).toBe(true);
+
+    view.rerender({ path: FOLDER_B, isEnabled: true });
+    expect(view.result.current.dropZone.active).toBe(false);
+
+    act(() => view.result.current.dropZone.onDragEnter(dropOf([photo()])));
+    expect(view.result.current.dropZone.active).toBe(true);
+
+    view.rerender({ path: FOLDER_B, isEnabled: false });
+    expect(view.result.current.dropZone.active).toBe(false);
   });
 });

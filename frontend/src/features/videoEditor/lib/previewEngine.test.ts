@@ -698,4 +698,83 @@ describe("PreviewEngine seeking", () => {
 
     expect(engine.mediaProblems).toEqual([{ sourceId: "tone", kind: "stalled" }]);
   });
+
+  it("disposes WebGL adjusters when their clips are removed from the project", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(360);
+    const fake = {
+      setLut: vi.fn<AdjustRenderer["setLut"]>(),
+      setSource: vi.fn<AdjustRenderer["setSource"]>(),
+      render: vi.fn<AdjustRenderer["render"]>(),
+      dispose: vi.fn<AdjustRenderer["dispose"]>(),
+    };
+    vi.spyOn(AdjustRenderer, "create").mockReturnValue(fake as unknown as AdjustRenderer);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn<() => void>(),
+    } as unknown as CanvasRenderingContext2D);
+    engine.attach(recordingCanvas().canvas);
+
+    const graded = makeProject({
+      sources: [makeSource("still", "still.png", "image")],
+      clips: [
+        makeClip("c1", "v1", 0, 4, {
+          kind: "image",
+          source_id: "still",
+          adjust: { ...RESTING_ADJUST, exposure: 0.4 },
+        }),
+      ],
+    });
+    engine.setProject(graded, located());
+    engine.seek(1);
+    expect(fake.dispose).not.toHaveBeenCalled();
+
+    engine.setProject(makeProject({ sources: graded.sources, clips: [] }), located());
+    expect(fake.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes a suspended AudioContext when playback starts", () => {
+    const resume = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const close = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const node = {
+      connect: vi.fn<() => void>(),
+      disconnect: vi.fn<() => void>(),
+      gain: { value: 1 },
+      channelCount: 2,
+      channelCountMode: "explicit",
+      channelInterpretation: "speakers",
+      fftSize: 256,
+    };
+    class FakeAudioContext {
+      state: AudioContextState = "suspended";
+      destination = node;
+      resume = resume;
+      close = close;
+      createGain() {
+        return { ...node };
+      }
+      createChannelSplitter() {
+        return { ...node };
+      }
+      createAnalyser() {
+        return { ...node };
+      }
+      createMediaElementSource() {
+        return { ...node };
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+
+    try {
+      engine.setProject(shotWithSound(), located());
+      engine.play();
+      expect(resume).toHaveBeenCalledTimes(1);
+
+      engine.pause();
+      engine.play();
+      expect(resume).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

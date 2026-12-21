@@ -131,7 +131,7 @@ export function useAutomationDialogOverlays({
     openRevisionRef.current += 1;
   }, [folderPath]);
 
-  /** Closes the dialog, then starts its job; a rejection is already reported by the context. */
+  /** Keeps the dialog open until a real run is accepted, so a refusal preserves typed inputs. */
   const startJobFromDialog = useCallback(
     <T extends JobType>(
       jobType: T,
@@ -139,8 +139,19 @@ export function useAutomationDialogOverlays({
       folderWide = FOLDER_WIDE_JOBS.has(jobType),
     ) => {
       if (!folderPath || (!editingStep && !folderWide && snapshot?.paths?.length === 0)) return;
-      closeDialog();
-      startJob(jobType, folderPath, body, folderWide ? undefined : snapshot?.paths).catch(() => {});
+      if (editingStep) {
+        closeDialog();
+        startJob(jobType, folderPath, body, folderWide ? undefined : snapshot?.paths).catch(
+          () => {},
+        );
+        return;
+      }
+      const revision = openRevisionRef.current;
+      void startJob(jobType, folderPath, body, folderWide ? undefined : snapshot?.paths)
+        .then((job) => {
+          if (job && revision === openRevisionRef.current) closeDialog();
+        })
+        .catch(() => {});
     },
     [closeDialog, editingStep, folderPath, snapshot, startJob],
   );

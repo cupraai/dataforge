@@ -470,6 +470,26 @@ describe("useAutomationDialogOverlays", () => {
     );
   });
 
+  it("keeps the dialog open when starting a job is refused so typed inputs survive", async () => {
+    const { result, startJob } = setupOverlays();
+
+    await act(async () => {
+      result.current.openDialogForJobType("set_captions");
+    });
+    expect(result.current.dialogs.setCaptions.open).toBe(true);
+
+    startJob.mockResolvedValueOnce(null);
+    await act(async () => {
+      result.current.dialogs.setCaptions.onConfirm("Keep this text", false, "ideogram");
+    });
+    expect(result.current.dialogs.setCaptions.open).toBe(true);
+
+    await act(async () => {
+      result.current.dialogs.setCaptions.onConfirm("Keep this text", false, "ideogram");
+    });
+    expect(result.current.dialogs.setCaptions.open).toBe(false);
+  });
+
   it.each([
     ["replace earlier adjustments", true, false],
     ["reset mode", false, true],

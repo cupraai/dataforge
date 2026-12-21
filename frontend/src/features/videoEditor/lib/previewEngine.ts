@@ -144,6 +144,28 @@ export class PreviewEngine {
       if (!live.has(id)) this.release(this.videos, id, element);
     for (const [id, element] of this.audios)
       if (!live.has(id)) this.release(this.audios, id, element);
+    for (const [id, slot] of this.adjusters) {
+      if (!live.has(id)) {
+        slot.renderer?.dispose();
+        this.adjusters.delete(id);
+      }
+    }
+    const liveImages = new Set<string>();
+    for (const clip of project.clips) {
+      const url =
+        clip.kind === "title" && clip.title
+          ? titleImageUrl(clip.title, project.width, project.height)
+          : clip.kind === "image"
+            ? this.urlFor(clip)
+            : null;
+      if (url) liveImages.add(url);
+    }
+    for (const [url, image] of this.images) {
+      if (!liveImages.has(url)) {
+        image.removeAttribute("src");
+        this.images.delete(url);
+      }
+    }
     if (this.time > this.duration) this.time = this.duration;
     this.updateProblems();
     this.sync();
@@ -285,6 +307,8 @@ export class PreviewEngine {
     for (const [id, element] of this.audios) this.release(this.audios, id, element);
     for (const slot of this.adjusters.values()) slot.renderer?.dispose();
     this.adjusters.clear();
+    for (const image of this.images.values()) image.removeAttribute("src");
+    this.images.clear();
     void this.audioContext?.close().catch(() => undefined);
     this.audioContext = null;
     this.master = null;
@@ -554,7 +578,13 @@ export class PreviewEngine {
   }
 
   private ensureAudioContext(): void {
-    if (this.audioContext || typeof AudioContext === "undefined") return;
+    if (this.audioContext) {
+      if (this.audioContext.state === "suspended") {
+        void this.audioContext.resume().catch(() => undefined);
+      }
+      return;
+    }
+    if (typeof AudioContext === "undefined") return;
     try {
       const context = new AudioContext();
       // Every clip's gain feeds one master, which the meters read; mono sources count twice.
@@ -574,6 +604,9 @@ export class PreviewEngine {
       this.audioContext = context;
       this.master = master;
       this.meters = [meters[0], meters[1]];
+      if (context.state === "suspended") {
+        void context.resume().catch(() => undefined);
+      }
       for (const [id, element] of this.audios) this.connectGain(id, element);
     } catch {
       this.audioContext = null;

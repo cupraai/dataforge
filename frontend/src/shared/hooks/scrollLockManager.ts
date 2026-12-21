@@ -151,6 +151,13 @@ export function updateScrollLockClass(handle: symbol, lockClass: ScrollLockClass
   syncLockClass();
 }
 
+/** Keeps an active lock's saved scroll aligned with programmatic navigation underneath it. */
+export function syncSavedScrollTop(element: HTMLElement | null, top: number): void {
+  if (entries.length === 0) return;
+  if (element !== null && element !== scrollElement) return;
+  savedScrollY = top;
+}
+
 export function releaseScrollLock(handle: symbol): void {
   const index = entries.findIndex((item) => item.handle === handle);
   if (index === -1) return;

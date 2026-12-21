@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import * as imageEditApi from "@/features/gallery/api/imageEdit";
 import * as mediaApi from "@/features/gallery/api/media";
 import * as qualityApi from "@/features/gallery/api/quality";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -39,7 +40,7 @@ function renderDialog(items: GalleryItem[], index = 0) {
       onEdited={onEdited}
     />,
   );
-  return { onClose, onIndexChange, onDeleted };
+  return { onClose, onIndexChange, onDeleted, onEdited };
 }
 
 describe("QualityReviewDialog", () => {
@@ -85,16 +86,17 @@ describe("QualityReviewDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Edit photo.webp" })).toBeInTheDocument();
   });
 
-  it("keeps a file by clearing its findings, then moves on", async () => {
+  it("keeps a file by clearing its findings, refreshes the gallery, then moves on", async () => {
     const user = userEvent.setup();
     const dismiss = vi
       .spyOn(qualityApi, "dismissQualityFindings")
       .mockResolvedValue({ cleared: ["a.png"], failed: [] });
-    const { onIndexChange, onClose } = renderDialog([flagged("a.png"), flagged("b.png")]);
+    const { onIndexChange, onClose, onEdited } = renderDialog([flagged("a.png"), flagged("b.png")]);
 
     await user.click(screen.getByRole("button", { name: "Keep" }));
 
     expect(dismiss).toHaveBeenCalledWith([`${HOME_PATH}\\a.png`]);
+    expect(onEdited).toHaveBeenCalledTimes(1);
     expect(onIndexChange).toHaveBeenCalledWith(1);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -144,5 +146,49 @@ describe("QualityReviewDialog", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
 
     expect(onIndexChange.mock.calls).toEqual([[2], [0]]);
+  });
+
+  it("supports E to edit, Ctrl+Z/Ctrl+Shift+Z for draft history, and Ctrl+Enter to apply", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(imageEditApi, "fetchImageEditState").mockResolvedValue({
+      path: `${HOME_PATH}\\photo.png`,
+      has_backup: false,
+      spec: null,
+    });
+    const applyEdit = vi.spyOn(imageEditApi, "applyImageEdit").mockResolvedValue({
+      path: `${HOME_PATH}\\photo.png`,
+      size: 2048,
+      modified_at: "2026-03-15T15:00:00.000Z",
+      has_backup: true,
+      replaced_externally: false,
+      width: 600,
+      height: 800,
+    });
+    renderDialog([flagged("photo.png")]);
+
+    await user.keyboard("e");
+    const img = await screen.findByAltText("photo.png");
+    Object.defineProperty(img, "naturalWidth", { value: 800, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 600, configurable: true });
+    fireEvent.load(img);
+
+    await user.click(await screen.findByRole("tab", { name: "Rotate" }));
+    const rotateButton = await screen.findByRole("button", { name: "Rotate right" });
+    await waitFor(() => expect(rotateButton).toBeEnabled());
+    await user.click(rotateButton);
+
+    const applyButton = screen.getByRole("button", { name: "Apply" });
+    expect(applyButton).toBeEnabled();
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(applyButton).toBeDisabled();
+
+    await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(applyButton).toBeEnabled();
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => {
+      expect(applyEdit).toHaveBeenCalledTimes(1);
+    });
   });
 });

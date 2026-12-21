@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getScrollLockDepth, resetScrollLockManagerForTests } from "./scrollLockManager";
+import { settleScrollPosition } from "@/shared/lib/scrollSettle";
 import { useScrollLock } from "./useScrollLock";
 
 describe("useScrollLock", () => {
@@ -111,6 +112,7 @@ describe("useScrollLock", () => {
   });
 
   it("updates the lock class without releasing the handle", () => {
+    const removeSpy = vi.spyOn(document, "removeEventListener");
     const { rerender } = renderHook(
       ({ lockClass }: { lockClass: "gallery-item-dialog-open" | "issue-resolver-dialog-open" }) =>
         useScrollLock(true, lockClass),
@@ -122,5 +124,26 @@ describe("useScrollLock", () => {
     rerender({ lockClass: "issue-resolver-dialog-open" });
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(false);
     expect(document.documentElement.classList.contains("issue-resolver-dialog-open")).toBe(true);
+    const wheelRemoves = removeSpy.mock.calls.filter(([eventName]) => eventName === "wheel");
+    expect(wheelRemoves).toHaveLength(0);
+  });
+
+  it("keeps a new scroll position settled while a closing drawer still holds the lock", () => {
+    const scrollHost = document.createElement("main");
+    scrollHost.className = "main";
+    scrollHost.scrollTop = 1200;
+    document.body.appendChild(scrollHost);
+
+    const view = renderHook(() => useScrollLock(true, "jobs-dialog-open", { current: scrollHost }));
+
+    // A drawer navigates to another folder before its exit animation unmounts the lock.
+    const cancel = settleScrollPosition(scrollHost, 0);
+    expect(scrollHost.scrollTop).toBe(0);
+
+    view.unmount();
+    cancel();
+
+    expect(scrollHost.scrollTop).toBe(0);
+    scrollHost.remove();
   });
 });

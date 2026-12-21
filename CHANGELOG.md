@@ -31,6 +31,11 @@ version heading when a minor or major version is cut.
 - **Watermark** on videos, GIFs, and animated WebP files keeps apostrophes and punctuation such as commas, brackets, and semicolons in the text instead of dropping them or failing the encode.
 - **Settings** connection tests no longer send a saved Vision model API key to a different server address when the URL is changed, and the caption issue resolver no longer lets an unreadable caption be overwritten with an empty one.
 - Leaving or switching away from a video editor project no longer lets an in-flight autosave stamp onto another project or write back changes after exiting without saving or deleting the draft, and an unexpected UI render error now shows a recovery screen instead of a blank page.
+- Clicking **Keep** in Quality review now immediately clears the file's quality badge and findings in the gallery and inspector, and Quality review supports `E` to edit, `Ctrl+Z` / `Ctrl+Shift+Z` to undo or redo edits, `Ctrl+Enter` to apply edits, and zoom keys (`+`, `-`, `1`, `0`).
+- Zoom keys (`+`, `-`, `1`, `0`) in the inspector no longer zoom hidden images behind open dialogs or hijack the video editor's `+`/`-` timeline zoom shortcuts, and pruning training samples while a sample lightbox is open no longer leaves the Jobs drawer unresponsive.
+- Turning an image 90° or 270° in the editor now applies named crop aspect ratios and **Flip horizontal** / **Flip vertical** along the visible picture axes instead of the unrotated axes.
+- The video editor preview now releases WebGL contexts and cached title images when clips change and resumes suspended browser audio contexts so playback sound and the mix meter recover cleanly.
+- Automation dialogs now stay open until the server accepts the run (preserving typed prompts and settings if starting fails), starring files in another tab updates open folder views and starred folder mosaics, navigating from a closing drawer no longer snaps the new folder back to the previous scroll position, and dropping files while busy or in Starred view no longer navigates the browser tab away.
 
 ## 0.20.0 - 2026-12-17
 

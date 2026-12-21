@@ -29,7 +29,7 @@ export function TrainingSamples({
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [loadedPaths, setLoadedPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [missingPaths, setMissingPaths] = useState<ReadonlySet<string>>(() => new Set());
-  const openRef = useRef(false);
+  const reportedOpenRef = useRef(false);
 
   // Trainers prune older samples, so a listed file can be gone by the time it is fetched.
   const availableSamples = useMemo(
@@ -37,30 +37,30 @@ export function TrainingSamples({
     [missingPaths, round.samples],
   );
 
-  const setOpen = useCallback(
-    (index: number | null) => {
-      openRef.current = index !== null;
-      setOpenIndex(index);
-      onLightboxOpenChange?.(index !== null);
-    },
-    [onLightboxOpenChange],
-  );
+  // A poll or a missing file can drop samples out from under an open lightbox.
+  const activeIndex = openIndex !== null && openIndex < availableSamples.length ? openIndex : null;
+  if (openIndex !== activeIndex) setOpenIndex(null);
+
+  const isOpen = activeIndex !== null;
+  useEffect(() => {
+    if (reportedOpenRef.current === isOpen) return;
+    reportedOpenRef.current = isOpen;
+    onLightboxOpenChange?.(isOpen);
+  }, [isOpen, onLightboxOpenChange]);
 
   useEffect(
     () => () => {
-      if (openRef.current) onLightboxOpenChange?.(false);
+      if (reportedOpenRef.current) {
+        reportedOpenRef.current = false;
+        onLightboxOpenChange?.(false);
+      }
     },
     [onLightboxOpenChange],
   );
 
-  // A poll or a missing file can drop samples out from under an open lightbox.
-  useEffect(() => {
-    setOpenIndex((index) => {
-      if (index === null || index < availableSamples.length) return index;
-      openRef.current = false;
-      return null;
-    });
-  }, [availableSamples.length]);
+  const setOpen = useCallback((index: number | null) => {
+    setOpenIndex(index);
+  }, []);
 
   if (availableSamples.length === 0) return null;
 
@@ -104,11 +104,11 @@ export function TrainingSamples({
         </ul>
       </div>
 
-      {openIndex !== null && (
+      {activeIndex !== null && (
         <TrainingSampleDialog
           samples={availableSamples}
           title={at ? `Sample ${at}` : "Sample"}
-          index={openIndex}
+          index={activeIndex}
           onIndexChange={setOpenIndex}
           onClose={() => setOpen(null)}
         />

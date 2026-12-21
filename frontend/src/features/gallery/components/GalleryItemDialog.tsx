@@ -561,7 +561,12 @@ export function GalleryItemDialog({
   const editing = editMode && (canEditVideoItem || canEditImageItem || canEditAudioItem);
   // Open Fill owns Ctrl+Z for its strokes; text fields keep their own undo.
   const draftHistoryKeys = {
-    enabled: editing && !busy && !(activeEdit === imageEdit && imageEdit.fillActive),
+    enabled:
+      editing &&
+      !busy &&
+      !childOverlayOpen &&
+      !suspended &&
+      !(activeEdit === imageEdit && imageEdit.fillActive),
     whenLocked: true,
   };
   useGlobalShortcut(SHORTCUTS.editUndo, () => activeEdit.undoDraft(), draftHistoryKeys);
@@ -1072,7 +1077,7 @@ export function GalleryItemDialog({
               key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
               className="gallery-item-dialog__media-wrap"
               imgClassName="gallery-item-dialog__img"
-              zoomKeys
+              zoomKeys={!childOverlayOpen && !suspended && !busy}
               src={animationCapture.previewUrl ?? galleryItemMediaUrl(item)}
               alt={item.name}
               onLoad={(event) => {

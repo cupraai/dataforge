@@ -128,9 +128,9 @@ export function AppFolderContent({
               dropEnabled && fileDrop.active && "gallery-drop-zone--active",
             )}
             onDragEnter={dropEnabled ? fileDrop.onDragEnter : undefined}
-            onDragOver={dropEnabled ? fileDrop.onDragOver : undefined}
+            onDragOver={fileDrop.onDragOver}
             onDragLeave={dropEnabled ? fileDrop.onDragLeave : undefined}
-            onDrop={dropEnabled ? fileDrop.onDrop : undefined}
+            onDrop={fileDrop.onDrop}
           >
             <div ref={contentRef} className="gallery-drop-zone__content">
               {starred && unavailableStarredCount > 0 && (

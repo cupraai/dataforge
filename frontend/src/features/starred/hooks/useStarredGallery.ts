@@ -28,7 +28,12 @@ export function useStarredGallery(enabled: boolean) {
   );
 
   useServerEvent((event) => {
-    if (enabled && event.type === "stars") void refresh();
+    if (event.type !== "stars") return;
+    void queryClient.invalidateQueries({
+      queryKey: starredKeys.listing,
+      exact: true,
+      refetchType: enabled ? "active" : "none",
+    });
   });
 
   const patchListing = useCallback(

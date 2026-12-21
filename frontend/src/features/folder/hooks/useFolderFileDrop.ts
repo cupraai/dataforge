@@ -39,8 +39,9 @@ export function useFolderFileDrop({
   const pendingRef = useRef<PendingImport | null>(null);
   // Bumped on navigation so a preview answered for the previous folder is dropped.
   const generationRef = useRef(0);
-  // Synchronous, unlike `importing`: a double click must not send the upload twice.
+  // Synchronous, unlike `importing`: a double click or overlapping drop must not run twice.
   const busyRef = useRef(false);
+  const previewingRef = useRef(false);
   const notify = useNotify();
   const reportFailure = useCallback(
     (error: unknown) =>
@@ -51,11 +52,21 @@ export function useFolderFileDrop({
     [notify],
   );
 
-  if (useChanged(folderPath)) setOverwritePrompt(null);
+  if (useChanged(folderPath)) {
+    setOverwritePrompt(null);
+    setIsDragActive(false);
+  }
+  if (!enabled && isDragActive) {
+    setIsDragActive(false);
+  }
   useEffect(() => {
     generationRef.current += 1;
     pendingRef.current = null;
+    dragDepthRef.current = 0;
   }, [folderPath]);
+  useEffect(() => {
+    if (!enabled) dragDepthRef.current = 0;
+  }, [enabled]);
 
   const resetDragState = useCallback(() => {
     dragDepthRef.current = 0;
@@ -91,7 +102,7 @@ export function useFolderFileDrop({
 
   const beginImport = useCallback(
     async (files: File[]) => {
-      if (!folderPath || !enabled || importing) {
+      if (!folderPath || !enabled || importing || busyRef.current || previewingRef.current) {
         return;
       }
 
@@ -103,6 +114,7 @@ export function useFolderFileDrop({
 
       const destination = folderPath;
       const generation = generationRef.current;
+      previewingRef.current = true;
 
       try {
         const preview = await previewFileImport(
@@ -132,6 +144,8 @@ export function useFolderFileDrop({
       } catch (error) {
         reportFailure(error);
         resetDragState();
+      } finally {
+        previewingRef.current = false;
       }
     },
     [enabled, folderPath, importing, reportFailure, resetDragState, runImport],
@@ -139,15 +153,15 @@ export function useFolderFileDrop({
 
   const onDragEnter = useCallback(
     (event: DragEvent) => {
-      if (!enabled || importing) {
-        return;
-      }
-
       if (!isExternalFileDrag(event.dataTransfer)) {
         return;
       }
 
       event.preventDefault();
+      if (!enabled || importing || busyRef.current || previewingRef.current) {
+        return;
+      }
+
       dragDepthRef.current += 1;
       setIsDragActive(true);
     },
@@ -156,15 +170,16 @@ export function useFolderFileDrop({
 
   const onDragOver = useCallback(
     (event: DragEvent) => {
-      if (!enabled || importing) {
-        return;
-      }
-
       if (!isExternalFileDrag(event.dataTransfer)) {
         return;
       }
 
       event.preventDefault();
+      if (!enabled || importing || busyRef.current || previewingRef.current) {
+        event.dataTransfer.dropEffect = "none";
+        return;
+      }
+
       event.dataTransfer.dropEffect = "copy";
       setIsDragActive(true);
     },
@@ -173,7 +188,7 @@ export function useFolderFileDrop({
 
   const onDragLeave = useCallback(
     (event: DragEvent) => {
-      if (!enabled || importing) {
+      if (!enabled || importing || !isExternalFileDrag(event.dataTransfer)) {
         return;
       }
 
@@ -188,10 +203,6 @@ export function useFolderFileDrop({
 
   const onDrop = useCallback(
     (event: DragEvent) => {
-      if (!enabled || importing) {
-        return;
-      }
-
       if (!isExternalFileDrag(event.dataTransfer)) {
         resetDragState();
         return;
@@ -199,6 +210,10 @@ export function useFolderFileDrop({
 
       event.preventDefault();
       resetDragState();
+      if (!enabled || importing || busyRef.current || previewingRef.current) {
+        return;
+      }
+
       void beginImport(Array.from(event.dataTransfer.files));
     },
     [beginImport, enabled, importing, resetDragState],

@@ -26,6 +26,7 @@ import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/shared/lib/captionSidecar";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
+import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import {
   iconArrowUpRight,
   iconCircleAlert,
@@ -252,13 +253,14 @@ export function QualityReviewDialog({
         setError(`Could not clear the findings for ${item.name}.`);
         return;
       }
+      onEdited();
       settle(item.path, "kept");
     } catch (caught) {
       setError(formatApiError(caught));
     } finally {
       setPending(null);
     }
-  }, [busy, item, itemChecking, outcome, settle]);
+  }, [busy, item, itemChecking, onEdited, outcome, settle]);
 
   const requestKeep = useCallback(() => {
     void guard(handleKeep);
@@ -278,6 +280,25 @@ export function QualityReviewDialog({
 
   // Escape steps back to viewing first; DialogShell stands down via escape="none".
   useEscapeKey(exitEditMode, editing && !busy && !childOverlayOpen);
+
+  // Open Fill owns Ctrl+Z for its strokes; text fields keep their own undo.
+  const draftHistoryKeys = {
+    enabled:
+      editing &&
+      !busy &&
+      !childOverlayOpen &&
+      !parentSuspended &&
+      !(activeEdit === imageEdit && imageEdit.fillActive),
+    whenLocked: true,
+  };
+  useGlobalShortcut(SHORTCUTS.editUndo, () => activeEdit.undoDraft(), draftHistoryKeys);
+  useGlobalShortcut(SHORTCUTS.editRedo, () => activeEdit.redoDraft(), draftHistoryKeys);
+
+  const applyEditFromKeys = useCallback(() => {
+    if (activeEdit.ready && !activeEdit.applying && activeEdit.dirty && !activeEdit.pending) {
+      activeEdit.apply();
+    }
+  }, [activeEdit]);
 
   const handleDelete = useCallback(async () => {
     if (!item || busy || outcome) return;
@@ -312,8 +333,15 @@ export function QualityReviewDialog({
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      // The edit tools own the keys while they are open.
-      if (busy || editing || childOverlayOpen || parentSuspended) return;
+      if (busy || childOverlayOpen || parentSuspended) return;
+
+      if (editing) {
+        if (matchesShortcut(event, SHORTCUTS.applyEdit)) {
+          event.preventDefault();
+          applyEditFromKeys();
+        }
+        return;
+      }
 
       if (matchesShortcut(event, SHORTCUTS.resolveOrAccept)) {
         event.preventDefault();
@@ -321,6 +349,11 @@ export function QualityReviewDialog({
         return;
       }
       if (isEditableTarget(event)) return;
+      if (editKind && matchesShortcut(event, SHORTCUTS.editItem)) {
+        event.preventDefault();
+        toggleEditMode();
+        return;
+      }
       if (matchesShortcut(event, SHORTCUTS.deleteItem)) {
         event.preventDefault();
         requestDelete();
@@ -336,8 +369,10 @@ export function QualityReviewDialog({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [
+    applyEditFromKeys,
     busy,
     childOverlayOpen,
+    editKind,
     editing,
     goTo,
     handleKeep,
@@ -345,6 +380,7 @@ export function QualityReviewDialog({
     parentSuspended,
     queue.length,
     requestDelete,
+    toggleEditMode,
   ]);
 
   if (!item) return null;
@@ -513,6 +549,7 @@ export function QualityReviewDialog({
                 key={item.path}
                 className="quality-review-dialog__media-wrap"
                 imgClassName="quality-review-dialog__img"
+                zoomKeys={!childOverlayOpen && !parentSuspended && !busy}
                 src={galleryItemMediaUrl(item)}
                 alt={item.name}
                 onLoad={(event) => {

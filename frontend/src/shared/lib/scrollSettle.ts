@@ -1,3 +1,5 @@
+import { syncSavedScrollTop } from "@/shared/hooks/scrollLockManager";
+
 const DEFAULT_TIMEOUT_MS = 1000;
 
 export interface ScrollSettleOptions {
@@ -9,6 +11,7 @@ export function settleScrollPosition(
   target: number,
   { timeoutMs = DEFAULT_TIMEOUT_MS }: ScrollSettleOptions = {},
 ): () => void {
+  syncSavedScrollTop(element, target);
   let finished = false;
   let rafId = 0;
 

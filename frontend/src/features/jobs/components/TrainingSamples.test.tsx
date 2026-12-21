@@ -162,13 +162,20 @@ describe("TrainingSamples", () => {
 
   it("closes the lightbox when a poll drops the open sample", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<TrainingSamples round={makeSamples(3)} />);
+    const onLightboxOpenChange = vi.fn<(open: boolean) => void>();
+    const { rerender } = render(
+      <TrainingSamples round={makeSamples(3)} onLightboxOpenChange={onLightboxOpenChange} />,
+    );
 
     await user.click(screen.getByRole("button", { name: "View training sample 3 of 3" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onLightboxOpenChange).toHaveBeenLastCalledWith(true);
 
-    rerender(<TrainingSamples round={makeSamples(2)} />);
+    rerender(
+      <TrainingSamples round={makeSamples(2)} onLightboxOpenChange={onLightboxOpenChange} />,
+    );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onLightboxOpenChange).toHaveBeenLastCalledWith(false);
   });
 });

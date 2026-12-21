@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
-import { folderKeys, folderQueryOptions } from "@/features/folder/lib/folderQuery";
+import {
+  folderKeys,
+  folderQueryOptions,
+  oweSubfolderRecount,
+} from "@/features/folder/lib/folderQuery";
 import { useServerEvent } from "@/shared/events/serverEvents";
 import type { FolderResponse } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -80,7 +84,17 @@ export function useFolderChangeDetection(folderPath: string | undefined) {
   }, [heldFingerprint, schedule]);
 
   useServerEvent((event) => {
-    if (event.type !== "folder" || !folderPath || !live) return;
+    if (!folderPath || !live) return;
+
+    if (event.type === "stars") {
+      if (queryClient.getQueryData(folderKeys.coverOrder(folderPath)) === "starred") {
+        oweSubfolderRecount(queryClient, folderPath);
+      }
+      schedule();
+      return;
+    }
+
+    if (event.type !== "folder") return;
     // Watcher keys are folded; a just-navigated tab can still get an event for the old folder.
     if (!foldersMatch(event.path, folderPath)) return;
 

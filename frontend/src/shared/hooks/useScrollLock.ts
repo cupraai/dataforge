@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLatestRef } from "./useLatestRef";
 import {
   acquireScrollLock,
   releaseScrollLock,
@@ -12,6 +13,7 @@ export function useScrollLock(
   scrollElementRef?: RefObject<HTMLElement | null>,
 ): void {
   const handleRef = useRef<symbol | null>(null);
+  const lockClassRef = useLatestRef(lockClass);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -23,7 +25,7 @@ export function useScrollLock(
     }
 
     const scrollElement = scrollElementRef?.current ?? null;
-    handleRef.current = acquireScrollLock(lockClass, scrollElement);
+    handleRef.current = acquireScrollLock(lockClassRef.current, scrollElement);
 
     return () => {
       if (handleRef.current) {
@@ -31,7 +33,7 @@ export function useScrollLock(
         handleRef.current = null;
       }
     };
-  }, [active, lockClass, scrollElementRef]);
+  }, [active, lockClassRef, scrollElementRef]);
 
   useEffect(() => {
     if (!active || !handleRef.current) return;

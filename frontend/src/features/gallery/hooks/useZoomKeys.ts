@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
+import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
 
 export interface ZoomKeyActions {
   zoomIn: () => void;
@@ -19,10 +20,11 @@ const BINDINGS = [
 
 /** `+`, `-`, `1` and `0` for the one picture a view is about; never while typing. */
 export function useZoomKeys(enabled: boolean, actions: ZoomKeyActions): void {
+  const suspended = useContext(DialogSuspendedContext);
   const actionsRef = useLatestRef(actions);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || suspended) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTarget(event)) return;
       const hit = BINDINGS.find(([shortcut]) => matchesShortcut(event, shortcut));
@@ -32,5 +34,5 @@ export function useZoomKeys(enabled: boolean, actions: ZoomKeyActions): void {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actionsRef, enabled]);
+  }, [actionsRef, enabled, suspended]);
 }
