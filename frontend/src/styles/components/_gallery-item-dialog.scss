@@ -25,10 +25,6 @@
 
   @include dialog-paging-header;
 
-  &__title {
-    @include filename-type;
-  }
-
   &__selected {
     @include count-pill;
     flex-shrink: 0;

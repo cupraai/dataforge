@@ -1,14 +1,15 @@
-$dialog-backdrop-blur: 10px;
-
-$radius: 14px;
+$radius: 9px;
 $radius-xs: 4px;
-$radius-sm: 8px;
-$radius-md: 12px;
-$radius-lg-offset: 4px;
+$radius-media: 5px;
+$radius-sm: 6px;
+$radius-md: 9px;
+$radius-lg: 12px;
 $radius-pill: 999px;
-$control-height: 2.25rem;
-$control-height-sm: 2rem;
-$control-height-xs: 1.5rem;
+$control-height: 1.875rem;
+$control-height-sm: 1.875rem;
+$control-height-xs: 1.625rem;
+$control-height-lg: 2.25rem;
+$bar-height: 2.75rem;
 $panel-padding: 1.125rem;
 // The ring sits inside the edge; small marks get a detached ring and reserve `$focus-ring-space`.
 $focus-ring-width: 2px;
@@ -47,8 +48,8 @@ $icon-size-base: 1rem; // 16px — off-grid, kept for legibility
 $icon-size-lg: 1.5rem; // 24px — the grid itself
 $icon-size-xl: 2.25rem; // 36px — one and a half
 
-// A 2px stroke fills in the counters of a 12px glyph, so small icons draw lighter.
-$icon-stroke: 2px;
+// 1.75px stroke for standard icons; 12px glyphs stay lighter so counters stay open.
+$icon-stroke: 1.75px;
 $icon-stroke-sm: 1.5px;
 
 // Not visual order: the drawer outranks base dialogs because its header trigger sits behind every
@@ -67,33 +68,16 @@ $z-index-notification: 1200;
 // Blocks the whole app, notifications included, while the API is down.
 $z-index-backend-unavailable: 1300;
 
-// Motion: durations pair with --ease-standard; emphasized is for entrances that settle, exit for
-// leaving, spring for small pops and toggles (a damped spring, about 4% overshoot).
-$duration-instant: 0.1s;
-$duration-fast: 0.15s;
-$duration-base: 0.2s;
-$duration-moderate: 0.26s;
-$duration-slow: 0.35s;
+// Motion: 90ms answers the pointer, 160ms moves a surface. Nothing bounces.
+$duration-instant: 90ms;
+$duration-fast: 90ms;
+$duration-base: 160ms;
+$duration-moderate: 160ms;
+$duration-slow: 160ms;
 $ease-standard: cubic-bezier(0.2, 0, 0, 1);
-$ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
-$ease-exit: cubic-bezier(0.4, 0, 1, 1);
-$ease-spring: linear(
-  0,
-  0.053 4%,
-  0.178 8%,
-  0.333 12%,
-  0.492 16%,
-  0.637 20%,
-  0.786 25%,
-  0.895 30%,
-  0.978 36%,
-  1.021 42%,
-  1.038 50%,
-  1.03 60%,
-  1.013 72%,
-  1.002 85%,
-  1
-);
+$ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+$ease-exit: $ease-standard;
+$ease-spring: $ease-standard;
 $transition-fast: $duration-fast $ease-standard;
 // Periods of ongoing indicators, one-shot attention cues and hover flourishes, not state changes.
 $loop-spin: 0.9s;
@@ -120,35 +104,25 @@ $space-0_5: 0.125rem;
 $space-1: 0.25rem;
 $space-2: 0.5rem;
 
-// Bundled (`inter-ui` in main.tsx), so the app renders the same offline. The full Inter build:
-// the Google Fonts one leaves out the alternates `$font-features` turn on.
-$font-sans: InterVariable, system-ui, -apple-system, sans-serif;
-$font-mono: Consolas, ui-monospace, "Cascadia Mono", monospace;
-$font-features:
-  "cv11" 1,
-  "ss01" 1;
-$font-features-numeric:
-  "tnum" 1,
-  "cv11" 1,
-  "ss01" 1;
-// File names: a serifed I and a tailed l, so `Il1` in a name cannot be misread.
-$font-features-filename:
-  "cv11" 1,
-  "ss01" 1,
-  "ss04" 1;
+// Bundled (`@fontsource-variable/archivo` and `geist-mono` in main.tsx), so offline matches.
+$font-sans: "Archivo Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+$font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
 
-// Readouts drawn over media and timelines, below the reading scale: small boxes have no room.
-$text-3xs: 0.625rem;
-$text-2xs: 0.6875rem;
-$text-xs: 0.75rem;
-$text-sm: 0.875rem;
-$text-base: 1rem;
-$text-md: 1.125rem;
-$text-lg: 1.3125rem;
-$text-xl: 1.5rem;
+// Type scale (in rem so browser text size still applies). Nothing goes below 11px.
+$text-2xs: 0.6875rem; // 11px (micro)
+$text-xs: 0.75rem; // 12px (meta, code)
+$text-sm: 0.8125rem; // 13px (ui, control, label)
+$text-base: 0.875rem; // 14px (writing)
+$text-md: 0.9375rem; // 15px (title)
+$text-lg: 1.25rem; // 20px (reading)
+$text-xl: 2.5rem; // 40px (figure, Statistics only)
+
+$width-tight: 86%;
+$width-wide: 108%;
 
 $font-normal: 400;
 $font-medium: 500;
+$font-label: 550;
 $font-semibold: 600;
 
 $leading-tight: 1.2;
@@ -156,8 +130,8 @@ $leading-snug: 1.35;
 $leading-normal: 1.5;
 $leading-relaxed: 1.6;
 
-$tracking-tight: -0.025em;
-$tracking-normal: -0.011em;
+$tracking-tight: 0;
+$tracking-normal: 0;
 $tracking-caps: 0.06em;
 
 // ComfyUI's hues, shared by the workflow map's boxes and the model cards. LoRAs and Spectrum patch

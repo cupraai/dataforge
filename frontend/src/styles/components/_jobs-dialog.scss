@@ -186,7 +186,7 @@ $jobs-content-pad-top: 0.75rem;
     text-transform: uppercase;
     color: var(--text-subtle);
 
-    // Frosted only while docked over the cards; at rest the title sits flat on the drawer.
+    // Solid chrome only while docked over the cards; at rest the title sits flat on the drawer.
     &::before {
       @include floating-sticky-surface;
       content: "";
@@ -194,7 +194,6 @@ $jobs-content-pad-top: 0.75rem;
       inset: 0;
       z-index: -1;
       opacity: 0;
-      // Paired with opacity: a transparent backdrop-filter still repaints every frame.
       visibility: hidden;
       transition:
         opacity var(--duration-base) var(--ease-standard),
@@ -780,7 +779,7 @@ $jobs-content-pad-top: 0.75rem;
 
   &__stat-label {
     color: var(--text-subtle);
-    font-size: var(--text-3xs);
+    font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
     letter-spacing: var(--tracking-caps);
     text-transform: uppercase;

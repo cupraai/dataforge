@@ -7,6 +7,8 @@ $pane-header-height: 2.5rem;
 $ruler-height: 1.75rem;
 $clip-head-height: 1.0625rem;
 $lane-inset: 4px;
+// Timeline and media readouts stay at 10px, independent of the app-wide type scale.
+$video-editor-text-3xs: 0.625rem;
 // A thin X across a transition mark, as the crossfade and dissolve draw it.
 $transition-cross:
   linear-gradient(
@@ -589,7 +591,7 @@ $transition-cross:
     padding: 0.0625rem 0.25rem;
     background: var(--media-scrim);
     font-family: var(--font-mono);
-    font-size: var(--text-3xs);
+    font-size: $video-editor-text-3xs;
     @include tabular-nums;
   }
 
@@ -903,7 +905,7 @@ $transition-cross:
 
     figcaption {
       color: var(--media-text);
-      font-size: var(--text-3xs);
+      font-size: $video-editor-text-3xs;
       white-space: nowrap;
       @include tabular-nums;
     }
@@ -969,7 +971,7 @@ $transition-cross:
     border-radius: var(--radius-pill);
     background: var(--media-scrim);
     color: var(--media-text);
-    font-size: var(--text-3xs);
+    font-size: $video-editor-text-3xs;
     pointer-events: auto;
     --focus-ring-color: var(--media-accent);
     @include tabular-nums;
@@ -1761,7 +1763,7 @@ $transition-cross:
 
     dt {
       @include section-label;
-      font-size: var(--text-3xs);
+      font-size: $video-editor-text-3xs;
     }
 
     dd {
@@ -2077,7 +2079,7 @@ $transition-cross:
     border-left: 1px solid var(--tick);
     color: var(--text-subtle);
     font-family: var(--font-mono);
-    font-size: var(--text-3xs);
+    font-size: $video-editor-text-3xs;
     line-height: 1;
     white-space: nowrap;
     pointer-events: none;
@@ -2507,7 +2509,7 @@ $transition-cross:
     border-radius: var(--radius-xs);
     background: var(--media-scrim);
     color: var(--media-warning);
-    font-size: var(--text-3xs);
+    font-size: $video-editor-text-3xs;
     font-weight: var(--font-semibold);
     @include tabular-nums;
   }

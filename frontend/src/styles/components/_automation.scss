@@ -27,7 +27,7 @@
     gap: 0.5rem;
     min-width: 0;
     padding: 0.5rem 0.625rem 0.625rem;
-    background: var(--surface-sheen), var(--bg-elevated);
+    background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
@@ -92,7 +92,7 @@
   }
 
   &__caption {
-    font-size: var(--text-3xs);
+    font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
     text-transform: uppercase;
     letter-spacing: var(--tracking-caps);

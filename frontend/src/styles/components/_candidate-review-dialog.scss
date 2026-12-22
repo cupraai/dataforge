@@ -30,9 +30,7 @@
     flex: 1;
     overflow-y: auto;
     padding: var(--panel-padding);
-    background:
-      radial-gradient(ellipse 70% 60% at 50% 50%, var(--dialog-stage-glow), transparent),
-      var(--bg-media);
+    background: var(--bg-media);
   }
 
   // Two equal columns, never auto-fit: a wrapped before/after is no longer a comparison. Capped and

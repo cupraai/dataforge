@@ -163,10 +163,9 @@
     // Reads as a pill on one row, and keeps its corners when the actions wrap.
     border-radius: var(--radius-lg);
     background: var(--media-scrim);
-    backdrop-filter: blur(6px);
     box-shadow: var(--elevation-2);
     opacity: 0;
-    // Paired with opacity so the hidden bar takes no clicks and the blur costs nothing.
+    // Paired with opacity so the hidden bar takes no pointer events.
     visibility: hidden;
     transition:
       opacity var(--transition),
@@ -327,9 +326,7 @@
   // A ring and a tint, not a fade: a dimmed card reads as disabled.
   &--selected {
     border-color: var(--accent);
-    box-shadow:
-      0 0 0 1px var(--accent),
-      var(--accent-glow);
+    box-shadow: 0 0 0 1px var(--accent);
     @include fade-bg(color-mix(in srgb, var(--accent) 10%, var(--bg-card)));
 
     // Keyed like the lift above, whose specificity would otherwise replace the ring.
@@ -337,7 +334,6 @@
       border-color: var(--accent);
       box-shadow:
         0 0 0 1px var(--accent),
-        var(--accent-glow),
         var(--elevation-2);
       @include fade-bg(color-mix(in srgb, var(--accent) 10%, var(--bg-elevated)));
     }

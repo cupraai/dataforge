@@ -4,8 +4,6 @@
 .backend-unavailable {
   @include dialog-shell($z-index-backend-unavailable);
   background: var(--dialog-backdrop);
-  backdrop-filter: blur($dialog-backdrop-blur);
-  -webkit-backdrop-filter: blur($dialog-backdrop-blur);
 
   &__backdrop {
     display: none;

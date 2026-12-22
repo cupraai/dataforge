@@ -60,10 +60,7 @@
     padding: 0.25rem 0.375rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    // The app's sticky treatment: translucent, so a tinted job card still reads through.
     background: var(--bg-sticky);
-    backdrop-filter: blur(var(--dialog-backdrop-blur));
-    -webkit-backdrop-filter: blur(var(--dialog-backdrop-blur));
 
     &--failed {
       color: var(--danger);

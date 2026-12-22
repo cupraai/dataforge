@@ -427,9 +427,7 @@
     min-height: 0;
     padding: 1.125rem 0.75rem 0.875rem;
     border-right: 1px solid var(--border);
-    background:
-      radial-gradient(ellipse 120% 50% at 0% 0%, var(--accent-soft), transparent 70%),
-      var(--bg-card);
+    background: var(--bg-elevated);
   }
 
   &__brand {

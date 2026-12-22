@@ -1,6 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "inter-ui/inter-variable.css";
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/archivo/wdth-italic.css";
+import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/geist-mono/wght-italic.css";
 import App from "@/app/App";
 import "./styles/main.scss";
 

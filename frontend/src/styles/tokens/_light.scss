@@ -2,49 +2,66 @@
 
 // Overrides only what differs from the dark default; media overlays stay as they are.
 :root[data-theme="light"] {
-  --bg: #f4f5f8;
-  --bg-elevated: #ffffff;
+  --bg: #fcfcfc;
+  --bg-elevated: #f4f4f4;
   --bg-card: #ffffff;
-  --bg-media: #eaecf1;
-  --bg-sticky: rgba(255, 255, 255, 0.85);
-  --bg-soft: rgba(255, 255, 255, 0.6);
-  --border: rgba(15, 23, 42, 0.12);
-  --border-strong: rgba(15, 23, 42, 0.22);
-  --text: #111827;
-  --text-muted: #4b5563;
-  --text-subtle: #646b78;
-  --text-placeholder: #868c97;
-  --accent: #3f5fd9;
-  --accent-soft: rgba(63, 95, 217, 0.1);
-  --accent-border: rgba(63, 95, 217, 0.3);
-  --accent-hover: rgba(63, 95, 217, 0.16);
-  --success: #047857;
-  --success-soft: rgba(4, 120, 87, 0.1);
-  --success-border: rgba(4, 120, 87, 0.28);
-  --warning: #b45309;
-  --warning-soft: rgba(180, 83, 9, 0.08);
-  --warning-border: rgba(180, 83, 9, 0.28);
-  --star: #9a6700;
+  --bg-pop: #ffffff;
+  --bg-media: #ebebeb;
+  --bg-sticky: #f4f4f4;
+  --bg-soft: rgb(0 0 0 / 0.05);
+  --border: rgb(0 0 0 / 0.1);
+  --border-strong: rgb(0 0 0 / 0.2);
+  --text: #171717;
+  --text-muted: #464646;
+  --text-subtle: #5c5c5c;
+  --text-placeholder: #5c5c5c;
+  --on-ink: #ffffff;
+  --knob: #ffffff;
+  --accent: #1a66e8;
+  --accent-fill: #1a62e0;
+  --accent-ink: #0f54c8;
+  --accent-soft: rgb(26 102 232 / 0.11);
+  --accent-border: rgb(26 102 232 / 0.45);
+  --accent-hover: rgb(26 102 232 / 0.11);
+  --accent-sel: rgb(26 102 232 / 0.22);
+  --accent-tint: rgb(26 102 232 / 0.05);
+  --ok: #1f8f57;
+  --success: #187445;
+  --success-soft: rgb(31 143 87 / 0.13);
+  --success-border: rgb(31 143 87 / 0.35);
+  --attn: #bd7900;
+  --warning: #8a5800;
+  --warning-soft: rgb(214 145 10 / 0.17);
+  --warning-border: rgb(189 121 0 / 0.35);
+  --hit: rgb(236 176 48 / 0.32);
+  --hit-on: rgb(236 176 48 / 0.62);
+  --star: #bd7900;
   --note: #8a7a2e;
   --note-soft: #fcf9e3;
   --note-border: #ece5bb;
-  --danger: #b91c1c;
-  --danger-soft: rgba(185, 28, 28, 0.08);
-  --danger-border: rgba(185, 28, 28, 0.28);
-  --danger-deep: #991b1b;
-  --surface-hover: rgba(15, 23, 42, 0.05);
-  --overlay: rgba(15, 23, 42, 0.25);
-  --dialog-backdrop: rgba(15, 23, 42, 0.35);
-  --kbd-bg: rgba(15, 23, 42, 0.04);
-  --kbd-border: rgba(15, 23, 42, 0.16);
-  --kbd-edge: rgba(15, 23, 42, 0.16);
-  --dialog-stage-glow: rgba(63, 95, 217, 0.05);
-  --shimmer-mid: rgba(15, 23, 42, 0.06);
-  --initial-loading-glow: rgba(63, 95, 217, 0.18);
-  --caption-input-bg: rgba(15, 23, 42, 0.03);
-  --caption-saved: #15803d;
-  --caption-error: #dc2626;
-  --meta-badge: #b45309;
+  --bad: #d63a2b;
+  --danger: #b92a1c;
+  --danger-soft: rgb(214 58 43 / 0.11);
+  --danger-border: rgb(214 58 43 / 0.35);
+  --danger-deep: #c93123;
+  --surface-hover: rgb(0 0 0 / 0.05);
+  --fill-2: rgb(0 0 0 / 0.085);
+  --fill-3: rgb(0 0 0 / 0.13);
+  --overlay: rgb(20 20 20 / 0.36);
+  --dialog-backdrop: rgb(20 20 20 / 0.36);
+  --kbd-bg: rgb(0 0 0 / 0.05);
+  --kbd-border: rgb(0 0 0 / 0.2);
+  --kbd-edge: rgb(0 0 0 / 0.16);
+  --shimmer-mid: rgb(0 0 0 / 0.05);
+  --caption-input-bg: #ffffff;
+  --caption-saved: #187445;
+  --caption-error: #b92a1c;
+  --meta-badge: #8a5800;
+  --tick: rgb(0 0 0 / 0.48);
+  --tick-dim: rgb(0 0 0 / 0.17);
+  --ch-r: #d92f26;
+  --ch-g: #14833f;
+  --ch-b: #1f63e6;
 
   --clip-video: #4466e0;
   --clip-image: #0f8fb5;
@@ -54,27 +71,11 @@
   --snap-line: #c98a00;
   --marker: #d9730d;
 
-  --elevation-1: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --elevation-2:
-    0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 10px rgba(15, 23, 42, 0.05),
-    0 12px 24px -8px rgba(15, 23, 42, 0.1);
-  --elevation-3:
-    0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 20px rgba(15, 23, 42, 0.08),
-    0 20px 40px -12px rgba(15, 23, 42, 0.16);
-  --elevation-4:
-    0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 32px rgba(15, 23, 42, 0.1),
-    0 32px 72px -16px rgba(15, 23, 42, 0.22);
-  // White chrome on a light page needs no light from above.
-  --surface-sheen: none;
-  --shell-wash: radial-gradient(
-    60rem 28rem at 72% -6rem,
-    rgba(63, 95, 217, 0.06),
-    rgba(63, 95, 217, 0) 70%
-  );
-  --accent-glow: 0 0 0 1px rgba(63, 95, 217, 0.32), 0 0 18px -4px rgba(63, 95, 217, 0.32);
-  --danger-glow: 0 0 0 1px rgba(185, 28, 28, 0.32), 0 0 18px -4px rgba(185, 28, 28, 0.32);
-  --warning-glow: 0 0 0 1px rgba(180, 83, 9, 0.32), 0 0 18px -4px rgba(180, 83, 9, 0.32);
-  --shadow-drawer: -12px 0 40px rgba(15, 23, 42, 0.12);
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.06);
+  --elevation-2: 0 2px 8px rgb(0 0 0 / 0.1);
+  --elevation-3: 0 0 0 1px rgb(0 0 0 / 0.1), 0 10px 28px rgb(0 0 0 / 0.16);
+  --elevation-4: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);
+  --shadow-drawer: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);
 
   // Monokai Pro Light (adjusted for WCAG AA contrast on --bg-media).
   --code-text: #29242a;
@@ -86,7 +87,7 @@
   --code-green: #136e47;
   --code-cyan: #0b6780;
   --code-purple: #6a4fc4;
-  --code-gutter-border: rgba(15, 23, 42, 0.08);
+  --code-gutter-border: rgb(0 0 0 / 0.08);
   --code-selection: rgba(17, 127, 155, 0.18);
   --code-selection-match: rgba(106, 79, 196, 0.16);
   --code-search-match: rgba(179, 107, 0, 0.2);
@@ -94,10 +95,10 @@
   --code-search-match-selected: rgba(214, 47, 99, 0.22);
   --code-search-match-selected-outline: rgba(214, 47, 99, 0.6);
 
-  // Categorical slots, in order, for parts that are told apart by name (VRAM by app).
-  --chart-series-1: #2a78d6;
-  --chart-series-2: #eb6834;
-  --chart-series-3: #1baf7a;
+  // Categorical slots, in order, for parts told apart by name (VRAM by program).
+  --chart-series-1: #6a4ce2;
+  --chart-series-2: #00a080;
+  --chart-series-3: #e8672a;
   --chart-series-4: #eda100;
   --chart-series-5: #e87ba4;
   --chart-other: #64748b;

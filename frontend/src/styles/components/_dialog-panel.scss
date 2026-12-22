@@ -26,12 +26,6 @@
   }
 }
 
-// Only the base dialog blurs the page; subsequent native modals dim the dialog beneath.
-.dialog-surface[data-dialog-stacked] > .dialog-backdrop {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
 .dialog-panel {
   &--enter {
     animation: dialog-panel-enter var(--duration-moderate) var(--ease-emphasized);

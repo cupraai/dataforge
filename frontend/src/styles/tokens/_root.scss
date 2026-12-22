@@ -1,67 +1,84 @@
-@use "sass:meta";
 @use "../abstracts/variables" as *;
 
 // A mixin, so light-theme regions that show media can take the dark theme back.
 @mixin dark-theme {
-  --bg: #0f1115;
-  --bg-elevated: #171a21;
-  --bg-card: #1c2029;
-  --bg-media: #0a0c10;
-  --bg-sticky: rgba(23, 26, 33, 0.8);
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #f3f4f6;
-  --text-muted: #9ca3af;
-  // At least 4.5:1 on every surface up to --bg-card, so 11-12px meta text stays legible.
-  --text-subtle: #848c9b;
-  // About 3:1, well below values: readable, but never mistaken for one.
-  --text-placeholder: #656c79;
-  --accent: #7c9cff;
-  --accent-soft: rgba(124, 156, 255, 0.15);
-  --accent-border: rgba(124, 156, 255, 0.25);
-  --accent-hover: rgba(124, 156, 255, 0.22);
-  --success: #6ee7b7;
-  --success-soft: rgba(110, 231, 183, 0.12);
-  --success-border: rgba(110, 231, 183, 0.25);
-  --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.08);
-  --warning-border: rgba(251, 191, 36, 0.22);
-  --star: #facc15;
+  // Neutral ground: zero chroma, so pictures are judged against gray rather than a tint.
+  --bg: #151515;
+  --bg-elevated: #1b1b1b;
+  --bg-card: #212121;
+  --bg-pop: #252525;
+  --bg-media: #101010;
+  --bg-sticky: #1b1b1b;
+  --border: rgb(255 255 255 / 0.085);
+  --border-strong: rgb(255 255 255 / 0.17);
+  --text: #f1f1f1;
+  --text-muted: #c6c6c6;
+  // Faintest text allowed: at least 5.6:1 on every surface in both themes.
+  --text-subtle: #acacac;
+  --text-placeholder: #acacac;
+  --on-ink: #141414;
+  --knob: #3a3a3a;
+  --accent: #3f8cff;
+  --accent-fill: #1f6bf0;
+  --accent-ink: #86b6ff;
+  --accent-soft: rgb(63 140 255 / 0.16);
+  --accent-border: rgb(63 140 255 / 0.5);
+  --accent-hover: rgb(63 140 255 / 0.16);
+  --accent-sel: rgb(63 140 255 / 0.34);
+  --accent-tint: rgb(63 140 255 / 0.07);
+  --on-accent: #ffffff;
+  --ok: #4fc48a;
+  --success: #67d09b;
+  --success-soft: rgb(79 196 138 / 0.15);
+  --success-border: rgb(79 196 138 / 0.35);
+  --attn: #eeb03a;
+  --warning: #f2bf5c;
+  --warning-soft: rgb(238 176 58 / 0.15);
+  --warning-border: rgb(238 176 58 / 0.35);
+  --hit: rgb(238 176 58 / 0.24);
+  --hit-on: rgb(238 176 58 / 0.42);
+  --star: #eeb03a;
   --note: #e6da8e;
   --note-soft: rgba(240, 228, 150, 0.11);
   --note-border: rgba(240, 228, 150, 0.2);
-  --danger: #fca5a5;
-  --danger-soft: rgba(252, 165, 165, 0.12);
-  --danger-border: rgba(252, 165, 165, 0.25);
-  --danger-deep: #c45a5a;
-  --surface-hover: rgba(255, 255, 255, 0.05);
-  --overlay: rgba(0, 0, 0, 0.45);
-  --dialog-backdrop: rgba(0, 0, 0, 0.62);
-  --dialog-backdrop-blur: #{$dialog-backdrop-blur};
-  --bg-soft: rgba(23, 26, 33, 0.25);
+  --bad: #ff6f61;
+  --danger: #ff8a7e;
+  --danger-soft: rgb(255 111 97 / 0.15);
+  --danger-border: rgb(255 111 97 / 0.35);
+  --danger-deep: #cf3427;
+  --surface-hover: rgb(255 255 255 / 0.065);
+  --fill-2: rgb(255 255 255 / 0.105);
+  --fill-3: rgb(255 255 255 / 0.16);
+  --overlay: rgb(0 0 0 / 0.56);
+  --dialog-backdrop: rgb(0 0 0 / 0.56);
+  --bg-soft: rgb(255 255 255 / 0.065);
   // Translucent, so one keycap reads on every surface it lands on.
-  --kbd-bg: rgba(255, 255, 255, 0.06);
-  --kbd-border: rgba(255, 255, 255, 0.14);
-  --kbd-edge: rgba(0, 0, 0, 0.45);
-  --dialog-stage-glow: rgba(124, 156, 255, 0.06);
-  --shimmer-mid: rgba(255, 255, 255, 0.07);
-  --initial-loading-glow: rgba(124, 156, 255, 0.14);
-  --caption-input-bg: rgba(0, 0, 0, 0.2);
-  --caption-saved: #4ade80;
-  --caption-error: #f87171;
-  --meta-badge: #fcd34d;
+  --kbd-bg: rgb(255 255 255 / 0.065);
+  --kbd-border: rgb(255 255 255 / 0.17);
+  --kbd-edge: rgb(0 0 0 / 0.45);
+  --shimmer-mid: rgb(255 255 255 / 0.065);
+  --caption-input-bg: #111111;
+  --caption-saved: #67d09b;
+  --caption-error: #ff8a7e;
+  --meta-badge: #f2bf5c;
+  --tick: rgb(255 255 255 / 0.5);
+  --tick-dim: rgb(255 255 255 / 0.17);
+  // Picture channel curves in the color graph. Used nowhere else.
+  --ch-r: #ff5f57;
+  --ch-g: #35c66b;
+  --ch-b: #4b93ff;
 
   // Overlays drawn on top of media look the same in both themes.
   --video-bg: #000;
-  --media-scrim: rgba(0, 0, 0, 0.55);
+  --media-scrim: rgb(16 16 16 / 0.82);
   --media-scrim-border: rgba(255, 255, 255, 0.35);
   --media-guide: rgba(255, 255, 255, 0.25);
   --media-outline: rgba(255, 255, 255, 0.6);
   --media-halo: rgba(0, 0, 0, 0.8);
-  --media-text: #f3f4f6;
-  --media-text-muted: rgba(243, 244, 246, 0.7);
-  --media-star: #facc15;
-  --media-panel: rgba(17, 19, 24, 0.78);
+  --media-text: #f2f2f2;
+  --media-text-muted: rgb(242 242 242 / 0.72);
+  --media-star: #eeb03a;
+  --media-panel: rgb(16 16 16 / 0.82);
   --media-key-bg: rgba(255, 255, 255, 0.1);
   --media-key-border: rgba(255, 255, 255, 0.2);
   // Ideogram bounding boxes, one hue per element in turn: saturated enough for any photo.
@@ -69,15 +86,15 @@
   --bbox-2: #4dabf7;
   --bbox-3: #51cf66;
   --bbox-4: #ffd43b;
-  --bbox-5: #cc5de8;
+  --bbox-5: #d679ee;
   --bbox-6: #ff922b;
   --bbox-7: #22b8cf;
   --bbox-8: #f783ac;
-  --bbox-tag-text: #111318;
-  --media-accent: #a5b8ff;
-  --media-success: #86efac;
-  --media-danger: #fca5a5;
-  --media-warning: #fbbf24;
+  --bbox-tag-text: #141414;
+  --media-accent: #86b6ff;
+  --media-success: #67d09b;
+  --media-danger: #ff8a7e;
+  --media-warning: #f2bf5c;
   --media-warning-deep: #cf9604;
   --scope-trace: #8cf5b0;
   --scope-red: #ff4d4d;
@@ -94,16 +111,16 @@
   --marker: #ff9f43;
 
   // Miniature windows in the theme picker show each scheme whatever the active one is.
-  --sketch-light-canvas: #e6e9ef;
+  --sketch-light-canvas: #fcfcfc;
   --sketch-light-window: #ffffff;
-  --sketch-light-chrome: #f1f3f6;
-  --sketch-light-line: #d3d8e1;
-  --sketch-light-accent: #3f5fd9;
-  --sketch-dark-canvas: #07090c;
-  --sketch-dark-window: #171a21;
-  --sketch-dark-chrome: #1f232d;
-  --sketch-dark-line: #2e3440;
-  --sketch-dark-accent: #7c9cff;
+  --sketch-light-chrome: #f4f4f4;
+  --sketch-light-line: #d4d4d4;
+  --sketch-light-accent: #1a66e8;
+  --sketch-dark-canvas: #101010;
+  --sketch-dark-window: #151515;
+  --sketch-dark-chrome: #1b1b1b;
+  --sketch-dark-line: #2e2e2e;
+  --sketch-dark-accent: #3f8cff;
 
   // Monokai Pro, shared by the SCSS chrome and the CodeMirror highlight styles.
   --code-text: #d6d6dd;
@@ -123,11 +140,10 @@
   --code-search-match-selected: rgba(255, 97, 136, 0.42);
   --code-search-match-selected-outline: rgba(255, 97, 136, 0.8);
 
-  // One hue per container in the stats drawer; images blue, videos violet.
-  // Categorical slots, in order, for parts that are told apart by name (VRAM by app).
-  --chart-series-1: #3987e5;
-  --chart-series-2: #d95926;
-  --chart-series-3: #199e70;
+  // Categorical slots, in order, for parts told apart by name (VRAM by program).
+  --chart-series-1: #9887ef;
+  --chart-series-2: #00a888;
+  --chart-series-3: #e76624;
   --chart-series-4: #c98500;
   --chart-series-5: #d55181;
   --chart-other: #94a3b8;
@@ -173,40 +189,25 @@
 
   --radius: #{$radius};
   --radius-xs: #{$radius-xs};
+  --radius-media: #{$radius-media};
   --radius-sm: #{$radius-sm};
   --radius-md: #{$radius-md};
-  --radius-lg: calc(var(--radius) + #{$radius-lg-offset});
+  --radius-lg: #{$radius-lg};
   --radius-pill: #{$radius-pill};
-  // Elevation: 1 resting surface, 2 raised or docked, 3 menu and tooltip, 4 dialog. Dark
-  --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --elevation-2:
-    0 1px 2px rgba(0, 0, 0, 0.22), 0 4px 10px rgba(0, 0, 0, 0.2),
-    0 12px 24px -8px rgba(0, 0, 0, 0.32);
-  --elevation-3:
-    0 1px 2px rgba(0, 0, 0, 0.24), 0 8px 20px rgba(0, 0, 0, 0.3),
-    0 20px 40px -12px rgba(0, 0, 0, 0.45);
-  --elevation-4:
-    0 2px 4px rgba(0, 0, 0, 0.24), 0 12px 32px rgba(0, 0, 0, 0.35),
-    0 32px 72px -16px rgba(0, 0, 0, 0.55);
-  // Light falling on raised chrome from above; static, so painted as a background image.
-  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0) 3rem);
-  // A faint accent dawn behind the workspace, for depth on the near-black page.
-  --shell-wash: radial-gradient(
-    60rem 28rem at 72% -6rem,
-    rgba(124, 156, 255, 0.07),
-    rgba(124, 156, 255, 0) 70%
-  );
-  // Chosen and current things: a hairline accent edge plus a soft bloom.
-  --accent-glow: 0 0 0 1px rgba(124, 156, 255, 0.4), 0 0 20px -4px rgba(124, 156, 255, 0.45);
-  --danger-glow: 0 0 0 1px rgba(252, 165, 165, 0.4), 0 0 20px -4px rgba(252, 165, 165, 0.45);
-  --warning-glow: 0 0 0 1px rgba(251, 191, 36, 0.4), 0 0 20px -4px rgba(251, 191, 36, 0.45);
-  --shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.35);
+  // Shadows for floating layers: 3 menus/popovers/toasts, 4 dialogs/overlays.
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --elevation-2: 0 2px 8px rgb(0 0 0 / 0.35);
+  --elevation-3: 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
+  --elevation-4: 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 80px rgb(0 0 0 / 0.6);
+  --shadow-drawer: 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 80px rgb(0 0 0 / 0.6);
   // One ring for keyboard focus; a component retunes it with `--focus-ring-color`.
   --focus-ring: var(--accent);
   --focus-ring-width: #{$focus-ring-width};
   --control-height: #{$control-height};
   --control-height-sm: #{$control-height-sm};
   --control-height-xs: #{$control-height-xs};
+  --control-height-lg: #{$control-height-lg};
+  --bar-height: #{$bar-height};
   --panel-padding: #{$panel-padding};
   --dialog-gutter: #{$dialog-gutter};
   --progress-height: #{$progress-height};
@@ -230,7 +231,7 @@
   --ease-exit: #{$ease-exit};
   --ease-spring: #{$ease-spring};
   --stagger-step: #{$stagger-step};
-  --transition: #{$transition-fast};
+  --transition: var(--duration-fast) var(--ease-standard);
 
   --space-0_5: #{$space-0_5};
   --space-1: #{$space-1};
@@ -238,12 +239,7 @@
 
   --font-sans: #{$font-sans};
   --font-mono: #{$font-mono};
-  // `inspect`, not plain interpolation, which drops the tags' quotes and so the whole value.
-  --font-features: #{meta.inspect($font-features)};
-  --font-features-numeric: #{meta.inspect($font-features-numeric)};
-  --font-features-filename: #{meta.inspect($font-features-filename)};
 
-  --text-3xs: #{$text-3xs};
   --text-2xs: #{$text-2xs};
   --text-xs: #{$text-xs};
   --text-sm: #{$text-sm};
@@ -252,8 +248,12 @@
   --text-lg: #{$text-lg};
   --text-xl: #{$text-xl};
 
+  --width-tight: #{$width-tight};
+  --width-wide: #{$width-wide};
+
   --font-normal: #{$font-normal};
   --font-medium: #{$font-medium};
+  --font-label: #{$font-label};
   --font-semibold: #{$font-semibold};
 
   --leading-tight: #{$leading-tight};
@@ -268,4 +268,25 @@
 
 :root {
   @include dark-theme;
+}
+
+// Touch pointers get more room without changing desktop density.
+@media (pointer: coarse) {
+  :root {
+    --control-height: 2.625rem;
+    --control-height-sm: 2.625rem;
+    --control-height-xs: 2.25rem;
+    --control-height-lg: 2.875rem;
+    --bar-height: 3.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: #{$duration-skip};
+    --duration-fast: #{$duration-skip};
+    --duration-base: #{$duration-skip};
+    --duration-moderate: #{$duration-skip};
+    --duration-slow: #{$duration-skip};
+  }
 }

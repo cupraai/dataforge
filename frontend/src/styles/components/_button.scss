@@ -24,7 +24,6 @@
     @include fade-bg(var(--#{$tone}));
     color: var(--bg);
     border-color: var(--#{$tone});
-    box-shadow: var(--#{$tone}-glow);
   }
 }
 

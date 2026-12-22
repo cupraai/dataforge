@@ -17,7 +17,7 @@ __pycache__/
 
 # Temporary files from Windows setup.bat (self-contained Python/Node downloads)
 python-installer.exe
-node.zip
+*.zip
 
 # Node
 node_modules/

@@ -20,7 +20,7 @@
   z-index: 20;
   padding: 0.625rem 1rem;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-sheen), var(--bg-elevated);
+  background: var(--bg-elevated);
   // Path, stats and controls are chrome throughout; the search field opts back in.
   user-select: none;
 
@@ -93,13 +93,10 @@
   padding: 2rem 0;
   text-align: center;
 
-  // A soft accent glow behind the hopping anvil buddy.
   &__glow {
     @include inline-flex-center;
     width: 7rem;
     height: 7rem;
-    border-radius: 50%;
-    background: radial-gradient(closest-side, var(--initial-loading-glow), transparent);
   }
 
   // Three times the art's 24×18 pixels.

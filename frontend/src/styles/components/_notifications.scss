@@ -20,16 +20,14 @@
     align-items: flex-start;
     gap: 0.5rem;
     padding: 0.75rem 0.875rem 0.8125rem;
-    // The tint is translucent, so it layers over the elevated surface without an overlay node.
-    background-color: var(--bg-elevated);
+    // The tint is translucent, so it layers over the popover surface without an overlay node.
+    background-color: var(--bg-pop);
     background-image: linear-gradient(var(--toast-tint), var(--toast-tint));
     border: 1px solid var(--toast-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     color: var(--text);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
-    backdrop-filter: blur(var(--dialog-backdrop-blur));
-    -webkit-backdrop-filter: blur(var(--dialog-backdrop-blur));
     box-shadow: var(--elevation-3);
     animation: notification-enter var(--duration-moderate) var(--ease-spring) both;
     will-change: opacity, transform;
