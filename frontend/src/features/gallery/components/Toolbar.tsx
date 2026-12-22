@@ -66,8 +66,10 @@ interface ToolbarProps {
   mediaTypeFilterCounts: Record<MediaTypeFilter, number>;
   fileFilter: FileFilter;
   fileFilterCounts: Record<FileFilter, number>;
-  statsOpen: boolean;
-  onToggleStats: () => void;
+  statsOpen?: boolean;
+  onToggleStats?: () => void;
+  /** In the redesigned frame stats and app-wide buttons live in the top bar and status bar. */
+  showChrome?: boolean;
   onSearchQueryChange: (value: string) => void;
   onSearchRegexChange: (value: boolean) => void;
   onSearchNamesChange: (value: boolean) => void;
@@ -291,8 +293,9 @@ export function Toolbar({
   mediaTypeFilterCounts,
   fileFilter,
   fileFilterCounts,
-  statsOpen,
+  statsOpen = false,
   onToggleStats,
+  showChrome = true,
   onSearchQueryChange,
   onSearchRegexChange,
   onSearchNamesChange,
@@ -324,95 +327,97 @@ export function Toolbar({
   return (
     <div ref={toolbarRef} className={classNames("toolbar", compact && "toolbar--compact")}>
       <span className="toolbar__measure" aria-hidden="true" />
-      <div
-        className={classNames("toolbar__stats", statsLoading && "toolbar__stats--loading")}
-        aria-busy={statsLoading || undefined}
-        aria-live="polite"
-      >
-        {subfolderCount !== undefined && (
-          <Tooltip content={`${subfolderCount} folders`}>
-            <span className="stat" aria-label={`${subfolderCount} folders`}>
-              <Icon icon={iconFolder} className="stat__icon" />
-              <StatValue loading={statsLoading} value={subfolderCount} />
+      {showChrome && (
+        <div
+          className={classNames("toolbar__stats", statsLoading && "toolbar__stats--loading")}
+          aria-busy={statsLoading || undefined}
+          aria-live="polite"
+        >
+          {subfolderCount !== undefined && (
+            <Tooltip content={`${subfolderCount} folders`}>
+              <span className="stat" aria-label={`${subfolderCount} folders`}>
+                <Icon icon={iconFolder} className="stat__icon" />
+                <StatValue loading={statsLoading} value={subfolderCount} />
+              </span>
+            </Tooltip>
+          )}
+          <Tooltip content={`${fileCount} files`}>
+            <span className="stat" aria-label={`${fileCount} files`}>
+              <Icon icon={iconImages} className="stat__icon" />
+              <StatValue loading={statsLoading} value={fileCount} />
             </span>
           </Tooltip>
-        )}
-        <Tooltip content={`${fileCount} files`}>
-          <span className="stat" aria-label={`${fileCount} files`}>
-            <Icon icon={iconImages} className="stat__icon" />
-            <StatValue loading={statsLoading} value={fileCount} />
-          </span>
-        </Tooltip>
-        <Tooltip
-          content={`${captionedTooltip} — ${filterHint(captionedFilterActive, "captioned files")}`}
-        >
-          <button
-            type="button"
-            className={classNames(
-              `stat stat--${allCaptioned ? "success" : "warning"}`,
-              "stat--filter",
-            )}
-            aria-label={captionedTooltip}
-            aria-pressed={captionedFilterActive}
-            onClick={() => onFilterChange(captionedFilterActive ? "all" : "captioned")}
-          >
-            <Icon icon={iconMessageCheck} className="stat__icon" />
-            <StatValue loading={statsLoading} value={captionedCount} />
-            {captionPercent != null && (
-              <span className="stat__percent" aria-hidden="true">
-                (<RollingNumber value={captionPercent} />
-                %)
-              </span>
-            )}
-          </button>
-        </Tooltip>
-        {issueCount > 0 && (
           <Tooltip
-            content={`${issueTooltip} — ${filterHint(issueFilterActive, "files with issues")}`}
+            content={`${captionedTooltip} — ${filterHint(captionedFilterActive, "captioned files")}`}
           >
             <button
               type="button"
-              className="stat stat--warning stat--filter"
-              aria-label={issueTooltip}
-              aria-pressed={issueFilterActive}
-              onClick={() => onFilterChange(issueFilterActive ? "all" : "issue")}
+              className={classNames(
+                `stat stat--${allCaptioned ? "success" : "warning"}`,
+                "stat--filter",
+              )}
+              aria-label={captionedTooltip}
+              aria-pressed={captionedFilterActive}
+              onClick={() => onFilterChange(captionedFilterActive ? "all" : "captioned")}
             >
-              <Icon icon={iconMessageWarning} className="stat__icon" />
-              <StatValue loading={statsLoading} value={issueCount} />
+              <Icon icon={iconMessageCheck} className="stat__icon" />
+              <StatValue loading={statsLoading} value={captionedCount} />
+              {captionPercent != null && (
+                <span className="stat__percent" aria-hidden="true">
+                  (<RollingNumber value={captionPercent} />
+                  %)
+                </span>
+              )}
             </button>
           </Tooltip>
-        )}
-        {(hasPrompt || hasRules || hasCaptionBackup) && (
-          <span className="toolbar__markers">
-            {hasPrompt && (
-              <FolderMarker
-                icon={iconFileText}
-                warning={promptState.status !== "ready"}
-                label={`System prompt: ${instructionFileSummary(promptState)}`}
-                hint="click to edit"
-                onClick={onOpenInstructions && (() => onOpenInstructions("sysprompt"))}
-              />
-            )}
-            {hasRules && (
-              <FolderMarker
-                icon={iconFileBraces}
-                warning={rulesState.status !== "ready"}
-                label={`Caption rules: ${instructionFileSummary(rulesState)}`}
-                hint="click to edit"
-                onClick={onOpenInstructions && (() => onOpenInstructions("caption_rules"))}
-              />
-            )}
-            {hasCaptionBackup && (
-              <FolderMarker
-                icon={iconArchive}
-                label="This folder has backed up captions"
-                hint="click to restore"
-                onClick={onRestoreCaptions}
-              />
-            )}
-          </span>
-        )}
-      </div>
+          {issueCount > 0 && (
+            <Tooltip
+              content={`${issueTooltip} — ${filterHint(issueFilterActive, "files with issues")}`}
+            >
+              <button
+                type="button"
+                className="stat stat--warning stat--filter"
+                aria-label={issueTooltip}
+                aria-pressed={issueFilterActive}
+                onClick={() => onFilterChange(issueFilterActive ? "all" : "issue")}
+              >
+                <Icon icon={iconMessageWarning} className="stat__icon" />
+                <StatValue loading={statsLoading} value={issueCount} />
+              </button>
+            </Tooltip>
+          )}
+          {(hasPrompt || hasRules || hasCaptionBackup) && (
+            <span className="toolbar__markers">
+              {hasPrompt && (
+                <FolderMarker
+                  icon={iconFileText}
+                  warning={promptState.status !== "ready"}
+                  label={`System prompt: ${instructionFileSummary(promptState)}`}
+                  hint="click to edit"
+                  onClick={onOpenInstructions && (() => onOpenInstructions("sysprompt"))}
+                />
+              )}
+              {hasRules && (
+                <FolderMarker
+                  icon={iconFileBraces}
+                  warning={rulesState.status !== "ready"}
+                  label={`Caption rules: ${instructionFileSummary(rulesState)}`}
+                  hint="click to edit"
+                  onClick={onOpenInstructions && (() => onOpenInstructions("caption_rules"))}
+                />
+              )}
+              {hasCaptionBackup && (
+                <FolderMarker
+                  icon={iconArchive}
+                  label="This folder has backed up captions"
+                  hint="click to restore"
+                  onClick={onRestoreCaptions}
+                />
+              )}
+            </span>
+          )}
+        </div>
+      )}
 
       {actions && (
         <div className="toolbar__actions">
@@ -447,14 +452,16 @@ export function Toolbar({
             {...rangeControls}
           />
 
-          <StatsButton open={statsOpen} onToggle={onToggleStats} />
+          {showChrome && onToggleStats && <StatsButton open={statsOpen} onToggle={onToggleStats} />}
         </div>
 
-        <div className="toolbar__group toolbar__global">
-          <SystemSpecsButton />
-          <NotificationsButton />
-          <JobsButton />
-        </div>
+        {showChrome && (
+          <div className="toolbar__group toolbar__global">
+            <SystemSpecsButton />
+            <NotificationsButton />
+            <JobsButton />
+          </div>
+        )}
       </div>
     </div>
   );

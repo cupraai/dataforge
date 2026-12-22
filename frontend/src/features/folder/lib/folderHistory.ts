@@ -1,11 +1,44 @@
 import type { HistoryLocation, RegisteredRouter } from "@tanstack/react-router";
 import { editorFolder, editorRequestAt } from "@/features/videoEditor/lib/editorLocation";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 
-/** Which folder a history entry shows and its scroll key; foreign entries show what they open. */
+/** Which folder and tab a history entry shows, and its scroll key. */
 
 /** The Starred gallery's address; its entries report `STARRED_VIEW_KEY` as their folder. */
 export const STARRED_PATHNAME = "/starred";
+
+export const FOLDER_TABS = ["files", "review", "statistics", "instructions"] as const;
+export type FolderTab = (typeof FOLDER_TABS)[number];
+
+export const FOLDER_TAB_PATHS: Record<
+  FolderTab,
+  "/" | "/review" | "/statistics" | "/instructions"
+> = {
+  files: "/",
+  review: "/review",
+  statistics: "/statistics",
+  instructions: "/instructions",
+};
+
+export const REVIEW_QUEUES = ["issues", "duplicates", "quality", "candidates"] as const;
+export type ReviewQueueId = (typeof REVIEW_QUEUES)[number];
+
+export function isReviewQueue(value: unknown): value is ReviewQueueId {
+  return typeof value === "string" && (REVIEW_QUEUES as readonly string[]).includes(value);
+}
+
+export function isInstructionKind(value: unknown): value is InstructionKind {
+  return value === "sysprompt" || value === "caption_rules";
+}
+
+/** Which folder tab a pathname names; anything else (including `/` and `/starred`) is `files`. */
+export function tabOfPathname(pathname: string): FolderTab {
+  if (pathname === FOLDER_TAB_PATHS.review) return "review";
+  if (pathname === FOLDER_TAB_PATHS.statistics) return "statistics";
+  if (pathname === FOLDER_TAB_PATHS.instructions) return "instructions";
+  return "files";
+}
 
 // Random prefix plus a counter: `crypto.randomUUID` is absent over plain HTTP on a LAN address.
 const ENTRY_KEY_PREFIX = `fs-${Math.random().toString(36).slice(2, 8)}`;
@@ -34,17 +67,47 @@ export function entryKeyOf(location: HistoryLocation): string | undefined {
 
 export type HistoryMode = "push" | "replace" | "swap" | "none";
 
-/** Records ``path`` and returns the entry's key; a replace keeps the key, a swap mints one. */
+export interface FolderTabTarget {
+  tab: FolderTab;
+  queue?: ReviewQueueId;
+  doc?: InstructionKind;
+}
+
+function searchForTab(
+  path: string | undefined,
+  tab: FolderTab,
+  options?: { queue?: ReviewQueueId; doc?: InstructionKind },
+): Record<string, string> {
+  const search: Record<string, string> = {};
+  if (path) search.path = path;
+  if (tab === "review" && options?.queue) search.queue = options.queue;
+  if (tab === "instructions" && options?.doc) search.doc = options.doc;
+  return search;
+}
+
+/** Records ``path`` and returns the entry's key; a replace keeps the key and active tab. */
 export function syncFolderHistory(
   router: RegisteredRouter,
   path: string | undefined,
   mode: HistoryMode,
+  tabTarget?: FolderTabTarget,
 ): string | undefined {
   if (mode === "none") return undefined;
   const location = router.history.location;
   const starred = path === STARRED_VIEW_KEY;
-  const to = starred ? STARRED_PATHNAME : "/";
-  const search = path && !starred ? { path } : {};
+  const currentSearch = router.options.parseSearch(location.search);
+  const resolvedTab =
+    tabTarget?.tab ?? (mode === "replace" ? tabOfPathname(location.pathname) : "files");
+  const to = starred ? STARRED_PATHNAME : FOLDER_TAB_PATHS[resolvedTab];
+  const resolvedQueue =
+    tabTarget?.queue ??
+    (mode === "replace" && isReviewQueue(currentSearch.queue) ? currentSearch.queue : undefined);
+  const resolvedDoc =
+    tabTarget?.doc ??
+    (mode === "replace" && isInstructionKind(currentSearch.doc) ? currentSearch.doc : undefined);
+  const search = starred
+    ? {}
+    : searchForTab(path, resolvedTab, { queue: resolvedQueue, doc: resolvedDoc });
 
   if (mode === "swap") {
     const entryKey = mintEntryKey();
@@ -54,7 +117,7 @@ export function syncFolderHistory(
 
   if (mode === "replace") {
     const entryKey = entryKeyOf(location) ?? mintEntryKey();
-    if (!editorRequestAt(location.pathname, router.options.parseSearch(location.search))) {
+    if (!editorRequestAt(location.pathname, currentSearch)) {
       void router.navigate({ to, search, replace: true, state: (s) => ({ ...s, entryKey }) });
     } else {
       router.history.replace(location.href, { ...location.state, entryKey });

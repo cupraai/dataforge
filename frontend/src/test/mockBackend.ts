@@ -11,6 +11,7 @@ import type {
   FolderResponse,
   InstructionFileResponse,
   DuplicateGroup,
+  ExternalJob,
   NotificationRecord,
   RestoreCaptionsPreviewResponse,
   StarFailure,
@@ -49,6 +50,8 @@ export interface MockBackendOptions {
   captionBackups?: Record<string, string>;
   /** Job records the jobs endpoints serve; empty unless a test needs history. */
   jobs?: Job[];
+  /** External training runs served by /api/external/jobs; empty unless a test needs them. */
+  externalJobs?: ExternalJob[];
   /** Per-file results keyed by job id. */
   jobResults?: Record<string, JobFileResult[]>;
   /** LoRA names as ComfyUI lists them; two numbered saves of one run when absent. */
@@ -227,7 +230,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
 
   const recycleBin = new Map<
     string,
-    { folderData: FolderResponse; item: FolderResponse["items"][number]; index: number }
+    { folderData: FolderResponse; item: FolderResponse["items"][number]; index: number }[]
   >();
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const requestUrl =
@@ -1169,12 +1172,17 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         path: string;
         starred_at?: string | null;
       };
-      const entry = recycleBin.get(path);
-      if (!entry) return jsonResponse({ restored: [], missing: [path], failed: [] });
+      const entries = recycleBin.get(path);
+      if (!entries || entries.length === 0) {
+        return jsonResponse({ restored: [], missing: [path], failed: [] });
+      }
       recycleBin.delete(path);
-      entry.item.starred_at = starredAt ?? null;
-      entry.folderData.items.splice(entry.index, 0, entry.item);
-      entry.folderData.item_count = entry.folderData.items.length;
+      for (const entry of entries) {
+        entry.item.starred_at = starredAt ?? null;
+        entry.folderData.items.splice(entry.index, 0, entry.item);
+        entry.folderData.item_count = entry.folderData.items.length;
+        entry.folderData.fingerprint = `fp-${nextMockRevision()}`;
+      }
       return jsonResponse({ restored: [path], missing: [], failed: [] });
     }
 
@@ -1183,21 +1191,31 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         const path = url.searchParams.get("path") ?? "";
         const deleted = [path.split(/[/\\]/).pop() ?? "file"];
         let starredAt: string | null = null;
+        const recycledEntries: {
+          folderData: FolderResponse;
+          item: FolderResponse["items"][number];
+          index: number;
+        }[] = [];
 
         for (const folderData of Object.values(folderResponses)) {
           if (!folderData) continue;
           const index = folderData.items.findIndex((entry) => entry.path === path);
           if (index < 0) continue;
           const item = folderData.items[index];
-          starredAt = item.starred_at ?? null;
+          if (recycledEntries.length === 0) {
+            starredAt = item.starred_at ?? null;
+            if (item.has_caption_file) {
+              deleted.push(item.name.replace(/\.[^.]+$/, ".txt"));
+            }
+          }
           item.starred_at = null;
           folderData.items.splice(index, 1);
           folderData.item_count = folderData.items.length;
-          if (item.has_caption_file) {
-            deleted.push(item.name.replace(/\.[^.]+$/, ".txt"));
-          }
-          if (options.recycleOnDelete) recycleBin.set(path, { folderData, item, index });
-          break;
+          folderData.fingerprint = `fp-${nextMockRevision()}`;
+          recycledEntries.push({ folderData, item, index });
+        }
+        if (options.recycleOnDelete && recycledEntries.length > 0) {
+          recycleBin.set(path, recycledEntries);
         }
 
         const retained = options.retainedOnDelete?.[path] ?? [];
@@ -1337,6 +1355,16 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse(createMockJob(folderPath, "restore_captions"));
     }
 
+    if (url.pathname === "/api/external/jobs") {
+      const jobs = options.externalJobs ?? [];
+      return jsonResponse({
+        jobs,
+        trainers: [],
+        active_count: jobs.length,
+        revision: nextMockRevision(),
+      });
+    }
+
     if (
       url.pathname.startsWith("/api/external/") &&
       url.pathname.includes("/training/") &&
@@ -1387,6 +1415,26 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return job
         ? jsonResponse({ ...job, status: "cancelled", effective_status: "cancelled" })
         : jsonResponse({ detail: "Job not found" }, 404);
+    }
+
+    if (url.pathname === "/api/notifications" && method === "POST") {
+      const payload = init?.body
+        ? (JSON.parse(String(init.body)) as {
+            message?: string;
+            variant?: NotificationRecord["variant"];
+          })
+        : {};
+      const record: NotificationRecord = {
+        id: `n-${nextMockRevision()}`,
+        message: payload.message ?? "",
+        variant: payload.variant ?? "success",
+        source: "client",
+        job_id: null,
+        count: 1,
+        created_at: new Date().toISOString(),
+        read_at: null,
+      };
+      return jsonResponse(record);
     }
 
     if (url.pathname === "/api/notifications" || url.pathname === "/api/notifications/read") {

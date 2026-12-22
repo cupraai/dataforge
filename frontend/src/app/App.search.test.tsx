@@ -243,7 +243,7 @@ describe("App: search and filters", () => {
         "This folder has no supported image, video, or audio files. Drop compatible files here to import them.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tools" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run job" })).toBeInTheDocument();
   });
 
   it("shows exactly a statistics bucket's files when the bucket is picked", async () => {
@@ -261,14 +261,14 @@ describe("App: search and filters", () => {
     installMockBackend({ folderByPath: { undefined: clipsHome, [HOME_PATH]: clipsHome } });
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Open dataset statistics" }));
-    const chart = await screen.findByRole("figure", {
-      name: "Distribution by video duration in seconds",
-    });
-    await user.click(within(chart).getByRole("button", { name: "2 – 4 s" }));
+    await user.click(await screen.findByRole("tab", { name: "Statistics" }));
+    const chart = await screen.findByRole("group", { name: "Video duration" });
+    const bar = within(chart).getByRole("button", { name: /^2–4 s:/ });
+    bar.focus();
+    await user.keyboard("{Enter}");
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /statistics/i })).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe("/");
     });
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "View short.mp4" })).not.toBeInTheDocument();
@@ -282,20 +282,17 @@ describe("App: search and filters", () => {
     );
   });
 
-  it("searches captions for a word picked from the statistics drawer", async () => {
+  it("searches captions for a word picked from the Statistics tab", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Open dataset statistics" }));
-
-    const cloud = await screen.findByRole("figure", {
-      name: "Caption words sized by how often they appear",
-    });
-    await user.click(within(cloud).getByRole("button", { name: "golden" }));
+    await user.click(await screen.findByRole("tab", { name: "Statistics" }));
+    const stats = await screen.findByRole("region", { name: "Dataset statistics" });
+    await user.click(within(stats).getByRole("button", { name: /^golden/ }));
 
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: /statistics/i })).not.toBeInTheDocument();
+      expect(window.location.pathname).toBe("/");
     });
 
     const search = screen.getByRole("searchbox");

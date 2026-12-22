@@ -235,6 +235,7 @@ export function useFolderFileDrop({
   }, []);
 
   return {
+    importFiles: beginImport,
     dropZone: {
       enabled,
       active: isDragActive,

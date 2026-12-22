@@ -80,6 +80,8 @@ export interface CodeMirrorEditorProps {
   focusable?: boolean;
   /** Focus the editor once it exists, with the cursor at the end of the text. */
   autoFocus?: boolean;
+  /** Quiet highlighting (headings and keys only), for full-page instruction files. */
+  quiet?: boolean;
   /** Extra extensions merged after the built-in language/search setup. */
   extensions?: Extension[];
   /** Defaults to on, in English, for Markdown and plain text. */
@@ -103,6 +105,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       editable = true,
       focusable = true,
       autoFocus = false,
+      quiet = false,
       extensions: extraExtensions,
       spellcheck = language === "markdown" || language === "plaintext",
       spellcheckLanguage = "en",
@@ -188,7 +191,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       const viewExtensions: Extension[] = [
         languageExtension(language),
         brackets ? bracketFolding : [],
-        getCodeEditorHighlightExtension(language),
+        getCodeEditorHighlightExtension(language, quiet),
         search(),
         lineWrap ? EditorView.lineWrapping : [],
         EditorView.contentAttributes.of(attrs),
@@ -216,6 +219,7 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       id,
       language,
       lineWrap,
+      quiet,
       spellcheck,
       spellcheckLanguage,
     ]);

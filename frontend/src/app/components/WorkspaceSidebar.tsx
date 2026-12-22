@@ -1,63 +1,62 @@
-import { Button } from "@/shared/ui/Button";
-import { IconButton } from "@/shared/ui/IconButton";
-import {
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { useFavoriteDragOrder } from "@/features/folder/hooks/useFavoriteDragOrder";
 import {
   useFolderFavorites,
   useToggleFolderFavorite,
 } from "@/features/folder/hooks/useFolderFavorites";
 import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
+import { folderLeafName, folderPathsEqual, foldersMatch } from "@/features/folder/lib/folderPath";
 import {
   forgetRecentFolder,
   getRecentFoldersForPicker,
   touchRecentFolder,
 } from "@/features/folder/lib/folderPreferences";
-import { folderLeafName, folderPathsEqual } from "@/features/folder/lib/folderPath";
-import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
-import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
-import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
-import { useSidebarMotion } from "@/app/hooks/useSidebarMotion";
-import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
-import { readStored, writeStored } from "@/shared/lib/storage";
-import { classNames } from "@/shared/lib/classNames";
+import { folderKeys } from "@/features/folder/lib/folderQuery";
+import { splitModels } from "@/features/gallery/lib/models";
+import { countCaptioned } from "@/features/gallery/lib/query";
+import { starredKeys } from "@/features/starred/lib/starredQuery";
 import { formatApiError } from "@/shared/api/http";
-import { useNotify } from "@/shared/notifications/notifications";
+import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import {
-  iconFolder,
-  iconFolderClock,
-  iconFolderHeart,
-  iconHeart,
-  iconFolderPlus,
-  iconFileCog,
-  iconPanelLeftClose,
-  iconPanelLeftOpen,
-  iconStickyNote,
-  iconStickyNotePlus,
   iconClapperboard,
+  iconFolderPlus,
+  iconHeart,
+  iconPanelLeft,
   iconSettings,
   iconStar,
   iconX,
   type AppIcon,
 } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
+import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
+import { useNotify } from "@/shared/notifications/notifications";
+import type { FolderResponse, StarredResponse, Subfolder } from "@/shared/types";
 import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Ring } from "@/shared/ui/Ring";
+import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
+
+export interface FolderCoverageStats {
+  total: number;
+  captioned: number;
+}
 
 interface WorkspaceSidebarProps {
+  open: boolean;
+  overlay: boolean;
+  onHide: () => void;
   currentFolder?: string;
-  /** The open folder's note; blank when it has none. */
-  note?: string;
-  /** Whether the open folder has its own system prompt or caption rules. */
-  hasInstructions?: boolean;
-  onEditInstructions: () => void;
+  /** Exact media & caption counts for the open folder. */
+  currentFolderStats?: FolderCoverageStats;
+  /** Immediate subfolders of the open folder (carry recount stats once loaded). */
+  currentSubfolders?: readonly Subfolder[];
+  /** Folder paths that currently have an active job running or queued. */
+  activeJobFolders?: readonly string[];
   onNavigate: (path?: string) => void;
   onCreateFolder: () => void;
   onOpenSettings: () => void;
@@ -68,18 +67,10 @@ interface WorkspaceSidebarProps {
   onOpenVideoEditor: () => void;
   videoEditorDisabled: boolean;
   createDisabled: boolean;
-  /** Receives the collapse toggle, so Quick actions can run it with the same motion. */
-  toggleRef?: RefObject<(() => void) | null>;
 }
 
-// Medium windows default to the rail so the gallery keeps most of the width.
-const COLLAPSED_KEY = "workspace-sidebar-collapsed";
-const COLLAPSED_MEDIUM_KEY = "workspace-sidebar-collapsed-medium";
-
-function readCollapsed(key: string, fallback: boolean): boolean {
-  const stored = readStored(key);
-  return stored === null ? fallback : stored === "true";
-}
+const NO_SUBFOLDERS: readonly Subfolder[] = [];
+const NO_ACTIVE_FOLDERS: readonly string[] = [];
 
 /** Pressing the anvil buddy bonks it; pointing at it perks it up. */
 function SidebarBrand() {
@@ -94,16 +85,19 @@ function SidebarBrand() {
         onPointerEnter={perk}
         className="workspace-sidebar__anvil-buddy"
       />
-      DataForge
+      <span>DataForge</span>
     </strong>
   );
 }
 
 export function WorkspaceSidebar({
+  open,
+  overlay,
+  onHide,
   currentFolder,
-  note = "",
-  hasInstructions = false,
-  onEditInstructions,
+  currentFolderStats,
+  currentSubfolders = NO_SUBFOLDERS,
+  activeJobFolders = NO_ACTIVE_FOLDERS,
   onNavigate,
   onCreateFolder,
   onOpenSettings,
@@ -112,26 +106,9 @@ export function WorkspaceSidebar({
   onOpenVideoEditor,
   videoEditorDisabled,
   createDisabled,
-  toggleRef,
 }: WorkspaceSidebarProps) {
-  const [collapsedWide, setCollapsedWide] = useState(() => readCollapsed(COLLAPSED_KEY, false));
-  const [collapsedMedium, setCollapsedMedium] = useState(() =>
-    readCollapsed(COLLAPSED_MEDIUM_KEY, true),
-  );
-  const [showNarrow, setShowNarrow] = useState(false);
-  const [editingNote, setEditingNote] = useState(false);
-  const narrow = useMediaQuery("(max-width: 1199px)");
-  const medium = useMediaQuery("(max-width: 1599px)");
-  const collapsed = medium ? collapsedMedium : collapsedWide;
-  const hidden = narrow ? !showNarrow : collapsed;
-  const overlay = narrow && !hidden;
-  const asideRef = useRef<HTMLElement>(null);
-  const beforeToggle = useSidebarMotion(asideRef, hidden);
-  const closeOverlay = () => {
-    beforeToggle();
-    setShowNarrow(false);
-  };
-  useEscapeKey(closeOverlay, overlay);
+  useEscapeKey(onHide, open && overlay);
+  const queryClient = useQueryClient();
   const favorites = useFolderFavorites().data ?? [];
   const toggleFavorite = useToggleFolderFavorite();
   const { dragProps, dragMark } = useFavoriteDragOrder(favorites);
@@ -139,29 +116,39 @@ export function WorkspaceSidebar({
   const openInNewTab = useOpenFolderInNewTab();
   // The recent list lives in storage, outside React state; bumping this re-reads it.
   const [, setRecentRevision] = useState(0);
+
+  if (!open) return null;
+
   const recent = getRecentFoldersForPicker(
     currentFolder ?? "",
     favorites.map((entry) => entry.path),
   );
-  const currentFavorite = favorites.some((entry) =>
-    folderPathsEqual(entry.path, currentFolder ?? ""),
-  );
-  const toggleLabel = hidden ? "Expand folder sidebar" : "Collapse folder sidebar";
-  const favoriteLabel = currentFavorite ? "Unfavorite folder" : "Favorite folder";
-  const noteLabel = note ? "Edit note" : "Add note";
-  const instructionsLabel = hasInstructions ? "Edit instructions" : "Create instructions";
-  const toggle = () => {
-    beforeToggle();
-    if (narrow) setShowNarrow(!showNarrow);
-    else if (medium) {
-      setCollapsedMedium(!collapsed);
-      writeStored(COLLAPSED_MEDIUM_KEY, String(!collapsed));
-    } else {
-      setCollapsedWide(!collapsed);
-      writeStored(COLLAPSED_KEY, String(!collapsed));
-    }
+  const starredCache = queryClient.getQueryData<StarredResponse>(starredKeys.listing);
+  const starredCount = starredCache ? splitModels(starredCache.items).media.length : null;
+
+  const closeIfOverlay = () => {
+    if (overlay) onHide();
   };
-  useImperativeHandle(toggleRef, () => toggle);
+
+  const resolveStats = (path: string): FolderCoverageStats | null => {
+    if (currentFolder && foldersMatch(path, currentFolder) && currentFolderStats) {
+      return currentFolderStats;
+    }
+    const sub = currentSubfolders.find((entry) => foldersMatch(entry.path, path));
+    if (sub && sub.file_count != null) {
+      return { total: sub.file_count, captioned: sub.captioned_count ?? 0 };
+    }
+    const cached = queryClient.getQueryData<FolderResponse>(folderKeys.folder(path));
+    if (cached) {
+      const { media } = splitModels(cached.items);
+      return { total: media.length, captioned: countCaptioned(media) };
+    }
+    return null;
+  };
+
+  const isFolderBusy = (path: string) =>
+    activeJobFolders.some((jobFolder) => foldersMatch(jobFolder, path));
+
   const favoriteDragProps = (index: number): ButtonHTMLAttributes<HTMLButtonElement> => {
     const mark = dragMark(index);
     return {
@@ -169,6 +156,7 @@ export function WorkspaceSidebar({
       className: classNames(mark && `workspace-sidebar__folder--${mark}`),
     };
   };
+
   const setFavorite = (path: string, isFavorite: boolean) => {
     // An unfavorited folder drops to the recent list rather than vanishing from the sidebar.
     if (isFavorite) {
@@ -180,6 +168,7 @@ export function WorkspaceSidebar({
       { onError: (error) => notify({ variant: "danger", message: formatApiError(error) }) },
     );
   };
+
   const rowAction = (label: string, icon: AppIcon, onClick: () => void, active = false) => (
     <IconButton
       key={label}
@@ -192,6 +181,7 @@ export function WorkspaceSidebar({
       onClick={onClick}
     />
   );
+
   const folderRow = (key: string, button: ReactNode, actions: ReactNode[]) => (
     <div
       key={key}
@@ -204,11 +194,17 @@ export function WorkspaceSidebar({
       <div className="workspace-sidebar__row-actions">{actions}</div>
     </div>
   );
+
   const folderButton = (
     path: string,
     name: string,
     { className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> = {},
   ) => {
+    const active = !starredActive && folderPathsEqual(path, currentFolder ?? "");
+    const busy = isFolderBusy(path);
+    const stats = resolveStats(path);
+    const coverage = stats && stats.total > 0 ? stats.captioned / stats.total : 0;
+
     return (
       <Tooltip content={path} placement="right" bubbleClassName="workspace-sidebar-path-tip">
         <button
@@ -216,206 +212,169 @@ export function WorkspaceSidebar({
           {...openInNewTab(path)}
           type="button"
           aria-label={name}
+          aria-current={active ? "page" : undefined}
           className={classNames(
+            "workspace-sidebar__nav",
             "workspace-sidebar__folder",
-            folderPathsEqual(path, currentFolder ?? "") && "workspace-sidebar__folder--active",
+            active && "workspace-sidebar__nav--active",
             className,
           )}
           onClick={() => {
             onNavigate(path);
-            setShowNarrow(false);
+            closeIfOverlay();
           }}
         >
-          <Icon icon={iconFolder} />
-          <span>{name}</span>
+          <Ring value={coverage} busy={busy} className="workspace-sidebar__ring" />
+          <span className="workspace-sidebar__label">{name}</span>
+          {stats !== null && (
+            <em className="workspace-sidebar__count">{formatCount(stats.total)}</em>
+          )}
         </button>
       </Tooltip>
     );
   };
+
   return (
-    <aside
-      ref={asideRef}
-      className={classNames(
-        "workspace-sidebar",
-        hidden && "workspace-sidebar--collapsed",
-        overlay && "workspace-sidebar--overlay",
-      )}
-      aria-label="Folder navigation"
-    >
+    <>
       {overlay && (
         <button
           type="button"
           className="workspace-sidebar__backdrop"
           aria-hidden="true"
           tabIndex={-1}
-          onClick={closeOverlay}
+          onClick={onHide}
         />
       )}
-      <div className="workspace-sidebar__panel">
+      <aside
+        className={classNames("workspace-sidebar", overlay && "workspace-sidebar--overlay")}
+        aria-label="Folder navigation"
+      >
         <div className="workspace-sidebar__heading">
-          {!hidden && <SidebarBrand />}
+          <SidebarBrand />
           <IconButton
-            icon={hidden ? iconPanelLeftOpen : iconPanelLeftClose}
-            label={toggleLabel}
-            shape="round"
+            icon={iconPanelLeft}
+            label="Hide sidebar"
+            shortcut={SHORTCUTS.toggleSidebar}
+            variant="ghost"
             tooltipPlacement="right"
-            onClick={toggle}
-            aria-expanded={!hidden}
+            onClick={onHide}
           />
         </div>
-        <Tooltip content="Open the video editor on a new project in this folder" placement="right">
-          <Button
-            icon={iconClapperboard}
-            onClick={() => {
-              onOpenVideoEditor();
-              setShowNarrow(false);
-            }}
-            disabled={videoEditorDisabled}
-            aria-label="Open video editor"
-          >
-            {!hidden && "Open video editor"}
-          </Button>
-        </Tooltip>
-        <Tooltip content="Show starred files from every folder" placement="right">
-          <Button
-            icon={iconStar}
-            className="workspace-sidebar__starred"
-            onClick={() => {
-              onOpenStarred();
-              setShowNarrow(false);
-            }}
-            aria-label="Starred"
-            aria-current={starredActive ? "page" : undefined}
-          >
-            {!hidden && "Starred"}
-          </Button>
-        </Tooltip>
-        <Tooltip content="Settings" shortcut={SHORTCUTS.settings} placement="right">
-          <Button icon={iconSettings} onClick={onOpenSettings} aria-label="Open settings">
-            {!hidden && "Settings"}
-          </Button>
-        </Tooltip>
-        {hidden ? (
-          <div className="workspace-sidebar__scroll" />
-        ) : (
-          <div className="workspace-sidebar__scroll">
-            <section aria-label="Favorite folders">
-              <h2>
-                <Icon icon={iconFolderHeart} />
-                <span>Favorites</span>
-              </h2>
-              <div className="workspace-sidebar__folders">
-                {favorites.map((entry, index) =>
-                  folderRow(
-                    entry.path,
-                    folderButton(entry.path, entry.name, favoriteDragProps(index)),
-                    [
-                      rowAction(
-                        `Unfavorite ${entry.name}`,
-                        iconHeart,
-                        () => setFavorite(entry.path, true),
-                        true,
-                      ),
-                    ],
-                  ),
-                )}
-                {favorites.length === 0 && <p>No favorite folders yet.</p>}
-              </div>
-            </section>
-            <section aria-label="Recent folders">
-              <h2>
-                <Icon icon={iconFolderClock} />
-                <span>Recent</span>
-              </h2>
-              <div className="workspace-sidebar__folders">
-                {recent.map((path) => {
-                  const name = folderLeafName(path);
-                  const actions = [
-                    rowAction(`Favorite ${name}`, iconHeart, () => setFavorite(path, false)),
-                  ];
-                  // The open folder heads the list whether stored or not, so it cannot be removed.
-                  if (!folderPathsEqual(path, currentFolder ?? ""))
-                    actions.push(
-                      rowAction(`Remove ${name} from recent folders`, iconX, () => {
-                        forgetRecentFolder(path);
-                        setRecentRevision((revision) => revision + 1);
-                      }),
-                    );
-                  return folderRow(path, folderButton(path, name), actions);
-                })}
-              </div>
-            </section>
+
+        <div className="workspace-sidebar__scroll">
+          <div className="workspace-sidebar__primary">
+            <button
+              type="button"
+              aria-label="Starred"
+              className={classNames(
+                "workspace-sidebar__nav",
+                starredActive && "workspace-sidebar__nav--active",
+              )}
+              aria-current={starredActive ? "page" : undefined}
+              onClick={() => {
+                onOpenStarred();
+                closeIfOverlay();
+              }}
+            >
+              <Icon icon={iconStar} />
+              <span className="workspace-sidebar__label">Starred</span>
+              {starredCount !== null && (
+                <em className="workspace-sidebar__count" aria-hidden="true">
+                  {formatCount(starredCount)}
+                </em>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="workspace-sidebar__nav"
+              disabled={videoEditorDisabled}
+              onClick={() => {
+                onOpenVideoEditor();
+                closeIfOverlay();
+              }}
+            >
+              <Icon icon={iconClapperboard} />
+              <span className="workspace-sidebar__label">Video editor</span>
+            </button>
           </div>
-        )}
-        {/* The rail keeps these as icons: the sidebar is the only place to create a folder. */}
-        <div className="workspace-sidebar__footer">
-          <Tooltip content="New folder" shortcut={SHORTCUTS.newFolder} placement="right">
-            <Button
-              icon={iconFolderPlus}
-              onClick={onCreateFolder}
-              disabled={createDisabled}
-              aria-label="New folder"
-            >
-              {!hidden && "New folder"}
-            </Button>
-          </Tooltip>
-          {/* The label names the action; the accent heart shows the state in the rail. */}
-          <Tooltip content={favoriteLabel} placement="right" disabled={!hidden}>
-            <Button
-              icon={iconHeart}
-              className={classNames(currentFavorite && "workspace-sidebar__favorite--active")}
-              disabled={!currentFolder || toggleFavorite.isPending}
-              aria-label={favoriteLabel}
-              onClick={() => {
-                if (currentFolder) setFavorite(currentFolder, currentFavorite);
-              }}
-            >
-              {!hidden && favoriteLabel}
-            </Button>
-          </Tooltip>
-          <Tooltip content="Show a note above this folder's gallery" placement="right">
-            <Button
-              icon={note ? iconStickyNote : iconStickyNotePlus}
-              disabled={!currentFolder}
-              aria-label={noteLabel}
-              onClick={() => {
-                setEditingNote(true);
-                setShowNarrow(false);
-              }}
-            >
-              {!hidden && noteLabel}
-            </Button>
-          </Tooltip>
-          <Tooltip
-            content={
-              hasInstructions
-                ? "Edit the system prompt and caption rules for this folder"
-                : "Create a system prompt or caption rules for this folder"
-            }
-            placement="right"
-          >
-            <Button
-              icon={iconFileCog}
-              disabled={!currentFolder}
-              aria-label={instructionsLabel}
-              onClick={() => {
-                onEditInstructions();
-                setShowNarrow(false);
-              }}
-            >
-              {!hidden && instructionsLabel}
-            </Button>
-          </Tooltip>
+
+          <section className="workspace-sidebar__section" aria-label="Favorite folders">
+            <h2>Favorites</h2>
+            <div className="workspace-sidebar__folders">
+              {favorites.map((entry, index) =>
+                folderRow(
+                  entry.path,
+                  folderButton(entry.path, entry.name, favoriteDragProps(index)),
+                  [
+                    rowAction(
+                      `Unfavorite ${entry.name}`,
+                      iconHeart,
+                      () => setFavorite(entry.path, true),
+                      true,
+                    ),
+                  ],
+                ),
+              )}
+              {favorites.length === 0 && (
+                <p className="workspace-sidebar__empty">No favorite folders yet.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="workspace-sidebar__section" aria-label="Recent folders">
+            <h2>Recent</h2>
+            <div className="workspace-sidebar__folders">
+              {recent.map((path) => {
+                const name = folderLeafName(path);
+                const actions = [
+                  rowAction(`Favorite ${name}`, iconHeart, () => setFavorite(path, false)),
+                ];
+                // The open folder heads the list whether stored or not, so it cannot be removed.
+                if (!folderPathsEqual(path, currentFolder ?? "")) {
+                  actions.push(
+                    rowAction(`Remove ${name} from recent folders`, iconX, () => {
+                      forgetRecentFolder(path);
+                      setRecentRevision((revision) => revision + 1);
+                    }),
+                  );
+                }
+                return folderRow(path, folderButton(path, name), actions);
+              })}
+            </div>
+          </section>
         </div>
-      </div>
-      {editingNote && currentFolder && (
-        <FolderNoteDialog
-          key={currentFolder}
-          folderPath={currentFolder}
-          initialText={note}
-          onClose={() => setEditingNote(false)}
-        />
-      )}
-    </aside>
+
+        <div className="workspace-sidebar__footer">
+          <button
+            type="button"
+            className="workspace-sidebar__nav"
+            disabled={createDisabled}
+            aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS.newFolder)}
+            onClick={() => {
+              onCreateFolder();
+              closeIfOverlay();
+            }}
+          >
+            <Icon icon={iconFolderPlus} />
+            <span className="workspace-sidebar__label">New folder</span>
+          </button>
+
+          <button
+            type="button"
+            className="workspace-sidebar__nav"
+            aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS.settings)}
+            onClick={() => {
+              onOpenSettings();
+              closeIfOverlay();
+            }}
+          >
+            <Icon icon={iconSettings} />
+            <span className="workspace-sidebar__label">Settings</span>
+            <ShortcutKeys shortcut={SHORTCUTS.settings} className="workspace-sidebar__shortcut" />
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }

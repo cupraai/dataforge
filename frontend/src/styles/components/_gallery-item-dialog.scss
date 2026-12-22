@@ -287,20 +287,35 @@
   }
 }
 
-// Docked beside the gallery, in its row. Only the caption editor flexes, so header, media and
-// details stay on screen and the editor's own scroller is the one region that scrolls.
+// Docked beside the gallery inside `.app__view`. Only the caption editor flexes, so header, media
+// and details stay on screen and the editor's own scroller is the one region that scrolls.
 .gallery-item-dialog--inline {
   position: relative;
-  grid-column: 3;
-  grid-row: 2 / 4;
+  flex: none;
   display: block;
   inset: auto;
-  width: var(--inspector-width, 380px);
+  width: var(--inspector-width, 376px);
   min-height: 0;
   padding: 0;
   z-index: auto;
   border-left: 1px solid var(--border);
   background: var(--bg-elevated);
+
+  @media (max-width: 1199px) {
+    width: 360px;
+  }
+
+  @media (max-width: 979px) {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    box-shadow: var(--elevation-3);
+  }
+
+  @media (max-width: 719px) {
+    width: 100%;
+    border-left: 0;
+  }
 
   .gallery-item-dialog__panel {
     display: flex;

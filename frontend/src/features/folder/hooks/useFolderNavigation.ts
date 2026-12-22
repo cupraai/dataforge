@@ -8,14 +8,20 @@ import {
   type SetStateAction,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 import { buildBreadcrumbs } from "@/features/folder/lib/breadcrumbs";
 import {
   entryKeyOf,
   folderOfLocation,
+  isInstructionKind,
+  isReviewQueue,
   syncFolderHistory,
+  tabOfPathname,
+  type FolderTab,
   type HistoryMode,
+  type ReviewQueueId,
 } from "@/features/folder/lib/folderHistory";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { getCachedLastFolder, rememberOpenedFolder } from "@/features/folder/lib/folderPreferences";
 import {
@@ -92,6 +98,7 @@ export function useFolderNavigation(
 ) {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const location = useLocation();
   const [requestedPath, setRequestedPath] = useState(() => folderOfLocation(router));
   const requestedPathRef = useLatestRef(requestedPath);
   const [scrollIntent, setScrollIntent] = useState<FolderScrollIntent | null>(null);
@@ -100,6 +107,14 @@ export function useFolderNavigation(
   const initialHistorySyncedRef = useRef(false);
   // The Starred gallery reads its own listing; no folder is open meanwhile.
   const starred = requestedPath === STARRED_VIEW_KEY;
+  const tab: FolderTab = starred ? "files" : tabOfPathname(location.pathname);
+  const locationSearch = location.search as Record<string, unknown>;
+  const reviewQueue: ReviewQueueId | undefined =
+    tab === "review" && isReviewQueue(locationSearch.queue) ? locationSearch.queue : undefined;
+  const instructionDoc: InstructionKind | undefined =
+    tab === "instructions" && isInstructionKind(locationSearch.doc)
+      ? locationSearch.doc
+      : undefined;
 
   // Live updates (pushes, polling, focus) belong to useFolderChangeDetection.
   const query = useQuery({
@@ -187,7 +202,8 @@ export function useFolderNavigation(
 
   const navigateTo = useCallback(
     async (path?: string, historyMode: HistoryMode = "push") => {
-      if (historyMode === "push" && path && foldersMatch(shownPath, path)) return;
+      const sameFolder = Boolean(path && foldersMatch(shownPath, path));
+      if (historyMode === "push" && sameFolder && tab === "files") return;
 
       if (historyMode === "push" || historyMode === "swap") {
         saveOutgoingScroll();
@@ -195,16 +211,48 @@ export function useFolderNavigation(
       setScrollIntent({ id: ++scrollIntentIdRef.current, mode: "reset", path, target: 0 });
 
       if (path && historyMode !== "none") {
-        currentEntryKeyRef.current = syncFolderHistory(router, path, historyMode);
+        currentEntryKeyRef.current = syncFolderHistory(router, path, historyMode, { tab: "files" });
         if (historyMode === "replace") {
           forgetFolderScroll(currentEntryKeyRef.current);
         }
       }
 
-      onFolderChange?.();
-      await openFolder(path);
+      if (!sameFolder) {
+        onFolderChange?.();
+        await openFolder(path);
+      }
     },
-    [onFolderChange, openFolder, router, saveOutgoingScroll, shownPath],
+    [onFolderChange, openFolder, router, saveOutgoingScroll, shownPath, tab],
+  );
+
+  const selectTab = useCallback(
+    (
+      nextTab: FolderTab,
+      options?: { queue?: ReviewQueueId; doc?: InstructionKind; replace?: boolean },
+    ) => {
+      if (starred || !shownPath || shownPath === STARRED_VIEW_KEY) return;
+      const sameTab =
+        nextTab === tab &&
+        (options?.queue === undefined || options.queue === reviewQueue) &&
+        (options?.doc === undefined || options.doc === instructionDoc);
+      if (sameTab) return;
+      if (tab === "files") saveOutgoingScroll();
+      const mode: HistoryMode = options?.replace ? "replace" : "push";
+      currentEntryKeyRef.current = syncFolderHistory(router, shownPath, mode, {
+        tab: nextTab,
+        queue: options?.queue,
+        doc: options?.doc,
+      });
+      if (nextTab === "files") {
+        setScrollIntent({
+          id: ++scrollIntentIdRef.current,
+          mode: "reset",
+          path: shownPath,
+          target: 0,
+        });
+      }
+    },
+    [instructionDoc, reviewQueue, router, saveOutgoingScroll, shownPath, starred, tab],
   );
 
   const openStarred = useCallback(() => navigateTo(STARRED_VIEW_KEY), [navigateTo]);
@@ -213,15 +261,28 @@ export function useFolderNavigation(
   // Back and Forward; the folder view's own pushes and replaces are handled where they are made.
   useEffect(
     () =>
-      router.history.subscribe(({ location, action }) => {
+      router.history.subscribe(({ location: nextLocation, action }) => {
         if (action.type === "PUSH" || action.type === "REPLACE") return;
-        const path = folderOfLocation(router, location);
-        const entryKey = entryKeyOf(location);
+        const path = folderOfLocation(router, nextLocation);
+        const entryKey = entryKeyOf(nextLocation);
+        const sameFolder =
+          path === requestedPathRef.current || foldersMatch(path, requestedPathRef.current);
         // An entry over this one, like the video editor's, shares its key and folder.
-        if (
-          entryKey === currentEntryKeyRef.current &&
-          (path === requestedPathRef.current || foldersMatch(path, requestedPathRef.current))
-        ) {
+        if (entryKey === currentEntryKeyRef.current && sameFolder) {
+          return;
+        }
+        // Moving between tabs of the same folder keeps the listing and selection intact.
+        if (sameFolder) {
+          saveOutgoingScroll();
+          currentEntryKeyRef.current = entryKey;
+          if (tabOfPathname(nextLocation.pathname) === "files") {
+            setScrollIntent({
+              id: ++scrollIntentIdRef.current,
+              mode: "restore",
+              path,
+              target: recallFolderScroll(entryKey) ?? 0,
+            });
+          }
           return;
         }
         const open = async () => {
@@ -268,6 +329,10 @@ export function useFolderNavigation(
 
   return {
     view,
+    tab,
+    reviewQueue,
+    instructionDoc,
+    selectTab,
     folder,
     loading,
     refreshing,

@@ -136,7 +136,7 @@ function moveAcrossGroups(event: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-function ToolsMenuItems(props: ToolsMenuItemsProps) {
+export function ToolsMenuItems(props: ToolsMenuItemsProps) {
   return (
     <>
       <div className="workspace-tools__groups" role="presentation" onKeyDown={moveAcrossGroups}>

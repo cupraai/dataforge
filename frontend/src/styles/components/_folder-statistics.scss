@@ -1,0 +1,231 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+.folder-stats__scroll {
+  @include app-scrollbar;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.folder-stats {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.875rem 2rem 3.75rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem 3rem;
+
+  &--empty {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    background: var(--bg);
+  }
+
+  &__lead {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-end;
+    gap: 2.25rem 4.5rem;
+    flex-wrap: wrap;
+  }
+
+  &__hero {
+    p {
+      margin: 0.375rem 0 0;
+      color: var(--text-muted);
+      font-size: var(--text-sm);
+    }
+  }
+
+  &__figure {
+    margin: 0;
+    font-size: var(--text-xl);
+    line-height: 1.15;
+    font-weight: var(--font-medium);
+    font-stretch: var(--width-tight);
+    letter-spacing: -0.02em;
+    color: var(--text);
+    @include tabular-nums;
+  }
+
+  &__legend {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 0.375rem 2.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__legend-item {
+    display: grid;
+    grid-template-columns: 8px auto 1fr;
+    gap: 0.5625rem;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+
+    i {
+      width: 4px;
+      height: 13px;
+      border-radius: 2px;
+      background: var(--tick-dim);
+      margin: 0 auto;
+    }
+
+    strong {
+      min-width: 1.5rem;
+      text-align: right;
+      font-weight: var(--font-semibold);
+      color: var(--text);
+      @include tabular-nums;
+    }
+
+    &--tick i {
+      background: var(--tick);
+    }
+
+    &--attn i {
+      background: var(--attn);
+    }
+  }
+
+  &__link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+
+    &:hover:not(:disabled) {
+      text-decoration: underline;
+    }
+
+    &:disabled {
+      color: var(--text-subtle);
+      cursor: default;
+    }
+  }
+
+  &__section {
+    min-width: 0;
+
+    &--span {
+      grid-column: 1 / -1;
+    }
+
+    header {
+      margin-bottom: 0.875rem;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: var(--text-md);
+      font-weight: var(--font-semibold);
+      color: var(--text);
+    }
+
+    header p {
+      margin: 0.1875rem 0 0;
+      font-size: var(--text-sm);
+      color: var(--text-subtle);
+    }
+  }
+
+  &__timeline-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  &__wordgrid {
+    columns: 4 200px;
+    column-gap: 2rem;
+  }
+
+  &__word {
+    display: grid;
+    grid-template-columns: 92px 1fr 28px;
+    gap: 0.5625rem;
+    align-items: center;
+    width: 100%;
+    height: 26px;
+    padding: 0 0.25rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    @include fade-bg(transparent);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+    break-inside: avoid;
+    transition: --fade-bg var(--transition);
+
+    &:hover {
+      @include fade-bg(var(--surface-hover));
+    }
+
+    &:hover .folder-stats__word-fill {
+      background: var(--accent);
+    }
+  }
+
+  &__word-label {
+    @include truncate;
+  }
+
+  &__word-track {
+    display: block;
+    height: 0.5rem;
+    background: transparent;
+  }
+
+  &__word-fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 0 2px 2px 0;
+    background: var(--tick);
+  }
+
+  &__word-count {
+    text-align: right;
+    font-weight: var(--font-medium);
+    color: var(--text-muted);
+    @include tabular-nums;
+  }
+
+  &__note {
+    margin: 0.5rem 0 0;
+    font-size: var(--text-xs);
+    color: var(--text-subtle);
+  }
+}
+
+@media (max-width: 979px) {
+  .folder-stats {
+    padding: 1.5rem 1.25rem 3rem;
+    gap: 2rem;
+  }
+}
+
+@media (max-width: 719px) {
+  .folder-stats {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem 1rem 2.5rem;
+
+    &__legend {
+      grid-template-columns: auto;
+    }
+  }
+}

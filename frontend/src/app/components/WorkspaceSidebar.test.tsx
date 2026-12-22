@@ -8,29 +8,20 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 
-function stubViewportWidth(width: number) {
-  vi.stubGlobal("matchMedia", (query: string) => {
-    const maxWidth = Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity);
-    return {
-      matches: width <= maxWidth,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    };
-  });
-}
-
 function renderSidebar(
   options: Parameters<typeof installMockBackend>[0] = {},
   props: Partial<ComponentProps<typeof WorkspaceSidebar>> = {},
 ) {
   const backend = installMockBackend(options);
   const onNavigate = vi.fn<(path?: string) => void>();
+  const onHide = vi.fn<() => void>();
   renderWithQueryClient(
     <NotificationsProvider>
       <WorkspaceSidebar
+        open
+        overlay={false}
+        onHide={onHide}
         currentFolder={HOME_PATH}
-        onEditInstructions={vi.fn<() => void>()}
         onNavigate={onNavigate}
         onCreateFolder={vi.fn<() => void>()}
         onOpenSettings={vi.fn<() => void>()}
@@ -44,7 +35,9 @@ function renderSidebar(
   );
   return {
     backend,
-    sidebar: screen.getByRole("complementary", { name: "Folder navigation" }),
+    onHide,
+    onNavigate,
+    sidebar: screen.queryByRole("complementary", { name: "Folder navigation" }),
   };
 }
 
@@ -54,37 +47,31 @@ afterEach(() => {
 });
 
 describe("WorkspaceSidebar", () => {
-  it("starts expanded on wide windows", () => {
-    stubViewportWidth(1920);
-    renderSidebar();
-    expect(screen.getByRole("button", { name: "Collapse folder sidebar" })).toBeInTheDocument();
+  it("renders nothing when closed", () => {
+    const { sidebar } = renderSidebar({}, { open: false });
+    expect(sidebar).toBeNull();
   });
 
-  it("starts as a rail below 1600px and remembers expanding it there", async () => {
-    const user = userEvent.setup();
-    stubViewportWidth(1440);
-    renderSidebar();
-    await user.click(screen.getByRole("button", { name: "Expand folder sidebar" }));
-    expect(localStorage.getItem("workspace-sidebar-collapsed-medium")).toBe("false");
-    expect(localStorage.getItem("workspace-sidebar-collapsed")).toBeNull();
+  it("renders the brand, hide button, favorites, recent folders, and footer actions", () => {
+    renderSidebar({}, { currentFolderStats: { total: 12, captioned: 9 } });
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starred" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Video editor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New folder" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
-  it.each([["Expand folder sidebar"], ["New folder"], [/^(Un)?favorite folder$/i]])(
-    "explains the rail's %s icon on hover",
-    async (name) => {
-      const user = userEvent.setup();
-      stubViewportWidth(1440);
-      renderSidebar();
-
-      await user.hover(screen.getByRole("button", { name }));
-
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
-    },
-  );
+  it("shows a spinner in place of the ring for a folder with an active job", () => {
+    renderSidebar(
+      { folderFavorites: [HOME_PATH] },
+      { activeJobFolders: [HOME_PATH], currentFolderStats: { total: 4, captioned: 2 } },
+    );
+    const home = screen.getByRole("button", { name: "Photos" });
+    expect(home.querySelector(".ring-spinner")).not.toBeNull();
+  });
 
   it("shows a folder entry's full path on hover", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     localStorage.setItem("gallery-recent-folders", JSON.stringify([VACATION_PATH]));
     renderSidebar();
 
@@ -95,9 +82,8 @@ describe("WorkspaceSidebar", () => {
 
   it("perks the anvil buddy up when hovered, bonks it when pressed, and plays each to its end", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     renderSidebar();
-    const brand = screen.getByText("DataForge");
+    const brand = screen.getByText("DataForge").closest("strong")!;
     const anvilBuddy = brand.querySelector("svg") as SVGSVGElement;
 
     await user.hover(anvilBuddy);
@@ -126,26 +112,18 @@ describe("WorkspaceSidebar", () => {
     expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
   });
 
-  it("opens narrow windows as an overlay that keeps the rail's track and closes on Escape", async () => {
+  it("closes overlay mode on Escape and backdrop click", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1100);
-    const { sidebar } = renderSidebar();
-    await user.click(screen.getByRole("button", { name: "Expand folder sidebar" }));
+    const { onHide, sidebar } = renderSidebar({}, { overlay: true });
     expect(sidebar).toHaveClass("workspace-sidebar--overlay");
-    expect(sidebar).not.toHaveClass("workspace-sidebar--collapsed");
-    await user.keyboard("{Escape}");
-    expect(sidebar).toHaveClass("workspace-sidebar--collapsed");
-  });
 
-  it("closes the overlay from its backdrop", async () => {
-    const user = userEvent.setup();
-    stubViewportWidth(1100);
-    const { sidebar } = renderSidebar();
-    await user.click(screen.getByRole("button", { name: "Expand folder sidebar" }));
-    const backdrop = sidebar.querySelector<HTMLElement>(".workspace-sidebar__backdrop");
+    await user.keyboard("{Escape}");
+    expect(onHide).toHaveBeenCalledTimes(1);
+
+    const backdrop = document.querySelector<HTMLElement>(".workspace-sidebar__backdrop");
     expect(backdrop).toBeInstanceOf(HTMLElement);
     await user.click(backdrop!);
-    expect(sidebar).toHaveClass("workspace-sidebar--collapsed");
+    expect(onHide).toHaveBeenCalledTimes(2);
   });
 
   describe("reordering favorites", () => {
@@ -173,7 +151,6 @@ describe("WorkspaceSidebar", () => {
       ["up", "Empty", "Home", ["Empty", "Home", "Vacation"]],
       ["down", "Home", "Empty", ["Vacation", "Empty", "Home"]],
     ])("moves a favorite %s onto the one it is dropped on", async (_, from, to, order) => {
-      stubViewportWidth(1920);
       const { backend } = renderSidebar({
         folderFavorites: [HOME_PATH, VACATION_PATH, EMPTY_PATH],
       });
@@ -198,7 +175,6 @@ describe("WorkspaceSidebar", () => {
     });
 
     it("ignores a drop that leaves the order unchanged", async () => {
-      stubViewportWidth(1920);
       const { backend } = renderSidebar({ folderFavorites: [HOME_PATH, VACATION_PATH] });
 
       await dragFavorite("Home", "Home");
@@ -213,7 +189,6 @@ describe("WorkspaceSidebar", () => {
 
   it("removes a recent folder from the list and from storage", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     localStorage.setItem("gallery-recent-folders", JSON.stringify([VACATION_PATH, EMPTY_PATH]));
     renderSidebar();
     const recent = screen.getByRole("region", { name: "Recent folders" });
@@ -231,7 +206,6 @@ describe("WorkspaceSidebar", () => {
 
   it("favorites a recent folder from its row", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     localStorage.setItem("gallery-recent-folders", JSON.stringify([VACATION_PATH]));
     renderSidebar();
 
@@ -245,7 +219,6 @@ describe("WorkspaceSidebar", () => {
 
   it("moves an unfavorited folder to the recent list", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     renderSidebar({ folderFavorites: [HOME_PATH, VACATION_PATH] });
 
     await user.click(await screen.findByRole("button", { name: "Unfavorite Vacation" }));
@@ -258,9 +231,8 @@ describe("WorkspaceSidebar", () => {
 });
 
 describe("WorkspaceSidebar Starred", () => {
-  it("opens the Starred gallery and stays lit while it is open", async () => {
+  it("opens the Starred gallery and stays marked current while it is open", async () => {
     const user = userEvent.setup();
-    stubViewportWidth(1920);
     const onOpenStarred = vi.fn<() => void>();
     renderSidebar({}, { onOpenStarred, starredActive: true });
 
@@ -269,12 +241,5 @@ describe("WorkspaceSidebar Starred", () => {
     await user.click(starred);
 
     expect(onOpenStarred).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the Starred button as an icon in the rail", () => {
-    stubViewportWidth(1440);
-    renderSidebar();
-
-    expect(screen.getByRole("button", { name: "Starred" })).not.toHaveAttribute("aria-current");
   });
 });

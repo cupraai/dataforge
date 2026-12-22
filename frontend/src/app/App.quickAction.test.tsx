@@ -353,24 +353,20 @@ describe("App: quick action view and settings rows", () => {
     );
   });
 
-  it("collapses the folder sidebar and expands it again", async () => {
+  it("hides the folder sidebar and shows it again", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
     await waitForHomeFolder();
 
     await runFromPalette(user, "toggle folder sidebar");
-    expect(
-      await screen.findByRole("button", { name: "Expand folder sidebar" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Show sidebar" })).toBeInTheDocument();
 
     await runFromPalette(user, "toggle folder sidebar");
-    expect(
-      await screen.findByRole("button", { name: "Collapse folder sidebar" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
   });
 
-  it("opens the jobs drawer", async () => {
+  it("opens the Activity panel on Jobs", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
@@ -378,7 +374,7 @@ describe("App: quick action view and settings rows", () => {
 
     await runFromPalette(user, "open jobs");
 
-    expect(await screen.findByRole("dialog", { name: "Automation jobs" })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Activity" })).toBeInTheDocument();
   });
 
   it("hands a query nothing matches to the gallery search", async () => {

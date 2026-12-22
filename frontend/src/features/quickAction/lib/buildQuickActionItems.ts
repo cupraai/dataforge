@@ -927,9 +927,10 @@ export function buildViewCommandItems({
       section: "commands",
       // The sidebar keeps its own open state, so the row cannot say which way it goes.
       label: "Toggle folder sidebar",
-      detail: "Collapse or expand favorites, recent folders and folder tools",
+      detail: "Show or hide favorites and recent folders",
       icon: iconPanelLeftClose,
       keywords: "collapse sidebar expand sidebar hide sidebar show sidebar panel navigation",
+      shortcut: "toggleSidebar",
       run: onToggleSidebar,
     },
   ];

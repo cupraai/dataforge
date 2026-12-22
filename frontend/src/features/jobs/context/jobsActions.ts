@@ -2,12 +2,15 @@ import { createContext, useContext } from "react";
 import type { JobStartBody } from "@/shared/api/jobStartBodies";
 import type { ExternalJob, Job, JobType } from "@/shared/types";
 
+export type ActivityTab = "jobs" | "training" | "notifications";
+
 /** Stable job actions and ref-backed readers that do not re-render callers on job progress. */
 export interface JobsActionsContextValue {
   openDrawer: () => void;
+  openActivity: (tab?: ActivityTab) => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
-  /** Opens the drawer on one job's card, as a notification's Show job does. */
+  /** Opens Activity on Jobs and focuses one job's card, as a notification's Show job does. */
   showJob: (jobId: string) => void;
   clearFocusedJob: () => void;
   /** The drawer's filter, or null when it shows every job; closing marks only shown jobs seen. */

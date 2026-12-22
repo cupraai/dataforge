@@ -4,7 +4,8 @@
 // The app's buttons. Size follows the control-height scale; variant follows importance.
 
 @mixin pressed-surface {
-  &[aria-pressed="true"] {
+  &[aria-pressed="true"],
+  &[aria-pressed="true"]:hover:not(:disabled) {
     color: var(--accent-ink);
     border-color: transparent;
     @include fade-bg(var(--accent-soft));
@@ -65,16 +66,14 @@
     @include icon-scope-sm;
   }
 
-  // After the sizes: the inline padding that centres a bare icon in a square, borders included.
+  // After the sizes: the inline padding that centres a bare icon in a square.
   &--icon-only {
-    padding-inline: calc(
-      (var(--button-height) - var(--icon-size, var(--icon-size-base)) - 2px) / 2
-    );
+    padding-inline: calc((var(--button-height) - var(--icon-size, var(--icon-size-base))) / 2);
   }
 
   // Solid ink button: one per screen or dialog for the main action.
   &--primary {
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(var(--text));
     color: var(--on-ink);
 
@@ -97,7 +96,7 @@
   }
 
   &--danger {
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(transparent);
     color: var(--danger);
 
@@ -108,7 +107,7 @@
 
   // Reserved for the final step of an action that cannot be undone.
   &--danger-solid {
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(var(--danger-deep));
     color: var(--on-accent);
 
@@ -125,7 +124,7 @@
   }
 
   &--warning {
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(transparent);
     color: var(--warning);
 
@@ -136,16 +135,17 @@
 
   &--text {
     padding-inline: 0.5rem;
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(transparent);
     color: var(--text-muted);
-    @include pressed-surface;
 
     &:hover:not(:disabled),
     &[aria-expanded="true"] {
       color: var(--text);
       @include fade-bg(var(--surface-hover));
     }
+
+    @include pressed-surface;
   }
 
   &:disabled {
@@ -231,7 +231,7 @@
   }
 
   &--ghost {
-    border: 1px solid transparent;
+    border: 0;
     @include fade-bg(transparent);
     color: var(--text-muted);
 

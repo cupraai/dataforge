@@ -5,13 +5,20 @@ import {
   redirect,
   type RouterHistory,
 } from "@tanstack/react-router";
-import { STARRED_PATHNAME } from "@/features/folder/lib/folderHistory";
+import {
+  FOLDER_TAB_PATHS,
+  isInstructionKind,
+  isReviewQueue,
+  STARRED_PATHNAME,
+  type ReviewQueueId,
+} from "@/features/folder/lib/folderHistory";
 import { EDITOR_ROUTE, isEditorKind } from "@/features/videoEditor/lib/editorLocation";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import { installHistoryPopGate } from "@/shared/lib/historyPopGate";
 
 /**
- * The gallery of a folder and the video editor, both addressed in the query string, and the
- * Starred gallery. The routes render nothing: the always-mounted shell reads the location.
+ * The folder's four tabs (files, review, statistics, instructions), Starred, and the video editor.
+ * The routes render nothing: the always-mounted shell reads the location.
  */
 
 declare module "@tanstack/react-router" {
@@ -31,6 +38,14 @@ export interface GallerySearch {
   path?: string;
 }
 
+export interface ReviewSearch extends GallerySearch {
+  queue?: ReviewQueueId;
+}
+
+export interface InstructionsSearch extends GallerySearch {
+  doc?: InstructionKind;
+}
+
 export interface EditorSearch {
   /** The video or draft edited, or for a new project the folder it is made in. */
   path: string;
@@ -40,15 +55,40 @@ function pathParam(search: Record<string, unknown>): string | undefined {
   return typeof search.path === "string" && search.path ? search.path : undefined;
 }
 
+function validateFolderSearch(search: Record<string, unknown>): GallerySearch {
+  const path = pathParam(search);
+  return path ? { path } : {};
+}
+
 export function createAppRouter(history?: RouterHistory) {
   if (!history && typeof window !== "undefined") installHistoryPopGate();
   const rootRoute = createRootRoute();
   const galleryRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: "/",
-    validateSearch: (search): GallerySearch => {
+    path: FOLDER_TAB_PATHS.files,
+    validateSearch: validateFolderSearch,
+  });
+  const reviewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: FOLDER_TAB_PATHS.review,
+    validateSearch: (search): ReviewSearch => {
       const path = pathParam(search);
-      return path ? { path } : {};
+      const queue = isReviewQueue(search.queue) ? search.queue : undefined;
+      return { ...(path ? { path } : {}), ...(queue ? { queue } : {}) };
+    },
+  });
+  const statisticsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: FOLDER_TAB_PATHS.statistics,
+    validateSearch: validateFolderSearch,
+  });
+  const instructionsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: FOLDER_TAB_PATHS.instructions,
+    validateSearch: (search): InstructionsSearch => {
+      const path = pathParam(search);
+      const doc = isInstructionKind(search.doc) ? search.doc : undefined;
+      return { ...(path ? { path } : {}), ...(doc ? { doc } : {}) };
     },
   });
   const starredRoute = createRoute({
@@ -73,7 +113,15 @@ export function createAppRouter(history?: RouterHistory) {
   });
 
   return createRouter({
-    routeTree: rootRoute.addChildren([galleryRoute, starredRoute, editorRoute, fallbackRoute]),
+    routeTree: rootRoute.addChildren([
+      galleryRoute,
+      reviewRoute,
+      statisticsRoute,
+      instructionsRoute,
+      starredRoute,
+      editorRoute,
+      fallbackRoute,
+    ]),
     history,
   });
 }

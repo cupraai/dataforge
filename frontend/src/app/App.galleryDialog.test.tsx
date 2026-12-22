@@ -278,13 +278,13 @@ describe("App: gallery item dialog", () => {
     });
     renderApp();
 
-    expect(await screen.findByRole("button", { name: /^Review 2/ })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /^Review 2/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Select" }));
     await user.click(await screen.findByRole("button", { name: "Select beach.jpg" }));
 
-    await user.click(await screen.findByRole("button", { name: /^Review 1/ }));
-    await user.click(await screen.findByRole("menuitem", { name: /Caption issues/ }));
+    await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
+    await user.click(await screen.findByRole("button", { name: "Review caption issues" }));
 
     const resolver = await screen.findByRole("dialog", {
       name: "Resolve caption issue for beach.jpg",
@@ -313,17 +313,17 @@ describe("App: gallery item dialog", () => {
       folderByPath: { undefined: twoIssueFolder, [HOME_PATH]: twoIssueFolder },
     });
     renderApp();
-    expect(await screen.findByRole("button", { name: /^Review 2/ })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /^Review 2/ })).toBeInTheDocument();
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
       "beach",
     );
 
-    await user.click(await screen.findByRole("button", { name: /^Review 1/ }));
-    const menu = await screen.findByRole("menu", { name: "Review queues" });
-    expect(within(menu).getByText("1 matching file")).toBeInTheDocument();
-    await user.click(within(menu).getByRole("menuitem", { name: /Caption issues/ }));
+    await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    expect(within(review).getByText("1 matching file")).toBeInTheDocument();
+    await user.click(within(review).getByRole("button", { name: "Review caption issues" }));
 
     const resolver = await screen.findByRole("dialog", {
       name: "Resolve caption issue for beach.jpg",
@@ -454,15 +454,15 @@ describe("App: gallery item dialog", () => {
   });
 
   it.each([
-    ["Pending candidates", installCandidateBackend, "Review candidate 1 of 2"],
-    ["Duplicate groups", installDuplicateBackend, "Resolve duplicate group 1 of 2"],
-  ])("opens the %s review from the Review menu", async (row, install, name) => {
+    ["Review candidates", installCandidateBackend, "Review candidate 1 of 2"],
+    ["Review duplicates", installDuplicateBackend, "Resolve duplicate group 1 of 2"],
+  ])("opens %s from the Review tab", async (buttonName, install, name) => {
     const user = userEvent.setup();
     install();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Review / }));
-    await user.click(await screen.findByRole("menuitem", { name: new RegExp(`^${row}`) }));
+    await user.click(await screen.findByRole("tab", { name: /^Review / }));
+    await user.click(await screen.findByRole("button", { name: buttonName }));
 
     expect(await screen.findByRole("dialog", { name })).toBeInTheDocument();
   });

@@ -21,10 +21,10 @@ afterEach(() => {
 });
 
 describe("App: settings", () => {
-  it("opens from the toolbar and closes without saving", async () => {
+  it("opens from the sidebar and closes without saving", async () => {
     const user = await renderHome();
 
-    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     expect(within(dialog).getByRole("radiogroup", { name: "Color scheme" })).toBeVisible();
 
@@ -48,7 +48,7 @@ describe("App: settings", () => {
     await waitFor(() => expect(folder()).toBe(VACATION_PATH));
     const theme = document.documentElement.dataset.theme;
 
-    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
     await user.click(within(dialog).getByRole("radio", { name: /^Light/ }));
     expect(document.documentElement.dataset.theme).toBe("light");
@@ -61,7 +61,7 @@ describe("App: settings", () => {
       expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument(),
     );
     expect(document.documentElement.dataset.theme).toBe(theme);
-    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     const reopened = await screen.findByRole("dialog", { name: "Settings" });
     expect(within(reopened).getByRole("button", { name: "Save" })).toBeDisabled();
     await user.click(within(reopened).getByRole("button", { name: "Close" }));

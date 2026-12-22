@@ -71,7 +71,7 @@ describe("App: folder navigation", () => {
     });
   });
 
-  it("renders subfolders, media, and toolbar stats for the home folder", async () => {
+  it("renders subfolders, media, tabs, and status bar stats for the home folder", async () => {
     installMockBackend();
     renderApp();
 
@@ -79,17 +79,14 @@ describe("App: folder navigation", () => {
       expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: "Tools" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit instructions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run job" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Instructions" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
 
-    const stats = document.querySelector(".toolbar__stats");
-    expect(stats).toHaveTextContent("2");
-    expect(stats).toHaveTextContent("1");
-    expect(screen.getByLabelText("2 folders")).toBeInTheDocument();
-    expect(screen.getByLabelText("3 files")).toBeInTheDocument();
-    expect(screen.getByLabelText("1 captioned (33%)")).toBeInTheDocument();
+    const status = screen.getByRole("contentinfo", { name: "Status" });
+    expect(status).toHaveTextContent("3 files");
+    expect(status).toHaveTextContent("33% captioned");
     expect(screen.queryByRole("button", { name: "Rename folder" })).not.toBeInTheDocument();
   });
 
@@ -108,7 +105,7 @@ describe("App: folder navigation", () => {
       expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: "Create instructions" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Instructions" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
 
     const folderCalls = fetchMock.mock.calls.filter(([input]) => {

@@ -9,10 +9,10 @@
   fill: none;
 }
 
-// `non-scaling-stroke` keeps the stroke in CSS pixels so 16px icons draw crisp at 1.75px.
+// `non-scaling-stroke` keeps the stroke in CSS pixels matching 1.75 in Lucide's 24-unit grid.
 .lucide :is(path, circle, line, rect, polyline, polygon, ellipse) {
   vector-effect: non-scaling-stroke;
-  stroke-width: var(--icon-stroke, 1.75px);
+  stroke-width: var(--icon-stroke, 1.2px);
 }
 
 .app-icon--spin {

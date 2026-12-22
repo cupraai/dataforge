@@ -65,7 +65,9 @@ import {
   upsertByRevision,
   type LiveJobs,
 } from "@/features/jobs/lib/jobsCache";
-import { JobsActionsContext, type JobsActionsContextValue } from "./jobsActions";
+import { JobsActionsContext, type ActivityTab, type JobsActionsContextValue } from "./jobsActions";
+
+export type { ActivityTab };
 
 type StartingJob = {
   folder: string;
@@ -104,11 +106,14 @@ interface JobsContextValue {
   /** Any unseen job finished with warnings. */
   unseenWarning: boolean;
   drawerOpen: boolean;
+  activityTab: ActivityTab;
+  setActivityTab: (tab: ActivityTab) => void;
   startingJob: StartingJob | null;
   cancellingJobId: string | null;
   /** `externalJobKey` of the external job whose stop is in flight. */
   stoppingExternalJobKey: string | null;
   openDrawer: () => void;
+  openActivity: (tab?: ActivityTab) => void;
   closeDrawer: () => void;
   toggleDrawer: () => void;
   /** Opens the drawer on one job's card, as a notification's Show job does. */
@@ -189,6 +194,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const streamConnected = useStreamConnected();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activityTab, setActivityTab] = useState<ActivityTab>("jobs");
   const [seenAtMs, setSeenAtMs] = useState(() => readJobsSeenAt());
 
   const liveQuery = useQuery({
@@ -249,16 +255,17 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     shownJobFilterRef.current = isShown;
   }, []);
 
-  // Seen on close, not open: marking on open would erase the markers the user came to read.
+  // Seen on close or tab leave, not open: marking on open erases the markers the user came to read.
+  const viewingJobs = drawerOpen && activityTab === "jobs";
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!viewingJobs) return;
     return () => {
       const isShown = shownJobFilterRef.current ?? undefined;
       const next = nextJobsSeenAt(jobsRef.current, Date.now(), isShown, readJobsSeenAt());
       writeJobsSeenAt(next);
       setSeenAtMs(next);
     };
-  }, [drawerOpen]);
+  }, [viewingJobs]);
 
   const { unseenCount, unseenFailed, unseenWarning } = useMemo(() => {
     const unseen = jobs.filter((job) => isUnseenJob(job, seenAtMs));
@@ -444,12 +451,17 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     [removeAsync],
   );
 
-  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const openActivity = useCallback((tab: ActivityTab = "jobs") => {
+    setActivityTab(tab);
+    setDrawerOpen(true);
+  }, []);
+  const openDrawer = useCallback(() => openActivity("jobs"), [openActivity]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const toggleDrawer = useCallback(() => setDrawerOpen((current) => !current), []);
   const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
   const showJob = useCallback((jobId: string) => {
     setFocusedJobId(jobId);
+    setActivityTab("jobs");
     setDrawerOpen(true);
   }, []);
   const clearFocusedJob = useCallback(() => setFocusedJobId(null), []);
@@ -457,6 +469,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const actionsValue = useMemo<JobsActionsContextValue>(
     () => ({
       openDrawer,
+      openActivity,
       closeDrawer,
       toggleDrawer,
       showJob,
@@ -474,6 +487,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }),
     [
       openDrawer,
+      openActivity,
       closeDrawer,
       toggleDrawer,
       showJob,
@@ -503,6 +517,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       unseenFailed,
       unseenWarning,
       drawerOpen,
+      activityTab,
+      setActivityTab,
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
@@ -510,6 +526,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingWorkflow,
       resumingJobId,
       openDrawer,
+      openActivity,
       closeDrawer,
       toggleDrawer,
       showJob,
@@ -534,6 +551,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       unseenFailed,
       unseenWarning,
       drawerOpen,
+      activityTab,
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,
@@ -541,6 +559,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startingWorkflow,
       resumingJobId,
       openDrawer,
+      openActivity,
       closeDrawer,
       toggleDrawer,
       showJob,

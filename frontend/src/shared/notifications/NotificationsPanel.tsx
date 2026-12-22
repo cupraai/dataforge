@@ -14,8 +14,10 @@ interface NotificationsPanelProps {
   history: NotificationRecord[];
   actionFor: NotificationActionFor;
   onClear: () => void;
-  /** After a row's follow-up ran: it leads somewhere else, so the panel closes. */
-  onActionDone: () => void;
+  /** After a row's follow-up ran; receives the action label so Activity can keep Jobs open. */
+  onActionDone: (actionLabel: string) => void;
+  /** Rendered inside the Activity tab, which already provides the heading. */
+  embedded?: boolean;
 }
 
 export function NotificationsPanel({
@@ -23,6 +25,7 @@ export function NotificationsPanel({
   actionFor,
   onClear,
   onActionDone,
+  embedded = false,
 }: NotificationsPanelProps) {
   const nowMs = useTicker(RETICK_MS);
 
@@ -42,12 +45,14 @@ export function NotificationsPanel({
 
   return (
     <>
-      <div className="notifications-panel__header">
-        <h2 className="notifications-panel__title">Notifications</h2>
-        <Button onClick={onClear} variant="danger" size="xs">
-          Clear all
-        </Button>
-      </div>
+      {!embedded && (
+        <div className="notifications-panel__header">
+          <h2 className="notifications-panel__title">Notifications</h2>
+          <Button onClick={onClear} variant="danger" size="xs">
+            Clear all
+          </Button>
+        </div>
+      )}
 
       <ul className="notifications-panel__list">
         {history.map((entry) => {
@@ -75,8 +80,9 @@ export function NotificationsPanel({
                 <Button
                   onClick={() => {
                     action.run();
-                    onActionDone();
+                    onActionDone(action.label);
                   }}
+                  variant={embedded ? "text" : "secondary"}
                   size="xs"
                 >
                   {action.label}
@@ -86,6 +92,14 @@ export function NotificationsPanel({
           );
         })}
       </ul>
+
+      {embedded && (
+        <div className="notifications-panel__footer">
+          <Button onClick={onClear} variant="text" size="sm">
+            Clear all
+          </Button>
+        </div>
+      )}
     </>
   );
 }

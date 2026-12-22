@@ -1,85 +1,75 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-// Sidebar
-// header over note, gallery and inspector; the header spans so the inspector never reflows it.
+// Frame: sidebar on the left; top bar, work area + side panels, and status bar on the right.
 .app {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 0;
   width: 100%;
   overflow: hidden;
-}
-
-.app-nav {
   position: relative;
-  grid-column: 2 / 4;
-  grid-row: 1;
-  z-index: 20;
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-elevated);
-  // Path, stats and controls are chrome throughout; the search field opts back in.
-  user-select: none;
 
-  &__inner {
+  &__body {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
   }
 
-  // Sits on the bottom border so a background reload reads as activity without shifting the header.
-  &__refresh {
-    position: absolute;
-    inset: auto 0 -1px 0;
-    height: 2px;
+  &__view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    position: relative;
     overflow: hidden;
-    background: transparent;
+  }
 
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0 auto 0 0;
-      width: 35%;
-      background: linear-gradient(90deg, transparent, var(--accent), transparent);
-      animation: nav-refresh-sweep $loop-sweep ease-in-out infinite;
-    }
+  &__work {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
 }
 
-// Fixed above the gallery's scroller, so the note stays in view and never meets its sticky headers.
+.files-toolbar {
+  flex: none;
+  padding: 0.4375rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  user-select: none;
+}
+
 .main-note {
-  grid-column: 2;
-  grid-row: 2;
+  flex: none;
 }
 
 .main {
-  grid-column: 2;
-  grid-row: 3;
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
-  // Content gliding in beside the sidebar (`useSidebarMotion`) must not flash a scrollbar.
   overflow-x: hidden;
-  padding: 1rem 0 2rem;
+  padding: 0.875rem 0 2rem;
   background: var(--bg);
   @include app-scrollbar;
 
   // Section headers bleed into the gutter by the same amount, so it is a variable.
   &__inner {
-    --main-gutter: 1rem;
+    --main-gutter: 1.25rem;
     padding: 0 var(--main-gutter);
   }
 }
 
-@media (max-width: 799px) {
-  .app-nav {
-    padding: 0.625rem;
+@media (max-width: 719px) {
+  .files-toolbar {
+    padding: 0.4375rem 0.625rem;
   }
 
   .main-note {
-    padding: 0.625rem;
+    padding: 0.5rem 0.625rem;
   }
 
   .main__inner {

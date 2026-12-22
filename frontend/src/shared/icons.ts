@@ -157,6 +157,7 @@ export {
   Opacity as iconOpacity,
   PaintBucket as iconPaintBucket,
   Palette as iconPalette,
+  PanelLeft as iconPanelLeft,
   PanelLeftClose as iconPanelLeftClose,
   PanelLeftOpen as iconPanelLeftOpen,
   PanelRightClose as iconPanelRightClose,

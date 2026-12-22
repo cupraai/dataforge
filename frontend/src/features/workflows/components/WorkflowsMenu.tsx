@@ -27,16 +27,91 @@ interface WorkflowsMenuProps {
   scope?: ReviewScope;
 }
 
-/** The toolbar's Workflows button: run a saved workflow on the current scope, or edit them. */
-export function WorkflowsMenu({ actions, scope }: WorkflowsMenuProps) {
-  const menu = usePopupMenu();
-  const { close, rootRef, triggerProps } = menu;
-  const compact = useToolbarCompact();
+export function WorkflowsMenuContent({
+  actions,
+  scope,
+  close,
+}: WorkflowsMenuProps & { close: () => void }) {
   const { workflows, startingWorkflow } = actions;
   const edit = (name: string | null) => {
     close();
     actions.onEditWorkflows(name);
   };
+
+  if (workflows.length === 0) {
+    return (
+      <EmptyState
+        size="sm"
+        icon={iconWorkflow}
+        title="No workflows yet"
+        description="Chain jobs with their own settings, such as Resize, Auto-caption and Lint captions, then run them on a folder in one click."
+        action={
+          <Button
+            icon={iconPlus}
+            role="menuitem"
+            onClick={() => edit(null)}
+            variant="primary"
+            size="xs"
+          >
+            Create a workflow
+          </Button>
+        }
+      />
+    );
+  }
+
+  return (
+    <>
+      <div className="workspace-workflows__header" role="none">
+        <span className="workspace-workflows__heading">
+          Run a workflow
+          <span className="workspace-workflows__count">{workflows.length}</span>
+        </span>
+        <Button
+          icon={iconSettings}
+          role="menuitem"
+          onClick={() => edit(workflows[0].name)}
+          size="xs"
+        >
+          Manage
+        </Button>
+      </div>
+      <div className="workspace-workflows__list" role="none">
+        {workflows.map((workflow) => (
+          <WorkflowRow
+            key={workflow.name}
+            workflow={workflow}
+            starting={startingWorkflow === workflow.name}
+            disabled={startingWorkflow !== null}
+            onRun={() => {
+              close();
+              actions.onRunWorkflow(workflow.name);
+            }}
+          />
+        ))}
+      </div>
+      <div className="workspace-workflows__footer" role="none">
+        <ScopeNote scope={scope} />
+        <Button
+          icon={iconPlus}
+          role="menuitem"
+          className="workspace-workflows__new"
+          onClick={() => edit(null)}
+          size="sm"
+        >
+          New workflow
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** The toolbar's Workflows button: run a saved workflow on the current scope, or edit them. */
+export function WorkflowsMenu({ actions, scope }: WorkflowsMenuProps) {
+  const menu = usePopupMenu();
+  const { close, rootRef, triggerProps } = menu;
+  const compact = useToolbarCompact();
+  const { startingWorkflow } = actions;
 
   return (
     <>
@@ -55,68 +130,7 @@ export function WorkflowsMenu({ actions, scope }: WorkflowsMenuProps) {
         </Tooltip>
       </div>
       <Menu menu={menu} label="Workflows" placement="bottom-start" className="workspace-workflows">
-        {workflows.length === 0 ? (
-          <EmptyState
-            size="sm"
-            icon={iconWorkflow}
-            title="No workflows yet"
-            description="Chain jobs with their own settings, such as Resize, Auto-caption and Lint captions, then run them on a folder in one click."
-            action={
-              <Button
-                icon={iconPlus}
-                role="menuitem"
-                onClick={() => edit(null)}
-                variant="primary"
-                size="xs"
-              >
-                Create a workflow
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            <div className="workspace-workflows__header" role="none">
-              <span className="workspace-workflows__heading">
-                Run a workflow
-                <span className="workspace-workflows__count">{workflows.length}</span>
-              </span>
-              <Button
-                icon={iconSettings}
-                role="menuitem"
-                onClick={() => edit(workflows[0].name)}
-                size="xs"
-              >
-                Manage
-              </Button>
-            </div>
-            <div className="workspace-workflows__list" role="none">
-              {workflows.map((workflow) => (
-                <WorkflowRow
-                  key={workflow.name}
-                  workflow={workflow}
-                  starting={startingWorkflow === workflow.name}
-                  disabled={startingWorkflow !== null}
-                  onRun={() => {
-                    close();
-                    actions.onRunWorkflow(workflow.name);
-                  }}
-                />
-              ))}
-            </div>
-            <div className="workspace-workflows__footer" role="none">
-              <ScopeNote scope={scope} />
-              <Button
-                icon={iconPlus}
-                role="menuitem"
-                className="workspace-workflows__new"
-                onClick={() => edit(null)}
-                size="sm"
-              >
-                New workflow
-              </Button>
-            </div>
-          </>
-        )}
+        <WorkflowsMenuContent actions={actions} scope={scope} close={close} />
       </Menu>
     </>
   );

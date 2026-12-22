@@ -66,7 +66,34 @@ const highlightByLanguage: Partial<Record<CodeEditorLanguage, Extension>> = {
   ],
 };
 
+const quietMarkdownHighlightStyle = HighlightStyle.define([
+  { tag: tags.heading, color: "var(--text)", fontWeight: "600" },
+  { tag: tags.strong, color: "var(--text)", fontWeight: "600" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.comment, color: "var(--text-subtle)" },
+  { tag: tags.processingInstruction, color: "var(--text-subtle)" },
+]);
+
+const quietYamlHighlightStyle = HighlightStyle.define([
+  { tag: tags.propertyName, color: "var(--accent-ink)", fontWeight: "500" },
+  { tag: tags.string, color: "var(--text)" },
+  { tag: tags.number, color: "var(--text)" },
+  { tag: tags.bool, color: "var(--text)" },
+  { tag: tags.null, color: "var(--text)" },
+  { tag: tags.comment, color: "var(--text-subtle)" },
+  { tag: tags.punctuation, color: "var(--text-subtle)" },
+]);
+
+const quietHighlightByLanguage: Partial<Record<CodeEditorLanguage, Extension>> = {
+  markdown: syntaxHighlighting(quietMarkdownHighlightStyle),
+  yaml: syntaxHighlighting(quietYamlHighlightStyle),
+};
+
 /** Stable syntax-highlight extension for the given language (chrome is SCSS). */
-export function getCodeEditorHighlightExtension(language: CodeEditorLanguage): Extension {
+export function getCodeEditorHighlightExtension(
+  language: CodeEditorLanguage,
+  quiet = false,
+): Extension {
+  if (quiet) return quietHighlightByLanguage[language] ?? [];
   return highlightByLanguage[language] ?? [];
 }

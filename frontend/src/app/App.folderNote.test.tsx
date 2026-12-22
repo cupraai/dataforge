@@ -22,13 +22,20 @@ function notePuts(fetchMock: ReturnType<typeof installMockBackend>["fetchMock"])
     }));
 }
 
+async function openFolderMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const nav = await screen.findByRole("navigation", { name: "Folder path" });
+  await user.click(within(nav).getByRole("button", { name }));
+  return screen.findByRole("menu", { name: "Folder menu" });
+}
+
 describe("App: folder note", () => {
-  it("adds a note from the sidebar and shows it above the gallery", async () => {
+  it("adds a note from the folder menu and shows it above the gallery", async () => {
     const user = userEvent.setup();
     const { fetchMock } = installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Add note" }));
+    const menu = await openFolderMenu(user, "Photos");
+    await user.click(within(menu).getByRole("menuitem", { name: "Add note" }));
     const dialog = await screen.findByRole("dialog", { name: "Add note" });
     await user.type(within(dialog).getByRole("textbox", { name: "Note" }), "Reshoot the dusk set.");
     await user.click(within(dialog).getByRole("button", { name: "Save note" }));
@@ -36,7 +43,8 @@ describe("App: folder note", () => {
     const banner = await screen.findByRole("complementary", { name: "Folder note" });
     expect(banner).toHaveTextContent("Reshoot the dusk set.");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit note" })).toBeInTheDocument();
+    const reopened = await openFolderMenu(user, "Photos");
+    expect(within(reopened).getByRole("menuitem", { name: "Edit note" })).toBeInTheDocument();
     expect(notePuts(fetchMock)).toEqual([{ path: HOME_PATH, text: "Reshoot the dusk set." }]);
   });
 
@@ -63,7 +71,8 @@ describe("App: folder note", () => {
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Folder note" })).toBeNull(),
     );
-    expect(screen.getByRole("button", { name: "Add note" })).toBeInTheDocument();
+    const menu = await openFolderMenu(user, "Photos");
+    expect(within(menu).getByRole("menuitem", { name: "Add note" })).toBeInTheDocument();
     expect(notePuts(fetchMock)).toEqual([{ path: HOME_PATH, text: "" }]);
   });
 
@@ -78,6 +87,7 @@ describe("App: folder note", () => {
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Folder note" })).toBeNull(),
     );
-    expect(screen.getByRole("button", { name: "Add note" })).toBeInTheDocument();
+    const menu = await openFolderMenu(user, "Vacation");
+    expect(within(menu).getByRole("menuitem", { name: "Add note" })).toBeInTheDocument();
   });
 });

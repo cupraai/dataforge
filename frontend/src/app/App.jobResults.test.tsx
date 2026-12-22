@@ -84,6 +84,8 @@ describe("App: job results", () => {
     installBackendWithCaptionJob();
     renderApp();
 
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
+    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
@@ -98,7 +100,7 @@ describe("App: job results", () => {
     ).toBeChecked();
   });
 
-  it("shows a notification's job in the drawer, past a filter that hid it", async () => {
+  it("shows a notification's job in Activity, past a filter that hid it", async () => {
     const user = userEvent.setup();
     const done = { ...captionJob, stats: { total: 4, success: 4 } };
     const stopped = {
@@ -124,17 +126,18 @@ describe("App: job results", () => {
     });
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
-    const status = await screen.findByRole("radiogroup", { name: "Status" });
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
+    const activity = await screen.findByRole("complementary", { name: "Activity" });
+    const status = await within(activity).findByRole("radiogroup", { name: "Status" });
     await user.click(within(status).getByRole("radio", { name: "Cancelled" }));
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    await user.click(screen.getByRole("button", { name: /^Notifications/ }));
-    await user.click(await screen.findByRole("button", { name: "Show job" }));
+    await user.click(within(activity).getByRole("tab", { name: /^Notifications/ }));
+    await user.click(await within(activity).findByRole("button", { name: "Show job" }));
 
-    const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
+    const card = await within(activity).findByRole("article", {
+      name: "Set captions job for Photos",
+    });
     await waitFor(() => expect(card).toHaveClass("job-card--marked"));
-    // The drawer opened afresh, so its filter row is a new one.
-    const reopened = screen.getByRole("radiogroup", { name: "Status" });
+    const reopened = within(activity).getByRole("radiogroup", { name: "Status" });
     expect(within(reopened).getByRole("radio", { name: "All" })).toBeChecked();
   });
 
@@ -143,7 +146,7 @@ describe("App: job results", () => {
     installMockBackend({ jobs: [{ ...captionJob, processed: 4, total: 4 }] });
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
     await user.click(within(card).getByRole("button", { name: "Run Set captions again" }));
 
@@ -159,7 +162,7 @@ describe("App: job results", () => {
     installBackendWithCaptionJob();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
     expect(card).toHaveTextContent('"A quiet lake at dawn." · replaces existing captions');
     await user.click(within(card).getByRole("button", { name: "Run Set captions again" }));
@@ -180,7 +183,7 @@ describe("App: job results", () => {
     installBackendWithFailedJob();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     const drawerJobs = screen.getByRole("region", { name: "DataForge jobs" });
     await user.click(await within(drawerJobs).findByRole("button", { name: "Retry 1 failed" }));
@@ -196,7 +199,7 @@ describe("App: job results", () => {
     installBackendWithFailedJob();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 
@@ -210,13 +213,13 @@ describe("App: job results", () => {
     installBackendWithFailedJob();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "gone.png" }));
 
     expect(await screen.findByText("gone.png is no longer in this folder.")).toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: /^Viewing / })).not.toBeInTheDocument();
-    // The drawer stays open, so the list is still there to pick another file from.
+    // Activity stays open, so the list is still there to pick another file from.
     expect(screen.getByRole("button", { name: "beach.jpg" })).toBeInTheDocument();
   });
 
@@ -234,7 +237,7 @@ describe("App: job results", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
-    await user.click(screen.getByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(screen.getByRole("button", { name: /^Activity/ }));
     await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 

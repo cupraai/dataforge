@@ -67,14 +67,17 @@ export function TabList<T extends string>({
             {icon && <Icon icon={icon} className="tab-list__icon" />}
             {name}
             {count !== undefined && count > 0 && (
-              <span
-                className={classNames(
-                  "tab-list__count",
-                  countTone && `tab-list__count--${countTone}`,
-                )}
-              >
-                {count.toLocaleString()}
-              </span>
+              <>
+                {" "}
+                <span
+                  className={classNames(
+                    "tab-list__count",
+                    countTone && `tab-list__count--${countTone}`,
+                  )}
+                >
+                  {count.toLocaleString()}
+                </span>
+              </>
             )}
             {mark && (
               <span

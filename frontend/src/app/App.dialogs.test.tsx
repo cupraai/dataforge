@@ -6,13 +6,13 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 
 async function openLintDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: /^Tools$/ }));
+  await user.click(await screen.findByRole("button", { name: "Run job" }));
   await user.click(screen.getByRole("menuitem", { name: /Lint captions/ }));
   return screen.findByRole("dialog", { name: "Lint captions" });
 }
 
 async function openAutoCaptionDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Tools" }));
+  await user.click(await screen.findByRole("button", { name: "Run job" }));
   await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
   return screen.findByRole("dialog", { name: "Auto-caption" });
 }
@@ -75,18 +75,18 @@ describe("App: dialogs", () => {
     });
   });
 
-  it("lints once caption rules were written in the folder instructions", async () => {
+  it("lints once caption rules were written in the Instructions tab", async () => {
     const user = userEvent.setup();
     const { fetchMock } = installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Edit instructions" }));
-    const editor = await screen.findByRole("dialog", { name: "Folder instructions" });
+    await user.click(await screen.findByRole("tab", { name: "Instructions" }));
+    const editor = await screen.findByRole("region", { name: "Folder instructions" });
     await user.click(within(editor).getByRole("tab", { name: "Caption rules" }));
     await user.click(await within(editor).findByRole("button", { name: "Use template" }));
     await user.click(within(editor).getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Folder instructions" })).toBeNull();
+      expect(within(editor).getByRole("button", { name: "Save" })).toBeDisabled();
     });
 
     const ready = await openLintDialog(user);
@@ -106,7 +106,7 @@ describe("App: dialogs", () => {
     });
   });
 
-  it("offers to edit the instructions once the folder has caption rules of its own", async () => {
+  it("shows the local file state once the folder has caption rules of its own", async () => {
     const user = userEvent.setup();
     const withoutSysprompt = { ...homeFolder, has_sysprompt: false, sysprompt_applies: false };
     installMockBackend({
@@ -114,16 +114,16 @@ describe("App: dialogs", () => {
     });
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Create instructions" }));
-    const editor = await screen.findByRole("dialog", { name: "Folder instructions" });
+    await user.click(await screen.findByRole("tab", { name: "Instructions" }));
+    const editor = await screen.findByRole("region", { name: "Folder instructions" });
     await user.click(within(editor).getByRole("tab", { name: "Caption rules" }));
     await user.click(await within(editor).findByRole("button", { name: "Use template" }));
     await user.click(within(editor).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("button", { name: "Edit instructions" })).toBeInTheDocument();
+    expect(await within(editor).findByText("own file")).toBeInTheDocument();
   });
 
-  it("returns focus to Tools once a changed auto-caption form is closed and discarded", async () => {
+  it("returns focus to Run job once a changed auto-caption form is closed and discarded", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
@@ -135,7 +135,7 @@ describe("App: dialogs", () => {
     await user.click(within(confirmation).getByRole("button", { name: "Discard" }));
 
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Tools" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run job" })).toHaveFocus());
   });
 
   it("asks for confirmation before starting an auto-caption job", async () => {

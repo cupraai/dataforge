@@ -1,12 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
 import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
 import { QuickActionDialog } from "@/features/quickAction/components/QuickActionDialog";
 import { FileRenameDialog } from "@/features/gallery/components/FileRenameDialog";
-import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
-import { useJobs } from "@/features/jobs/context/JobsContext";
 import { JOB_START_CONFIRM, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
-import type { CurrentJobActions } from "@/features/jobs/lib/jobFollowUps";
 import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
 import { SidecarSweepDialog } from "@/features/gallery/components/SidecarSweepDialog";
 import { SettleAllCandidatesDialog } from "@/features/gallery/components/SettleAllCandidatesDialog";
@@ -25,19 +22,9 @@ const WorkflowOverlays = lazy(() =>
     default: module.WorkflowOverlays,
   })),
 );
-const GalleryItemDialog = lazy(() =>
-  import("@/features/gallery/components/GalleryItemDialog").then((module) => ({
-    default: module.GalleryItemDialog,
-  })),
-);
 const IssueResolverDialog = lazy(() =>
   import("@/features/gallery/components/IssueResolverDialog").then((module) => ({
     default: module.IssueResolverDialog,
-  })),
-);
-const JobsDialog = lazy(() =>
-  import("@/features/jobs/components/JobsDialog").then((module) => ({
-    default: module.JobsDialog,
   })),
 );
 const DuplicateResolverDialog = lazy(() =>
@@ -60,11 +47,6 @@ const FolderInstructionsDialog = lazy(() =>
     default: module.FolderInstructionsDialog,
   })),
 );
-const StatsDialog = lazy(() =>
-  import("@/features/gallery/components/StatsDialog").then((module) => ({
-    default: module.StatsDialog,
-  })),
-);
 const SettingsDialog = lazy(() =>
   import("@/features/settings/components/SettingsDialog").then((module) => ({
     default: module.SettingsDialog,
@@ -76,48 +58,15 @@ const ShortcutsDialog = lazy(() =>
   })),
 );
 
-/** Loads JobsDialog on first drawer open and keeps it mounted so its slide-out exit plays. */
-function JobsDrawerHost({
-  currentFolder,
-  onOpenFolder,
-  currentActions,
-}: {
-  currentFolder?: string;
-  onOpenFolder: (folderPath: string) => void;
-  currentActions?: Partial<CurrentJobActions>;
-}) {
-  const { drawerOpen } = useJobs();
-  const [mounted, setMounted] = useState(drawerOpen);
-  if (drawerOpen && !mounted) {
-    setMounted(true);
-  }
-  if (!mounted) return null;
-  return (
-    <Suspense fallback={null}>
-      <JobsDialog
-        currentFolder={currentFolder}
-        onOpenFolder={onOpenFolder}
-        currentActions={currentActions}
-      />
-    </Suspense>
-  );
-}
-
 export function AppOverlays({
-  currentJobActions,
-  currentFolder,
-  itemFolder = currentFolder,
-  onOpenFolder,
   quickAction,
   selectionActions,
   renameFile,
   sidecarSweep,
   settleAllCandidates,
   onCaptionSaved,
-  gallery,
   issueResolver,
   instructions,
-  stats,
   duplicateResolver,
   qualityReview,
   candidateReview,
@@ -131,29 +80,11 @@ export function AppOverlays({
   settings,
   shortcuts,
 }: AppOverlaysProps) {
-  const { selectedPaths, toggleSelectedPath } = useGallerySelectionContext();
-  // Keep StatsDialog mounted once opened so its slide-out exit animation finishes.
-  const [statsMounted, setStatsMounted] = useState(stats.open);
-  if (stats.open && !statsMounted) {
-    setStatsMounted(true);
-  }
   const hasOpenAutomationDialog = Object.values(automation).some((dialog) => dialog.open);
   const hasOpenWorkflowOverlay = Boolean(workflows.run || workflows.editor);
 
   return (
     <>
-      <JobsDrawerHost
-        currentFolder={currentFolder}
-        onOpenFolder={onOpenFolder}
-        currentActions={currentJobActions}
-      />
-
-      {statsMounted && (
-        <Suspense fallback={null}>
-          <StatsDialog {...stats} />
-        </Suspense>
-      )}
-
       <SelectionActionOverlays {...selectionActions} />
 
       {renameFile && (
@@ -203,19 +134,6 @@ export function AppOverlays({
       {candidateReview.open && candidateReview.entries.length > 0 && (
         <Suspense fallback={null}>
           <CandidateReviewDialog {...candidateReview} />
-        </Suspense>
-      )}
-
-      {gallery.selectedPath && gallery.index >= 0 && (
-        <Suspense fallback={null}>
-          <GalleryItemDialog
-            {...gallery}
-            suspended={instructions.open || gallery.suspended}
-            currentFolder={itemFolder}
-            onCaptionSaved={onCaptionSaved}
-            selected={selectedPaths.has(gallery.selectedPath)}
-            onToggleSelect={toggleSelectedPath}
-          />
         </Suspense>
       )}
 

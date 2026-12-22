@@ -45,6 +45,11 @@ export const SHORTCUTS = {
     label: "Undo the last delete or move",
     chords: [{ key: "z", mod: true }],
   },
+  toggleSidebar: {
+    group: "global",
+    label: "Show or hide the sidebar",
+    chords: [{ key: "b", mod: true }],
+  },
 
   parentFolder: {
     group: "folders",

@@ -48,9 +48,9 @@ $icon-size-base: 1rem; // 16px — off-grid, kept for legibility
 $icon-size-lg: 1.5rem; // 24px — the grid itself
 $icon-size-xl: 2.25rem; // 36px — one and a half
 
-// 1.75px stroke for standard icons; 12px glyphs stay lighter so counters stay open.
-$icon-stroke: 1.75px;
-$icon-stroke-sm: 1.5px;
+// Matches 1.75 in Lucide's 24-unit grid drawn at 16px (~1.17px); 12px glyphs stay lighter.
+$icon-stroke: 1.2px;
+$icon-stroke-sm: 1.1px;
 
 // Not visual order: the drawer outranks base dialogs because its header trigger sits behind every
 // 1000-level backdrop. Sticky section headers dock above gallery cards (z up to 2).

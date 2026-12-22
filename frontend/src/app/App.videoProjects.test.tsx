@@ -231,13 +231,8 @@ describe("App video projects", () => {
     renderApp();
 
     const sidebar = await screen.findByRole("complementary", { name: "Folder navigation" });
-    const buttons = within(sidebar)
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label"));
-    expect(buttons.indexOf("Open video editor")).toBe(
-      buttons.indexOf("Collapse folder sidebar") + 1,
-    );
-    await user.click(within(sidebar).getByRole("button", { name: "Open video editor" }));
+    expect(within(sidebar).getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
+    await user.click(within(sidebar).getByRole("button", { name: "Video editor" }));
 
     expect(await screen.findByRole("textbox", { name: "Project name" })).toHaveValue(
       "Untitled project",
@@ -338,7 +333,7 @@ describe("App video projects", () => {
     });
     renderApp();
     const sidebar = await screen.findByRole("complementary", { name: "Folder navigation" });
-    await user.click(within(sidebar).getByRole("button", { name: "Open video editor" }));
+    await user.click(within(sidebar).getByRole("button", { name: "Video editor" }));
     const name = await screen.findByRole("textbox", { name: "Project name" });
     await waitFor(() => expect(at()).toEqual({ pathname: "/editor/new", path: HOME_PATH }));
 
@@ -361,7 +356,7 @@ describe("App video projects", () => {
     renderApp();
     const sidebar = await screen.findByRole("complementary", { name: "Folder navigation" });
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
-    await user.click(within(sidebar).getByRole("button", { name: "Open video editor" }));
+    await user.click(within(sidebar).getByRole("button", { name: "Video editor" }));
     await screen.findByRole("textbox", { name: "Project name" });
     await waitFor(() => expect(at()).toEqual({ pathname: "/editor/new", path: HOME_PATH }));
 
@@ -513,7 +508,7 @@ describe("App video projects", () => {
     renderApp();
     const sidebar = await screen.findByRole("complementary", { name: "Folder navigation" });
     await waitFor(() => expect(at()).toEqual({ pathname: "/", path: HOME_PATH }));
-    await user.click(within(sidebar).getByRole("button", { name: "Open video editor" }));
+    await user.click(within(sidebar).getByRole("button", { name: "Video editor" }));
     const name = await screen.findByRole("textbox", { name: "Project name" });
     await waitFor(() => expect(at()).toEqual({ pathname: "/editor/new", path: HOME_PATH }));
     await user.clear(name);

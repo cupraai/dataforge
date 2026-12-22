@@ -11,6 +11,8 @@ import { useDeleteFolderDialog } from "@/features/folder/hooks/useDeleteFolderDi
 import { useFolderChangeDetection } from "@/features/folder/hooks/useFolderChangeDetection";
 import { useFolderFileDrop } from "@/features/folder/hooks/useFolderFileDrop";
 import { useFolderNavigation } from "@/features/folder/hooks/useFolderNavigation";
+import type { FolderTab, ReviewQueueId } from "@/features/folder/lib/folderHistory";
+import type { InstructionKind } from "@/shared/api/folderInstructions";
 import { useFolderScrollPosition } from "@/features/folder/hooks/useFolderScrollPosition";
 import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
 import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
@@ -62,6 +64,10 @@ export function useAppWorkspace() {
 
   const {
     view,
+    tab,
+    reviewQueue,
+    instructionDoc,
+    selectTab: selectTabBase,
     folder,
     loading: folderLoading,
     refreshing: folderRefreshing,
@@ -90,6 +96,13 @@ export function useAppWorkspace() {
   const openStarred = useCallback(
     () => requestTransition(() => openStarredBase()),
     [openStarredBase, requestTransition],
+  );
+  const selectTab = useCallback(
+    (
+      nextTab: FolderTab,
+      options?: { queue?: ReviewQueueId; doc?: InstructionKind; replace?: boolean },
+    ) => requestTransition(() => selectTabBase(nextTab, options)),
+    [requestTransition, selectTabBase],
   );
   /** Turns the open editor's entry into this folder's, for the editor to reopen over it. */
   const showFolderUnderEditor = useCallback(
@@ -244,15 +257,21 @@ export function useAppWorkspace() {
     onSwept: refreshFolder,
   });
 
-  const statsDialog = useOpenState();
-  // The sidebar owns its collapse state and motion; it lends its toggle to Quick actions.
+  // The sidebar owns its visibility state; it lends its toggle to Quick actions.
   const sidebarToggleRef = useRef<(() => void) | null>(null);
   const toggleSidebar = useCallback(() => sidebarToggleRef.current?.(), []);
   // AppContent owns the video editor route; it lends its opener to Quick actions.
   const openVideoEditorRef = useRef<(() => void) | null>(null);
   const openVideoEditor = useCallback(() => openVideoEditorRef.current?.(), []);
-  const { openInstructions } = gallery;
-  const openCaptionRules = useCallback(() => openInstructions("caption_rules"), [openInstructions]);
+  const openSyspromptTab = useCallback(
+    () => void selectTab("instructions", { doc: "sysprompt" }),
+    [selectTab],
+  );
+  const openCaptionRulesTab = useCallback(
+    () => void selectTab("instructions", { doc: "caption_rules" }),
+    [selectTab],
+  );
+  const openStatisticsTab = useCallback(() => void selectTab("statistics"), [selectTab]);
   const settings = useSettingsDialogState();
   useGlobalShortcut(SHORTCUTS.settings, settings.show, { inEditable: true });
   const notify = useNotify();
@@ -312,6 +331,17 @@ export function useAppWorkspace() {
   const duplicateGroupCount = useMemo(() => countDuplicateGroups(reviewItems), [reviewItems]);
   const reviewQualityCount = useMemo(() => countQualityFindings(reviewItems), [reviewItems]);
   const candidateCount = useMemo(() => countCandidates(reviewItems), [reviewItems]);
+  const reviewCounts = useMemo(
+    () => ({
+      issues: reviewIssueCount,
+      quality: reviewQualityCount,
+      duplicates: duplicateGroupCount,
+      candidates: candidateCount,
+    }),
+    [candidateCount, duplicateGroupCount, reviewIssueCount, reviewQualityCount],
+  );
+  const totalReviewCount =
+    reviewIssueCount + reviewQualityCount + duplicateGroupCount + candidateCount;
   const candidateSourcePaths = useMemo(
     () => items.filter(isCandidateItem).map((item) => item.path),
     [items],
@@ -405,7 +435,7 @@ export function useAppWorkspace() {
     jobScopeKind: gallery.jobScopeKind,
     requestTransition,
     automation: folderAutomation,
-    onEditSysprompt: gallery.openSysPrompt,
+    onEditSysprompt: openSyspromptTab,
     onEditInstructions: gallery.openInstructions,
     instructionsOpen: gallery.instructions.open,
     reviewScope,
@@ -506,7 +536,7 @@ export function useAppWorkspace() {
     onCreateFolder: createFolder.openDialog,
     onRenameFolder: renameFolder.openDialog,
     onDeleteFolder: deleteFolder.openDialog,
-    onEditCaptionRules: openCaptionRules,
+    onEditCaptionRules: openCaptionRulesTab,
     onOpenVideoEditor: openVideoEditor,
     panel: automation.actions,
     selection: selectionActions,
@@ -528,7 +558,7 @@ export function useAppWorkspace() {
     sort: gallery.query.sort,
     onSortChange: gallery.query.setSort,
     onToggleSidebar: toggleSidebar,
-    onShowStats: statsDialog.show,
+    onShowStats: openStatisticsTab,
     onSearchGallery: gallery.query.setSearchQuery,
   });
 
@@ -539,10 +569,15 @@ export function useAppWorkspace() {
     transitionRef,
     requestTransition,
     starredView,
+    tab,
+    reviewQueue,
+    instructionDoc,
+    selectTab,
     unavailableStarredCount: starredView ? (starredGallery.listing?.unavailable_count ?? 0) : 0,
     openStarred,
     stars,
     folder,
+    folderIsEmpty,
     showFolderUnderEditor,
     loading,
     refreshing,
@@ -551,6 +586,10 @@ export function useAppWorkspace() {
     subfolders,
     filteredSubfolders,
     items,
+    reviewItems,
+    reviewScope,
+    reviewCounts,
+    totalReviewCount,
     navigateTo,
     createFolder,
     renameFolder,
@@ -562,7 +601,6 @@ export function useAppWorkspace() {
     settleAllCandidates,
     automation,
     quickAction,
-    statsDialog,
     settings,
     shortcuts,
     duplicateResolver,

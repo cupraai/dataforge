@@ -14,28 +14,25 @@ async function openInspector(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("App workspace", () => {
-  it.each(["its Close button", "Escape"])(
-    "keeps the inspected file and caption when folder instructions close with %s",
-    async (close) => {
-      const user = userEvent.setup();
-      installMockBackend();
-      renderApp();
-      const inspector = await openInspector(user);
-      const caption = within(inspector).getByLabelText("Caption for sunset.png");
-      await user.clear(caption);
-      await user.type(caption, "A lake at sunset");
-      const opener = screen.getByRole("button", { name: "Edit instructions" });
-      await user.click(opener);
-      const instructions = await screen.findByRole("dialog", { name: "Folder instructions" });
-      expect(inspector).toBeInTheDocument();
-      if (close === "Escape") await user.keyboard("{Escape}");
-      else await user.click(within(instructions).getByRole("button", { name: "Close" }));
-      await waitFor(() => expect(instructions).not.toBeInTheDocument());
-      expect(screen.getByRole("complementary", { name: "Viewing sunset.png" })).toBe(inspector);
-      expect(caption).toHaveValue("A lake at sunset");
-      await waitFor(() => expect(opener).toHaveFocus());
-    },
-  );
+  it("keeps the inspected file and saved caption when switching to Instructions and back", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+    const inspector = await openInspector(user);
+    const caption = within(inspector).getByLabelText("Caption for sunset.png");
+    await user.clear(caption);
+    await user.type(caption, "A lake at sunset");
+
+    await user.click(screen.getByRole("tab", { name: "Instructions" }));
+    await screen.findByRole("region", { name: "Folder instructions" });
+    expect(screen.queryByRole("complementary", { name: "Viewing sunset.png" })).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: /^Files/ }));
+    const restored = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+    expect(within(restored).getByLabelText("Caption for sunset.png")).toHaveValue(
+      "A lake at sunset",
+    );
+  });
 
   it("pages the docked inspector from the gallery and its header", async () => {
     const user = userEvent.setup();
@@ -212,7 +209,7 @@ describe("App workspace", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: "Tools" }));
+    await user.click(screen.getByRole("button", { name: "Run job" }));
     await user.click(screen.getByRole("menuitem", { name: /^Set captions/ }));
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
     await user.type(within(dialog).getByRole("textbox"), "A dataset caption");
@@ -235,7 +232,7 @@ describe("App workspace", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument(),
     );
-    const tools = screen.getByRole("button", { name: "Tools" });
+    const tools = screen.getByRole("button", { name: "Run job" });
     await user.click(tools);
     await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
     const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });

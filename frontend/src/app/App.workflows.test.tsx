@@ -184,7 +184,7 @@ describe("App: workflows", () => {
     renderApp();
     await waitForHomeFolder();
 
-    await user.click(screen.getByRole("button", { name: /^Open automation jobs/ }));
+    await user.click(screen.getByRole("button", { name: /^Activity/ }));
     const card = await screen.findByRole("article", { name: "Strip metadata job for Photos" });
     await user.click(within(card).getByRole("button", { name: "Resume from step 1" }));
 
