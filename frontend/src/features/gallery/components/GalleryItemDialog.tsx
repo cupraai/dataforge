@@ -139,10 +139,17 @@ import { AudioEditPanel } from "./AudioEditPanel";
 import { ZoomableImage } from "./ZoomableImage";
 import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
-import { ideogramBoxes, type IdeogramBox } from "@/shared/lib/ideogramCaption";
+import {
+  ideogramBoxes,
+  updateIdeogramBox,
+  type IdeogramBox,
+  type IdeogramBoxBounds,
+} from "@/shared/lib/ideogramCaption";
 import { isJsonCaption } from "@/shared/lib/jsonCaption";
 import { useStagePaging } from "@/features/gallery/hooks/useStagePaging";
 import { AudioWaveform } from "./AudioWaveform";
+import { imageOriginalUrl } from "@/features/gallery/api/imageEdit";
+import { fillPreviewUrl } from "@/features/gallery/api/imageFill";
 import { videoOriginalUrl } from "@/features/gallery/api/videoEdit";
 import { useMediaPlaybackProblem } from "@/shared/hooks/useMediaPlaybackProblem";
 import { canTranscodeAway } from "@/shared/lib/mediaProblems";
@@ -203,10 +210,9 @@ interface GalleryItemDialogProps {
   suspended?: boolean;
 }
 
-/** The edited sound's pictures, in pixels: the stage's big one and the trim track's strip. */
+/** The edited sound's waveform resolution in pixels. */
 const AUDIO_STAGE_WAVEFORM_WIDTH = 1200;
 const AUDIO_STAGE_WAVEFORM_HEIGHT = 240;
-const AUDIO_TRACK_WAVEFORM_HEIGHT = 64;
 
 function relatedFilesFor(item: GalleryItem, hasBackupCaption: boolean): Array<[string, string]> {
   const dot = item.name.lastIndexOf(".");
@@ -297,6 +303,14 @@ export function GalleryItemDialog({
     (nextIndex: number | null) => setActiveElement({ path: itemPath, index: nextIndex }),
     [itemPath],
   );
+  const { handleCaptionChange } = captionEditor;
+  const handleBoxChange = useCallback(
+    (boxIndex: number, nextBounds: IdeogramBoxBounds) => {
+      const updated = updateIdeogramBox(captionEditor.caption, boxIndex, nextBounds);
+      if (updated !== null) handleCaptionChange(updated);
+    },
+    [captionEditor.caption, handleCaptionChange],
+  );
   const {
     caption,
     flushPendingSave,
@@ -327,6 +341,7 @@ export function GalleryItemDialog({
   const showingBackupDiff = comparingBackup && (backupCaption !== null || backupPending);
   const [frameMode, setFrameMode] = useState(openIntent?.mode === "frame");
   const [editMode, setEditMode] = useState(openIntent?.mode === "edit");
+  const [comparingOriginal, setComparingOriginal] = useState(false);
   const [revertConfirmOpen, setRevertConfirmOpen] = useState(false);
   const [comfyWorkflowOpen, setComfyWorkflowOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -507,6 +522,11 @@ export function GalleryItemDialog({
   if (useChanged(item?.path)) {
     if (item?.path !== focusCaptionOf) setFocusCaptionOf(null);
     setComfyWorkflowOpen(false);
+    setComparingOriginal(false);
+  }
+
+  if (useChanged(editMode)) {
+    setComparingOriginal(false);
   }
 
   if (useChanged(openIntent) && openIntent) {
@@ -625,7 +645,7 @@ export function GalleryItemDialog({
   const editExpanded = editing || frameCapture.frameMode;
   const inline = Boolean(onFocusViewChange) && !focusView && !editExpanded;
   const isFocusView = !inline && !editExpanded;
-  const workspaceFocusView = Boolean(onFocusViewChange) && isFocusView;
+  const workspaceFocusView = Boolean(onFocusViewChange) && (isFocusView || editing);
   const stageRef = useRef<HTMLDivElement>(null);
   useStagePaging(stageRef, item?.path, index, items.length, !editExpanded);
 
@@ -678,7 +698,10 @@ export function GalleryItemDialog({
 
   useEscapeKey(frameCapture.exitFrameMode, frameCapture.frameMode && !busy && !childOverlayOpen);
   useEscapeKey(exitEditMode, editing && !busy && !childOverlayOpen);
-  useEscapeKey(closeDialog, workspaceFocusView && !busy && !childOverlayOpen && !showingBackupDiff);
+  useEscapeKey(
+    closeDialog,
+    workspaceFocusView && !editing && !busy && !childOverlayOpen && !showingBackupDiff,
+  );
 
   if (!item) return null;
 
@@ -696,10 +719,12 @@ export function GalleryItemDialog({
     AUDIO_STAGE_WAVEFORM_WIDTH,
     AUDIO_STAGE_WAVEFORM_HEIGHT,
   );
-  const audioTrackWaveform = originalWaveform(
-    AUDIO_STAGE_WAVEFORM_WIDTH,
-    AUDIO_TRACK_WAVEFORM_HEIGHT,
-  );
+  const imageSampleSrc =
+    item && canEditImageItem && editing
+      ? imageEdit.fill.previewIds.length > 0
+        ? fillPreviewUrl(item.path, imageEdit.fill.previewIds)
+        : imageOriginalUrl(item.path)
+      : undefined;
 
   const resolution = getResolution(item);
   const canReviewCandidate = isCandidateItem(item) && Boolean(onReviewCandidate);
@@ -848,7 +873,7 @@ export function GalleryItemDialog({
       ref={stageRef}
       className={classNames(
         "gallery-item-dialog__stage",
-        editing && "gallery-item-dialog__stage--editing",
+        editing && "gallery-item-dialog__stage--editing gallery-item-dialog__stage--editor",
         isFocusView && "gallery-item-dialog__stage--focus",
       )}
     >
@@ -932,23 +957,27 @@ export function GalleryItemDialog({
               onPictureChange={setVideoPicture}
             />
           )}
-          {editMode && videoEdit.draft.masks.length > 0 && !videoEdit.adjust.zoomed && (
-            <MaskOverlay
-              mediaRef={videoEdit.activeMediaRef}
-              src={videoOriginalUrl(item.path)}
-              masks={videoEdit.draft.masks}
-              selectedId={videoEdit.selectedMaskId}
-              sourceWidth={videoEdit.sourceWidth}
-              sourceHeight={videoEdit.sourceHeight}
-              disabled={busy}
-              interactive={videoEdit.maskActive}
-              picture={videoPicture}
-              onSelect={videoEdit.selectMask}
-              onChange={videoEdit.setMaskRect}
-              onRemove={videoEdit.removeMask}
-            />
-          )}
-          {editMode && videoEdit.cropActive && (
+          {editMode &&
+            !comparingOriginal &&
+            (videoEdit.draft.masks.length > 0 || videoEdit.maskActive) &&
+            !videoEdit.adjust.zoomed && (
+              <MaskOverlay
+                mediaRef={videoEdit.activeMediaRef}
+                src={videoOriginalUrl(item.path)}
+                masks={videoEdit.draft.masks}
+                selectedId={videoEdit.selectedMaskId}
+                sourceWidth={videoEdit.sourceWidth}
+                sourceHeight={videoEdit.sourceHeight}
+                disabled={busy}
+                interactive={videoEdit.maskActive}
+                picture={videoPicture}
+                onSelect={videoEdit.selectMask}
+                onChange={videoEdit.setMaskRect}
+                onAdd={!videoEdit.maskLimitReached ? videoEdit.addMask : undefined}
+                onRemove={videoEdit.removeMask}
+              />
+            )}
+          {editMode && !comparingOriginal && videoEdit.cropActive && (
             <CropOverlay
               mediaRef={videoEdit.activeMediaRef}
               crop={videoEdit.draft.crop}
@@ -962,18 +991,12 @@ export function GalleryItemDialog({
           )}
         </>
       ) : itemIsAudio && editMode && canEditAudioItem ? (
-        <div className="gallery-item-dialog__audio">
-          <AudioWaveform
-            src={audioStageWaveform ?? galleryItemWaveformUrl(item)}
-            className="gallery-item-dialog__waveform"
-          />
-          <audio
-            key={`${item.path}#edit`}
-            ref={audioRef}
-            preload="auto"
-            onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
-          />
-        </div>
+        <audio
+          key={`${item.path}#edit`}
+          ref={audioRef}
+          preload="auto"
+          onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
+        />
       ) : itemIsAudio ? (
         <div className="gallery-item-dialog__audio">
           <AudioWaveform
@@ -991,7 +1014,13 @@ export function GalleryItemDialog({
       ) : itemIsModel ? (
         <ModelInfoStage item={item} />
       ) : editMode && canEditImageItem ? (
-        <ImageEditStage edit={imageEdit} path={item.path} alt={item.name} disabled={busy} />
+        <ImageEditStage
+          edit={imageEdit}
+          path={item.path}
+          alt={item.name}
+          disabled={busy}
+          comparing={comparingOriginal}
+        />
       ) : (
         <ZoomableImage
           key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
@@ -1006,7 +1035,14 @@ export function GalleryItemDialog({
           }}
         >
           {captionBoxes.length > 0 && (
-            <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
+            <IdeogramBoxOverlay
+              boxes={captionBoxes}
+              activeIndex={activeBox}
+              onSelect={handleActiveElementChange}
+              onBoxChange={
+                !leaving && !busy && !captionEditor.captionLocked ? handleBoxChange : undefined
+              }
+            />
           )}
         </ZoomableImage>
       )}
@@ -1383,6 +1419,58 @@ export function GalleryItemDialog({
     </div>
   );
 
+  const editorContent = (
+    <StageHintSlot.Provider value={hintSlot}>
+      {editing && canEditVideoItem && (
+        <VideoEditPanel
+          edit={videoEdit}
+          busy={otherWorkBusy}
+          fileName={item.name}
+          stage={mediaStage}
+          comparing={comparingOriginal}
+          onCompareChange={setComparingOriginal}
+          onClose={exitEditMode}
+          onSaveFrame={canCaptureFrame ? videoCapture.saveFrame : undefined}
+          savingFrame={videoCapture.saving}
+          onRevertRequested={() => setRevertConfirmOpen(true)}
+        />
+      )}
+
+      {editing && canEditAudioItem && (
+        <AudioEditPanel
+          edit={audioEdit}
+          waveformUrl={audioStageWaveform ?? galleryItemWaveformUrl(item)}
+          busy={otherWorkBusy}
+          fileName={item.name}
+          audioNode={
+            <audio
+              key={`${item.path}#edit`}
+              ref={audioRef}
+              preload="auto"
+              onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
+            />
+          }
+          onClose={exitEditMode}
+          onRevertRequested={() => setRevertConfirmOpen(true)}
+        />
+      )}
+
+      {editing && canEditImageItem && (
+        <ImageEditPanel
+          edit={imageEdit}
+          busy={otherWorkBusy}
+          fileName={item.name}
+          sampleSrc={imageSampleSrc}
+          stage={mediaStage}
+          comparing={comparingOriginal}
+          onCompareChange={setComparingOriginal}
+          onClose={exitEditMode}
+          onRevertRequested={() => setRevertConfirmOpen(true)}
+        />
+      )}
+    </StageHintSlot.Provider>
+  );
+
   const focusContent = (
     <div className="gallery-item-dialog__focus">
       <div className="gallery-item-dialog__focus-main">
@@ -1407,19 +1495,28 @@ export function GalleryItemDialog({
       {workspaceFocusView ? (
         <div
           ref={dialogRef}
-          className="gallery-item-dialog gallery-item-dialog--focus"
+          className={classNames(
+            "gallery-item-dialog gallery-item-dialog--focus",
+            editing && "gallery-item-dialog--editor",
+          )}
           role="dialog"
           aria-label={`Viewing ${item.name}`}
           aria-hidden={childOverlayOpen || undefined}
           inert={childOverlayOpen}
           tabIndex={-1}
         >
-          {focusContent}
+          {editing ? editorContent : focusContent}
         </div>
       ) : (
         <Surface
           block="gallery-item-dialog"
-          panelClassName={isFocusView ? "gallery-item-dialog__panel--focus" : undefined}
+          panelClassName={
+            editing
+              ? "gallery-item-dialog__panel--editor"
+              : isFocusView
+                ? "gallery-item-dialog__panel--focus"
+                : undefined
+          }
           label={`Viewing ${item.name}`}
           onClose={closeDialog}
           busy={busy}
@@ -1436,6 +1533,8 @@ export function GalleryItemDialog({
               {inspectorHeader}
               {inspectorBody}
             </>
+          ) : editing ? (
+            editorContent
           ) : isFocusView ? (
             focusContent
           ) : (
@@ -1489,11 +1588,8 @@ export function GalleryItemDialog({
                   {editKind && (
                     <IconButton
                       icon={iconSliders}
-                      label={
-                        editMode ? `Exit ${editKind} editing for ${item.name}` : `Edit ${item.name}`
-                      }
-                      tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
-                      pressed={editMode}
+                      label={`Edit ${item.name}`}
+                      tooltip={`Edit ${editKind}`}
                       onClick={toggleEditMode}
                       disabled={busy}
                     />
@@ -1572,33 +1668,6 @@ export function GalleryItemDialog({
                     onSave={videoCapture.saveFrame}
                   />
                 ))}
-
-              <StageHintSlot.Provider value={hintSlot}>
-                {editMode && canEditVideoItem && (
-                  <VideoEditPanel
-                    edit={videoEdit}
-                    busy={otherWorkBusy}
-                    onRevertRequested={() => setRevertConfirmOpen(true)}
-                  />
-                )}
-
-                {editMode && canEditAudioItem && (
-                  <AudioEditPanel
-                    edit={audioEdit}
-                    waveformUrl={audioTrackWaveform}
-                    busy={otherWorkBusy}
-                    onRevertRequested={() => setRevertConfirmOpen(true)}
-                  />
-                )}
-
-                {editMode && canEditImageItem && (
-                  <ImageEditPanel
-                    edit={imageEdit}
-                    busy={otherWorkBusy}
-                    onRevertRequested={() => setRevertConfirmOpen(true)}
-                  />
-                )}
-              </StageHintSlot.Provider>
             </>
           )}
         </Surface>

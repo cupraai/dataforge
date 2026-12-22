@@ -48,7 +48,7 @@ export function useRectDrag(box: PaintedBox, orientation: Orientation, disabled:
   );
 
   const end = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     dragRef.current = null;

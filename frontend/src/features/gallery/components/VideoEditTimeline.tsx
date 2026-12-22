@@ -36,6 +36,10 @@ interface VideoEditTimelineProps {
   /** Output seconds, drawn as ramps at the ends of the kept band. */
   fadeIn?: number;
   fadeOut?: number;
+  /** Omits play/mute buttons when the surrounding editor bar hosts playback controls. */
+  hideControls?: boolean;
+  /** Visual variant inside the new editor workspace. */
+  variant?: "default" | "bar" | "stage-audio";
 }
 
 export function VideoEditTimeline({
@@ -58,6 +62,8 @@ export function VideoEditTimeline({
   waveformUrl,
   fadeIn = 0,
   fadeOut = 0,
+  hideControls = false,
+  variant = "default",
 }: VideoEditTimelineProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   // Where the handle was grabbed, so it slides with the pointer instead of centring on it.
@@ -136,16 +142,25 @@ export function VideoEditTimeline({
   const percent = (seconds: number) => trackPercent(seconds, span);
 
   return (
-    <div className={classNames("video-edit-timeline", waveformUrl && "video-edit-timeline--sound")}>
-      <IconButton
-        icon={playing ? iconPause : iconPlay}
-        label={playing ? "Pause preview" : "Play preview"}
-        shape="round"
-        onClick={onTogglePlay}
-        disabled={locked}
-      />
+    <div
+      className={classNames(
+        "video-edit-timeline",
+        waveformUrl && "video-edit-timeline--sound",
+        variant === "bar" && "video-edit-timeline--bar",
+        variant === "stage-audio" && "video-edit-timeline--stage-audio",
+      )}
+    >
+      {!hideControls && (
+        <IconButton
+          icon={playing ? iconPause : iconPlay}
+          label={playing ? "Pause preview" : "Play preview"}
+          shape="round"
+          onClick={onTogglePlay}
+          disabled={locked}
+        />
+      )}
 
-      {onToggleMuted && (
+      {!hideControls && onToggleMuted && (
         <IconButton
           icon={muted ? iconVolumeX : iconVolume2}
           label={muted ? "Unmute preview" : "Mute preview"}

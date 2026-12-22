@@ -69,6 +69,7 @@ export function ZoomableImage({
       aria-label={zoomed ? `Zoom out ${alt}` : `Zoom in ${alt}`}
       aria-pressed={zoomed}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         toggleZoom();

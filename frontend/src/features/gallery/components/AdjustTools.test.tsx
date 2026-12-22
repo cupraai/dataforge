@@ -6,46 +6,60 @@ import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
 
 describe("AdjustTools", () => {
-  it("selects tools with arrows and uses each tool's range", async () => {
-    const user = userEvent.setup();
-    const controls = makeAdjustControls();
-    render(<AdjustTools controls={controls} disabled={false} />);
-    const exposure = screen.getByRole("tab", { name: "Exposure" });
-    exposure.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Brilliance" })).toHaveFocus();
-    expect(screen.getByRole("slider", { name: "Brilliance" })).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Noise Reduction" }));
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Noise Reduction" }), { key: "End" });
-    expect(controls.set).toHaveBeenCalledWith("noise_reduction", 1);
-  });
-
-  it("keeps one tab list across the Light, Color and Detail groups", async () => {
-    const user = userEvent.setup();
+  it("renders Auto, Reset all, ColorGraph, and all 15 grouped sliders", () => {
     render(<AdjustTools controls={makeAdjustControls()} disabled={false} />);
 
-    expect(screen.getByRole("tablist", { name: "Adjustments" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(16);
-    await user.click(screen.getByRole("tab", { name: "White Point" }));
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Saturation" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Auto" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset all" })).toBeDisabled();
+    expect(screen.getByRole("img", { name: /levels of the picture/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Light" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Color" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Detail" })).toBeInTheDocument();
+    expect(screen.getAllByRole("slider")).toHaveLength(15);
   });
 
-  it("names each tab after its value, and a resting tool after itself", () => {
-    const values = { ...RESTING_ADJUST, exposure: 0.3, shadows: 0.2, warmth: -0.2, hue: 15 };
-    render(<AdjustTools controls={makeAdjustControls({ values })} disabled={false} />);
+  it("updates a slider value and respects each tool's range", () => {
+    const controls = makeAdjustControls();
+    render(<AdjustTools controls={controls} disabled={false} />);
 
-    for (const name of ["Exposure, +30", "Shadows, +20", "Warmth, -20", "Hue, +15°", "Contrast"]) {
-      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
-    }
+    const exposure = screen.getByRole("slider", { name: "Exposure" });
+    expect(exposure).toHaveAttribute("min", "-1");
+    expect(exposure).toHaveAttribute("max", "1");
+    fireEvent.change(exposure, { target: { value: "0.35" } });
+    expect(controls.set).toHaveBeenCalledWith("exposure", 0.35);
+
+    const denoise = screen.getByRole("slider", { name: "Noise reduction" });
+    expect(denoise).toHaveAttribute("min", "0");
+    expect(denoise).toHaveAttribute("max", "1");
+    fireEvent.change(denoise, { target: { value: "0.7" } });
+    expect(controls.set).toHaveBeenCalledWith("noise_reduction", 0.7);
   });
 
-  it("reads Auto once, shows its amount and what it added, and a second click turns it off", async () => {
+  it("displays signed readouts and resets a slider on label double-click", () => {
+    const values = { ...RESTING_ADJUST, exposure: 0.3, warmth: -0.2, hue: 15 };
+    const controls = makeAdjustControls({ values });
+    render(<AdjustTools controls={controls} disabled={false} />);
+
+    expect(screen.getByRole("slider", { name: "Exposure" })).toHaveAttribute(
+      "aria-valuetext",
+      "+30",
+    );
+    expect(screen.getByRole("slider", { name: "Warmth" })).toHaveAttribute("aria-valuetext", "-20");
+    expect(screen.getByRole("slider", { name: "Hue" })).toHaveAttribute("aria-valuetext", "+15°");
+    expect(screen.getByRole("button", { name: "Reset all" })).toBeEnabled();
+
+    fireEvent.doubleClick(screen.getByText("Exposure"));
+    expect(controls.set).toHaveBeenCalledWith("exposure", 0);
+  });
+
+  it("activates Auto once, shows the Auto amount slider, and a second click turns it off", async () => {
     const user = userEvent.setup();
     const controls = makeAdjustControls();
     const view = render(<AdjustTools controls={controls} disabled={false} />);
-    await user.click(screen.getByRole("tab", { name: "Auto" }));
+
+    await user.click(screen.getByRole("button", { name: "Auto" }));
     expect(controls.activateAuto).toHaveBeenCalledTimes(1);
+
     const suggestion = { ...RESTING_ADJUST, exposure: 0.25 };
     view.rerender(
       <AdjustTools
@@ -53,95 +67,49 @@ describe("AdjustTools", () => {
         disabled={false}
       />,
     );
-    expect(screen.getByRole("tab", { name: "Exposure, +25" })).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: "Auto" })).toHaveAttribute("aria-valuetext", "50");
-    await user.click(screen.getByRole("tab", { name: "Auto, 50" }));
+
+    const autoSlider = screen.getByRole("slider", { name: "Auto amount" });
+    expect(autoSlider).toHaveAttribute("aria-valuetext", "50%");
+    fireEvent.change(autoSlider, { target: { value: "75" } });
+    expect(controls.setAutoAmount).toHaveBeenCalledWith(0.75);
+
+    await user.click(screen.getByRole("button", { name: "Auto" }));
     expect(controls.deactivateAuto).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps reset reachable while a wand reading is pending", async () => {
+  it("keeps Reset all reachable while an Auto measurement is pending", async () => {
     const user = userEvent.setup();
     const controls = makeAdjustControls({ autoPending: true });
     render(<AdjustTools controls={controls} disabled={false} />);
-    await user.click(screen.getByRole("tab", { name: "Auto" }));
+
+    await user.click(screen.getByRole("button", { name: "Auto..." }));
     expect(controls.activateAuto).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Reset adjustments" }));
+
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
     expect(controls.reset).toHaveBeenCalledTimes(1);
   });
 
-  it("releases comparison on key release, blur and pointer cancellation", () => {
-    const controls = makeAdjustControls({ values: { ...RESTING_ADJUST, exposure: 0.3 } });
-    render(<AdjustTools controls={controls} disabled={false} />);
-    const compare = screen.getByRole("button", { name: "Hold to see the original" });
-    fireEvent.keyDown(compare, { key: " " });
-    expect(controls.setComparing).toHaveBeenLastCalledWith(true);
-    fireEvent.keyUp(compare, { key: " " });
-    expect(controls.setComparing).toHaveBeenLastCalledWith(false);
-    fireEvent.keyDown(compare, { key: "Enter" });
-    fireEvent.blur(compare);
-    expect(controls.setComparing).toHaveBeenLastCalledWith(false);
-    compare.setPointerCapture = () => {};
-    fireEvent.pointerDown(compare);
-    expect(controls.setComparing).toHaveBeenLastCalledWith(true);
-    fireEvent.pointerCancel(compare);
-    expect(controls.setComparing).toHaveBeenLastCalledWith(false);
-  });
+  it("passes live sampled pixels into ColorGraph and updates curves when sliders move", async () => {
+    const user = userEvent.setup();
+    const pixels = new Uint8ClampedArray([128, 128, 128, 255, 64, 192, 128, 255]);
+    const view = render(
+      <AdjustTools controls={makeAdjustControls()} samplePixels={pixels} disabled={false} />,
+    );
 
-  it("releases comparison when the pointer lifts or loses capture", () => {
-    const controls = makeAdjustControls({ values: { ...RESTING_ADJUST, exposure: 0.3 } });
-    render(<AdjustTools controls={controls} disabled={false} />);
-    const compare = screen.getByRole("button", { name: "Hold to see the original" });
-    compare.setPointerCapture = () => {};
+    await user.click(screen.getByRole("radio", { name: "Curves" }));
+    const curveBefore = view.container.querySelector(".color-graph__line--l")?.getAttribute("d");
 
-    fireEvent.pointerDown(compare);
-    fireEvent.pointerUp(compare);
-    expect(controls.setComparing).toHaveBeenLastCalledWith(false);
+    view.rerender(
+      <AdjustTools
+        controls={makeAdjustControls({ values: { ...RESTING_ADJUST, exposure: 0.8 } })}
+        samplePixels={pixels}
+        disabled={false}
+      />,
+    );
+    const curveAfter = view.container.querySelector(".color-graph__line--l")?.getAttribute("d");
 
-    fireEvent.pointerDown(compare);
-    fireEvent.lostPointerCapture(compare);
-    expect(controls.setComparing).toHaveBeenLastCalledWith(false);
-  });
-
-  describe("with more tools than fit", () => {
-    // jsdom lays nothing out and ignores scrollLeft, so the strip is given half its tools' width.
-    function renderOverflowing() {
-      render(<AdjustTools controls={makeAdjustControls()} disabled={false} />);
-      const strip = screen.getByRole("tablist");
-      let scrollLeft = 0;
-      Object.defineProperties(strip, {
-        scrollWidth: { value: 600 },
-        clientWidth: { value: 300 },
-        scrollLeft: {
-          get: () => scrollLeft,
-          set: (value: number) => {
-            scrollLeft = value;
-          },
-        },
-      });
-      fireEvent.scroll(strip);
-      return strip;
-    }
-
-    it("fades only the side that hides more tools", () => {
-      const strip = renderOverflowing();
-      expect(strip).toHaveClass("adjust-tools__strip--more-end");
-      expect(strip).not.toHaveClass("adjust-tools__strip--more-start");
-
-      strip.scrollLeft = 300;
-      fireEvent.scroll(strip);
-
-      expect(strip).toHaveClass("adjust-tools__strip--more-start");
-      expect(strip).not.toHaveClass("adjust-tools__strip--more-end");
-    });
-
-    it("turns a mouse wheel into sideways scrolling", () => {
-      const strip = renderOverflowing();
-
-      const wheel = new WheelEvent("wheel", { deltaY: 120, cancelable: true });
-      strip.dispatchEvent(wheel);
-
-      expect(strip.scrollLeft).toBe(120);
-      expect(wheel.defaultPrevented).toBe(true);
-    });
+    expect(curveBefore).toBeTruthy();
+    expect(curveAfter).toBeTruthy();
+    expect(curveAfter).not.toBe(curveBefore);
   });
 });

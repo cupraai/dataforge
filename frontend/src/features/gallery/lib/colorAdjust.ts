@@ -1,5 +1,6 @@
 import { ADJUST_MAX_HUE, COLOR_ADJUST, STYLE_PRESETS, STYLE_TINTS } from "@/shared/constants";
 import type { ColorAdjust, StyleEffect } from "@/shared/types";
+import type { ColorTransform } from "@/shared/ui/ColorGraph";
 
 /** Mirrors backend/color_adjust.py; the generated parity cases hold the two together. */
 
@@ -96,6 +97,15 @@ export function isGlobalIdentity(adjust: ColorAdjust, effect?: StyleEffect | nul
 
 export function adjustEqual(a: ColorAdjust, b: ColorAdjust): boolean {
   return ADJUST_TOOL_IDS.every((tool) => Math.abs(a[tool] - b[tool]) < IDENTITY_EPSILON);
+}
+
+/** How many color adjustment sliders are currently off their resting 0 value. */
+export function changedAdjustCount(adjust: ColorAdjust): number {
+  let count = 0;
+  for (const tool of ADJUST_TOOL_IDS) {
+    if (Math.abs(adjust[tool]) >= IDENTITY_EPSILON) count += 1;
+  }
+  return count;
 }
 
 export function srgbToLinear(encoded: number): number {
@@ -328,6 +338,31 @@ function compileLook(adjust: ColorAdjust, effect?: StyleEffect | null): LinearPi
     for (let i = 0; i < 3; i++) {
       out[at + i] = base[i] + effect.strength * (out[at + i] - base[i]);
     }
+  };
+}
+
+const SRGB_TO_LINEAR_8 = Float64Array.from({ length: 256 }, (_, i) => srgbToLinear(i / 255));
+
+function fastSrgbToLinear(encoded: number): number {
+  const scaled = encoded * 255;
+  const rounded = Math.round(scaled);
+  if (rounded >= 0 && rounded <= 255 && Math.abs(scaled - rounded) < 1e-6) {
+    return SRGB_TO_LINEAR_8[rounded];
+  }
+  return srgbToLinear(encoded);
+}
+
+/**
+ * Compiles the exact preview color transform (Oklab/tone/effect pipeline shared with WebGL and
+ * backend color_adjust.py) into a `ColorTransform` for `ColorGraph` histograms and curves.
+ */
+export function compileColorTransform(
+  adjust: ColorAdjust,
+  effect?: StyleEffect | null,
+): ColorTransform {
+  const pixel = compileLook(adjust, effect);
+  return (r, g, b, out) => {
+    pixel(fastSrgbToLinear(r), fastSrgbToLinear(g), fastSrgbToLinear(b), out, 0);
   };
 }
 

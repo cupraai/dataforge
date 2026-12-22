@@ -291,7 +291,11 @@ export interface IdeogramBox {
   left: number;
   bottom: number;
   right: number;
+  /** Optional description for hover tooltips on interactive boxes. */
+  desc?: string;
 }
+
+export type IdeogramBoxBounds = Pick<IdeogramBox, "top" | "left" | "bottom" | "right">;
 
 function gridValue(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value)
@@ -319,13 +323,194 @@ export function ideogramBoxes(text: string): IdeogramBox[] | null {
     if (!isObject(element) || !Array.isArray(element.bbox) || element.bbox.length !== 4) return;
     const [y1, x1, y2, x2] = element.bbox.map(gridValue);
     if (y1 === null || x1 === null || y2 === null || x2 === null) return;
+    const desc =
+      typeof element.desc === "string" && element.desc.trim() ? element.desc.trim() : undefined;
     boxes.push({
       index,
       top: Math.min(y1, y2),
       left: Math.min(x1, x2),
       bottom: Math.max(y1, y2),
       right: Math.max(x1, x2),
+      ...(desc ? { desc } : {}),
     });
   });
   return boxes;
+}
+
+/** Scans past a JSON string starting at its opening quote, returning the closing quote index. */
+function scanJsonStringEnd(text: string, openQuote: number): number {
+  let i = openQuote + 1;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === '"') return i;
+    i += 1;
+  }
+  return text.length - 1;
+}
+
+/** Scans past a JSON `[...]` or `{...}` starting at its opening delimiter. */
+function scanJsonContainerEnd(text: string, openIndex: number): number {
+  const open = text[openIndex];
+  const close = open === "[" ? "]" : "}";
+  let depth = 0;
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') {
+      i = scanJsonStringEnd(text, i);
+    } else if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function skipWs(text: string, index: number): number {
+  let i = index;
+  while (i < text.length && /\s/.test(text[i])) i += 1;
+  return i;
+}
+
+/** Finds the `[start, end]` character range of a property value inside a JSON object span. */
+function findObjectPropertyValueRange(
+  text: string,
+  objStart: number,
+  objEnd: number,
+  keyName: string,
+): [number, number] | null {
+  let i = skipWs(text, objStart + 1);
+  while (i < objEnd) {
+    if (text[i] !== '"') return null;
+    const keyEnd = scanJsonStringEnd(text, i);
+    const key = text.slice(i + 1, keyEnd);
+    i = skipWs(text, keyEnd + 1);
+    if (text[i] !== ":") return null;
+    const valueStart = skipWs(text, i + 1);
+    let valueEnd: number;
+    const ch = text[valueStart];
+    if (ch === "{" || ch === "[") {
+      valueEnd = scanJsonContainerEnd(text, valueStart);
+      if (valueEnd < 0) return null;
+    } else if (ch === '"') {
+      valueEnd = scanJsonStringEnd(text, valueStart);
+    } else {
+      valueEnd = valueStart;
+      while (valueEnd < objEnd && text[valueEnd] !== "," && text[valueEnd] !== "}") {
+        valueEnd += 1;
+      }
+      valueEnd -= 1;
+      while (valueEnd > valueStart && /\s/.test(text[valueEnd])) valueEnd -= 1;
+    }
+    if (key === keyName) return [valueStart, valueEnd + 1];
+    i = skipWs(text, valueEnd + 1);
+    if (text[i] === ",") i = skipWs(text, i + 1);
+    else break;
+  }
+  return null;
+}
+
+/** Locates the `[start, end]` slice of the `elements[targetIndex]` object inside an array span. */
+function findArrayItemRange(
+  text: string,
+  arrStart: number,
+  arrEnd: number,
+  targetIndex: number,
+): [number, number] | null {
+  let i = skipWs(text, arrStart + 1);
+  let idx = 0;
+  while (i < arrEnd && text[i] !== "]") {
+    const itemStart = i;
+    const ch = text[itemStart];
+    let itemEnd: number;
+    if (ch === "{" || ch === "[") {
+      itemEnd = scanJsonContainerEnd(text, itemStart);
+      if (itemEnd < 0) return null;
+    } else if (ch === '"') {
+      itemEnd = scanJsonStringEnd(text, itemStart);
+    } else {
+      itemEnd = itemStart;
+      while (itemEnd < arrEnd && text[itemEnd] !== "," && text[itemEnd] !== "]") {
+        itemEnd += 1;
+      }
+      itemEnd -= 1;
+    }
+    if (idx === targetIndex) return [itemStart, itemEnd + 1];
+    idx += 1;
+    i = skipWs(text, itemEnd + 1);
+    if (text[i] === ",") i = skipWs(text, i + 1);
+    else break;
+  }
+  return null;
+}
+
+function clampGridCoords(bounds: IdeogramBoxBounds): [number, number, number, number] {
+  const clampInt = (n: number) => Math.min(1000, Math.max(0, Math.round(n)));
+  const yMin = clampInt(Math.min(bounds.top, bounds.bottom));
+  const xMin = clampInt(Math.min(bounds.left, bounds.right));
+  const yMax = Math.max(Math.min(1000, yMin + 1), clampInt(Math.max(bounds.top, bounds.bottom)));
+  const xMax = Math.max(Math.min(1000, xMin + 1), clampInt(Math.max(bounds.left, bounds.right)));
+  const safeYMin = Math.min(yMin, yMax - 1);
+  const safeXMin = Math.min(xMin, xMax - 1);
+  return [safeYMin, safeXMin, yMax, xMax];
+}
+
+/**
+ * Replaces the `bbox` array of `elements[elementIndex]` in an Ideogram JSON caption while
+ * preserving surrounding formatting, indentation, and key order.
+ */
+export function updateIdeogramBox(
+  text: string,
+  elementIndex: number,
+  bounds: IdeogramBoxBounds,
+): string | null {
+  const data = parseObject(text);
+  if (!data || !(DESCRIPTION_KEY in data)) return null;
+  const layout = data[LAYOUT_KEY];
+  if (!isObject(layout) || !Array.isArray(layout.elements)) return null;
+  const target = layout.elements[elementIndex];
+  if (!isObject(target) || !("bbox" in target)) return null;
+
+  const coords = clampGridCoords(bounds);
+  const replacement = `[${coords.join(", ")}]`;
+
+  const rootStart = text.indexOf("{");
+  const rootEnd = rootStart >= 0 ? scanJsonContainerEnd(text, rootStart) : -1;
+  if (rootStart >= 0 && rootEnd > rootStart) {
+    const layoutRange = findObjectPropertyValueRange(text, rootStart, rootEnd, LAYOUT_KEY);
+    if (layoutRange && text[layoutRange[0]] === "{") {
+      const elementsRange = findObjectPropertyValueRange(
+        text,
+        layoutRange[0],
+        layoutRange[1] - 1,
+        "elements",
+      );
+      if (elementsRange && text[elementsRange[0]] === "[") {
+        const itemRange = findArrayItemRange(
+          text,
+          elementsRange[0],
+          elementsRange[1] - 1,
+          elementIndex,
+        );
+        if (itemRange && text[itemRange[0]] === "{") {
+          const bboxRange = findObjectPropertyValueRange(
+            text,
+            itemRange[0],
+            itemRange[1] - 1,
+            "bbox",
+          );
+          if (bboxRange) {
+            return `${text.slice(0, bboxRange[0])}${replacement}${text.slice(bboxRange[1])}`;
+          }
+        }
+      }
+    }
+  }
+
+  target.bbox = coords;
+  return JSON.stringify(data, null, 2);
 }

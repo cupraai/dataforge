@@ -123,7 +123,7 @@ describe("GalleryItemDialog", () => {
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
         await user.click(within(dialog).getByRole("button", { name: "Edit clip.mp4" }));
 
-        await within(dialog).findByRole("button", { name: "Exit video editing for clip.mp4" });
+        await within(dialog).findByRole("group", { name: "Video editing" });
         expect(audioStateRequests()).toHaveLength(0);
       });
     });
@@ -145,15 +145,17 @@ describe("GalleryItemDialog", () => {
         ).not.toBeInTheDocument();
       });
 
-      it("says which mode it is in", async () => {
+      it("opens the editor workspace and closes back to viewing", async () => {
         const user = userEvent.setup();
         renderDialog(imageItem());
 
         const dialog = await openEditMode(user);
 
+        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
         expect(
-          within(dialog).getByRole("button", { name: "Exit image editing for sunset.png" }),
-        ).toHaveAttribute("aria-pressed", "true");
+          within(dialog).queryByRole("group", { name: "Image editing" }),
+        ).not.toBeInTheDocument();
       });
     });
 
@@ -184,9 +186,7 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem());
 
         const dialog = await openEditMode(user);
-        await user.click(
-          within(dialog).getByRole("button", { name: "Exit image editing for sunset.png" }),
-        );
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
         expect(dialog.querySelector(".gallery-item-dialog__stage")).not.toHaveClass(
           "gallery-item-dialog__stage--editing",
@@ -211,7 +211,6 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem());
         const dialog = await openEditMode(user);
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
 
         expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
@@ -228,7 +227,6 @@ describe("GalleryItemDialog", () => {
 
         expect(stage).not.toHaveClass("image-edit-stage--turned");
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
         expect(stage).toHaveClass("image-edit-stage--turned");
 
@@ -242,7 +240,6 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem());
         const dialog = await openEditMode(user);
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Flip horizontal" }));
 
         expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
@@ -257,9 +254,7 @@ describe("GalleryItemDialog", () => {
 
         expect(within(dialog).queryByLabelText(/^Caption for/)).not.toBeInTheDocument();
 
-        await user.click(
-          within(dialog).getByRole("button", { name: "Exit image editing for sunset.png" }),
-        );
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
         expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument();
       });
@@ -275,9 +270,7 @@ describe("GalleryItemDialog", () => {
         await user.click(within(docked).getByRole("button", { name: "Edit sunset.png" }));
         const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
         fireEvent.load(dialog.querySelector("img")!);
-        await user.click(
-          within(dialog).getByRole("button", { name: "Exit image editing for sunset.png" }),
-        );
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
         expect(
           await screen.findByRole("complementary", { name: "Viewing sunset.png" }),
@@ -301,9 +294,7 @@ describe("GalleryItemDialog", () => {
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
         fireEvent.load(dialog.querySelector("img")!);
-        await user.click(
-          within(dialog).getByRole("button", { name: "Exit image editing for sunset.png" }),
-        );
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
         expect(onEditExpandedChange).toHaveBeenLastCalledWith(false);
       });
     });
@@ -327,7 +318,6 @@ describe("GalleryItemDialog", () => {
             onGoTo,
           });
           const dialog = await openEditMode(user, index === 0 ? "sunset.png" : "other.png");
-          await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
           await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
           await user.keyboard(`{${key}}`);
           expect(onGoTo).not.toHaveBeenCalled();
@@ -342,13 +332,12 @@ describe("GalleryItemDialog", () => {
         },
       );
 
-      it.each(["Close", "Escape", "Next item"])(
+      it.each(["Close", "Close editor", "Escape"])(
         "protects unapplied image edits on %s",
         async (exit) => {
           const user = userEvent.setup();
           const { props } = renderDialog(imageItem());
           const dialog = await openEditMode(user);
-          await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
           await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
           const leave = async () => {
             if (exit === "Escape") await user.keyboard("{Escape}");
@@ -357,67 +346,18 @@ describe("GalleryItemDialog", () => {
           await leave();
           await screen.findByRole("alertdialog", { name: "Discard changes?" });
           expect(props.onClose).not.toHaveBeenCalled();
-          expect(props.onNext).not.toHaveBeenCalled();
           await user.keyboard("{Escape}");
           expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
             "--edit-rotate": "90deg",
           });
           await leave();
           await user.click(await screen.findByRole("button", { name: "Discard" }));
-          await waitFor(() => {
-            expect(props.onClose).toHaveBeenCalledTimes(exit === "Close" ? 1 : 0);
-            expect(props.onNext).toHaveBeenCalledTimes(exit === "Next item" ? 1 : 0);
-          });
-          expect(within(dialog).queryAllByLabelText(/^Caption for/)).toHaveLength(
-            exit === "Escape" ? 1 : 0,
+          await waitFor(() =>
+            expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument(),
           );
+          expect(props.onClose).not.toHaveBeenCalled();
         },
       );
-
-      it("asks before a rename drops unapplied image edits, and renames once on Discard", async () => {
-        const user = userEvent.setup();
-        const renameRequests = () =>
-          fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/media/rename"));
-        const onRenamed = vi.fn<(path: string, renamedPath: string) => void>();
-        const { props, rerender } = renderDialog(imageItem(), { onRenamed });
-        const dialog = await openEditMode(user);
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
-        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
-
-        await user.click(within(dialog).getByRole("button", { name: "Rename sunset.png" }));
-        const rename = await screen.findByRole("dialog", { name: "Rename file" });
-        const field = within(rename).getByRole("textbox", { name: "File name" });
-        await user.clear(field);
-        await user.type(field, "renamed");
-        await user.click(within(rename).getByRole("button", { name: "Rename" }));
-
-        expect(
-          await screen.findByRole("alertdialog", { name: "Discard changes?" }),
-        ).toHaveTextContent("Your unapplied media edits will be lost when this file is renamed.");
-        expect(renameRequests()).toHaveLength(0);
-        await user.keyboard("{Escape}");
-        expect(field).toHaveValue("renamed");
-        expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
-          "--edit-rotate": "90deg",
-        });
-
-        await user.click(within(rename).getByRole("button", { name: "Rename" }));
-        await user.click(await screen.findByRole("button", { name: "Discard" }));
-        await waitFor(() =>
-          expect(onRenamed).toHaveBeenCalledExactlyOnceWith(PHOTO, `${HOME_PATH}\\renamed.png`),
-        );
-        expect(renameRequests()).toHaveLength(1);
-
-        const renamedItem = imageItem({ name: "renamed.png", path: `${HOME_PATH}\\renamed.png` });
-        rerender(<GalleryItemDialog {...props} items={[renamedItem]} />);
-        const renamed = await screen.findByRole("dialog", { name: "Viewing renamed.png" });
-        fireEvent.load(renamed.querySelector("img")!);
-        await waitFor(() =>
-          expect(renamed.querySelector(".image-edit-stage__canvas")).toHaveStyle({
-            "--edit-rotate": "0deg",
-          }),
-        );
-      });
 
       it("steps out of the mode on Escape before it closes the dialog", async () => {
         const user = userEvent.setup();
@@ -465,7 +405,6 @@ describe("GalleryItemDialog", () => {
         });
         const dialog = await openEditMode(user);
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
         await user.keyboard("{Control>}{Enter}{/Control}");
 
@@ -482,7 +421,7 @@ describe("GalleryItemDialog", () => {
         await user.keyboard("e");
 
         expect(
-          await within(dialog).findByRole("button", { name: "Exit image editing for sunset.png" }),
+          await within(dialog).findByRole("group", { name: "Image editing" }),
         ).toBeInTheDocument();
       });
 
@@ -491,7 +430,6 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem());
         const dialog = await openEditMode(user);
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
         expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
 
@@ -504,7 +442,7 @@ describe("GalleryItemDialog", () => {
         expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
       });
 
-      it("locks the rest of the dialog while a render is in flight", async () => {
+      it("locks exit while a render is in flight", async () => {
         let release!: (value: ImageEditResponse) => void;
         applyMock.mockReturnValue(
           new Promise((resolve) => {
@@ -515,18 +453,16 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem());
         const dialog = await openEditMode(user);
 
-        await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
         await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
         await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
         await waitFor(() =>
-          expect(within(dialog).getByRole("button", { name: /^Delete /i })).toBeDisabled(),
+          expect(within(dialog).getByRole("button", { name: "Close editor" })).toBeDisabled(),
         );
-        expect(within(dialog).getByRole("button", { name: "Close" })).toBeDisabled();
 
         release(EDITED);
         await waitFor(() =>
-          expect(within(dialog).getByRole("button", { name: "Close" })).toBeEnabled(),
+          expect(within(dialog).getByRole("button", { name: "Close editor" })).toBeEnabled(),
         );
       });
     });
@@ -551,7 +487,7 @@ describe("GalleryItemDialog", () => {
         renderDialog(imageItem({ has_backup: true }));
         const dialog = await openEditMode(user);
 
-        await user.click(await within(dialog).findByRole("button", { name: "Revert original" }));
+        await user.click(await within(dialog).findByRole("button", { name: "Revert" }));
         expect(revertMock).not.toHaveBeenCalled();
 
         await user.click(await screen.findByRole("button", { name: "Restore" }));

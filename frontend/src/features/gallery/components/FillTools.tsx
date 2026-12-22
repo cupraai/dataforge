@@ -1,14 +1,14 @@
-import { IconButton } from "@/shared/ui/IconButton";
-import { Button } from "@/shared/ui/Button";
-import { useContext, type KeyboardEvent } from "react";
-import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
+import { useContext, useId, type KeyboardEvent } from "react";
 import type { ImageFillControls } from "@/features/gallery/hooks/useImageFill";
 import {
   BRUSH_FRACTION_STEP,
   BRUSH_MAX_FRACTION,
   BRUSH_MIN_FRACTION,
+  type BrushMode,
 } from "@/features/gallery/lib/fillMask";
+import { holdToCompareProps } from "@/features/gallery/lib/holdToCompare";
 import { MAX_FILL_INSTRUCTION_LENGTH } from "@/shared/constants";
+import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import {
   iconCheck,
   iconEraser,
@@ -16,23 +16,22 @@ import {
   iconPencilLine,
   iconRefresh,
   iconSquareSplitHorizontal,
-  iconTrash2,
   iconUndo2,
   iconWandSparkles,
   iconX,
 } from "@/shared/icons";
-import type { FillPreset } from "@/shared/types";
-import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
+import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { TextInput } from "@/shared/ui/Field";
-import { Slider } from "@/shared/ui/Slider";
+import type { FillPreset } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
+import { TextArea } from "@/shared/ui/Field";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { holdToCompareProps } from "@/features/gallery/lib/holdToCompare";
-import { ToolChoices, ToolGroup } from "./EditPanelParts";
+import { EditorField, EditorSliderRow } from "./EditPanelParts";
 import { FillStatusBar } from "./FillStatusBar";
-import type { BrushMode } from "@/features/gallery/lib/fillMask";
-import type { SegmentOption } from "@/shared/ui/SegmentedControl";
 
 const BRUSH_OPTIONS: ReadonlyArray<SegmentOption<BrushMode>> = [
   {
@@ -51,9 +50,9 @@ const BRUSH_OPTIONS: ReadonlyArray<SegmentOption<BrushMode>> = [
   },
 ];
 
-const PRESETS: ReadonlyArray<{ id: FillPreset; label: string; tip: string }> = [
-  { id: "fast", label: "Fast", tip: "Fewer steps: quicker, a little less detail" },
-  { id: "quality", label: "Quality", tip: "The full step count: slower, finer detail" },
+const QUALITY_OPTIONS: ReadonlyArray<SegmentOption<FillPreset>> = [
+  { value: "fast", label: "Fast", hint: "Fewer steps: quicker, a little less detail" },
+  { value: "quality", label: "Quality", hint: "The full step count: slower, finer detail" },
 ];
 
 interface FillToolsProps {
@@ -63,14 +62,16 @@ interface FillToolsProps {
   onUndoFill: () => void;
 }
 
+/** Generative fill settings panel: 3-step guide, brush, instruction, quality, and keep/retry. */
 export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsProps) {
+  const instructionId = useId();
   const suspended = useContext(DialogSuspendedContext);
   const deciding = fill.candidate !== null;
   const paintLocked = disabled || !fill.canPaint || suspended;
   const requestLocked = disabled || fill.generating;
-  const canUndoStroke = !paintLocked && fill.strokes.length > 0;
+  const hasStrokes = fill.strokes.length > 0;
+  const canUndoStroke = !paintLocked && hasStrokes;
 
-  // Only while Fill is open; whenLocked since the editor is modal.
   const paintKeys = { enabled: !paintLocked, whenLocked: true };
   useGlobalShortcut(SHORTCUTS.fillBrush, () => fill.setBrushMode("paint"), paintKeys);
   useGlobalShortcut(SHORTCUTS.fillEraser, () => fill.setBrushMode("erase"), paintKeys);
@@ -84,161 +85,178 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
     enabled: canUndoStroke,
   });
 
-  const onInstructionKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+  const onInstructionKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (fill.canGenerate) fill.generate();
   };
 
+  const step1Active = !hasStrokes && !deciding && !fill.generating;
+  const step2Active = hasStrokes && !deciding && !fill.generating;
+  const step3Active = deciding;
+
   return (
     <>
+      <ol className="editor-how">
+        <li className={classNames("editor-how__step", step1Active && "editor-how__step--active")}>
+          Paint over what should change, with its edge and shadow.
+        </li>
+        <li className={classNames("editor-how__step", step2Active && "editor-how__step--active")}>
+          Describe what should appear, or leave it empty to remove it.
+        </li>
+        <li className={classNames("editor-how__step", step3Active && "editor-how__step--active")}>
+          Keep the result or try again.
+        </li>
+      </ol>
+
       <FillStatusBar fill={fill} />
 
-      {/* While a result waits, painting is settled; the request stays, to tweak and regenerate. */}
       {!deciding && (
         <>
-          <ToolChoices
-            label="Brush"
-            value={fill.brushMode}
-            options={BRUSH_OPTIONS}
-            disabled={paintLocked}
-            onChange={fill.setBrushMode}
-          />
-
-          <ToolGroup label="Size" className="edit-panel__tool-actions">
-            <Tooltip content="Smaller or bigger, or Alt+wheel" shortcut={SHORTCUTS.fillBrushSize}>
-              <Slider
-                size="sm"
-                className="edit-panel__range"
-                aria-label="Brush size"
-                min={BRUSH_MIN_FRACTION}
-                max={BRUSH_MAX_FRACTION}
-                step={BRUSH_FRACTION_STEP}
-                value={fill.brushFraction}
-                disabled={paintLocked}
-                aria-valuetext={`${fill.brushRadius * 2} pixels`}
-                onChange={(event) => fill.setBrushFraction(Number(event.currentTarget.value))}
-              />
-            </Tooltip>
-            {/* The slider announces its own value; this is the same number for the eye. */}
-            <span className="edit-panel__readout" aria-hidden="true">
-              {fill.brushRadius * 2} px
-            </span>
-          </ToolGroup>
-
-          <ToolGroup label="Selection" className="edit-panel__tool-actions">
+          <div className="editor-row">
+            <SegmentedControl
+              label="Brush"
+              size="sm"
+              value={fill.brushMode}
+              options={BRUSH_OPTIONS}
+              disabled={paintLocked}
+              onChange={fill.setBrushMode}
+            />
             <IconButton
               icon={iconUndo2}
               label="Undo stroke"
+              tooltip="Undo stroke"
               shortcut={SHORTCUTS.fillUndoStroke}
+              variant="ghost"
               size="sm"
               disabled={!canUndoStroke}
               onClick={fill.undoStroke}
             />
-            <IconButton
-              icon={iconTrash2}
-              label="Clear selection"
+            <Button
+              variant="text"
               size="sm"
-              tone="danger"
-              disabled={paintLocked || fill.strokes.length === 0}
+              disabled={paintLocked || !hasStrokes}
               onClick={fill.clearStrokes}
-            />
-          </ToolGroup>
+            >
+              Clear
+            </Button>
+          </div>
+
+          <EditorSliderRow
+            label="Brush size"
+            min={BRUSH_MIN_FRACTION}
+            max={BRUSH_MAX_FRACTION}
+            step={BRUSH_FRACTION_STEP}
+            origin={BRUSH_MIN_FRACTION}
+            value={fill.brushFraction}
+            display={`${fill.brushRadius * 2} px`}
+            disabled={paintLocked}
+            onChange={fill.setBrushFraction}
+          />
         </>
       )}
 
-      <ToolGroup label="Instruction" className="edit-panel__tool-actions" grow>
-        <TextInput
-          size="sm"
+      <EditorField label="Instruction" htmlFor={instructionId}>
+        <TextArea
+          id={instructionId}
+          rows={2}
           aria-label="Instruction"
-          placeholder="e.g. a wooden bench; leave blank to remove"
+          placeholder="Empty removes it"
           maxLength={MAX_FILL_INSTRUCTION_LENGTH}
           value={fill.instruction}
           disabled={requestLocked}
-          enterKeyHint="go"
           onChange={(event) => fill.setInstruction(event.currentTarget.value)}
           onKeyDown={onInstructionKey}
         />
-      </ToolGroup>
+      </EditorField>
 
-      <ToolChoices
-        label="Preset"
-        value={fill.preset}
-        options={PRESETS.map((entry) => ({ value: entry.id, label: entry.label, hint: entry.tip }))}
-        disabled={requestLocked}
-        onChange={fill.setPreset}
-      />
+      <EditorField label="Quality">
+        <SegmentedControl
+          label="Quality"
+          size="sm"
+          stretch
+          value={fill.preset}
+          options={QUALITY_OPTIONS}
+          disabled={requestLocked}
+          onChange={fill.setPreset}
+        />
+      </EditorField>
 
-      <ToolGroup label={deciding ? "Result" : "Generate"} className="edit-panel__tool-actions">
-        {fill.generating ? (
+      {fill.generating ? (
+        <div className="editor-fill-gen">
           <Button
+            size="sm"
             disabled={disabled || fill.progress === "starting"}
             onClick={fill.cancel}
-            size="sm"
           >
             <Icon icon={iconLoader2} spin />
             Cancel
           </Button>
-        ) : deciding ? (
-          <>
-            <Button
-              icon={iconCheck}
-              className="edit-panel__apply"
-              disabled={disabled || fill.candidateStale}
-              onClick={fill.keep}
-              variant="primary"
-              size="sm"
-            >
-              Keep fill
-            </Button>
-            <Button icon={iconX} disabled={disabled} onClick={fill.discard} size="sm">
-              Discard
-            </Button>
-            <Tooltip content="Hold to see the original">
-              <Button
-                icon={iconSquareSplitHorizontal}
-                aria-pressed={fill.showBefore}
-                disabled={disabled || fill.candidateStale}
-                {...holdToCompareProps(fill.setShowBefore)}
-                size="sm"
-              >
-                Before
-              </Button>
-            </Tooltip>
-            <Button
-              icon={iconRefresh}
-              disabled={disabled || !fill.canGenerate}
-              onClick={fill.generate}
-              size="sm"
-            >
-              Regenerate
-            </Button>
-          </>
-        ) : (
+        </div>
+      ) : deciding ? (
+        <div className="editor-row">
           <Button
-            icon={iconWandSparkles}
-            className="edit-panel__apply"
-            disabled={disabled || !fill.canGenerate}
-            onClick={fill.generate}
+            icon={iconCheck}
             variant="primary"
             size="sm"
+            disabled={disabled || fill.candidateStale}
+            onClick={fill.keep}
           >
-            Generate
+            Keep fill
           </Button>
-        )}
-      </ToolGroup>
+          <Button
+            icon={iconRefresh}
+            size="sm"
+            disabled={disabled || !fill.canGenerate}
+            onClick={fill.generate}
+          >
+            Regenerate
+          </Button>
+          <Tooltip content="Hold to see the original">
+            <Button
+              icon={iconSquareSplitHorizontal}
+              size="sm"
+              aria-pressed={fill.showBefore}
+              disabled={disabled || fill.candidateStale}
+              {...holdToCompareProps(fill.setShowBefore)}
+            >
+              Before
+            </Button>
+          </Tooltip>
+          <Button variant="text" icon={iconX} size="sm" disabled={disabled} onClick={fill.discard}>
+            Discard
+          </Button>
+        </div>
+      ) : (
+        <Button
+          icon={iconWandSparkles}
+          variant="primary"
+          size="sm"
+          className="editor-action-start"
+          disabled={disabled || !fill.canGenerate}
+          onClick={fill.generate}
+        >
+          Generate
+        </Button>
+      )}
 
       {keptFills > 0 && (
-        <ToolGroup label="Kept" className="edit-panel__tool-actions">
-          <Button
-            icon={iconUndo2}
-            disabled={disabled || fill.generating || deciding}
-            onClick={onUndoFill}
-            size="sm"
-          >
-            Undo last fill
-          </Button>
-        </ToolGroup>
+        <>
+          <hr className="editor__rule" />
+          <div className="editor-linerow">
+            <span className="editor-hint">
+              {keptFills === 1 ? "1 kept fill" : `${keptFills} kept fills`}
+            </span>
+            <Button
+              icon={iconUndo2}
+              size="sm"
+              disabled={disabled || fill.generating || deciding}
+              onClick={onUndoFill}
+            >
+              Undo last fill
+            </Button>
+          </div>
+        </>
       )}
     </>
   );

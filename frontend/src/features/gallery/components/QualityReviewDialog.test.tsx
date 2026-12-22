@@ -172,7 +172,6 @@ describe("QualityReviewDialog", () => {
     Object.defineProperty(img, "naturalHeight", { value: 600, configurable: true });
     fireEvent.load(img);
 
-    await user.click(await screen.findByRole("tab", { name: "Rotate" }));
     const rotateButton = await screen.findByRole("button", { name: "Rotate right" });
     await waitFor(() => expect(rotateButton).toBeEnabled());
     await user.click(rotateButton);

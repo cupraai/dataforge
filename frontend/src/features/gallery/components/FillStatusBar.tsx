@@ -4,26 +4,22 @@ import {
   type FillProgress,
   type ImageFillControls,
 } from "@/features/gallery/hooks/useImageFill";
-import type { StageGesture } from "@/features/gallery/lib/toolHints";
 import { useChanged } from "@/shared/hooks/useChanged";
 import {
   iconCircleAlert,
   iconCircleCheck,
   iconLoader2,
-  iconPencilLine,
   iconTriangleAlert,
-  iconWandSparkles,
   type AppIcon,
 } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
 import { formatDurationSeconds } from "@/shared/lib/format";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { StageHint, type StageHintTone } from "./StageHint";
+import { Icon } from "@/shared/ui/Icon";
 
 interface FillStatus {
   icon: AppIcon;
-  tone: StageHintTone;
+  tone: "info" | "busy" | "warning" | "error" | "done";
   message: string;
-  gestures?: readonly StageGesture[];
 }
 
 const PROGRESS_LABELS: Partial<Record<FillProgress, string>> = {
@@ -33,16 +29,8 @@ const PROGRESS_LABELS: Partial<Record<FillProgress, string>> = {
   running: "Generating...",
 };
 
-const PAINT_GESTURES: readonly StageGesture[] = [
-  { shortcut: SHORTCUTS.fillBrush, does: "Brush" },
-  { shortcut: SHORTCUTS.fillEraser, does: "Eraser" },
-  { shortcut: SHORTCUTS.fillBrushSize, does: "Size" },
-  { gesture: "Wheel", does: "Zoom" },
-  { gesture: "Middle-drag", does: "Pan" },
-];
-
-/** Progress, then failure, pending result, why Generate is off, else the next step. */
-function fillStatus(fill: ImageFillControls): FillStatus {
+/** Progress, failure, stale warning, or ComfyUI blocker; idle steps live in the numbered guide. */
+function fillStatus(fill: ImageFillControls): FillStatus | null {
   const progress = PROGRESS_LABELS[fill.progress];
   if (progress) return { icon: iconLoader2, tone: "busy", message: progress };
   if (fill.error) return { icon: iconCircleAlert, tone: "error", message: fill.error };
@@ -67,24 +55,10 @@ function fillStatus(fill: ImageFillControls): FillStatus {
       message: `Could not check ComfyUI: ${fill.presetsError}`,
     };
   }
-  // The empty selection is the first step, not a fault.
-  if (fill.generateBlocker === FILL_NEEDS_PAINT) {
-    return {
-      icon: iconPencilLine,
-      tone: "info",
-      message: FILL_NEEDS_PAINT,
-      gestures: PAINT_GESTURES,
-    };
-  }
-  if (fill.generateBlocker) {
+  if (fill.generateBlocker && fill.generateBlocker !== FILL_NEEDS_PAINT) {
     return { icon: iconTriangleAlert, tone: "warning", message: fill.generateBlocker };
   }
-  return {
-    icon: iconWandSparkles,
-    tone: "info",
-    message: "Say what goes there, or leave the instruction blank to remove it.",
-    gestures: [{ keys: ["Enter"], does: "Generate" }],
-  };
+  return null;
 }
 
 /** Whole seconds since `running` last turned on. */
@@ -103,24 +77,26 @@ function useElapsedSeconds(running: boolean): number {
   return elapsed;
 }
 
-/** The Fill tool's next step: what to do, a run's progress, or why Generate is off. */
+/** Inline notice inside the Generative fill panel for active generation, errors, or blockers. */
 export function FillStatusBar({ fill }: { fill: ImageFillControls }) {
   const status = fillStatus(fill);
-  const busy = status.tone === "busy";
-  const elapsed = useElapsedSeconds(busy);
+  const busy = status?.tone === "busy";
+  const elapsed = useElapsedSeconds(Boolean(busy));
+
+  if (!status) return null;
 
   return (
-    <StageHint
-      {...status}
-      status
-      aside={
-        // Outside the status: one read out every second drowns everything else.
-        busy && elapsed > 0 ? (
-          <span className="stage-hint__elapsed" aria-hidden="true">
-            {formatDurationSeconds(elapsed)}
-          </span>
-        ) : undefined
-      }
-    />
+    <div
+      className={classNames("editor-fill-notice", `editor-fill-notice--${status.tone}`)}
+      role="status"
+    >
+      <Icon icon={status.icon} spin={busy} className="editor-fill-notice__icon" />
+      <span className="editor-fill-notice__body">{status.message}</span>
+      {busy && elapsed > 0 && (
+        <span className="editor-fill-notice__elapsed" aria-hidden="true">
+          {formatDurationSeconds(elapsed)}
+        </span>
+      )}
+    </div>
   );
 }

@@ -1,13 +1,32 @@
-import { useTabList } from "@/shared/hooks/useTabList";
-import { Button } from "@/shared/ui/Button";
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import type { AudioEdit } from "@/features/gallery/hooks/useAudioEdit";
+import { AUDIO_LEVELS, AUDIO_TRIM_STEP, formatPitch } from "@/features/gallery/lib/audioEdit";
 import {
+  MIN_TRIM_SECONDS,
+  TRIM_LENGTH_PRESETS,
+  formatVolume,
+  hasTrimLength,
+  outputTime,
+  trimForLength,
+} from "@/features/gallery/lib/videoEdit";
+import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+import {
+  AUDIO_EQ_MAX_DB,
   AUDIO_HIGH_CUT_MAX_HZ,
   AUDIO_HIGH_CUT_MIN_HZ,
   AUDIO_LOW_CUT_MAX_HZ,
-  AUDIO_EQ_MAX_DB,
   AUDIO_PITCH_MAX_SEMITONES,
 } from "@/shared/constants";
+import {
+  iconAudioLines,
+  iconBroom,
+  iconGauge,
+  iconPause,
+  iconPlay,
+  iconScissors,
+  iconSlidersVertical,
+  iconVolume2,
+} from "@/shared/icons";
 import {
   FADE_CURVES,
   formatDecibels,
@@ -18,125 +37,30 @@ import {
   isEqIdentity,
   lowCutFromDial,
 } from "@/shared/lib/audioEffects";
-import {
-  AUDIO_LEVELS,
-  AUDIO_TRIM_STEP,
-  AUDIO_VOLUME_PRESETS,
-  FADE_PRESETS,
-  formatFade,
-  formatPitch,
-} from "@/features/gallery/lib/audioEdit";
-import {
-  TRIM_LENGTH_PRESETS,
-  formatVolume,
-  hasTrimLength,
-  trimForLength,
-} from "@/features/gallery/lib/videoEdit";
-import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
-import {
-  iconAudioLines,
-  iconBroom,
-  iconGauge,
-  iconScissors,
-  iconSlidersVertical,
-  iconVolume2,
-} from "@/shared/icons";
-import { RulerDial } from "@/shared/ui/RulerDial";
-import type { AudioEdit } from "@/features/gallery/hooks/useAudioEdit";
-import type { AudioEffects } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { IconButton } from "@/shared/ui/IconButton";
+import { NumberField } from "@/shared/ui/NumberField";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import {
   ApplyProgress,
-  EditActions,
-  OutputChange,
+  EditorField,
+  EditorSliderRow,
   OutputNote,
-  OutputPart,
-  PresetChoices,
-  SpeedField,
-  ToolGroup,
-  ToolHint,
-  ToolChoices,
-  ToolTabs,
-  type EditTool,
+  OutputSummary,
+  SpeedControls,
 } from "./EditPanelParts";
-import { TRIM_HINT, type ToolHintEntry } from "@/features/gallery/lib/toolHints";
+import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
 import { VideoEditTimeline } from "./VideoEditTimeline";
 
 type ToolId = "trim" | "fades" | "volume" | "speed" | "eq" | "clean";
 
-const TOOLS: ReadonlyArray<EditTool<ToolId>> = [
-  { id: "trim", label: "Trim", icon: iconScissors },
-  { id: "fades", label: "Fades", icon: iconAudioLines },
-  { id: "volume", label: "Volume", icon: iconVolume2 },
-  { id: "speed", label: "Speed", icon: iconGauge },
-  { id: "eq", label: "EQ", icon: iconSlidersVertical },
-  { id: "clean", label: "Clean", icon: iconBroom },
-];
-
-const HINTS: Record<ToolId, ToolHintEntry> = {
-  trim: TRIM_HINT,
-  fades: { message: "Equal power sounds even; linear dips in the middle." },
-  volume: { message: "Peaks are limited in the file, not in the preview." },
-  speed: { message: "Speed changes the length and keeps the pitch; pitch keeps the length." },
-  eq: { message: "Cuts remove rumble or hiss; the shelves and the peak lift or lower a range." },
-  clean: {
-    message: "Learns the noise from the file's quietest moment, then lowers it everywhere.",
-  },
-};
-
-type BandId = "low_cut" | "bass" | "mid" | "treble" | "high_cut";
-
-interface Band {
-  id: BandId;
-  label: string;
-  /** The dial's range; a cut reads 0, off, at the end it stops cutting. */
-  min: number;
-  max: number;
-  step: number;
-  rest: number;
-  format: (value: number) => string;
-  /** From dial position to the stored value, and back. */
-  stored: (value: number) => number;
-  shown: (effects: AudioEffects) => number;
-}
-
-const gain = (id: "bass" | "mid" | "treble", label: string): Band => ({
-  id,
-  label,
-  min: -AUDIO_EQ_MAX_DB,
-  max: AUDIO_EQ_MAX_DB,
-  step: 0.5,
-  rest: 0,
-  format: formatDecibels,
-  stored: (value) => value,
-  shown: (effects) => effects[id],
-});
-
-const BANDS: readonly Band[] = [
-  {
-    id: "low_cut",
-    label: "Low cut",
-    min: 0,
-    max: AUDIO_LOW_CUT_MAX_HZ,
-    step: 5,
-    rest: 0,
-    format: formatHertz,
-    stored: lowCutFromDial,
-    shown: (effects) => effects.low_cut,
-  },
-  gain("bass", "Bass"),
-  gain("mid", "Mid"),
-  gain("treble", "Treble"),
-  {
-    id: "high_cut",
-    label: "High cut",
-    min: AUDIO_HIGH_CUT_MIN_HZ,
-    max: AUDIO_HIGH_CUT_MAX_HZ,
-    step: 100,
-    rest: AUDIO_HIGH_CUT_MAX_HZ,
-    format: formatHighCut,
-    stored: highCutFromDial,
-    shown: highCutDial,
-  },
+const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
+  { id: "trim", railLabel: "Trim", title: "Trim", icon: iconScissors },
+  { id: "fades", railLabel: "Fades", title: "Fades", icon: iconAudioLines },
+  { id: "volume", railLabel: "Volume", title: "Volume", icon: iconVolume2 },
+  { id: "speed", railLabel: "Speed", title: "Speed", icon: iconGauge },
+  { id: "eq", railLabel: "EQ", title: "Equalizer", icon: iconSlidersVertical },
+  { id: "clean", railLabel: "Clean", title: "Noise reduction", icon: iconBroom },
 ];
 
 interface AudioEditPanelProps {
@@ -145,6 +69,10 @@ interface AudioEditPanelProps {
   waveformUrl: string | undefined;
   busy: boolean;
   onRevertRequested: () => void;
+  fileName?: string;
+  /** Hidden `<audio>` element hosted inside the center well; omitted in compact hosts. */
+  audioNode?: ReactNode;
+  onClose?: () => void;
 }
 
 export function AudioEditPanel({
@@ -152,253 +80,451 @@ export function AudioEditPanel({
   waveformUrl,
   busy,
   onRevertRequested,
+  fileName,
+  audioNode,
+  onClose,
 }: AudioEditPanelProps) {
   const [activeTool, setActiveTool] = useState<ToolId>("trim");
-  const [bandId, setBandId] = useState<BandId>("low_cut");
-
   const { draft } = edit;
-  const levelHint = AUDIO_LEVELS.find((level) => level.value === draft.level)?.hint;
   const locked = !edit.ready || busy || edit.applying;
+
+  const trimmed = draft.trimStart > 0 || (edit.ready && draft.trimEnd < edit.duration);
+  const faded = draft.fadeIn > 0 || draft.fadeOut > 0;
+  const eqChanged = !isEqIdentity(draft.effects);
+  const cleaned = draft.effects.noise_reduction > 0;
+
   const modified: Record<ToolId, boolean> = {
-    trim: draft.trimStart > 0 || (edit.ready && draft.trimEnd < edit.duration),
-    fades: draft.fadeIn > 0 || draft.fadeOut > 0,
+    trim: trimmed,
+    fades: faded,
     volume: draft.volume !== 1 || draft.level !== "unchanged",
     speed: draft.speed !== 1 || draft.pitch !== 0,
-    eq: !isEqIdentity(draft.effects),
-    clean: draft.effects.noise_reduction > 0,
+    eq: eqChanged,
+    clean: cleaned,
   };
-  const band = BANDS.find((entry) => entry.id === bandId) ?? BANDS[0];
 
-  const toolTabs = useTabList(
-    TOOLS.map((tool) => tool.id),
-    activeTool,
-    setActiveTool,
+  const levelHint = AUDIO_LEVELS.find((level) => level.value === draft.level)?.hint;
+  const maxFade = Math.max(0.5, Number(((edit.ready ? edit.duration : 2) / 2).toFixed(1)));
+
+  const chips = useMemo<EditorChangeChip<ToolId>[]>(() => {
+    const list: EditorChangeChip<ToolId>[] = [];
+    if (trimmed) {
+      list.push({
+        key: "trim",
+        label: "Trim",
+        tool: "trim",
+        onRemove: () => {
+          if (edit.resetTrim) edit.resetTrim();
+          else {
+            edit.setTrimStart(0);
+            edit.setTrimEnd(edit.duration);
+          }
+        },
+      });
+    }
+    if (faded) {
+      list.push({
+        key: "fades",
+        label: "Fades",
+        tool: "fades",
+        onRemove: () => {
+          if (edit.resetFades) edit.resetFades();
+          else {
+            edit.setFadeIn(0);
+            edit.setFadeOut(0);
+          }
+        },
+      });
+    }
+    if (draft.volume !== 1 || draft.level !== "unchanged") {
+      const label =
+        draft.level === "normalize"
+          ? edit.measuring
+            ? "Measuring..."
+            : "Normalized"
+          : draft.level === "limit" && draft.volume === 1
+            ? "Peaks limited"
+            : `Volume ${formatVolume(draft.volume)}`;
+      list.push({
+        key: "volume",
+        label,
+        tool: "volume",
+        onRemove: () => {
+          edit.setVolume(1);
+          edit.setLevel("unchanged");
+        },
+      });
+    }
+    if (draft.speed !== 1) {
+      list.push({
+        key: "speed",
+        label: `Speed ${draft.speed}×`,
+        tool: "speed",
+        onRemove: () => edit.setSpeed(1),
+      });
+    }
+    if (draft.pitch !== 0) {
+      list.push({
+        key: "pitch",
+        label: `Pitch ${formatPitch(draft.pitch)}`,
+        tool: "speed",
+        onRemove: () => edit.setPitch(0),
+      });
+    }
+    if (eqChanged) {
+      list.push({
+        key: "eq",
+        label: "EQ",
+        tool: "eq",
+        onRemove: () => edit.resetEq?.(),
+      });
+    }
+    if (cleaned) {
+      list.push({
+        key: "clean",
+        label: `Noise ${Math.round(draft.effects.noise_reduction * 100)}%`,
+        tool: "clean",
+        onRemove: () => edit.setEffects({ noise_reduction: 0 }),
+      });
+    }
+    return list;
+  }, [cleaned, draft, edit, eqChanged, faded, trimmed]);
+
+  const timeline = (
+    <VideoEditTimeline
+      duration={edit.duration}
+      trimStart={draft.trimStart}
+      trimEnd={draft.trimEnd}
+      speed={draft.speed}
+      frameDuration={AUDIO_TRIM_STEP}
+      playheadTime={edit.playheadTime}
+      playheadRef={edit.playheadRef}
+      playing={edit.playing}
+      ready={edit.ready}
+      disabled={busy || edit.applying}
+      waveformUrl={waveformUrl}
+      fadeIn={draft.fadeIn}
+      fadeOut={draft.fadeOut}
+      hideControls={Boolean(audioNode)}
+      variant={audioNode ? "stage-audio" : "default"}
+      onTrimStartChange={edit.setTrimStart}
+      onTrimEndChange={edit.setTrimEnd}
+      onSeek={edit.seekTo}
+      onTogglePlay={edit.togglePlay}
+    />
   );
 
-  return (
-    <div className="edit-panel" role="group" aria-label="Audio editing">
-      <VideoEditTimeline
-        duration={edit.duration}
-        trimStart={draft.trimStart}
-        trimEnd={draft.trimEnd}
-        speed={draft.speed}
-        frameDuration={AUDIO_TRIM_STEP}
-        playheadTime={edit.playheadTime}
-        playheadRef={edit.playheadRef}
-        playing={edit.playing}
-        ready={edit.ready}
-        disabled={busy || edit.applying}
-        waveformUrl={waveformUrl}
-        fadeIn={draft.fadeIn}
-        fadeOut={draft.fadeOut}
-        onTrimStartChange={edit.setTrimStart}
-        onTrimEndChange={edit.setTrimEnd}
-        onSeek={edit.seekTo}
-        onTogglePlay={edit.togglePlay}
+  const stage = audioNode ? (
+    <>
+      {timeline}
+      {audioNode}
+    </>
+  ) : undefined;
+
+  const stageLeftControls = (
+    <>
+      <IconButton
+        icon={edit.playing ? iconPause : iconPlay}
+        label={edit.playing ? "Pause preview" : "Play preview"}
+        tooltip={edit.playing ? "Pause" : "Play"}
+        variant="ghost"
+        disabled={locked}
+        onClick={edit.togglePlay}
       />
+      <span className="editor__time">
+        {edit.ready ? formatFrameTime(outputTime(edit.playheadTime, draft.speed)) : "--"}
+      </span>
+    </>
+  );
 
-      <div className="edit-panel__tabs-bar">
-        <ToolTabs tabs={toolTabs} tools={TOOLS} modified={modified} disabled={locked} />
-      </div>
+  const previewNote = edit.preparingPreview
+    ? "Preparing preview..."
+    : edit.previewError
+      ? `Preview failed: ${edit.previewError}`
+      : edit.previewLimited && (eqChanged || draft.volume > 1)
+        ? "No live preview in this browser"
+        : null;
 
-      <div className="edit-panel__body" {...toolTabs.panelProps(activeTool)}>
-        <div className="edit-panel__tool-controls">
-          {activeTool === "trim" && (
-            <>
-              <ToolGroup label="Trim points" className="edit-panel__tool-actions">
-                <Button disabled={locked} onClick={edit.setTrimStartAtPlayhead} size="sm">
-                  Set in
-                </Button>
-                <Button disabled={locked} onClick={edit.setTrimEndAtPlayhead} size="sm">
-                  Set out
-                </Button>
-              </ToolGroup>
-              <ToolChoices
-                label="Length"
-                value={
-                  TRIM_LENGTH_PRESETS.find((seconds) =>
-                    hasTrimLength(seconds, draft, AUDIO_TRIM_STEP),
-                  ) ?? null
-                }
-                options={TRIM_LENGTH_PRESETS.map((seconds) => ({
-                  value: seconds,
-                  label: `${seconds}s`,
-                  disabled: !trimForLength(seconds, draft, edit.duration, AUDIO_TRIM_STEP),
-                }))}
-                disabled={locked}
-                onChange={edit.setTrimLength}
-              />
-            </>
-          )}
-
-          {activeTool === "fades" && (
-            <>
-              <PresetChoices
-                label="Fade in"
-                values={FADE_PRESETS}
-                current={draft.fadeIn}
-                format={formatFade}
-                disabled={locked}
-                onSelect={edit.setFadeIn}
-              />
-              <PresetChoices
-                label="Fade out"
-                values={FADE_PRESETS}
-                current={draft.fadeOut}
-                format={formatFade}
-                disabled={locked}
-                onSelect={edit.setFadeOut}
-              />
-              <ToolChoices
-                label="Curve"
-                value={draft.fadeCurve}
-                options={FADE_CURVES}
-                disabled={locked}
-                onChange={edit.setFadeCurve}
-              />
-            </>
-          )}
-
-          {activeTool === "volume" && (
-            <>
-              <PresetChoices
-                label="Volume"
-                values={AUDIO_VOLUME_PRESETS}
-                current={draft.volume}
-                format={formatVolume}
-                disabled={locked}
-                onSelect={edit.setVolume}
-              />
-              <ToolChoices
-                label="Level"
-                value={draft.level}
-                options={AUDIO_LEVELS.map((level) => ({ value: level.value, label: level.label }))}
-                disabled={locked}
-                onChange={edit.setLevel}
-              />
-            </>
-          )}
-
-          {activeTool === "speed" && (
-            <>
-              <SpeedField
-                label="Speed"
-                value={draft.speed}
-                disabled={locked}
-                onCommit={edit.setSpeed}
-              />
-              <div className="edit-panel__dial">
-                <RulerDial
-                  label="Pitch"
-                  value={draft.pitch}
-                  min={-AUDIO_PITCH_MAX_SEMITONES}
-                  max={AUDIO_PITCH_MAX_SEMITONES}
-                  step={1}
-                  format={(value) => `${formatPitch(value)} st`}
-                  disabled={locked}
-                  onChange={edit.setPitch}
-                />
-              </div>
-            </>
-          )}
-
-          {activeTool === "eq" && (
-            <>
-              <ToolChoices
-                label="Band"
-                value={band.id}
-                options={BANDS.map((entry) => ({ value: entry.id, label: entry.label }))}
-                disabled={locked}
-                onChange={setBandId}
-              />
-              <div className="edit-panel__dial">
-                <RulerDial
-                  key={band.id}
-                  label={band.label}
-                  value={band.shown(draft.effects)}
-                  min={band.min}
-                  max={band.max}
-                  step={band.step}
-                  rest={band.rest}
-                  format={band.format}
-                  disabled={locked}
-                  onChange={(value) => edit.setEffects({ [band.id]: band.stored(value) })}
-                />
-              </div>
-            </>
-          )}
-
-          {activeTool === "clean" && (
-            <div className="edit-panel__dial">
-              <RulerDial
-                label="Noise reduction"
-                value={Math.round(draft.effects.noise_reduction * 100)}
-                min={0}
-                max={100}
-                step={1}
-                format={(value) => (value === 0 ? "Off" : `${value}%`)}
-                disabled={locked}
-                onChange={(value) => edit.setEffects({ noise_reduction: value / 100 })}
-              />
-            </div>
-          )}
-        </div>
-
-        <ToolHint
-          tools={TOOLS}
-          activeTool={activeTool}
-          hint={
-            activeTool === "volume"
-              ? { message: levelHint ?? HINTS.volume.message }
-              : HINTS[activeTool]
-          }
-        />
-      </div>
-
-      <div className="edit-panel__footer">
-        <p className="edit-panel__output">
-          {edit.ready ? (
-            <>
-              <OutputChange
-                icon={iconScissors}
-                label="Length"
-                from={formatFrameTime(edit.duration)}
-                to={formatFrameTime(edit.outputSeconds)}
-              />
-              {modified.volume && draft.volume !== 1 && (
-                <OutputPart icon={iconVolume2}>Volume {formatVolume(draft.volume)}</OutputPart>
-              )}
-              {draft.level === "normalize" && (
-                <OutputPart icon={iconVolume2}>
-                  {edit.measuring ? "Measuring loudness..." : "Normalized"}
-                </OutputPart>
-              )}
-              {draft.level === "limit" && <OutputPart icon={iconVolume2}>Peaks limited</OutputPart>}
-              {draft.pitch !== 0 && (
-                <OutputPart icon={iconGauge}>Pitch {formatPitch(draft.pitch)}</OutputPart>
-              )}
-              {modified.eq && <OutputPart icon={iconSlidersVertical}>EQ</OutputPart>}
-              {modified.clean && <OutputPart icon={iconBroom}>Noise reduced</OutputPart>}
-              {edit.preparingPreview && <OutputNote>Preparing preview...</OutputNote>}
-              {edit.previewError && <OutputNote>Preview failed: {edit.previewError}</OutputNote>}
-              {edit.previewLimited && (modified.eq || draft.volume > 1) && (
-                <OutputNote>No live preview in this browser</OutputNote>
-              )}
-            </>
-          ) : (
-            <OutputNote>The timeline loads with the sound.</OutputNote>
-          )}
-        </p>
-
-        {edit.applying ? (
-          <ApplyProgress
-            label="Rendering"
-            render={{ progress: edit.progress, onCancel: edit.cancel }}
-          />
+  return (
+    <EditorWorkspace
+      label="Audio editing"
+      fileName={fileName}
+      tools={TOOLS}
+      activeTool={activeTool}
+      onSelectTool={setActiveTool}
+      modified={modified}
+      locked={locked}
+      stage={stage}
+      stageClassName={stage ? "editor__stage-media--audio" : undefined}
+      stageLeftControls={stageLeftControls}
+      canUndo={edit.canUndo}
+      canRedo={edit.canRedo}
+      onUndo={edit.undoDraft}
+      onRedo={edit.redoDraft}
+      output={
+        edit.ready ? (
+          <>
+            <OutputSummary
+              from={formatFrameTime(edit.duration)}
+              to={formatFrameTime(edit.outputSeconds)}
+            />
+            {previewNote && <OutputNote>{previewNote}</OutputNote>}
+          </>
         ) : (
-          <EditActions edit={edit} disabled={locked} onRevertRequested={onRevertRequested} />
-        )}
-      </div>
-    </div>
+          <OutputNote>The timeline loads with the sound.</OutputNote>
+        )
+      }
+      chips={chips}
+      hasBackup={edit.hasBackup}
+      dirty={edit.dirty}
+      pending={edit.pending}
+      applying={edit.applying}
+      applyingNode={
+        <ApplyProgress
+          label="Rendering"
+          render={{ progress: edit.progress, onCancel: edit.cancel }}
+        />
+      }
+      onApply={edit.apply}
+      onRevertRequested={onRevertRequested}
+      onClose={onClose}
+      onResetDraft={edit.resetDraft}
+    >
+      {!stage && timeline}
+
+      {activeTool === "trim" && (
+        <>
+          <div className="editor-cols">
+            <NumberField
+              label="Start"
+              name="Trim start time"
+              unit="s"
+              size="sm"
+              min={0}
+              max={Math.max(0, draft.trimEnd - MIN_TRIM_SECONDS)}
+              step={0.01}
+              digits={2}
+              value={edit.ready ? draft.trimStart : 0}
+              disabled={locked}
+              onChange={(value) => edit.setTrimStart(value ?? 0)}
+            />
+            <NumberField
+              label="End"
+              name="Trim end time"
+              unit="s"
+              size="sm"
+              min={draft.trimStart + MIN_TRIM_SECONDS}
+              max={edit.ready ? edit.duration : 0}
+              step={0.01}
+              digits={2}
+              value={edit.ready ? draft.trimEnd : 0}
+              disabled={locked}
+              onChange={(value) => edit.setTrimEnd(value ?? edit.duration)}
+            />
+          </div>
+
+          <div className="editor-row">
+            <Button size="sm" disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
+              Start here
+            </Button>
+            <Button size="sm" disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
+              End here
+            </Button>
+          </div>
+
+          <EditorField label="Keep this many seconds">
+            <div className="editor-opts" role="group" aria-label="Length">
+              {TRIM_LENGTH_PRESETS.map((seconds) => {
+                const fits = Boolean(trimForLength(seconds, draft, edit.duration, AUDIO_TRIM_STEP));
+                const selected = hasTrimLength(seconds, draft, AUDIO_TRIM_STEP);
+                return (
+                  <button
+                    key={seconds}
+                    type="button"
+                    className="editor-opts__btn"
+                    aria-pressed={selected}
+                    disabled={locked || !fits}
+                    onClick={() => edit.setTrimLength(seconds)}
+                  >
+                    {seconds} s
+                  </button>
+                );
+              })}
+            </div>
+          </EditorField>
+        </>
+      )}
+
+      {activeTool === "fades" && (
+        <>
+          <EditorSliderRow
+            label="Fade in"
+            min={0}
+            max={maxFade}
+            step={0.1}
+            origin={0}
+            value={Math.min(draft.fadeIn, maxFade)}
+            display={`${draft.fadeIn.toFixed(1)} s`}
+            disabled={locked}
+            onChange={edit.setFadeIn}
+          />
+          <EditorSliderRow
+            label="Fade out"
+            min={0}
+            max={maxFade}
+            step={0.1}
+            origin={0}
+            value={Math.min(draft.fadeOut, maxFade)}
+            display={`${draft.fadeOut.toFixed(1)} s`}
+            disabled={locked}
+            onChange={edit.setFadeOut}
+          />
+          <EditorField
+            label="Curve"
+            hint={draft.fadeCurve === "equal_power" ? "Sounds even." : "Dips in the middle."}
+          >
+            <SegmentedControl
+              label="Curve"
+              size="sm"
+              stretch
+              value={draft.fadeCurve}
+              options={FADE_CURVES}
+              disabled={locked}
+              onChange={edit.setFadeCurve}
+            />
+          </EditorField>
+        </>
+      )}
+
+      {activeTool === "volume" && (
+        <>
+          <EditorSliderRow
+            label="Volume"
+            min={25}
+            max={200}
+            step={5}
+            origin={100}
+            value={Math.round(draft.volume * 100)}
+            display={formatVolume(draft.volume)}
+            disabled={locked}
+            onChange={(percent) => edit.setVolume(percent / 100)}
+          />
+          <EditorField label="Level" hint={levelHint}>
+            <SegmentedControl
+              label="Level"
+              size="sm"
+              stretch
+              value={draft.level}
+              options={AUDIO_LEVELS.map((level) => ({
+                value: level.value,
+                label: level.label === "Unchanged" ? "As is" : level.label,
+              }))}
+              disabled={locked}
+              onChange={edit.setLevel}
+            />
+          </EditorField>
+        </>
+      )}
+
+      {activeTool === "speed" && (
+        <>
+          <SpeedControls value={draft.speed} disabled={locked} onChange={edit.setSpeed} />
+          <EditorSliderRow
+            label="Pitch"
+            min={-AUDIO_PITCH_MAX_SEMITONES}
+            max={AUDIO_PITCH_MAX_SEMITONES}
+            step={1}
+            origin={0}
+            value={draft.pitch}
+            display={`${formatPitch(draft.pitch)} st`}
+            disabled={locked}
+            onChange={edit.setPitch}
+          />
+          <p className="editor-hint">Speed keeps the pitch, and pitch keeps the length.</p>
+        </>
+      )}
+
+      {activeTool === "eq" && (
+        <>
+          <EditorSliderRow
+            label="Low cut"
+            min={0}
+            max={AUDIO_LOW_CUT_MAX_HZ}
+            step={5}
+            origin={0}
+            value={draft.effects.low_cut}
+            display={formatHertz(draft.effects.low_cut)}
+            disabled={locked}
+            onChange={(value) => edit.setEffects({ low_cut: lowCutFromDial(value) })}
+          />
+          <EditorSliderRow
+            label="High cut"
+            min={AUDIO_HIGH_CUT_MIN_HZ}
+            max={AUDIO_HIGH_CUT_MAX_HZ}
+            step={100}
+            origin={AUDIO_HIGH_CUT_MAX_HZ}
+            value={highCutDial(draft.effects)}
+            display={formatHighCut(highCutDial(draft.effects))}
+            disabled={locked}
+            onChange={(value) => edit.setEffects({ high_cut: highCutFromDial(value) })}
+          />
+          <EditorSliderRow
+            label="Bass"
+            min={-AUDIO_EQ_MAX_DB}
+            max={AUDIO_EQ_MAX_DB}
+            step={0.5}
+            origin={0}
+            value={draft.effects.bass}
+            display={formatDecibels(draft.effects.bass)}
+            disabled={locked}
+            onChange={(bass) => edit.setEffects({ bass })}
+          />
+          <EditorSliderRow
+            label="Mid"
+            min={-AUDIO_EQ_MAX_DB}
+            max={AUDIO_EQ_MAX_DB}
+            step={0.5}
+            origin={0}
+            value={draft.effects.mid}
+            display={formatDecibels(draft.effects.mid)}
+            disabled={locked}
+            onChange={(mid) => edit.setEffects({ mid })}
+          />
+          <EditorSliderRow
+            label="Treble"
+            min={-AUDIO_EQ_MAX_DB}
+            max={AUDIO_EQ_MAX_DB}
+            step={0.5}
+            origin={0}
+            value={draft.effects.treble}
+            display={formatDecibels(draft.effects.treble)}
+            disabled={locked}
+            onChange={(treble) => edit.setEffects({ treble })}
+          />
+        </>
+      )}
+
+      {activeTool === "clean" && (
+        <>
+          <EditorSliderRow
+            label="Noise reduction"
+            min={0}
+            max={100}
+            step={1}
+            origin={0}
+            value={Math.round(draft.effects.noise_reduction * 100)}
+            display={
+              draft.effects.noise_reduction <= 0
+                ? "Off"
+                : `${Math.round(draft.effects.noise_reduction * 100)}%`
+            }
+            disabled={locked}
+            onChange={(value) => edit.setEffects({ noise_reduction: value / 100 })}
+          />
+          <p className="editor-hint">
+            Learns the noise from the file&apos;s quietest moment, then lowers it everywhere.
+          </p>
+        </>
+      )}
+    </EditorWorkspace>
   );
 }

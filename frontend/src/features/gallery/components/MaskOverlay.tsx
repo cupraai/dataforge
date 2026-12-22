@@ -3,6 +3,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -56,6 +57,8 @@ interface MaskOverlayProps {
   picture?: AdjustedPicture | null;
   onSelect: (maskId: string | null) => void;
   onChange: (maskId: string, rect: CropRect) => void;
+  /** Dragging on the bare picture while interactive adds a new mask at that rectangle. */
+  onAdd?: (rect: CropRect) => void;
   onRemove: (maskId: string) => void;
 }
 
@@ -72,11 +75,14 @@ export function MaskOverlay({
   picture = null,
   onSelect,
   onChange,
+  onAdd,
   onRemove,
 }: MaskOverlayProps) {
   const box = usePaintedBox(mediaRef, sourceWidth, sourceHeight);
   const drag = useRectDrag(box, orientation, disabled);
   const paintersRef = useRef(new Set<Painter>());
+  const drawStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const [drawingRect, setDrawingRect] = useState<CropRect | null>(null);
 
   const registerPainter = useCallback((paint: Painter) => {
     paintersRef.current.add(paint);
@@ -154,7 +160,90 @@ export function MaskOverlay({
     [disabled, onChange, orientation],
   );
 
-  if (box.width <= 0 || box.height <= 0 || masks.length === 0) return null;
+  const pointOnOverlay = useCallback(
+    (event: PointerEvent<HTMLDivElement>): { x: number; y: number } | null => {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      if (bounds.width <= 0 || bounds.height <= 0) return null;
+      const sx = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+      const sy = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
+      let u = sx;
+      let v = sy;
+      if (orientation.rotate === 90) {
+        u = sy;
+        v = 1 - sx;
+      } else if (orientation.rotate === 180) {
+        u = 1 - sx;
+        v = 1 - sy;
+      } else if (orientation.rotate === 270) {
+        u = 1 - sy;
+        v = sx;
+      }
+      if (orientation.mirrorH) u = 1 - u;
+      if (orientation.mirrorV) v = 1 - v;
+      return { x: u, y: v };
+    },
+    [orientation],
+  );
+
+  const handleOverlayDown = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (!interactive || event.target !== event.currentTarget) return;
+      onSelect(null);
+      if (disabled || !onAdd || event.button !== 0) return;
+      const start = pointOnOverlay(event);
+      if (!start) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      drawStartRef.current = { pointerId: event.pointerId, x: start.x, y: start.y };
+      setDrawingRect({ x: start.x, y: start.y, width: 0, height: 0 });
+    },
+    [disabled, interactive, onAdd, onSelect, pointOnOverlay],
+  );
+
+  const handleOverlayMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const origin = drawStartRef.current;
+      if (!origin || origin.pointerId !== event.pointerId) return;
+      const pt = pointOnOverlay(event);
+      if (!pt) return;
+      setDrawingRect({
+        x: Math.min(origin.x, pt.x),
+        y: Math.min(origin.y, pt.y),
+        width: Math.abs(pt.x - origin.x),
+        height: Math.abs(pt.y - origin.y),
+      });
+    },
+    [pointOnOverlay],
+  );
+
+  const handleOverlayEnd = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const origin = drawStartRef.current;
+      if (!origin || origin.pointerId !== event.pointerId) return;
+      drawStartRef.current = null;
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      const pt = pointOnOverlay(event);
+      setDrawingRect(null);
+      if (!pt || !onAdd) return;
+      const width = Math.abs(pt.x - origin.x);
+      const height = Math.abs(pt.y - origin.y);
+      if (width >= MIN_MASK_FRACTION && height >= MIN_MASK_FRACTION) {
+        onAdd({
+          x: Math.min(origin.x, pt.x),
+          y: Math.min(origin.y, pt.y),
+          width,
+          height,
+        });
+      }
+    },
+    [onAdd, pointOnOverlay],
+  );
+
+  if (box.width <= 0 || box.height <= 0 || (masks.length === 0 && !(interactive && onAdd))) {
+    return null;
+  }
 
   const style = {
     left: `${box.left}px`,
@@ -169,11 +258,27 @@ export function MaskOverlay({
       style={style}
       role="group"
       aria-label="Blur regions"
-      // Bare picture only, or deselecting would unmount the remove button before its click.
-      onPointerDown={(event) => {
-        if (interactive && event.target === event.currentTarget) onSelect(null);
+      onPointerDown={handleOverlayDown}
+      onPointerMove={handleOverlayMove}
+      onPointerUp={handleOverlayEnd}
+      onPointerCancel={() => {
+        drawStartRef.current = null;
+        setDrawingRect(null);
       }}
     >
+      {drawingRect && drawingRect.width > 0 && drawingRect.height > 0 && (
+        <div
+          className="mask-overlay__region mask-overlay__region--selected mask-overlay__region--draft"
+          style={
+            {
+              "--mask-x": `${drawingRect.x * 100}%`,
+              "--mask-y": `${drawingRect.y * 100}%`,
+              "--mask-w": `${drawingRect.width * 100}%`,
+              "--mask-h": `${drawingRect.height * 100}%`,
+            } as CSSProperties
+          }
+        />
+      )}
       {masks.map((mask, index) => {
         const selected = interactive && mask.id === selectedId;
         const name = `${modeLabel(mask.mode)} region ${index + 1}`;

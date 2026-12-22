@@ -1,364 +1,590 @@
-import { useTabList } from "@/shared/hooks/useTabList";
-import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
-import { Button } from "@/shared/ui/Button";
-import { useEffect, useMemo, useState } from "react";
-import { isIdentityCrop } from "@/features/gallery/lib/crop";
-import { isAdjustIdentity } from "@/features/gallery/lib/colorAdjust";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useColorSample } from "@/features/gallery/hooks/useColorSample";
+import type { VideoEdit } from "@/features/gallery/hooks/useVideoEdit";
 import {
+  changedAdjustCount,
+  formatEffect,
+  isAdjustIdentity,
+} from "@/features/gallery/lib/colorAdjust";
+import { isIdentityCrop } from "@/features/gallery/lib/crop";
+import {
+  MIN_TRIM_SECONDS,
   TRAINER_FRAME_PRESETS,
   TRIM_LENGTH_PRESETS,
-  VOLUME_PRESETS,
   evenTrunc,
   formatVolume,
   hasTrimLength,
+  outputTime,
   scaleForTargetHeight,
   scaleForTargetWidth,
   secondsForFrameCount,
   trimForLength,
 } from "@/features/gallery/lib/videoEdit";
-import { describeMasks } from "@/features/gallery/lib/mask";
 import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+import { VIDEO_FRAME_RATES } from "@/shared/constants";
 import {
+  iconCamera,
+  iconChevronLeft,
+  iconChevronRight,
   iconCrop,
   iconGauge,
   iconOpacity,
-  iconPalette,
+  iconPause,
+  iconPlay,
   iconScissors,
+  iconSliders,
   iconSwatchBook,
   iconVolume2,
+  iconVolumeX,
 } from "@/shared/icons";
-import { VIDEO_FRAME_RATES } from "@/shared/constants";
+import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { VideoFrameRate } from "@/shared/types";
-import type { SegmentOption } from "@/shared/ui/SegmentedControl";
-import type { VideoEdit } from "@/features/gallery/hooks/useVideoEdit";
-import { EffectTools, LookOutput } from "./EffectTools";
+import { Button } from "@/shared/ui/Button";
+import { Checkbox } from "@/shared/ui/Checkbox";
+import { IconButton } from "@/shared/ui/IconButton";
+import { NumberField } from "@/shared/ui/NumberField";
+import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { AdjustTools } from "./AdjustTools";
 import {
   ApplyProgress,
-  AspectTools,
-  BlurTools,
-  EditActions,
-  OutputChange,
+  CropAndSizeTools,
+  EditorField,
+  EditorSliderRow,
+  MaskTools,
   OutputNote,
-  OutputPart,
-  PresetChoices,
-  SizeTools,
-  SpeedField,
-  ToolGroup,
-  ToolHint,
-  ToolChoices,
-  ToolTabs,
-  type EditTool,
+  OutputSummary,
+  SpeedControls,
 } from "./EditPanelParts";
-import {
-  BLUR_HINT,
-  EFFECTS_HINT,
-  CROP_HINT,
-  TRIM_HINT,
-  type ToolHintEntry,
-} from "@/features/gallery/lib/toolHints";
+import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
+import { EffectTools } from "./EffectTools";
 import { VideoEditTimeline } from "./VideoEditTimeline";
 
-type ToolId = "trim" | "crop" | "blur" | "speed" | "volume" | "effects" | "adjust";
+type ToolId = "trim" | "crop" | "color" | "effects" | "masks" | "speed" | "volume";
 
-const TOOLS: ReadonlyArray<EditTool<ToolId>> = [
-  { id: "trim", label: "Trim", icon: iconScissors },
-  { id: "speed", label: "Speed", icon: iconGauge },
-  { id: "volume", label: "Volume", icon: iconVolume2 },
-  { id: "crop", label: "Crop & size", icon: iconCrop },
-  { id: "adjust", label: "Color", icon: iconPalette },
-  { id: "effects", label: "Effects", icon: iconSwatchBook },
-  { id: "blur", label: "Blur", icon: iconOpacity },
+const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
+  { id: "trim", railLabel: "Trim", title: "Trim", icon: iconScissors },
+  { id: "crop", railLabel: "Crop", title: "Crop and size", icon: iconCrop },
+  { id: "color", railLabel: "Color", title: "Color", icon: iconSliders },
+  { id: "effects", railLabel: "Effects", title: "Effects", icon: iconSwatchBook },
+  { id: "masks", railLabel: "Masks", title: "Masks", icon: iconOpacity },
+  { id: "speed", railLabel: "Speed", title: "Speed", icon: iconGauge },
+  { id: "volume", railLabel: "Volume", title: "Volume", icon: iconVolume2 },
 ];
 
-// Null keeps the source's rate; the radio needs a value of its own for it.
 const FRAME_RATE_OPTIONS: ReadonlyArray<SegmentOption<VideoFrameRate | "source">> = [
-  { value: "source", label: "Source" },
-  ...VIDEO_FRAME_RATES.map((rate) => ({ value: rate, label: `${rate} fps` })),
+  { value: "source", label: "Keep" },
+  ...VIDEO_FRAME_RATES.map((rate) => ({ value: rate, label: String(rate) })),
 ];
-
-const SPEED_HINT = "Changes the length too; the audio keeps its pitch.";
-
-/** The preview plays at the source's rate, so the hint says what the saved file will have. */
-function speedHint(frameRate: VideoFrameRate | null, outputSeconds: number): ToolHintEntry {
-  if (frameRate === null) return { message: SPEED_HINT };
-  const frames = Math.round(outputSeconds * frameRate);
-  return {
-    message: `Saves ${frames} frames at ${frameRate} fps; the preview plays the source's rate.`,
-  };
-}
-
-// Color labels itself and follows the wand; Speed's depends on the draft.
-const HINTS: Partial<Record<ToolId, ToolHintEntry>> = {
-  trim: TRIM_HINT,
-  volume: { message: "Applies to the whole clip; Mute removes the sound." },
-  crop: CROP_HINT,
-  effects: EFFECTS_HINT,
-  blur: BLUR_HINT,
-};
 
 interface VideoEditPanelProps {
   edit: VideoEdit;
   busy: boolean;
   onRevertRequested: () => void;
+  fileName?: string;
+  stage?: ReactNode;
+  comparing?: boolean;
+  onCompareChange?: (comparing: boolean) => void;
+  onClose?: () => void;
+  /** Saves the current video frame as a JPG next to the clip. */
+  onSaveFrame?: () => void;
+  savingFrame?: boolean;
 }
 
-export function VideoEditPanel({ edit, busy, onRevertRequested }: VideoEditPanelProps) {
+export function VideoEditPanel({
+  edit,
+  busy,
+  onRevertRequested,
+  fileName,
+  stage,
+  comparing = false,
+  onCompareChange,
+  onClose,
+  onSaveFrame,
+  savingFrame = false,
+}: VideoEditPanelProps) {
   const [activeTool, setActiveTool] = useState<ToolId>("trim");
+  const lastAudibleVolumeRef = useRef(1);
 
   const locked = !edit.ready || busy || edit.applying;
   const source = useMemo(
     () => ({ width: edit.sourceWidth, height: edit.sourceHeight }),
     [edit.sourceHeight, edit.sourceWidth],
   );
+
+  const trimmed = edit.draft.trimStart > 0 || (edit.ready && edit.draft.trimEnd < edit.duration);
+  const cropped = !isIdentityCrop(edit.draft.crop);
+  const resized = edit.draft.fit !== null || Math.abs(edit.draft.scale - 1) > 1e-6;
+  const adjustCount = changedAdjustCount(edit.draft.adjust);
+
   const modified: Record<ToolId, boolean> = {
-    trim: edit.draft.trimStart > 0 || (edit.ready && edit.draft.trimEnd < edit.duration),
-    crop: !isIdentityCrop(edit.draft.crop) || edit.draft.scale !== 1 || edit.draft.fit !== null,
-    blur: edit.draft.masks.length > 0,
+    trim: trimmed,
+    crop: cropped || resized,
+    color: !isAdjustIdentity(edit.draft.adjust),
+    effects: Boolean(edit.draft.effect),
+    masks: edit.draft.masks.length > 0,
     speed: edit.draft.speed !== 1 || edit.draft.frameRate !== null,
     volume: edit.draft.volume !== 1,
-    adjust: !isAdjustIdentity(edit.draft.adjust),
-    effects: Boolean(edit.draft.effect),
   };
 
   const { setCropActive, setMaskActive } = edit;
-  const { setActive: setAdjustActive } = edit.adjust;
+  const { setActive: setAdjustActive, setComparing: setAdjustComparing } = edit.adjust;
 
-  // Keyed on the tool rather than on the click, or the one the panel opens on is never armed.
   useEffect(() => {
     setCropActive(activeTool === "crop");
-    setMaskActive(activeTool === "blur");
-    setAdjustActive(activeTool === "adjust");
+    setMaskActive(activeTool === "masks");
+    setAdjustActive(activeTool === "color");
   }, [activeTool, setAdjustActive, setCropActive, setMaskActive]);
 
-  const toolTabs = useTabList(
-    TOOLS.map((tool) => tool.id),
-    activeTool,
-    setActiveTool,
+  const sample = useColorSample({
+    videoRef: edit.activeMediaRef,
+    active: edit.ready && (activeTool === "color" || activeTool === "effects"),
+  });
+
+  const handleCompareChange = useCallback(
+    (next: boolean) => {
+      onCompareChange?.(next);
+      setAdjustComparing(next);
+    },
+    [onCompareChange, setAdjustComparing],
+  );
+
+  const stepFrame = (direction: -1 | 1) => {
+    if (edit.playing) edit.togglePlay();
+    const target = Math.min(
+      edit.duration,
+      Math.max(0, edit.playheadTime + direction * edit.frameDuration),
+    );
+    edit.seekTo(target);
+  };
+
+  const chips = useMemo<EditorChangeChip<ToolId>[]>(() => {
+    const list: EditorChangeChip<ToolId>[] = [];
+    if (trimmed) {
+      list.push({
+        key: "trim",
+        label: "Trim",
+        tool: "trim",
+        onRemove: () => {
+          if (edit.resetTrim) edit.resetTrim();
+          else {
+            edit.setTrimStart(0);
+            edit.setTrimEnd(edit.duration);
+          }
+        },
+      });
+    }
+    if (cropped) {
+      list.push({
+        key: "crop",
+        label: "Crop",
+        tool: "crop",
+        onRemove: () => {
+          if (edit.resetCrop) edit.resetCrop();
+          else edit.selectAspect("original");
+        },
+      });
+    }
+    if (resized) {
+      const sizeLabel = edit.draft.fit
+        ? `${edit.draft.fit.megapixels.toFixed(2)} MP`
+        : `Scale ${Math.round(edit.draft.scale * 100)}%`;
+      list.push({
+        key: "size",
+        label: sizeLabel,
+        tool: "crop",
+        onRemove: () => edit.setScale(1),
+      });
+    }
+    if (adjustCount > 0) {
+      list.push({
+        key: "color",
+        label: `Color, ${adjustCount}`,
+        tool: "color",
+        onRemove: edit.adjust.reset,
+      });
+    }
+    if (edit.draft.effect) {
+      list.push({
+        key: "effects",
+        label: formatEffect(edit.draft.effect),
+        tool: "effects",
+        onRemove: () => edit.setEffect(null),
+      });
+    }
+    if (edit.draft.masks.length > 0) {
+      const n = edit.draft.masks.length;
+      list.push({
+        key: "masks",
+        label: n === 1 ? "1 mask" : `${n} masks`,
+        tool: "masks",
+        onRemove: edit.clearMasks,
+      });
+    }
+    if (edit.draft.speed !== 1) {
+      list.push({
+        key: "speed",
+        label: `Speed ${edit.draft.speed}×`,
+        tool: "speed",
+        onRemove: () => edit.setSpeed(1),
+      });
+    }
+    if (edit.draft.frameRate !== null) {
+      list.push({
+        key: "fps",
+        label: `${edit.draft.frameRate} fps`,
+        tool: "speed",
+        onRemove: () => edit.setFrameRate(null),
+      });
+    }
+    if (edit.draft.volume !== 1) {
+      list.push({
+        key: "volume",
+        label: edit.draft.volume === 0 ? "Muted" : `Volume ${formatVolume(edit.draft.volume)}`,
+        tool: "volume",
+        onRemove: () => edit.setVolume(1),
+      });
+    }
+    return list;
+  }, [adjustCount, cropped, edit, resized, trimmed]);
+
+  const anyChanged = Object.values(modified).some(Boolean);
+  const clipFrames =
+    edit.ready && edit.frameDuration > 0 ? Math.round(edit.duration / edit.frameDuration) : null;
+
+  const timeline = (
+    <VideoEditTimeline
+      duration={edit.duration}
+      trimStart={edit.draft.trimStart}
+      trimEnd={edit.draft.trimEnd}
+      speed={edit.draft.speed}
+      frameDuration={edit.frameDuration}
+      playheadTime={edit.playheadTime}
+      playheadRef={edit.playheadRef}
+      playing={edit.playing}
+      muted={edit.muted}
+      ready={edit.ready}
+      disabled={busy || edit.applying}
+      hideControls={Boolean(stage)}
+      variant={stage ? "bar" : "default"}
+      onTrimStartChange={edit.setTrimStart}
+      onTrimEndChange={edit.setTrimEnd}
+      onSeek={edit.seekTo}
+      onTogglePlay={edit.togglePlay}
+      onToggleMuted={edit.toggleMuted}
+    />
+  );
+
+  const stageLeftControls = (
+    <>
+      <IconButton
+        icon={edit.playing ? iconPause : iconPlay}
+        label={edit.playing ? "Pause preview" : "Play preview"}
+        tooltip={edit.playing ? "Pause" : "Play"}
+        variant="ghost"
+        disabled={locked}
+        onClick={edit.togglePlay}
+      />
+      <IconButton
+        icon={iconChevronLeft}
+        label="Previous frame"
+        tooltip="Previous frame"
+        variant="ghost"
+        disabled={locked}
+        onClick={() => stepFrame(-1)}
+      />
+      <IconButton
+        icon={iconChevronRight}
+        label="Next frame"
+        tooltip="Next frame"
+        variant="ghost"
+        disabled={locked}
+        onClick={() => stepFrame(1)}
+      />
+      <IconButton
+        icon={edit.muted ? iconVolumeX : iconVolume2}
+        label={edit.muted ? "Unmute preview" : "Mute preview"}
+        tooltip={edit.muted ? "Unmute preview" : "Mute preview"}
+        variant="ghost"
+        onClick={edit.toggleMuted}
+      />
+      <span className="editor__time">
+        {edit.ready ? formatFrameTime(outputTime(edit.playheadTime, edit.draft.speed)) : "--"}
+      </span>
+    </>
   );
 
   return (
-    <div className="edit-panel" role="group" aria-label="Video editing">
-      <VideoEditTimeline
-        duration={edit.duration}
-        trimStart={edit.draft.trimStart}
-        trimEnd={edit.draft.trimEnd}
-        speed={edit.draft.speed}
-        frameDuration={edit.frameDuration}
-        playheadTime={edit.playheadTime}
-        playheadRef={edit.playheadRef}
-        playing={edit.playing}
-        muted={edit.muted}
-        ready={edit.ready}
-        disabled={busy || edit.applying}
-        onTrimStartChange={edit.setTrimStart}
-        onTrimEndChange={edit.setTrimEnd}
-        onSeek={edit.seekTo}
-        onTogglePlay={edit.togglePlay}
-        onToggleMuted={edit.toggleMuted}
-      />
-
-      <div className="edit-panel__tabs-bar">
-        <ToolTabs tabs={toolTabs} tools={TOOLS} modified={modified} disabled={locked} />
-      </div>
-
-      <div className="edit-panel__body" {...toolTabs.panelProps(activeTool)}>
-        <div className="edit-panel__tool-controls">
-          {activeTool === "trim" && (
-            <>
-              <ToolGroup label="Trim points" className="edit-panel__tool-actions">
-                <Button disabled={locked} onClick={edit.setTrimStartAtPlayhead} size="sm">
-                  Set in
-                </Button>
-                <Button disabled={locked} onClick={edit.setTrimEndAtPlayhead} size="sm">
-                  Set out
-                </Button>
-              </ToolGroup>
-              <ToolChoices
-                label="Length"
-                value={
-                  TRIM_LENGTH_PRESETS.find((seconds) =>
-                    hasTrimLength(seconds, edit.draft, edit.frameDuration),
-                  ) ?? null
-                }
-                options={TRIM_LENGTH_PRESETS.map((seconds) => ({
-                  value: seconds,
-                  label: `${seconds}s`,
-                  disabled: !trimForLength(seconds, edit.draft, edit.duration, edit.frameDuration),
-                }))}
-                disabled={locked}
-                onChange={edit.setTrimLength}
-              />
-              <ToolChoices
-                label="Frames"
-                value={
-                  TRAINER_FRAME_PRESETS.find((frames) => {
-                    const seconds = secondsForFrameCount(
-                      frames,
-                      edit.draft.frameRate,
-                      edit.frameDuration,
-                    );
-                    return (
-                      seconds !== null && hasTrimLength(seconds, edit.draft, edit.frameDuration)
-                    );
-                  }) ?? null
-                }
-                options={TRAINER_FRAME_PRESETS.map((frames) => {
-                  const seconds = secondsForFrameCount(
-                    frames,
-                    edit.draft.frameRate,
-                    edit.frameDuration,
-                  );
-                  return {
-                    value: frames,
-                    label: `${frames}f`,
-                    disabled:
-                      seconds === null ||
-                      !trimForLength(seconds, edit.draft, edit.duration, edit.frameDuration),
-                  };
-                })}
-                disabled={locked}
-                onChange={(frames) => {
-                  const seconds = secondsForFrameCount(
-                    frames,
-                    edit.draft.frameRate,
-                    edit.frameDuration,
-                  );
-                  if (seconds !== null) edit.setTrimLength(seconds);
-                }}
-              />
-            </>
-          )}
-
-          {activeTool === "speed" && (
-            <>
-              <SpeedField
-                label="Playback"
-                value={edit.draft.speed}
-                disabled={locked}
-                onCommit={edit.setSpeed}
-              />
-              <ToolChoices
-                label="Frame rate"
-                value={edit.draft.frameRate ?? "source"}
-                options={FRAME_RATE_OPTIONS}
-                disabled={locked}
-                onChange={(rate) => edit.setFrameRate(rate === "source" ? null : rate)}
-              />
-            </>
-          )}
-
-          {activeTool === "volume" && (
-            <PresetChoices
-              label="Volume"
-              values={VOLUME_PRESETS}
-              current={edit.draft.volume}
-              format={formatVolume}
-              disabled={locked}
-              onSelect={edit.setVolume}
+    <EditorWorkspace
+      label="Video editing"
+      fileName={fileName}
+      tools={TOOLS}
+      activeTool={activeTool}
+      onSelectTool={setActiveTool}
+      modified={modified}
+      locked={locked}
+      stage={stage}
+      stageFooter={stage ? timeline : undefined}
+      stageLeftControls={stageLeftControls}
+      canUndo={edit.canUndo}
+      canRedo={edit.canRedo}
+      onUndo={edit.undoDraft}
+      onRedo={edit.redoDraft}
+      comparing={comparing}
+      compareDisabled={!anyChanged}
+      onCompareChange={handleCompareChange}
+      output={
+        edit.ready ? (
+          <>
+            <OutputSummary
+              from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
+              to={formatDimensions(edit.outputWidth, edit.outputHeight)}
+              detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
             />
-          )}
+            <OutputSummary
+              from={formatFrameTime(edit.duration)}
+              to={formatFrameTime(edit.outputSeconds)}
+            />
+          </>
+        ) : (
+          <OutputNote>The timeline loads with the video.</OutputNote>
+        )
+      }
+      chips={chips}
+      hasBackup={edit.hasBackup}
+      dirty={edit.dirty}
+      pending={edit.pending}
+      applying={edit.applying}
+      applyingNode={
+        <ApplyProgress
+          label="Rendering"
+          render={{ progress: edit.progress, onCancel: edit.cancel }}
+        />
+      }
+      onApply={edit.apply}
+      onRevertRequested={onRevertRequested}
+      onClose={onClose}
+      onResetDraft={edit.resetDraft}
+    >
+      {!stage && timeline}
 
-          {activeTool === "adjust" && <AdjustTools controls={edit.adjust} disabled={locked} />}
-          {activeTool === "effects" && (
-            <EffectTools effect={edit.draft.effect} onChange={edit.setEffect} disabled={locked} />
-          )}
+      {activeTool === "trim" && (
+        <>
+          <div className="editor-cols">
+            <NumberField
+              label="Start"
+              name="Trim start time"
+              unit="s"
+              size="sm"
+              min={0}
+              max={Math.max(0, edit.draft.trimEnd - MIN_TRIM_SECONDS)}
+              step={0.01}
+              digits={2}
+              value={edit.ready ? edit.draft.trimStart : 0}
+              disabled={locked}
+              onChange={(value) => edit.setTrimStart(value ?? 0)}
+            />
+            <NumberField
+              label="End"
+              name="Trim end time"
+              unit="s"
+              size="sm"
+              min={edit.draft.trimStart + MIN_TRIM_SECONDS}
+              max={edit.ready ? edit.duration : 0}
+              step={0.01}
+              digits={2}
+              value={edit.ready ? edit.draft.trimEnd : 0}
+              disabled={locked}
+              onChange={(value) => edit.setTrimEnd(value ?? edit.duration)}
+            />
+          </div>
 
-          {activeTool === "crop" && (
-            <>
-              <AspectTools
-                aspectId={edit.aspectId}
-                crop={edit.draft.crop}
-                source={source}
-                ratio={edit.aspectRatio}
-                step={2}
-                round={evenTrunc}
-                disabled={locked}
-                onSelect={edit.selectAspect}
-                onCrop={edit.setCrop}
-              />
-              <SizeTools
-                scale={edit.draft.scale}
-                fit={edit.draft.fit}
-                width={edit.outputWidth}
-                height={edit.outputHeight}
-                step={2}
-                disabled={locked}
-                onScale={edit.setScale}
-                onWidth={(width) =>
-                  edit.setScale(scaleForTargetWidth(source, edit.draft.crop, width))
-                }
-                onHeight={(height) =>
-                  edit.setScale(scaleForTargetHeight(source, edit.draft.crop, height))
-                }
-              />
-            </>
-          )}
+          <div className="editor-row">
+            <Button size="sm" disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
+              Start here
+            </Button>
+            <Button size="sm" disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
+              End here
+            </Button>
+          </div>
 
-          {activeTool === "blur" && (
-            <BlurTools masks={edit} hasRegions={modified.blur} disabled={locked} />
-          )}
-        </div>
+          <EditorField label="Keep this many seconds">
+            <div className="editor-opts" role="group" aria-label="Length">
+              {TRIM_LENGTH_PRESETS.map((seconds) => {
+                const fits = Boolean(
+                  trimForLength(seconds, edit.draft, edit.duration, edit.frameDuration),
+                );
+                const selected = hasTrimLength(seconds, edit.draft, edit.frameDuration);
+                return (
+                  <button
+                    key={seconds}
+                    type="button"
+                    className="editor-opts__btn"
+                    aria-pressed={selected}
+                    disabled={locked || !fits}
+                    onClick={() => edit.setTrimLength(seconds)}
+                  >
+                    {seconds} s
+                  </button>
+                );
+              })}
+            </div>
+          </EditorField>
 
-        <ToolHint
-          tools={TOOLS}
-          activeTool={activeTool}
-          hint={
-            activeTool === "speed"
-              ? speedHint(edit.draft.frameRate, edit.outputSeconds)
-              : HINTS[activeTool]
+          <EditorField
+            label="Keep this many frames"
+            hint={
+              clipFrames !== null
+                ? `Counts that trainers expect. This clip has ${clipFrames}.`
+                : "Counts that trainers expect."
+            }
+          >
+            <div className="editor-opts" role="group" aria-label="Frames">
+              {TRAINER_FRAME_PRESETS.map((frames) => {
+                const seconds = secondsForFrameCount(
+                  frames,
+                  edit.draft.frameRate,
+                  edit.frameDuration,
+                );
+                const fits =
+                  seconds !== null &&
+                  Boolean(trimForLength(seconds, edit.draft, edit.duration, edit.frameDuration));
+                const selected =
+                  seconds !== null && hasTrimLength(seconds, edit.draft, edit.frameDuration);
+                return (
+                  <button
+                    key={frames}
+                    type="button"
+                    className="editor-opts__btn"
+                    aria-pressed={selected}
+                    disabled={locked || !fits}
+                    onClick={() => seconds !== null && edit.setTrimLength(seconds)}
+                  >
+                    {frames}
+                  </button>
+                );
+              })}
+            </div>
+          </EditorField>
+
+          {onSaveFrame && (
+            <Button
+              size="sm"
+              icon={iconCamera}
+              shortcut={SHORTCUTS.captureFrame}
+              className="editor-action-start"
+              busy={savingFrame}
+              disabled={locked || savingFrame}
+              onClick={onSaveFrame}
+            >
+              Save frame as JPG
+            </Button>
+          )}
+        </>
+      )}
+
+      {activeTool === "crop" && (
+        <CropAndSizeTools
+          aspectId={edit.aspectId}
+          crop={edit.draft.crop}
+          source={source}
+          ratio={edit.aspectRatio}
+          step={2}
+          round={evenTrunc}
+          scale={edit.draft.scale}
+          fit={edit.draft.fit}
+          outputWidth={edit.outputWidth}
+          outputHeight={edit.outputHeight}
+          disabled={locked}
+          onSelectAspect={edit.selectAspect}
+          onCrop={edit.setCrop}
+          onScale={edit.setScale}
+          onFit={edit.setFit}
+          onOutputWidth={(width) =>
+            edit.setScale(scaleForTargetWidth(source, edit.draft.crop, width))
+          }
+          onOutputHeight={(height) =>
+            edit.setScale(scaleForTargetHeight(source, edit.draft.crop, height))
           }
         />
-      </div>
+      )}
 
-      <div className="edit-panel__footer">
-        <p className="edit-panel__output">
-          {edit.ready ? (
-            <>
-              <OutputChange
-                icon={iconCrop}
-                label="Size"
-                from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
-                to={formatDimensions(edit.outputWidth, edit.outputHeight)}
-                detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
-              />
-              <OutputChange
-                icon={iconScissors}
-                label="Length"
-                from={formatFrameTime(edit.duration)}
-                to={formatFrameTime(edit.outputSeconds)}
-              />
-              {modified.blur && (
-                <OutputPart icon={iconOpacity}>{describeMasks(edit.draft.masks.length)}</OutputPart>
-              )}
-              {edit.draft.frameRate !== null && (
-                <OutputPart icon={iconGauge}>{edit.draft.frameRate} fps</OutputPart>
-              )}
-              {modified.volume && (
-                <OutputPart icon={iconVolume2}>
-                  {edit.draft.volume === 0 ? "Muted" : `Volume ${formatVolume(edit.draft.volume)}`}
-                </OutputPart>
-              )}
-              <LookOutput
-                effect={edit.draft.effect}
-                adjusted={modified.adjust}
-                previewAvailable={edit.adjust.previewAvailable}
-              />
-            </>
-          ) : (
-            <OutputNote>The timeline loads with the video.</OutputNote>
-          )}
-        </p>
+      {activeTool === "color" && (
+        <AdjustTools
+          controls={edit.adjust}
+          effect={edit.draft.effect}
+          samplePixels={sample.pixels}
+          disabled={locked}
+        />
+      )}
 
-        {edit.applying ? (
-          <ApplyProgress
-            label="Rendering"
-            render={{ progress: edit.progress, onCancel: edit.cancel }}
+      {activeTool === "effects" && (
+        <EffectTools
+          effect={edit.draft.effect}
+          sample={sample}
+          disabled={locked}
+          onChange={edit.setEffect}
+        />
+      )}
+
+      {activeTool === "masks" && (
+        <MaskTools masks={edit} regions={edit.draft.masks} disabled={locked} />
+      )}
+
+      {activeTool === "speed" && (
+        <>
+          <SpeedControls value={edit.draft.speed} disabled={locked} onChange={edit.setSpeed} />
+          <EditorField label="Frame rate">
+            <SegmentedControl
+              label="Frame rate"
+              size="sm"
+              stretch
+              value={edit.draft.frameRate ?? "source"}
+              options={FRAME_RATE_OPTIONS}
+              disabled={locked}
+              onChange={(rate) => edit.setFrameRate(rate === "source" ? null : rate)}
+            />
+          </EditorField>
+          <p className="editor-hint">
+            {edit.draft.frameRate !== null
+              ? `Saves ${Math.round(edit.outputSeconds * edit.draft.frameRate)} frames at ${edit.draft.frameRate} fps; the preview plays the source's rate.`
+              : "The sound keeps its pitch."}
+          </p>
+        </>
+      )}
+
+      {activeTool === "volume" && (
+        <>
+          <EditorSliderRow
+            label="Volume"
+            min={0}
+            max={200}
+            step={5}
+            origin={100}
+            value={Math.round(edit.draft.volume * 100)}
+            display={formatVolume(edit.draft.volume)}
+            disabled={locked}
+            onChange={(percent) => {
+              const next = percent / 100;
+              if (next > 0) lastAudibleVolumeRef.current = next;
+              edit.setVolume(next);
+            }}
           />
-        ) : (
-          <EditActions edit={edit} disabled={locked} onRevertRequested={onRevertRequested} />
-        )}
-      </div>
-    </div>
+          <Checkbox
+            variant="switch"
+            label="Mute"
+            hint="Saves the clip without sound."
+            checked={edit.draft.volume === 0}
+            disabled={locked}
+            onChange={(muted) => {
+              if (muted && edit.draft.volume > 0) {
+                lastAudibleVolumeRef.current = edit.draft.volume;
+              }
+              edit.setVolume(muted ? 0 : lastAudibleVolumeRef.current || 1);
+            }}
+          />
+        </>
+      )}
+    </EditorWorkspace>
   );
 }

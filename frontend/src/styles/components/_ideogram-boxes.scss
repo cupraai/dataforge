@@ -1,10 +1,12 @@
 @use "../abstracts/mixins" as *;
 
 // An Ideogram caption's bounding boxes, placed over the painted image by IdeogramBoxOverlay.
-// Each box sets --bbox-color from the --bbox-N palette.
+// Each box sets --bbox-color from the --bbox-N palette. Interactive boxes in Focus view share
+// the same resize-handle frame mechanics as crop and masks.
 .ideogram-boxes {
   position: absolute;
   pointer-events: none;
+  user-select: none;
 
   &__box {
     position: absolute;
@@ -22,15 +24,34 @@
     }
   }
 
-  // While the caption's cursor is in an element, its box leads and the rest step back.
-  &--focused .ideogram-boxes__box:not(.ideogram-boxes__box--active) {
+  &__box--hot {
+    background: color-mix(in srgb, var(--bbox-color) 20%, transparent);
+  }
+
+  // While an element is selected, its box leads and the rest step back.
+  &--focused &__box:not(&__box--active) {
     opacity: 0.3;
   }
 
   &__box--active {
-    z-index: 1;
-    border-width: 3px;
-    background: color-mix(in srgb, var(--bbox-color) 22%, transparent);
+    z-index: 2;
+    border-width: 2.5px;
+    background: color-mix(in srgb, var(--bbox-color) 20%, transparent);
+  }
+
+  &__box--interactive {
+    pointer-events: auto;
+  }
+
+  &__surface {
+    @include focus-ring-detached;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: move;
+    touch-action: none;
   }
 
   // Sits on the box's top-left corner, outside it, so it hides none of what the box marks.
@@ -38,17 +59,25 @@
     position: absolute;
     bottom: calc(100% + 2px);
     left: -2px;
-    min-width: 1rem;
+    min-width: 1.125rem;
+    height: 1.125rem;
     padding: 0 0.25rem;
+    border: 0;
     border-radius: var(--radius-xs);
     background: var(--bbox-color);
     box-shadow: 0 0 0 1px var(--media-scrim);
     color: var(--bbox-tag-text);
     font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
-    line-height: 1rem;
+    line-height: 1.125rem;
     text-align: center;
     @include tabular-nums;
+  }
+
+  button.ideogram-boxes__tag {
+    @include focus-ring-detached;
+    pointer-events: auto;
+    cursor: pointer;
   }
 
   &__box--tag-inside &__tag {
@@ -56,4 +85,6 @@
     bottom: auto;
     left: 2px;
   }
+
+  @include box-resize-handles;
 }

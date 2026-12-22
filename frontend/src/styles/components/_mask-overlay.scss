@@ -1,9 +1,9 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-$handle-size: 0.75rem;
+$handle-size: 1.375rem;
 // Clears the half of a corner handle that sits inside the rectangle.
-$chip-inset: 0.5rem;
+$chip-inset: 0.625rem;
 $remove-size: 1.125rem;
 
 // Positioned against the painted image box, not the element: `object-fit: contain` letterboxes.
@@ -40,9 +40,14 @@ $remove-size: 1.125rem;
   &--interactive &__region--selected {
     // Room for the handles, which sit half outside the rectangle.
     overflow: visible;
-    outline: 1px solid var(--accent);
+    outline: 1.5px solid var(--accent);
     // Over any region drawn after it, or its own handles sit under the next rectangle.
     z-index: 1;
+  }
+
+  &__region--draft {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    pointer-events: none;
   }
 
   &__surface {

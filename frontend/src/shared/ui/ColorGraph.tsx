@@ -284,6 +284,7 @@ export function ColorGraph({
         <SegmentedControl
           label="Graph view"
           size="sm"
+          icons
           value={view}
           options={VIEW_OPTIONS}
           onChange={setView}

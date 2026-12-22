@@ -37,6 +37,8 @@ type SegmentedControlProps<T extends string | number> = SegmentedControlName & {
   size?: "md" | "sm";
   /** Shares the row out evenly instead of sizing each option to its label. */
   stretch?: boolean;
+  /** Shows icons alone in square buttons while keeping labels accessible and in tooltips. */
+  icons?: boolean;
   disabled?: boolean;
   className?: string;
 };
@@ -54,6 +56,7 @@ export function SegmentedControl<T extends string | number>({
   onChange,
   size = "md",
   stretch = false,
+  icons = false,
   disabled = false,
   className,
 }: SegmentedControlProps<T>) {
@@ -71,6 +74,7 @@ export function SegmentedControl<T extends string | number>({
         "segmented",
         `segmented--${size}`,
         stretch && "segmented--stretch",
+        icons && "segmented--icons",
         className,
       )}
     >
@@ -98,14 +102,15 @@ export function SegmentedControl<T extends string | number>({
               onChange={() => onChange(option.value)}
             />
             {option.icon && <Icon icon={option.icon} className="segmented__icon" />}
-            {option.label}
+            {icons ? <span className="segmented__sr-label">{option.label}</span> : option.label}
             {option.count !== undefined && <span className="segmented__count">{option.count}</span>}
           </label>
         );
+        const hint = option.hint ?? (icons ? option.label : undefined);
         const tip = option.shortcut ? (
-          <ShortcutHint shortcut={option.shortcut}>{option.hint}</ShortcutHint>
+          <ShortcutHint shortcut={option.shortcut}>{hint}</ShortcutHint>
         ) : (
-          option.hint
+          hint
         );
         return tip ? (
           <Tooltip key={option.value} content={tip} placement="top">

@@ -10,18 +10,18 @@ function renderTools(effect: StyleEffect | null) {
   return onChange;
 }
 
-const styles = () => within(screen.getByRole("radiogroup", { name: "Style" }));
-const strength = () => screen.getByRole("slider", { name: "Effect strength" });
+const styles = () => within(screen.getByRole("group", { name: "Style" }));
+const strength = () => screen.getByRole("slider", { name: "Strength" });
 
 describe("EffectTools", () => {
   it("starts on None with the strength held back, and turns a picked style on at full strength", async () => {
     const user = userEvent.setup();
     const onChange = renderTools(null);
 
-    expect(styles().getByRole("radio", { name: "None" })).toBeChecked();
+    expect(styles().getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true");
     expect(strength()).toBeDisabled();
 
-    await user.click(styles().getByRole("radio", { name: "Glacier" }));
+    await user.click(styles().getByRole("button", { name: "Glacier" }));
 
     expect(onChange).toHaveBeenLastCalledWith({ preset: "glacier", strength: 1 });
   });
@@ -30,7 +30,10 @@ describe("EffectTools", () => {
     const user = userEvent.setup();
     const onChange = renderTools({ preset: "blue_hour", strength: 0.99 });
 
-    expect(styles().getByRole("radio", { name: "Blue Hour" })).toBeChecked();
+    expect(styles().getByRole("button", { name: "Blue Hour" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(strength()).toBeEnabled();
     expect(strength()).toHaveValue("99");
     expect(strength()).toHaveAttribute("aria-valuetext", "99%");
@@ -38,7 +41,7 @@ describe("EffectTools", () => {
     fireEvent.change(strength(), { target: { value: "40" } });
     expect(onChange).toHaveBeenLastCalledWith({ preset: "blue_hour", strength: 0.4 });
 
-    await user.click(styles().getByRole("radio", { name: "None" }));
+    await user.click(styles().getByRole("button", { name: "None" }));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 });

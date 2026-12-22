@@ -6,6 +6,7 @@ import {
   revertImageEdit,
 } from "@/features/gallery/api/imageEdit";
 import {
+  IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
@@ -30,7 +31,7 @@ import {
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
 import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
-import type { GalleryItem, StyleEffect, ImageEditSpec, ImageFill } from "@/shared/types";
+import type { GalleryItem, StyleEffect, ImageEditSpec, ImageFill, SizeFit } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { formatDimensions } from "@/shared/lib/format";
@@ -67,20 +68,26 @@ export interface ImageEdit extends MaskRegionControls {
   rotateCounterClockwise: () => void;
   toggleMirrorH: () => void;
   toggleMirrorV: () => void;
+  resetRotateAndFlip?: () => void;
+  resetCrop?: () => void;
   setEffect: (effect: StyleEffect | null) => void;
   setScale: (scale: number) => void;
+  setFit?: (fit: SizeFit | null) => void;
   adjust: ColorAdjustControls;
   fill: ImageFillControls;
   fillActive: boolean;
   setFillActive: (active: boolean) => void;
   /** Drops the newest kept fill; earlier ones cannot go without the ones built on them. */
   undoFill: () => void;
+  clearFills?: () => void;
   /** Unsaved work Apply would not take: an Auto measurement, a fill run or an undecided result. */
   pending: boolean;
   resetDraft: () => void;
   /** Steps back through the draft's changes since it was loaded or last applied. */
   undoDraft: () => boolean;
   redoDraft: () => boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
   apply: () => void;
   revert: () => void;
   handleLoad: (image: HTMLImageElement) => void;
@@ -105,7 +112,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
   const turnedRef = useLatestRef(swapsAxes(draft.rotate));
 
-  const { setMasks, setCrop, selectAspect, setEffect, setScale, updateAdjust } =
+  const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
     useEditDraftSetters({ setDraft, sourceRef, turnedRef, setAspectId, setCropActive });
 
   const {
@@ -210,6 +217,19 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
         ? { ...current, mirrorH: !current.mirrorH }
         : { ...current, mirrorV: !current.mirrorV },
     );
+  }, []);
+
+  const resetRotateAndFlip = useCallback(() => {
+    setDraft((current) => ({ ...current, rotate: 0, mirrorH: false, mirrorV: false }));
+  }, []);
+
+  const resetCrop = useCallback(() => {
+    setAspectId(ORIGINAL_ASPECT_ID);
+    setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
+  }, []);
+
+  const clearFills = useCallback(() => {
+    setDraft((current) => ({ ...current, fills: [] }));
   }, []);
 
   const requestSuggestion = useCallback(
@@ -352,17 +372,23 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     rotateCounterClockwise,
     toggleMirrorH,
     toggleMirrorV,
+    resetRotateAndFlip,
+    resetCrop,
     setScale,
+    setFit,
     setEffect,
     adjust,
     fill,
     fillActive,
     setFillActive,
     undoFill,
+    clearFills,
     pending: adjust.autoPending || fill.pending,
     resetDraft,
     undoDraft: history.undo,
     redoDraft: history.redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
     apply,
     revert,
     handleLoad,

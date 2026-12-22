@@ -1,7 +1,4 @@
-import { Button } from "@/shared/ui/Button";
-import { useId, type ReactNode } from "react";
-import type { TabListState } from "@/shared/hooks/useTabList";
-import { TabList } from "@/shared/ui/TabList";
+import { useId, useState, type ReactNode } from "react";
 import {
   CROP_ASPECTS,
   cropPixelSize,
@@ -9,335 +6,174 @@ import {
   type CropRect,
   type Size,
 } from "@/features/gallery/lib/crop";
-import { SCALE_PRESETS, formatScale } from "@/features/gallery/lib/editSpec";
+import { SCALE_PRESETS } from "@/features/gallery/lib/editSpec";
 import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
-import { ValueField } from "@/features/videoEditor/components/InspectorParts";
-import { speed as speedUnit } from "@/features/videoEditor/lib/sliderUnits";
-import { MASK_MODES, MASK_STRENGTHS } from "@/features/gallery/lib/mask";
+import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/features/gallery/lib/mask";
 import type { MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
 import {
-  iconArrowRight,
+  iconFlipHorizontal,
+  iconFlipVertical,
   iconLoader2,
   iconPlus,
-  iconTrash2,
-  iconUndo2,
-  type AppIcon,
+  iconRotateCcw,
+  iconRotateCw,
+  iconX,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
-import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
-import { Select } from "@/shared/ui/Select";
+import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
-import { Tooltip } from "@/shared/ui/Tooltip";
-import { formatSizeFit } from "@/shared/lib/sizeFit";
+import { IconButton } from "@/shared/ui/IconButton";
+import { NumberField } from "@/shared/ui/NumberField";
+import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
+import { Slider } from "@/shared/ui/Slider";
 import type { SizeFit } from "@/shared/types";
-import { SizeNumberField } from "./SizeNumberField";
-import type { ToolHintEntry } from "@/features/gallery/lib/toolHints";
-import { StageHint } from "./StageHint";
 
-/** Pieces the image and video edit panels share; both render inside `.edit-panel`. */
+/** Shared controls for the 330px editor tool panels and footer readouts. */
 
-export interface EditTool<T extends string> {
-  id: T;
-  label: string;
-  icon: AppIcon;
-}
+const BUCKET_SIZE_PRESETS = [512, 768, 1024, 1280, 1536] as const;
+const SCALE_OPTIONS = SCALE_PRESETS.filter((value) => value < 1);
+const MP_GRID_OPTIONS: ReadonlyArray<SegmentOption<number>> = [
+  { value: 8, label: "8" },
+  { value: 16, label: "16" },
+  { value: 32, label: "32" },
+  { value: 64, label: "64" },
+];
 
-export function ToolTabs<T extends string>({
-  tabs,
-  tools,
-  modified,
-  disabled,
-}: {
-  /** From `useTabList`; the panel's body takes `tabs.panelProps(activeTool)`. */
-  tabs: TabListState<T>;
-  tools: ReadonlyArray<EditTool<T>>;
-  modified: Record<T, boolean>;
-  disabled: boolean;
-}) {
-  return (
-    <TabList
-      tabs={tabs}
-      label="Editing tool"
-      item={(id) => {
-        const tool = tools.find((entry) => entry.id === id)!;
-        return { label: tool.label, icon: tool.icon, mark: modified[id] ? "changed" : undefined };
-      }}
-      disabled={disabled}
-    />
-  );
-}
+type SavedSizeMode = "keep" | "scale" | "long" | "mp";
 
-/** One change the edit makes, as a chip after the readouts. */
-export function OutputPart({ icon, children }: { icon: AppIcon; children: ReactNode }) {
-  return (
-    <span className="edit-panel__output-part">
-      <Icon icon={icon} className="edit-panel__output-icon" />
-      {children}
-    </span>
-  );
-}
+const SAVED_SIZE_OPTIONS: ReadonlyArray<SegmentOption<SavedSizeMode>> = [
+  { value: "keep", label: "Keep" },
+  { value: "scale", label: "Scale" },
+  { value: "long", label: "Long side" },
+  { value: "mp", label: "MP", hint: "Megapixels" },
+];
 
-/** Plain text where the readouts go, such as while the media loads. */
-export function OutputNote({ children }: { children: ReactNode }) {
-  return <span>{children}</span>;
-}
+const MASK_MODE_OPTIONS: ReadonlyArray<SegmentOption<MaskDraft["mode"]>> = MASK_MODES.map(
+  (mode) => ({
+    value: mode.id,
+    label: mode.id === "blackout" ? "Black" : mode.label,
+  }),
+);
 
-/**
- * One measurement of what Apply writes, as a pill: its tool's icon, then the value, led by the
- * original and an arrow only when the edit changes it, so an untouched file reads at a glance.
- */
-export function OutputChange({
-  icon,
+const MASK_STRENGTH_OPTIONS: ReadonlyArray<SegmentOption<number>> = MASK_STRENGTHS.map((entry) => ({
+  value: entry.value,
+  label: entry.label,
+}));
+
+/** Aspect ratio order matching the 3-column grid in the design system. */
+const ASPECT_ORDER = ["original", "free", "1:1", "4:3", "3:2", "16:9", "3:4", "2:3", "9:16"];
+const ORDERED_ASPECTS = ASPECT_ORDER.map((id) =>
+  CROP_ASPECTS.find((entry) => entry.id === id)!,
+).filter(Boolean);
+
+/** Section block inside the 330px right tool panel: label above, control(s) below. */
+export function EditorField({
   label,
-  from,
-  to,
-  detail,
-}: {
-  icon: AppIcon;
-  /** Read out in place of the icon. */
-  label: string;
-  from: string;
-  to: string;
-  /** After a rule, such as the megapixels of a size. */
-  detail?: string;
-}) {
-  const changed = from !== to;
-  return (
-    <span
-      className={classNames(
-        "edit-panel__output-readout",
-        changed && "edit-panel__output-readout--changed",
-      )}
-    >
-      <Icon icon={icon} className="edit-panel__output-icon" />
-      <span className="edit-panel__output-label">{label}</span>
-      {changed && (
-        <>
-          <span className="edit-panel__output-from">{from}</span>
-          <Icon icon={iconArrowRight} className="edit-panel__output-arrow" />
-          <span className="edit-panel__output-label"> to </span>
-        </>
-      )}
-      <strong className="edit-panel__output-value">{to}</strong>
-      {detail && <span className="edit-panel__output-detail">{detail}</span>}
-    </span>
-  );
-}
-
-/** A visible caption over what it names; `children` gets the caption's id. */
-function ToolCaption({
-  label,
-  grow,
+  hint,
+  htmlFor,
   children,
 }: {
   label: string;
-  grow?: boolean;
-  children: (labelId: string) => ReactNode;
+  hint?: ReactNode;
+  htmlFor?: string;
+  children: ReactNode;
 }) {
-  const labelId = useId();
+  const autoId = useId();
   return (
-    <div className={classNames("edit-panel__group", grow && "edit-panel__group--grow")}>
-      <span id={labelId} className="edit-panel__group-label">
-        {label}
-      </span>
-      {children(labelId)}
+    <div className="editor-field">
+      <div className="editor-field__head">
+        {htmlFor ? (
+          <label className="editor-field__label" htmlFor={htmlFor}>
+            {label}
+          </label>
+        ) : (
+          <span id={autoId} className="editor-field__label">
+            {label}
+          </span>
+        )}
+      </div>
+      {children}
+      {hint && <p className="editor-field__hint">{hint}</p>}
     </div>
   );
 }
 
-/** A captioned control cluster; `grow` takes the row's spare width. */
-export function ToolGroup({
-  label,
-  className,
-  grow,
-  children,
-}: {
-  label: string;
-  className: string;
-  grow?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <ToolCaption label={label} grow={grow}>
-      {(labelId) => (
-        <div className={className} role="group" aria-labelledby={labelId}>
-          {children}
-        </div>
-      )}
-    </ToolCaption>
-  );
-}
-
-/** One choice of a few under its caption: the editor's segmented radios. */
-export function ToolChoices<T extends string | number>({
+/** Stacked slider row used for single-value parameters (Strength, Speed, Volume, Fades, EQ...). */
+export function EditorSliderRow({
   label,
   value,
-  options,
+  min,
+  max,
+  step = 1,
+  origin,
+  display,
   disabled,
   onChange,
 }: {
   label: string;
-  value: T | null;
-  options: readonly SegmentOption<T>[];
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  origin?: number;
+  display: string;
   disabled: boolean;
-  onChange: (value: T) => void;
+  onChange: (value: number) => void;
 }) {
-  return (
-    <ToolCaption label={label}>
-      {(labelId) => (
-        <SegmentedControl
-          labelledBy={labelId}
-          size="sm"
-          className="edit-panel__choices"
-          value={value}
-          options={options}
-          disabled={disabled}
-          onChange={onChange}
-        />
-      )}
-    </ToolCaption>
-  );
-}
+  const id = useId();
+  const rest = origin ?? min;
+  const changed = Math.abs(value - rest) > 1e-9;
 
-/** Buttons on the segmented track that are not one choice: toggles that combine, or actions. */
-export function ToolPresets({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ToolGroup label={label} className="segmented segmented--sm">
-      {children}
-    </ToolGroup>
-  );
-}
-
-/** How the open tool is used, over the media under the tool's own icon. */
-export function ToolHint<T extends string>({
-  tools,
-  activeTool,
-  hint,
-}: {
-  tools: ReadonlyArray<EditTool<T>>;
-  activeTool: T;
-  hint: ToolHintEntry | undefined;
-}) {
-  const tool = tools.find((entry) => entry.id === activeTool);
-  if (!hint || !tool) return null;
-  return <StageHint icon={tool.icon} message={hint.message} gestures={hint.gestures} />;
-}
-
-export function PresetButton({
-  active,
-  disabled,
-  onClick,
-  shortcut,
-  children,
-}: {
-  active?: boolean;
-  disabled: boolean;
-  onClick: () => void;
-  /** Shown in a tooltip and announced; the caller binds the key itself. */
-  shortcut?: { definition: ShortcutDefinition; label: string };
-  children: ReactNode;
-}) {
-  const button = (
-    <button
-      type="button"
-      className="segmented__option edit-panel__preset"
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-  if (!shortcut) return button;
-  return (
-    <Tooltip content={shortcut.label} shortcut={shortcut.definition}>
-      {button}
-    </Tooltip>
-  );
-}
-
-/** One option per value, chosen while it is the current one; any other value chooses none. */
-export function PresetChoices({
-  label,
-  values,
-  current,
-  format,
-  disabled,
-  onSelect,
-}: {
-  label: string;
-  values: readonly number[];
-  current: number | null;
-  format: (value: number) => string;
-  disabled: boolean;
-  onSelect: (value: number) => void;
-}) {
-  return (
-    <ToolChoices
-      label={label}
-      value={current}
-      options={values.map((value) => ({ value, label: format(value) }))}
-      disabled={disabled}
-      onChange={onSelect}
-    />
-  );
-}
-
-/** Exact W and H in pixels; typing commits on blur or Enter where `commitOnBlur`. */
-function PixelFields({
-  label,
-  width,
-  height,
-  step,
-  disabled,
-  commitOnBlur = false,
-  onWidth,
-  onHeight,
-}: {
-  label: string;
-  width: number;
-  height: number;
-  step: number;
-  disabled: boolean;
-  commitOnBlur?: boolean;
-  onWidth: (width: number) => void;
-  onHeight: (height: number) => void;
-}) {
-  return (
-    <ToolGroup label={label} className="edit-panel__fields">
-      <SizeNumberField
-        label="W"
-        className="edit-panel__field"
-        value={width}
-        min={step}
+    <div className={classNames("editor-slider", changed && "editor-slider--set")}>
+      <label className="editor-slider__label" htmlFor={id}>
+        {label}
+      </label>
+      <output className="editor-slider__value" htmlFor={id}>
+        {display}
+      </output>
+      <Slider
+        id={id}
+        size="sm"
+        className="editor-slider__range"
+        aria-label={label}
+        aria-valuetext={display}
+        min={min}
+        max={max}
         step={step}
+        origin={origin}
+        value={value}
         disabled={disabled}
-        commitOnBlur={commitOnBlur}
-        onCommit={onWidth}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
       />
-      <SizeNumberField
-        label="H"
-        className="edit-panel__field"
-        value={height}
-        min={step}
-        step={step}
-        disabled={disabled}
-        commitOnBlur={commitOnBlur}
-        onCommit={onHeight}
-      />
-      <span className="edit-panel__unit" aria-hidden="true">
-        px
+    </div>
+  );
+}
+
+/** Compact output measurement in the 54px footer: struck-through old value when changed. */
+export function OutputSummary({ from, to, detail }: { from: string; to: string; detail?: string }) {
+  const changed = from !== to;
+  return (
+    <span className="editor__out-group">
+      {changed && <del className="editor__out-old">{from}</del>}
+      <span className={classNames("editor__out-val", changed && "editor__out-val--changed")}>
+        {to}
       </span>
-    </ToolGroup>
+      {detail && <span className="editor__out-meta">{detail}</span>}
+    </span>
   );
+}
+
+/** Plain status text where the readouts go while media loads. */
+export function OutputNote({ children }: { children: ReactNode }) {
+  return <span className="editor__out-note">{children}</span>;
 }
 
 /**
- * The aspect dropdown and the crop's exact sides in source pixels as shown. A locked `ratio`
- * carries the other side along, as a drag does. Video passes step 2 and `evenTrunc`.
+ * Aspect 3-column grid, exact W/H crop pixels, optional Rotate & flip row (images), and
+ * Saved size (Keep / Scale / Long side / MP) + Output W/H pixels.
  */
-export function AspectTools({
+export function CropAndSizeTools({
   aspectId,
   crop,
   source,
@@ -345,9 +181,18 @@ export function AspectTools({
   quarterTurn = false,
   step = 1,
   round = Math.round,
+  scale,
+  fit,
+  outputWidth,
+  outputHeight,
   disabled,
-  onSelect,
+  onSelectAspect,
   onCrop,
+  onScale,
+  onFit,
+  onOutputWidth,
+  onOutputHeight,
+  orientationControls,
 }: {
   aspectId: string;
   crop: CropRect;
@@ -356,207 +201,419 @@ export function AspectTools({
   quarterTurn?: boolean;
   step?: number;
   round?: (value: number) => number;
+  scale: number;
+  fit: SizeFit | null;
+  outputWidth: number;
+  outputHeight: number;
   disabled: boolean;
-  onSelect: (aspectId: string) => void;
+  onSelectAspect: (aspectId: string) => void;
   onCrop: (crop: CropRect) => void;
+  onScale: (scale: number) => void;
+  onFit?: (fit: SizeFit | null) => void;
+  onOutputWidth: (width: number) => void;
+  onOutputHeight: (height: number) => void;
+  orientationControls?: {
+    mirrorHActive: boolean;
+    mirrorVActive: boolean;
+    onRotateLeft: () => void;
+    onRotateRight: () => void;
+    onFlipH: () => void;
+    onFlipV: () => void;
+  };
 }) {
+  const [sizeTab, setSizeTab] = useState<SavedSizeMode | null>(null);
   const shown = cropPixelSize(crop, source, quarterTurn, round);
-  const setSide = (side: "width" | "height", pixels: number) =>
-    onCrop(
-      cropWithPixelSide(crop, source, side, Math.round(pixels / step) * step, quarterTurn, ratio),
-    );
+  const longSide = Math.max(outputWidth, outputHeight);
+  const isBucket =
+    !fit &&
+    Math.abs(scale - 1) > 1e-6 &&
+    BUCKET_SIZE_PRESETS.includes(longSide as (typeof BUCKET_SIZE_PRESETS)[number]);
+  const derivedMode: SavedSizeMode = fit
+    ? "mp"
+    : Math.abs(scale - 1) < 1e-6
+      ? "keep"
+      : isBucket
+        ? "long"
+        : "scale";
+  const activeMode = sizeTab === "long" && !fit && scale < 1 ? "long" : derivedMode;
+
+  const setCropSide = (side: "width" | "height", pixels: number | null) => {
+    if (pixels === null || pixels <= 0) return;
+    const snapped = Math.max(step, Math.round(pixels / step) * step);
+    onCrop(cropWithPixelSide(crop, source, side, snapped, quarterTurn, ratio));
+  };
+
+  const handleSizeModeChange = (mode: SavedSizeMode) => {
+    setSizeTab(mode);
+    if (mode === "keep") {
+      onScale(1);
+    } else if (mode === "scale") {
+      onScale(0.5);
+    } else if (mode === "long") {
+      if (outputWidth >= outputHeight) onOutputWidth(1024);
+      else onOutputHeight(1024);
+    } else if (mode === "mp") {
+      onFit?.(fit ?? { megapixels: 1, multiple: 32, mode: "both" });
+    }
+  };
+
   return (
     <>
-      <ToolCaption label="Aspect">
-        {(labelId) => (
-          <Select
-            size="sm"
-            aria-labelledby={labelId}
-            className="edit-panel__select"
-            value={aspectId}
-            disabled={disabled}
-            onChange={(event) => onSelect(event.target.value)}
-          >
-            {CROP_ASPECTS.map((aspect) => (
-              <option key={aspect.id} value={aspect.id}>
+      <EditorField label="Aspect">
+        <div className="editor-opts" role="group" aria-label="Aspect">
+          {ORDERED_ASPECTS.map((aspect) => {
+            const numeric = typeof aspect.ratio === "number" ? aspect.ratio : null;
+            const iconStyle =
+              numeric !== null
+                ? {
+                    width: numeric >= 1 ? "14px" : `${Math.round(14 * numeric)}px`,
+                    height: numeric >= 1 ? `${Math.round(14 / numeric)}px` : "14px",
+                  }
+                : undefined;
+            return (
+              <button
+                key={aspect.id}
+                type="button"
+                className="editor-opts__btn"
+                aria-pressed={aspectId === aspect.id}
+                disabled={disabled}
+                onClick={() => onSelectAspect(aspect.id)}
+              >
+                {iconStyle && (
+                  <span className="editor-opts__shape" style={iconStyle} aria-hidden="true" />
+                )}
                 {aspect.label}
-              </option>
-            ))}
-          </Select>
-        )}
-      </ToolCaption>
-      <PixelFields
-        label="Crop"
-        width={shown.width}
-        height={shown.height}
-        step={step}
-        disabled={disabled}
-        commitOnBlur
-        onWidth={(width) => setSide("width", width)}
-        onHeight={(height) => setSide("height", height)}
-      />
+              </button>
+            );
+          })}
+        </div>
+      </EditorField>
+
+      <EditorField label="Crop">
+        <div className="editor-cols" role="group" aria-label="Crop">
+          <NumberField
+            label="W"
+            name="Crop width"
+            unit="px"
+            size="sm"
+            min={step}
+            max={Math.max(step, quarterTurn ? source.height : source.width)}
+            step={step}
+            value={shown.width}
+            disabled={disabled}
+            onChange={(value) => setCropSide("width", value)}
+          />
+          <NumberField
+            label="H"
+            name="Crop height"
+            unit="px"
+            size="sm"
+            min={step}
+            max={Math.max(step, quarterTurn ? source.width : source.height)}
+            step={step}
+            value={shown.height}
+            disabled={disabled}
+            onChange={(value) => setCropSide("height", value)}
+          />
+        </div>
+      </EditorField>
+
+      {orientationControls && (
+        <div className="editor-linerow">
+          <span className="editor-field__label">Rotate and flip</span>
+          <div className="editor-turns" role="group" aria-label="Rotate and flip">
+            <IconButton
+              icon={iconRotateCcw}
+              label="Rotate left"
+              tooltip="Rotate left"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={orientationControls.onRotateLeft}
+            />
+            <IconButton
+              icon={iconRotateCw}
+              label="Rotate right"
+              tooltip="Rotate right"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={orientationControls.onRotateRight}
+            />
+            <IconButton
+              icon={iconFlipHorizontal}
+              label="Flip horizontal"
+              tooltip="Flip horizontally"
+              variant="ghost"
+              size="sm"
+              pressed={orientationControls.mirrorHActive}
+              disabled={disabled}
+              onClick={orientationControls.onFlipH}
+            />
+            <IconButton
+              icon={iconFlipVertical}
+              label="Flip vertical"
+              tooltip="Flip vertically"
+              variant="ghost"
+              size="sm"
+              pressed={orientationControls.mirrorVActive}
+              disabled={disabled}
+              onClick={orientationControls.onFlipV}
+            />
+          </div>
+        </div>
+      )}
+
+      <hr className="editor__rule" />
+
+      <EditorField label="Saved size">
+        <SegmentedControl
+          label="Saved size"
+          size="sm"
+          stretch
+          value={activeMode}
+          options={
+            onFit ? SAVED_SIZE_OPTIONS : SAVED_SIZE_OPTIONS.filter((opt) => opt.value !== "mp")
+          }
+          disabled={disabled}
+          onChange={handleSizeModeChange}
+        />
+      </EditorField>
+
+      {activeMode === "scale" && (
+        <div className="editor-opts" role="group" aria-label="Scale">
+          {SCALE_OPTIONS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="editor-opts__btn"
+              aria-pressed={!fit && Math.abs(scale - preset) < 1e-6}
+              disabled={disabled}
+              onClick={() => onScale(preset)}
+            >
+              {Math.round(preset * 100)}%
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeMode === "long" && (
+        <div className="editor-opts editor-opts--five" role="group" aria-label="Long side">
+          {BUCKET_SIZE_PRESETS.map((pixels) => (
+            <button
+              key={pixels}
+              type="button"
+              className="editor-opts__btn"
+              aria-pressed={!fit && longSide === pixels}
+              disabled={disabled}
+              onClick={() => {
+                setSizeTab("long");
+                if (outputWidth >= outputHeight) onOutputWidth(pixels);
+                else onOutputHeight(pixels);
+              }}
+            >
+              {pixels}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeMode === "mp" && fit && onFit && (
+        <>
+          <EditorSliderRow
+            label="Megapixels"
+            min={0.25}
+            max={4}
+            step={0.05}
+            origin={1}
+            value={fit.megapixels}
+            display={`${fit.megapixels.toFixed(2)} MP`}
+            disabled={disabled}
+            onChange={(megapixels) => onFit({ ...fit, megapixels })}
+          />
+          <EditorField label="Multiple of (px)">
+            <SegmentedControl
+              label="Multiple of"
+              size="sm"
+              stretch
+              value={fit.multiple}
+              options={MP_GRID_OPTIONS}
+              disabled={disabled}
+              onChange={(multiple) => onFit({ ...fit, multiple })}
+            />
+          </EditorField>
+        </>
+      )}
+
+      <EditorField label="Output">
+        <div className="editor-cols" role="group" aria-label="Output">
+          <NumberField
+            label="W"
+            name="Output width"
+            unit="px"
+            size="sm"
+            min={step}
+            max={8192}
+            step={step}
+            value={outputWidth}
+            disabled={disabled}
+            onChange={(value) => value !== null && value > 0 && onOutputWidth(value)}
+          />
+          <NumberField
+            label="H"
+            name="Output height"
+            unit="px"
+            size="sm"
+            min={step}
+            max={8192}
+            step={step}
+            value={outputHeight}
+            disabled={disabled}
+            onChange={(value) => value !== null && value > 0 && onOutputHeight(value)}
+          />
+        </div>
+      </EditorField>
     </>
   );
 }
 
-/** Any playback rate the preview can play, typed as in the video editor. */
-export function SpeedField({
-  label,
+/** Speed slider + exact typed NumberField shared by Video and Audio editors. */
+export function SpeedControls({
   value,
   disabled,
-  onCommit,
+  onChange,
 }: {
-  /** The caption over the field; the field itself is named "Speed". */
-  label: string;
   value: number;
   disabled: boolean;
-  onCommit: (speed: number) => void;
+  onChange: (speed: number) => void;
 }) {
   return (
-    <ToolGroup label={label} className="edit-panel__fields">
-      <ValueField
+    <div className="editor-speed">
+      <EditorSliderRow
         label="Speed"
-        className="edit-panel__value-field"
+        min={MIN_SPEED}
+        max={MAX_SPEED}
+        step={0.05}
+        origin={1}
         value={value}
+        display={`${value.toFixed(2)}×`}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      <NumberField
+        label="Rate"
+        name="Exact speed"
+        unit="×"
+        size="sm"
         min={MIN_SPEED}
         max={MAX_SPEED}
         step={SPEED_STEP}
-        unit={speedUnit}
+        digits={2}
+        value={value}
         disabled={disabled}
-        onCommit={onCommit}
+        onChange={(next) => next !== null && onChange(next)}
       />
-    </ToolGroup>
+    </div>
   );
 }
 
-/** Standard training bucket resolutions for the longer output side. */
-const BUCKET_SIZE_PRESETS = [512, 768, 1024, 1280, 1536] as const;
-
-/** Scale presets, bucket sizes, and W/H; `step` 2 for video. A Resize fit shows as a preset. */
-export function SizeTools({
-  scale,
-  fit,
-  width,
-  height,
-  step,
-  disabled,
-  onScale,
-  onWidth,
-  onHeight,
-}: {
-  scale: number;
-  fit: SizeFit | null;
-  width: number;
-  height: number;
-  step: number;
-  disabled: boolean;
-  onScale: (scale: number) => void;
-  onWidth: (width: number) => void;
-  onHeight: (height: number) => void;
-}) {
-  const longSide = Math.max(width, height);
-  const currentBucket =
-    !fit && BUCKET_SIZE_PRESETS.includes(longSide as (typeof BUCKET_SIZE_PRESETS)[number])
-      ? longSide
-      : null;
-
-  return (
-    <>
-      {fit && (
-        <ToolPresets label="Fit">
-          <PresetButton active disabled={disabled} onClick={() => onScale(1)}>
-            {formatSizeFit(fit)}
-          </PresetButton>
-        </ToolPresets>
-      )}
-      <PresetChoices
-        label="Scale"
-        values={SCALE_PRESETS}
-        current={fit ? null : scale}
-        format={formatScale}
-        disabled={disabled}
-        onSelect={onScale}
-      />
-      <PresetChoices
-        label="Long side"
-        values={BUCKET_SIZE_PRESETS}
-        current={currentBucket}
-        format={(pixels) => `${pixels}`}
-        disabled={disabled}
-        onSelect={(pixels) => (width >= height ? onWidth(pixels) : onHeight(pixels))}
-      />
-      <PixelFields
-        label="Output"
-        width={width}
-        height={height}
-        step={step}
-        disabled={disabled}
-        onWidth={onWidth}
-        onHeight={onHeight}
-      />
-    </>
-  );
-}
-
-export function BlurTools({
+/** Masks panel: hint, Add region / Clear buttons, and one card per mask region. */
+export function MaskTools({
   masks,
-  hasRegions,
+  regions,
   disabled,
 }: {
   masks: MaskRegionControls;
-  hasRegions: boolean;
+  regions: readonly MaskDraft[];
   disabled: boolean;
 }) {
+  const updateMode = (maskId: string, mode: MaskDraft["mode"]) => {
+    if (masks.setMaskModeFor) {
+      masks.setMaskModeFor(maskId, mode);
+    } else {
+      masks.selectMask(maskId);
+      masks.setMaskMode(mode);
+    }
+  };
+
+  const updateStrength = (maskId: string, strength: number) => {
+    if (masks.setMaskStrengthFor) {
+      masks.setMaskStrengthFor(maskId, strength);
+    } else {
+      masks.selectMask(maskId);
+      masks.setMaskStrength(strength);
+    }
+  };
+
   return (
     <>
-      <ToolGroup label="Regions" className="edit-panel__tool-actions">
+      <p className="editor-hint">Drag on the picture to add a region.</p>
+      <div className="editor-row">
         <Button
           icon={iconPlus}
-          disabled={disabled || masks.maskLimitReached}
-          onClick={masks.addMask}
           size="sm"
+          disabled={disabled || masks.maskLimitReached}
+          onClick={() => masks.addMask()}
         >
-          Add
+          Add region
         </Button>
         <Button
-          icon={iconTrash2}
-          disabled={disabled || !hasRegions}
-          onClick={masks.clearMasks}
+          variant="text"
           size="sm"
+          disabled={disabled || regions.length === 0}
+          onClick={masks.clearMasks}
         >
           Clear
         </Button>
-      </ToolGroup>
-      <ToolChoices
-        label="Blur style"
-        value={masks.maskMode}
-        options={MASK_MODES.map((mode) => ({ value: mode.id, label: mode.label }))}
-        disabled={disabled}
-        onChange={masks.setMaskMode}
-      />
-      <ToolChoices
-        label="Strength"
-        value={masks.maskStrength}
-        options={MASK_STRENGTHS.map((strength) => ({
-          value: strength.value,
-          label: strength.label,
-        }))}
-        // A blackout has nothing to measure, so its strength would go nowhere.
-        disabled={disabled || masks.maskMode === "blackout"}
-        onChange={masks.setMaskStrength}
-      />
+      </div>
+
+      {regions.length > 0 && (
+        <div className="editor-mask-list">
+          {regions.map((region, index) => {
+            const selected = masks.selectedMaskId === region.id;
+            return (
+              <div
+                key={region.id}
+                className={classNames("editor-mask-row", selected && "editor-mask-row--selected")}
+                onPointerDown={() => masks.selectMask(region.id)}
+              >
+                <SegmentedControl
+                  label={`Mask ${index + 1} style`}
+                  size="sm"
+                  stretch
+                  value={region.mode}
+                  options={MASK_MODE_OPTIONS}
+                  disabled={disabled}
+                  onChange={(mode) => updateMode(region.id, mode)}
+                />
+                <IconButton
+                  icon={iconX}
+                  label={`Remove mask ${index + 1}`}
+                  variant="ghost"
+                  size="xs"
+                  disabled={disabled}
+                  onClick={() => masks.removeMask(region.id)}
+                />
+                {region.mode !== "blackout" && (
+                  <div className="editor-mask-row__strength">
+                    <SegmentedControl
+                      label={`Mask ${index + 1} strength`}
+                      size="sm"
+                      stretch
+                      value={region.strength}
+                      options={MASK_STRENGTH_OPTIONS}
+                      disabled={disabled}
+                      onChange={(strength) => updateStrength(region.id, strength)}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
-}
-
-interface DraftActions {
-  hasBackup: boolean;
-  dirty: boolean;
-  /** Unsaved work Apply does not take, such as an Auto measurement or an undecided fill: Reset
-   * drops it. */
-  pending: boolean;
-  resetDraft: () => void;
-  apply: () => void;
 }
 
 interface RenderProgress {
@@ -565,12 +622,12 @@ interface RenderProgress {
   onCancel: () => void;
 }
 
-/** Stands in for the actions while Apply runs: progress and Cancel, or a quick save notice. */
+/** Stands in for the footer actions while Apply runs: progress and Cancel, or a saving spinner. */
 export function ApplyProgress({ label, render }: { label: string; render?: RenderProgress }) {
   if (!render) {
     return (
-      <div className="edit-panel__actions">
-        <span className="edit-panel__rendering" role="status">
+      <div className="editor__actions">
+        <span className="editor__rendering" role="status">
           <Icon icon={iconLoader2} spin />
           {label}
         </span>
@@ -579,9 +636,9 @@ export function ApplyProgress({ label, render }: { label: string; render?: Rende
   }
   const percent = render.progress === null ? null : Math.round(render.progress * 100);
   return (
-    <div className="edit-panel__actions">
+    <div className="editor__actions">
       <span
-        className="edit-panel__rendering"
+        className="editor__rendering"
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
@@ -593,49 +650,6 @@ export function ApplyProgress({ label, render }: { label: string; render?: Rende
       </span>
       <Button onClick={render.onCancel} size="sm">
         Cancel
-      </Button>
-    </div>
-  );
-}
-
-/** Revert, Reset and Apply; the panels swap this row for `ApplyProgress` while Apply runs. */
-export function EditActions({
-  edit,
-  disabled,
-  onRevertRequested,
-}: {
-  edit: DraftActions;
-  disabled: boolean;
-  onRevertRequested: () => void;
-}) {
-  return (
-    <div className="edit-panel__actions">
-      {edit.hasBackup && (
-        <Button
-          icon={iconUndo2}
-          variant="warning"
-          disabled={disabled}
-          onClick={onRevertRequested}
-          size="sm"
-        >
-          Revert original
-        </Button>
-      )}
-      <Button
-        disabled={disabled || (!edit.dirty && !edit.pending)}
-        onClick={edit.resetDraft}
-        size="sm"
-      >
-        Reset
-      </Button>
-      <Button
-        className="edit-panel__apply"
-        disabled={disabled || !edit.dirty || edit.pending}
-        onClick={edit.apply}
-        variant="primary"
-        size="sm"
-      >
-        Apply
       </Button>
     </div>
   );

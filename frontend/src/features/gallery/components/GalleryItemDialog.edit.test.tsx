@@ -127,25 +127,23 @@ describe("GalleryItemDialog", () => {
       return dialog;
     }
 
-    /** The Speed tool's field applies a typed rate on Enter. */
+    /** The Speed tool's exact rate field applies a typed rate on Enter. */
     async function typeSpeed(
       user: ReturnType<typeof userEvent.setup>,
       dialog: HTMLElement,
       speed: string,
     ) {
-      const field = within(dialog).getByRole("textbox", { name: "Speed" });
+      const field = within(dialog).getByRole("textbox", { name: "Exact speed" });
       await user.clear(field);
       await user.type(field, `${speed}{Enter}`);
     }
 
     describe("opened by a card in a mode", () => {
-      const EXIT_EDIT = "Exit video editing for clip.mp4";
-
       it("starts editing", async () => {
         renderDialog(videoItem(), { openIntent: { mode: "edit" } });
 
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
-        expect(within(dialog).getByRole("button", { name: EXIT_EDIT })).toBeInTheDocument();
+        expect(within(dialog).getByRole("group", { name: "Video editing" })).toBeInTheDocument();
       });
 
       it("starts capturing a frame", async () => {
@@ -172,12 +170,15 @@ describe("GalleryItemDialog", () => {
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
 
         rerender(<GalleryItemDialog {...props} openIntent={{ mode: "edit" }} />);
-        await user.click(await within(dialog).findByRole("button", { name: EXIT_EDIT }));
-        expect(within(dialog).queryByRole("button", { name: EXIT_EDIT })).toBeNull();
+        await within(dialog).findByRole("group", { name: "Video editing" });
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+        expect(within(dialog).queryByRole("group", { name: "Video editing" })).toBeNull();
 
         rerender(<GalleryItemDialog {...props} openIntent={{ mode: "edit" }} />);
 
-        expect(await within(dialog).findByRole("button", { name: EXIT_EDIT })).toBeInTheDocument();
+        expect(
+          await within(dialog).findByRole("group", { name: "Video editing" }),
+        ).toBeInTheDocument();
       });
 
       it("stays out of the mode once left, whatever else re-renders", async () => {
@@ -187,10 +188,10 @@ describe("GalleryItemDialog", () => {
         const { rerender } = renderWithProviders(<GalleryItemDialog {...props} />);
         const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
 
-        await user.click(within(dialog).getByRole("button", { name: EXIT_EDIT }));
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
         rerender(<GalleryItemDialog {...props} searchQuery="lake" />);
 
-        expect(within(dialog).queryByRole("button", { name: EXIT_EDIT })).toBeNull();
+        expect(within(dialog).queryByRole("group", { name: "Video editing" })).toBeNull();
       });
     });
 
@@ -214,9 +215,6 @@ describe("GalleryItemDialog", () => {
 
       const dialog = await openEditMode(user);
 
-      expect(
-        within(dialog).getByRole("button", { name: "Exit video editing for clip.mp4" }),
-      ).toHaveAttribute("aria-pressed", "true");
       expect(within(dialog).getByRole("group", { name: "Video editing" })).toBeInTheDocument();
       expect(dialog.querySelector("video")).not.toHaveAttribute("controls");
     });
@@ -247,9 +245,7 @@ describe("GalleryItemDialog", () => {
 
       expect(within(dialog).queryByLabelText(/^Caption for/)).not.toBeInTheDocument();
 
-      await user.click(
-        within(dialog).getByRole("button", { name: "Exit video editing for clip.mp4" }),
-      );
+      await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
       expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument();
     });
@@ -375,7 +371,11 @@ describe("GalleryItemDialog", () => {
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
 
       await waitFor(() => {
-        expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue("1:1");
+        expect(
+          within(within(dialog).getByRole("group", { name: "Aspect" })).getByRole("button", {
+            name: "1:1",
+          }),
+        ).toHaveAttribute("aria-pressed", "true");
       });
     });
 
@@ -396,21 +396,29 @@ describe("GalleryItemDialog", () => {
       const dialog = await openEditMode(user);
 
       await user.click(within(dialog).getByRole("tab", { name: /^Crop/ }));
-      await user.selectOptions(within(dialog).getByRole("combobox", { name: "Aspect" }), "1:1");
-      expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue("1:1");
+      await user.click(
+        within(within(dialog).getByRole("group", { name: "Aspect" })).getByRole("button", {
+          name: "1:1",
+        }),
+      );
+      expect(
+        within(within(dialog).getByRole("group", { name: "Aspect" })).getByRole("button", {
+          name: "1:1",
+        }),
+      ).toHaveAttribute("aria-pressed", "true");
 
       rerender(<GalleryItemDialog {...props} index={1} />);
       fireEvent.loadedMetadata(dialog.querySelector("video")!);
 
       // Crop tool still selected: an uncropped frame must not read "1:1".
       await waitFor(() => {
-        expect(within(dialog).getByRole("combobox", { name: "Aspect" })).toHaveDisplayValue(
-          "Original",
-        );
+        expect(
+          within(within(dialog).getByRole("group", { name: "Aspect" })).getByRole("button", {
+            name: "Original",
+          }),
+        ).toHaveAttribute("aria-pressed", "true");
       });
-      expect(within(dialog).getByRole("tab", { name: /^Crop/ })).toHaveAccessibleName(
-        "Crop & size",
-      );
+      expect(within(dialog).getByRole("tab", { name: /^Crop/ })).toHaveAccessibleName("Crop");
     });
 
     it("puts the original back when every value is dialled to where it started", async () => {
@@ -436,7 +444,7 @@ describe("GalleryItemDialog", () => {
 
       await user.click(within(dialog).getByRole("tab", { name: /^Speed/ }));
       await waitFor(() => {
-        expect(within(dialog).getByRole("textbox", { name: "Speed" })).toHaveValue("2×");
+        expect(within(dialog).getByRole("textbox", { name: "Exact speed" })).toHaveValue("2.00");
       });
       expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
 
@@ -516,7 +524,7 @@ describe("GalleryItemDialog", () => {
       });
     });
 
-    it("turns frame capture off when editing starts, and back the other way", async () => {
+    it("turns frame capture off when editing starts", async () => {
       const user = userEvent.setup();
       renderDialog(videoItem());
       const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
@@ -529,13 +537,6 @@ describe("GalleryItemDialog", () => {
         within(dialog).queryByRole("group", { name: "Frame capture" }),
       ).not.toBeInTheDocument();
       expect(within(dialog).getByRole("group", { name: "Video editing" })).toBeInTheDocument();
-
-      await user.click(within(dialog).getByRole("button", { name: "Save a frame from clip.mp4" }));
-
-      expect(
-        within(dialog).queryByRole("group", { name: "Video editing" }),
-      ).not.toBeInTheDocument();
-      expect(within(dialog).getByRole("group", { name: "Frame capture" })).toBeInTheDocument();
     });
 
     it("steps out of the mode on Escape before it closes the dialog", async () => {
@@ -632,7 +633,7 @@ describe("GalleryItemDialog", () => {
       expect(within(dialog).getByRole("slider", { name: "Trim start" })).toBeEnabled();
     });
 
-    it("locks the rest of the dialog while a render is in flight", async () => {
+    it("locks exit while a render is in flight", async () => {
       const user = userEvent.setup();
       let release: (value: typeof EDITED) => void = () => {};
       applyMock.mockReturnValue(
@@ -648,9 +649,8 @@ describe("GalleryItemDialog", () => {
       await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
       await waitFor(() => {
-        expect(within(dialog).getByRole("button", { name: "Delete clip.mp4" })).toBeDisabled();
+        expect(within(dialog).getByRole("button", { name: "Close editor" })).toBeDisabled();
       });
-      expect(within(dialog).getByRole("button", { name: "Close" })).toBeDisabled();
 
       release(EDITED);
       await waitFor(() => expect(applyMock).toHaveBeenCalled());
@@ -680,7 +680,7 @@ describe("GalleryItemDialog", () => {
       renderDialog(videoItem({ has_backup: true }));
       const dialog = await openEditMode(user);
 
-      await user.click(await within(dialog).findByRole("button", { name: /Revert original/ }));
+      await user.click(await within(dialog).findByRole("button", { name: "Revert" }));
 
       expect(revertMock).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Restore" }));

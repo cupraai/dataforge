@@ -19,10 +19,18 @@ interface ImageEditStageProps {
   path: string;
   alt: string;
   disabled: boolean;
+  /** Held by "Hold for original": temporarily reveals the raw original without overlays or turn. */
+  comparing?: boolean;
 }
 
 /** Measures nothing: a rotated img lays out upright. __canvas must be absolute for the overlays. */
-export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProps) {
+export function ImageEditStage({
+  edit,
+  path,
+  alt,
+  disabled,
+  comparing = false,
+}: ImageEditStageProps) {
   const imageRef = useRef<HTMLImageElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -31,9 +39,10 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
   const { fill } = edit;
   // Every tool works on the filled picture, so crop, blur and Adjust show what Apply writes.
   const src = imageOriginalUrl(path);
-  const shown = fill.previewIds.length > 0 ? fillPreviewUrl(path, fill.previewIds) : src;
+  const shown =
+    !comparing && fill.previewIds.length > 0 ? fillPreviewUrl(path, fill.previewIds) : src;
 
-  const turned = swapsAxes(edit.draft.rotate);
+  const turned = !comparing && swapsAxes(edit.draft.rotate);
   const comparable = !disabled && fill.candidate !== null && !fill.candidateStale;
   // The Fill tool's own: a brush wants close-up work, and the wheel means nothing to the others.
   const zoom = useStageZoom({
@@ -51,9 +60,9 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
     "--edit-zoom": zoom.view.scale,
     "--edit-pan-x": `${zoom.view.x}px`,
     "--edit-pan-y": `${zoom.view.y}px`,
-    "--edit-rotate": `${edit.draft.rotate}deg`,
-    "--edit-flip-x": edit.draft.mirrorH ? -1 : 1,
-    "--edit-flip-y": edit.draft.mirrorV ? -1 : 1,
+    "--edit-rotate": comparing ? "0deg" : `${edit.draft.rotate}deg`,
+    "--edit-flip-x": comparing ? 1 : edit.draft.mirrorH ? -1 : 1,
+    "--edit-flip-y": comparing ? 1 : edit.draft.mirrorV ? -1 : 1,
   } as CSSProperties;
 
   return (
@@ -73,7 +82,7 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
           className={classNames(
             "image-edit-stage__img",
             // Hidden, not removed: it still sizes the stage and feeds the preview its pixels.
-            covered && "image-edit-stage__img--covered",
+            covered && !comparing && "image-edit-stage__img--covered",
           )}
           src={shown}
           alt={alt}
@@ -95,7 +104,7 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
           onPictureChange={setPicture}
           onShowingChange={setCovered}
         />
-        {edit.draft.masks.length > 0 && !edit.adjust.zoomed && (
+        {!comparing && (edit.draft.masks.length > 0 || edit.maskActive) && !edit.adjust.zoomed && (
           <MaskOverlay
             mediaRef={imageRef}
             src={shown}
@@ -109,10 +118,11 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
             picture={picture}
             onSelect={edit.selectMask}
             onChange={edit.setMaskRect}
+            onAdd={!edit.maskLimitReached ? edit.addMask : undefined}
             onRemove={edit.removeMask}
           />
         )}
-        {edit.fillActive && (
+        {!comparing && edit.fillActive && (
           <FillOverlay
             mediaRef={imageRef}
             sourceWidth={edit.sourceWidth}
@@ -128,7 +138,7 @@ export function ImageEditStage({ edit, path, alt, disabled }: ImageEditStageProp
             onStroke={fill.addStroke}
           />
         )}
-        {edit.cropActive && (
+        {!comparing && edit.cropActive && (
           <CropOverlay
             mediaRef={imageRef}
             crop={edit.draft.crop}

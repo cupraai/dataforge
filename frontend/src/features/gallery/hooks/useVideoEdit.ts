@@ -7,6 +7,7 @@ import {
   revertVideoEdit,
 } from "@/features/gallery/api/videoEdit";
 import {
+  IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
@@ -34,7 +35,13 @@ import { hasUsableDuration, formatFrameTime } from "@/features/gallery/lib/video
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
 import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
-import type { GalleryItem, StyleEffect, VideoEditSpec, VideoFrameRate } from "@/shared/types";
+import type {
+  GalleryItem,
+  SizeFit,
+  StyleEffect,
+  VideoEditSpec,
+  VideoFrameRate,
+} from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useStoredStore } from "@/shared/lib/storedStore";
@@ -86,7 +93,9 @@ export interface VideoEdit extends MaskRegionControls {
   setTrimStartAtPlayhead: () => void;
   setTrimEndAtPlayhead: () => void;
   setTrimLength: (seconds: number) => void;
+  resetTrim?: () => void;
   setCrop: (crop: CropRect) => void;
+  resetCrop?: () => void;
   setCropActive: (active: boolean) => void;
   selectAspect: (aspectId: string) => void;
   toggleMuted: () => void;
@@ -95,6 +104,7 @@ export interface VideoEdit extends MaskRegionControls {
   setFrameRate: (frameRate: VideoFrameRate | null) => void;
   setEffect: (effect: StyleEffect | null) => void;
   setScale: (scale: number) => void;
+  setFit?: (fit: SizeFit | null) => void;
   setVolume: (volume: number) => void;
   adjust: ColorAdjustControls;
   seekTo: (seconds: number) => void;
@@ -103,6 +113,8 @@ export interface VideoEdit extends MaskRegionControls {
   /** Steps back through the draft's changes since it was loaded or last applied. */
   undoDraft: () => boolean;
   redoDraft: () => boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
   apply: () => void;
   cancel: () => void;
   revert: () => void;
@@ -137,7 +149,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const savedSpecRef = useLatestRef(savedSpec);
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
 
-  const { setMasks, setCrop, selectAspect, setEffect, setScale, updateAdjust } =
+  const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
     useEditDraftSetters({ setDraft, sourceRef, setAspectId, setCropActive });
 
   const {
@@ -348,6 +360,17 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setDraft((current) => ({ ...current, frameRate }));
   }, []);
 
+  const resetTrim = useCallback(() => {
+    const full = durationRef.current;
+    setDraft((current) => ({ ...current, trimStart: 0, trimEnd: full }));
+    seekTo(frameSecondsRef.current / 2);
+  }, [durationRef, frameSecondsRef, seekTo]);
+
+  const resetCrop = useCallback(() => {
+    setAspectId(ORIGINAL_ASPECT_ID);
+    setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
+  }, []);
+
   const setVolume = useCallback((volume: number) => {
     setDraft((current) => ({ ...current, volume }));
   }, []);
@@ -483,13 +506,16 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setTrimStartAtPlayhead,
     setTrimEndAtPlayhead,
     setTrimLength,
+    resetTrim,
     setCrop,
+    resetCrop,
     setCropActive,
     selectAspect,
     toggleMuted,
     setSpeed,
     setFrameRate,
     setScale,
+    setFit,
     setEffect,
     setVolume,
     adjust,
@@ -499,6 +525,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     resetDraft,
     undoDraft: history.undo,
     redoDraft: history.redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
     apply,
     cancel,
     revert,

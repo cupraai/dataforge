@@ -28,7 +28,7 @@ import { formatFrameTime, hasUsableDuration } from "@/features/gallery/lib/video
 import { VIDEO_PROJECT_LOUDNESS_TARGET_LUFS } from "@/shared/constants";
 import { formatApiError, isAbortError } from "@/shared/api/http";
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
-import { createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS, createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects";
 import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
@@ -76,20 +76,25 @@ export interface AudioEdit {
   setTrimStartAtPlayhead: () => void;
   setTrimEndAtPlayhead: () => void;
   setTrimLength: (seconds: number) => void;
+  resetTrim?: () => void;
   setFadeIn: (seconds: number) => void;
   setFadeOut: (seconds: number) => void;
+  resetFades?: () => void;
   setFadeCurve: (curve: AudioEditDraft["fadeCurve"]) => void;
   setVolume: (volume: number) => void;
   setLevel: (level: AudioLevel) => void;
   setSpeed: (speed: number) => void;
   setPitch: (semitones: number) => void;
   setEffects: (change: Partial<AudioEffects>) => void;
+  resetEq?: () => void;
   seekTo: (seconds: number) => void;
   togglePlay: () => void;
   resetDraft: () => void;
   /** Steps back through the draft's changes since it was loaded or last applied. */
   undoDraft: () => boolean;
   redoDraft: () => boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
   apply: () => void;
   cancel: () => void;
   revert: () => void;
@@ -537,6 +542,23 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     void cancelAudioEdit(currentItem.path);
   }, [applyingRef, optionsRef]);
 
+  const resetTrim = useCallback(() => {
+    const full = durationRef.current;
+    setDraft((current) => ({ ...current, trimStart: 0, trimEnd: full }));
+    seekTo(0);
+  }, [durationRef, seekTo]);
+
+  const resetFades = useCallback(() => {
+    setDraft((current) => ({ ...current, fadeIn: 0, fadeOut: 0 }));
+  }, []);
+
+  const resetEq = useCallback(() => {
+    setDraft((current) => ({
+      ...current,
+      effects: { ...RESTING_EFFECTS, noise_reduction: current.effects.noise_reduction },
+    }));
+  }, []);
+
   const dirty =
     ready &&
     (savedSpec === null
@@ -568,19 +590,24 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     setTrimStartAtPlayhead,
     setTrimEndAtPlayhead,
     setTrimLength,
+    resetTrim,
     setFadeIn,
     setFadeOut,
+    resetFades,
     setFadeCurve: field("fadeCurve"),
     setVolume: field("volume"),
     setLevel: field("level"),
     setSpeed: field("speed"),
     setPitch: field("pitch"),
     setEffects,
+    resetEq,
     seekTo,
     togglePlay,
     resetDraft,
     undoDraft: history.undo,
     redoDraft: history.redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
     apply,
     cancel,
     revert,

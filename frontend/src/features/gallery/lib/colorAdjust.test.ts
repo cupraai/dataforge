@@ -10,7 +10,9 @@ import {
   adjustEqual,
   adjustPixel,
   buildAdjustLut,
+  changedAdjustCount,
   clampAdjust,
+  compileColorTransform,
   effectGradient,
   formatAdjustValue,
   isAdjustIdentity,
@@ -128,5 +130,28 @@ describe("formatAdjustValue", () => {
     expect(formatAdjustValue("contrast", 0)).toBe("0");
     expect(formatAdjustValue("hue", 30.4)).toBe("+30°");
     expect(formatAdjustValue("hue", -90)).toBe("-90°");
+  });
+});
+
+describe("compileColorTransform", () => {
+  it("matches adjustPixel across tones, color cast, hue, and style effects", () => {
+    const adjust = { ...RESTING_ADJUST, exposure: 0.35, contrast: 0.2, warmth: -0.25, hue: 25 };
+    const effect = { preset: "golden" as const, strength: 0.75 };
+    const transform = compileColorTransform(adjust, effect);
+    const out: [number, number, number] = [0, 0, 0];
+
+    for (const rgb of [
+      [0, 0, 0],
+      [64 / 255, 128 / 255, 192 / 255],
+      [220 / 255, 180 / 255, 90 / 255],
+      [1, 1, 1],
+    ] as const) {
+      transform(rgb[0], rgb[1], rgb[2], out);
+      const expected = adjustPixel(rgb, adjust, effect);
+      expect(out[0]).toBeCloseTo(expected[0], 6);
+      expect(out[1]).toBeCloseTo(expected[1], 6);
+      expect(out[2]).toBeCloseTo(expected[2], 6);
+    }
+    expect(changedAdjustCount(adjust)).toBe(4);
   });
 });

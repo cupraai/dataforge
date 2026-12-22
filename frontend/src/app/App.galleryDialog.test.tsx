@@ -419,7 +419,6 @@ describe("App: gallery item dialog", () => {
       await user.click(within(inspector).getByRole("button", { name: "Edit sunset.png" }));
       const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
       fireEvent.load(dialog.querySelector("img")!);
-      await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
       await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
       const canvas = () => dialog.querySelector(".image-edit-stage__canvas");
       expect(canvas()).toHaveStyle({ "--edit-rotate": "90deg" });

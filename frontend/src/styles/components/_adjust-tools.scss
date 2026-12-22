@@ -1,175 +1,67 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-$adjust-tab-size: var(--control-height-sm);
-
-// Fills the edit panel's tool row; only the strip scrolls, sideways. Bottom-aligned so the
-// captioned tool groups, the dial and the actions share one baseline.
+// Color tool column inside the 330px editor settings panel: Auto/Reset, ColorGraph, and
+// Light / Color / Detail slider rows matching editor-color.webp.
 .adjust-tools {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: flex-end;
-  gap: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  gap: 0.875rem;
 
-  // A narrow panel stacks the strip over the dial, in the room it reserves for tool hints.
-  @container edit-panel (width < 56rem) {
-    flex-wrap: wrap;
-    gap: 0.625rem 1rem;
-  }
-
-  &__strip {
-    --fade-start: 0rem;
-    --fade-end: 0rem;
+  &__top {
     display: flex;
-    flex: 0 1 auto;
-    align-items: flex-end;
-    gap: 1.125rem;
-    min-width: 0;
-
-    @container edit-panel (width < 56rem) {
-      flex-basis: 100%;
-    }
-    // Room for the tabs' rings without clipping them at the scroll edge; the margin cancels it,
-    // so Adjust is no taller than the other tools.
-    margin-block: -0.125rem;
-    padding: 0.125rem;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    // Faded only on a side that hides more tools, so the first and last ones read as the ends.
-    mask-image: linear-gradient(
-      90deg,
-      transparent,
-      var(--text) var(--fade-start),
-      var(--text) calc(100% - var(--fade-end)),
-      transparent
-    );
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
+    align-items: center;
+    gap: 0.5rem;
   }
 
-  &__strip--more-start {
-    --fade-start: 2.5rem;
+  &__section {
+    display: grid;
+    gap: 1px;
   }
 
-  &__strip--more-end {
-    --fade-end: 2.5rem;
-  }
-
-  &__group {
-    display: flex;
-    flex-shrink: 0;
-    flex-direction: column;
-    gap: 0.4375rem;
-  }
-
-  // Matches the edit panel's group captions, so Adjust reads like the other tools.
-  &__group-label {
-    padding-inline: 0.25rem;
-    font-size: var(--text-2xs);
+  &__section-title {
+    margin: 0;
+    padding: 0.25rem 0 0.1875rem;
+    font-size: var(--text-sm);
     font-weight: var(--font-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-subtle);
-    line-height: 1;
-  }
-
-  &__group-tabs {
-    display: flex;
-    gap: 0.3125rem;
-  }
-
-  &__tab {
-    @include inline-flex-center;
-    @include control-interactive;
-    @include btn-disabled;
-    position: relative;
-    flex-shrink: 0;
-    width: $adjust-tab-size;
-    height: $adjust-tab-size;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    @include fade-bg(var(--bg));
-    color: var(--text-muted);
-    @include icon-scope-sm;
-
-    &:hover:not(:disabled) {
-      @include fade-bg(var(--bg-elevated));
-      color: var(--text);
-    }
-
-    &[aria-selected="true"] {
-      color: var(--accent);
-    }
-  }
-
-  &__tab--changed {
     color: var(--text);
   }
 
-  &__glyph {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  &__tab--auto#{&}__tab--changed {
-    color: var(--accent);
-  }
-
-  &__ring {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    // Starts at twelve o'clock; a negative value runs anticlockwise from there.
-    transform: scaleX(var(--ring-direction, 1)) rotate(-90deg);
-    pointer-events: none;
-  }
-
-  &__ring-track {
-    fill: none;
-    stroke: var(--border);
-    stroke-width: 1.5;
-  }
-
-  &__tab[aria-selected="true"] &__ring-track {
-    stroke: var(--accent-border);
-  }
-
-  &__ring-value {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-dasharray: calc(var(--ring-share, 0) * 100) 100;
-  }
-
-  // A round cap on an empty dash still paints a dot.
-  &__tab:not(&__tab--changed) &__ring-value {
-    display: none;
-  }
-
-  // Takes the row's spare width, so a drag has room for fine steps.
-  &__dial {
-    display: flex;
-    flex: 1 1 10rem;
-    max-width: 26rem;
-
-    .ruler-dial {
-      width: 100%;
-    }
-  }
-
-  &__actions {
-    display: flex;
-    flex-shrink: 0;
+  &__row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) 2.25rem;
     align-items: center;
     gap: 0.375rem;
-    margin-left: auto;
+    height: 1.6875rem;
+  }
+
+  &__label {
+    font-size: var(--text-sm);
+    color: var(--text);
+    @include truncate;
+    cursor: default;
+  }
+
+  &__slider {
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__value {
+    text-align: right;
+    font-size: var(--text-sm);
+    color: var(--text-subtle);
+    @include tabular-nums;
+  }
+
+  &__row--set &__value {
+    color: var(--text);
+  }
+}
+
+@media (max-width: 979px) {
+  .adjust-tools__row {
+    grid-template-columns: 5.5rem minmax(0, 1fr) 2.25rem;
   }
 }

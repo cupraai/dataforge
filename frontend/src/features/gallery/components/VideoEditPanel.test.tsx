@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { VideoEditPanel } from "./VideoEditPanel";
-import { stageHintSlot } from "@/test/stageHintSlot";
 import { emptyDraft, type VideoEditDraft } from "@/features/gallery/lib/videoEdit";
 import {
   DEFAULT_MASK_MODE,
@@ -14,8 +13,8 @@ import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
 import type { CropRect } from "@/features/gallery/lib/crop";
 import type { MaskMode } from "@/features/gallery/lib/mask";
+import type { SizeFit } from "@/shared/types";
 
-/** A segmented option reads its text off the label around the radio. */
 const optionText = (radio: HTMLElement) => radio.closest("label")?.textContent?.trim();
 
 function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
@@ -52,6 +51,8 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     outputSeconds: 12,
     undoDraft: vi.fn<() => boolean>(),
     redoDraft: vi.fn<() => boolean>(),
+    canUndo: false,
+    canRedo: false,
     toggleEditMode: vi.fn<() => void>(),
     exitEditMode: vi.fn<() => void>(),
     setTrimStart: vi.fn<(seconds: number) => void>(),
@@ -59,8 +60,10 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     setTrimStartAtPlayhead: vi.fn<() => void>(),
     setTrimEndAtPlayhead: vi.fn<() => void>(),
     setTrimLength: vi.fn<(seconds: number) => void>(),
+    resetTrim: vi.fn<() => void>(),
     setFrameRate: vi.fn<VideoEdit["setFrameRate"]>(),
     setCrop: vi.fn<(crop: CropRect) => void>(),
+    resetCrop: vi.fn<() => void>(),
     setCropActive: vi.fn<(active: boolean) => void>(),
     setMaskActive: vi.fn<(active: boolean) => void>(),
     selectMask: vi.fn<(maskId: string | null) => void>(),
@@ -68,6 +71,8 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     setMaskRect: vi.fn<(maskId: string, rect: CropRect) => void>(),
     setMaskMode: vi.fn<(mode: MaskMode) => void>(),
     setMaskStrength: vi.fn<(strength: number) => void>(),
+    setMaskModeFor: vi.fn<(maskId: string, mode: MaskMode) => void>(),
+    setMaskStrengthFor: vi.fn<(maskId: string, strength: number) => void>(),
     removeMask: vi.fn<(maskId: string) => void>(),
     clearMasks: vi.fn<() => void>(),
     selectAspect: vi.fn<(aspectId: string) => void>(),
@@ -75,6 +80,7 @@ function makeEdit(overrides: Partial<VideoEdit> = {}): VideoEdit {
     setSpeed: vi.fn<(speed: number) => void>(),
     setEffect: vi.fn<VideoEdit["setEffect"]>(),
     setScale: vi.fn<(scale: number) => void>(),
+    setFit: vi.fn<(fit: SizeFit | null) => void>(),
     setVolume: vi.fn<(volume: number) => void>(),
     adjust: makeAdjustControls({ values: draft.adjust }),
     seekTo: vi.fn<(seconds: number) => void>(),
@@ -99,401 +105,191 @@ function renderPanel(
     ...overrides,
   };
 
-  // In the dialog's stage slot, where the panel shows its hint.
-  render(<VideoEditPanel {...props} />, { wrapper: stageHintSlot().wrapper });
+  render(<VideoEditPanel {...props} />);
   return props;
 }
 
-/** Matches on the prefix: a tool holding a value reads "Speed, changed". */
 const tool = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
 
 describe("VideoEditPanel", () => {
   describe("tools", () => {
-    it("opens on the trim tool with the others collapsed", () => {
+    it("opens on Trim with seven rail tools and shows one tool panel at a time", () => {
       renderPanel(makeEdit());
 
       expect(tool("Trim")).toHaveAttribute("aria-selected", "true");
-      expect(tool("Speed")).toHaveAttribute("aria-selected", "false");
-      expect(screen.queryByRole("textbox", { name: "Speed" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Set in" })).toBeInTheDocument();
-    });
-
-    it("shows one tool at a time", () => {
-      renderPanel(makeEdit());
+      expect(screen.getByRole("button", { name: "Start here" })).toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "Exact speed" })).not.toBeInTheDocument();
 
       fireEvent.click(tool("Speed"));
 
-      expect(screen.getByRole("textbox", { name: "Speed" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Set in" })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Exact speed" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Start here" })).not.toBeInTheDocument();
     });
 
-    it("explains the open tool, and says nothing where the controls speak for themselves", () => {
-      renderPanel(makeEdit());
-      expect(screen.getByText(/follow the playhead/)).toBeInTheDocument();
-      // With the keys a focused trim handle takes, since the handles do not show them.
-      expect(screen.getByText("To the start or end")).toBeInTheDocument();
-
-      fireEvent.click(tool("Volume"));
-      expect(screen.queryByText(/follow the playhead/)).not.toBeInTheDocument();
-      expect(screen.getByText(/whole clip/)).toBeInTheDocument();
-
-      fireEvent.click(tool("Color"));
-      expect(screen.queryByText(/whole clip/)).not.toBeInTheDocument();
-    });
-
-    it("brings the crop handles out with the crop tool, and puts them away after", () => {
+    it("arms crop, mask, and color overlays only while their tools are active", () => {
       const edit = makeEdit();
       renderPanel(edit);
+
+      expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
+      expect(edit.setMaskActive).toHaveBeenLastCalledWith(false);
 
       fireEvent.click(tool("Crop"));
       expect(edit.setCropActive).toHaveBeenLastCalledWith(true);
 
-      fireEvent.click(tool("Volume"));
-      expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
-    });
-
-    it("arms the tool it opens on, rather than waiting to be switched away and back", () => {
-      const edit = makeEdit();
-
-      renderPanel(edit);
-
-      // Trim owns no gizmo, so opening on it stows both.
-      expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
-      expect(edit.setMaskActive).toHaveBeenLastCalledWith(false);
-    });
-
-    it("brings the region handles out with the blur tool", () => {
-      const edit = makeEdit();
-      renderPanel(edit);
-
-      fireEvent.click(tool("Blur"));
+      fireEvent.click(tool("Masks"));
       expect(edit.setMaskActive).toHaveBeenLastCalledWith(true);
       expect(edit.setCropActive).toHaveBeenLastCalledWith(false);
 
-      fireEvent.click(tool("Crop"));
+      fireEvent.click(tool("Color"));
+      expect(edit.adjust.setActive).toHaveBeenLastCalledWith(true);
       expect(edit.setMaskActive).toHaveBeenLastCalledWith(false);
-    });
-
-    it("marks a tool whose value is no longer the default", () => {
-      // The whole point of collapsing them: nothing may hide behind a closed tool.
-      const draft = { ...emptyDraft(12), speed: 2 };
-      renderPanel(makeEdit({ draft }));
-
-      expect(screen.getByRole("tab", { name: "Speed, changed" })).toBeInTheDocument();
-      expect(tool("Crop")).toBeInTheDocument();
     });
 
     it.each([
       ["Trim", { trimEnd: 8 }],
-      ["Crop & size", { crop: { x: 0, y: 0, width: 0.5, height: 1 } }],
+      ["Crop", { crop: { x: 0, y: 0, width: 0.5, height: 1 } }],
       ["Speed", { speed: 2 }],
-      ["Crop & size", { scale: 0.5 }],
-      ["Blur", { masks: [newMaskDraft("blur", 0.12, 0)] }],
+      ["Crop", { scale: 0.5 }],
+      ["Masks", { masks: [newMaskDraft("blur", 0.12, 0)] }],
       ["Color", { adjust: { ...RESTING_ADJUST, definition: 0.4 } }],
       ["Effects", { effect: { preset: "glacier" as const, strength: 1 } }],
     ])("marks %s when it holds a value", (label, overrides) => {
       renderPanel(makeEdit({ draft: { ...emptyDraft(12), ...overrides } }));
-
       expect(screen.getByRole("tab", { name: `${label}, changed` })).toBeInTheDocument();
-    });
-
-    it("names every tool plainly while each is at its default", () => {
-      renderPanel(makeEdit());
-
-      expect(screen.getByRole("tab", { name: "Effects" })).toBeInTheDocument();
-      expect(screen.queryByRole("tab", { name: /, changed$/ })).not.toBeInTheDocument();
     });
   });
 
-  describe("the output readout", () => {
-    it("stays visible whichever tool is open", () => {
-      renderPanel(makeEdit({ outputWidth: 960, outputHeight: 540, outputSeconds: 4 }));
-
-      const shown = () => screen.getByText("960 × 540");
-      expect(shown()).toBeInTheDocument();
-      fireEvent.click(tool("Crop"));
-      expect(shown()).toBeInTheDocument();
-    });
-
-    it("reports the source and what it will become", () => {
-      renderPanel(makeEdit({ outputWidth: 960, outputHeight: 540, outputSeconds: 4 }));
+  describe("output readout and change chips", () => {
+    it("reports source and output dimensions, duration, and removable mask chip", async () => {
+      const user = userEvent.setup();
+      const edit = makeEdit({
+        outputWidth: 960,
+        outputHeight: 540,
+        outputSeconds: 4,
+        draft: { ...emptyDraft(12), masks: [newMaskDraft("blur", 0.12, 0)] },
+      });
+      renderPanel(edit);
 
       expect(screen.getByText("1920 × 1080")).toBeInTheDocument();
       expect(screen.getByText("960 × 540")).toBeInTheDocument();
       expect(screen.getByText(/0:04.000/)).toBeInTheDocument();
-    });
+      expect(screen.getByRole("button", { name: "1 mask" })).toBeInTheDocument();
 
-    it("counts the regions in the readout", () => {
-      renderPanel(
-        makeEdit({ draft: { ...emptyDraft(12), masks: [newMaskDraft("blur", 0.12, 0)] } }),
-      );
-
-      expect(screen.getByText("1 masked region")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Remove 1 mask" }));
+      expect(edit.clearMasks).toHaveBeenCalled();
     });
 
     it("says the timeline is still loading before metadata lands", () => {
       renderPanel(makeEdit({ ready: false }));
-
       expect(screen.getByText("The timeline loads with the video.")).toBeInTheDocument();
     });
   });
 
   describe("controls", () => {
-    it("takes the in and out points from the playhead", () => {
-      const edit = makeEdit();
+    it("takes in/out points from the playhead and trims via length presets", () => {
+      const edit = makeEdit({ duration: 8, draft: { ...emptyDraft(8), trimStart: 1, trimEnd: 5 } });
       renderPanel(edit);
 
-      fireEvent.click(screen.getByRole("button", { name: "Set in" }));
-      fireEvent.click(screen.getByRole("button", { name: "Set out" }));
-
+      fireEvent.click(screen.getByRole("button", { name: "Start here" }));
+      fireEvent.click(screen.getByRole("button", { name: "End here" }));
       expect(edit.setTrimStartAtPlayhead).toHaveBeenCalled();
       expect(edit.setTrimEndAtPlayhead).toHaveBeenCalled();
-    });
 
-    it("trims to a length from a preset", () => {
-      const edit = makeEdit();
-      renderPanel(edit);
+      expect(screen.getByRole("button", { name: "4 s" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "7 s" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "9 s" })).toBeDisabled();
 
-      fireEvent.click(screen.getByRole("radio", { name: "5s" }));
-
+      fireEvent.click(screen.getByRole("button", { name: "5 s" }));
       expect(edit.setTrimLength).toHaveBeenCalledWith(5);
     });
 
-    it("presses the length the range already has, and offers none the clip is too short for", () => {
-      const draft = { ...emptyDraft(8), trimStart: 1, trimEnd: 5 };
-      renderPanel(makeEdit({ draft, duration: 8 }));
-
-      expect(screen.getByRole("radio", { name: "4s" })).toBeChecked();
-      expect(screen.getByRole("radio", { name: "3s" })).not.toBeChecked();
-      expect(screen.getByRole("radio", { name: "7s" })).toBeEnabled();
-      expect(screen.getByRole("radio", { name: "9s" })).toBeDisabled();
-    });
-
-    it("takes any typed speed, applied on Enter", async () => {
+    it("sets speed from exact Rate field or slider, and sets Frame rate", async () => {
       const user = userEvent.setup();
       const edit = makeEdit();
       renderPanel(edit);
 
       fireEvent.click(tool("Speed"));
-      const field = screen.getByRole("textbox", { name: "Speed" });
-      expect(field).toHaveValue("1×");
+      const field = screen.getByRole("textbox", { name: "Exact speed" });
       await user.clear(field);
-      await user.type(field, "1.37");
-      expect(edit.setSpeed).not.toHaveBeenCalled();
-      await user.keyboard("{Enter}");
+      await user.type(field, "1.37{Enter}");
+      expect(edit.setSpeed).toHaveBeenLastCalledWith(1.37);
 
-      expect(edit.setSpeed).toHaveBeenCalledWith(1.37);
-    });
-
-    it("keeps a typed speed between a quarter and quadruple", async () => {
-      const user = userEvent.setup();
-      const edit = makeEdit();
-      renderPanel(edit);
-
-      fireEvent.click(tool("Speed"));
-      const field = screen.getByRole("textbox", { name: "Speed" });
-      await user.clear(field);
-      await user.type(field, "6x{Enter}");
-      expect(edit.setSpeed).toHaveBeenLastCalledWith(4);
-
-      await user.clear(field);
-      await user.type(field, "0.1{Enter}");
-      expect(edit.setSpeed).toHaveBeenLastCalledWith(0.25);
-    });
-
-    it("locks the speed field while Apply runs", () => {
-      const edit = makeEdit();
-      const onRevertRequested = vi.fn<() => void>();
-      const { rerender } = render(
-        <VideoEditPanel edit={edit} busy={false} onRevertRequested={onRevertRequested} />,
-        { wrapper: stageHintSlot().wrapper },
-      );
-
-      fireEvent.click(tool("Speed"));
-      rerender(
-        <VideoEditPanel
-          edit={{ ...edit, applying: true }}
-          busy={false}
-          onRevertRequested={onRevertRequested}
-        />,
-      );
-
-      expect(screen.getByRole("textbox", { name: "Speed" })).toBeDisabled();
-    });
-
-    it("sets a frame rate for the saved file and says how many frames it keeps", () => {
-      const edit = makeEdit();
-      renderPanel(edit);
-
-      fireEvent.click(tool("Speed"));
       const rates = within(screen.getByRole("radiogroup", { name: "Frame rate" }));
-      expect(rates.getAllByRole("radio").map(optionText)).toEqual([
-        "Source",
-        "16 fps",
-        "24 fps",
-        "25 fps",
-        "30 fps",
-      ]);
-      expect(rates.getByRole("radio", { name: "Source" })).toBeChecked();
-
-      fireEvent.click(rates.getByRole("radio", { name: "16 fps" }));
+      expect(rates.getAllByRole("radio").map(optionText)).toEqual(["Keep", "16", "24", "25", "30"]);
+      fireEvent.click(rates.getByRole("radio", { name: "16" }));
       expect(edit.setFrameRate).toHaveBeenCalledWith(16);
     });
 
-    it("counts the saved frames at the chosen rate", () => {
+    it("counts saved frames at the chosen frame rate and shows the fps chip", () => {
       renderPanel(makeEdit({ draft: { ...emptyDraft(12), frameRate: 16 }, outputSeconds: 5 }));
 
       fireEvent.click(tool("Speed, changed"));
 
       expect(screen.getByText(/Saves 80 frames at 16 fps/)).toBeInTheDocument();
-      expect(screen.getByText("16 fps", { selector: ".edit-panel__output *" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "16 fps" })).toBeInTheDocument();
     });
 
-    it("shows the draft's speed and marks the active scale preset", () => {
-      const draft = { ...emptyDraft(12), speed: 2, scale: 0.5 };
-      renderPanel(makeEdit({ draft }));
-
-      fireEvent.click(tool("Speed"));
-      expect(screen.getByRole("textbox", { name: "Speed" })).toHaveValue("2×");
-
-      fireEvent.click(tool("Crop"));
-      expect(screen.getByRole("radio", { name: "50%" })).toBeChecked();
-    });
-
-    it("offers a free rectangle and a shape for each orientation, and no position fields", () => {
-      renderPanel(makeEdit());
-
-      fireEvent.click(tool("Crop"));
-
-      const shapes = within(screen.getByRole("combobox", { name: "Aspect" }))
-        .getAllByRole("option")
-        .map((option) => option.textContent);
-      expect(shapes).toEqual([
-        "Original",
-        "Free",
-        "1:1",
-        "4:3",
-        "3:4",
-        "3:2",
-        "2:3",
-        "16:9",
-        "9:16",
-      ]);
-      expect(screen.queryByLabelText("X")).not.toBeInTheDocument();
-    });
-
-    it("sets both output dimensions, either one moving the other", () => {
-      const edit = makeEdit({ outputWidth: 1920, outputHeight: 1080 });
-      renderPanel(edit);
-      const output = (side: "W" | "H") =>
-        within(screen.getByRole("group", { name: "Output" })).getByLabelText(side);
-
-      fireEvent.click(tool("Crop"));
-      expect(output("W")).toHaveValue(1920);
-      expect(output("H")).toHaveValue(1080);
-
-      fireEvent.change(output("H"), { target: { value: "540" } });
-      expect(edit.setScale).toHaveBeenLastCalledWith(0.5);
-
-      fireEvent.change(output("W"), { target: { value: "480" } });
-      expect(edit.setScale).toHaveBeenLastCalledWith(0.25);
-    });
-
-    it("sizes the crop in even pixels, as the encoder and the frame's readout do", async () => {
+    it("sizes crops in even pixels and updates output dimensions", async () => {
       const user = userEvent.setup();
-      // 0.5003 of 1920 is 960.6: the frame truncates it to 960, never rounds it to 961.
       const draft = { ...emptyDraft(12), crop: { x: 0, y: 0, width: 0.5003, height: 1 } };
       const edit = makeEdit({ draft, aspectId: "free", aspectRatio: null });
       renderPanel(edit);
+
       fireEvent.click(tool("Crop"));
-      const crop = within(screen.getByRole("group", { name: "Crop" }));
+      const cropW = screen.getByRole("textbox", { name: "Crop width" });
+      expect(cropW).toHaveValue("960");
 
-      expect(crop.getByLabelText("W")).toHaveValue(960);
-
-      // An odd side snaps to even, and a third of the height reads back exactly.
-      await user.clear(crop.getByLabelText("H"));
-      await user.type(crop.getByLabelText("H"), "360");
-      await user.tab();
-      const set = vi.mocked(edit.setCrop).mock.lastCall?.[0];
-      expect(Math.trunc((set!.height * 1080) / 2) * 2).toBe(360);
-      await user.clear(crop.getByLabelText("W"));
-      await user.type(crop.getByLabelText("W"), "641");
-      await user.tab();
+      await user.clear(cropW);
+      await user.type(cropW, "641{Enter}");
       expect(vi.mocked(edit.setCrop).mock.lastCall?.[0].width).toBeCloseTo(642 / 1920, 5);
+
+      const outH = screen.getByRole("textbox", { name: "Output height" });
+      await user.clear(outH);
+      await user.type(outH, "540{Enter}");
+      expect(edit.setScale).toHaveBeenLastCalledWith(0.5);
     });
 
-    it("changes the volume from a preset, mute included", () => {
+    it("adjusts volume via slider and mutes via the Mute switch", async () => {
+      const user = userEvent.setup();
       const edit = makeEdit();
       renderPanel(edit);
 
       fireEvent.click(tool("Volume"));
-      const volumes = within(screen.getByRole("radiogroup", { name: "Volume" }))
-        .getAllByRole("radio")
-        .map(optionText);
-      expect(volumes).toEqual(["Mute", "25%", "50%", "100%", "150%", "200%"]);
+      fireEvent.change(screen.getByRole("slider", { name: "Volume" }), {
+        target: { value: "150" },
+      });
+      expect(edit.setVolume).toHaveBeenCalledWith(1.5);
 
-      fireEvent.click(screen.getByRole("radio", { name: "Mute" }));
+      await user.click(screen.getByRole("switch", { name: /Mute/ }));
       expect(edit.setVolume).toHaveBeenCalledWith(0);
     });
 
-    it("marks the active volume preset", () => {
-      renderPanel(makeEdit({ draft: { ...emptyDraft(12), volume: 1.5 } }));
+    it("steps frames from the stage control bar", async () => {
+      const user = userEvent.setup();
+      const edit = makeEdit({ playheadTime: 1, frameDuration: 1 / 24 });
+      renderPanel(edit, { stage: <div data-testid="video-stage" /> });
 
-      fireEvent.click(tool("Volume"));
-      expect(screen.getByRole("radio", { name: "150%" })).toBeChecked();
-      expect(screen.getByRole("radio", { name: "100%" })).not.toBeChecked();
-    });
+      await user.click(screen.getByRole("button", { name: "Next frame" }));
+      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(1 + 1 / 24, 5);
 
-    it("moves a tool from the dial and arms the preview's inspect mode", () => {
-      const edit = makeEdit();
-      renderPanel(edit);
-
-      fireEvent.click(tool("Color"));
-      fireEvent.keyDown(screen.getByRole("slider", { name: "Exposure" }), { key: "ArrowLeft" });
-
-      expect(edit.adjust.set).toHaveBeenCalledWith("exposure", -0.01);
-      expect(edit.adjust.setActive).toHaveBeenLastCalledWith(true);
+      await user.click(screen.getByRole("button", { name: "Previous frame" }));
+      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(1 - 1 / 24, 5);
     });
   });
 
   describe("actions", () => {
-    it("stays in place when the tool changes", () => {
-      renderPanel(makeEdit({ dirty: true }));
-
-      fireEvent.click(tool("Crop"));
-
-      expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
-      expect(screen.getByRole("button", { name: "Reset" })).toBeEnabled();
-    });
-
-    it("counts the render down as a percentage, with a cancel beside it", () => {
+    it("counts the render down as a percentage with Cancel and locks when busy", () => {
       const edit = makeEdit({ applying: true, progress: 0.4 });
       renderPanel(edit);
 
       const readout = screen.getByRole("progressbar", { name: "Rendering" });
       expect(readout).toHaveAttribute("aria-valuenow", "40");
       expect(readout).toHaveTextContent("40%");
-      expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
-
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(edit.cancel).toHaveBeenCalled();
-    });
 
-    it("names no number when the output length could not be predicted", () => {
-      // The spinner carries it alone rather than inventing a position.
-      renderPanel(makeEdit({ applying: true, progress: null }));
-
-      const readout = screen.getByRole("progressbar", { name: "Rendering" });
-      expect(readout).not.toHaveAttribute("aria-valuenow");
-      expect(readout).toHaveTextContent("Rendering");
-      expect(readout.textContent).not.toMatch(/%/);
-    });
-
-    it("locks every control while other dialog work is in flight", () => {
       renderPanel(makeEdit({ dirty: true }), { busy: true });
-
-      expect(tool("Speed")).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Set in" })).toBeDisabled();
+      expect(screen.getAllByRole("tab", { name: /^Speed/ }).at(-1)).toBeDisabled();
       expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     });
   });

@@ -54,14 +54,21 @@ function maskId(): string {
 }
 
 /** Stepped off the last one: a second region dropped on the same spot would look like no region. */
-export function newMaskDraft(mode: MaskMode, strength: number, placed: number): MaskDraft {
+export function newMaskDraft(
+  mode: MaskMode,
+  strength: number,
+  placed: number,
+  rect?: CropRect,
+): MaskDraft {
   const offset = CASCADE_STEP * (placed % CASCADE_LENGTH);
+  const target = rect ?? {
+    ...NEW_MASK_RECT,
+    x: NEW_MASK_RECT.x + offset,
+    y: NEW_MASK_RECT.y + offset,
+  };
   return {
     id: maskId(),
-    rect: clampCrop(
-      { ...NEW_MASK_RECT, x: NEW_MASK_RECT.x + offset, y: NEW_MASK_RECT.y + offset },
-      MIN_MASK_FRACTION,
-    ),
+    rect: clampCrop(target, MIN_MASK_FRACTION),
     mode,
     strength,
   };

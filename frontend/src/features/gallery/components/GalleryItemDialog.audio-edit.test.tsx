@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH } from "@/test/fixtures";
@@ -186,7 +186,7 @@ describe("GalleryItemDialog audio editing", () => {
     const { panel } = await openEditMode(user);
 
     await user.click(within(panel).getByRole("tab", { name: "Speed" }));
-    const field = within(panel).getByRole("textbox", { name: "Speed" });
+    const field = within(panel).getByRole("textbox", { name: "Exact speed" });
     await user.clear(field);
     await user.type(field, "1.37{Enter}");
     await user.click(within(panel).getByRole("button", { name: "Apply" }));
@@ -202,11 +202,9 @@ describe("GalleryItemDialog audio editing", () => {
 
     expect(within(panel).getByRole("button", { name: "Apply" })).toBeDisabled();
     await user.click(within(panel).getByRole("tab", { name: "Fades" }));
-    await user.click(
-      within(within(panel).getByRole("radiogroup", { name: "Fade out" })).getByRole("radio", {
-        name: "2s",
-      }),
-    );
+    fireEvent.change(within(panel).getByRole("slider", { name: "Fade out" }), {
+      target: { value: "2" },
+    });
     await user.click(within(panel).getByRole("tab", { name: "Volume" }));
     await user.click(within(panel).getByRole("radio", { name: "Limit peaks" }));
     await user.click(within(panel).getByRole("button", { name: "Apply" }));
@@ -236,7 +234,7 @@ describe("GalleryItemDialog audio editing", () => {
         "5",
       ),
     );
-    await user.click(within(panel).getByRole("button", { name: "Revert original" }));
+    await user.click(within(panel).getByRole("button", { name: "Revert" }));
     await user.click(await screen.findByRole("button", { name: "Restore" }));
 
     await waitFor(() => expect(revertMock).toHaveBeenCalledWith(PATH));
@@ -248,9 +246,9 @@ describe("GalleryItemDialog audio editing", () => {
     const { dialog, panel } = await openEditMode(user);
 
     await user.click(within(panel).getByRole("tab", { name: "Clean" }));
-    const dial = within(panel).getByRole("slider", { name: "Noise reduction" });
-    dial.focus();
-    await user.keyboard("{ArrowRight}");
+    fireEvent.change(within(panel).getByRole("slider", { name: "Noise reduction" }), {
+      target: { value: "1" },
+    });
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalledTimes(1));
     expect(prepareMock.mock.calls[0][0]).toEqual({

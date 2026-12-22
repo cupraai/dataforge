@@ -4,6 +4,7 @@ import {
   editsAsIdeogram,
   ideogramBoxes,
   ideogramIssues,
+  updateIdeogramBox,
 } from "./ideogramCaption";
 
 const LAYOUT = '"compositional_deconstruction": {"background": "", "elements": []}';
@@ -149,8 +150,8 @@ describe("ideogramBoxes", () => {
     ]);
 
     expect(ideogramBoxes(text)).toEqual([
-      { index: 1, top: 30, left: 50, bottom: 140, right: 950 },
-      { index: 2, top: 500, left: 900, bottom: 600, right: 1000 },
+      { index: 1, top: 30, left: 50, bottom: 140, right: 950, desc: "Sign" },
+      { index: 2, top: 500, left: 900, bottom: 600, right: 1000, desc: "A car" },
     ]);
   });
 
@@ -240,5 +241,44 @@ describe("Ideogram edit instructions", () => {
       'Kept content 1 type "object_remove" is not one Ideogram knows there',
       "style_change_instructions is not a list",
     ]);
+  });
+});
+
+describe("updateIdeogramBox", () => {
+  it("updates only the targeted element bbox while preserving formatting and clamping 0-1000", () => {
+    const source = [
+      "{",
+      '  "high_level_description": "A street.",',
+      '  "compositional_deconstruction": {',
+      '    "background": "Brick wall.",',
+      '    "elements": [',
+      '      { "type": "obj", "bbox": [100, 200, 400, 600], "desc": "Sign" },',
+      '      { "type": "obj", "bbox": [500, 500, 900, 900], "desc": "Bicycle" }',
+      "    ]",
+      "  }",
+      "}",
+    ].join("\n");
+
+    const updated = updateIdeogramBox(source, 1, {
+      top: -20,
+      left: 120.4,
+      bottom: 850.6,
+      right: 1200,
+    });
+
+    expect(updated).not.toBeNull();
+    expect(updated).toContain('{ "type": "obj", "bbox": [100, 200, 400, 600], "desc": "Sign" }');
+    expect(updated).toContain('{ "type": "obj", "bbox": [0, 120, 851, 1000], "desc": "Bicycle" }');
+    expect(ideogramBoxes(updated!)).toEqual([
+      { index: 0, top: 100, left: 200, bottom: 400, right: 600, desc: "Sign" },
+      { index: 1, top: 0, left: 120, bottom: 851, right: 1000, desc: "Bicycle" },
+    ]);
+  });
+
+  it("returns null for non-Ideogram or malformed JSON", () => {
+    expect(
+      updateIdeogramBox("plain text", 0, { top: 0, left: 0, bottom: 10, right: 10 }),
+    ).toBeNull();
+    expect(updateIdeogramBox("{broken", 0, { top: 0, left: 0, bottom: 10, right: 10 })).toBeNull();
   });
 });

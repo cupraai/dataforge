@@ -1,80 +1,74 @@
-import { useTabList } from "@/shared/hooks/useTabList";
-import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useColorSample } from "@/features/gallery/hooks/useColorSample";
+import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
+import {
+  changedAdjustCount,
+  formatEffect,
+  isAdjustIdentity,
+} from "@/features/gallery/lib/colorAdjust";
 import { isIdentityCrop } from "@/features/gallery/lib/crop";
 import {
   formatRotation,
   scaleForTargetHeight,
-  swapsAxes,
   scaleForTargetWidth,
+  swapsAxes,
 } from "@/features/gallery/lib/imageEdit";
-import { describeMasks } from "@/features/gallery/lib/mask";
-import { describeFills } from "@/features/gallery/lib/fillMask";
-import { isAdjustIdentity } from "@/features/gallery/lib/colorAdjust";
 import {
   iconCrop,
-  iconFlipHorizontal,
-  iconFlipVertical,
   iconOpacity,
   iconPaintBucket,
-  iconPalette,
-  iconRotateCcw,
-  iconRotateCw,
+  iconSliders,
   iconSwatchBook,
 } from "@/shared/icons";
-import { Icon } from "@/shared/ui/Icon";
-import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
-import { EffectTools, LookOutput } from "./EffectTools";
+import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
 import { AdjustTools } from "./AdjustTools";
-import { FillTools } from "./FillTools";
 import {
   ApplyProgress,
-  AspectTools,
-  BlurTools,
-  EditActions,
-  OutputChange,
+  CropAndSizeTools,
+  MaskTools,
   OutputNote,
-  OutputPart,
-  PresetButton,
-  SizeTools,
-  ToolHint,
-  ToolPresets,
-  ToolTabs,
-  type EditTool,
+  OutputSummary,
 } from "./EditPanelParts";
-import {
-  BLUR_HINT,
-  EFFECTS_HINT,
-  CROP_HINT,
-  type ToolHintEntry,
-} from "@/features/gallery/lib/toolHints";
+import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
+import { EffectTools } from "./EffectTools";
+import { FillTools } from "./FillTools";
 
-type ToolId = "crop" | "blur" | "rotate" | "effects" | "adjust" | "fill";
+type ToolId = "crop" | "color" | "effects" | "masks" | "fill";
 
-const TOOLS: ReadonlyArray<EditTool<ToolId>> = [
-  { id: "crop", label: "Crop & size", icon: iconCrop },
-  { id: "rotate", label: "Rotate", icon: iconRotateCw },
-  { id: "adjust", label: "Color", icon: iconPalette },
-  { id: "effects", label: "Effects", icon: iconSwatchBook },
-  { id: "blur", label: "Blur", icon: iconOpacity },
-  { id: "fill", label: "Fill", icon: iconPaintBucket },
+const TOOLS: ReadonlyArray<EditorRailTool<ToolId>> = [
+  { id: "crop", railLabel: "Crop", title: "Crop and size", icon: iconCrop },
+  { id: "color", railLabel: "Color", title: "Color", icon: iconSliders },
+  { id: "effects", railLabel: "Effects", title: "Effects", icon: iconSwatchBook },
+  { id: "masks", railLabel: "Masks", title: "Masks", icon: iconOpacity },
+  { id: "fill", railLabel: "Fill", title: "Generative fill", icon: iconPaintBucket },
 ];
-
-// Color and Fill have their own, which follow the wand and the generation.
-const HINTS: Partial<Record<ToolId, ToolHintEntry>> = {
-  crop: CROP_HINT,
-  rotate: { message: "Turns go in quarter steps; flips mirror the picture." },
-  effects: EFFECTS_HINT,
-  blur: BLUR_HINT,
-};
 
 interface ImageEditPanelProps {
   edit: ImageEdit;
   busy: boolean;
   onRevertRequested: () => void;
+  /** File name shown bold in the 54px footer. */
+  fileName?: string;
+  /** Preview URL sampled for the live ColorGraph and Effects thumbnails. */
+  sampleSrc?: string;
+  /** Media stage rendered inside the center well; omitted in compact hosts. */
+  stage?: ReactNode;
+  comparing?: boolean;
+  onCompareChange?: (comparing: boolean) => void;
+  onClose?: () => void;
 }
 
-export function ImageEditPanel({ edit, busy, onRevertRequested }: ImageEditPanelProps) {
+export function ImageEditPanel({
+  edit,
+  busy,
+  onRevertRequested,
+  fileName,
+  sampleSrc,
+  stage,
+  comparing = false,
+  onCompareChange,
+  onClose,
+}: ImageEditPanelProps) {
   const [activeTool, setActiveTool] = useState<ToolId>("crop");
 
   const locked = !edit.ready || busy || edit.applying;
@@ -82,172 +76,224 @@ export function ImageEditPanel({ edit, busy, onRevertRequested }: ImageEditPanel
     () => ({ width: edit.sourceWidth, height: edit.sourceHeight }),
     [edit.sourceHeight, edit.sourceWidth],
   );
+
+  const cropped = !isIdentityCrop(edit.draft.crop);
+  const rotatedOrFlipped = edit.draft.rotate !== 0 || edit.draft.mirrorH || edit.draft.mirrorV;
+  const resized = edit.draft.fit !== null || Math.abs(edit.draft.scale - 1) > 1e-6;
+  const adjustCount = changedAdjustCount(edit.draft.adjust);
+
   const modified: Record<ToolId, boolean> = {
-    crop: !isIdentityCrop(edit.draft.crop) || edit.draft.scale !== 1 || edit.draft.fit !== null,
-    blur: edit.draft.masks.length > 0,
-    rotate: edit.draft.rotate !== 0 || edit.draft.mirrorH || edit.draft.mirrorV,
-    adjust: !isAdjustIdentity(edit.draft.adjust),
+    crop: cropped || rotatedOrFlipped || resized,
+    color: !isAdjustIdentity(edit.draft.adjust),
     effects: Boolean(edit.draft.effect),
+    masks: edit.draft.masks.length > 0,
     fill: edit.draft.fills.length > 0,
   };
 
   const { setCropActive, setMaskActive, setFillActive } = edit;
-  const { setActive: setAdjustActive } = edit.adjust;
+  const { setActive: setAdjustActive, setComparing: setAdjustComparing } = edit.adjust;
 
   // Keyed on the tool rather than on the click, or the one the panel opens on is never armed.
   useEffect(() => {
     setCropActive(activeTool === "crop");
-    setMaskActive(activeTool === "blur");
-    setAdjustActive(activeTool === "adjust");
+    setMaskActive(activeTool === "masks");
+    setAdjustActive(activeTool === "color");
     setFillActive(activeTool === "fill");
   }, [activeTool, setAdjustActive, setCropActive, setFillActive, setMaskActive]);
 
-  const toolTabs = useTabList(
-    TOOLS.map((tool) => tool.id),
-    activeTool,
-    setActiveTool,
+  const sample = useColorSample({
+    imageSrc: sampleSrc,
+    active: edit.ready && (activeTool === "color" || activeTool === "effects"),
+  });
+
+  const handleCompareChange = useCallback(
+    (next: boolean) => {
+      onCompareChange?.(next);
+      setAdjustComparing(next);
+    },
+    [onCompareChange, setAdjustComparing],
   );
 
+  const chips = useMemo<EditorChangeChip<ToolId>[]>(() => {
+    const list: EditorChangeChip<ToolId>[] = [];
+    if (cropped) {
+      list.push({
+        key: "crop",
+        label: "Crop",
+        tool: "crop",
+        onRemove: () => {
+          if (edit.resetCrop) edit.resetCrop();
+          else edit.selectAspect("original");
+        },
+      });
+    }
+    if (rotatedOrFlipped) {
+      const parts = [
+        edit.draft.rotate !== 0 ? `Turn ${formatRotation(edit.draft.rotate)}` : null,
+        edit.draft.mirrorH || edit.draft.mirrorV ? "Flip" : null,
+      ].filter(Boolean);
+      list.push({
+        key: "rotate",
+        label: parts.join(", "),
+        tool: "crop",
+        onRemove: () => edit.resetRotateAndFlip?.(),
+      });
+    }
+    if (resized) {
+      const sizeLabel = edit.draft.fit
+        ? `${edit.draft.fit.megapixels.toFixed(2)} MP`
+        : `Scale ${Math.round(edit.draft.scale * 100)}%`;
+      list.push({
+        key: "size",
+        label: sizeLabel,
+        tool: "crop",
+        onRemove: () => edit.setScale(1),
+      });
+    }
+    if (adjustCount > 0) {
+      list.push({
+        key: "color",
+        label: `Color, ${adjustCount}`,
+        tool: "color",
+        onRemove: edit.adjust.reset,
+      });
+    }
+    if (edit.draft.effect) {
+      list.push({
+        key: "effects",
+        label: formatEffect(edit.draft.effect),
+        tool: "effects",
+        onRemove: () => edit.setEffect(null),
+      });
+    }
+    if (edit.draft.masks.length > 0) {
+      const n = edit.draft.masks.length;
+      list.push({
+        key: "masks",
+        label: n === 1 ? "1 mask" : `${n} masks`,
+        tool: "masks",
+        onRemove: edit.clearMasks,
+      });
+    }
+    if (edit.draft.fills.length > 0) {
+      const n = edit.draft.fills.length;
+      list.push({
+        key: "fills",
+        label: n === 1 ? "1 fill" : `${n} fills`,
+        tool: "fill",
+        onRemove: () => {
+          if (edit.clearFills) edit.clearFills();
+          else edit.undoFill();
+        },
+      });
+    }
+    return list;
+  }, [adjustCount, cropped, edit, resized, rotatedOrFlipped]);
+
+  const anyChanged = Object.values(modified).some(Boolean);
+
   return (
-    <div className="edit-panel" role="group" aria-label="Image editing">
-      <div className="edit-panel__tabs-bar">
-        <ToolTabs tabs={toolTabs} tools={TOOLS} modified={modified} disabled={locked} />
-      </div>
-
-      <div className="edit-panel__body" {...toolTabs.panelProps(activeTool)}>
-        <div className="edit-panel__tool-controls">
-          {activeTool === "crop" && (
-            <>
-              <AspectTools
-                aspectId={edit.aspectId}
-                crop={edit.draft.crop}
-                source={source}
-                ratio={edit.aspectRatio}
-                quarterTurn={swapsAxes(edit.draft.rotate)}
-                disabled={locked}
-                onSelect={edit.selectAspect}
-                onCrop={edit.setCrop}
-              />
-              <SizeTools
-                scale={edit.draft.scale}
-                fit={edit.draft.fit}
-                width={edit.outputWidth}
-                height={edit.outputHeight}
-                step={1}
-                disabled={locked}
-                onScale={edit.setScale}
-                onWidth={(width) =>
-                  edit.setScale(
-                    scaleForTargetWidth(source, edit.draft.crop, edit.draft.rotate, width),
-                  )
-                }
-                onHeight={(height) =>
-                  edit.setScale(
-                    scaleForTargetHeight(source, edit.draft.crop, edit.draft.rotate, height),
-                  )
-                }
-              />
-            </>
-          )}
-
-          {activeTool === "rotate" && (
-            <>
-              <ToolPresets label="Turn">
-                <PresetButton disabled={locked} onClick={edit.rotateCounterClockwise}>
-                  <Icon icon={iconRotateCcw} />
-                  Rotate left
-                </PresetButton>
-                <PresetButton disabled={locked} onClick={edit.rotateClockwise}>
-                  <Icon icon={iconRotateCw} />
-                  Rotate right
-                </PresetButton>
-              </ToolPresets>
-              <ToolPresets label="Mirror">
-                <PresetButton
-                  active={swapsAxes(edit.draft.rotate) ? edit.draft.mirrorV : edit.draft.mirrorH}
-                  disabled={locked}
-                  onClick={edit.toggleMirrorH}
-                >
-                  <Icon icon={iconFlipHorizontal} />
-                  Flip horizontal
-                </PresetButton>
-                <PresetButton
-                  active={swapsAxes(edit.draft.rotate) ? edit.draft.mirrorH : edit.draft.mirrorV}
-                  disabled={locked}
-                  onClick={edit.toggleMirrorV}
-                >
-                  <Icon icon={iconFlipVertical} />
-                  Flip vertical
-                </PresetButton>
-              </ToolPresets>
-            </>
-          )}
-
-          {activeTool === "adjust" && <AdjustTools controls={edit.adjust} disabled={locked} />}
-          {activeTool === "effects" && (
-            <EffectTools effect={edit.draft.effect} onChange={edit.setEffect} disabled={locked} />
-          )}
-
-          {activeTool === "blur" && (
-            <BlurTools masks={edit} hasRegions={modified.blur} disabled={locked} />
-          )}
-
-          {activeTool === "fill" && (
-            <FillTools
-              fill={edit.fill}
-              keptFills={edit.draft.fills.length}
-              disabled={locked}
-              onUndoFill={edit.undoFill}
-            />
-          )}
-        </div>
-
-        <ToolHint tools={TOOLS} activeTool={activeTool} hint={HINTS[activeTool]} />
-      </div>
-
-      <div className="edit-panel__footer">
-        <p className="edit-panel__output">
-          {edit.ready ? (
-            <>
-              <OutputChange
-                icon={iconCrop}
-                label="Size"
-                from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
-                to={formatDimensions(edit.outputWidth, edit.outputHeight)}
-                detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
-              />
-              {modified.fill && (
-                <OutputPart icon={iconPaintBucket}>
-                  {describeFills(edit.draft.fills.length)}
-                </OutputPart>
-              )}
-              {modified.blur && (
-                <OutputPart icon={iconOpacity}>{describeMasks(edit.draft.masks.length)}</OutputPart>
-              )}
-              {modified.rotate && (
-                <OutputPart icon={iconRotateCw}>
-                  {formatRotation(edit.draft.rotate)}
-                  {edit.draft.mirrorH && " mirrored"}
-                  {edit.draft.mirrorV && " flipped"}
-                </OutputPart>
-              )}
-              <LookOutput
-                effect={edit.draft.effect}
-                adjusted={modified.adjust}
-                previewAvailable={edit.adjust.previewAvailable}
-              />
-            </>
-          ) : (
-            <OutputNote>The tools load with the image.</OutputNote>
-          )}
-        </p>
-
-        {edit.applying ? (
-          <ApplyProgress label="Saving" />
+    <EditorWorkspace
+      label="Image editing"
+      fileName={fileName}
+      tools={TOOLS}
+      activeTool={activeTool}
+      onSelectTool={setActiveTool}
+      modified={modified}
+      locked={locked}
+      stage={stage}
+      canUndo={edit.canUndo}
+      canRedo={edit.canRedo}
+      onUndo={edit.undoDraft}
+      onRedo={edit.redoDraft}
+      comparing={comparing}
+      compareDisabled={!anyChanged}
+      onCompareChange={handleCompareChange}
+      output={
+        edit.ready ? (
+          <OutputSummary
+            from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
+            to={formatDimensions(edit.outputWidth, edit.outputHeight)}
+            detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
+          />
         ) : (
-          <EditActions edit={edit} disabled={locked} onRevertRequested={onRevertRequested} />
-        )}
-      </div>
-    </div>
+          <OutputNote>The tools load with the image.</OutputNote>
+        )
+      }
+      chips={chips}
+      hasBackup={edit.hasBackup}
+      dirty={edit.dirty}
+      pending={edit.pending}
+      applying={edit.applying}
+      applyingNode={<ApplyProgress label="Saving" />}
+      onApply={edit.apply}
+      onRevertRequested={onRevertRequested}
+      onClose={onClose}
+      onResetDraft={edit.resetDraft}
+    >
+      {activeTool === "crop" && (
+        <CropAndSizeTools
+          aspectId={edit.aspectId}
+          crop={edit.draft.crop}
+          source={source}
+          ratio={edit.aspectRatio}
+          quarterTurn={swapsAxes(edit.draft.rotate)}
+          scale={edit.draft.scale}
+          fit={edit.draft.fit}
+          outputWidth={edit.outputWidth}
+          outputHeight={edit.outputHeight}
+          disabled={locked}
+          onSelectAspect={edit.selectAspect}
+          onCrop={edit.setCrop}
+          onScale={edit.setScale}
+          onFit={edit.setFit}
+          onOutputWidth={(width) =>
+            edit.setScale(scaleForTargetWidth(source, edit.draft.crop, edit.draft.rotate, width))
+          }
+          onOutputHeight={(height) =>
+            edit.setScale(scaleForTargetHeight(source, edit.draft.crop, edit.draft.rotate, height))
+          }
+          orientationControls={{
+            mirrorHActive: swapsAxes(edit.draft.rotate) ? edit.draft.mirrorV : edit.draft.mirrorH,
+            mirrorVActive: swapsAxes(edit.draft.rotate) ? edit.draft.mirrorH : edit.draft.mirrorV,
+            onRotateLeft: edit.rotateCounterClockwise,
+            onRotateRight: edit.rotateClockwise,
+            onFlipH: edit.toggleMirrorH,
+            onFlipV: edit.toggleMirrorV,
+          }}
+        />
+      )}
+
+      {activeTool === "color" && (
+        <AdjustTools
+          controls={edit.adjust}
+          effect={edit.draft.effect}
+          samplePixels={sample.pixels}
+          disabled={locked}
+        />
+      )}
+
+      {activeTool === "effects" && (
+        <EffectTools
+          effect={edit.draft.effect}
+          sample={sample}
+          disabled={locked}
+          onChange={edit.setEffect}
+        />
+      )}
+
+      {activeTool === "masks" && (
+        <MaskTools masks={edit} regions={edit.draft.masks} disabled={locked} />
+      )}
+
+      {activeTool === "fill" && (
+        <FillTools
+          fill={edit.fill}
+          keptFills={edit.draft.fills.length}
+          disabled={locked}
+          onUndoFill={edit.undoFill}
+        />
+      )}
+    </EditorWorkspace>
   );
 }

@@ -1,354 +1,191 @@
-import { IconButton } from "@/shared/ui/IconButton";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useId, useMemo } from "react";
 import {
   adjustRange,
+  compileColorTransform,
   formatAdjustValue,
   isAdjustIdentity,
   type AdjustTool,
 } from "@/features/gallery/lib/colorAdjust";
-import { AUTO_ADJUST_DEFAULT_AMOUNT } from "@/shared/constants";
-import {
-  iconAdjustExposure,
-  iconAdjustBrilliance,
-  iconAdjustHighlights,
-  iconAdjustShadows,
-  iconAdjustContrast,
-  iconAdjustBrightness,
-  iconAdjustBlackPoint,
-  iconAdjustWhitePoint,
-  iconAdjustSaturation,
-  iconAdjustVibrance,
-  iconAdjustWarmth,
-  iconAdjustTint,
-  iconAdjustHue,
-  iconAdjustDefinition,
-  iconAdjustNoiseReduction,
-  iconLoader2,
-  iconRotateCcw,
-  iconSliders,
-  iconSquareSplitHorizontal,
-  iconWandSparkles,
-  type AppIcon,
-} from "@/shared/icons";
-import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
-import { useTabList } from "@/shared/hooks/useTabList";
-import { classNames } from "@/shared/lib/classNames";
-import { Icon } from "@/shared/ui/Icon";
-import { RulerDial } from "@/shared/ui/RulerDial";
-import { Tooltip } from "@/shared/ui/Tooltip";
 import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
-import { ADJUST_GESTURES } from "@/features/gallery/lib/toolHints";
-import { holdToCompareProps } from "@/features/gallery/lib/holdToCompare";
-import { StageHint } from "./StageHint";
-
-type StripId = "auto" | AdjustTool;
+import { iconLoader2, iconWandSparkles } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import type { StyleEffect } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { ColorGraph } from "@/shared/ui/ColorGraph";
+import { Slider } from "@/shared/ui/Slider";
+import { EditorSliderRow } from "./EditPanelParts";
 
 interface ToolEntry {
   id: AdjustTool;
   label: string;
-  icon: AppIcon;
 }
 
 const GROUPS: ReadonlyArray<{ label: string; tools: readonly ToolEntry[] }> = [
   {
     label: "Light",
     tools: [
-      { id: "exposure", label: "Exposure", icon: iconAdjustExposure },
-      { id: "brilliance", label: "Brilliance", icon: iconAdjustBrilliance },
-      { id: "highlights", label: "Highlights", icon: iconAdjustHighlights },
-      { id: "shadows", label: "Shadows", icon: iconAdjustShadows },
-      { id: "contrast", label: "Contrast", icon: iconAdjustContrast },
-      { id: "brightness", label: "Brightness", icon: iconAdjustBrightness },
-      { id: "black_point", label: "Black Point", icon: iconAdjustBlackPoint },
-      { id: "white_point", label: "White Point", icon: iconAdjustWhitePoint },
+      { id: "exposure", label: "Exposure" },
+      { id: "brilliance", label: "Brilliance" },
+      { id: "highlights", label: "Highlights" },
+      { id: "shadows", label: "Shadows" },
+      { id: "contrast", label: "Contrast" },
+      { id: "brightness", label: "Brightness" },
+      { id: "black_point", label: "Black point" },
+      { id: "white_point", label: "White point" },
     ],
   },
   {
     label: "Color",
     tools: [
-      { id: "saturation", label: "Saturation", icon: iconAdjustSaturation },
-      { id: "vibrance", label: "Vibrance", icon: iconAdjustVibrance },
-      { id: "warmth", label: "Warmth", icon: iconAdjustWarmth },
-      { id: "tint", label: "Tint", icon: iconAdjustTint },
-      { id: "hue", label: "Hue", icon: iconAdjustHue },
+      { id: "saturation", label: "Saturation" },
+      { id: "vibrance", label: "Vibrance" },
+      { id: "warmth", label: "Warmth" },
+      { id: "tint", label: "Tint" },
+      { id: "hue", label: "Hue" },
     ],
   },
   {
     label: "Detail",
     tools: [
-      { id: "definition", label: "Definition", icon: iconAdjustDefinition },
-      { id: "noise_reduction", label: "Noise Reduction", icon: iconAdjustNoiseReduction },
+      { id: "definition", label: "Definition" },
+      { id: "noise_reduction", label: "Noise reduction" },
     ],
   },
 ];
 
-const TOOLS = GROUPS.flatMap((group) => group.tools);
-
-const STRIP_IDS: readonly StripId[] = ["auto", ...TOOLS.map((tool) => tool.id)];
-
-const AUTO_RANGE = { min: 0, max: 1, step: 0.01 };
-
-function formatAmount(amount: number): string {
-  return String(Math.round(amount * 100));
-}
-
-function ringShare(tool: AdjustTool, value: number): number {
-  const { max } = adjustRange(tool);
-  return Math.min(1, Math.abs(value) / max);
-}
-
 interface AdjustToolsProps {
   controls: ColorAdjustControls;
+  /** Active style preset so the ColorGraph reflects the real combined preview look. */
+  effect?: StyleEffect | null;
+  /** Downsampled RGBA pixels of the source picture or current video frame. */
+  samplePixels?: Uint8ClampedArray | null;
   disabled: boolean;
 }
 
-export function AdjustTools({ controls, disabled }: AdjustToolsProps) {
-  const [selected, setSelected] = useState<StripId>("exposure");
-  const stripRef = useRef<HTMLDivElement>(null);
-  const tabs = useTabList(STRIP_IDS, selected, setSelected);
+function ToneSliderRow({
+  tool,
+  value,
+  disabled,
+  onChange,
+}: {
+  tool: ToolEntry;
+  value: number;
+  disabled: boolean;
+  onChange: (next: number) => void;
+}) {
+  const id = useId();
+  const range = adjustRange(tool.id);
+  const changed = Math.abs(value) > 1e-9;
+  const formatted = changed ? formatAdjustValue(tool.id, value) : "0";
 
-  const [overflow, setOverflow] = useState({ start: false, end: false });
+  return (
+    <div className={classNames("adjust-tools__row", changed && "adjust-tools__row--set")}>
+      <label
+        htmlFor={id}
+        className="adjust-tools__label"
+        onDoubleClick={() => !disabled && onChange(0)}
+      >
+        {tool.label}
+      </label>
+      <Slider
+        id={id}
+        size="sm"
+        className="adjust-tools__slider"
+        aria-label={tool.label}
+        aria-valuetext={formatted}
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        origin={0}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
+      />
+      <output htmlFor={id} className="adjust-tools__value">
+        {formatted}
+      </output>
+    </div>
+  );
+}
 
+/** Color panel: Auto / Reset all, live ColorGraph, and Light / Color / Detail slider rows. */
+export function AdjustTools({
+  controls,
+  effect = null,
+  samplePixels = null,
+  disabled,
+}: AdjustToolsProps) {
   const autoOn = controls.auto !== null;
+  const hasAnyValue = !isAdjustIdentity(controls.values) || autoOn || controls.autoPending;
 
-  const measureOverflow = useCallback(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const start = strip.scrollLeft > 1;
-    const end = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
-    setOverflow((current) =>
-      current.start === start && current.end === end ? current : { start, end },
-    );
-  }, []);
+  const transform = useMemo(
+    () => compileColorTransform(controls.values, effect),
+    [controls.values, effect],
+  );
 
-  useEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const observer = new ResizeObserver(measureOverflow);
-    observer.observe(strip);
-    return () => observer.disconnect();
-  }, [measureOverflow]);
-
-  // A mouse wheel only scrolls vertically, and the strip scrolls sideways alone.
-  useNonPassiveWheel(stripRef, (event, strip) => {
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-    if (strip.scrollWidth <= strip.clientWidth) return;
-    event.preventDefault();
-    strip.scrollLeft += event.deltaY;
-  });
-
-  // scrollIntoView would also scroll the dialog; only the strip may move.
-  useLayoutEffect(() => {
-    const strip = stripRef.current;
-    const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!strip || !tab) return;
-    const bounds = strip.getBoundingClientRect();
-    const tabBounds = tab.getBoundingClientRect();
-    const left = tabBounds.left - bounds.left + strip.scrollLeft;
-    const right = left + tabBounds.width;
-    if (left < strip.scrollLeft) strip.scrollLeft = left;
-    else if (right > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = right - strip.clientWidth;
-    }
-    measureOverflow();
-  }, [measureOverflow, selected]);
-
-  const handleWandClick = () => {
-    setSelected("auto");
+  const handleAutoClick = () => {
     if (controls.autoPending) return;
-    if (!autoOn) controls.activateAuto();
-    else if (selected === "auto") controls.deactivateAuto();
+    if (autoOn) controls.deactivateAuto();
+    else controls.activateAuto();
   };
-
-  const tool = TOOLS.find((entry) => entry.id === selected);
 
   return (
     <div className="adjust-tools">
-      <AdjustHint controls={controls} />
-      <div
-        ref={stripRef}
-        className={classNames(
-          "adjust-tools__strip",
-          overflow.start && "adjust-tools__strip--more-start",
-          overflow.end && "adjust-tools__strip--more-end",
-        )}
-        aria-label="Adjustments"
-        data-scroll-lock-allow
-        onScroll={measureOverflow}
-        {...tabs.tabListProps}
-      >
-        <StripGroup label="Auto">
-          <Tooltip
-            content={
-              autoOn && selected === "auto"
-                ? "Auto (click to turn off)"
-                : "Auto: fix levels and cast"
-            }
-          >
-            <button
-              {...tabs.tabProps("auto")}
-              className={classNames(
-                "adjust-tools__tab",
-                "adjust-tools__tab--auto",
-                autoOn && "adjust-tools__tab--changed",
-              )}
-              aria-label={autoOn ? `Auto, ${formatAmount(controls.auto?.amount ?? 0)}` : "Auto"}
-              aria-busy={controls.autoPending || undefined}
-              disabled={disabled}
-              style={ringStyle(autoOn ? (controls.auto?.amount ?? 0) : 0, false)}
-              onClick={handleWandClick}
-            >
-              <ToolRing />
-              <Icon
-                icon={controls.autoPending ? iconLoader2 : iconWandSparkles}
-                spin={controls.autoPending}
-              />
-            </button>
-          </Tooltip>
-        </StripGroup>
-
-        {GROUPS.map((group) => (
-          <StripGroup key={group.label} label={group.label}>
-            {group.tools.map((entry) => {
-              const value = controls.values[entry.id];
-              const changed = Math.abs(value) > 1e-9;
-              return (
-                <Tooltip key={entry.id} content={entry.label}>
-                  <button
-                    {...tabs.tabProps(entry.id)}
-                    className={classNames(
-                      "adjust-tools__tab",
-                      changed && "adjust-tools__tab--changed",
-                    )}
-                    aria-label={
-                      changed
-                        ? `${entry.label}, ${formatAdjustValue(entry.id, value)}`
-                        : entry.label
-                    }
-                    disabled={disabled}
-                    style={ringStyle(ringShare(entry.id, value), value < 0)}
-                  >
-                    <ToolRing />
-                    <Icon icon={entry.icon} className="adjust-tools__glyph" />
-                  </button>
-                </Tooltip>
-              );
-            })}
-          </StripGroup>
-        ))}
-      </div>
-
-      <div className="adjust-tools__dial" {...tabs.panelProps(selected)}>
-        {tool ? (
-          <RulerDial
-            label={tool.label}
-            value={controls.values[tool.id]}
-            {...adjustRange(tool.id)}
-            format={(value) => formatAdjustValue(tool.id, value)}
-            disabled={disabled}
-            onChange={(value) => controls.set(tool.id, value)}
-          />
-        ) : (
-          <RulerDial
-            label="Auto"
-            value={controls.auto?.amount ?? 0}
-            {...AUTO_RANGE}
-            rest={AUTO_ADJUST_DEFAULT_AMOUNT}
-            origin={AUTO_RANGE.min}
-            format={(amount) => (autoOn ? formatAmount(amount) : "Off")}
-            disabled={disabled || !autoOn}
-            onChange={controls.setAutoAmount}
-          />
-        )}
-      </div>
-
-      <div className="adjust-tools__actions">
-        <IconButton
-          icon={iconSquareSplitHorizontal}
-          label="Hold to see the original"
+      <div className="adjust-tools__top">
+        <Button
           size="sm"
-          shape="round"
-          pressed={controls.comparing}
-          disabled={disabled || isAdjustIdentity(controls.values)}
-          {...holdToCompareProps(controls.setComparing)}
-        />
-        <IconButton
-          icon={iconRotateCcw}
-          label="Reset adjustments"
+          icon={controls.autoPending ? iconLoader2 : iconWandSparkles}
+          busy={controls.autoPending}
+          pressed={autoOn}
+          disabled={disabled}
+          onClick={handleAutoClick}
+        >
+          {controls.autoPending ? "Auto..." : "Auto"}
+        </Button>
+        <Button
+          variant="text"
           size="sm"
-          shape="round"
-          disabled={
-            disabled || (isAdjustIdentity(controls.values) && !autoOn && !controls.autoPending)
-          }
+          disabled={disabled || !hasAnyValue}
           onClick={controls.reset}
+        >
+          Reset all
+        </Button>
+      </div>
+
+      {autoOn && controls.auto && (
+        <EditorSliderRow
+          label="Auto amount"
+          min={0}
+          max={100}
+          step={1}
+          origin={0}
+          value={Math.round(controls.auto.amount * 100)}
+          display={`${Math.round(controls.auto.amount * 100)}%`}
+          disabled={disabled}
+          onChange={(percent) => controls.setAutoAmount(percent / 100)}
         />
-      </div>
+      )}
+
+      <ColorGraph pixels={samplePixels} transform={transform} />
+
+      {!controls.previewAvailable && (
+        <p className="editor-hint">Live color preview is unavailable in this browser.</p>
+      )}
+
+      {GROUPS.map((group) => (
+        <section key={group.label} className="adjust-tools__section">
+          <h3 className="adjust-tools__section-title">{group.label}</h3>
+          {group.tools.map((tool) => (
+            <ToneSliderRow
+              key={tool.id}
+              tool={tool}
+              value={controls.values[tool.id]}
+              disabled={disabled}
+              onChange={(next) => controls.set(tool.id, next)}
+            />
+          ))}
+        </section>
+      ))}
     </div>
-  );
-}
-
-function ringStyle(share: number, reversed: boolean): CSSProperties {
-  return {
-    "--ring-share": share,
-    "--ring-direction": reversed ? -1 : 1,
-  } as CSSProperties;
-}
-
-/** Visual only: the strip stays one flat tablist, so arrow keys run straight across groups. */
-function StripGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="adjust-tools__group" role="presentation">
-      <span className="adjust-tools__group-label" aria-hidden="true">
-        {label}
-      </span>
-      <div className="adjust-tools__group-tabs" role="presentation">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ToolRing() {
-  return (
-    <svg className="adjust-tools__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-      <circle className="adjust-tools__ring-track" cx="14" cy="14" r="12.5" pathLength={100} />
-      <circle className="adjust-tools__ring-value" cx="14" cy="14" r="12.5" pathLength={100} />
-    </svg>
-  );
-}
-
-/** One status region for the wand's hint, so measuring and back is announced. */
-function AdjustHint({ controls }: { controls: ColorAdjustControls }) {
-  const measuring = controls.autoPending;
-  const look = measuring
-    ? { icon: iconLoader2, message: "Measuring for Auto..." }
-    : controls.auto
-      ? {
-          icon: iconWandSparkles,
-          message:
-            "Auto fixed levels and cast; its ruler sets how much. Adjust the rest on top, or " +
-            "click the wand to turn it off.",
-        }
-      : {
-          icon: iconSliders,
-          message:
-            "Pick a setting and turn its ruler, or let the wand fix levels and cast. Hold the " +
-            "split button to see the original.",
-        };
-  return (
-    <StageHint
-      {...look}
-      tone={measuring ? "busy" : "info"}
-      gestures={measuring ? undefined : ADJUST_GESTURES}
-      status
-    />
   );
 }

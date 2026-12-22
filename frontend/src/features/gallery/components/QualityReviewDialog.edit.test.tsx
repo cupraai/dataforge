@@ -59,7 +59,6 @@ async function rotateRight(user: ReturnType<typeof userEvent.setup>, name: strin
   await user.click(within(dialog).getByRole("button", { name: `Edit ${name}` }));
   // jsdom never fires `load`, and the panel stays locked until a size is known.
   fireEvent.load(dialog.querySelector("img")!);
-  await user.click(within(dialog).getByRole("tab", { name: /^Rotate$/ }));
   await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
   return dialog;
 }

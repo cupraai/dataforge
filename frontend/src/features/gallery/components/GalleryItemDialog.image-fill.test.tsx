@@ -207,19 +207,20 @@ describe("GalleryItemDialog", () => {
     });
 
     it("asks before leaving an undecided fill, and discarding drops it on the server", async () => {
-      const { user, dialog, props } = await generateFill();
+      const { user, dialog } = await generateFill();
 
       await user.click(within(dialog).getByRole("button", { name: "Close" }));
       await screen.findByRole("alertdialog", { name: "Discard changes?" });
-      expect(props.onClose).not.toHaveBeenCalled();
 
       await user.click(await screen.findByRole("button", { name: "Discard" }));
 
-      await waitFor(() => expect(props.onClose).toHaveBeenCalled());
       await waitFor(() => expect(discardFillResult).toHaveBeenCalledWith(PHOTO, FILL.id));
+      expect(
+        within(dialog).queryByRole("group", { name: "Image editing" }),
+      ).not.toBeInTheDocument();
     });
 
-    it("cancels a run in progress when the edit is reset", async () => {
+    it("cancels a run in progress when Cancel is clicked", async () => {
       vi.mocked(fetchFillOperation).mockResolvedValue({
         id: FILL.id,
         path: PHOTO,
@@ -238,12 +239,11 @@ describe("GalleryItemDialog", () => {
       const generate = within(dialog).getByRole("button", { name: "Generate" });
       await waitFor(() => expect(generate).toBeEnabled());
       await user.click(generate);
-      await within(dialog).findByRole("button", { name: "Cancel" });
+      const cancel = await within(dialog).findByRole("button", { name: "Cancel" });
 
-      await user.click(within(dialog).getByRole("button", { name: "Reset" }));
+      await user.click(cancel);
 
       await waitFor(() => expect(cancelFillOperation).toHaveBeenCalledWith(FILL.id));
-      expect(within(dialog).getByRole("button", { name: "Generate" })).toBeDisabled();
     });
   });
 });

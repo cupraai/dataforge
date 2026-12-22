@@ -19,10 +19,12 @@ export interface MaskRegionControls {
   maskLimitReached: boolean;
   setMaskActive: (active: boolean) => void;
   selectMask: (maskId: string | null) => void;
-  addMask: () => void;
+  addMask: (rect?: CropRect) => void;
   setMaskRect: (maskId: string, rect: CropRect) => void;
   setMaskMode: (mode: MaskMode) => void;
   setMaskStrength: (strength: number) => void;
+  setMaskModeFor?: (maskId: string, mode: MaskMode) => void;
+  setMaskStrengthFor?: (maskId: string, strength: number) => void;
   removeMask: (maskId: string) => void;
   clearMasks: () => void;
 }
@@ -54,16 +56,19 @@ export function useMaskRegions(
     setSelectedMaskId(maskId);
   }, []);
 
-  const addMask = useCallback(() => {
-    const placed = masksRef.current.length;
-    if (placed >= MAX_MASK_REGIONS) return;
+  const addMask = useCallback(
+    (rect?: CropRect) => {
+      const placed = masksRef.current.length;
+      if (placed >= MAX_MASK_REGIONS) return;
 
-    const { mode, strength } = defaultsRef.current;
-    const mask = newMaskDraft(mode, strength, placed);
+      const { mode, strength } = defaultsRef.current;
+      const mask = newMaskDraft(mode, strength, placed, rect);
 
-    setMasks((current) => [...current, mask]);
-    setSelectedMaskId(mask.id);
-  }, [defaultsRef, masksRef, setMasks]);
+      setMasks((current) => [...current, mask]);
+      setSelectedMaskId(mask.id);
+    },
+    [defaultsRef, masksRef, setMasks],
+  );
 
   const setMaskRect = useCallback(
     (maskId: string, rect: CropRect) => {
@@ -96,6 +101,26 @@ export function useMaskRegions(
       applyToSelection({ strength });
     },
     [applyToSelection],
+  );
+
+  const setMaskModeFor = useCallback(
+    (maskId: string, mode: MaskMode) => {
+      setSelectedMaskId(maskId);
+      setMaskDefaults((current) => ({ ...current, mode }));
+      setMasks((current) => current.map((mask) => (mask.id === maskId ? { ...mask, mode } : mask)));
+    },
+    [setMasks],
+  );
+
+  const setMaskStrengthFor = useCallback(
+    (maskId: string, strength: number) => {
+      setSelectedMaskId(maskId);
+      setMaskDefaults((current) => ({ ...current, strength }));
+      setMasks((current) =>
+        current.map((mask) => (mask.id === maskId ? { ...mask, strength } : mask)),
+      );
+    },
+    [setMasks],
   );
 
   const removeMask = useCallback(
@@ -134,6 +159,8 @@ export function useMaskRegions(
     setMaskRect,
     setMaskMode,
     setMaskStrength,
+    setMaskModeFor,
+    setMaskStrengthFor,
     removeMask,
     clearMasks,
     clearSelection,

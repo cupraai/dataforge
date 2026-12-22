@@ -80,6 +80,13 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
     [setDraft],
   );
 
+  const setFit = useCallback(
+    (fit: SizeFit | null) => {
+      setDraft((current) => ({ ...current, fit, scale: 1 }));
+    },
+    [setDraft],
+  );
+
   const updateAdjust = useCallback(
     (change: (current: AdjustDraft) => AdjustDraft) => {
       setDraft((current) => ({
@@ -90,5 +97,5 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
     [setDraft],
   );
 
-  return { setMasks, setCrop, selectAspect, setEffect, setScale, updateAdjust };
+  return { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust };
 }
