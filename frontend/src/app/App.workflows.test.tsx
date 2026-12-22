@@ -54,22 +54,22 @@ describe("App: workflows", () => {
     expect(screen.queryByRole("menuitem", { name: /^Edit / })).not.toBeInTheDocument();
     await user.click(runPrep);
 
-    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
+    const dialog = await screen.findByRole("dialog", { name: "Prep" });
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
       "listitem",
     );
     expect(steps.map((step) => step.textContent)).toEqual([
-      "1Resize1 MP · multiple of 16 · only larger",
-      "2Strip metadataNo settings",
+      "Resize1 MP · multiple of 16 · only larger",
+      "Strip metadataNo settings",
     ]);
-    await user.click(within(dialog).getByRole("button", { name: "Run workflow" }));
+    await user.click(within(dialog).getByRole("button", { name: "Run on 3 files" }));
 
     // Like any job, the run takes the files in view, fixed now.
     await waitFor(() => expect(runBodies(requestsTo)).toHaveLength(1));
     expect(runBodies(requestsTo)[0].name).toBe("Prep");
     expect(runBodies(requestsTo)[0].paths).toContain(`${HOME_PATH}\\sunset.png`);
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Run workflow" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Prep" })).not.toBeInTheDocument();
     });
   });
 
@@ -83,10 +83,10 @@ describe("App: workflows", () => {
     await screen.findByRole("button", { name: "Exit selection mode" });
     await user.click(screen.getByRole("button", { name: "Workflows" }));
     await user.click(await screen.findByRole("menuitem", { name: /^Run Prep/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
+    const dialog = await screen.findByRole("dialog", { name: "Prep" });
     // The scope is said once, in the run dialog, not in the menu.
-    expect(within(dialog).getByText(/selected file/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Run workflow" }));
+    expect(within(dialog).getByText(/selected files/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
 
     await waitFor(() => expect(runBodies(requestsTo)).toHaveLength(1));
     expect(runBodies(requestsTo)[0].paths).toEqual([`${HOME_PATH}\\sunset.png`]);
@@ -103,7 +103,7 @@ describe("App: workflows", () => {
     await user.type(within(palette).getByRole("combobox"), "Run workflow");
     await user.click(await within(palette).findByRole("option", { name: /Run workflow: Prep/ }));
 
-    expect(await screen.findByRole("dialog", { name: "Run workflow" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Prep" })).toBeInTheDocument();
   });
 
   it("opens the editor from Quick actions on the first workflow", async () => {
@@ -149,13 +149,13 @@ describe("App: workflows", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Workflows" })).not.toBeInTheDocument();
     });
-    const dialog = await screen.findByRole("dialog", { name: "Run workflow" });
+    const dialog = await screen.findByRole("dialog", { name: "Prep" });
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
       "listitem",
     );
     expect(steps.map((step) => step.textContent)).toEqual([
-      "1Resize1 MP · multiple of 16 · only larger",
-      "2Strip metadataNo settings",
+      "Resize1 MP · multiple of 16 · only larger",
+      "Strip metadataNo settings",
     ]);
   });
 

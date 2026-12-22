@@ -387,6 +387,7 @@ class ReplaceCaptionsPreviewTests(unittest.TestCase):
 
             self.assertEqual(preview["total"], 3)
             self.assertEqual(preview["matched"], 2)
+            self.assertEqual(preview["matched_paths"], [str(first), str(third)])
             samples = preview["samples"]
             self.assertEqual([sample["name"] for sample in samples], ["one.png", "three.png"])
             self.assertEqual(samples[0]["before"], "a dog")

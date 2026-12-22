@@ -354,8 +354,27 @@ class ReplaceCaptionsPreviewEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual(payload["matched"], 1)
+        self.assertEqual(len(payload["matched_paths"]), 1)
         self.assertIsNone(payload["error"])
         self.assertEqual(payload["samples"][0]["after"], "a cat")
+
+    def test_restore_preview_reports_unchanged_paths_and_timestamp(self) -> None:
+        with TempMediaFolder() as root:
+            same = write_media(root, "same.png")
+            changed = write_media(root, "changed.png")
+            write_txt_caption(same, "Keep me.")
+            write_txt_caption(changed, "Before.")
+            run_backup_captions_job(root)
+            write_txt_caption(changed, "After.")
+
+            response = _post("restore-captions/preview", root, {})
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["changed"], 1)
+        self.assertEqual(payload["unchanged"], 1)
+        self.assertEqual(payload["unchanged_paths"], [str(same)])
+        self.assertIsNotNone(payload["updated_at"])
 
     def test_preview_reports_a_bad_edit_as_a_field_not_a_400(self) -> None:
         """A half-typed regex is normal."""

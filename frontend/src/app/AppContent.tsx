@@ -624,6 +624,7 @@ export function AppContent() {
                       suspended={
                         gallery.instructions.open ||
                         editorRequest !== null ||
+                        Boolean(automation.jobSheet) ||
                         automation.dialogs.comfyRun.open
                       }
                       onGenerateFromWorkflow={automation.openEmbeddedGenerate}
@@ -674,6 +675,7 @@ export function AppContent() {
               qualityReview={qualityReview.overlay}
               candidateReview={candidateReview.overlay}
               jobStart={automation.jobStartConfirm}
+              jobSheet={automation.jobSheet}
               automation={automation.dialogs}
               workflows={automation.workflowOverlays}
               fileImport={fileDrop.overlay}

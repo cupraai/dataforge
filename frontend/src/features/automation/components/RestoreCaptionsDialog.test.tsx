@@ -45,7 +45,9 @@ function previewOf(
     changed: samples.length - missing,
     missing,
     unchanged: 0,
+    unchanged_paths: [],
     orphaned: 0,
+    updated_at: null,
     samples,
     ...extra,
   };

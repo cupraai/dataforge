@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from automation.job_runner import (
@@ -130,9 +131,18 @@ def preview_restore_captions(
 
     sidecars = _select_backup_sidecars(folder, selected_paths)
     counts: dict[str, int] = {"changed": 0, "missing": 0, "unchanged": 0, "orphaned": 0}
+    unchanged_paths: list[str] = []
     samples: list[dict[str, object]] = []
+    newest_mtime: float | None = None
 
     for sidecar in sidecars:
+        try:
+            mtime = sidecar.stat().st_mtime
+            if newest_mtime is None or mtime > newest_mtime:
+                newest_mtime = mtime
+        except OSError:
+            pass
+
         media = _media_for(folder, sidecar)
         if media is None:
             counts["orphaned"] += 1
@@ -148,6 +158,7 @@ def preview_restore_captions(
 
         if error is None and (current or "") == backup:
             counts["unchanged"] += 1
+            unchanged_paths.append(str(media))
             continue
 
         counts["missing" if error is None and current is None else "changed"] += 1
@@ -163,7 +174,18 @@ def preview_restore_captions(
             }
         )
 
-    return {"total": len(sidecars), **counts, "samples": samples}
+    updated_at = (
+        datetime.fromtimestamp(newest_mtime, tz=UTC).isoformat()
+        if newest_mtime is not None
+        else None
+    )
+    return {
+        "total": len(sidecars),
+        **counts,
+        "unchanged_paths": unchanged_paths,
+        "updated_at": updated_at,
+        "samples": samples,
+    }
 
 
 def run_backup_captions_job(

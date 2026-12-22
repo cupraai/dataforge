@@ -17,6 +17,11 @@ const AutomationDialogOverlays = lazy(() =>
     default: module.AutomationDialogOverlays,
   })),
 );
+const JobSheet = lazy(() =>
+  import("@/features/automation/components/jobSheet/JobSheet").then((module) => ({
+    default: module.JobSheet,
+  })),
+);
 const WorkflowOverlays = lazy(() =>
   import("@/features/workflows/components/WorkflowOverlays").then((module) => ({
     default: module.WorkflowOverlays,
@@ -71,6 +76,7 @@ export function AppOverlays({
   qualityReview,
   candidateReview,
   jobStart,
+  jobSheet,
   automation,
   workflows,
   fileImport,
@@ -159,6 +165,12 @@ export function AppOverlays({
           onConfirm={jobStart.onConfirm}
           onCancel={jobStart.onCancel}
         />
+      )}
+
+      {jobSheet && (
+        <Suspense fallback={null}>
+          <JobSheet {...jobSheet} onOpenSettingsPage={settings.showPage} />
+        </Suspense>
       )}
 
       {hasOpenAutomationDialog && (

@@ -89,9 +89,7 @@ describe("App: job results", () => {
     await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "1 selected file in Photos",
-    );
+    expect(dialog).toHaveTextContent("Retrying 1 file in Photos");
     expect(within(dialog).getByRole("textbox", { name: "Caption text" })).toHaveValue(
       "A quiet lake at dawn.",
     );
@@ -152,9 +150,7 @@ describe("App: job results", () => {
 
     // 59 s for 4 files, so 3 files take about 44 s.
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "Matching 3 files in Photos · about 44s",
-    );
+    expect(dialog.querySelector(".job-sheet__est")).toHaveTextContent("About 44s");
   });
 
   it("runs a finished job again with its settings on the current scope", async () => {
@@ -172,10 +168,9 @@ describe("App: job results", () => {
       "A quiet lake at dawn.",
     );
     // The folder as it is now, not the files the job ran on.
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "Matching 3 files in Photos",
-    );
-    expect(within(dialog).getByText(/captions?, which will be replaced\.$/)).toBeInTheDocument();
+    const files = within(dialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(files).getByRole("radio", { name: /^Whole folder\s*3$/ })).toBeChecked();
+    expect(within(dialog).getByText("Overwrite")).toBeInTheDocument();
   });
 
   it("scopes a retry to the failed files only", async () => {
@@ -189,9 +184,7 @@ describe("App: job results", () => {
     await user.click(await within(drawerJobs).findByRole("button", { name: "Retry 1 failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "1 selected file in Photos",
-    );
+    expect(dialog).toHaveTextContent("Retrying 1 file in Photos");
   });
 
   it("opens a failed file from its result row", async () => {

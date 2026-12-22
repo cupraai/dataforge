@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH } from "@/test/fixtures";
@@ -65,25 +65,29 @@ function stepCards() {
 }
 
 async function addStep(user: ReturnType<typeof userEvent.setup>, label: string) {
-  await user.click(screen.getByRole("button", { name: `Add ${label}` }));
+  const addBtn = screen.getByRole("button", { name: "Add step" });
+  if (addBtn.getAttribute("aria-pressed") !== "true") {
+    await user.click(addBtn);
+  }
+  await user.click(screen.getByRole("option", { name: label }));
 }
 
 describe("WorkflowEditorDialog", () => {
-  it("builds a workflow from job dialogs and saves it", async () => {
+  it("builds a workflow inline without nested dialogs and saves it", async () => {
     const user = userEvent.setup();
     const { requestsTo } = renderEditor();
 
     await user.type(screen.getByLabelText("Name"), "Prep");
     await addStep(user, "Resize");
-    const resize = await screen.findByRole("dialog", { name: "Resize" });
-    const megapixels = within(resize).getByLabelText("Megapixels");
-    await user.clear(megapixels);
-    await user.type(megapixels, "1");
-    await user.click(within(resize).getByRole("button", { name: "Save step" }));
 
-    await waitFor(() => expect(stepCards()).toHaveLength(1));
+    const settingsRegion = screen.getByRole("region", { name: "Step settings" });
+    fireEvent.change(within(settingsRegion).getByLabelText("Megapixels"), {
+      target: { value: "1" },
+    });
+
+    expect(stepCards()).toHaveLength(1);
     expect(stepCards()[0]).toHaveTextContent("1 MP · multiple of 32");
-    // A job with nothing to set goes straight in, without a dialog.
+
     await addStep(user, "Strip metadata");
     expect(stepCards()).toHaveLength(2);
 
@@ -95,7 +99,7 @@ describe("WorkflowEditorDialog", () => {
     expect(body.workflow.name).toBe("Prep");
     expect(body.workflow.steps.map((step) => step.job_type)).toEqual(["resize", "strip_metadata"]);
     expect(body.workflow.steps[0].settings).toMatchObject({ megapixels: 1, multiple: 32 });
-    // Never starts a job: the dialog only configured a step.
+    // Never starts a job: the editor only configures steps.
     expect(
       requestsTo(`/api/automation/resize?path=${encodeURIComponent(HOME_PATH)}`, "POST"),
     ).toEqual([]);
@@ -107,17 +111,16 @@ describe("WorkflowEditorDialog", () => {
 
     // The last step has nothing after it to stop.
     expect(
-      screen.queryByRole("radiogroup", { name: "If Strip metadata has failed files" }),
+      screen.queryByRole("button", { name: /^If Strip metadata has failed files/ }),
     ).toBeNull();
-    const choice = screen.getByRole("radiogroup", { name: "If Resize has failed files" });
-    expect(within(choice).getByRole("radio", { name: "Stop" })).toBeChecked();
-    await user.click(within(choice).getByRole("radio", { name: "Continue" }));
-    await user.click(screen.getByRole("button", { name: "Edit Resize settings" }));
-    const resize = await screen.findByRole("dialog", { name: "Resize" });
-    await user.click(within(resize).getByRole("button", { name: "Save step" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Resize" })).not.toBeInTheDocument();
-    });
+    const connector = screen.getByRole("button", { name: "If Resize has failed files: stop" });
+    await user.click(connector);
+    expect(
+      screen.getByRole("button", { name: "If Resize has failed files: continue" }),
+    ).toBeInTheDocument();
+
+    const settingsRegion = screen.getByRole("region", { name: "Step settings" });
+    await user.selectOptions(within(settingsRegion).getByLabelText("Multiple of (px)"), "32");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(requestsTo("/api/workflows", "PUT")).toHaveLength(1));
@@ -126,15 +129,12 @@ describe("WorkflowEditorDialog", () => {
     expect(body.workflow.steps.map((step) => step.on_failed_files)).toEqual(["continue", "stop"]);
   });
 
-  it("edits a step's settings in its own dialog, opened with the step's values", async () => {
-    const user = userEvent.setup();
+  it("edits a step's settings inline, opened with the step's values", () => {
     renderEditor([prep], "Prep");
 
-    await user.click(screen.getByRole("button", { name: "Edit Resize settings" }));
-    const resize = await screen.findByRole("dialog", { name: "Resize" });
-
-    expect(within(resize).getByLabelText("Megapixels")).toHaveValue(1);
-    expect(within(resize).getByLabelText("Multiple of (px)")).toHaveValue(16);
+    const settingsRegion = screen.getByRole("region", { name: "Step settings" });
+    expect(within(settingsRegion).getByLabelText("Megapixels")).toHaveValue("1");
+    expect(within(settingsRegion).getByLabelText("Multiple of (px)")).toHaveValue("16");
   });
 
   it("configures Auto-caption when the current folder has no system prompt or files in scope", async () => {
@@ -149,9 +149,8 @@ describe("WorkflowEditorDialog", () => {
 
     await user.type(screen.getByLabelText("Name"), "Caption media");
     await addStep(user, "Auto-caption");
-    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
-    await user.click(within(dialog).getByRole("checkbox", { name: "Caption audio" }));
-    await user.click(within(dialog).getByRole("button", { name: "Save step" }));
+    const settingsRegion = screen.getByRole("region", { name: "Step settings" });
+    await user.click(within(settingsRegion).getByRole("switch", { name: /^Caption audio/ }));
     expect(stepCards()[0]).toHaveAccessibleName("Step 1: Auto-caption");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -161,14 +160,18 @@ describe("WorkflowEditorDialog", () => {
       { job_type: "auto_caption", settings: { caption_audio: true } },
     ]);
   });
-  it("reorders with the move buttons and Alt+Arrow keys", async () => {
+
+  it("reorders with Alt+Arrow keys and removes steps", async () => {
     const user = userEvent.setup();
     renderEditor([prep], "Prep");
 
-    await user.click(screen.getByRole("button", { name: "Move Strip metadata up" }));
+    const stripBtn = within(stepCards()[1]).getByRole("button", { name: /^Strip metadata/ });
+    await user.click(stripBtn);
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
     expect(stepCards()[0]).toHaveAccessibleName("Step 1: Strip metadata");
 
-    screen.getByRole("button", { name: "Move Strip metadata down" }).focus();
+    const movedBtn = within(stepCards()[0]).getByRole("button", { name: /^Strip metadata/ });
+    movedBtn.focus();
     await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
     expect(stepCards()[0]).toHaveAccessibleName("Step 1: Resize");
 
@@ -181,14 +184,17 @@ describe("WorkflowEditorDialog", () => {
     renderEditor([prep], "Prep");
 
     await addStep(user, "Rename");
-    const rename = await screen.findByRole("dialog", { name: "Rename" });
-    await user.type(within(rename).getByLabelText("Name stem"), "photo");
-    await user.click(within(rename).getByRole("button", { name: "Save step" }));
+    const settingsRegion = screen.getByRole("region", { name: "Step settings" });
+    await user.type(within(settingsRegion).getByLabelText("Name stem"), "photo");
 
-    await waitFor(() => expect(stepCards()).toHaveLength(3));
-    expect(screen.getByRole("button", { name: "Add Strip metadata" })).toBeDisabled();
+    expect(stepCards()).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Add step" })).toBeDisabled();
     expect(screen.getByText("Nothing can follow Rename")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move Rename up" })).toBeDisabled();
+
+    const renameBtn = within(stepCards()[2]).getByRole("button", { name: /^Rename/ });
+    renameBtn.focus();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(stepCards()[2]).toHaveAccessibleName("Step 3: Rename");
   });
 
   it("asks before closing with unsaved changes", async () => {

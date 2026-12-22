@@ -39,6 +39,11 @@ export const SHORTCUTS = {
   settings: { group: "global", label: "Open settings", chords: [{ key: ",", mod: true }] },
   shortcuts: { group: "global", label: "Show keyboard shortcuts", chords: [{ key: "?" }] },
   confirm: { group: "global", label: "Confirm a dialog", chords: [{ key: "Enter" }] },
+  runJob: {
+    group: "global",
+    label: "Start the open job",
+    chords: [{ key: "Enter", mod: true }],
+  },
   close: { group: "global", label: "Close a dialog or viewer", chords: [{ key: "Escape" }] },
   undoLast: {
     group: "global",

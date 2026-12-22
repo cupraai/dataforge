@@ -163,7 +163,7 @@ describe("App: quick action bar", () => {
     expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
   });
 
-  it("routes a confirm-only job type to its confirmation instead of a dialog", async () => {
+  it("opens Strip metadata in the focused job sheet with a destructive action", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
@@ -175,9 +175,10 @@ describe("App: quick action bar", () => {
     await user.type(within(palette).getByRole("combobox"), "strip metadata");
     await user.keyboard("{Enter}");
 
-    expect(
-      await screen.findByRole("alertdialog", { name: "Start strip metadata?" }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Strip metadata" });
+    expect(within(dialog).getByRole("button", { name: "Run on 3 files" })).toHaveClass(
+      "button--danger-solid",
+    );
   });
 
   it.each([

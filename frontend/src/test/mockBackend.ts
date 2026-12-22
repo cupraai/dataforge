@@ -1,4 +1,5 @@
 import { vi } from "vite-plus/test";
+import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import { clearFolderScrollMemory } from "@/features/folder/lib/folderScrollMemory";
 import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY, WEBP_EXTENSION } from "@/shared/constants";
 import type {
@@ -789,59 +790,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     }
 
     if (url.pathname === "/api/preferences/automation") {
-      return jsonResponse({
-        folder_path: url.searchParams.get("path") ?? "",
-        auto_caption: {
-          thinking: "max",
-          preserve_thinking: true,
-          caption_audio: false,
-          caption_format: "text",
-        },
-        set_captions: { caption: "", caption_format: "text" },
-        replace_captions: {
-          mode: "replace",
-          search: "",
-          replacement: "",
-          use_regex: false,
-          case_sensitive: false,
-        },
-        backup_captions: {},
-        verify_captions: {
-          thinking: "max",
-          preserve_thinking: true,
-          instruction: "",
-          sysprompt_placement: "off",
-        },
-        edit_captions: {
-          thinking: "max",
-          preserve_thinking: true,
-          instruction: "",
-          vision: false,
-          sysprompt_placement: "off",
-        },
-        batch_rename: { stem: "", start_number: 1 },
-        find_duplicates: { threshold: "near" },
-        check_quality: {
-          resolution: 1024,
-          video_resolution: 512,
-          fps: 24,
-          min_seconds: 1,
-          max_seconds: 10,
-        },
-        watermark: {
-          text_enabled: true,
-          text: "",
-          size: "medium",
-          opacity: 50,
-          position: "bottom_right",
-          image_enabled: false,
-          image_size: "medium",
-          image_opacity: 100,
-          image_position: "top_right",
-          strip_metadata: false,
-        },
-        resize: { megapixels: 2, multiple: 32, mode: "larger" },
-      });
+      return jsonResponse(emptyAutomationSettings(url.searchParams.get("path") ?? ""));
     }
 
     if (url.pathname === "/api/folder-instructions" && method === "GET") {
@@ -1261,6 +1210,108 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       });
     }
 
+    if (url.pathname === "/api/automation/comfy-process/presets" && method === "GET") {
+      return jsonResponse({ presets: [], available: true, error: null });
+    }
+
+    if (url.pathname === "/api/automation/auto-caption/preview" && method === "POST") {
+      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
+      const body = init?.body
+        ? (JSON.parse(init.body as string) as {
+            caption_format?: string;
+            paths?: string[] | null;
+          })
+        : {};
+      const items = (folderResponses[folderPath]?.items ?? []).filter(
+        (item) => !body.paths || body.paths.includes(item.path),
+      );
+      const outcomes: Record<string, string> = {};
+      let fromScratch = 0;
+      let drafts = 0;
+      let longEnough = 0;
+      let complete = 0;
+      let videos = 0;
+      let unreadable = 0;
+      for (const item of items) {
+        if (item.media_type === "audio" || item.media_type === "model") continue;
+        if (body.caption_format === "ideogram" && item.media_type === "video") {
+          videos += 1;
+          outcomes[item.path] = "video";
+        } else if (item.caption_status === "unreadable") {
+          unreadable += 1;
+          outcomes[item.path] = "unreadable";
+        } else if (!item.has_description) {
+          fromScratch += 1;
+          outcomes[item.path] = "from_scratch";
+        } else if ((item.description?.trim().length ?? 0) < 30) {
+          drafts += 1;
+          outcomes[item.path] = "draft";
+        } else if (body.caption_format === "ideogram") {
+          complete += 1;
+          outcomes[item.path] = "complete";
+        } else {
+          longEnough += 1;
+          outcomes[item.path] = "long_enough";
+        }
+      }
+      return jsonResponse({
+        total: fromScratch + drafts + longEnough + complete + videos + unreadable,
+        drafts,
+        from_scratch: fromScratch,
+        unreadable,
+        long_enough: longEnough,
+        complete,
+        videos,
+        outcomes,
+      });
+    }
+
+    if (url.pathname === "/api/automation/replace-captions/preview" && method === "POST") {
+      const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
+      const body = init?.body
+        ? (JSON.parse(init.body as string) as {
+            mode?: string;
+            search?: string;
+            replacement?: string;
+            paths?: string[] | null;
+          })
+        : {};
+      const items = (folderResponses[folderPath]?.items ?? []).filter(
+        (item) => item.has_description && (!body.paths || body.paths.includes(item.path)),
+      );
+      const matchedPaths: string[] = [];
+      const samples: Array<{ name: string; before: string; after: string }> = [];
+      const mode = body.mode ?? "replace";
+      const search = body.search ?? "";
+      const replacement = body.replacement ?? "";
+      for (const item of items) {
+        const before = item.description ?? "";
+        let after = before;
+        if (mode === "replace" && search) {
+          after = before.split(search).join(replacement);
+        } else if (mode === "prepend" && replacement) {
+          after = before.startsWith(replacement) ? before : `${replacement}${before}`;
+        } else if (mode === "append" && replacement) {
+          after = before.endsWith(replacement) ? before : `${before}${replacement}`;
+        }
+        if (after !== before) {
+          matchedPaths.push(item.path);
+          if (samples.length < 3) samples.push({ name: item.name, before, after });
+        }
+      }
+      return jsonResponse({
+        folder: folderPath,
+        total: items.length,
+        matched: matchedPaths.length,
+        matched_paths: matchedPaths,
+        samples,
+      });
+    }
+
+    if (url.pathname === "/api/automation/edit-captions/preview" && method === "POST") {
+      return jsonResponse({ samples: [] });
+    }
+
     if (url.pathname === "/api/automation/auto-caption" && method === "POST") {
       const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
       return jsonResponse(createMockJob(folderPath, "auto_caption"));
@@ -1332,7 +1383,9 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         changed: 0,
         missing: 0,
         unchanged: 0,
+        unchanged_paths: [],
         orphaned: 0,
+        updated_at: null,
         samples: [],
       };
       for (const [path, backup] of Object.entries(options.captionBackups ?? {})) {
@@ -1342,6 +1395,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         const current = item.description?.trim() || null;
         if ((current ?? "") === backup) {
           preview.unchanged += 1;
+          preview.unchanged_paths.push(item.path);
           continue;
         }
         preview[current === null ? "missing" : "changed"] += 1;

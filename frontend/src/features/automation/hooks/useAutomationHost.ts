@@ -1,21 +1,28 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
 import type { AutomationActions } from "@/features/automation/lib/automationActions";
+import {
+  loadAutomationSettings,
+  type AutomationSettings,
+} from "@/features/automation/preferences/automationPreferences";
+import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
 import { useAutomationDialogOverlays } from "@/features/automation/hooks/useAutomationDialogOverlays";
 import type { useFolderAutomation } from "@/features/automation/hooks/useFolderAutomation";
 import { useJobStartConfirmation } from "@/features/jobs/hooks/useJobStartConfirmation";
 import { useWorkflowHost } from "@/features/workflows/hooks/useWorkflowHost";
-import {
-  isConfirmableJobType,
-  jobStartBlock,
-  type JobStartContext,
-} from "@/features/jobs/lib/jobMeta";
+import { jobStartBlock, type JobStartContext } from "@/features/jobs/lib/jobMeta";
 import { isActiveJobStatus, jobTypeLabel } from "@/features/jobs/lib/jobs";
 import { estimateSeconds, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
 import { quickActionRunJobId } from "@/features/quickAction/lib/buildQuickActionItems";
 import { touchRecentAction } from "@/features/quickAction/lib/quickActionHistory";
+import { formatApiError } from "@/shared/api/http";
+import type { JobStartBody } from "@/shared/api/jobStartBodies";
+import { useChanged } from "@/shared/hooks/useChanged";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
+import { useNotify } from "@/shared/notifications/notifications";
 import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { InstructionKind } from "@/shared/api/folderInstructions";
@@ -28,6 +35,10 @@ type UseAutomationHostOptions = {
   folder: string | undefined;
   breadcrumbs: Breadcrumb[];
   items: GalleryItem[];
+  /** Filtered media currently shown in the gallery, for the Job sheet's scope switcher. */
+  viewItems?: readonly GalleryItem[];
+  /** Selected media currently shown in the gallery, for the Job sheet's scope switcher. */
+  selectedItems?: readonly GalleryItem[];
   syspromptApplies: boolean;
   hasCaptionBackup: boolean;
   comfyEditPresetsAvailable: boolean;
@@ -60,6 +71,8 @@ export function useAutomationHost({
   folder,
   breadcrumbs,
   items,
+  viewItems,
+  selectedItems,
   syspromptApplies,
   hasCaptionBackup,
   comfyEditPresetsAvailable,
@@ -96,7 +109,6 @@ export function useAutomationHost({
     () => ({ itemCount: jobItemCount, folderLabel: jobStart.folderLabel, kind: scopeKind }),
     [jobItemCount, jobStart.folderLabel, scopeKind],
   );
-  const [pendingScope, setPendingScope] = useState<DialogScopeInfo | null>(null);
 
   const queuedAfter = queuedAfterLabel(automation.folderJob, automation.queuedJobs);
   const { getJobs, folderJob, queuedJobs } = automation;
@@ -138,14 +150,8 @@ export function useAutomationHost({
     instructionsOpen,
   });
 
-  const {
-    requestJobStart,
-    folderLabel,
-    pendingJobStart,
-    confirmPendingJobStart,
-    cancelPendingJobStart,
-  } = jobStart;
-  const { openDialogForJobType, dialogs: automationDialogs } = dialogs;
+  const { folderLabel, pendingJobStart, confirmPendingJobStart, cancelPendingJobStart } = jobStart;
+  const { dialogs: automationDialogs } = dialogs;
 
   const startContext = useMemo<JobStartContext>(
     () => ({
@@ -170,11 +176,76 @@ export function useAutomationHost({
     ],
   );
 
+  const queryClient = useQueryClient();
+  const notify = useNotify();
+  const folderRef = useLatestRef(folder);
+  const sheetRevisionRef = useRef(0);
+  const [sheetSession, setSheetSession] = useState<{
+    initialJob: JobType | null;
+    pinnedPaths?: readonly string[];
+    initialSettings?: unknown;
+    embedded?: EmbeddedGenerateWorkflow;
+    settings: AutomationSettings;
+  } | null>(null);
+
+  if (useChanged(folder)) {
+    setSheetSession(null);
+  }
+  useEffect(() => {
+    sheetRevisionRef.current += 1;
+  }, [folder]);
+
+  const closeJobSheet = useCallback(() => {
+    sheetRevisionRef.current += 1;
+    setSheetSession(null);
+  }, []);
+
+  const launchJobSheet = useCallback(
+    (options: {
+      initialJob: JobType | null;
+      pinnedPaths?: readonly string[];
+      initialSettings?: unknown;
+      embedded?: EmbeddedGenerateWorkflow;
+    }) => {
+      if (!folder) return;
+      const revision = ++sheetRevisionRef.current;
+      void (async () => {
+        let loaded: AutomationSettings;
+        try {
+          loaded = await loadAutomationSettings(folder, queryClient);
+        } catch (error) {
+          if (folderRef.current !== folder || revision !== sheetRevisionRef.current) return;
+          notify({
+            variant: "danger",
+            message: `Could not load the job settings: ${formatApiError(error)}`,
+          });
+          return;
+        }
+        if (folderRef.current !== folder || revision !== sheetRevisionRef.current) return;
+        setSheetSession({ ...options, settings: loaded });
+      })();
+    },
+    [folder, folderRef, notify, queryClient],
+  );
+
+  const openJobSheet = useCallback(
+    (jobType?: JobType) => {
+      if (!folder || automation.startingJobType !== null) return;
+      const open = () => {
+        if (jobType) touchRecentAction(quickActionRunJobId(jobType));
+        launchJobSheet({ initialJob: jobType ?? null });
+      };
+      if (requestTransition) void requestTransition(open);
+      else open();
+    },
+    [automation.startingJobType, folder, launchJobSheet, requestTransition],
+  );
+
   const requestStart = useCallback(
     (
       jobType: JobType,
       explicitPaths?: string[],
-      explicitKind?: BulkScopeKind,
+      _explicitKind?: BulkScopeKind,
       // A finished job's own settings, opened instead of the folder's remembered ones.
       initialSettings?: unknown,
     ) => {
@@ -182,32 +253,18 @@ export function useAutomationHost({
       const paths = explicitPaths ?? getJobPaths();
       const itemCount = paths?.length ?? items.length;
       if (jobStartBlock(jobType, { ...startContext, itemCount }).blocked) return;
-      const targetScope = {
-        ...liveScope,
-        itemCount: paths?.length ?? liveScope.itemCount,
-        kind: explicitKind ?? liveScope.kind,
-      };
       const open = () => {
         touchRecentAction(quickActionRunJobId(jobType));
-        if (isConfirmableJobType(jobType)) {
-          setPendingScope(targetScope);
-          requestJobStart(jobType, paths);
-          return;
-        }
-        openDialogForJobType(jobType, { scope: targetScope, paths, initialSettings });
+        launchJobSheet({
+          initialJob: jobType,
+          pinnedPaths: explicitPaths ? [...explicitPaths] : undefined,
+          initialSettings,
+        });
       };
       if (requestTransition) void requestTransition(open);
       else open();
     },
-    [
-      getJobPaths,
-      items.length,
-      liveScope,
-      openDialogForJobType,
-      requestJobStart,
-      requestTransition,
-      startContext,
-    ],
+    [getJobPaths, items.length, launchJobSheet, requestTransition, startContext],
   );
 
   /** Generate with a file's own workflow: no preset is needed, so only the folder can block it. */
@@ -218,10 +275,70 @@ export function useAutomationHost({
         availability: { ...startContext.availability, comfyRunPresetsAvailable: true },
       });
       if (block.blocked) return;
-      openDialogForJobType("comfy_run", { embedded });
+      launchJobSheet({ initialJob: "comfy_run", embedded });
     },
-    [openDialogForJobType, startContext],
+    [launchJobSheet, startContext],
   );
+
+  const startJobFromSheet = useCallback(
+    async (jobType: JobType, body: JobStartBody, paths: string[] | undefined): Promise<boolean> => {
+      if (!folder) return false;
+      try {
+        const job = await startJob(jobType, folder, body, paths);
+        return Boolean(job);
+      } catch {
+        return false;
+      }
+    },
+    [folder, startJob],
+  );
+
+  const resolvedViewItems = useMemo(() => viewItems ?? items, [items, viewItems]);
+  const resolvedSelectedItems = useMemo(() => {
+    if (selectedItems) return selectedItems;
+    if (scopeKind !== "selected" || !jobPaths) return [];
+    const set = new Set(jobPaths);
+    return items.filter((item) => set.has(item.path));
+  }, [items, jobPaths, scopeKind, selectedItems]);
+
+  const jobSheet = useMemo<JobSheetProps | null>(() => {
+    if (!sheetSession || !folder) return null;
+    return {
+      folderPath: folder,
+      folderLabel,
+      folderItems: items,
+      viewItems: resolvedViewItems,
+      selectedItems: resolvedSelectedItems,
+      pinnedPaths: sheetSession.pinnedPaths,
+      initialJob: sheetSession.initialJob,
+      initialSettings: sheetSession.initialSettings,
+      embedded: sheetSession.embedded,
+      settings: sheetSession.settings,
+      syspromptApplies,
+      hasCaptionBackup,
+      queuedAfter,
+      startingJobType: automation.startingJobType,
+      estimate,
+      onStartJob: startJobFromSheet,
+      onOpenInstructions: onEditInstructions,
+      onClose: closeJobSheet,
+    };
+  }, [
+    automation.startingJobType,
+    closeJobSheet,
+    estimate,
+    folder,
+    folderLabel,
+    hasCaptionBackup,
+    items,
+    onEditInstructions,
+    queuedAfter,
+    resolvedSelectedItems,
+    resolvedViewItems,
+    sheetSession,
+    startJobFromSheet,
+    syspromptApplies,
+  ]);
 
   const actions = useMemo<AutomationActions>(
     () => ({
@@ -230,6 +347,7 @@ export function useAutomationHost({
       workflows: workflowHost.actions,
       startContext,
       onEditSysprompt,
+      onOpenJobSheet: openJobSheet,
       onRequestStart: requestStart,
       cancellingJob: automation.cancellingJob,
       onCancelJob: automation.cancelFolderJob,
@@ -268,22 +386,27 @@ export function useAutomationHost({
       onOpenItem,
       onRetryFailed,
       onRunAgain,
+      openJobSheet,
       requestStart,
     ],
   );
 
   const confirmScope = useMemo<DialogScopeInfo>(
     () => ({
-      ...(pendingScope ?? { itemCount: jobItemCount, folderLabel, kind: scopeKind }),
+      itemCount: jobItemCount,
+      folderLabel,
+      kind: scopeKind,
       queuedAfter,
     }),
-    [folderLabel, jobItemCount, pendingScope, queuedAfter, scopeKind],
+    [folderLabel, jobItemCount, queuedAfter, scopeKind],
   );
 
   return {
     actions,
+    openJobSheet,
     requestStart,
     openEmbeddedGenerate,
+    jobSheet,
     dialogs: automationDialogs,
     workflowOverlays: workflowHost.overlays,
     jobStartConfirm: {

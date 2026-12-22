@@ -1,0 +1,94 @@
+import { type KeyboardEvent, useMemo } from "react";
+import { JOB_GROUPS, jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
+import { JOB_SHEET_META } from "@/features/automation/lib/jobSheetRegistry";
+import { classNames } from "@/shared/lib/classNames";
+import type { JobType } from "@/shared/types";
+import { Icon } from "@/shared/ui/Icon";
+import { SearchInput } from "@/shared/ui/SearchInput";
+
+interface JobListProps {
+  value?: JobType | null;
+  filter: string;
+  onFilterChange: (value: string) => void;
+  onPick: (jobType: JobType) => void;
+  /** Restricts the list (e.g. workflow editor omits generating-only jobs). */
+  allowedTypes?: ReadonlySet<JobType>;
+  className?: string;
+}
+
+/** Searchable grouped job list shared by the Job sheet picker and Workflow step picker. */
+export function JobList({
+  value = null,
+  filter,
+  onFilterChange,
+  onPick,
+  allowedTypes,
+  className,
+}: JobListProps) {
+  const needle = filter.trim().toLowerCase();
+
+  const groups = useMemo(() => {
+    return JOB_GROUPS.map((group) => ({
+      ...group,
+      types: group.types.filter((type) => {
+        if (allowedTypes && !allowedTypes.has(type)) return false;
+        if (!needle) return true;
+        const haystack =
+          `${jobTypeLabelFor(type)} ${JOB_SHEET_META[type].description} ${group.label}`.toLowerCase();
+        return haystack.includes(needle);
+      }),
+    })).filter((group) => group.types.length > 0);
+  }, [allowedTypes, needle]);
+
+  const flatTypes = useMemo(() => groups.flatMap((group) => group.types), [groups]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (flatTypes.length === 0) return;
+    event.preventDefault();
+    const index = value ? flatTypes.indexOf(value) : -1;
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = flatTypes[(index + step + flatTypes.length) % flatTypes.length];
+    onPick(next);
+  };
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- arrow keys step through jobs
+    <div className={classNames("job-list", className)} onKeyDown={handleKeyDown}>
+      <div className="job-list__search">
+        <SearchInput
+          label="Find a job"
+          placeholder="Find a job"
+          value={filter}
+          onChange={onFilterChange}
+        />
+      </div>
+      <div className="job-list__scroll" role="listbox" aria-label="Jobs">
+        {groups.map((group) => (
+          <div key={group.id} className="job-list__group">
+            <h4 className="job-list__group-title">{group.label}</h4>
+            {group.types.map((type) => {
+              const selected = value === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={classNames("job-list__item", selected && "job-list__item--active")}
+                  onClick={() => onPick(type)}
+                >
+                  <Icon icon={jobTypeIconFor(type)} className="job-list__icon" />
+                  <span className="job-list__label">{jobTypeLabelFor(type)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {flatTypes.length === 0 && (
+          <p className="job-list__empty">No job matches &ldquo;{filter}&rdquo;.</p>
+        )}
+      </div>
+    </div>
+  );
+}

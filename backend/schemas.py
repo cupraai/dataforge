@@ -1190,6 +1190,8 @@ class ReplaceCaptionsPreviewResponse(BaseModel):
     folder: str
     total: int = 0
     matched: int = 0
+    #: Media file paths whose caption would change, including same-stem siblings.
+    matched_paths: list[str] = Field(default_factory=list)
     samples: list[CaptionReplacePreviewSample] = Field(default_factory=list)
     error: str | None = None
 
@@ -1260,6 +1262,16 @@ class AutoCaptionPreviewRequest(JobSelectionRequest):
     caption_format: CaptionFormat = "text"
 
 
+AutoCaptionOutcome = Literal[
+    "from_scratch",
+    "draft",
+    "long_enough",
+    "complete",
+    "video",
+    "unreadable",
+]
+
+
 class AutoCaptionPreviewResponse(BaseModel):
     """What Auto-caption would do with each caption in scope; same-stem files count once."""
 
@@ -1276,6 +1288,8 @@ class AutoCaptionPreviewResponse(BaseModel):
     complete: int
     #: Left alone by an Ideogram 4 run, which captions images only.
     videos: int
+    #: Per-media-file outcome, keyed by absolute path, for the job sheet's strip.
+    outcomes: dict[str, AutoCaptionOutcome] = Field(default_factory=dict)
 
 
 class CaptionBackupCompareSample(BaseModel):
@@ -1299,6 +1313,10 @@ class RestoreCaptionsPreviewResponse(BaseModel):
     missing: int = 0
     unchanged: int = 0
     orphaned: int = 0
+    #: Media file paths whose current caption already matches the backup.
+    unchanged_paths: list[str] = Field(default_factory=list)
+    #: Newest backup sidecar timestamp in ISO UTC, when any backup file was read.
+    updated_at: str | None = None
     samples: list[CaptionBackupCompareSample] = Field(default_factory=list)
 
 

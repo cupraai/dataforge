@@ -79,7 +79,20 @@ beforeEach(() => {
 });
 
 describe("useAutomationHost", () => {
-  it("opens the dialog before backing up captions", async () => {
+  it("opens the job sheet in picker mode when requested without a job type", async () => {
+    const { result, startJob } = setupHost();
+
+    await act(async () => {
+      result.current.actions.onOpenJobSheet?.();
+    });
+
+    expect(result.current.jobSheet).not.toBeNull();
+    expect(result.current.jobSheet?.initialJob).toBeNull();
+    expect(result.current.jobSheet?.folderPath).toBe("C:\\Photos");
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it("opens the job sheet before backing up captions", async () => {
     const { result, startJob } = setupHost();
 
     await act(async () => {
@@ -87,18 +100,19 @@ describe("useAutomationHost", () => {
     });
 
     expect(result.current.jobStartConfirm.pending).toBeNull();
-    expect(result.current.dialogs.backupCaptions.open).toBe(true);
+    expect(result.current.jobSheet?.initialJob).toBe("backup_captions");
     expect(startJob).not.toHaveBeenCalled();
 
     await act(async () => {
-      result.current.dialogs.backupCaptions.onConfirm();
+      await result.current.jobSheet?.onStartJob("backup_captions", {}, undefined);
+      result.current.jobSheet?.onClose();
     });
 
-    expect(startJob).toHaveBeenCalledWith("backup_captions", "C:\\Photos", undefined, undefined);
-    expect(result.current.dialogs.backupCaptions.open).toBe(false);
+    expect(startJob).toHaveBeenCalledWith("backup_captions", "C:\\Photos", {}, undefined);
+    expect(result.current.jobSheet).toBeNull();
   });
 
-  it("opens the comparison dialog before restoring captions", async () => {
+  it("opens the job sheet before restoring captions", async () => {
     const { result, startJob } = setupHost();
 
     await act(async () => {
@@ -106,40 +120,41 @@ describe("useAutomationHost", () => {
     });
 
     expect(result.current.jobStartConfirm.pending).toBeNull();
-    expect(result.current.dialogs.restoreCaptions.open).toBe(true);
-    expect(result.current.dialogs.restoreCaptions.folderPath).toBe("C:\\Photos");
+    expect(result.current.jobSheet?.initialJob).toBe("restore_captions");
+    expect(result.current.jobSheet?.folderPath).toBe("C:\\Photos");
     expect(startJob).not.toHaveBeenCalled();
 
     await act(async () => {
-      result.current.dialogs.restoreCaptions.onConfirm();
+      await result.current.jobSheet?.onStartJob("restore_captions", {}, undefined);
+      result.current.jobSheet?.onClose();
     });
 
-    expect(startJob).toHaveBeenCalledWith("restore_captions", "C:\\Photos", undefined, undefined);
-    expect(result.current.dialogs.restoreCaptions.open).toBe(false);
+    expect(startJob).toHaveBeenCalledWith("restore_captions", "C:\\Photos", {}, undefined);
+    expect(result.current.jobSheet).toBeNull();
   });
 
-  it("does not restore captions when the dialog is dismissed", async () => {
+  it("does not restore captions when the sheet is dismissed", async () => {
     const { result, startJob } = setupHost();
 
     await act(async () => {
       result.current.actions.onRequestStart("restore_captions");
     });
     act(() => {
-      result.current.dialogs.restoreCaptions.onCancel();
+      result.current.jobSheet?.onClose();
     });
 
-    expect(result.current.dialogs.restoreCaptions.open).toBe(false);
+    expect(result.current.jobSheet).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
-  it("does not open the restore dialog when the folder has no backup", async () => {
+  it("does not open the sheet for restore when the folder has no backup", async () => {
     const { result, startJob } = setupHost({ hasCaptionBackup: false });
 
     await act(async () => {
       result.current.actions.onRequestStart("restore_captions");
     });
 
-    expect(result.current.dialogs.restoreCaptions.open).toBe(false);
+    expect(result.current.jobSheet).toBeNull();
     expect(startJob).not.toHaveBeenCalled();
   });
 
@@ -170,6 +185,6 @@ describe("useAutomationHost", () => {
       result.current.actions.onRequestStart("backup_captions");
     });
 
-    expect(result.current.dialogs.backupCaptions.open).toBe(true);
+    expect(result.current.jobSheet?.initialJob).toBe("backup_captions");
   });
 });

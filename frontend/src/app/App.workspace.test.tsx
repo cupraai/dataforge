@@ -210,10 +210,14 @@ describe("App workspace", () => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument(),
     );
     await user.click(screen.getByRole("button", { name: "Run job" }));
-    await user.click(screen.getByRole("menuitem", { name: /^Set captions/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Set captions" });
-    await user.type(within(dialog).getByRole("textbox"), "A dataset caption");
-    await user.click(within(dialog).getByRole("button", { name: "Set captions" }));
+    const dialog = await screen.findByRole("dialog", { name: "Run a job" });
+    await user.click(within(dialog).getByRole("option", { name: "Set captions" }));
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Caption text" }),
+      "A dataset caption",
+    );
+    await user.click(within(dialog).getByRole("checkbox", { name: "Overwrite existing captions" }));
+    await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
 
     const url = `/api/automation/set-captions?path=${encodeURIComponent(HOME_PATH)}`;
     await waitFor(() => expect(requestsTo(url, "POST")).toHaveLength(1));
@@ -234,16 +238,16 @@ describe("App workspace", () => {
     );
     const tools = screen.getByRole("button", { name: "Run job" });
     await user.click(tools);
-    await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
-    expect(dialog).toHaveTextContent("Matching 1 file in Photos");
+    const dialog = await screen.findByRole("dialog", { name: "Run a job" });
+    const files = within(dialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(files).getByRole("radio", { name: /^In view\s*1$/ })).toBeChecked();
     await user.keyboard("{Escape}");
     await user.clear(search);
     await user.type(search, "no matching media");
     await user.click(tools);
-    await waitFor(() =>
-      expect(screen.getByRole("menuitem", { name: /^Auto-caption/ })).toBeDisabled(),
-    );
+    const emptyDialog = await screen.findByRole("dialog", { name: "Run a job" });
+    const emptyFiles = within(emptyDialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(emptyFiles).getByRole("radio", { name: /^In view/ })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("button", { name: /Commands/ })).not.toBeInTheDocument();
     await user.keyboard("{Control>}p{/Control}");

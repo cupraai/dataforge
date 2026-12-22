@@ -1,0 +1,247 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { JobSheet, type JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
+import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import { HOME_PATH, mediaItem } from "@/test/fixtures";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderWithQueryClient } from "@/test/queryClient";
+
+const FOLDER = HOME_PATH;
+
+const SUNSET = mediaItem("sunset.png", FOLDER, {
+  width: 1920,
+  height: 1080,
+  has_description: true,
+  has_caption_file: true,
+  description: "Golden hour over the lake",
+  modified_at: "2026-01-01T10:00:00Z",
+});
+const BEACH = mediaItem("beach.jpg", FOLDER, {
+  width: 2400,
+  height: 1600,
+  has_description: false,
+  has_caption_file: false,
+  description: "",
+  modified_at: "2026-01-02T10:00:00Z",
+});
+const WAVES = mediaItem("waves.mp4", FOLDER, {
+  media_type: "video",
+  width: 1280,
+  height: 720,
+  duration: 8.5,
+  has_description: false,
+  has_caption_file: false,
+  description: "",
+  modified_at: "2026-01-03T10:00:00Z",
+});
+
+function renderSheet(overrides: Partial<JobSheetProps> = {}) {
+  const onStartJob = vi.fn<JobSheetProps["onStartJob"]>().mockResolvedValue(true);
+  const onClose = vi.fn<() => void>();
+  const settings = emptyAutomationSettings(FOLDER);
+  const props: JobSheetProps = {
+    folderPath: FOLDER,
+    folderLabel: "Photos",
+    folderItems: [SUNSET, BEACH, WAVES],
+    viewItems: [SUNSET, BEACH],
+    selectedItems: [SUNSET],
+    initialJob: null,
+    settings,
+    syspromptApplies: true,
+    hasCaptionBackup: true,
+    queuedAfter: undefined,
+    startingJobType: null,
+    estimate: () => null,
+    onStartJob,
+    onClose,
+    ...overrides,
+  };
+  const view = renderWithQueryClient(<JobSheet {...props} />);
+  return { ...view, onStartJob, onClose };
+}
+
+describe("JobSheet", () => {
+  it("opens in picker mode with searchable keyboard-navigable job list", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderSheet({ initialJob: null });
+
+    const dialog = screen.getByRole("dialog", { name: "Run a job" });
+    const search = within(dialog).getByRole("searchbox", { name: "Find a job" });
+
+    await user.type(search, "watermark");
+    expect(within(dialog).getByRole("option", { name: "Watermark" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "Resize" })).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "zzz-nothing");
+    expect(within(dialog).getByText(/No job matches/)).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.click(within(dialog).getByRole("option", { name: "Rename" }));
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Rename" })).toBeInTheDocument();
+  });
+
+  it("opens focused with All jobs button and destructive action for Rename", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderSheet({ initialJob: "batch_rename", selectedItems: [] });
+
+    const dialog = screen.getByRole("dialog", { name: "Rename" });
+    expect(within(dialog).queryByRole("listbox", { name: "Jobs" })).toBeNull();
+
+    // Missing stem shows validation warning in footer and disables Run.
+    expect(within(dialog).getByText("Enter a name stem.")).toBeInTheDocument();
+    const runBtn = within(dialog).getByRole("button", { name: "Run on 2 files" });
+    expect(runBtn).toBeDisabled();
+    expect(runBtn).toHaveClass("button--danger-solid");
+
+    await user.type(within(dialog).getByLabelText("Name stem"), "alpine");
+    expect(within(dialog).getAllByText("alpine_001.png")).toHaveLength(2);
+    expect(within(dialog).getByText("Cannot be undone")).toBeInTheDocument();
+    expect(runBtn).toBeEnabled();
+
+    // Clicking All jobs reveals the picker column.
+    await user.click(within(dialog).getByRole("button", { name: "All jobs" }));
+    expect(within(dialog).getByRole("listbox", { name: "Jobs" })).toBeInTheDocument();
+  });
+
+  it("switches scope between Selected, In view, and Whole folder and submits matching paths", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const { onStartJob, onClose } = renderSheet({ initialJob: "strip_metadata" });
+
+    const dialog = screen.getByRole("dialog", { name: "Strip metadata" });
+    const files = within(dialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(files).getByRole("radio", { name: /^Selected\s*1$/ })).toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeInTheDocument();
+
+    await user.click(within(files).getByRole("radio", { name: /^In view\s*2$/ }));
+    expect(within(dialog).getByRole("button", { name: "Run on 2 files" })).toBeInTheDocument();
+
+    await user.click(within(files).getByRole("radio", { name: /^Whole folder\s*3$/ }));
+    expect(within(dialog).getByRole("button", { name: "Run on 3 files" })).toBeInTheDocument();
+
+    // Submitting Whole folder passes undefined paths (whole folder on backend).
+    await user.click(within(dialog).getByRole("button", { name: "Run on 3 files" }));
+    await waitFor(() => {
+      expect(onStartJob).toHaveBeenCalledExactlyOnceWith("strip_metadata", {}, undefined);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits with Ctrl+Enter and sends scoped paths when In view is active", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const { onStartJob } = renderSheet({
+      initialJob: "strip_metadata",
+      selectedItems: [],
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "Strip metadata" });
+    expect(within(dialog).getByRole("button", { name: "Run on 2 files" })).toBeEnabled();
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => {
+      expect(onStartJob).toHaveBeenCalledExactlyOnceWith("strip_metadata", {}, [
+        SUNSET.path,
+        BEACH.path,
+      ]);
+    });
+  });
+
+  it("renders live Find & replace word diff and disables Search in Append mode", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderSheet({ initialJob: "replace_captions", selectedItems: [] });
+
+    const dialog = screen.getByRole("dialog", { name: "Find & replace" });
+    await user.type(within(dialog).getByLabelText("Search for"), "lake");
+    await user.type(within(dialog).getByLabelText("Replace with"), "fjord");
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeEnabled();
+    });
+    expect(within(dialog).getByText("sunset.png")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("radio", { name: "Add suffix" }));
+    expect(within(dialog).queryByLabelText("Search for")).toBeNull();
+    expect(within(dialog).getByLabelText("Text after each caption")).toBeInTheDocument();
+  });
+
+  it("preserves remembered resize settings when Reset size to the original is checked", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.resize = { megapixels: 1.5, multiple: 16, mode: "both", frame_rate: 24 };
+    const { onStartJob } = renderSheet({
+      initialJob: "resize",
+      settings,
+      selectedItems: [],
+      folderItems: [{ ...SUNSET, has_backup: true }, BEACH],
+      viewItems: [{ ...SUNSET, has_backup: true }, BEACH],
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "Resize" });
+    fireEvent.change(within(dialog).getByLabelText("Megapixels"), { target: { value: "3" } });
+    await user.click(within(dialog).getByRole("checkbox", { name: /Reset size to the original/ }));
+    expect(within(dialog).getByLabelText("Megapixels")).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Run on 1 file" }));
+    await waitFor(() => {
+      expect(onStartJob).toHaveBeenCalledExactlyOnceWith(
+        "resize",
+        {
+          megapixels: 1.5,
+          multiple: 16,
+          mode: "both",
+          frame_rate: 24,
+          reset_size: true,
+        },
+        undefined,
+      );
+    });
+  });
+
+  it("shows live watermark preview, queue wording, and generating showcase figure", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const portrait = mediaItem("portrait.png", FOLDER, { width: 1080, height: 1920 });
+    const { unmount } = renderSheet({
+      initialJob: "watermark",
+      selectedItems: [SUNSET, portrait],
+      queuedAfter: "behind Auto-caption",
+    });
+
+    const wmDialog = screen.getByRole("dialog", { name: "Watermark" });
+    await user.type(within(wmDialog).getByLabelText("Watermark text"), "Studio");
+    expect(within(wmDialog).getAllByText("Studio")).toHaveLength(2);
+    expect(within(wmDialog).getByRole("button", { name: "Add to queue" })).toBeEnabled();
+    expect(within(wmDialog).getByText("Queues behind Auto-caption")).toBeInTheDocument();
+    unmount();
+
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.comfy_showcase = {
+      ...settings.comfy_showcase,
+      preset: "Portrait",
+      subject_loras: ["subject_000001000.safetensors", "subject_000001500.safetensors"],
+      items: [
+        {
+          label: "Portrait",
+          prompt_text: "a portrait",
+          subject_strength: 1,
+          seed: null,
+          source_path: null,
+          loras: [],
+          inputs: {},
+          enabled: true,
+        },
+      ],
+    };
+    renderSheet({ initialJob: "comfy_showcase", settings });
+    const scDialog = screen.getByRole("dialog", { name: "LoRA showcase" });
+    expect(within(scDialog).getByText(/New files go into/)).toBeInTheDocument();
+    expect(within(scDialog).getByRole("button", { name: "Make 2 files" })).toBeInTheDocument();
+  });
+});

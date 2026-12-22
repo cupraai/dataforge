@@ -1,17 +1,20 @@
-import { EmptyState } from "@/shared/ui/EmptyState";
-import { SearchInput } from "@/shared/ui/SearchInput";
-import { Button } from "@/shared/ui/Button";
-import { IconButton } from "@/shared/ui/IconButton";
-import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AutomationDialogOverlays } from "@/features/automation/components/AutomationDialogOverlays";
-import { useAutomationDialogOverlays } from "@/features/automation/hooks/useAutomationDialogOverlays";
-import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
+import { useCallback, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchWatermarkImageInfo } from "@/features/automation/api/jobs";
+import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/features/automation/api/visionLlm";
+import { JobFormSwitch } from "@/features/automation/components/jobSheet/JobFormSwitch";
+import { JobList } from "@/features/automation/components/jobSheet/JobList";
+import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+import { parseInput } from "@/features/automation/lib/comfyInputs";
 import {
-  jobStepDescriptionFor,
-  jobTypeIconFor,
-  jobTypeLabelFor,
-} from "@/features/jobs/lib/jobMeta";
+  JOB_SHEET_META,
+  createInitialJobDrafts,
+  validateJobDraft,
+  type JobDraftMap,
+} from "@/features/automation/lib/jobSheetRegistry";
+import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import {
   deleteWorkflow,
   saveWorkflow,
@@ -19,53 +22,39 @@ import {
 } from "@/features/workflows/api/workflows";
 import { stepSummary } from "@/features/workflows/lib/stepSummary";
 import {
+  WORKFLOW_STEP_GROUPS,
   addStepBlock,
   emptyStep,
   moveStep,
   sameWorkflow,
   stepDialogSettings,
   stepFromBody,
-  stepHasSettings,
-  WORKFLOW_STEP_GROUPS,
   workflowStepsProblem,
   type WorkflowJobType,
 } from "@/features/workflows/lib/workflowSteps";
 import { formatApiError } from "@/shared/api/http";
-import { MAX_WORKFLOW_NAME_LENGTH, MAX_WORKFLOW_STEPS } from "@/shared/constants";
+import { MAX_WORKFLOW_NAME_LENGTH } from "@/shared/constants";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
-import {
-  iconArrowDown,
-  iconArrowUp,
-  iconGripVertical,
-  iconPlay,
-  iconPlus,
-  iconSliders,
-  iconTrash2,
-  iconWorkflow,
-  iconX,
-} from "@/shared/icons";
+import { iconPlay, iconPlus, iconWorkflow, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type {
+  ComfyInputValue,
+  ComfyPresetSummary,
   JobType,
-  OnFailedFiles,
   Workflow,
   WorkflowsResponse,
   WorkflowStep,
 } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
+import { Field, TextInput } from "@/shared/ui/Field";
 import { Icon } from "@/shared/ui/Icon";
-import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
+import { IconButton } from "@/shared/ui/IconButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
-/** A step that fails outright or is cancelled always stops the run; this covers failed files. */
-const ON_FAILED_FILES_OPTIONS: readonly SegmentOption<OnFailedFiles>[] = [
-  { value: "stop", label: "Stop", hint: "Failed files stop the workflow here" },
-  { value: "continue", label: "Continue", hint: "The next step runs even if some files failed" },
-];
-
-/** What a step's own dialog needs to open over the editor: the folder it previews against. */
+/** What the workflow editor reads from the open folder when previewing or configuring steps. */
 export interface WorkflowStepDialogContext {
   folderPath: string;
   folderLabel: string;
@@ -87,17 +76,97 @@ interface WorkflowEditorDialogProps {
 }
 
 const NEW_WORKFLOW: Workflow = { name: "", steps: [] };
+const EMPTY_LORAS = { options: [], loading: false, note: null, refresh: () => {} };
 
-const STEP_MODE = {
-  confirmLabel: "Save step",
-  note: "Saved in the workflow. It runs on the files in scope when the workflow starts.",
-};
+const ALLOWED_STEP_TYPES: ReadonlySet<JobType> = new Set(
+  WORKFLOW_STEP_GROUPS.flatMap((group) => group.types),
+);
 
-/** Which step a dialog's confirmation fills: a new last step, or the one at `index`. */
-type StepTarget = { kind: "add" } | { kind: "edit"; index: number };
+function defaultStepFor(
+  type: WorkflowJobType,
+  editPresets: readonly ComfyPresetSummary[],
+): WorkflowStep {
+  const defaults = emptyAutomationSettings("");
+  switch (type) {
+    case "auto_caption":
+      return stepFromBody(type, defaults.auto_caption);
+    case "set_captions":
+      return stepFromBody(type, { ...defaults.set_captions, overwrite: false });
+    case "replace_captions":
+      return stepFromBody(type, { ...defaults.replace_captions, backup: true });
+    case "edit_captions":
+      return stepFromBody(type, { ...defaults.edit_captions, backup: true });
+    case "verify_captions":
+      return stepFromBody(type, defaults.verify_captions);
+    case "find_duplicates":
+      return stepFromBody(type, defaults.find_duplicates);
+    case "check_quality":
+      return stepFromBody(type, defaults.check_quality);
+    case "auto_adjust":
+      return stepFromBody(type, { replace_adjustments: false, reset_adjustments: false });
+    case "resize":
+      return stepFromBody(type, { ...defaults.resize, frame_rate: null, reset_size: false });
+    case "trim_video":
+      return stepFromBody(type, { ...defaults.trim_video, reset_trim: false });
+    case "split_video":
+      return stepFromBody(type, { ...defaults.split_video, frame_rate: null });
+    case "watermark":
+      return stepFromBody(type, defaults.watermark);
+    case "batch_rename":
+      return stepFromBody(type, defaults.batch_rename);
+    case "comfy_run":
+      return stepFromBody(type, {
+        preset: editPresets[0]?.name ?? "",
+        seed: null,
+        prompt_text: "",
+        inputs: {},
+        overwrite_candidates: false,
+      });
+    default:
+      return emptyStep(type);
+  }
+}
 
-function stepCount(count: number): string {
-  return count === 1 ? "1 step" : `${count} steps`;
+function stepSettingsFromDraft(
+  type: WorkflowJobType,
+  drafts: JobDraftMap,
+  selectedPreset: ComfyPresetSummary | null,
+): unknown {
+  switch (type) {
+    case "comfy_run": {
+      const v = drafts.comfy_run;
+      const parsedInputs: Record<string, ComfyInputValue> = {};
+      if (selectedPreset) {
+        for (const input of selectedPreset.inputs) {
+          const parsed = parseInput(input, v.inputs[input.name] ?? "");
+          if (parsed !== null && parsed !== undefined) parsedInputs[input.name] = parsed;
+        }
+      }
+      const parsedSeed =
+        v.seed.trim() && /^\d+$/.test(v.seed.trim()) ? Number(v.seed.trim()) : null;
+      return {
+        preset: v.preset,
+        seed: parsedSeed,
+        prompt_text: v.prompt_text,
+        inputs: parsedInputs,
+        overwrite_candidates: v.overwrite_candidates,
+      };
+    }
+    case "auto_adjust": {
+      const v = drafts.auto_adjust;
+      return {
+        replace_adjustments: !v.reset_adjustments && v.replace_adjustments,
+        reset_adjustments: v.reset_adjustments,
+      };
+    }
+    case "strip_metadata":
+    case "check_caption_rules":
+    case "backup_captions":
+    case "restore_captions":
+      return {};
+    default:
+      return drafts[type];
+  }
 }
 
 export function WorkflowEditorDialog({
@@ -109,23 +178,59 @@ export function WorkflowEditorDialog({
 }: WorkflowEditorDialogProps) {
   const queryClient = useQueryClient();
   const titleId = useId();
-  const libraryId = useId();
   const statusId = useId();
+
   const opening = initialName
     ? (workflows.find((workflow) => workflow.name === initialName) ?? null)
     : null;
-  // `savedName` is the name the draft is stored under; null for one never saved.
+
   const [savedName, setSavedName] = useState<string | null>(opening?.name ?? null);
   const [baseline, setBaseline] = useState<Workflow>(opening ?? NEW_WORKFLOW);
   const [draft, setDraft] = useState<Workflow>(opening ?? NEW_WORKFLOW);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [addingStep, setAddingStep] = useState((opening?.steps.length ?? 0) === 0);
   const [filter, setFilter] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
-  const targetRef = useRef<StepTarget>({ kind: "add" });
+
+  const clampedIndex = Math.min(selectedIndex, Math.max(0, draft.steps.length - 1));
+  const activeStep = !addingStep ? (draft.steps[clampedIndex] ?? null) : null;
+
+  const needsVision =
+    activeStep?.job_type === "auto_caption" ||
+    activeStep?.job_type === "edit_captions" ||
+    activeStep?.job_type === "verify_captions";
+  const needsComfy = activeStep?.job_type === "comfy_run" || addingStep;
+  const needsWatermark = activeStep?.job_type === "watermark";
+
+  const visionQuery = useQuery({
+    queryKey: VISION_MODEL_QUERY_KEY,
+    queryFn: fetchVisionLlmInfo,
+    enabled: needsVision,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+
+  const presetsQuery = useQuery({
+    ...comfyPresetsQueryOptions(),
+    enabled: needsComfy,
+  });
+  const editPresets = useMemo(
+    () => (presetsQuery.data?.presets ?? []).filter((preset) => preset.generates !== true),
+    [presetsQuery.data],
+  );
+
+  const watermarkInfoQuery = useQuery({
+    queryKey: ["watermark-image-info"],
+    queryFn: ({ signal }) => fetchWatermarkImageInfo(signal),
+    enabled: needsWatermark,
+  });
 
   const store = (response: WorkflowsResponse) =>
     queryClient.setQueryData(WORKFLOWS_QUERY_KEY, response);
+
   const save = useMutation({
     mutationFn: () => saveWorkflow(draft, savedName),
     onSuccess: (response) => {
@@ -137,10 +242,25 @@ export function WorkflowEditorDialog({
       setDraft(settled);
     },
   });
+
   const remove = useMutation({
     mutationFn: (name: string) => deleteWorkflow(name),
     onSuccess: store,
   });
+
+  const stepDrafts = useMemo<JobDraftMap>(() => {
+    const base = emptyAutomationSettings(stepDialogs.folderPath);
+    if (!activeStep) return createInitialJobDrafts(base);
+    return createInitialJobDrafts(base, undefined, {
+      jobType: activeStep.job_type,
+      initialSettings: stepDialogSettings(activeStep),
+    });
+  }, [activeStep, stepDialogs.folderPath]);
+
+  const selectedComfyPreset = useMemo(() => {
+    if (activeStep?.job_type !== "comfy_run") return null;
+    return editPresets.find((preset) => preset.name === stepDrafts.comfy_run.preset) ?? null;
+  }, [activeStep, editPresets, stepDrafts.comfy_run.preset]);
 
   const dirty = !sameWorkflow(draft, baseline);
   const trimmedName = draft.name.trim();
@@ -149,11 +269,38 @@ export function WorkflowEditorDialog({
       workflow.name.toLowerCase() === trimmedName.toLowerCase() &&
       workflow.name.toLowerCase() !== savedName?.toLowerCase(),
   );
+
+  const activeStepProblem = useMemo(() => {
+    if (!activeStep) return null;
+    return validateJobDraft(activeStep.job_type, stepDrafts, {
+      folderName: stepDialogs.folderLabel,
+      syspromptReady: true,
+      rulesReady: true,
+      hasCaptionBackup: true,
+      visionReady: true,
+      visionUnreachable: false,
+      comfyReady: true,
+      comfyPreset: selectedComfyPreset,
+      comfyEmbedded: false,
+      comfyGenerating: false,
+      comfyPresetMissing: false,
+      watermarkImageReady: Boolean(watermarkInfoQuery.data?.available),
+      editingStep: true,
+    });
+  }, [
+    activeStep,
+    selectedComfyPreset,
+    stepDialogs.folderLabel,
+    stepDrafts,
+    watermarkInfoQuery.data?.available,
+  ]);
+
   const problem = !trimmedName
     ? "Name the workflow to save it"
     : nameTaken
       ? `A workflow named "${trimmedName}" already exists`
-      : workflowStepsProblem(draft.steps);
+      : (workflowStepsProblem(draft.steps) ?? activeStepProblem);
+
   const busy = save.isPending || remove.isPending;
   const canSave = dirty && problem === null && !busy;
   const failure = save.error ?? remove.error;
@@ -165,58 +312,64 @@ export function WorkflowEditorDialog({
     [],
   );
 
-  // A step's own dialog, opened in step mode: confirming hands its start body here.
-  const applyStepBody = useCallback(
-    (jobType: JobType, _folder: string, body?: unknown) => {
-      const target = targetRef.current;
-      setSteps((steps) => {
-        // Editing its settings keeps what the step does when files fail.
-        const kept = target.kind === "edit" ? steps[target.index]?.on_failed_files : undefined;
-        const step = stepFromBody(jobType as WorkflowJobType, body, kept);
-        return target.kind === "add"
-          ? [...steps, step]
-          : steps.map((existing, index) => (index === target.index ? step : existing));
-      });
-      return Promise.resolve(null);
+  const { reset: resetSave } = save;
+  const handlePatchStepDraft = useCallback(
+    <K extends JobType>(jobType: K, patch: Partial<JobDraftMap[K]>) => {
+      if (!activeStep || activeStep.job_type !== jobType) return;
+      resetSave();
+      const nextDrafts: JobDraftMap = {
+        ...stepDrafts,
+        [jobType]: { ...stepDrafts[jobType], ...patch },
+      };
+      const nextPreset =
+        jobType === "comfy_run"
+          ? (editPresets.find((preset) => preset.name === nextDrafts.comfy_run.preset) ?? null)
+          : null;
+      const body = stepSettingsFromDraft(activeStep.job_type, nextDrafts, nextPreset);
+      setSteps((steps) =>
+        steps.map((step, index) =>
+          index === clampedIndex
+            ? stepFromBody(activeStep.job_type, body, step.on_failed_files)
+            : step,
+        ),
+      );
     },
-    [setSteps],
+    [activeStep, clampedIndex, editPresets, resetSave, setSteps, stepDrafts],
   );
-  const { dialogs, openDialogForJobType } = useAutomationDialogOverlays({
-    folderPath: stepDialogs.folderPath,
-    folderLabel: stepDialogs.folderLabel,
-    startingJobType: null,
-    itemCount: stepDialogs.itemCount,
-    folderItemCount: stepDialogs.folderItemCount,
-    scopeKind: stepDialogs.scopeKind,
-    startJob: applyStepBody,
-    getJobPaths: stepDialogs.getJobPaths,
-    stepMode: STEP_MODE,
-  });
-  const stepDialogOpen = Object.values(dialogs).some((dialog) => dialog.open);
 
   const discard = useDiscardChanges({
     unsavedChanges: dirty,
     busy,
-    suspended: stepDialogOpen || confirmingDelete,
+    suspended: confirmingDelete,
     onNavigationDiscard: onClose,
     description: "The changes to this workflow are not saved.",
   });
   const requestClose = () => void discard.request(onClose);
 
-  const addStep = (type: WorkflowJobType) => {
+  const openWorkflow = (name: string | null) => {
+    const found = name ? workflows.find((saved) => saved.name === name) : null;
     save.reset();
-    if (!stepHasSettings(type)) {
-      setSteps((steps) => [...steps, emptyStep(type)]);
-      return;
-    }
-    targetRef.current = { kind: "add" };
-    openDialogForJobType(type);
+    remove.reset();
+    setSavedName(found?.name ?? null);
+    setBaseline(found ?? NEW_WORKFLOW);
+    setDraft(found ?? NEW_WORKFLOW);
+    setSelectedIndex(0);
+    setAddingStep((found?.steps.length ?? 0) === 0);
   };
 
-  const editStep = (index: number) => {
-    const step = draft.steps[index];
-    targetRef.current = { kind: "edit", index };
-    openDialogForJobType(step.job_type, { initialSettings: stepDialogSettings(step) });
+  const requestOpen = (name: string | null) => {
+    if (name !== null && name === savedName) return;
+    void discard.request(() => openWorkflow(name));
+  };
+
+  const handleAddStep = (type: JobType) => {
+    if (!ALLOWED_STEP_TYPES.has(type) || addBlock !== null) return;
+    const step = defaultStepFor(type as WorkflowJobType, editPresets);
+    save.reset();
+    const nextIndex = draft.steps.length;
+    setSteps((steps) => [...steps, step]);
+    setSelectedIndex(nextIndex);
+    setAddingStep(false);
   };
 
   const canMove = (from: number, to: number) =>
@@ -227,46 +380,20 @@ export function WorkflowEditorDialog({
   const move = (from: number, to: number) => {
     if (!canMove(from, to)) return;
     setSteps((steps) => moveStep(steps, from, to));
+    setSelectedIndex(to);
   };
 
   const handleStepKeyDown = (event: KeyboardEvent<HTMLLIElement>, index: number) => {
     if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     const to = event.key === "ArrowUp" ? index - 1 : index + 1;
-    if (!canMove(index, to)) return;
     move(index, to);
-    // Focus follows the moved card, so repeated presses keep moving the same step.
-    const list = event.currentTarget.parentElement;
-    const label =
-      event.target instanceof HTMLElement ? event.target.getAttribute("aria-label") : null;
-    requestAnimationFrame(() => {
-      const card = list?.children.item(to);
-      if (!(card instanceof HTMLElement)) return;
-      const same = card.querySelector<HTMLButtonElement>(
-        `button[aria-label="${label}"]:not(:disabled)`,
-      );
-      (same ?? card.querySelector<HTMLButtonElement>("button:not(:disabled)"))?.focus();
-    });
-  };
-
-  const open = (name: string | null) => {
-    const workflow = name ? workflows.find((saved) => saved.name === name) : null;
-    save.reset();
-    remove.reset();
-    setSavedName(workflow?.name ?? null);
-    setBaseline(workflow ?? NEW_WORKFLOW);
-    setDraft(workflow ?? NEW_WORKFLOW);
-  };
-
-  const requestOpen = (name: string | null) => {
-    if (name !== null && name === savedName) return;
-    void discard.request(() => open(name));
   };
 
   const confirmDelete = () => {
     setConfirmingDelete(false);
     if (!savedName) {
-      open(null);
+      openWorkflow(null);
       return;
     }
     remove.mutate(savedName, {
@@ -275,363 +402,319 @@ export function WorkflowEditorDialog({
         setSavedName(next?.name ?? null);
         setBaseline(next ?? NEW_WORKFLOW);
         setDraft(next ?? NEW_WORKFLOW);
+        setSelectedIndex(0);
+        setAddingStep((next?.steps.length ?? 0) === 0);
       },
     });
   };
 
-  const query = filter.trim().toLowerCase();
-  const library = useMemo(
-    () =>
-      WORKFLOW_STEP_GROUPS.map((group) => ({
-        ...group,
-        types: group.types.filter(
-          (type) => !query || jobTypeLabelFor(type).toLowerCase().includes(query),
-        ),
-      })).filter((group) => group.types.length > 0),
-    [query],
-  );
+  const handleRun = () => {
+    if (!onRun || busy || dirty || !savedName || draft.steps.length === 0) return;
+    onRun(savedName);
+  };
 
-  const status = failure
+  const statusText = failure
     ? formatApiError(failure)
     : dirty && problem
       ? problem
       : dirty
         ? "Unsaved changes"
-        : savedName
-          ? "Saved. A step set to Continue goes on past failed files."
-          : "Name the workflow and add steps from the library.";
-  const statusTone = failure || (dirty && problem) ? "error" : dirty ? "pending" : null;
+        : null;
+  const statusError = Boolean(failure || (dirty && problem));
 
   return (
     <DialogShell
-      block="workflow-editor"
+      block="dialog"
+      panelClassName="wf-dialog"
       labelledById={titleId}
       onClose={requestClose}
       busy={busy}
-      suspended={stepDialogOpen || confirmingDelete || discard.confirming}
+      suspended={confirmingDelete || discard.confirming}
+      scrollLock="dialog-open"
       backdropLabel="Close workflows"
     >
-      <aside className="workflow-editor__sidebar">
-        <h2 id={titleId} className="workflow-editor__brand">
-          <Icon icon={iconWorkflow} className="workflow-editor__brand-icon" />
+      <header className="wf-dialog__header">
+        <h2 id={titleId} className="wf-dialog__title">
           Workflows
         </h2>
-        <Button
-          icon={iconPlus}
-          className="workflow-editor__new"
-          disabled={savedName === null}
-          onClick={() => requestOpen(null)}
-          variant="primary"
-          size="xs"
-        >
-          New workflow
-        </Button>
-        <nav className="workflow-editor__nav" aria-label="Saved workflows">
+        <IconButton
+          icon={iconX}
+          label="Close workflows"
+          tooltip={false}
+          disabled={busy}
+          onClick={requestClose}
+        />
+      </header>
+
+      <div className="wf-dialog__body">
+        <nav className="wf-list" aria-label="Saved workflows">
           {savedName === null && (
-            <WorkflowNavItem
-              name={trimmedName || "Untitled workflow"}
-              steps={draft.steps}
-              current
-              unsaved={dirty}
-              onSelect={() => undefined}
-            />
+            <button
+              type="button"
+              className="wf-list__item wf-list__item--active"
+              aria-current="page"
+            >
+              <Icon icon={iconWorkflow} className="wf-list__icon" />
+              <span className="wf-list__name">{trimmedName || "Untitled workflow"}</span>
+              <em className="wf-list__count">{draft.steps.length}</em>
+            </button>
           )}
           {workflows.map((workflow) => {
             const current = workflow.name === savedName;
             return (
-              <WorkflowNavItem
+              <button
                 key={workflow.name}
-                name={current ? trimmedName || "Untitled workflow" : workflow.name}
-                steps={current ? draft.steps : workflow.steps}
-                current={current}
-                unsaved={current && dirty}
-                onSelect={() => requestOpen(workflow.name)}
-              />
+                type="button"
+                className={classNames("wf-list__item", current && "wf-list__item--active")}
+                aria-current={current ? "page" : undefined}
+                onClick={() => requestOpen(workflow.name)}
+              >
+                <Icon icon={iconWorkflow} className="wf-list__icon" />
+                <span className="wf-list__name">
+                  {current ? trimmedName || "Untitled workflow" : workflow.name}
+                </span>
+                <em className="wf-list__count">
+                  {current ? draft.steps.length : workflow.steps.length}
+                </em>
+              </button>
             );
           })}
+          <button
+            type="button"
+            className="wf-list__item wf-list__item--new"
+            disabled={savedName === null}
+            onClick={() => requestOpen(null)}
+          >
+            <Icon icon={iconPlus} className="wf-list__icon" />
+            <span className="wf-list__name">New workflow</span>
+          </button>
         </nav>
-        <p className="workflow-editor__tip">
-          Workflows are shared by every folder. Run one from the toolbar's Workflows menu or from
-          Quick actions.
-        </p>
-      </aside>
 
-      <div className="workflow-editor__main">
-        <header className="workflow-editor__header">
-          <div className="workflow-editor__heading">
-            <input
-              className="workflow-editor__name"
-              aria-label="Name"
-              value={draft.name}
-              maxLength={MAX_WORKFLOW_NAME_LENGTH}
-              placeholder="Untitled workflow"
-              autoComplete="off"
-              aria-invalid={nameTaken || undefined}
-              aria-describedby={statusId}
-              onChange={(event) => {
-                const name = event.target.value;
-                setDraft((current) => ({ ...current, name }));
-              }}
-            />
-            <p className="workflow-editor__meta">
-              {stepCount(draft.steps.length)} of {MAX_WORKFLOW_STEPS} · runs on the files in scope
-              when it starts
-            </p>
-          </div>
-          <IconButton
-            icon={iconX}
-            label="Close workflows"
-            className="workflow-editor__close"
-            onClick={requestClose}
-            disabled={busy}
-            tooltip={false}
-          />
-        </header>
-
-        <div className="workflow-editor__body">
-          <section className="workflow-editor__canvas" aria-label="Workflow steps">
-            {draft.steps.length === 0 ? (
-              <EmptyState
-                className="workflow-editor__empty"
-                icon={iconWorkflow}
-                title="No steps yet"
-                description="Pick jobs from the library. Each step keeps its own settings and starts when the one before it finishes."
+        <section className="wf-steps" aria-label="Workflow steps">
+          <Field label="Name">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={draft.name}
+                maxLength={MAX_WORKFLOW_NAME_LENGTH}
+                placeholder="Untitled workflow"
+                autoComplete="off"
+                aria-invalid={nameTaken || undefined}
+                aria-describedby={statusText ? statusId : undefined}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  setDraft((current) => ({ ...current, name }));
+                }}
               />
-            ) : (
-              <ol className="workflow-timeline" aria-label="Steps">
-                {draft.steps.map((step, index) => {
-                  const label = jobTypeLabelFor(step.job_type);
-                  return (
-                    /* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions --
-                       Alt+Arrow from the card's buttons moves the card */
-                    <li
-                      // Steps have no identity of their own; order and type are what a card is.
-                      key={`${index}-${step.job_type}`}
-                      className={classNames(
-                        "workflow-timeline__item",
-                        dragFrom === index && "workflow-timeline__item--dragging",
-                        dropAt === index && dragFrom !== index && "workflow-timeline__item--drop",
-                      )}
-                      aria-label={`Step ${index + 1}: ${label}`}
-                      onKeyDown={(event) => handleStepKeyDown(event, index)}
-                      onDragOver={(event) => {
-                        if (dragFrom === null || !canMove(dragFrom, index)) return;
-                        event.preventDefault();
-                        setDropAt(index);
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        if (dragFrom !== null) move(dragFrom, index);
-                        setDragFrom(null);
-                        setDropAt(null);
+            )}
+          </Field>
+
+          {draft.steps.length > 0 && (
+            <ol className="wf-steps__list" aria-label="Steps">
+              {draft.steps.map((step, index) => {
+                const label = jobTypeLabelFor(step.job_type);
+                const selected = !addingStep && index === clampedIndex;
+                return (
+                  // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Alt+Arrow reorders
+                  <li
+                    key={`${index}-${step.job_type}`}
+                    className={classNames(
+                      "wf-steps__card",
+                      selected && "wf-steps__card--active",
+                      dragFrom === index && "wf-steps__card--dragging",
+                      dropAt === index && dragFrom !== index && "wf-steps__card--drop",
+                    )}
+                    draggable
+                    aria-label={`Step ${index + 1}: ${label}`}
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", String(index));
+                      setDragFrom(index);
+                    }}
+                    onDragEnd={() => {
+                      setDragFrom(null);
+                      setDropAt(null);
+                    }}
+                    onDragOver={(event) => {
+                      if (dragFrom === null || !canMove(dragFrom, index)) return;
+                      event.preventDefault();
+                      setDropAt(index);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (dragFrom !== null) move(dragFrom, index);
+                      setDragFrom(null);
+                      setDropAt(null);
+                    }}
+                    onKeyDown={(event) => handleStepKeyDown(event, index)}
+                  >
+                    <button
+                      type="button"
+                      className="wf-steps__select"
+                      aria-current={selected ? "step" : undefined}
+                      onClick={() => {
+                        setSelectedIndex(index);
+                        setAddingStep(false);
                       }}
                     >
-                      <span className="workflow-timeline__node" aria-hidden="true">
-                        {index + 1}
+                      <Icon icon={jobTypeIconFor(step.job_type)} className="wf-steps__icon" />
+                      <span className="wf-steps__copy">
+                        <b>{label}</b>
+                        <small>{stepSummary(step)}</small>
                       </span>
-                      <div className="workflow-timeline__card workflow-timeline__card--editable">
-                        <span
-                          className="workflow-timeline__grip"
-                          draggable
-                          aria-hidden="true"
-                          onDragStart={(event) => {
-                            event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", String(index));
-                            setDragFrom(index);
-                          }}
-                          onDragEnd={() => {
-                            setDragFrom(null);
-                            setDropAt(null);
-                          }}
-                        >
-                          <Icon icon={iconGripVertical} />
-                        </span>
-                        <span className="workflow-timeline__icon">
-                          <Icon icon={jobTypeIconFor(step.job_type)} />
-                        </span>
-                        <span className="workflow-timeline__text">
-                          <span className="workflow-timeline__label">{label}</span>
-                          <span className="workflow-timeline__summary">{stepSummary(step)}</span>
-                        </span>
-                        {index < draft.steps.length - 1 && (
-                          <span className="workflow-timeline__policy">
-                            <SegmentedControl
-                              label={`If ${label} has failed files`}
-                              size="sm"
-                              value={step.on_failed_files}
-                              options={ON_FAILED_FILES_OPTIONS}
-                              onChange={(onFailedFiles) =>
-                                setSteps((steps) =>
-                                  steps.map((existing, at) =>
-                                    at === index
-                                      ? { ...existing, on_failed_files: onFailedFiles }
-                                      : existing,
-                                  ),
-                                )
-                              }
-                            />
-                          </span>
-                        )}
-                        <span className="workflow-timeline__actions">
-                          {stepHasSettings(step.job_type) && (
-                            <Button
-                              icon={iconSliders}
-                              className="workflow-timeline__settings"
-                              aria-label={`Edit ${label} settings`}
-                              onClick={() => editStep(index)}
-                              size="xs"
-                            >
-                              <span className="workflow-timeline__settings-label">Settings</span>
-                            </Button>
-                          )}
-                          <IconButton
-                            icon={iconArrowUp}
-                            label={`Move ${label} up`}
-                            tooltip="Move up (Alt+Up)"
-                            aria-keyshortcuts="Alt+ArrowUp"
-                            disabled={!canMove(index, index - 1)}
-                            onClick={() => move(index, index - 1)}
-                            size="xs"
-                            variant="ghost"
-                          />
-                          <IconButton
-                            icon={iconArrowDown}
-                            label={`Move ${label} down`}
-                            tooltip="Move down (Alt+Down)"
-                            aria-keyshortcuts="Alt+ArrowDown"
-                            disabled={!canMove(index, index + 1)}
-                            onClick={() => move(index, index + 1)}
-                            size="xs"
-                            variant="ghost"
-                          />
-                          <IconButton
-                            icon={iconTrash2}
-                            label={`Remove ${label}`}
-                            tooltip="Remove step"
-                            tone="danger"
-                            onClick={() =>
-                              setSteps((steps) => steps.filter((_, at) => at !== index))
-                            }
-                            size="xs"
-                            variant="ghost"
-                          />
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
+                    </button>
 
-          <section className="workflow-library" aria-labelledby={libraryId}>
-            <div className="workflow-library__header">
-              <h3 id={libraryId} className="workflow-library__title">
-                Add a step
-              </h3>
-              <p className="workflow-library__hint">
-                {addBlock ?? "Only jobs acting on media can be added here."}
-              </p>
-              <SearchInput
-                label="Filter jobs"
-                placeholder="Filter jobs"
-                clearLabel="Clear the filter"
-                value={filter}
-                onChange={setFilter}
-              />
-            </div>
-            <div className="workflow-library__groups">
-              {library.map((group) => (
-                <div key={group.label} className="workflow-library__group">
-                  <p className="workflow-library__group-label">{group.label}</p>
-                  {group.types.map((type) => {
-                    const unavailable =
-                      type === "comfy_run" && !stepDialogs.comfyEditPresetsAvailable;
-                    const label = jobTypeLabelFor(type);
-                    return (
-                      <Tooltip
-                        key={type}
-                        content={
-                          unavailable ? "Add a ComfyUI preset that edits files first" : undefined
-                        }
-                      >
+                    <IconButton
+                      icon={iconX}
+                      size="xs"
+                      variant="ghost"
+                      label={`Remove ${label}`}
+                      tooltip="Remove step"
+                      onClick={() => {
+                        setSteps((steps) => steps.filter((_, i) => i !== index));
+                        setSelectedIndex(
+                          Math.max(0, clampedIndex - (index <= clampedIndex ? 1 : 0)),
+                        );
+                        if (draft.steps.length <= 1) setAddingStep(true);
+                      }}
+                    />
+
+                    {index < draft.steps.length - 1 && (
+                      <Tooltip content="What happens when files fail">
                         <button
                           type="button"
-                          className="workflow-library__item"
-                          aria-label={`Add ${label}`}
-                          disabled={addBlock !== null || unavailable}
-                          onClick={() => addStep(type)}
+                          className="wf-steps__link"
+                          aria-label={`If ${label} has failed files: ${step.on_failed_files}`}
+                          onClick={() =>
+                            setSteps((steps) =>
+                              steps.map((existing, at) =>
+                                at === index
+                                  ? {
+                                      ...existing,
+                                      on_failed_files:
+                                        existing.on_failed_files === "continue"
+                                          ? "stop"
+                                          : "continue",
+                                    }
+                                  : existing,
+                              ),
+                            )
+                          }
                         >
-                          <span className="workflow-library__icon">
-                            <Icon icon={jobTypeIconFor(type)} />
-                          </span>
-                          <span className="workflow-library__text">
-                            <span className="workflow-library__label">{label}</span>
-                            <span className="workflow-library__description">
-                              {jobStepDescriptionFor(type)}
-                            </span>
-                          </span>
-                          <Icon icon={iconPlus} className="workflow-library__add" />
+                          If files fail:{" "}
+                          <b>{step.on_failed_files === "continue" ? "continue" : "stop"}</b>
                         </button>
                       </Tooltip>
-                    );
-                  })}
-                </div>
-              ))}
-              {library.length === 0 && (
-                <p className="workflow-library__none">No job matches "{filter.trim()}".</p>
-              )}
-            </div>
-          </section>
-        </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
 
-        <footer className="workflow-editor__footer">
-          <p
-            id={statusId}
-            className={classNames(
-              "workflow-editor__status",
-              statusTone && `workflow-editor__status--${statusTone}`,
-            )}
-            role={statusTone === "error" ? "alert" : undefined}
+          <Button
+            icon={iconPlus}
+            pressed={addingStep}
+            disabled={addBlock !== null}
+            onClick={() => setAddingStep(true)}
           >
-            {status}
-          </p>
-          <div className="workflow-editor__actions">
-            <Button
-              icon={iconTrash2}
-              disabled={busy || (savedName === null && draft.steps.length === 0 && !trimmedName)}
-              onClick={() => setConfirmingDelete(true)}
-              variant="danger"
-            >
-              Delete
-            </Button>
-            {onRun && (
-              <Button
-                icon={iconPlay}
-                disabled={busy || savedName === null || dirty}
-                onClick={() => {
-                  if (savedName) onRun(savedName);
-                }}
-              >
-                Run...
-              </Button>
-            )}
-            <Button disabled={busy} onClick={requestClose}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
-              busy={save.isPending}
-              disabled={!canSave}
-              onClick={() => save.mutate()}
-            >
-              {save.isPending ? "Saving..." : "Save"}
-            </Button>
-          </div>
-        </footer>
+            Add step
+          </Button>
+          {addBlock && <p className="field__hint">{addBlock}</p>}
+        </section>
+
+        <section
+          className={classNames("wf-set", (addingStep || !activeStep) && "wf-set--picking")}
+          aria-label={addingStep || !activeStep ? "Add a step" : "Step settings"}
+        >
+          {addingStep || !activeStep ? (
+            <JobList
+              filter={filter}
+              onFilterChange={setFilter}
+              allowedTypes={ALLOWED_STEP_TYPES}
+              onPick={handleAddStep}
+              className="wf-set__picker"
+            />
+          ) : (
+            <>
+              <div className="wf-set__head">
+                <h3 className="wf-set__title">{jobTypeLabelFor(activeStep.job_type)}</h3>
+                <p className="wf-set__desc">{JOB_SHEET_META[activeStep.job_type].description}</p>
+              </div>
+              <div className="wf-set__form">
+                <JobFormSwitch
+                  jobType={activeStep.job_type}
+                  drafts={stepDrafts}
+                  onPatchDraft={handlePatchStepDraft}
+                  folderPath={stepDialogs.folderPath}
+                  folderItems={[]}
+                  scopeItemCount={stepDialogs.itemCount}
+                  visionInfo={visionQuery.data ?? null}
+                  visionReady={!visionQuery.isPending}
+                  syspromptReady
+                  rulesReady
+                  hasCaptionBackup
+                  backupPreview={undefined}
+                  watermarkStoredImage={watermarkInfoQuery.data}
+                  pickedPng={null}
+                  onPickPng={() => {}}
+                  onClearPickedPng={() => {}}
+                  comfyPresets={editPresets}
+                  selectedComfyPreset={selectedComfyPreset}
+                  comfyPresetMissing={false}
+                  showcaseLoras={EMPTY_LORAS}
+                  editingStep
+                  disabled={busy}
+                />
+              </div>
+            </>
+          )}
+        </section>
       </div>
 
-      <AutomationDialogOverlays dialogs={dialogs} />
+      <footer className="wf-dialog__footer">
+        <Button
+          variant="danger"
+          disabled={busy || (savedName === null && draft.steps.length === 0 && !trimmedName)}
+          onClick={() => setConfirmingDelete(true)}
+        >
+          Delete
+        </Button>
+
+        <span className="wf-dialog__spacer" />
+
+        {statusText && (
+          <span
+            id={statusId}
+            className={classNames("wf-dialog__status", statusError && "wf-dialog__status--error")}
+            role={statusError ? "alert" : undefined}
+          >
+            {statusText}
+          </span>
+        )}
+
+        <Button disabled={busy} onClick={requestClose}>
+          Close
+        </Button>
+        <Button
+          busy={save.isPending}
+          busyLabel="Saving..."
+          disabled={!canSave}
+          onClick={() => save.mutate()}
+        >
+          Save
+        </Button>
+        {onRun && (
+          <Button
+            variant="primary"
+            icon={iconPlay}
+            disabled={busy || !savedName || dirty || draft.steps.length === 0}
+            onClick={handleRun}
+          >
+            Run...
+          </Button>
+        )}
+      </footer>
 
       {discard.promptProps && <DiscardChangesDialog {...discard.promptProps} />}
 
@@ -650,37 +733,5 @@ export function WorkflowEditorDialog({
         />
       )}
     </DialogShell>
-  );
-}
-
-interface WorkflowNavItemProps {
-  name: string;
-  steps: readonly WorkflowStep[];
-  current: boolean;
-  unsaved: boolean;
-  onSelect: () => void;
-}
-
-function WorkflowNavItem({ name, steps, current, unsaved, onSelect }: WorkflowNavItemProps) {
-  return (
-    <button
-      type="button"
-      className={classNames("workflow-editor__item", current && "workflow-editor__item--current")}
-      aria-current={current || undefined}
-      onClick={onSelect}
-    >
-      <span className="workflow-editor__item-text">
-        <span className="workflow-editor__item-name">{name}</span>
-        <span className="workflow-editor__item-chain" aria-hidden="true">
-          {steps.length === 0
-            ? "No steps"
-            : steps.map((step, index) => (
-                // Steps have no identity of their own; their order is what the row shows.
-                <Icon key={`${index}-${step.job_type}`} icon={jobTypeIconFor(step.job_type)} />
-              ))}
-        </span>
-      </span>
-      {unsaved && <span className="workflow-editor__item-dot" aria-label="Unsaved" />}
-    </button>
   );
 }

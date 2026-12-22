@@ -213,6 +213,7 @@ def preview_caption_replacements(
     # A shared caption is one match.
     targets = caption_targets(media_files)
     matched = 0
+    matched_paths: list[str] = []
     samples: list[dict[str, str]] = []
 
     for target in targets:
@@ -225,6 +226,7 @@ def preview_caption_replacements(
             continue
 
         matched += 1
+        matched_paths.extend(str(media_path) for media_path in target.media)
         if len(samples) < sample_limit:
             samples.append({"name": target.primary.name, "before": text, "after": edited.strip()})
 
@@ -232,6 +234,7 @@ def preview_caption_replacements(
         "folder": str(folder),
         "total": len(targets),
         "matched": matched,
+        "matched_paths": matched_paths,
         "samples": samples,
     }
 

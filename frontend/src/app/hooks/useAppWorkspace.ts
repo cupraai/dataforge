@@ -422,10 +422,21 @@ export function useAppWorkspace() {
   }, []);
 
   const jobItems = useMemo(() => jobEligibleItems(items), [items]);
+  const jobViewItems = useMemo(() => jobEligibleItems(filteredItems), [filteredItems]);
+  const jobSelectedItems = useMemo(
+    () => (selectedPaths ? jobViewItems.filter((item) => selectedPaths.has(item.path)) : []),
+    [jobViewItems, selectedPaths],
+  );
+  const openInstructionsTab = useCallback(
+    (kind: "sysprompt" | "caption_rules") => void selectTab("instructions", { doc: kind }),
+    [selectTab],
+  );
   const automation = useAutomationHost({
     folder: folder?.path,
     breadcrumbs: folder?.breadcrumbs ?? [],
     items: jobItems,
+    viewItems: jobViewItems,
+    selectedItems: jobSelectedItems,
     syspromptApplies: folder?.sysprompt_applies ?? false,
     hasCaptionBackup: folder?.has_caption_backup ?? false,
     comfyEditPresetsAvailable: comfyPresets.edit,
@@ -436,7 +447,7 @@ export function useAppWorkspace() {
     requestTransition,
     automation: folderAutomation,
     onEditSysprompt: openSyspromptTab,
-    onEditInstructions: gallery.openInstructions,
+    onEditInstructions: openInstructionsTab,
     instructionsOpen: gallery.instructions.open,
     reviewScope,
     issueCount: reviewIssueCount,

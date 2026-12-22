@@ -9,6 +9,7 @@ const NONE = {
   long_enough: 0,
   complete: 0,
   videos: 0,
+  outcomes: {},
 };
 
 describe("autoCaptionPlan", () => {

@@ -15,6 +15,8 @@ export interface AutomationActions {
   /** Everything that decides whether a job can start; read through `jobStartBlock`. */
   startContext: JobStartContext;
   onEditSysprompt: () => void;
+  /** Opens the unified Job sheet (picker mode when omitted, focused mode for a specific job). */
+  onOpenJobSheet?: (jobType?: JobType) => void;
   onRequestStart: (jobType: JobType) => void;
   /** Says why nothing opened, so the caller can tell the user. */
   onOpenItem?: (path: string) => GalleryItemOpenOutcome;

@@ -446,11 +446,11 @@ def validate_auto_caption_folder(folder: Path, *, caption_audio: bool = False) -
         raise ValueError("ffmpeg is required for audio captioning")
 
 
-#: The preview count each status that leaves a caption alone goes to.
+#: Maps skip status to ``(preview count key, per-file outcome key)``.
 _PREVIEW_SKIPS = {
-    "skipped_long": "long_enough",
-    SKIPPED_COMPLETE: "complete",
-    SKIPPED_VIDEO: "videos",
+    "skipped_long": ("long_enough", "long_enough"),
+    SKIPPED_COMPLETE: ("complete", "complete"),
+    SKIPPED_VIDEO: ("videos", "video"),
 }
 
 
@@ -459,12 +459,20 @@ def preview_auto_caption(
     *,
     selected_paths: list[Path] | None = None,
     caption_format: CaptionFormat = "text",
-) -> dict[str, int]:
+) -> dict[str, object]:
     """What a run would do with each caption in scope, for the dialog."""
     media_files = filter_media_list(list_auto_caption_media(folder), selected_paths)
     counts = dict.fromkeys(
-        ("total", "drafts", "from_scratch", "unreadable", *_PREVIEW_SKIPS.values()), 0
+        (
+            "total",
+            "drafts",
+            "from_scratch",
+            "unreadable",
+            *(count_key for count_key, _ in _PREVIEW_SKIPS.values()),
+        ),
+        0,
     )
+    outcomes: dict[str, str] = {}
     for target in caption_targets(media_files):
         counts["total"] += 1
         draft, status = _draft_caption(
@@ -473,14 +481,20 @@ def preview_auto_caption(
             media_kind=media_kind_for(target.primary),
         )
         if status in _PREVIEW_SKIPS:
-            counts[_PREVIEW_SKIPS[status]] += 1
+            count_key, outcome = _PREVIEW_SKIPS[status]
+            counts[count_key] += 1
         elif draft is None:
             counts["unreadable"] += 1
+            outcome = "unreadable"
         elif not draft:
             counts["from_scratch"] += 1
+            outcome = "from_scratch"
         else:
             counts["drafts"] += 1
-    return counts
+            outcome = "draft"
+        for media_path in target.media:
+            outcomes[str(media_path)] = outcome
+    return {**counts, "outcomes": outcomes}
 
 
 def _initial_job_stats(total: int) -> dict[str, int]:

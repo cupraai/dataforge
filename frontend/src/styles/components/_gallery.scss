@@ -44,7 +44,7 @@
   }
 
   &--empty {
-    display: none;
+    margin: 0;
   }
 
   // Semantic section landmarks stay transparent to the flex row.
@@ -608,11 +608,8 @@
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--media-text) 85%, transparent);
   cursor: pointer;
   opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
   transition:
     opacity var(--transition),
-    visibility var(--transition),
     --fade-bg var(--transition),
     color var(--transition);
 
@@ -647,15 +644,11 @@
 .card-cell--selecting > .card__pick,
 .card__pick:focus-visible {
   opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
 }
 
 @media (hover: hover) {
   .card-cell:hover > .card__pick {
     opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
   }
 }
 

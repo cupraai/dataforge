@@ -5,16 +5,13 @@ import { HOME_PATH, homeFolder } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 
-async function openLintDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Run job" }));
-  await user.click(screen.getByRole("menuitem", { name: /Lint captions/ }));
-  return screen.findByRole("dialog", { name: "Lint captions" });
-}
-
-async function openAutoCaptionDialog(user: ReturnType<typeof userEvent.setup>) {
+async function openJobSheet(user: ReturnType<typeof userEvent.setup>, jobLabel?: string) {
   await user.click((await screen.findAllByRole("button", { name: "Run job" }))[0]);
-  await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
-  return screen.findByRole("dialog", { name: "Auto-caption" });
+  const dialog = await screen.findByRole("dialog", { name: "Run a job" });
+  if (jobLabel) {
+    await user.click(within(dialog).getByRole("option", { name: jobLabel }));
+  }
+  return dialog;
 }
 
 describe("App: dialogs", () => {
@@ -37,40 +34,36 @@ describe("App: dialogs", () => {
     ).toBeInTheDocument();
   });
 
-  it("scopes a job dialog to the selection when one is active", async () => {
+  it("scopes the job sheet to the selection when one is active", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
 
     await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
 
-    const dialog = await openAutoCaptionDialog(user);
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "1 selected file in Photos",
-    );
+    const dialog = await openJobSheet(user, "Auto-caption");
+    const files = within(dialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(files).getByRole("radio", { name: /^Selected\s*1$/ })).toBeChecked();
   });
 
-  it("writes missing caption rules over the lint dialog, which then can run", async () => {
+  it("opens the Instructions tab to write missing caption rules, then lints", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
 
-    const dialog = await openLintDialog(user);
-    await user.click(
-      await within(dialog).findByRole("button", { name: "Open Folder instructions" }),
-    );
-    const editor = await screen.findByRole("dialog", { name: "Folder instructions" });
-    // The lint dialog waits underneath instead of closing.
-    expect(dialog).toBeInTheDocument();
-    expect(dialog.closest("[inert]")).not.toBeNull();
+    const dialog = await openJobSheet(user, "Lint captions");
+    await user.click(await within(dialog).findByRole("button", { name: "Edit rules" }));
+    const editor = await screen.findByRole("region", { name: "Folder instructions" });
+    expect(screen.queryByRole("dialog", { name: "Run a job" })).toBeNull();
     await user.click(await within(editor).findByRole("button", { name: "Use template" }));
     await user.click(within(editor).getByRole("button", { name: "Save" }));
-
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Folder instructions" })).toBeNull();
+      expect(within(editor).getByRole("button", { name: "Save" })).toBeDisabled();
     });
+
+    const ready = await openJobSheet(user, "Lint captions");
     await waitFor(() => {
-      expect(within(dialog).getByRole("button", { name: "Lint captions" })).toBeEnabled();
+      expect(within(ready).getByRole("button", { name: /^Run on/ })).toBeEnabled();
     });
   });
 
@@ -88,9 +81,9 @@ describe("App: dialogs", () => {
       expect(within(editor).getByRole("button", { name: "Save" })).toBeDisabled();
     });
 
-    const ready = await openLintDialog(user);
-    expect(await within(ready).findByText(".captionrules")).toBeInTheDocument();
-    await user.click(within(ready).getByRole("button", { name: "Lint captions" }));
+    const ready = await openJobSheet(user, "Lint captions");
+    expect(await within(ready).findByText(/repeated_phrases/)).toBeInTheDocument();
+    await user.click(within(ready).getByRole("button", { name: /^Run on/ }));
 
     await waitFor(() => {
       const calls = fetchMock.mock.calls.map(([input, init]) => {
@@ -127,8 +120,8 @@ describe("App: dialogs", () => {
     installMockBackend();
     renderApp();
 
-    const dialog = await openAutoCaptionDialog(user);
-    await user.click(within(dialog).getByRole("checkbox", { name: "Caption audio" }));
+    const dialog = await openJobSheet(user, "Auto-caption");
+    await user.click(within(dialog).getByRole("switch", { name: /^Caption audio/ }));
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     const confirmation = await screen.findByRole("alertdialog", { name: "Discard changes?" });
     await user.click(within(confirmation).getByRole("button", { name: "Discard" }));
@@ -142,15 +135,16 @@ describe("App: dialogs", () => {
     const { fetchMock } = installMockBackend();
     renderApp();
 
-    const dialog = await openAutoCaptionDialog(user);
-    expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      /^Matching \d+ files? in Photos$/,
-    );
+    const dialog = await openJobSheet(user, "Auto-caption");
+    const files = within(dialog).getByRole("radiogroup", { name: "Files" });
+    expect(within(files).getByRole("radio", { name: /^Whole folder\s*3$/ })).toBeChecked();
 
     expect(await screen.findByRole("radio", { name: "High" })).toBeChecked();
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
     expect(
       fetchMock.mock.calls.some(([input, init]) => {
         const requestUrl =
@@ -162,17 +156,17 @@ describe("App: dialogs", () => {
       }),
     ).toBe(false);
 
-    await openAutoCaptionDialog(user);
+    const reopened = await openJobSheet(user, "Auto-caption");
 
-    const offRadio = await screen.findByRole("radio", { name: "Off" });
+    const offRadio = await within(reopened).findByRole("radio", { name: "Off" });
     await user.click(offRadio);
     expect(offRadio).toBeChecked();
 
-    const audioCheckbox = screen.getByRole("checkbox", { name: "Caption audio" });
-    expect(audioCheckbox).not.toBeChecked();
-    await user.click(audioCheckbox);
+    const audioSwitch = within(reopened).getByRole("switch", { name: /^Caption audio/ });
+    expect(audioSwitch).not.toBeChecked();
+    await user.click(audioSwitch);
 
-    await user.click(screen.getByRole("button", { name: /Start auto-caption/i }));
+    await user.click(within(reopened).getByRole("button", { name: /^Run on/ }));
 
     await waitFor(() => {
       const autoCalls = fetchMock.mock.calls.filter(([input, init]) => {

@@ -1,5 +1,6 @@
 import type { WorkflowOverlaysState } from "@/features/workflows/hooks/useWorkflowHost";
 import type { InstructionKind } from "@/shared/api/folderInstructions";
+import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
 import type { AutomationDialogsState } from "@/features/automation/types";
 import type { ConfirmableJobType } from "@/features/jobs/lib/jobMeta";
 import type { SelectionActionOverlaysProps } from "@/features/gallery/components/SelectionActionOverlays";
@@ -65,6 +66,7 @@ export type AppOverlaysProps = {
   qualityReview: PagingOverlayState<ComponentProps<typeof QualityReviewDialog>>;
   candidateReview: PagingOverlayState<ComponentProps<typeof CandidateReviewDialog>>;
   jobStart: JobStartConfirmState;
+  jobSheet: JobSheetProps | null;
   automation: AutomationDialogsState;
   workflows: WorkflowOverlaysState;
   fileImport: ComponentProps<typeof FileImportOverwriteDialog> | null;

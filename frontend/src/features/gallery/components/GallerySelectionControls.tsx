@@ -1,8 +1,6 @@
-import { ToolsMenuItems } from "@/app/components/WorkspaceActions";
 import type { AutomationActions } from "@/features/automation/lib/automationActions";
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconCopyPlus,
   iconFolderInput,
@@ -15,7 +13,6 @@ import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
-import { Menu } from "@/shared/ui/Menu";
 
 interface GallerySelectionControlsProps {
   totalCount: number;
@@ -42,7 +39,6 @@ export function GallerySelectionControls({
   } = useGallerySelectionContext();
 
   const { busy, deleting, transferring, openDeleteConfirm, startTransfer } = actions;
-  const jobsMenu = usePopupMenu();
 
   // Escape empties a selection first, and only leaves the mode once there is nothing left to lose.
   useGlobalShortcut(
@@ -145,24 +141,15 @@ export function GallerySelectionControls({
       />
 
       {automation && (
-        <div ref={jobsMenu.rootRef} className="selection-bar__run">
+        <div className="selection-bar__run">
           <Button
             variant="primary"
             icon={iconPlay}
             disabled={visibleSelectedCount === 0 || busy}
-            {...jobsMenu.triggerProps}
+            onClick={() => automation.onOpenJobSheet?.()}
           >
             Run job
           </Button>
-          <Menu menu={jobsMenu} label="Tools" placement="top-end" className="workspace-tools">
-            <ToolsMenuItems
-              panel={automation}
-              onPick={() => {
-                jobsMenu.rootRef.current?.querySelector("button")?.focus();
-                jobsMenu.close();
-              }}
-            />
-          </Menu>
         </div>
       )}
 

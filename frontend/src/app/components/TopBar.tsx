@@ -51,7 +51,6 @@ import { Menu, MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 import { TabList } from "@/shared/ui/TabList";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { ActivityButton } from "./ActivityButton";
-import { ToolsMenuItems } from "./WorkspaceActions";
 
 interface TopBarProps {
   folder: FolderResponse | null;
@@ -288,30 +287,21 @@ function FolderMenu({
 }
 
 function RunJobSplitButton({ panel }: { panel: AutomationActions }) {
-  const jobsMenu = usePopupMenu();
   const workflowsMenu = usePopupMenu();
   const { startingWorkflow } = panel.workflows;
 
   return (
     <div className="top-bar__split">
-      <div ref={jobsMenu.rootRef} className="top-bar__split-main">
+      <div className="top-bar__split-main">
         <Button
           variant="primary"
           icon={iconPlay}
           className="top-bar__split-main-btn"
-          {...jobsMenu.triggerProps}
+          disabled={!panel.startContext.hasFolder || panel.startContext.starting}
+          onClick={() => panel.onOpenJobSheet?.()}
         >
           Run job
         </Button>
-        <Menu menu={jobsMenu} label="Tools" placement="bottom-end" className="workspace-tools">
-          <ToolsMenuItems
-            panel={panel}
-            onPick={() => {
-              jobsMenu.rootRef.current?.querySelector("button")?.focus();
-              jobsMenu.close();
-            }}
-          />
-        </Menu>
       </div>
 
       <div ref={workflowsMenu.rootRef} className="top-bar__split-more">

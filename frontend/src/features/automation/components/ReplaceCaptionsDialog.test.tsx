@@ -38,7 +38,13 @@ function renderDialog(
 
 describe("ReplaceCaptionsDialog", () => {
   beforeEach(() => {
-    preview.mockResolvedValue({ folder: "C:/datasets/photos", total: 0, matched: 0, samples: [] });
+    preview.mockResolvedValue({
+      folder: "C:/datasets/photos",
+      total: 0,
+      matched: 0,
+      matched_paths: [],
+      samples: [],
+    });
   });
 
   it("focuses the search field on open", () => {
@@ -135,6 +141,7 @@ describe("ReplaceCaptionsDialog", () => {
       folder: "C:/datasets/photos",
       total: 10,
       matched: 3,
+      matched_paths: ["C:/datasets/photos/one.png"],
       samples: [{ name: "one.png", before: "a dog", after: "a cat" }],
     });
     renderDialog();
@@ -173,6 +180,7 @@ describe("ReplaceCaptionsDialog", () => {
       folder: "C:/datasets/photos",
       total: 10,
       matched: 0,
+      matched_paths: [],
       samples: [],
       error: "Invalid regular expression: missing ), unterminated subpattern",
     });
@@ -197,6 +205,7 @@ describe("ReplaceCaptionsDialog", () => {
       folder: "C:/datasets/photos",
       total: 1,
       matched: 0,
+      matched_paths: [],
       samples: [],
       error: "Invalid regular expression",
     });

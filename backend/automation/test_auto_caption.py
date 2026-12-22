@@ -421,12 +421,15 @@ class AutoCaptionJobRunTests(unittest.TestCase):
 
     def test_the_preview_tells_drafts_from_captions_to_write(self) -> None:
         with TempMediaFolder() as root:
-            write_txt_caption(write_media(root, "draft.png"), "A dog.")
-            write_media(root, "fresh.png")
-            write_txt_caption(write_media(root, "long.png"), "word " * 200)
-            write_media(root, "broken.png").with_suffix(".txt").write_bytes("x".encode("utf-16"))
-            write_media(root, "shared.jpg")
-            write_media(root, "shared.png")
+            draft = write_media(root, "draft.png")
+            write_txt_caption(draft, "A dog.")
+            fresh = write_media(root, "fresh.png")
+            long_media = write_media(root, "long.png")
+            write_txt_caption(long_media, "word " * 200)
+            broken = write_media(root, "broken.png")
+            broken.with_suffix(".txt").write_bytes("x".encode("utf-16"))
+            shared_jpg = write_media(root, "shared.jpg")
+            shared_png = write_media(root, "shared.png")
 
             preview = preview_auto_caption(root)
 
@@ -440,6 +443,14 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 "long_enough": 1,
                 "complete": 0,
                 "videos": 0,
+                "outcomes": {
+                    str(draft): "draft",
+                    str(fresh): "from_scratch",
+                    str(long_media): "long_enough",
+                    str(broken): "unreadable",
+                    str(shared_jpg): "from_scratch",
+                    str(shared_png): "from_scratch",
+                },
             },
         )
 
