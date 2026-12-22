@@ -198,7 +198,7 @@ describe("App: gallery item dialog", () => {
     expect(screen.getByRole("complementary", { name: "Viewing sunset.png" })).toBeVisible();
   });
 
-  it("returns to the gallery item dialog after resolving that file's issue", async () => {
+  it("returns to the gallery item dialog after resolving that file's issue in Review", async () => {
     const user = userEvent.setup();
     installIssueBackend();
     renderApp();
@@ -210,13 +210,14 @@ describe("App: gallery item dialog", () => {
       within(dialog).getByRole("button", { name: "Review caption issue for sunset.png" }),
     );
 
-    const resolver = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for sunset.png",
-    });
-    const caption = within(resolver).getByLabelText("Caption for sunset.png");
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    const caption = within(review).getByLabelText("Caption for sunset.png");
     await user.clear(caption);
     await user.type(caption, "Golden hour over the river");
-    await user.click(within(resolver).getByRole("button", { name: "Resolve" }));
+    await user.click(within(review).getByRole("button", { name: /Resolve/ }));
+
+    expect(await within(review).findByText("Queue cleared")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /^Files/ }));
 
     const reopened = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
     await waitFor(() => {
@@ -229,7 +230,7 @@ describe("App: gallery item dialog", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("resolves a file's own duplicate group and returns to the file it kept", async () => {
+  it("resolves a file's own duplicate group in Review and returns to the file it kept", async () => {
     const user = userEvent.setup();
     const backend = installDuplicateBackend();
     renderApp();
@@ -240,10 +241,11 @@ describe("App: gallery item dialog", () => {
       within(dialog).getByRole("button", { name: "Resolve duplicate for sunset.png" }),
     );
 
-    // Only this file's group, not the folder's whole queue.
-    const resolver = await screen.findByRole("dialog", { name: "Resolve duplicate group 1 of 1" });
-    await user.click(within(resolver).getByRole("radio", { name: /sunset\.png/ }));
-    await user.click(within(resolver).getByRole("button", { name: "Resolve" }));
+    // Jumps straight to sunset.png's group (group 2 of 2), not the unrelated first group.
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    const sunsetRadio = await within(review).findByRole("radio", { name: /sunset\.png/ });
+    await user.click(sunsetRadio);
+    await user.click(within(review).getByRole("button", { name: /Keep \d+, delete 1/ }));
 
     await waitFor(() => {
       const [[, init]] = backend.requestsTo("/api/duplicates/resolve", "POST");
@@ -252,12 +254,14 @@ describe("App: gallery item dialog", () => {
         discard: [`${HOME_PATH}\\beach.jpg`],
       });
     });
+
+    await user.click(screen.getByRole("tab", { name: /^Files/ }));
     expect(
       await screen.findByRole("complementary", { name: "Viewing sunset.png" }),
     ).toBeInTheDocument();
   });
 
-  it("reviews only the selected files' issues from the Review menu", async () => {
+  it("reviews only the selected files' issues in the Review tab", async () => {
     const user = userEvent.setup();
     const flagged = new Set(["sunset.png", "beach.jpg"]);
     const twoIssueFolder: FolderResponse = {
@@ -283,12 +287,9 @@ describe("App: gallery item dialog", () => {
     await user.click(await screen.findByRole("checkbox", { name: "Select beach.jpg" }));
 
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
-    await user.click(await screen.findByRole("button", { name: "Review caption issues" }));
-
-    const resolver = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for beach.jpg",
-    });
-    expect(within(resolver).getByText("1 / 1")).toBeInTheDocument();
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    expect(within(review).getByRole("heading", { name: "beach.jpg" })).toBeInTheDocument();
+    expect(within(review).getByText("1 of 1")).toBeInTheDocument();
   });
 
   it("reviews only the files the search shows, and says so", async () => {
@@ -322,15 +323,11 @@ describe("App: gallery item dialog", () => {
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
     const review = await screen.findByRole("region", { name: "Review queues" });
     expect(within(review).getByText("1 matching file")).toBeInTheDocument();
-    await user.click(within(review).getByRole("button", { name: "Review caption issues" }));
-
-    const resolver = await screen.findByRole("dialog", {
-      name: "Resolve caption issue for beach.jpg",
-    });
-    expect(within(resolver).getByText("1 / 1")).toBeInTheDocument();
+    expect(within(review).getByRole("heading", { name: "beach.jpg" })).toBeInTheDocument();
+    expect(within(review).getByText("1 of 1")).toBeInTheDocument();
   });
 
-  it("reviews only the open file's candidate, then returns to that file", async () => {
+  it("reviews the open file's candidate in Review, then returns to that file", async () => {
     const user = userEvent.setup();
     installCandidateBackend();
     renderApp();
@@ -342,13 +339,13 @@ describe("App: gallery item dialog", () => {
       within(dialog).getByRole("button", { name: "Review candidate for sunset.png" }),
     );
 
-    const review = await screen.findByRole("dialog", { name: "Review candidate 1 of 1" });
-    expect(within(review).getByRole("heading", { name: "sunset.png" })).toBeInTheDocument();
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    expect(await within(review).findByRole("heading", { name: "sunset.png" })).toBeInTheDocument();
     expect(
       screen.queryByRole("complementary", { name: "Viewing sunset.png" }),
     ).not.toBeInTheDocument();
 
-    await user.click(within(review).getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("tab", { name: /^Files/ }));
 
     expect(
       await screen.findByRole("complementary", { name: "Viewing sunset.png" }),
@@ -453,17 +450,23 @@ describe("App: gallery item dialog", () => {
   });
 
   it.each([
-    ["Review candidates", installCandidateBackend, "Review candidate 1 of 2"],
-    ["Review duplicates", installDuplicateBackend, "Resolve duplicate group 1 of 2"],
-  ])("opens %s from the Review tab", async (buttonName, install, name) => {
+    ["Candidates", installCandidateBackend, "Accept result"],
+    ["Duplicates", installDuplicateBackend, "Keep all"],
+  ])("shows %s inline in the Review tab", async (tabName, install, buttonName) => {
     const user = userEvent.setup();
     install();
     renderApp();
 
     await user.click(await screen.findByRole("tab", { name: /^Review / }));
-    await user.click(await screen.findByRole("button", { name: buttonName }));
-
-    expect(await screen.findByRole("dialog", { name })).toBeInTheDocument();
+    const review = await screen.findByRole("region", { name: "Review queues" });
+    expect(within(review).getByRole("tab", { name: new RegExp(`^${tabName}`) })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      await within(review).findByRole("button", { name: new RegExp(buttonName) }),
+    ).toBeInTheDocument();
+    expect(within(review).getByText("1 of 2")).toBeInTheDocument();
   });
 
   it("marks only the inspected card, across display modes, until the inspector closes", async () => {

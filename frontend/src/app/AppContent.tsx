@@ -17,7 +17,6 @@ import { TopBar } from "@/app/components/TopBar";
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { useAppWorkspace } from "@/app/hooks/useAppWorkspace";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
-import type { ReviewQueueId } from "@/features/folder/lib/folderHistory";
 import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
 import { GallerySelectionControls } from "@/features/gallery/components/GallerySelectionControls";
@@ -107,8 +106,13 @@ export function AppContent() {
     filteredSubfolders,
     items,
     reviewItems,
+    reviewPaths,
     reviewScope,
     reviewCounts,
+    reviewFocusPath,
+    consumeReviewFocusPath,
+    resolveGalleryItemIssue,
+    refreshFolder,
     totalReviewCount,
     navigateTo,
     showFolderUnderEditor,
@@ -190,7 +194,7 @@ export function AppContent() {
     openInVideoEditor: editorLauncher.open,
     startTransferFor: selectionActions.startTransferFor,
     openDeleteConfirmFor: selectionActions.openDeleteConfirmFor,
-    onResolveIssue: gallery.onResolveGalleryItemIssue,
+    onResolveIssue: resolveGalleryItemIssue,
     onReviewCandidate: candidateReview.reviewGalleryItemCandidate,
     onResolveDuplicate: duplicateResolver.resolveGalleryItemDuplicate,
     onReviewQuality: qualityReview.reviewGalleryItemQuality,
@@ -275,25 +279,27 @@ export function AppContent() {
     [openGalleryItem, selectTab],
   );
 
-  const startReviewQueue = useCallback(
-    (queue: ReviewQueueId) => {
-      if (queue === "issues") automation.actions.onResolveIssues?.();
-      else if (queue === "quality") automation.actions.onReviewQuality?.();
-      else if (queue === "duplicates") automation.actions.onResolveDuplicates?.();
-      else automation.actions.onReviewCandidates?.();
+  const handleEditReviewItem = useCallback(
+    (item: GalleryItem) => {
+      void selectTab("files").then(() => {
+        openGalleryItem(item.path, "edit");
+      });
     },
-    [automation.actions],
+    [openGalleryItem, selectTab],
   );
 
-  const openItemInReviewQueue = useCallback(
-    (queue: ReviewQueueId, item: GalleryItem) => {
-      if (queue === "issues") gallery.onResolveGalleryItemIssue(item);
-      else if (queue === "quality") qualityReview.reviewGalleryItemQuality(item);
-      else if (queue === "duplicates") duplicateResolver.resolveGalleryItemDuplicate(item);
-      else candidateReview.reviewGalleryItemCandidate(item);
-    },
-    [candidateReview, duplicateResolver, gallery, qualityReview],
-  );
+  const reviewSuspended =
+    quickAction.open ||
+    settings.open ||
+    shortcuts.open ||
+    Boolean(automation.jobSheet) ||
+    Boolean(automation.jobStartConfirm.pending) ||
+    Boolean(automation.workflowOverlays.editor || automation.workflowOverlays.run) ||
+    editorRequest !== null ||
+    Boolean(fileDrop.overlay) ||
+    Boolean(createFolder.overlay) ||
+    Boolean(renameFolder.overlay) ||
+    Boolean(deleteFolder.overlay);
 
   const currentFolderStats = useMemo(
     () => (folder ? { total: items.length, captioned: query.captionedCount } : undefined),
@@ -599,14 +605,24 @@ export function AppContent() {
 
                   {!starredView && folder && activeTab === "review" && (
                     <FolderReviewView
+                      folderPath={folder.path}
+                      allItems={items}
                       items={reviewItems}
+                      reviewPaths={reviewPaths}
                       queue={reviewQueue}
+                      focusPath={reviewFocusPath}
+                      onConsumeFocusPath={consumeReviewFocusPath}
                       onSelectQueue={(queue) => void selectTab("review", { queue, replace: true })}
                       scope={reviewScope}
                       counts={reviewCounts}
-                      onStartQueue={startReviewQueue}
-                      onOpenItemInQueue={openItemInReviewQueue}
+                      onCaptionSaved={gallery.onCaptionSaved}
+                      onItemsDeleted={gallery.onGalleryItemsDeleted}
+                      onRefreshFolder={refreshFolder}
+                      onEditItem={handleEditReviewItem}
                       onRequestJob={automation.requestStart}
+                      onGenerateFromWorkflow={automation.openEmbeddedGenerate}
+                      transitionRef={transitionRef}
+                      suspended={reviewSuspended}
                     />
                   )}
                 </div>
@@ -615,6 +631,7 @@ export function AppContent() {
                   <Suspense fallback={null}>
                     <GalleryItemDialog
                       {...gallery.itemDialog}
+                      onResolveIssue={resolveGalleryItemIssue}
                       hasCaptionBackup={folder?.has_caption_backup ?? false}
                       transitionRef={transitionRef}
                       onReviewCandidate={candidateReview.reviewGalleryItemCandidate}

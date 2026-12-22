@@ -668,6 +668,59 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       return jsonResponse({ cleared: body.paths ?? [], failed: [] });
     }
 
+    if (url.pathname === "/api/media/comfy-candidate" && method === "GET") {
+      const path = url.searchParams.get("path") ?? "";
+      const item = Object.values(folderResponses)
+        .flatMap((folderData) => folderData?.items ?? [])
+        .find((entry) => entry.path === path);
+      if (!item?.has_candidate) {
+        return jsonResponse({ detail: "No candidate for this file" }, 404);
+      }
+      return jsonResponse({
+        path,
+        candidate_path: item.candidate_name ?? item.name,
+        has_candidate: true,
+        preset: "Upscale",
+        prompt_id: null,
+        seed: null,
+        difference_percent: 3.5,
+        frame_rate: null,
+        source_frame_rate: null,
+        frame_count: null,
+        source_frame_count: null,
+        duration_seconds: null,
+        source_duration_seconds: null,
+        length_mismatch: false,
+        dropped_audio: false,
+        created_at: null,
+      });
+    }
+
+    if (
+      (url.pathname === "/api/media/comfy-candidate/accept" ||
+        url.pathname === "/api/media/comfy-candidate/reject") &&
+      method === "POST"
+    ) {
+      const path = url.searchParams.get("path") ?? "";
+      const accepted = url.pathname.endsWith("/accept");
+      for (const folderData of Object.values(folderResponses)) {
+        const item = folderData?.items.find((entry) => entry.path === path);
+        if (item) {
+          item.has_candidate = false;
+          item.candidate_name = null;
+        }
+      }
+      return jsonResponse({
+        path,
+        accepted,
+        size: 1024,
+        modified_at: new Date().toISOString(),
+        width: 1920,
+        height: 1080,
+        duration: null,
+      });
+    }
+
     if (url.pathname === "/api/automation/comfy-showcase/loras") {
       const names = options.comfyLoras ?? [
         "LORAS/subject_000001000.safetensors",

@@ -1,5 +1,5 @@
 import { splitModels } from "@/features/gallery/lib/models";
-import { useCallback, useInsertionEffect, useMemo, useRef } from "react";
+import { useCallback, useInsertionEffect, useMemo, useRef, useState } from "react";
 import { useAutomationHost } from "@/features/automation/hooks/useAutomationHost";
 import {
   useComfyPresetsAvailable,
@@ -351,15 +351,30 @@ export function useAppWorkspace() {
   const { openCandidateReview } = candidateReviewOverlay;
   const { closeGalleryItem } = gallery;
 
+  const [reviewFocusPath, setReviewFocusPath] = useState<string | null>(null);
+  const consumeReviewFocusPath = useCallback(() => setReviewFocusPath(null), []);
+
+  const openReviewTab = useCallback(
+    (nextQueue: ReviewQueueId, focusPath?: string) => {
+      if (focusPath) setReviewFocusPath(focusPath);
+      void selectTab("review", { queue: nextQueue });
+    },
+    [selectTab],
+  );
+
   // The file's own folder: the same as the open one, except in the Starred gallery.
   const reviewGalleryItemCandidate = useCallback(
     (item: GalleryItem) => {
       if (!isCandidateItem(item)) return;
+      if (!starredView && folder?.path) {
+        openReviewTab("candidates", item.path);
+        return;
+      }
       const parent = parentFolderPath(item.path);
       const siblings = items.filter((entry) => foldersMatch(parentFolderPath(entry.path), parent));
       void openCandidateReview(parent, siblings, { path: item.path, onOpen: closeGalleryItem });
     },
-    [closeGalleryItem, items, openCandidateReview],
+    [closeGalleryItem, folder?.path, items, openCandidateReview, openReviewTab, starredView],
   );
 
   const candidateReview = { ...candidateReviewOverlay, reviewGalleryItemCandidate };
@@ -368,12 +383,16 @@ export function useAppWorkspace() {
   const resolveGalleryItemDuplicate = useCallback(
     (item: GalleryItem) => {
       if (!isDuplicateItem(item)) return;
+      if (!starredView && folder?.path) {
+        openReviewTab("duplicates", item.path);
+        return;
+      }
       void openDuplicateResolver(parentFolderPath(item.path), {
         path: item.path,
         onOpen: closeGalleryItem,
       });
     },
-    [closeGalleryItem, openDuplicateResolver],
+    [closeGalleryItem, folder?.path, openDuplicateResolver, openReviewTab, starredView],
   );
   const duplicateResolver = { ...duplicateResolverOverlay, resolveGalleryItemDuplicate };
 
@@ -386,12 +405,28 @@ export function useAppWorkspace() {
   const reviewGalleryItemQuality = useCallback(
     (item: GalleryItem) => {
       if (!hasQualityFindings(item)) return;
+      if (!starredView && folder?.path) {
+        openReviewTab("quality", item.path);
+        return;
+      }
       closeGalleryItem();
       openQualityReview([item], item.path);
     },
-    [closeGalleryItem, openQualityReview],
+    [closeGalleryItem, folder?.path, openQualityReview, openReviewTab, starredView],
   );
   const qualityReview = { ...qualityReviewOverlay, reviewGalleryItemQuality };
+
+  const { onResolveGalleryItemIssue } = gallery;
+  const resolveGalleryItemIssue = useCallback(
+    (item: GalleryItem) => {
+      if (!starredView && folder?.path) {
+        openReviewTab("issues", item.path);
+        return;
+      }
+      onResolveGalleryItemIssue(item);
+    },
+    [folder?.path, onResolveGalleryItemIssue, openReviewTab, starredView],
+  );
   const settleAllCandidates = useSettleAllCandidates({
     folderLabel,
     folderItemCount: items.length,
@@ -451,50 +486,15 @@ export function useAppWorkspace() {
     instructionsOpen: gallery.instructions.open,
     reviewScope,
     issueCount: reviewIssueCount,
-    onResolveIssues:
-      reviewIssueCount > 0
-        ? () =>
-            void requestTransition(() => {
-              gallery.closeGalleryItem();
-              gallery.issueResolver.openIssueResolver(reviewItems);
-            })
-        : undefined,
+    onResolveIssues: reviewIssueCount > 0 ? () => openReviewTab("issues") : undefined,
     duplicateGroupCount,
     onResolveDuplicates:
-      duplicateGroupCount > 0 && folder?.path
-        ? () =>
-            void requestTransition(async () => {
-              gallery.closeGalleryItem();
-              await duplicateResolver.openDuplicateResolver(
-                folder.path,
-                undefined,
-                reviewPaths ?? undefined,
-              );
-            })
-        : undefined,
+      duplicateGroupCount > 0 && folder?.path ? () => openReviewTab("duplicates") : undefined,
     qualityCount: reviewQualityCount,
-    onReviewQuality:
-      reviewQualityCount > 0
-        ? () =>
-            void requestTransition(() => {
-              gallery.closeGalleryItem();
-              openQualityReview(reviewItems);
-            })
-        : undefined,
+    onReviewQuality: reviewQualityCount > 0 ? () => openReviewTab("quality") : undefined,
     candidateCount,
     onReviewCandidates:
-      candidateCount > 0 && folder?.path
-        ? () =>
-            void requestTransition(async () => {
-              gallery.closeGalleryItem();
-              await candidateReview.openCandidateReview(
-                folder.path,
-                items,
-                undefined,
-                reviewPaths ?? undefined,
-              );
-            })
-        : undefined,
+      candidateCount > 0 && folder?.path ? () => openReviewTab("candidates") : undefined,
     onOpenItem: openJobResultItem,
     onRetryFailed: retryFailedFiles,
     onRunAgain: runJobAgain,
@@ -598,8 +598,13 @@ export function useAppWorkspace() {
     filteredSubfolders,
     items,
     reviewItems,
+    reviewPaths,
     reviewScope,
     reviewCounts,
+    reviewFocusPath,
+    consumeReviewFocusPath,
+    resolveGalleryItemIssue,
+    refreshFolder,
     totalReviewCount,
     navigateTo,
     createFolder,

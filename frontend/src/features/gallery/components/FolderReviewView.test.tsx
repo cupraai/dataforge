@@ -1,0 +1,677 @@
+import { useState, type ComponentProps } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import * as folderApi from "@/features/folder/api/folderContents";
+import type { ReviewQueueId } from "@/features/folder/lib/folderHistory";
+import * as captionsApi from "@/features/gallery/api/captions";
+import * as candidatesApi from "@/features/gallery/api/comfyCandidates";
+import * as duplicatesApi from "@/features/gallery/api/duplicates";
+import * as mediaApi from "@/features/gallery/api/media";
+import * as qualityApi from "@/features/gallery/api/quality";
+import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
+import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
+import type {
+  CaptionSaveResponse,
+  ComfyCandidateStateResponse,
+  DuplicateGroup,
+  GalleryItem,
+  JobType,
+} from "@/shared/types";
+import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderWithQueryClient } from "@/test/queryClient";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeIssueItem(name: string, description: string, fixes: string[], rules: string[] = []) {
+  return mediaItem(name, HOME_PATH, {
+    width: 1640,
+    height: 920,
+    size: 2_500_000,
+    description,
+    has_description: Boolean(description),
+    has_caption_file: true,
+    caption_status: "text",
+    caption_revision: `rev-${name}`,
+    has_issue_file: true,
+    issue_fixes: fixes,
+    rule_findings: rules,
+  });
+}
+
+function makeQualityItem(
+  name: string,
+  findings: GalleryItem["quality_findings"],
+  extra: Partial<GalleryItem> = {},
+) {
+  return mediaItem(name, HOME_PATH, {
+    width: 1280,
+    height: 720,
+    size: 1_200_000,
+    quality_findings: findings,
+    ...extra,
+  });
+}
+
+function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = {}) {
+  const initialItems = [...(props.allItems ?? props.items ?? [])];
+  installMockBackend({
+    folderByPath: {
+      undefined: { ...homeFolder, items: initialItems, item_count: initialItems.length },
+      [HOME_PATH]: { ...homeFolder, items: initialItems, item_count: initialItems.length },
+    },
+  });
+  const onSelectQueue = props.onSelectQueue ?? vi.fn<(queue: ReviewQueueId) => void>();
+  const onEditItem = props.onEditItem ?? vi.fn<(item: GalleryItem) => void>();
+  const onRequestJob = props.onRequestJob ?? vi.fn<(jobType: JobType) => void>();
+  const onItemsDeleted = props.onItemsDeleted ?? vi.fn<(paths: string[]) => void>();
+  const onRefreshFolder = props.onRefreshFolder ?? vi.fn<() => void>();
+
+  function Harness() {
+    const [items, setItems] = useState<GalleryItem[]>(() => [...(props.items ?? [])]);
+    const [activeQueue, setActiveQueue] = useState<ReviewQueueId | undefined>(props.queue);
+    const counts: Record<ReviewQueueId, number> = {
+      issues: items.filter((item) => item.has_issue_file).length,
+      duplicates:
+        props.counts?.duplicates ?? items.filter((item) => item.has_duplicate_file).length,
+      quality: items.filter((item) => item.quality_findings.length > 0).length,
+      candidates: props.counts?.candidates ?? items.filter((item) => item.has_candidate).length,
+    };
+
+    const handleCaptionSaved = (path: string, update: CaptionSaveResponse) => {
+      props.onCaptionSaved?.(path, update);
+      setItems((current) =>
+        current.map((item) =>
+          item.path === path
+            ? {
+                ...item,
+                description: update.description,
+                has_description: update.has_description,
+                caption_revision: update.caption_revision,
+                has_issue_file: update.has_issue_file,
+                issue_fixes: update.issue_fixes,
+                rule_findings: update.rule_findings,
+              }
+            : item,
+        ),
+      );
+    };
+
+    return (
+      <NotificationsProvider>
+        <FolderReviewView
+          folderPath={HOME_PATH}
+          allItems={props.allItems ?? items}
+          items={items}
+          queue={activeQueue}
+          counts={counts}
+          onSelectQueue={(next) => {
+            onSelectQueue(next);
+            setActiveQueue(next);
+          }}
+          onCaptionSaved={handleCaptionSaved}
+          onItemsDeleted={onItemsDeleted}
+          onRefreshFolder={onRefreshFolder}
+          onEditItem={onEditItem}
+          onRequestJob={onRequestJob}
+          scope={props.scope}
+          reviewPaths={props.reviewPaths}
+          focusPath={props.focusPath}
+          onConsumeFocusPath={props.onConsumeFocusPath}
+          suspended={props.suspended}
+        />
+      </NotificationsProvider>
+    );
+  }
+
+  return {
+    ...renderWithQueryClient(<Harness />),
+    onSelectQueue,
+    onEditItem,
+    onRequestJob,
+    onItemsDeleted,
+    onRefreshFolder,
+  };
+}
+
+function stubWorkflowCheck() {
+  vi.spyOn(captionsApi, "fetchComfyWorkflow").mockResolvedValue({ has_workflow: false });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe("FolderReviewView", () => {
+  describe("Caption issues queue", () => {
+    it("resolves with Ctrl+Enter from inside the caption editor, steps with arrows, and shows Queue cleared", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const first = makeIssueItem(
+        "ridge_020.png",
+        "Snowy peaks at sunset with warm orange light.",
+        ['Replace "at sunset" with midday lighting.'],
+        ['Avoid repeated word "peaks".'],
+      );
+      const second = makeIssueItem("night_007.jpg", "Northern lights over a quiet lake.", [
+        'Clarify "quiet lake".',
+      ]);
+
+      const saveSpy = vi
+        .spyOn(captionsApi, "saveCaption")
+        .mockImplementation(async (path, text) => ({
+          description: text,
+          has_description: Boolean(text),
+          has_caption_file: true,
+          caption_status: "text",
+          caption_revision: "rev-saved",
+          caption_read_error: null,
+          caption_extension: ".txt",
+          caption_file: path.replace(/\.[^.]+$/, ".txt"),
+          issue_fixes: [],
+          rule_findings: [],
+          has_issue_file: false,
+        }));
+
+      const onRequestJob = vi.fn<(jobType: JobType) => void>();
+      renderReview({
+        items: [first, second],
+        queue: "issues",
+        counts: { issues: 2, duplicates: 0, quality: 1, candidates: 0 },
+        onRequestJob,
+      });
+
+      expect(screen.getByRole("heading", { name: "ridge_020.png" })).toBeInTheDocument();
+      expect(screen.getByText("Verify captions")).toBeInTheDocument();
+      expect(screen.getByText("Caption rule")).toBeInTheDocument();
+      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+
+      // Arrow keys navigate the queue when focus is not in the editor.
+      await user.keyboard("{ArrowRight}");
+      expect(screen.getByRole("heading", { name: "night_007.jpg" })).toBeInTheDocument();
+      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+      await user.keyboard("{Home}");
+      expect(screen.getByRole("heading", { name: "ridge_020.png" })).toBeInTheDocument();
+
+      // Editing then pressing Ctrl+Enter resolves and advances to the second item.
+      const editor = screen.getByLabelText("Caption for ridge_020.png");
+      await user.clear(editor);
+      await user.type(editor, "Snowy peaks under midday light.");
+      await user.keyboard("{Control>}{Enter}{/Control}");
+
+      await waitFor(() => {
+        expect(saveSpy).toHaveBeenCalledWith(first.path, "Snowy peaks under midday light.", {
+          baseRevision: "rev-ridge_020.png",
+          resolveIssue: true,
+        });
+      });
+
+      expect(await screen.findByRole("heading", { name: "night_007.jpg" })).toBeInTheDocument();
+      expect(screen.getByText("1 of 1")).toBeInTheDocument();
+
+      // Resolve the final item to reach "Queue cleared".
+      await user.keyboard("{Control>}{Enter}{/Control}");
+      expect(await screen.findByText("Queue cleared")).toBeInTheDocument();
+      expect(screen.getByText("2 decisions made in this session.")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Verify captions..." }));
+      expect(onRequestJob).toHaveBeenCalledWith("verify_captions");
+    });
+
+    it("guards unsaved caption edits before stepping to another file", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const first = makeIssueItem("a.png", "Original text", ['Fix "Original".']);
+      const second = makeIssueItem("b.png", "Second text", ['Fix "Second".']);
+
+      renderReview({ items: [first, second], queue: "issues" });
+
+      const editor = screen.getByLabelText("Caption for a.png");
+      await user.type(editor, " edited");
+      await user.click(screen.getByRole("button", { name: "Skip" }));
+
+      const prompt = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      await user.click(within(prompt).getByRole("button", { name: "Keep editing" }));
+      expect(screen.getByRole("heading", { name: "a.png" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Skip" }));
+      const promptAgain = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+      await user.click(within(promptAgain).getByRole("button", { name: "Discard" }));
+      expect(await screen.findByRole("heading", { name: "b.png" })).toBeInTheDocument();
+    });
+
+    it("never applies rapid Ctrl+Enter presses to the next issue while saving", async () => {
+      stubWorkflowCheck();
+      const first = makeIssueItem("one.png", "First", ['Fix "First".']);
+      const second = makeIssueItem("two.png", "Second", ['Fix "Second".']);
+      const pendingSave = deferred<CaptionSaveResponse>();
+      const saveSpy = vi.spyOn(captionsApi, "saveCaption").mockReturnValue(pendingSave.promise);
+
+      renderReview({ items: [first, second], queue: "issues" });
+
+      // Fire three rapid Ctrl+Enter events (including a key repeat) before the first save resolves.
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true, repeat: true });
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledWith(first.path, "First", expect.any(Object));
+
+      await act(async () => {
+        pendingSave.resolve({
+          description: "First",
+          has_description: true,
+          has_caption_file: true,
+          caption_status: "text",
+          caption_revision: "rev-2",
+          caption_read_error: null,
+          caption_extension: ".txt",
+          caption_file: `${HOME_PATH}\\one.txt`,
+          issue_fixes: [],
+          rule_findings: [],
+          has_issue_file: false,
+        });
+      });
+
+      expect(await screen.findByRole("heading", { name: "two.png" })).toBeInTheDocument();
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Duplicates queue", () => {
+    function makeDuplicateGroups(): DuplicateGroup[] {
+      const large = mediaItem("inlet_007.png", HOME_PATH, {
+        width: 1920,
+        height: 1280,
+        size: 4_100_000,
+        description: "Sunset over the mountain ridge and bay",
+        has_description: true,
+        has_duplicate_file: true,
+        duplicate_group: "g1",
+      });
+      const small = mediaItem("inlet_004_crop.jpg", HOME_PATH, {
+        width: 1536,
+        height: 1024,
+        size: 395_000,
+        description: "Sunset over the mountain ridge and bay",
+        has_description: true,
+        has_duplicate_file: true,
+        duplicate_group: "g1",
+      });
+      const secondA = mediaItem("ridge_a.jpg", HOME_PATH, {
+        width: 1200,
+        height: 800,
+        size: 900_000,
+        description: "Morning mist across snowy peaks",
+        has_description: true,
+        has_duplicate_file: true,
+        duplicate_group: "g2",
+      });
+      const secondB = mediaItem("ridge_b.jpg", HOME_PATH, {
+        width: 1000,
+        height: 600,
+        size: 500_000,
+        description: "Evening fog across rocky cliffs",
+        has_description: true,
+        has_duplicate_file: true,
+        duplicate_group: "g2",
+      });
+      return [
+        { group: "g1", max_distance: 0, threshold: "exact", members: [small, large] },
+        { group: "g2", max_distance: 1, threshold: "near", members: [secondA, secondB] },
+      ];
+    }
+
+    it("sorts largest-first, picks keeper with digit keys, shows Same caption or diff, and resolves with Ctrl+Enter", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const groups = makeDuplicateGroups();
+      vi.spyOn(duplicatesApi, "fetchDuplicateGroups").mockResolvedValue({
+        folder: HOME_PATH,
+        groups,
+        stale: [],
+        deletes_to_trash: true,
+      });
+      const resolveSpy = vi.spyOn(duplicatesApi, "resolveDuplicateGroup").mockResolvedValue({
+        kept: `${HOME_PATH}\\inlet_004_crop.jpg`,
+        deleted: [`${HOME_PATH}\\inlet_007.png`],
+        failed: [],
+        deletes: [
+          {
+            path: `${HOME_PATH}\\inlet_007.png`,
+            deleted: ["inlet_007.png"],
+            retained: [],
+            recycled: [`${HOME_PATH}\\inlet_007.png`],
+          },
+        ],
+      });
+      const dismissSpy = vi.spyOn(duplicatesApi, "dismissDuplicateGroup").mockResolvedValue({
+        cleared: [],
+        failed: [],
+      });
+
+      renderReview({
+        queue: "duplicates",
+        counts: { issues: 0, duplicates: 2, quality: 0, candidates: 0 },
+      });
+
+      // Largest file is sorted first and checked by default.
+      const radios = await screen.findAllByRole("radio");
+      expect(radios[0]).toHaveAccessibleName(/inlet_007\.png/);
+      expect(radios[0]).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByText("Same caption")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Keep 1, delete 1/ })).toBeInTheDocument();
+
+      // Press "2" to pick the second file, then Ctrl+Enter to resolve.
+      await user.keyboard("2");
+      expect(radios[1]).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("button", { name: /Keep 2, delete 1/ })).toBeInTheDocument();
+
+      await user.keyboard("{Control>}{Enter}{/Control}");
+      await waitFor(() => {
+        expect(resolveSpy).toHaveBeenCalledWith(`${HOME_PATH}\\inlet_004_crop.jpg`, [
+          `${HOME_PATH}\\inlet_007.png`,
+        ]);
+      });
+
+      // Second group has differing captions -> shows Caption difference instead of Same caption.
+      expect(await screen.findByRole("heading", { name: "ridge_a.jpg" })).toBeInTheDocument();
+      expect(screen.getByText("Caption difference")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Keep all" }));
+      await waitFor(() => {
+        expect(dismissSpy).toHaveBeenCalledWith([
+          `${HOME_PATH}\\ridge_a.jpg`,
+          `${HOME_PATH}\\ridge_b.jpg`,
+        ]);
+      });
+    });
+
+    it("asks for confirmation before permanent deletion when the drive has no trash, and guards rapid Ctrl+Enter", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const groups = makeDuplicateGroups();
+      vi.spyOn(duplicatesApi, "fetchDuplicateGroups").mockResolvedValue({
+        folder: HOME_PATH,
+        groups,
+        stale: [],
+        deletes_to_trash: false,
+      });
+      const pendingResolve =
+        deferred<Awaited<ReturnType<typeof duplicatesApi.resolveDuplicateGroup>>>();
+      const resolveSpy = vi
+        .spyOn(duplicatesApi, "resolveDuplicateGroup")
+        .mockReturnValue(pendingResolve.promise);
+
+      renderReview({
+        queue: "duplicates",
+        counts: { issues: 0, duplicates: 2, quality: 0, candidates: 0 },
+      });
+      await screen.findAllByRole("radio");
+
+      await user.keyboard("{Control>}{Enter}{/Control}");
+      const confirm = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
+      await user.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
+
+      // Rapid follow-up Ctrl+Enter while pending must not open confirm or resolve group 2.
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      expect(resolveSpy).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        pendingResolve.resolve({
+          kept: `${HOME_PATH}\\inlet_007.png`,
+          deleted: [`${HOME_PATH}\\inlet_004_crop.jpg`],
+          failed: [],
+          deletes: [],
+        });
+      });
+
+      expect(await screen.findByRole("heading", { name: "ridge_a.jpg" })).toBeInTheDocument();
+      expect(resolveSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Quality queue", () => {
+    it("opens the editor on E, keeps on Ctrl+Enter, deletes with confirmation, and guards rapid keys", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const first = makeQualityItem("dark_shot.png", [
+        { check: "dark", severity: "warning", message: "The image is very dark." },
+      ]);
+      const second = makeQualityItem("broken.png", [
+        { check: "low_resolution", severity: "error", message: "Below 1 MP training size." },
+      ]);
+
+      const pendingDismiss = deferred<{ cleared: string[]; failed: string[] }>();
+      const dismissSpy = vi
+        .spyOn(qualityApi, "dismissQualityFindings")
+        .mockReturnValue(pendingDismiss.promise);
+      const deleteSpy = vi.spyOn(mediaApi, "deleteMedia").mockResolvedValue({
+        path: second.path,
+        deleted: ["broken.png"],
+        retained: [],
+        recycled: [second.path],
+      });
+      const onEditItem = vi.fn<(item: GalleryItem) => void>();
+
+      renderReview({
+        items: [first, second],
+        queue: "quality",
+        onEditItem,
+      });
+
+      expect(screen.getByRole("heading", { name: "dark_shot.png" })).toBeInTheDocument();
+      expect(screen.getByText("The image is very dark.")).toBeInTheDocument();
+
+      // Pressing E triggers Fix in the editor.
+      await user.keyboard("e");
+      expect(onEditItem).toHaveBeenCalledWith(first);
+
+      // Rapid Ctrl+Enter only dismisses the first file.
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      expect(dismissSpy).toHaveBeenCalledTimes(1);
+      expect(dismissSpy).toHaveBeenCalledWith([first.path]);
+
+      await act(async () => {
+        pendingDismiss.resolve({ cleared: [first.path], failed: [] });
+      });
+
+      expect(await screen.findByRole("heading", { name: "broken.png" })).toBeInTheDocument();
+
+      // Delete key opens confirmation dialog.
+      await user.keyboard("{Delete}");
+      const confirm = await screen.findByRole("alertdialog", { name: "Delete file?" });
+      await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+      await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(second.path));
+      expect(await screen.findByText("Queue cleared")).toBeInTheDocument();
+    });
+  });
+
+  describe("Candidates queue", () => {
+    function setupCandidates(firstEdited = false) {
+      const sourceA = mediaItem("lake_009.png", HOME_PATH, {
+        width: 1024,
+        height: 576,
+        size: 1_200_000,
+        has_candidate: true,
+        candidate_name: "lake_009.png",
+        has_backup: firstEdited,
+      });
+      const sourceB = mediaItem("inlet_008.jpg", HOME_PATH, {
+        width: 1024,
+        height: 576,
+        size: 980_000,
+        has_candidate: true,
+        candidate_name: "inlet_008.jpg",
+      });
+      const staging = `${HOME_PATH}\\staging`;
+      const candA = mediaItem("lake_009.png", staging, {
+        width: 2048,
+        height: 1152,
+        size: 4_800_000,
+      });
+      const candB = mediaItem("inlet_008.jpg", staging, {
+        width: 2048,
+        height: 1152,
+        size: 4_200_000,
+      });
+
+      vi.spyOn(folderApi, "fetchFolder").mockResolvedValue({
+        path: staging,
+        parent: HOME_PATH,
+        home: HOME_PATH,
+        breadcrumbs: [],
+        subfolders: [],
+        items: [candA, candB],
+        item_count: 2,
+        subfolder_count: 0,
+        fingerprint: "staging-fp",
+        has_sysprompt: false,
+        sysprompt_applies: false,
+        has_caption_rules: false,
+        has_caption_backup: false,
+        note: "",
+      });
+
+      vi.spyOn(candidatesApi, "fetchCandidateState").mockImplementation(
+        async (path): Promise<ComfyCandidateStateResponse> => ({
+          path,
+          candidate_path: `${staging}\\${path.split("\\").pop()}`,
+          has_candidate: true,
+          preset: "Upscale Qwen 2.1",
+          prompt_id: null,
+          seed: null,
+          difference_percent: 3.5,
+          frame_rate: null,
+          source_frame_rate: null,
+          frame_count: null,
+          source_frame_count: null,
+          duration_seconds: null,
+          source_duration_seconds: null,
+          length_mismatch: false,
+          dropped_audio: false,
+          created_at: null,
+        }),
+      );
+
+      return { sourceA, sourceB };
+    }
+
+    it("shows Replaces the source for good, supports Space hold-to-flip, Ctrl+Enter accept, Ctrl+Backspace reject, and guards fast keypresses", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const { sourceA, sourceB } = setupCandidates(false);
+
+      const pendingAccept = deferred<Awaited<ReturnType<typeof candidatesApi.acceptCandidate>>>();
+      const acceptSpy = vi
+        .spyOn(candidatesApi, "acceptCandidate")
+        .mockReturnValue(pendingAccept.promise);
+      const rejectSpy = vi.spyOn(candidatesApi, "rejectCandidate").mockResolvedValue({
+        path: sourceB.path,
+        accepted: false,
+        size: 980_000,
+        modified_at: new Date().toISOString(),
+      });
+
+      renderReview({
+        allItems: [sourceA, sourceB],
+        items: [sourceA, sourceB],
+        queue: "candidates",
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      });
+
+      expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
+      expect(screen.getByText("Replaces the source for good.")).toBeInTheDocument();
+      expect(await screen.findAllByText("Upscale Qwen 2.1")).toHaveLength(2);
+      const keepMetaSwitch = screen.getByRole("switch", { name: /Keep original metadata/ });
+      expect(keepMetaSwitch).toBeChecked();
+
+      // Holding Space flips Slider to show "Now" (clip reveals 100%) and releases on keyup.
+      const sliderStage = document.querySelector<HTMLElement>(".review-compare--slide");
+      expect(sliderStage).not.toBeNull();
+      fireEvent.keyDown(window, { key: " " });
+      expect(sliderStage?.style.getPropertyValue("--x")).toBe("100%");
+      fireEvent.keyUp(window, { key: " " });
+      expect(sliderStage?.style.getPropertyValue("--x")).toBe("50%");
+
+      // Fire Ctrl+Enter followed immediately by Ctrl+Backspace while accept is still in flight.
+      fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+      fireEvent.keyDown(window, { key: "Backspace", ctrlKey: true });
+      expect(acceptSpy).toHaveBeenCalledTimes(1);
+      expect(rejectSpy).not.toHaveBeenCalled();
+
+      await act(async () => {
+        pendingAccept.resolve({
+          path: sourceA.path,
+          accepted: true,
+          size: 4_800_000,
+          modified_at: new Date().toISOString(),
+        });
+      });
+
+      expect(await screen.findByRole("heading", { name: "inlet_008.jpg" })).toBeInTheDocument();
+
+      // Ctrl+Backspace rejects the second candidate.
+      await user.keyboard("{Control>}{Backspace}{/Control}");
+      await waitFor(() => expect(rejectSpy).toHaveBeenCalledWith(sourceB.path));
+    });
+
+    it("warns and asks for confirmation before accepting a candidate over an edited file", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const { sourceA, sourceB } = setupCandidates(true);
+      const acceptSpy = vi.spyOn(candidatesApi, "acceptCandidate").mockResolvedValue({
+        path: sourceA.path,
+        accepted: true,
+        size: 4_800_000,
+        modified_at: new Date().toISOString(),
+      });
+
+      renderReview({
+        allItems: [sourceA, sourceB],
+        items: [sourceA, sourceB],
+        queue: "candidates",
+        counts: { issues: 0, duplicates: 0, quality: 0, candidates: 2 },
+      });
+
+      expect(await screen.findByText("This file has an edit")).toBeInTheDocument();
+      await user.keyboard("{Control>}{Enter}{/Control}");
+
+      const confirm = await screen.findByRole("alertdialog", {
+        name: "Discard the edit and accept?",
+      });
+      await user.click(within(confirm).getByRole("button", { name: "Discard edit and accept" }));
+
+      await waitFor(() => expect(acceptSpy).toHaveBeenCalledWith(sourceA.path, true, true));
+    });
+  });
+
+  it("offers Next queue when another queue still has items", async () => {
+    stubWorkflowCheck();
+    const user = userEvent.setup();
+    const qualityItem = makeQualityItem("soft.png", [
+      { check: "soft", severity: "warning", message: "Image looks soft." },
+    ]);
+
+    renderReview({
+      items: [qualityItem],
+      queue: "issues",
+    });
+
+    expect(screen.getByText("No caption issues")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next queue" }));
+    expect(await screen.findByRole("heading", { name: "soft.png" })).toBeInTheDocument();
+  });
+});
