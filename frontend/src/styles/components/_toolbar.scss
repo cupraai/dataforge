@@ -36,7 +36,7 @@ $toolbar-group-inset: 0.1875rem;
     gap: 0.125rem;
     padding: $toolbar-group-inset;
     border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background: var(--bg-elevated);
 
     .button {

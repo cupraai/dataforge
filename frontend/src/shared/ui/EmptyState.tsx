@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import type { AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { AnvilBuddy } from "./AnvilBuddy";
 import { Icon } from "./Icon";
 
 interface EmptyStateProps {
-  icon: AppIcon;
+  icon?: AppIcon;
+  /** The anvil buddy at 3× instead of an icon, reserved for empty folders and cleared queues. */
+  buddy?: boolean;
   title: string;
   description?: ReactNode;
   variant?: "default" | "success" | "muted" | "error";
@@ -19,6 +22,7 @@ interface EmptyStateProps {
 
 export function EmptyState({
   icon,
+  buddy = false,
   title,
   description,
   variant = "default",
@@ -40,9 +44,17 @@ export function EmptyState({
       )}
       role={role}
     >
-      <div className="empty-state__icon-wrap" aria-hidden="true">
-        <Icon icon={icon} className="empty-state__icon" />
-      </div>
+      {buddy ? (
+        <div className="empty-state__buddy-wrap" aria-hidden="true">
+          <AnvilBuddy className="empty-state__buddy" />
+        </div>
+      ) : (
+        icon && (
+          <div className="empty-state__icon-wrap" aria-hidden="true">
+            <Icon icon={icon} className="empty-state__icon" />
+          </div>
+        )
+      )}
       <Title className="empty-state__title">{title}</Title>
       {description && <p className="empty-state__description">{description}</p>}
       {children}

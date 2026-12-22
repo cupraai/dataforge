@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import type { CopyState } from "@/shared/hooks/useCopyFeedback";
 import { iconCheck, iconLoader2, iconX, type AppIcon } from "@/shared/icons";
 import type { AnchoredSide } from "@/shared/lib/anchoredPosition";
+import { formatBadgeCount } from "@/shared/lib/badgeCount";
 import { classNames } from "@/shared/lib/classNames";
 import { ariaKeyShortcuts, type ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { Icon } from "@/shared/ui/Icon";
@@ -32,6 +33,8 @@ interface IconButtonProps extends Omit<
   /** Round only for controls floating over media. */
   shape?: "square" | "round";
   pressed?: boolean;
+  /** Unread/pending count badge at the top right corner when > 0. */
+  badge?: number;
   busy?: boolean;
   /** A copy's outcome: the icon turns to a tick or a cross and the tooltip stays open on it. */
   feedback?: CopyState;
@@ -52,6 +55,7 @@ export function IconButton({
   tone,
   shape = "square",
   pressed,
+  badge,
   busy = false,
   feedback = "idle",
   type = "button",
@@ -83,6 +87,11 @@ export function IconButton({
       disabled={disabled || busy}
     >
       <Icon icon={busy ? iconLoader2 : (FEEDBACK_ICONS[feedback] ?? icon)} spin={busy} />
+      {badge !== undefined && badge > 0 && (
+        <span className="icon-button__badge" aria-hidden="true">
+          {formatBadgeCount(badge)}
+        </span>
+      )}
       {children}
     </button>
   );

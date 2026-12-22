@@ -1,0 +1,41 @@
+@use "../abstracts/mixins" as *;
+
+// Shared bottom bar for Review queues: fixed height so switching queues or items never jumps.
+.decision-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.375rem;
+  padding: 0.5625rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+
+  &__count {
+    margin-left: 0.25rem;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    @include tabular-nums;
+  }
+
+  &__spacer {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  &__note {
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .button {
+      height: var(--control-height-lg);
+    }
+  }
+}

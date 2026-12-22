@@ -1,0 +1,56 @@
+@use "../abstracts/mixins" as *;
+
+.range-chart {
+  &__bars {
+    display: flex;
+    gap: 2px;
+    touch-action: none;
+
+    &--live {
+      cursor: crosshair;
+    }
+  }
+
+  &__bar {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: inherit;
+
+    &:hover .range-chart__fill {
+      @include fade-bg(var(--text));
+    }
+
+    &--in .range-chart__fill,
+    &--in:hover .range-chart__fill {
+      @include fade-bg(var(--accent));
+    }
+
+    &--out .range-chart__fill {
+      @include fade-bg(var(--tick-dim));
+    }
+  }
+
+  &__fill {
+    display: block;
+    width: 100%;
+    border-radius: 2px 2px 0 0;
+    @include fade-bg(var(--tick));
+    transition: --fade-bg var(--transition);
+  }
+
+  &__axis {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--border-strong);
+    color: var(--text-subtle);
+    font-size: var(--text-2xs);
+    @include tabular-nums;
+  }
+}

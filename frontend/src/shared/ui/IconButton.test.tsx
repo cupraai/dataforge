@@ -74,4 +74,16 @@ describe("IconButton", () => {
     expect(screen.getByRole("button", { name: "Failed!" })).toHaveClass("icon-button--error");
     expect(screen.getByRole("tooltip")).toHaveTextContent("Failed!");
   });
+
+  it("shows a corner count badge when badge is greater than zero", () => {
+    const { container, rerender } = render(
+      <IconButton icon={iconTrash2} label="Activity" tooltip={false} badge={0} />,
+    );
+    expect(container.querySelector(".icon-button__badge")).toBeNull();
+
+    rerender(<IconButton icon={iconTrash2} label="Activity" tooltip={false} badge={120} />);
+    const badge = container.querySelector(".icon-button__badge");
+    expect(badge).toHaveTextContent("99+");
+    expect(badge).toHaveAttribute("aria-hidden", "true");
+  });
 });

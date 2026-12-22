@@ -1,0 +1,61 @@
+@use "../abstracts/mixins" as *;
+
+.size-map {
+  position: relative;
+  width: 100%;
+
+  svg {
+    display: block;
+  }
+
+  &__grid {
+    fill: none;
+    stroke: var(--border);
+    vector-effect: non-scaling-stroke;
+  }
+
+  &__axis {
+    fill: var(--text-subtle);
+    font-size: var(--text-2xs);
+    @include tabular-nums;
+  }
+
+  &__threshold {
+    fill: none;
+    stroke: var(--text-subtle);
+    stroke-dasharray: 3 4;
+  }
+
+  &__dot {
+    fill: var(--accent);
+    fill-opacity: 0.72;
+    stroke: var(--bg);
+    stroke-width: 1.5;
+
+    &--low {
+      fill: var(--attn);
+    }
+
+    &--interactive {
+      cursor: pointer;
+    }
+
+    &:hover {
+      fill-opacity: 1;
+    }
+  }
+
+  &__tip {
+    position: absolute;
+    z-index: 20;
+    transform: translate(-50%, -100%);
+    padding: 0.3125rem 0.5rem;
+    border-radius: var(--radius-xs);
+    background: var(--text);
+    color: var(--on-ink);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: none;
+    @include tabular-nums;
+  }
+}

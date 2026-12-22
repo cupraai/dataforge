@@ -30,23 +30,25 @@
   &__label-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem;
+    min-height: 1.25rem;
     margin-bottom: 0.375rem;
 
     > .field__label {
-      flex: none;
+      flex: 1;
+      min-width: 0;
       margin: 0;
     }
   }
 
   &__hint {
-    margin: 0.4375rem 0 0;
+    margin: 0.375rem 0 0;
     font-size: var(--text-xs);
-    color: var(--text-muted);
-    line-height: var(--leading-snug);
+    color: var(--text-subtle);
+    line-height: 1.0625rem;
 
     code {
-      font-family: inherit;
+      font-family: var(--font-mono);
       color: var(--text);
     }
 
@@ -56,11 +58,11 @@
   }
 }
 
-// Fields side by side, two even columns unless the surface sets its own. The gap replaces
-// each field's own spacing; without min-width: 0 a long value overflows its column.
+// Fields side by side, two even columns unless the surface sets its own. Collapses to one below
+// 720px. Without min-width: 0 a long value overflows its column.
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   align-items: start;
 
@@ -68,29 +70,34 @@
     margin-top: 0;
     min-width: 0;
   }
+
+  @media (max-width: 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .text-input {
-  @include form-input(2.75rem);
+  @include form-input(var(--control-height));
+  height: var(--control-height);
 
   // Tool bars and popovers, beside the sm buttons there.
   &--sm {
-    min-height: var(--control-height-sm);
-    padding-block: 0.25rem;
-    font-size: var(--text-xs);
+    min-height: var(--control-height-xs);
+    height: var(--control-height-xs);
+    font-size: var(--text-sm);
   }
 
   // The editor inspector, beside the xs buttons there.
   &--xs {
     min-height: var(--control-height-xs);
     height: var(--control-height-xs);
-    padding: 0 0.375rem;
+    padding: 0 0.4375rem;
     font-size: var(--text-xs);
   }
 
   &[aria-invalid="true"],
   &:has(> [aria-invalid="true"]) {
-    border-color: var(--danger-border);
+    box-shadow: inset 0 0 0 1.5px var(--bad);
   }
 
   // The box draws the border and ring, so what sits at its end reads as part of the field.
@@ -103,7 +110,7 @@
 
     // A button inside sits closer to the edge than text would.
     &:has(> .text-input__end .icon-button) {
-      padding-inline-end: 0.375rem;
+      padding-inline-end: 0.25rem;
     }
 
     &:has(> :disabled) {
@@ -143,7 +150,10 @@
   }
 
   &--multiline {
-    min-height: 4.25rem;
+    height: auto;
+    min-height: 4.5rem;
+    padding: 0.5rem 0.625rem;
+    line-height: 1.25rem;
     resize: vertical;
   }
 

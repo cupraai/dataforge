@@ -4,26 +4,10 @@
 // The app's buttons. Size follows the control-height scale; variant follows importance.
 
 @mixin pressed-surface {
-  &[aria-pressed="true"],
-  &[aria-expanded="true"] {
-    color: var(--accent);
-    border-color: var(--accent-border);
+  &[aria-pressed="true"] {
+    color: var(--accent-ink);
+    border-color: transparent;
     @include fade-bg(var(--accent-soft));
-  }
-}
-
-// A tinted action, such as the primary: soft tone at rest, solid on hover.
-@mixin tone-surface($tone) {
-  border: 1px solid var(--#{$tone}-border);
-  @include fade-bg(var(--#{$tone}-soft));
-  color: var(--#{$tone});
-
-  // The ring takes the label's colour on the solid fill, where its own tone would vanish.
-  &:hover:not(:disabled) {
-    --focus-ring-color: var(--bg);
-    @include fade-bg(var(--#{$tone}));
-    color: var(--bg);
-    border-color: var(--#{$tone});
   }
 }
 
@@ -31,19 +15,28 @@
   @include inline-flex-center;
   @include control-interactive;
   flex-shrink: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-weight: var(--font-medium);
   line-height: 1;
   white-space: nowrap;
   @include btn-disabled;
-  @include press-feedback;
+
+  &--lg {
+    --button-height: var(--control-height-lg);
+    --button-gap: 0.4375rem;
+    --button-padding: 0.9375rem;
+    gap: var(--button-gap);
+    height: var(--button-height);
+    padding: 0 var(--button-padding);
+    font-size: var(--text-sm);
+  }
 
   // Gap and padding go through registered lengths, so the toolbar's compact check can read a
   // size's own spacing in px while a crowded toolbar tightens it.
   &--md {
     --button-height: var(--control-height);
     --button-gap: 0.4375rem;
-    --button-padding: 0.875rem;
+    --button-padding: 0.6875rem;
     gap: var(--button-gap);
     height: var(--button-height);
     padding: 0 var(--button-padding);
@@ -51,9 +44,20 @@
   }
 
   &--sm {
-    --button-height: var(--control-height-sm);
+    --button-height: var(--control-height-xs);
     --button-gap: 0.375rem;
-    --button-padding: 0.75rem;
+    --button-padding: 0.5625rem;
+    gap: var(--button-gap);
+    height: var(--button-height);
+    padding: 0 var(--button-padding);
+    font-size: var(--text-sm);
+    @include icon-scope-sm;
+  }
+
+  &--xs {
+    --button-height: var(--control-height-xs);
+    --button-gap: 0.3125rem;
+    --button-padding: 0.5rem;
     gap: var(--button-gap);
     height: var(--button-height);
     padding: 0 var(--button-padding);
@@ -61,27 +65,30 @@
     @include icon-scope-sm;
   }
 
-  &--xs {
-    --button-height: var(--control-height-xs);
-    --button-gap: 0.3125rem;
-    --button-padding: 0.625rem;
-    gap: var(--button-gap);
-    height: var(--button-height);
-    padding: 0 var(--button-padding);
-    font-size: var(--text-2xs);
-    font-weight: var(--font-semibold);
-    @include icon-scope-sm;
-  }
-
-  // After the sizes: the inline padding that centres a bare icon in a circle, borders included.
+  // After the sizes: the inline padding that centres a bare icon in a square, borders included.
   &--icon-only {
     padding-inline: calc(
       (var(--button-height) - var(--icon-size, var(--icon-size-base)) - 2px) / 2
     );
   }
 
+  // Solid ink button: one per screen or dialog for the main action.
   &--primary {
-    @include tone-surface(accent);
+    border: 1px solid transparent;
+    @include fade-bg(var(--text));
+    color: var(--on-ink);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(color-mix(in srgb, var(--text) 86%, var(--bg)));
+    }
+
+    .kbd {
+      border-color: transparent;
+      box-shadow: none;
+      background: color-mix(in srgb, var(--on-ink) 13%, transparent);
+      color: inherit;
+      opacity: 0.75;
+    }
   }
 
   &--secondary {
@@ -90,56 +97,95 @@
   }
 
   &--danger {
-    @include tone-surface(danger);
+    border: 1px solid transparent;
+    @include fade-bg(transparent);
+    color: var(--danger);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(var(--danger-soft));
+    }
+  }
+
+  // Reserved for the final step of an action that cannot be undone.
+  &--danger-solid {
+    border: 1px solid transparent;
+    @include fade-bg(var(--danger-deep));
+    color: var(--on-accent);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(color-mix(in srgb, var(--danger-deep) 88%, var(--on-accent)));
+    }
+
+    .kbd {
+      border-color: transparent;
+      box-shadow: none;
+      background: color-mix(in srgb, var(--on-accent) 20%, transparent);
+      color: inherit;
+    }
   }
 
   &--warning {
-    @include tone-surface(warning);
+    border: 1px solid transparent;
+    @include fade-bg(transparent);
+    color: var(--warning);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(var(--warning-soft));
+    }
   }
 
   &--text {
     padding-inline: 0.5rem;
     border: 1px solid transparent;
-    border-radius: var(--radius-sm);
     @include fade-bg(transparent);
     color: var(--text-muted);
     @include pressed-surface;
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled),
+    &[aria-expanded="true"] {
       color: var(--text);
-      @include fade-bg(var(--accent-soft));
+      @include fade-bg(var(--surface-hover));
     }
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   // Copy feedback, after the variants so it holds through their hover.
   &--copied,
   &--copied:hover:not(:disabled) {
     color: var(--caption-saved);
-    border-color: var(--caption-saved);
-    @include fade-bg(color-mix(in srgb, var(--caption-saved) 12%, transparent));
+    border-color: transparent;
+    @include fade-bg(var(--success-soft));
   }
 
   &--error,
   &--error:hover:not(:disabled) {
     color: var(--caption-error);
-    border-color: var(--caption-error);
-    @include fade-bg(color-mix(in srgb, var(--caption-error) 12%, transparent));
+    border-color: transparent;
+    @include fade-bg(var(--danger-soft));
   }
 
   &__icon {
     @include icon-block;
+
+    &--end {
+      width: 0.875rem;
+      height: 0.875rem;
+      margin-right: -0.1875rem;
+      opacity: 0.6;
+    }
   }
 
-  // The tick or cross that replaces the copy icon springs in.
-  &--copied &__icon,
-  &--error &__icon {
-    @include motion-safe {
-      animation: pop-in var(--duration-moderate) var(--ease-spring);
-    }
+  &__shortcut {
+    margin-right: -0.25rem;
   }
 }
 
 .icon-button {
+  position: relative;
   @include inline-flex-center;
   @include control-interactive;
   flex-shrink: 0;
@@ -147,7 +193,6 @@
   border-radius: var(--radius-sm);
   line-height: 1;
   @include btn-disabled;
-  @include press-feedback(0.9);
 
   &--lg {
     width: 2.75rem;
@@ -160,8 +205,8 @@
   }
 
   &--sm {
-    width: var(--control-height-sm);
-    height: var(--control-height-sm);
+    width: var(--control-height-xs);
+    height: var(--control-height-xs);
   }
 
   &--xs {
@@ -171,8 +216,8 @@
   }
 
   &--2xs {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.375rem;
+    height: 1.375rem;
     @include icon-scope-sm;
   }
 
@@ -182,6 +227,7 @@
 
   &--surface {
     @include btn-surface-default;
+    color: var(--text-muted);
   }
 
   &--ghost {
@@ -189,9 +235,14 @@
     @include fade-bg(transparent);
     color: var(--text-muted);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled),
+    &[aria-expanded="true"] {
       color: var(--text);
-      @include fade-bg(var(--accent-soft));
+      @include fade-bg(var(--surface-hover));
+    }
+
+    &:active:not(:disabled) {
+      @include fade-bg(var(--fill-2));
     }
   }
 
@@ -199,7 +250,10 @@
   @include pressed-surface;
 
   &--accent {
-    @include tone-hover(accent);
+    &:hover:not(:disabled) {
+      color: var(--accent-ink);
+      @include fade-bg(var(--accent-soft));
+    }
   }
 
   &--danger {
@@ -208,6 +262,11 @@
 
   &--warning {
     @include tone-hover(warning);
+  }
+
+  &:disabled {
+    opacity: 0.32;
+    cursor: default;
   }
 
   // Copy feedback, after the tones so it holds through their hover; the tooltip says the rest.
@@ -221,5 +280,22 @@
   &--error:hover:not(:disabled) {
     color: var(--danger);
     @include fade-bg(var(--danger-soft));
+  }
+
+  &__badge {
+    position: absolute;
+    top: -1px;
+    right: -2px;
+    min-width: 0.9375rem;
+    height: 0.9375rem;
+    padding: 0 0.25rem;
+    border-radius: var(--radius-xs);
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    line-height: 0.9375rem;
+    text-align: center;
+    @include tabular-nums;
   }
 }

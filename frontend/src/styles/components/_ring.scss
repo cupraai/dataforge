@@ -1,0 +1,34 @@
+@use "../abstracts/mixins" as *;
+
+// Folder caption progress ring; finished folders drop back into a thin check in ink-3.
+.ring {
+  flex: none;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: var(--fill-3);
+  stroke-width: 2;
+
+  &__fill {
+    stroke: var(--text-muted);
+  }
+
+  &__check {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &--done {
+    transform: none;
+    stroke: var(--text-subtle);
+    stroke-width: 1.5;
+  }
+}
+
+.ring-spinner {
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--fill-3);
+  border-top-color: var(--accent);
+  @include spin;
+}

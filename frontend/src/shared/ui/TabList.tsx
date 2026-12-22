@@ -8,6 +8,10 @@ import { Icon } from "@/shared/ui/Icon";
 export interface TabItem {
   label: string;
   icon?: AppIcon;
+  /** Count shown beside the label in tabular digits when truthy. */
+  count?: number;
+  /** Attention tone for counts that ask for work (e.g. Review queue count). */
+  countTone?: "attn";
   /** A dot after the label, also read out: "unsaved" edits, or edits already "changed". */
   mark?: "unsaved" | "changed";
 }
@@ -51,7 +55,7 @@ export function TabList<T extends string>({
     >
       <span className="tab-list__bar" aria-hidden="true" />
       {tabs.ids.map((id) => {
-        const { label: name, icon, mark } = item(id);
+        const { label: name, icon, count, countTone, mark } = item(id);
         return (
           <button
             key={id}
@@ -62,6 +66,16 @@ export function TabList<T extends string>({
           >
             {icon && <Icon icon={icon} className="tab-list__icon" />}
             {name}
+            {count !== undefined && count > 0 && (
+              <span
+                className={classNames(
+                  "tab-list__count",
+                  countTone && `tab-list__count--${countTone}`,
+                )}
+              >
+                {count.toLocaleString()}
+              </span>
+            )}
             {mark && (
               <span
                 className={classNames("tab-list__dot", `tab-list__dot--${mark}`)}

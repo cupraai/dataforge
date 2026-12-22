@@ -1,10 +1,11 @@
 @use "../abstracts/mixins" as *;
 
-// Thin filled track and light thumb; vendor pseudo-elements need separate rules.
+// Thin filled track and ink thumb with a surface gap ring; vendor pseudo-elements need separate
+// rules.
 
 @mixin slider-track {
   height: var(--slider-track);
-  border-radius: var(--radius-pill);
+  border-radius: 2px;
   background: linear-gradient(
     to right,
     var(--slider-rest) var(--fill-from, 0%),
@@ -19,31 +20,21 @@
   height: var(--slider-thumb);
   border: 0;
   border-radius: 50%;
-  background: var(--media-text);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent),
-    0 0 0 0 var(--accent-soft),
-    var(--elevation-1);
-  transition:
-    transform var(--duration-base) var(--ease-spring),
-    box-shadow var(--transition);
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--slider-surface, var(--bg-elevated));
+  transition: transform var(--transition);
 }
 
-// Held: the thumb swells and a soft halo shows the grip.
 @mixin slider-thumb-held {
-  transform: scale(1.25);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent),
-    0 0 0 0.3125rem var(--accent-soft),
-    var(--elevation-1);
+  transform: scale(1.15);
 }
 
 .slider {
-  --slider-track: 4px;
-  --slider-thumb: 14px;
-  --slider-rest: color-mix(in srgb, var(--text) 14%, transparent);
+  --slider-track: 3px;
+  --slider-thumb: 13px;
+  --slider-rest: var(--fill-3);
   appearance: none;
-  height: calc(var(--slider-thumb) + 4px);
+  height: 1.125rem;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -70,14 +61,6 @@
 
   &::-moz-range-thumb {
     @include slider-thumb;
-  }
-
-  &:hover:not(:disabled)::-webkit-slider-thumb {
-    transform: scale(1.15);
-  }
-
-  &:hover:not(:disabled)::-moz-range-thumb {
-    transform: scale(1.15);
   }
 
   &:active:not(:disabled)::-webkit-slider-thumb {

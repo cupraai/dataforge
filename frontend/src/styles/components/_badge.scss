@@ -1,22 +1,20 @@
 @use "../abstracts/mixins" as *;
 
-// A text pill exactly as tall as its size, border included, so rows of badges keep the fixed
-// heights the masonry and paging dialogs reserve. A badge wider than its row shortens.
+// A one-line tag that labels a state or names a thing; fixed height so rows keep their geometry.
 .badge {
   @include text-pill(1.25rem, 1px);
   flex: none;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-inline: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  padding-inline: 0.4375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
   background: var(--surface-hover);
   color: var(--text-muted);
   font-size: var(--text-2xs);
-  font-weight: var(--font-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
+  font-weight: var(--font-medium);
+  letter-spacing: normal;
 
   &--md {
     @include text-pill(1.5rem, 1px);
@@ -29,7 +27,7 @@
     text-transform: none;
   }
 
-  // An icon is taller than the caps, so the pill centres both in a fixed height instead.
+  // An icon is taller than the caps, so the tag centres both in a fixed height instead.
   &--icon {
     display: inline-flex;
     align-items: center;
@@ -49,31 +47,28 @@
   }
 
   &--accent {
-    border-color: var(--accent-border);
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
   }
 
   &--success {
-    border-color: var(--success-border);
     background: var(--success-soft);
     color: var(--success);
   }
 
   &--warning {
-    border-color: var(--warning-border);
     background: var(--warning-soft);
     color: var(--warning);
   }
 
   &--danger {
-    border-color: var(--danger-border);
     background: var(--danger-soft);
     color: var(--danger);
   }
 
   &--placeholder {
     border-style: dashed;
+    border-color: var(--border);
     background: transparent;
     color: var(--text-subtle);
   }
@@ -81,21 +76,27 @@
 
 // The solid count inside a toolbar button (unseen jobs, notifications); see CountBadge.
 .count-badge {
-  @include count-pill($height: 1.125rem);
-  min-width: 1.125rem;
-  padding-inline: 0.3125rem;
-  color: var(--bg);
-  background: var(--accent);
+  @include text-pill(0.9375rem, 0px);
+  min-width: 0.9375rem;
+  padding-inline: 0.25rem;
+  border-radius: var(--radius-xs);
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  font-size: var(--text-2xs);
+  font-weight: var(--font-semibold);
+  @include tabular-nums;
 
   @include motion-safe {
-    animation: count-bump var(--duration-moderate) var(--ease-standard);
+    animation: count-bump var(--duration-base) var(--ease-standard);
   }
 
   &--warning {
-    background: var(--warning);
+    background: var(--warning-soft);
+    color: var(--warning);
   }
 
   &--danger {
-    background: var(--danger);
+    background: var(--danger-deep);
+    color: var(--on-accent);
   }
 }

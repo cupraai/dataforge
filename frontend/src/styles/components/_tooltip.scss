@@ -6,16 +6,15 @@
   // Portalled to the body by `AnchoredLayer`, so styled on its own, not inside the wrapper.
   &__bubble {
     width: max-content;
-    max-width: 14rem;
-    padding: 0.375rem 0.625rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    box-shadow: var(--elevation-3);
-    color: var(--text);
+    max-width: 17.5rem;
+    padding: 0.3125rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--text);
+    color: var(--on-ink);
     font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-    line-height: var(--leading-snug);
+    font-weight: var(--font-normal);
+    line-height: 1rem;
     text-align: center;
     white-space: normal;
     // File names joined by `_` hold no break opportunity and would run past the bubble.
@@ -25,16 +24,11 @@
     // the way in: a tab that never runs the animation must still show the tooltip.
     animation: tooltip-in var(--duration-fast) var(--ease-standard);
 
-    &[data-side="top"] {
-      animation-name: tooltip-in-from-below;
-    }
-
-    &[data-side="right"] {
-      animation-name: tooltip-in-from-left;
-    }
-
-    &[data-side="left"] {
-      animation-name: tooltip-in-from-right;
+    .kbd {
+      border-color: transparent;
+      box-shadow: none;
+      background: color-mix(in srgb, var(--on-ink) 14%, transparent);
+      color: inherit;
     }
 
     &[data-state="closed"] {
@@ -44,83 +38,17 @@
   }
 
   &__arrow {
-    position: absolute;
-    top: -0.3125rem;
-    // Offset back by however far the bubble was nudged off centre, short of the rounded corners.
-    left: clamp(0.75rem, calc(50% - var(--anchored-shift, 0px)), calc(100% - 0.75rem));
-    width: 0.5rem;
-    height: 0.5rem;
-    background: var(--bg-card);
-    border-top: 1px solid var(--border);
-    border-left: 1px solid var(--border);
-    transform: translateX(-50%) rotate(45deg);
-  }
-
-  &__bubble[data-side="top"] &__arrow {
-    top: auto;
-    bottom: -0.3125rem;
-    transform: translateX(-50%) rotate(225deg);
-  }
-
-  &__bubble[data-side="left"] &__arrow,
-  &__bubble[data-side="right"] &__arrow {
-    top: clamp(0.75rem, calc(50% - var(--anchored-shift, 0px)), calc(100% - 0.75rem));
-    left: -0.3125rem;
-    transform: translateY(-50%) rotate(-45deg);
-  }
-
-  &__bubble[data-side="left"] &__arrow {
-    right: -0.3125rem;
-    left: auto;
-    transform: translateY(-50%) rotate(135deg);
+    display: none;
   }
 }
 
 @keyframes tooltip-in {
   from {
     opacity: 0;
-    transform: translateY(-0.25rem);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes tooltip-in-from-below {
-  from {
-    opacity: 0;
-    transform: translateY(0.25rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes tooltip-in-from-left {
-  from {
-    opacity: 0;
-    transform: translateX(-0.25rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes tooltip-in-from-right {
-  from {
-    opacity: 0;
-    transform: translateX(0.25rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 

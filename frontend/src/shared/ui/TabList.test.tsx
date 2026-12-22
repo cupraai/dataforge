@@ -53,4 +53,19 @@ describe("TabList", () => {
 
     expect(screen.getByRole("tab", { name: "Advanced, unsaved" })).toBeInTheDocument();
   });
+
+  it("renders optional counts with attention styling", () => {
+    const { container } = render(
+      <Harness
+        items={{
+          general: { label: "Files", count: 129 },
+          advanced: { label: "Review", count: 14, countTone: "attn" },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: /Files/ })).toHaveTextContent("129");
+    const attnCount = container.querySelector(".tab-list__count--attn");
+    expect(attnCount).toHaveTextContent("14");
+  });
 });

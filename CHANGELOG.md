@@ -18,6 +18,7 @@ version heading when a minor or major version is cut.
 
 ### Changed
 
+- Restyled shared controls to match the new design system: solid primary buttons in ink with soft neutral secondary buttons, non-pill segmented controls with steady selection widths, sentence-case field labels and compact inputs, inverted high-contrast tooltips, flat empty states, and bottom-sheet dialogs on narrow screens.
 - Updated the interface palette, typography, and spacing to neutral grays with an azure accent, bundled Archivo and Geist Mono fonts, compact control sizing (with roomier targets on touch devices), faster non-bouncing transitions, and flat surfaces without decorative glow or backdrop blur; the video editor keeps its existing colors and layout.
 - DataForge uses FFmpeg 9.0 instead of 7.1. Setup on Windows x64 installs FFmpeg 9.0.2 in place of 7.1.1, which has known flaws that a crafted video file can exploit. On Linux, macOS, and Windows on ARM, the FFmpeg bundled with the backend packages is a 9.0 build, used when no 9.0 build is on PATH. A 7.1 build on PATH is no longer used; run setup or update again to switch.
 - Auto-caption, Verify captions, and Edit captions with **Send media** send more detail by default: images at up to 2 MP instead of 1.5 MP, and video frames at up to 1 MP instead of 0.5 MP, falling to 0.25 MP by 15 seconds. They look only at a video's first 15 seconds, the part its audio already covered, instead of spreading frames across the whole clip. Budgets saved in **Settings > Vision model > Media input** are kept.
