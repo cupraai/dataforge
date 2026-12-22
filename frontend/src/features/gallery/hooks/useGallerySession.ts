@@ -3,7 +3,6 @@ import { useGalleryView } from "@/features/gallery/hooks/useGalleryView";
 import { useGalleryOverlays } from "@/features/gallery/hooks/useGalleryOverlays";
 import { useGalleryQuery } from "@/features/gallery/hooks/useGalleryQuery";
 import type { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
-import { useIssueResolverOverlay } from "@/features/gallery/hooks/useIssueResolverOverlay";
 import {
   applyFolderCaptionSave,
   applyFolderItemRename,
@@ -13,7 +12,7 @@ import { isModel, jobEligibleItems, jobEligiblePaths } from "@/features/gallery/
 import { processModels } from "@/features/gallery/lib/models";
 import { searchRegexError } from "@/features/gallery/lib/query";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
-import { countResolvableIssues, isResolvableIssueItem } from "@/features/gallery/lib/issues";
+import { countResolvableIssues } from "@/features/gallery/lib/issues";
 import { instructionApplies, type InstructionKind } from "@/shared/api/folderInstructions";
 import type {
   CaptionSaveResponse,
@@ -145,11 +144,6 @@ export function useGallerySession({
     removeGalleryItem,
     removeGalleryItems,
     renameGalleryItem,
-    openSysPrompt,
-    openInstructions,
-    closeInstructions,
-    instructionsOpen,
-    instructionsTab,
     focusView: savedFocusView,
     setFocusView,
     editExpanded,
@@ -160,10 +154,6 @@ export function useGallerySession({
     folderResetToken,
     requestTransition,
   });
-
-  // openGalleryItem skips paths out of the filtered set itself.
-  const issueResolver = useIssueResolverOverlay(openGalleryItem);
-  const { openIssueResolver } = issueResolver;
 
   const onCaptionSaved = useCallback(
     (path: string, update: CaptionSaveResponse) => {
@@ -183,16 +173,6 @@ export function useGallerySession({
       void syncBaseline();
     },
     [setFolder, syncBaseline],
-  );
-
-  // Same commit, so the item dialog never overlaps the resolver.
-  const onResolveGalleryItemIssue = useCallback(
-    (item: GalleryItem) => {
-      if (!isResolvableIssueItem(item)) return;
-      closeGalleryItem();
-      openIssueResolver([item], item.path);
-    },
-    [closeGalleryItem, openIssueResolver],
   );
 
   const onGalleryItemDeleted = useCallback(
@@ -306,11 +286,8 @@ export function useGallerySession({
     editExpanded,
     openGalleryItem,
     closeGalleryItem,
-    openSysPrompt,
-    openInstructions,
-    issueResolver,
-    onResolveGalleryItemIssue,
     onCaptionSaved,
+    onInstructionsSaved,
     onGalleryItemRenamed,
     onGalleryItemsDeleted: onGalleryItemsRemoved,
     onGalleryItemsMoved: onGalleryItemsRemoved,
@@ -334,14 +311,6 @@ export function useGallerySession({
       onRenamed: onGalleryItemRenamed,
       onMoved: onGalleryItemsRemoved,
       onCopied: refreshFolder,
-      onResolveIssue: onResolveGalleryItemIssue,
-    },
-    instructions: {
-      open: instructionsOpen,
-      folderPath,
-      tab: instructionsTab,
-      onClose: closeInstructions,
-      onSaved: onInstructionsSaved,
     },
   };
 }

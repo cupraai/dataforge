@@ -26,9 +26,7 @@ describe("useScrollLock", () => {
     allowed.appendChild(scroller);
     scrollHost.appendChild(allowed);
 
-    renderHook(() =>
-      useScrollLock(true, "folder-instructions-dialog-open", { current: scrollHost }),
-    );
+    renderHook(() => useScrollLock(true, "settings-dialog-open", { current: scrollHost }));
 
     const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
     const preventDefault = vi.spyOn(wheel, "preventDefault");
@@ -69,9 +67,7 @@ describe("useScrollLock", () => {
     scrollHost.className = "main";
     document.body.appendChild(scrollHost);
 
-    renderHook(() =>
-      useScrollLock(true, "folder-instructions-dialog-open", { current: scrollHost }),
-    );
+    renderHook(() => useScrollLock(true, "settings-dialog-open", { current: scrollHost }));
 
     const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
     const preventDefault = vi.spyOn(wheel, "preventDefault");
@@ -114,16 +110,16 @@ describe("useScrollLock", () => {
   it("updates the lock class without releasing the handle", () => {
     const removeSpy = vi.spyOn(document, "removeEventListener");
     const { rerender } = renderHook(
-      ({ lockClass }: { lockClass: "gallery-item-dialog-open" | "issue-resolver-dialog-open" }) =>
+      ({ lockClass }: { lockClass: "gallery-item-dialog-open" | "settings-dialog-open" }) =>
         useScrollLock(true, lockClass),
       { initialProps: { lockClass: "gallery-item-dialog-open" } },
     );
 
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(true);
 
-    rerender({ lockClass: "issue-resolver-dialog-open" });
+    rerender({ lockClass: "settings-dialog-open" });
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(false);
-    expect(document.documentElement.classList.contains("issue-resolver-dialog-open")).toBe(true);
+    expect(document.documentElement.classList.contains("settings-dialog-open")).toBe(true);
     const wheelRemoves = removeSpy.mock.calls.filter(([eventName]) => eventName === "wheel");
     expect(wheelRemoves).toHaveLength(0);
   });
@@ -134,7 +130,9 @@ describe("useScrollLock", () => {
     scrollHost.scrollTop = 1200;
     document.body.appendChild(scrollHost);
 
-    const view = renderHook(() => useScrollLock(true, "jobs-dialog-open", { current: scrollHost }));
+    const view = renderHook(() =>
+      useScrollLock(true, "settings-dialog-open", { current: scrollHost }),
+    );
 
     // A drawer navigates to another folder before its exit animation unmounts the lock.
     const cancel = settleScrollPosition(scrollHost, 0);

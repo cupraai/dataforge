@@ -418,7 +418,7 @@ export function ActivityPanel({
 
           <div className="activity-panel__scroll" ref={contentRef}>
             {history.error && (
-              <p className="jobs-dialog__error" role="alert">
+              <p className="activity-jobs__error" role="alert">
                 Could not load job history. {history.error}
               </p>
             )}
@@ -426,9 +426,9 @@ export function ActivityPanel({
             {activeJobCount === 0 && !filtering && <IdleAnvilBuddy />}
 
             {hasExports && (
-              <section className="jobs-dialog__section" aria-label="Video exports">
+              <section className="activity-jobs__section" aria-label="Video exports">
                 <JobsSectionTitle>Video exports</JobsSectionTitle>
-                <div className="jobs-dialog__list">
+                <div className="activity-jobs__list">
                   {videoExports.map((item) => (
                     <VideoExportCard
                       key={`export-${item.id}`}
@@ -445,30 +445,30 @@ export function ActivityPanel({
             {!hasLocalJobs && filtering ? (
               filteredEmpty
             ) : hasLocalJobs ? (
-              <div className="jobs-dialog__local" role="region" aria-label="DataForge jobs">
+              <div className="activity-jobs__local" role="region" aria-label="DataForge jobs">
                 {sections.map((section) => (
                   <section
                     key={section.id}
                     className={classNames(
-                      "jobs-dialog__section",
-                      `jobs-dialog__section--${section.id}`,
+                      "activity-jobs__section",
+                      `activity-jobs__section--${section.id}`,
                     )}
                     aria-labelledby={`activity-jobs-section-${section.id}`}
                   >
                     <JobsSectionTitle id={`activity-jobs-section-${section.id}`}>
                       {section.label}
-                      <span className="jobs-dialog__section-count">{section.jobs.length}</span>
+                      <span className="activity-jobs__section-count">{section.jobs.length}</span>
                     </JobsSectionTitle>
-                    <div className="jobs-dialog__list">{section.jobs.map(renderJobCard)}</div>
+                    <div className="activity-jobs__list">{section.jobs.map(renderJobCard)}</div>
                   </section>
                 ))}
                 {history.hasMore && (
-                  <div className="jobs-dialog__more">
-                    <span className="jobs-dialog__more-count">
+                  <div className="activity-jobs__more">
+                    <span className="activity-jobs__more-count">
                       Showing {history.jobs.length} of {history.total}
                     </span>
                     <Button
-                      className="jobs-dialog__load-more"
+                      className="activity-jobs__load-more"
                       onClick={history.loadMore}
                       disabled={history.loading}
                       size="sm"
@@ -511,11 +511,11 @@ export function ActivityPanel({
               groupByTrainer(externalJobs).map(([trainer, trainerJobs]) => (
                 <section
                   key={trainer}
-                  className="jobs-dialog__section"
+                  className="activity-jobs__section"
                   aria-label={`${EXTERNAL_TRAINER_LABELS[trainer]} jobs`}
                 >
                   <JobsSectionTitle>{EXTERNAL_TRAINER_LABELS[trainer]}</JobsSectionTitle>
-                  <div className="jobs-dialog__list">
+                  <div className="activity-jobs__list">
                     {trainerJobs.map((job) => (
                       <ExternalJobCard
                         key={externalJobKey(job)}

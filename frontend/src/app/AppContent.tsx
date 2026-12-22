@@ -112,6 +112,9 @@ export function AppContent() {
     reviewFocusPath,
     consumeReviewFocusPath,
     resolveGalleryItemIssue,
+    reviewGalleryItemCandidate,
+    resolveGalleryItemDuplicate,
+    reviewGalleryItemQuality,
     refreshFolder,
     totalReviewCount,
     navigateTo,
@@ -126,9 +129,6 @@ export function AppContent() {
     quickAction,
     settings,
     shortcuts,
-    duplicateResolver,
-    qualityReview,
-    candidateReview,
     sidecarSweep,
     settleAllCandidates,
   } = useAppWorkspace();
@@ -195,9 +195,9 @@ export function AppContent() {
     startTransferFor: selectionActions.startTransferFor,
     openDeleteConfirmFor: selectionActions.openDeleteConfirmFor,
     onResolveIssue: resolveGalleryItemIssue,
-    onReviewCandidate: candidateReview.reviewGalleryItemCandidate,
-    onResolveDuplicate: duplicateResolver.resolveGalleryItemDuplicate,
-    onReviewQuality: qualityReview.reviewGalleryItemQuality,
+    onReviewCandidate: reviewGalleryItemCandidate,
+    onResolveDuplicate: resolveGalleryItemDuplicate,
+    onReviewQuality: reviewGalleryItemQuality,
     onRenamed: gallery.onGalleryItemRenamed,
     onToggleStar: stars.toggleStar,
   });
@@ -596,7 +596,7 @@ export function AppContent() {
                         onDocChange={(doc) =>
                           void selectTab("instructions", { doc, replace: true })
                         }
-                        onSaved={gallery.instructions.onSaved}
+                        onSaved={gallery.onInstructionsSaved}
                         onRequestJob={automation.requestStart}
                         transitionRef={transitionRef}
                       />
@@ -606,6 +606,7 @@ export function AppContent() {
                   {!starredView && folder && activeTab === "review" && (
                     <FolderReviewView
                       folderPath={folder.path}
+                      loading={loading}
                       allItems={items}
                       items={reviewItems}
                       reviewPaths={reviewPaths}
@@ -634,16 +635,11 @@ export function AppContent() {
                       onResolveIssue={resolveGalleryItemIssue}
                       hasCaptionBackup={folder?.has_caption_backup ?? false}
                       transitionRef={transitionRef}
-                      onReviewCandidate={candidateReview.reviewGalleryItemCandidate}
-                      onResolveDuplicate={duplicateResolver.resolveGalleryItemDuplicate}
-                      onReviewQuality={qualityReview.reviewGalleryItemQuality}
+                      onReviewCandidate={reviewGalleryItemCandidate}
+                      onResolveDuplicate={resolveGalleryItemDuplicate}
+                      onReviewQuality={reviewGalleryItemQuality}
                       onAutoCaptionItem={!starredView ? handleAutoCaptionSingle : undefined}
-                      suspended={
-                        gallery.instructions.open ||
-                        editorRequest !== null ||
-                        Boolean(automation.jobSheet) ||
-                        automation.dialogs.comfyRun.open
-                      }
+                      suspended={editorRequest !== null || Boolean(automation.jobSheet)}
                       onGenerateFromWorkflow={automation.openEmbeddedGenerate}
                       onToggleStar={stars.toggleStar}
                       onShowInFolder={starredView ? showInFolder : undefined}
@@ -685,15 +681,8 @@ export function AppContent() {
               renameFile={cardActions.renameFile}
               sidecarSweep={sidecarSweep.overlay}
               settleAllCandidates={settleAllCandidates.overlay}
-              onCaptionSaved={gallery.onCaptionSaved}
-              issueResolver={gallery.issueResolver.overlay}
-              instructions={gallery.instructions}
-              duplicateResolver={duplicateResolver.overlay}
-              qualityReview={qualityReview.overlay}
-              candidateReview={candidateReview.overlay}
               jobStart={automation.jobStartConfirm}
               jobSheet={automation.jobSheet}
-              automation={automation.dialogs}
               workflows={automation.workflowOverlays}
               fileImport={fileDrop.overlay}
               createFolder={createFolder.overlay}

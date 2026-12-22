@@ -8,20 +8,13 @@
   // the exit animation, so `animationend` would never fire.
   .dialog-panel--enter,
   [class*="__backdrop"]:not(.dialog-backdrop--exit),
-  .jobs-dialog__panel:not(.dialog-panel--exit),
-  .stats-dialog__panel:not(.dialog-panel--exit),
-  .notifications__toast:not(.notifications__toast--exiting),
-  .collapse:not(.collapse--exit) {
+  .notifications__toast:not(.notifications__toast--exiting) {
     animation: none;
   }
 
   // Nothing left to animate, and a frozen full bar would read as a stuck progress indicator.
   .notifications__progress {
     display: none;
-  }
-
-  .stats-dialog__meter-fill {
-    transition: none;
   }
 
   // The anvil buddy holds still, but its root still ends on time so a play clears. Loading keeps a
@@ -70,27 +63,16 @@
     transform: none;
   }
 
-  // A busy signal must not vanish like decoration: the sweep becomes a slow in-place pulse.
-  .app-nav__refresh::after {
-    width: 100%;
-    animation: nav-refresh-pulse $loop-pulse ease-in-out infinite;
-  }
-
   // Color and shape still mark these states; only the motion goes.
-  .jobs-button--running .jobs-button__icon,
-  .jobs-button--running .jobs-button__icon > [d],
-  .notifications-button--unread .notifications-button__icon,
-  .notifications-button--unread .notifications-button__icon > [d] {
+  .activity-button--running .activity-button__icon,
+  .activity-button--running .activity-button__icon > [d] {
     animation: none;
   }
 
-  // Exits keep a 1ms duration so `animationend` still unmounts the jobs drawer, toasts and strips.
+  // Exits keep a 1ms duration so `animationend` still unmounts dialogs, toasts and menus.
   .dialog-panel--exit,
   .dialog-backdrop.dialog-backdrop--exit,
-  .jobs-dialog__panel.dialog-panel--exit,
-  .stats-dialog__panel.dialog-panel--exit,
   .notifications__toast--exiting,
-  .collapse--exit,
   .anchored[data-state="closed"] {
     animation-duration: $duration-skip;
   }

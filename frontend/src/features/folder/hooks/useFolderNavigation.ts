@@ -18,6 +18,7 @@ import {
   syncFolderHistory,
   tabOfPathname,
   type FolderTab,
+  type FolderTabTarget,
   type HistoryMode,
   type ReviewQueueId,
 } from "@/features/folder/lib/folderHistory";
@@ -201,9 +202,18 @@ export function useFolderNavigation(
   }, []);
 
   const navigateTo = useCallback(
-    async (path?: string, historyMode: HistoryMode = "push") => {
+    async (path?: string, historyMode: HistoryMode = "push", tabTarget?: FolderTabTarget) => {
+      const nextTab = tabTarget?.tab ?? "files";
       const sameFolder = Boolean(path && foldersMatch(shownPath, path));
-      if (historyMode === "push" && sameFolder && tab === "files") return;
+      if (
+        historyMode === "push" &&
+        sameFolder &&
+        tab === nextTab &&
+        (tabTarget?.queue === undefined || tabTarget.queue === reviewQueue) &&
+        (tabTarget?.doc === undefined || tabTarget.doc === instructionDoc)
+      ) {
+        return;
+      }
 
       if (historyMode === "push" || historyMode === "swap") {
         saveOutgoingScroll();
@@ -211,7 +221,12 @@ export function useFolderNavigation(
       setScrollIntent({ id: ++scrollIntentIdRef.current, mode: "reset", path, target: 0 });
 
       if (path && historyMode !== "none") {
-        currentEntryKeyRef.current = syncFolderHistory(router, path, historyMode, { tab: "files" });
+        currentEntryKeyRef.current = syncFolderHistory(
+          router,
+          path,
+          historyMode,
+          tabTarget ?? { tab: "files" },
+        );
         if (historyMode === "replace") {
           forgetFolderScroll(currentEntryKeyRef.current);
         }
@@ -222,7 +237,16 @@ export function useFolderNavigation(
         await openFolder(path);
       }
     },
-    [onFolderChange, openFolder, router, saveOutgoingScroll, shownPath, tab],
+    [
+      instructionDoc,
+      onFolderChange,
+      openFolder,
+      reviewQueue,
+      router,
+      saveOutgoingScroll,
+      shownPath,
+      tab,
+    ],
   );
 
   const selectTab = useCallback(

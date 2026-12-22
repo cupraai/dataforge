@@ -74,6 +74,41 @@ describe("App: starred files", () => {
     expect(await inspector("lake.png")).toBeInTheDocument();
   });
 
+  it("opens the parent folder's Review workspace when reviewing a finding from Starred", async () => {
+    const user = userEvent.setup();
+    const issueVacation: FolderResponse = {
+      ...vacationFolder,
+      items: [
+        mediaItem("other.png", VACATION_PATH, {
+          description: "Other photo",
+          has_caption_file: true,
+          has_issue_file: true,
+          issue_fixes: ["Minor wording issue"],
+        }),
+        mediaItem("lake.png", VACATION_PATH, {
+          starred_at: EARLIER,
+          description: "Blue lake at dawn",
+          has_caption_file: true,
+          has_issue_file: true,
+          issue_fixes: ["Missing camera angle"],
+        }),
+      ],
+    };
+    installMockBackend({ folderByPath: { [VACATION_PATH]: issueVacation } });
+    window.history.replaceState(null, "", "/starred");
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "View lake.png" }));
+    const viewer = await inspector("lake.png");
+    await user.click(
+      within(viewer).getByRole("button", { name: "Review caption issue for lake.png" }),
+    );
+
+    await waitFor(() => expect(window.location.pathname).toBe("/review"));
+    expect(new URLSearchParams(window.location.search).get("queue")).toBe("issues");
+    expect(await screen.findByText("Missing camera angle")).toBeInTheDocument();
+  });
+
   it("unstarring in the Starred gallery removes the card until Undo", async () => {
     const user = userEvent.setup();
     installStarredBackend();

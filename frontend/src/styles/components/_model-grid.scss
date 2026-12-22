@@ -8,18 +8,6 @@
   }
 }
 
-// The Models section: cards drawn like the folder cards above it.
-.model-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0.75rem;
-
-  // The grid item, inside its tooltip's trigger span, which draws no box.
-  .model-card {
-    min-width: 0;
-  }
-}
-
 .model-card {
   @include browse-card;
 

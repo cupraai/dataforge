@@ -2807,18 +2807,6 @@ $transition-cross:
   }
 }
 
-// Drafts in the gallery, laid out like the folder cards above them.
-.video-project-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0.75rem;
-
-  // The grid item, inside its tooltip's trigger span, which draws no box.
-  .video-project-card {
-    min-width: 0;
-  }
-}
-
 .video-project-card {
   @include control-interactive;
   display: flex;

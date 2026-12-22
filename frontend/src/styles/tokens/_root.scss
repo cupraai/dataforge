@@ -24,8 +24,6 @@
   --accent-soft: rgb(63 140 255 / 0.16);
   --accent-border: rgb(63 140 255 / 0.5);
   --accent-hover: rgb(63 140 255 / 0.16);
-  --accent-sel: rgb(63 140 255 / 0.34);
-  --accent-tint: rgb(63 140 255 / 0.07);
   --on-accent: #ffffff;
   --ok: #4fc48a;
   --success: #67d09b;
@@ -35,12 +33,7 @@
   --warning: #f2bf5c;
   --warning-soft: rgb(238 176 58 / 0.15);
   --warning-border: rgb(238 176 58 / 0.35);
-  --hit: rgb(238 176 58 / 0.24);
-  --hit-on: rgb(238 176 58 / 0.42);
   --star: #eeb03a;
-  --note: #e6da8e;
-  --note-soft: rgba(240, 228, 150, 0.11);
-  --note-border: rgba(240, 228, 150, 0.2);
   --bad: #ff6f61;
   --danger: #ff8a7e;
   --danger-soft: rgb(255 111 97 / 0.15);
@@ -49,18 +42,14 @@
   --surface-hover: rgb(255 255 255 / 0.065);
   --fill-2: rgb(255 255 255 / 0.105);
   --fill-3: rgb(255 255 255 / 0.16);
-  --overlay: rgb(0 0 0 / 0.56);
   --dialog-backdrop: rgb(0 0 0 / 0.56);
   --bg-soft: rgb(255 255 255 / 0.065);
   // Translucent, so one keycap reads on every surface it lands on.
   --kbd-bg: rgb(255 255 255 / 0.065);
-  --kbd-border: rgb(255 255 255 / 0.17);
-  --kbd-edge: rgb(0 0 0 / 0.45);
   --shimmer-mid: rgb(255 255 255 / 0.065);
   --caption-input-bg: #111111;
   --caption-saved: #67d09b;
   --caption-error: #ff8a7e;
-  --meta-badge: #f2bf5c;
   --tick: rgb(255 255 255 / 0.5);
   --tick-dim: rgb(255 255 255 / 0.17);
   // Picture channel curves in the color graph. Used nowhere else.
@@ -76,11 +65,8 @@
   --media-outline: rgba(255, 255, 255, 0.6);
   --media-halo: rgba(0, 0, 0, 0.8);
   --media-text: #f2f2f2;
-  --media-text-muted: rgb(242 242 242 / 0.72);
   --media-star: #eeb03a;
   --media-panel: rgb(16 16 16 / 0.82);
-  --media-key-bg: rgba(255, 255, 255, 0.1);
-  --media-key-border: rgba(255, 255, 255, 0.2);
   // Ideogram bounding boxes, one hue per element in turn: saturated enough for any photo.
   --bbox-1: #ff6b6b;
   --bbox-2: #4dabf7;
@@ -95,7 +81,6 @@
   --media-success: #67d09b;
   --media-danger: #ff8a7e;
   --media-warning: #f2bf5c;
-  --media-warning-deep: #cf9604;
   --scope-trace: #8cf5b0;
   --scope-red: #ff4d4d;
   --scope-green: #3ddc6a;
@@ -147,20 +132,6 @@
   --chart-series-4: #c98500;
   --chart-series-5: #d55181;
   --chart-other: #94a3b8;
-  --chart-jpg: #60a5fa;
-  --chart-webp: #818cf8;
-  --chart-bmp: #93c5fd;
-  --chart-gif: #67e8f9;
-  --chart-mp4: #c4b5fd;
-  --chart-mov: #e879f9;
-  --chart-mkv: #d8b4fe;
-  --chart-m4v: #c084fc;
-  --chart-avi: #a78bfa;
-  --chart-wmv: #f0abfc;
-  --chart-flv: #f5d0fe;
-  // Word cloud hue grade: rare words lean `low`, the commonest `high`, accent between.
-  --word-cloud-low: #5fd4e8;
-  --word-cloud-high: #e07af0;
 
   // One hue per box kind in the ComfyUI workflow map; passes and the output use the accent.
   --map-model: #c4b5fd;
@@ -199,7 +170,6 @@
   --elevation-2: 0 2px 8px rgb(0 0 0 / 0.35);
   --elevation-3: 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
   --elevation-4: 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 80px rgb(0 0 0 / 0.6);
-  --shadow-drawer: 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 80px rgb(0 0 0 / 0.6);
   // One ring for keyboard focus; a component retunes it with `--focus-ring-color`.
   --focus-ring: var(--accent);
   --focus-ring-width: #{$focus-ring-width};
@@ -233,9 +203,7 @@
   --stagger-step: #{$stagger-step};
   --transition: var(--duration-fast) var(--ease-standard);
 
-  --space-0_5: #{$space-0_5};
   --space-1: #{$space-1};
-  --space-2: #{$space-2};
 
   --font-sans: #{$font-sans};
   --font-mono: #{$font-mono};

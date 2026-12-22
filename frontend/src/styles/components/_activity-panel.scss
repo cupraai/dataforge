@@ -95,13 +95,12 @@
   }
 
   // Flat list rows directly on chrome, separated by lines rather than boxed cards.
-  .jobs-dialog__section + .jobs-dialog__section,
-  .jobs-dialog__section + .jobs-dialog__local {
+  .activity-jobs__section + .activity-jobs__section,
+  .activity-jobs__section + .activity-jobs__local {
     margin-top: 0;
   }
 
-  .jobs-dialog__section-title {
-    position: static;
+  .activity-jobs__section-title {
     margin: 0;
     padding: 1rem 0 0.25rem;
     font-size: var(--text-sm);
@@ -109,13 +108,9 @@
     letter-spacing: normal;
     text-transform: none;
     color: var(--text-muted);
-
-    &::before {
-      display: none;
-    }
   }
 
-  .jobs-dialog__section-count {
+  .activity-jobs__section-count {
     height: auto;
     padding: 0;
     background: none;
@@ -123,7 +118,7 @@
     font-weight: var(--font-normal);
   }
 
-  .jobs-dialog__list {
+  .activity-jobs__list {
     gap: 0;
   }
 

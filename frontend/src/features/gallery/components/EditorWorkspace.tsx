@@ -43,7 +43,7 @@ interface EditorWorkspaceProps<T extends string> {
   onSelectTool: (tool: T) => void;
   modified: Record<T, boolean>;
   locked: boolean;
-  /** Media preview stage; omitted in compact hosts such as QualityReviewDialog. */
+  /** Media preview stage; omitted in compact hosts without an embedded stage. */
   stage?: ReactNode;
   /** Trim timeline placed between the video preview and the bottom control strip. */
   stageFooter?: ReactNode;

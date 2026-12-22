@@ -12,11 +12,6 @@ import { RenameDialog } from "@/shared/ui/RenameDialog";
 import type { AppOverlaysProps } from "./overlays";
 import { trashName } from "@/shared/lib/platform";
 
-const AutomationDialogOverlays = lazy(() =>
-  import("@/features/automation/components/AutomationDialogOverlays").then((module) => ({
-    default: module.AutomationDialogOverlays,
-  })),
-);
 const JobSheet = lazy(() =>
   import("@/features/automation/components/jobSheet/JobSheet").then((module) => ({
     default: module.JobSheet,
@@ -25,31 +20,6 @@ const JobSheet = lazy(() =>
 const WorkflowOverlays = lazy(() =>
   import("@/features/workflows/components/WorkflowOverlays").then((module) => ({
     default: module.WorkflowOverlays,
-  })),
-);
-const IssueResolverDialog = lazy(() =>
-  import("@/features/gallery/components/IssueResolverDialog").then((module) => ({
-    default: module.IssueResolverDialog,
-  })),
-);
-const DuplicateResolverDialog = lazy(() =>
-  import("@/features/gallery/components/DuplicateResolverDialog").then((module) => ({
-    default: module.DuplicateResolverDialog,
-  })),
-);
-const QualityReviewDialog = lazy(() =>
-  import("@/features/gallery/components/QualityReviewDialog").then((module) => ({
-    default: module.QualityReviewDialog,
-  })),
-);
-const CandidateReviewDialog = lazy(() =>
-  import("@/features/gallery/components/CandidateReviewDialog").then((module) => ({
-    default: module.CandidateReviewDialog,
-  })),
-);
-const FolderInstructionsDialog = lazy(() =>
-  import("@/features/gallery/components/FolderInstructionsDialog").then((module) => ({
-    default: module.FolderInstructionsDialog,
   })),
 );
 const SettingsDialog = lazy(() =>
@@ -69,15 +39,8 @@ export function AppOverlays({
   renameFile,
   sidecarSweep,
   settleAllCandidates,
-  onCaptionSaved,
-  issueResolver,
-  instructions,
-  duplicateResolver,
-  qualityReview,
-  candidateReview,
   jobStart,
   jobSheet,
-  automation,
   workflows,
   fileImport,
   createFolder,
@@ -86,7 +49,6 @@ export function AppOverlays({
   settings,
   shortcuts,
 }: AppOverlaysProps) {
-  const hasOpenAutomationDialog = Object.values(automation).some((dialog) => dialog.open);
   const hasOpenWorkflowOverlay = Boolean(workflows.run || workflows.editor);
 
   return (
@@ -119,42 +81,6 @@ export function AppOverlays({
         />
       )}
 
-      {issueResolver.open && issueResolver.items.length > 0 && (
-        <Suspense fallback={null}>
-          <IssueResolverDialog {...issueResolver} onCaptionSaved={onCaptionSaved} />
-        </Suspense>
-      )}
-
-      {duplicateResolver.open && duplicateResolver.groups.length > 0 && (
-        <Suspense fallback={null}>
-          <DuplicateResolverDialog {...duplicateResolver} />
-        </Suspense>
-      )}
-
-      {qualityReview.open && qualityReview.items.length > 0 && (
-        <Suspense fallback={null}>
-          <QualityReviewDialog {...qualityReview} />
-        </Suspense>
-      )}
-
-      {candidateReview.open && candidateReview.entries.length > 0 && (
-        <Suspense fallback={null}>
-          <CandidateReviewDialog {...candidateReview} />
-        </Suspense>
-      )}
-
-      {instructions.open && instructions.folderPath && (
-        <Suspense fallback={null}>
-          <FolderInstructionsDialog
-            key={instructions.folderPath}
-            folderPath={instructions.folderPath}
-            initialTab={instructions.tab}
-            onClose={instructions.onClose}
-            onSaved={instructions.onSaved}
-          />
-        </Suspense>
-      )}
-
       {jobStart.pending && (
         <ConfirmDialog
           title={JOB_START_CONFIRM[jobStart.pending].title}
@@ -170,12 +96,6 @@ export function AppOverlays({
       {jobSheet && (
         <Suspense fallback={null}>
           <JobSheet {...jobSheet} onOpenSettingsPage={settings.showPage} />
-        </Suspense>
-      )}
-
-      {hasOpenAutomationDialog && (
-        <Suspense fallback={null}>
-          <AutomationDialogOverlays dialogs={automation} />
         </Suspense>
       )}
 

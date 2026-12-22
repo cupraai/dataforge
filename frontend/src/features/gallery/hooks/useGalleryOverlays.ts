@@ -4,11 +4,9 @@ import {
   useGalleryItemDialog,
   type GalleryItemOpenOutcome,
 } from "@/features/gallery/hooks/useGalleryItemDialog";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
 import type { GalleryItem } from "@/shared/types";
 import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
 import { readStored, writeStored } from "@/shared/lib/storage";
-import { useChanged } from "@/shared/hooks/useChanged";
 
 export type GalleryItemOpenMode = "edit" | "frame";
 
@@ -28,8 +26,6 @@ export function useGalleryOverlays({
   folderResetToken,
   requestTransition,
 }: UseGalleryOverlaysArgs) {
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
-  const [instructionsTab, setInstructionsTab] = useState<InstructionKind>("sysprompt");
   const [focusView, setFocusViewState] = useState(
     () => readStored("gallery-focus-view") === "true",
   );
@@ -55,17 +51,12 @@ export function useGalleryOverlays({
     renameGalleryItem,
   } = useGalleryItemDialog(images, filteredItems, folderResetToken);
 
-  if (useChanged(folderResetToken)) {
-    setInstructionsOpen(false);
-  }
-
   /** Decided before any transition, so a caller can say why nothing opened. */
   const openGalleryItem = useCallback(
     (path: string, mode?: GalleryItemOpenMode): GalleryItemOpenOutcome => {
       const outcome = galleryItemOpenOutcome(images, filteredItems, path);
       if (outcome !== "opened") return outcome;
       const open = () => {
-        setInstructionsOpen(false);
         setOpenIntent(mode ? { mode } : null);
         openGalleryItemBase(path);
       };
@@ -75,22 +66,6 @@ export function useGalleryOverlays({
     },
     [filteredItems, images, openGalleryItemBase, requestTransition],
   );
-
-  const openInstructions = useCallback(
-    (tab: InstructionKind) => {
-      const open = () => {
-        setInstructionsTab(tab);
-        setInstructionsOpen(true);
-      };
-      if (requestTransition) void requestTransition(open);
-      else open();
-    },
-    [requestTransition],
-  );
-
-  const openSysPrompt = useCallback(() => openInstructions("sysprompt"), [openInstructions]);
-
-  const closeInstructions = useCallback(() => setInstructionsOpen(false), []);
 
   return {
     selectedPath,
@@ -105,11 +80,6 @@ export function useGalleryOverlays({
     removeGalleryItem,
     removeGalleryItems,
     renameGalleryItem,
-    openSysPrompt,
-    openInstructions,
-    closeInstructions,
-    instructionsOpen,
-    instructionsTab,
     focusView,
     setFocusView,
     editExpanded,

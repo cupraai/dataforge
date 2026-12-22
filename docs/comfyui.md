@@ -74,7 +74,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 
 **Seed, prompt, and results**
 
-- **Seed.** Leave it empty for a new random seed per generation. A number seeds the first generation and counts up for each one after, so running the same settings again repeats the images. Each file's row in the Jobs drawer names its seed.
+- **Seed.** Leave it empty for a new random seed per generation. A number seeds the first generation and counts up for each one after, so running the same settings again repeats the images. Each file's row in **Activity > Jobs** names its seed.
 - **Where the seed goes.** To the **DataForge Seed** node, or, when the preset has none, to every sampler that holds its own `seed` or `noise_seed`, edit presets included. A preset with neither repeats the same settings each time.
 - **Prompt.** An empty field runs the prompt saved in the preset.
 - **Save as caption** saves the prompt the run used as each file's `.txt` caption, or as a `.json` caption when the prompt is a JSON object. It needs a **DataForge Prompt** node.

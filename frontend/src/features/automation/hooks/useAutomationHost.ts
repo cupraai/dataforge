@@ -9,7 +9,6 @@ import {
 import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
-import { useAutomationDialogOverlays } from "@/features/automation/hooks/useAutomationDialogOverlays";
 import type { useFolderAutomation } from "@/features/automation/hooks/useFolderAutomation";
 import { useJobStartConfirmation } from "@/features/jobs/hooks/useJobStartConfirmation";
 import { useWorkflowHost } from "@/features/workflows/hooks/useWorkflowHost";
@@ -49,9 +48,8 @@ type UseAutomationHostOptions = {
   requestTransition?: WorkspaceTransition;
   automation: FolderAutomation;
   onEditSysprompt: () => void;
-  /** Opens Folder instructions from a job dialog that needs them. */
+  /** Opens Folder instructions from the Job sheet when a job needs them. */
   onEditInstructions?: (kind: InstructionKind) => void;
-  instructionsOpen?: boolean;
   /** What the review counts cover. */
   reviewScope?: ReviewScope;
   issueCount: number;
@@ -84,7 +82,6 @@ export function useAutomationHost({
   automation,
   onEditSysprompt,
   onEditInstructions,
-  instructionsOpen,
   reviewScope,
   issueCount,
   onResolveIssues,
@@ -134,24 +131,7 @@ export function useAutomationHost({
     startingWorkflow: automation.startingWorkflow,
   });
 
-  const dialogs = useAutomationDialogOverlays({
-    folderPath: folder,
-    folderLabel: jobStart.folderLabel,
-    queuedAfter,
-    startingJobType: automation.startingJobType,
-    itemCount: jobItemCount,
-    folderItemCount: items.length,
-    folderItems: items,
-    scopeKind,
-    startJob,
-    getJobPaths,
-    estimate,
-    onEditInstructions,
-    instructionsOpen,
-  });
-
   const { folderLabel, pendingJobStart, confirmPendingJobStart, cancelPendingJobStart } = jobStart;
-  const { dialogs: automationDialogs } = dialogs;
 
   const startContext = useMemo<JobStartContext>(
     () => ({
@@ -407,7 +387,6 @@ export function useAutomationHost({
     requestStart,
     openEmbeddedGenerate,
     jobSheet,
-    dialogs: automationDialogs,
     workflowOverlays: workflowHost.overlays,
     jobStartConfirm: {
       pending: pendingJobStart,

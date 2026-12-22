@@ -1,46 +1,40 @@
+import { useRef, useState } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
-import type { VisionLlmState } from "@/features/automation/hooks/useVisionLlmInfo";
-import { EditCaptionsDialog } from "./EditCaptionsDialog";
 import { appendSnippet } from "@/features/automation/lib/appendSnippet";
-
-const visionLlm = vi.hoisted(() => ({
-  state: {
-    ready: true,
-    info: null,
-    unreachable: false,
-    service: "ready",
-    issue: null,
-  } as VisionLlmState,
-}));
-
-vi.mock("@/features/automation/hooks/useVisionLlmInfo", () => ({
-  useVisionLlmInfo: () => visionLlm.state,
-}));
+import { SavedSnippetMenu } from "./SavedSnippetMenu";
 
 let requestsTo: ReturnType<typeof installMockBackend>["requestsTo"];
 
-function renderDialog(instruction = "") {
-  const onCancel = vi.fn<() => void>();
-  const onConfirm = vi.fn<ComponentProps<typeof EditCaptionsDialog>["onConfirm"]>();
-  renderWithQueryClient(
-    <EditCaptionsDialog
-      scope={{ itemCount: 4, folderLabel: "Photos", kind: "folder" as const }}
-      initialSettings={{
-        ...emptyAutomationSettings("C:/datasets/photos").edit_captions,
-        instruction,
-      }}
-      folderPath="C:/datasets/photos"
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-    />,
+function SnippetHost({ initialText = "" }: { initialText?: string }) {
+  const [text, setText] = useState(initialText);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  return (
+    <div>
+      <label htmlFor="snippet-instruction">Instruction</label>
+      <SavedSnippetMenu
+        book="instructions"
+        text={text}
+        onInsert={(snippet) => {
+          setText((current) => appendSnippet(current, snippet));
+          inputRef.current?.focus();
+        }}
+      />
+      <textarea
+        ref={inputRef}
+        id="snippet-instruction"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+    </div>
   );
-  return { onCancel, onConfirm };
+}
+
+function renderHost(instruction = "") {
+  renderWithQueryClient(<SnippetHost initialText={instruction} />);
 }
 
 function instructionField() {
@@ -75,7 +69,7 @@ describe("SavedSnippetMenu", () => {
 
   it("saves the typed instruction under a name, then inserts it after other text", async () => {
     const user = userEvent.setup();
-    renderDialog("  Use present tense.  ");
+    renderHost("  Use present tense.  ");
 
     let panel = await openPanel(user);
     expect(await within(panel).findByText(EMPTY)).toBeInTheDocument();
@@ -85,8 +79,6 @@ describe("SavedSnippetMenu", () => {
     expect(requestsTo("/api/preferences/snippets/instructions", "PUT")).toHaveLength(1);
     // Saved, the row goes back to its menu item.
     expect(within(panel).queryByLabelText("Name for the instruction")).not.toBeInTheDocument();
-    // Enter in the name field saves; it must not also start the job.
-    expect(screen.getByRole("dialog", { name: "Edit captions" })).toBeInTheDocument();
 
     await user.clear(instructionField());
     await user.type(instructionField(), "Name colors.");
@@ -100,7 +92,7 @@ describe("SavedSnippetMenu", () => {
 
   it("offers Replace for a name that is already saved, ignoring case", async () => {
     const user = userEvent.setup();
-    renderDialog("first");
+    renderHost("first");
     const panel = await openPanel(user);
     await saveAs(user, panel, "Tense");
     await within(panel).findByRole("button", { name: /^Tense/ });
@@ -115,7 +107,7 @@ describe("SavedSnippetMenu", () => {
 
   it("deletes a saved instruction", async () => {
     const user = userEvent.setup();
-    renderDialog("Use present tense.");
+    renderHost("Use present tense.");
     const panel = await openPanel(user);
     await saveAs(user, panel, "Tense");
 
@@ -129,7 +121,7 @@ describe("SavedSnippetMenu", () => {
 
   it("cannot save without an instruction to save", async () => {
     const user = userEvent.setup();
-    renderDialog("");
+    renderHost("");
     const panel = await openPanel(user);
 
     expect(
@@ -137,9 +129,9 @@ describe("SavedSnippetMenu", () => {
     ).toBeDisabled();
   });
 
-  it("Escape leaves naming first, then closes only the panel", async () => {
+  it("Escape leaves naming first, then closes the panel", async () => {
     const user = userEvent.setup();
-    const { onCancel } = renderDialog("x");
+    renderHost("x");
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole("button", { name: "Save current instruction..." }));
 
@@ -148,6 +140,5 @@ describe("SavedSnippetMenu", () => {
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("dialog", { name: "Saved instructions" })).not.toBeInTheDocument();
-    expect(onCancel).not.toHaveBeenCalled();
   });
 });

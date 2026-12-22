@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) in the jobs drawer, beside its own jobs and AI-Toolkit's. You start and configure runs in Fizgig, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run Fizgig separately.
+DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) under **Activity > Training**, beside AI-Toolkit's runs. You start and configure runs in Fizgig, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run Fizgig separately.
 
 - [Connect Fizgig](#connect-fizgig)
   - [Variables](#variables) · [Shared paths](#shared-paths)
@@ -36,13 +36,13 @@ A password-protected Fizgig, or one on another machine or a pod, is not supporte
 
 ## Monitor
 
-The jobs drawer has a **Fizgig** section while Fizgig has a run. It shows the current run (status, stage such as caching, step and epoch, loss, time remaining, model), its loss graph, a paused run, queued runs with Fizgig's reason when its queue is on hold, and the latest epoch's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
+**Activity > Training** has a **Fizgig** section while Fizgig has a run. It shows the current run (status, stage such as caching, step and epoch, loss, time remaining, model), its loss graph, a paused run, queued runs with Fizgig's reason when its queue is on hold, and the latest epoch's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
 
 - **Samples.** Previews made before the first epoch read **Samples before training**. Of a strength sweep, the full-strength preview is shown.
 - **Caption jobs** in Fizgig's queue are left out.
 - **Keep-alive.** While DataForge is open, it asks Fizgig for the run every 2 seconds. Fizgig counts that as an open page, so a Fizgig running in the browser does not shut itself down.
 
-Checkpoints and samples stay in Fizgig's output folder. DataForge keeps no history of Fizgig runs; they leave the drawer when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
+Checkpoints and samples stay in Fizgig's output folder. DataForge keeps no history of Fizgig runs; they leave the list when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
 
 ## Stop a run
 
@@ -58,7 +58,7 @@ If Fizgig does not write the checkpoint within a few steps, or within 30 minutes
 
 ## Troubleshooting
 
-- **Fizgig offline.** The jobs drawer shows no Fizgig section. Start Fizgig or check its URL under **Settings > Integrations**; **Test connection** says what is wrong.
+- **Fizgig offline.** **Activity > Training** shows no Fizgig section. Start Fizgig or check its URL under **Settings > Integrations**; **Test connection** says what is wrong.
 - **Not a Fizgig server.** Something else answers at the address. Check the port Fizgig reports.
 - **Fizgig only answers addresses on this computer.** Use `127.0.0.1` or `localhost` in **Fizgig URL**.
 - **Fizgig asks for a password.** Remove the web password in Fizgig's settings; DataForge connects without one.

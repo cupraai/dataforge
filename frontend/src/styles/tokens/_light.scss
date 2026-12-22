@@ -23,8 +23,6 @@
   --accent-soft: rgb(26 102 232 / 0.11);
   --accent-border: rgb(26 102 232 / 0.45);
   --accent-hover: rgb(26 102 232 / 0.11);
-  --accent-sel: rgb(26 102 232 / 0.22);
-  --accent-tint: rgb(26 102 232 / 0.05);
   --ok: #1f8f57;
   --success: #187445;
   --success-soft: rgb(31 143 87 / 0.13);
@@ -33,12 +31,7 @@
   --warning: #8a5800;
   --warning-soft: rgb(214 145 10 / 0.17);
   --warning-border: rgb(189 121 0 / 0.35);
-  --hit: rgb(236 176 48 / 0.32);
-  --hit-on: rgb(236 176 48 / 0.62);
   --star: #bd7900;
-  --note: #8a7a2e;
-  --note-soft: #fcf9e3;
-  --note-border: #ece5bb;
   --bad: #d63a2b;
   --danger: #b92a1c;
   --danger-soft: rgb(214 58 43 / 0.11);
@@ -47,16 +40,12 @@
   --surface-hover: rgb(0 0 0 / 0.05);
   --fill-2: rgb(0 0 0 / 0.085);
   --fill-3: rgb(0 0 0 / 0.13);
-  --overlay: rgb(20 20 20 / 0.36);
   --dialog-backdrop: rgb(20 20 20 / 0.36);
   --kbd-bg: rgb(0 0 0 / 0.05);
-  --kbd-border: rgb(0 0 0 / 0.2);
-  --kbd-edge: rgb(0 0 0 / 0.16);
   --shimmer-mid: rgb(0 0 0 / 0.05);
   --caption-input-bg: #ffffff;
   --caption-saved: #187445;
   --caption-error: #b92a1c;
-  --meta-badge: #8a5800;
   --tick: rgb(0 0 0 / 0.48);
   --tick-dim: rgb(0 0 0 / 0.17);
   --ch-r: #d92f26;
@@ -75,7 +64,6 @@
   --elevation-2: 0 2px 8px rgb(0 0 0 / 0.1);
   --elevation-3: 0 0 0 1px rgb(0 0 0 / 0.1), 0 10px 28px rgb(0 0 0 / 0.16);
   --elevation-4: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);
-  --shadow-drawer: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);
 
   // Monokai Pro Light (adjusted for WCAG AA contrast on --bg-media).
   --code-text: #29242a;
@@ -102,20 +90,6 @@
   --chart-series-4: #eda100;
   --chart-series-5: #e87ba4;
   --chart-other: #64748b;
-  --chart-jpg: #2563eb;
-  --chart-webp: #4f46e5;
-  --chart-bmp: #60a5fa;
-  --chart-gif: #0891b2;
-  --chart-mp4: #8b5cf6;
-  --chart-mov: #c026d3;
-  --chart-mkv: #a855f7;
-  --chart-m4v: #9333ea;
-  --chart-avi: #6d28d9;
-  --chart-wmv: #d946ef;
-  --chart-flv: #e879f9;
-  // Word cloud hue grade: rare words lean `low`, the commonest `high`, accent between.
-  --word-cloud-low: #0f7c93;
-  --word-cloud-high: #a8329f;
 
   --map-model: #7c3aed;
   --map-clip: #a16207;

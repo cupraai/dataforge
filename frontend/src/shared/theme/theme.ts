@@ -41,10 +41,13 @@ function applyTheme(): void {
   }
   // One crossfade of the whole window; per-element colour fades would run out of step under it.
   root.classList.add("theme-switching");
-  document
-    .startViewTransition(swap)
-    .finished.catch(() => {
-      // A transition skipped by another one still ran the swap.
+  const transition = document.startViewTransition(swap);
+  // A transition skipped by another one rejects `ready` separately from `finished`.
+  transition.ready?.catch(() => {});
+  transition.updateCallbackDone?.catch(() => {});
+  transition.finished
+    .catch(() => {
+      // The swap still ran before the transition was skipped.
     })
     .finally(() => root.classList.remove("theme-switching"));
 }

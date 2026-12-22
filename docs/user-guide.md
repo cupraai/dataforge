@@ -23,38 +23,39 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 ### Layout
 
-The folder sidebar holds **Open video editor**, **Starred**, **Settings**, favorites (drag to reorder), recent folders, and folder notes (**Add note** / **Edit note**); the toolbar holds search, filters, sort, **Review**, **Tools**, **Workflows**, **Statistics**, clickable folder stats/markers, and the CPU button (CPU, RAM, and GPU details); the **Media** section header holds view and badge controls; the inspector beside the gallery holds the open file's caption and details. Subfolders appear as cards above the media; each card previews its four oldest images or videos by default (configurable under **Settings > Appearance > Gallery**). Middle-click any folder in the sidebar, breadcrumbs, or folder grid to open it in a new browser tab.
-
-- **Sidebar.** Below 1600px wide it starts collapsed; below 1200px it opens over the gallery.
-- **Breadcrumbs** can also copy the folder path or open it in the system file manager. The drive button switches to another drive, or on Linux and macOS to a mounted volume such as a USB stick or a network share.
-- **Quick actions** (`Ctrl+P`) searches jobs, commands, filters, and folders. The starts of words match too: `acap` finds **Auto-caption**. It also switches the view and sort, shows statistics, opens the Jobs drawer, toggles the sidebar, and opens any Settings page (**Settings: Sampling**). A query nothing matches can be handed to the gallery search. Press `?` for the [shortcut list](#keyboard-shortcuts).
+- **Top bar.** Shows folder breadcrumbs (with a drive/volume switcher and a folder menu to copy the path, open in your file manager, import files, edit the folder note, or rename/delete an empty folder), folder tabs (**Files**, **Review**, **Statistics**, **Instructions**), **Quick actions** (`Ctrl+P`), **Activity** (Jobs, Training, Notifications), and the **Run job** split button (opens the Job sheet, or its menu runs and edits Workflows).
+- **Sidebar** (`Ctrl+B`). Holds **Starred**, **Video editor**, **Favorites** (drag to reorder), **Recent** folders with caption-coverage rings, **New folder**, and **Settings**. Below 1200 px wide it starts collapsed and opens over the workspace. Middle-click any folder in the sidebar, breadcrumbs, or gallery shelf to open it in a new browser tab.
+- **Status bar.** Runs along the bottom with file and caption counts, a live progress strip for active jobs (click to open **Activity**), Vision model and ComfyUI connection status, and live CPU, RAM, and GPU readings.
+- **Gallery shelf and inspector.** Subfolders, video editor drafts, and `.safetensors` models sit in a collapsible shelf above the media grid (or fill a folder overview when a folder holds only subfolders). Clicking a file docks the **Inspector** beside the gallery (drag its left edge to resize, or press `F` for full-bleed **Focus** view with a filmstrip).
+- **Quick actions** (`Ctrl+P`) searches jobs, commands, filters, workflows, and folders. The starts of words match too: `acap` finds **Auto-caption**. It also switches the view and sort, opens **Statistics**, **Activity**, or any Settings page (**Settings: Sampling**), and toggles the sidebar. A query nothing matches can be handed to the gallery search. Press `?` for the [shortcut list](#keyboard-shortcuts).
 
 ### Find files
 
 | Control | What it does |
 | --- | --- |
-| **Search** (`Ctrl+F` or `/`) | Matches file names, folder names, and captions |
-| **Filters** | Narrow by media type, caption state, issues, stars, edits, watermarks, duplicates, quality findings, or ComfyUI results (file filters can be inverted) |
-| **Ranges** (in the filter menu) | Narrow by megapixels, video duration, or caption length in characters |
+| **Search** (`Ctrl+F` or `/`) | Always-open search matching file names, folder names, and captions (with regex and filename toggles) |
+| **Filter** | 3-column panel for media type, caption state, and file state (issues, stars, edits, watermarks, duplicates, quality findings, or ComfyUI results; file filters can be inverted) plus inline **Range** histograms |
 | **Sort** | By name, date modified, date created, date starred, file size, caption length, megapixels, or duration |
-| **View** | Large cards, small cards, or a list, with full, compact, or no card badges |
+| **Picture size** | Continuous slider sizing gallery cards and thumbnails |
+| **Display** | Switch between **Cards**, **Pictures only**, and **List**, and set card badges to full, compact, or hidden |
 
 - **Regex search.** A pattern that takes more than a second is stopped and reported as **Pattern too slow**.
-- **Ranges.** Each range charts the files the other filters keep. A range includes its minimum but not its maximum, and leaves out files without that value, such as stills for duration. Clicking a bar in the statistics drawer sets the same range.
+- **Ranges.** Inside the **Filter** panel, each range histogram charts megapixels, video duration, or caption length across the files the other filters keep. Drag its handles to narrow the gallery; a range includes its minimum but not its maximum and leaves out files without that value, such as stills for duration. Clicking a bar in **Statistics** sets the same filter.
+- **Strip minimap.** Above the media grid, a thin strip shows every visible file in gallery order: tick height reflects caption length, color marks state, and clicking or dragging jumps straight to that spot.
 - **Remembered per folder.** Each folder remembers its own view, sort, and filters, ranges included. A folder you have not sorted yet starts newest first. The search stays as it is when you open another folder.
 
 **Cards** mark missing, empty, and unreadable captions, and show badges for stars, findings, ComfyUI candidates, edits, and watermarks. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
 
-**Statistics.** The statistics drawer covers the whole folder, ignoring filters: caption coverage and lengths, creation dates, issues, duplicates, formats, durations, megapixels, aspect ratios, and a word cloud of up to 32 terms.
+**Statistics.** The **Statistics** tab covers the whole folder, ignoring filters: caption coverage and strip, caption length and duration histograms, resolution size map, aspect ratio and format charts, creation timeline, and frequent caption words. Click any bar, word, aspect ratio, or format to filter **Files** by it.
 
-**Review** appears when there are findings. It opens caption issues, duplicate groups, quality findings, or ComfyUI candidates for the same [scope as jobs](#scope). A duplicate group always opens with all its members.
+**Review.** The **Review** tab brings **Caption issues**, **Duplicates**, **Quality**, and **Candidates** into one workspace with a queue sidebar, centered comparison or media stage, and bottom decision bar, scoped like [jobs](#scope). A duplicate group always opens with all its members.
 
 ### Select, copy, move, rename, delete
 
-- **Selection.** A selected file hidden by a filter stays selected, but no action touches it until it is visible again. Toolbar tools run on the selection.
+- **Selection.** A selected file hidden by a filter stays selected, but no action touches it until it is visible again. Jobs default to the selection when one is active.
 - **Copy and move** preview conflicts and ask before overwriting. If an overwrite fails, DataForge tries to restore the previous destination file.
-- **Rename** (a Tool) gives files sequential numbered names and has **no undo**. To rename one file, use the pencil in the inspector (`F2`); the extension stays. Rename an empty folder from its empty view or Quick actions.
-- **Import.** Drag media, `.txt` or `.json` captions, and `.sysprompt` files into the app. An import takes only the files you drop.
+- **Rename** (in **Run job**) gives files sequential numbered names and has **no undo**. To rename one file, click its name in the inspector or press `F2`; the extension stays. Rename an empty folder from the folder menu, empty view, or Quick actions.
+- **Import.** Drag media, `.txt` or `.json` captions, and `.sysprompt` files into the app, or choose **Import files** from the folder menu. An import takes only the files you drop.
 
 **Related files move too.** Copy, move, rename, and delete take a file's [related files](#files-dataforge-creates) along: caption, findings, edit original and settings (including fills), video project export snapshot, caption backup, and staged ComfyUI result. Folder instructions and folder notes stay with the folder.
 
@@ -69,7 +70,7 @@ The folder sidebar holds **Open video editor**, **Starred**, **Settings**, favor
 Star a file with **Star** on its card's actions bar, the star in the inspector, or `S` while viewing it; its card then wears a **Starred** badge. **Star** is a card action like the others, on by default: untick it under **Settings > Appearance > Gallery** to leave it off the bar. **Starred** in the sidebar gathers starred files from every folder.
 
 - **Filter and sort.** The **Starred** file filter (inverted: **Not starred**) and the **Date starred** sort work in every folder. Unstarred files sort after the starred ones.
-- **Starred gallery.** It lists the newest star first until you pick another sort. Per-file actions work as in a folder, and **Show in folder** in the inspector opens the file in its own folder. Folder tools, such as jobs, workflows, review queues, folder instructions, and import, are not offered there. Starred files in a folder that cannot be read, such as one on an unplugged drive, are left out and counted until the folder is back.
+- **Starred gallery.** It lists the newest star first until you pick another sort. Per-file actions work as in a folder, **Show in folder** in the inspector opens the file in its own folder, and clicking **Review** or **Compare** on a finding opens the file's parent folder directly on the **Review** tab focused on that file. Folder tools, such as jobs, workflows, folder instructions, and import, are not offered there. Starred files in a folder that cannot be read, such as one on an unplugged drive, are left out and counted until the folder is back.
 - **Selection.** **Star** in selection mode stars the selected files, or reads **Unstar** when they all are. Starring or unstarring a selection, and unstarring in the Starred gallery, offers **Undo**.
 - **Stars follow the file.** A move or rename keeps the star; a copy starts unstarred, and a file replaced by an overwrite loses its star. Undoing a delete restores the star. Stars live in DataForge's database, not beside the file.
 
@@ -100,14 +101,14 @@ Click a file to edit its caption in the inspector; the review-pass keys (next un
 - **Which file.** When `scene.txt` and `scene.json` both exist, the `.txt` is the caption. A new caption is a `.txt`, except one a job writes in an [Ideogram format](#job-reference), which is a `.json`; caption jobs write into whichever file is the caption.
 - **Invalid JSON** still autosaves; a note says where it breaks.
 - **Cards and list rows** show only the `high_level_description` (or an edit instruction's `high_level_instruction`).
-- **Bounding boxes.** An image whose Ideogram caption has `bbox` elements shows each box over the picture, numbered in the order of `elements`. **Settings > Appearance > Editor > Show bounding boxes** turns them off for every image.
+- **Bounding boxes.** An image whose Ideogram caption has `bbox` elements shows each box over the picture, numbered in the order of `elements`. In **Focus** view (`F`), click a numbered tag to select its element, drag the box to move it, drag any of its eight handles to resize it, or use arrow keys (`Shift` for larger steps) to nudge it — the JSON caption updates live. **Settings > Appearance > Editor > Show bounding boxes** turns them off for every image.
 - **Ideogram checks.** A note names what Ideogram would read differently: a missing `compositional_deconstruction` (without it Ideogram reads the JSON as plain text), an empty description, top-level keys out of order, `photo` beside `art_style`, a palette over 16 colors (5 for an element) or with values that are not `#RRGGBB`, an element without a valid `type`, `desc`, `text` or `bbox`, or a prompt over Ideogram's 10,000 characters as compact JSON, past which the last elements are lost.
 - **Key completion.** Type a quote where a key goes, or press `Ctrl+Space`, for the keys that belong there; after `"type":` or `"medium":` it offers Ideogram's values.
 - **Edit instructions.** An Ideogram 4.6 [edit instruction](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md) (`instruction_caption`) is checked and completed the same way, against its own format.
 
 ### Folder instructions
 
-Choose **Create instructions** or **Edit instructions** in the folder sidebar. The dialog has two tabs:
+Open the **Instructions** tab in the top bar (or click **Edit prompt** / **Edit rules** inside the Job sheet). It holds two tabs, alongside a side rail showing which jobs read the file, its folder inheritance chain, and live rule match counts against the folder's captions:
 
 | Tab | File | Used by | Holds |
 | --- | --- | --- | --- |
@@ -130,7 +131,7 @@ Choose **Create instructions** or **Edit instructions** in the folder sidebar. T
 ### Caption issues
 
 1. Run **Verify captions** for a model check against the media, or **Lint captions** for a local rule check.
-2. Open **Review > Caption issues** to step through findings, correct each caption, and mark it resolved. Or work through them in the inspector: `I` jumps to the next file with findings, which show in a card above the caption label with the flagged phrases marked in the caption. **Resolve** (`R`) saves the caption and clears them; **Review** opens the issue resolver on that file.
+2. Open the **Review** tab (**Caption issues**) to step through findings, correct each caption, and mark it resolved (`Ctrl+Enter`). Or work through them in the inspector: `I` jumps to the next file with findings, which show in a card above the caption label with the flagged phrases marked in the caption. **Resolve** (`R`) saves the caption and clears them; **Review** opens the **Review** tab on that file.
 
 - Both checks write `.issue.json` findings and leave captions unchanged.
 - Model and rule findings are kept apart, and rerunning one check replaces only its own.
@@ -177,7 +178,7 @@ Every setting is optional, but at least one rule must be active. Unknown keys ar
 
 ### Caption backups
 
-**Undo a job.** **Auto-caption**, **Set captions**, **Edit captions**, **Find & replace**, and **Restore captions** can be undone once with **Undo** on the job's notification or on its card in the Jobs drawer.
+**Undo a job.** **Auto-caption**, **Set captions**, **Edit captions**, **Find & replace**, and **Restore captions** can be undone once with **Undo** on the job's notification or on its card in the **Activity** panel.
 
 - Each caption is recorded before it is rewritten, so a job that failed, was cancelled, or was cut off by a crash or restart can be undone up to where it stopped.
 - Undo restores the exact previous captions and leaves alone any caption edited since the job.
@@ -194,29 +195,29 @@ Neither backup nor restore changes issue findings.
 
 ## Edit media
 
-Open a file's editor, make changes, then **Apply**.
+Open a file's editor (`E`), switch tools down the left vertical rail (`1`–`7`), make changes, then **Apply** (`Ctrl+Enter`). A control bar under the stage holds playback or frame controls, **Undo** / **Redo**, and **Hold for original**.
 
 - **The original is kept.** The first edit keeps the original beside the file as `<name>.bak`, with the edit settings in `<name>.edit.json`. Every later edit renders from that original again.
-- **Revert original** restores it and removes both files.
+- **Revert** restores the original and removes both files.
 - **Replaced outside DataForge?** The next edit or revert treats the replacement as the new original and discards the old original and settings (to the Recycle Bin or Trash).
 - **Metadata stays.** An image edit keeps the file's EXIF, XMP, comment, and PNG text, including a ComfyUI workflow. Only Orientation is dropped, since the saved image is upright. After **Strip metadata**, later edits keep the file stripped.
 
 | Media | Formats | Tools |
 | --- | --- | --- |
-| Images | JPG/JPEG, PNG, WebP, BMP | Crop, rotate, mirror, resize, Color, Effects, masks, [generative fill](#generative-fill) |
-| Videos | MP4, MOV, M4V the browser can play | Trim, crop, resize, speed, frame rate, volume, mute, Color, Effects, masks |
-| Audio | WAV, MP3, FLAC, AAC, M4A, OGG, Opus | Trim, fades, volume, speed, pitch, EQ, noise reduction; see [Edit audio](#edit-audio) |
+| Images | JPG/JPEG, PNG, WebP, BMP | Crop & size, Color, Effects, Masks, [Fill](#generative-fill) |
+| Videos | MP4, MOV, M4V the browser can play | Trim, Crop & size, Speed, Sound, Color, Effects, Masks |
+| Audio | WAV, MP3, FLAC, AAC, M4A, OGG, Opus | Trim, Fades, Volume, Speed, EQ, Clean; see [Edit audio](#edit-audio) |
 
-- **Crop & size** holds the frame and the saved size together. The aspect starts at **Original**, so the frame keeps the file's shape until you pick another; **Free** unlocks it. **Crop** also takes exact **W** and **H** in source pixels, and under a locked aspect the other side follows. **Scale** or **Output** sets the saved size, keeping its shape.
-- **The footer** shows what **Apply** writes: the size (with megapixels) and, for videos and audio, the length. A changed value is tinted, with the original crossed out before it, and every other change has its own pill, marked with the icon of the tab it came from.
-- **Masks** blur, pixelate, or black out regions.
+- **Crop & size** holds the frame, orientation, and saved size together. The aspect starts at **Original**, so the frame keeps the file's shape until you pick another; **Free** unlocks it. **Crop** also takes exact **W** and **H** in source pixels, and under a locked aspect the other side follows. **Saved size** switches between **Keep**, **Scale**, **Long side**, and **MP** (megapixels on a pixel grid), or enter exact **Output** pixels.
+- **The footer** shows the file name, what **Apply** writes (dimensions with megapixels and, for videos and audio, duration — crossed-out original before the changed value), and removable change chips for every active edit. Click a chip to jump to its tool, or click its `×` to clear that change.
+- **Masks.** Drag directly on the picture or video to draw a new region (or click **Add region**), resize with eight handles, and set Blur, Pixelate, or Black per region.
 - **Undo before Apply.** `Ctrl+Z` / `Ctrl+Shift+Z` step through the changes since the editor opened or last applied; one slider drag is one step.
 - **Save frame as JPG** writes a frame of a video, GIF, or animated WebP beside the source, named with its timestamp or frame number.
 - **Convert to MP4** turns a GIF or animated WebP into an MP4 at 24 fps and asks before overwriting an MP4 of the same name.
 
 ### Color in the editor
 
-Color has Exposure, Brilliance, Highlights, Shadows, Contrast, Brightness, Black Point, White Point, Saturation, Vibrance, Warmth, Tint, Hue, Definition, and Noise Reduction. Double-click a slider to reset it.
+Color has a live **Levels / Curves** graph (toggle RGB, Red, Green, or Blue channels), the **Auto** wand, and 15 grouped sliders under **Light** (Exposure, Brilliance, Highlights, Shadows, Contrast, Brightness, Black Point, White Point), **Color** (Saturation, Vibrance, Warmth, Tint, Hue), and **Detail** (Definition, Noise Reduction). Double-click a slider to reset it.
 
 **Auto** (the wand) analyzes the original inside the crop, ignoring masks; for videos, it samples the trimmed range. It corrects exposure, contrast, color intensity, and casts toward a natural look. A detected face sets the exposure and keeps skin natural, while vivid colors and strong warm or colored light, such as candlelight or neon, are kept. Its slider sets the amount.
 
@@ -224,7 +225,7 @@ Live preview needs WebGL 2; saving works without it.
 
 ### Effects in the editor
 
-**Effects**, next to **Color**, applies a built-in look; **Strength** blends it with your adjustments.
+**Effects**, in the left rail below **Color**, shows live graded thumbnails for every built-in look; **Strength** blends the chosen look with your adjustments.
 
 ### Generative fill
 
@@ -281,7 +282,7 @@ Two options start off every run:
 
 ### Split videos into clips
 
-**Split into clips** (a Tool) cuts each video in the [job scope](#scope) into MP4 clips in a `clips/` subfolder. Any listed video can be split, including MKV, AVI, WMV, and FLV.
+**Split into clips** (in **Run job**) cuts each video in the [job scope](#scope) into MP4 clips in a `clips/` subfolder. Any listed video can be split, including MKV, AVI, WMV, and FLV.
 
 - **Names.** Clips are named `<stem>_001.mp4`, `<stem>_002.mp4`, and so on. When two videos share a stem, such as `walk.mp4` and `walk.mkv`, the extension joins it (`walk_mkv_001.mp4`).
 - **Cuts** fall on frame boundaries and are measured on the picture, so audio that runs past the picture's end never makes an extra clip.
@@ -299,7 +300,7 @@ Two options start off every run:
 
 ### Trim videos to a length
 
-**Trim to length** (a Tool) shortens each MP4, MOV, or M4V in the [job scope](#scope) that plays longer than **Longest length**, keeping the **Start**, **Middle**, or **End**.
+**Trim to length** (in **Run job**) shortens each MP4, MOV, or M4V in the [job scope](#scope) that plays longer than **Longest length**, keeping the **Start**, **Middle**, or **End**.
 
 - **Played length.** The length is measured as the video plays, so a video sped up to 2x keeps twice as many seconds of footage.
 - **Existing trims.** A video that already has a trim is shortened within it, and shorter videos are left alone.
@@ -308,48 +309,48 @@ Two options start off every run:
 
 ## Jobs
 
-The toolbar's **Tools** menu groups jobs under **Captions**, **Check**, **Media**, **Files**, and **Integrations**; Quick actions finds them too. The [Job reference](#job-reference) lists what each one does.
+Click **Run job** in the top bar (or pick a job in **Quick actions**) to open the **Job sheet**. Its left list searches and groups jobs under **Captions**, **Check**, **Media**, **Files**, and **Integrations**, the center column configures the job and its scope, and the right column previews **What will happen** before you start. The [Job reference](#job-reference) lists what each one does.
 
 ### Scope
 
-A job runs on the first of these that applies:
+By default, the Job sheet picks the narrowest scope available, and lets you switch freely between them:
 
-1. The selected files that are visible.
-2. The files the search and filters show, when either is active.
-3. The whole folder.
+1. **Selected** — the selected files that are visible.
+2. **In view** — the files the current search and filters show.
+3. **Whole folder** — every eligible file in the open folder.
 
-The dialog shows the count and freezes the file list when it opens, previews included. An empty scope cannot start a job.
+The **What will happen** column shows the exact count of affected files and a live preview (such as caption diffs, before/after sizes or filenames, or a dry run). An empty scope cannot start a job.
 
-Once a job has run a few times, the scope row adds a rough time, such as "about 12 min", from its last runs (for **Run ComfyUI workflow**, runs of the same preset), including the jobs it would queue behind. **Resize**, **Trim to length**, and **Set captions** also say what they would do to the files in scope, for example how many files shrink or how many videos are longer than the length.
+Once a job has run a few times, the sheet adds a rough time estimate, such as "about 12 min", from its last runs (for **Run ComfyUI workflow**, runs of the same preset), including jobs it would queue behind.
 
-**Exception.** **Run ComfyUI workflow** set to **Generate** and **LoRA showcase** read no files from the scope; a start file is chosen in the dialog. They write to the open folder and run even when it is empty.
+**Exception.** **Run ComfyUI workflow** set to **Generate** and **LoRA showcase** read no files from the scope; a start file is chosen in the sheet. They write to the open folder and run even when it is empty.
 
 ### Running and history
 
-Jobs run in the background, one per folder at a time; different folders run side by side. Cancelling keeps what was already written.
+Jobs run in the background, one per folder at a time; different folders run side by side. Open the **Activity** panel from the top bar or by clicking the live job strip in the status bar to view **Jobs**, external **Training** runs, and **Notifications**. Cancelling keeps what was already written.
 
 **Queue.** Starting a job while another runs in the same folder queues it.
 
 - Each queued job starts as soon as the job before it finishes cleanly.
-- If a job fails, is cancelled, is interrupted by a restart, or finishes with failed files, every job queued after it is cancelled, marked "Not run" in the Jobs drawer, and one notification says why. Cancelling a queued job from the Jobs drawer removes only that one.
+- If a job fails, is cancelled, is interrupted by a restart, or finishes with failed files, every job queued after it is cancelled, marked "Not run" in the **Activity** panel, and one notification says why. Cancelling a queued job from **Activity** removes only that one.
 - A queued job is checked again when it starts, so a folder an earlier step emptied fails it then.
 - Jobs that use [folder instructions](#folder-instructions) read the saved text when they start and lock the file while they run.
 - Restarting DataForge drops the queue. A job the restart cut off is put right at the next start: an edit it was saving is finished, so the file keeps its original, and **Rename** gives every file its old name back.
 
 **Heavy jobs take turns.** **Auto-adjust**, **Resize**, **Trim to length**, **Split into clips**, **Watermark**, **Check quality**, and **Find duplicates** share a limit across all folders: two at once, or one per eight processor threads on a larger machine. The rest wait as **Queued** and start in order. Other jobs never wait for them.
 
-**After a run.** After a failure, cancellation, warnings, or failed files, the progress strip stays until you dismiss it. When files failed, **Retry N failed** runs the job again on just those files, and **Show in Jobs** opens the Jobs drawer, where **Per-file results** lists them. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
+**After a run.** Finished jobs stay in **Activity > Jobs**, where **Per-file results** lists every file and any errors, and **Retry N failed** reopens the Job sheet for just those files. Finished runs are kept for the [job history](configuration.md#server-storage-and-logging) period, 30 days by default.
 
-- A job's card names the settings it ran with. **Run again** on a finished card in the open folder reopens its dialog with those settings, on the current scope. **Retry N failed** uses them too.
-- A job's notification offers the next step: the review it filled (**Review N issues** and the like), **Retry N failed**, or **Show job**, which opens the Jobs drawer on its card. **Undo** comes first where a job offers it.
+- A job's card names the settings it ran with. **Run again** on a finished card in the open folder reopens the Job sheet with those settings, on the current scope. **Retry N failed** uses them too.
+- A job's notification offers the next step: the review it filled (**Review N issues** and the like), **Retry N failed**, or **Show job**, which opens **Activity** on its card. **Undo** comes first where a job offers it.
 
 ### Workflows
 
 A workflow is a saved chain of jobs, each with its own settings, such as Resize, then Auto-caption, then Lint captions. Workflows are shared by every folder.
 
-**Create and edit** from **Workflows** in the toolbar. Click a job to add it as the last step; a job with settings opens its usual dialog with **Save step**. Reorder steps by dragging or with `Alt+↑` / `Alt+↓`.
+**Create and edit** from the menu beside **Run job** (**Manage workflows** / **New workflow**) or **Quick actions**. The three-column editor lists saved workflows on the left, the step chain in the middle, and the selected step's inline settings on the right. Drag steps or press `Alt+↑` / `Alt+↓` to reorder, and click the connector between steps to toggle whether a step stops or continues on file errors.
 
-**Run** from the **Workflows** menu or Quick actions (**Run workflow:** followed by its name).
+**Run** from the **Run job** split menu or Quick actions (**Run workflow:** followed by its name).
 
 - The scope is the selection, else the files in view, fixed when you click **Run workflow**.
 - The steps join the folder's [queue](#running-and-history) back to back and follow its rules: each starts when the one before it finishes cleanly, and a failure cancels the rest.
@@ -366,7 +367,7 @@ A workflow is a saved chain of jobs, each with its own settings, such as Resize,
 
 ### Job reference
 
-Jobs are grouped as in the **Tools** menu.
+Jobs are grouped as in the **Job sheet**.
 
 **Captions**
 
@@ -395,7 +396,7 @@ Jobs are grouped as in the **Tools** menu.
 | **Find duplicates** | `.duplicate.json` groups | Deletes media only when you confirm in the resolver; see [Duplicates](#duplicates) |
 | **Check quality** | `.quality.json` findings | Flags images and videos that would train badly at your training resolution, frame rate, and clip lengths |
 
-**Check quality** findings show a **Quality** badge and filter, and a card above the caption in the inspector with **Review** and **Keep**. **Review > Quality findings** explains each one: **Keep** the file to clear them, **Delete** it, or fix it with the viewer's **Edit** tools; an applied edit is checked again at once. Findings clear themselves once the file changes.
+**Check quality** findings show a **Quality** badge and filter, and a card above the caption in the inspector with **Review** and **Keep**. **Review > Quality** explains each one: **Keep** the file to clear them, **Delete** it, or **Edit** it in the editor. Findings clear themselves once the file changes.
 
 **Media**
 
@@ -492,8 +493,8 @@ Files with the same stem, such as `scene.jpg` and `scene.png`, share one caption
 
 | Path | Holds | Made by | Removed when |
 | --- | --- | --- | --- |
-| `.sysprompt`, `.captionrules` | Folder instructions, in the dataset or a parent folder | Folder instructions | You save that tab empty |
-| `.note` | Folder note shown above the gallery (not inherited) | **Add note** / **Edit note** in the sidebar | You delete it or save it empty |
+| `.sysprompt`, `.captionrules` | Folder instructions, in the dataset or a parent folder | **Instructions** tab | You save that tab empty |
+| `.note` | Folder note shown above the gallery (not inherited) | **Add note** / **Edit note** in the folder menu | You delete it or save it empty |
 | `.backup/<stem>.txt`, `.backup/<stem>.json` | A caption backup | Backup captions | You delete it; restoring keeps it |
 | `watermarked/` | Watermarked media | Watermark | You delete it |
 | `clips/<stem>_001.mp4`, ... | Video clips | Split into clips | You delete it, or split the same video again |
@@ -520,6 +521,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | --- | --- |
 | `Ctrl+P` | Open or close **Quick actions** |
 | `Ctrl+F` or `/` | Focus search |
+| `Ctrl+B` | Show or hide the sidebar |
 | `Ctrl+,` | Open Settings |
 | `?` | Show keyboard shortcuts |
 | `Alt+↑` | Go to the parent folder |
@@ -531,7 +533,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Show large cards / small cards / a list |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` | Show Cards / Pictures only / List |
 | `Ctrl+Shift+1` / `Ctrl+Shift+2` / `Ctrl+Shift+3` | Show full / compact card badges, or hide them |
 | `Ctrl+click` | Toggle a file and enter selection mode |
 | `Shift+click` | Select the range from the anchor to the clicked file |
@@ -549,25 +551,26 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `M` | Inspector: move the file to another folder |
 | `X` | Inspector: select or deselect the file |
 | `R` | Inspector: mark the file's caption issue resolved |
-| `E` / `F2` | Inspector: edit / rename the file. Quality review: `E` opens inline editing |
+| `E` / `F2` | Inspector: edit / rename the file. Quality review: `E` opens the editor |
 | `S` | Inspector: star or unstar the file |
 | `C` | Inspector: save a frame from a video, GIF, or animated WebP |
-| `F` | Inspector: expand the media view, or dock it beside the gallery again |
-| Wheel, `+` / `-` | Inspector, Quality review edit, and Fill: zoom an image in / out around the pointer (click toggles zoom and drag pans in the inspector; in Fill, left-drag paints and middle-drag pans) |
-| `1` / `0` | Inspector, Quality review edit, and Fill: zoom an image to 100% / fit it |
-| `Ctrl+Enter` | Inspector: save and go to the next file. Issue resolver: resolve. Duplicate resolver: resolve. Candidate review: accept. Quality review: keep (or apply edit while editing) |
-| `1`–`9` | Duplicate resolver: keep the file with that number |
+| `F` | Inspector: expand to Focus view, or dock beside the gallery again |
+| Wheel, `+` / `-` | Focus view and Fill: zoom an image in / out around the pointer (click toggles zoom and drag pans in Focus view; in Fill, left-drag paints and middle-drag pans) |
+| `1` / `0` | Focus view and Fill: zoom an image to 100% / fit it |
+| `Ctrl+Enter` | Inspector: save and go to the next file. Review: resolve issue / resolve duplicate / accept candidate / keep quality file |
+| `1`–`9` | Review (Duplicates): keep the file with that number |
 | `Ctrl+Shift+Enter` | Inspector: save and go to the next uncaptioned file |
-| `Ctrl+Backspace` | Candidate review: reject |
+| `Ctrl+Backspace` | Review (Candidates): reject |
 | `Delete` or `Backspace` | Inspector and Quality review: delete the file, after confirmation |
 
 ### Editors
 
 | Shortcut | Action |
 | --- | --- |
+| `1`–`7` | Switch tools in the editor's left rail |
 | `Ctrl+F` | Find in the focused text editor |
 | `Ctrl+Space` | Show caption word completions |
-| Arrow keys | Nudge a focused crop, mask, or trim handle, or Color slider; `Shift` for larger steps |
+| Arrow keys | Nudge a focused crop, mask, Ideogram bounding box, or trim handle, or slider; `Shift` for larger steps |
 | `Delete` | Remove the focused mask |
 | `B` / `E` | Fill: paint or erase the selection |
 | `[` / `]` | Fill: smaller or bigger brush |

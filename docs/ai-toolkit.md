@@ -2,7 +2,7 @@
 
 [Documentation](README.md)
 
-DataForge shows the runs of [Ostris AI-Toolkit](https://github.com/ostris/ai-toolkit) in the jobs drawer, beside its own jobs and Fizgig's. You start and configure runs in AI-Toolkit, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run AI-Toolkit separately.
+DataForge shows the runs of [Ostris AI-Toolkit](https://github.com/ostris/ai-toolkit) under **Activity > Training**, beside Fizgig's runs. You start and configure runs in AI-Toolkit, which does the training and owns the outputs; DataForge follows them and can stop them. Install and run AI-Toolkit separately.
 
 - [Connect AI-Toolkit](#connect-ai-toolkit)
   - [Variables](#variables) · [Shared paths](#shared-paths)
@@ -53,9 +53,9 @@ A DataForge folder can be an AI-Toolkit dataset as it is: the media and the capt
 
 ## Monitor
 
-The jobs drawer has an **AI-Toolkit** section while AI-Toolkit has a run. It shows the current run (status, step, time remaining, model), its loss graph, queued runs in AI-Toolkit's order, and the latest sample step's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
+**Activity > Training** has an **AI-Toolkit** section while AI-Toolkit has a run. It shows the current run (status, step, time remaining, model), its loss graph, queued runs in AI-Toolkit's order, and the latest sample step's previews, refreshed every 10 seconds. Click a run to open its dataset folder.
 
-Checkpoints and samples stay in AI-Toolkit's training folder. DataForge keeps no history of AI-Toolkit runs; they leave the drawer when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
+Checkpoints and samples stay in AI-Toolkit's training folder. DataForge keeps no history of AI-Toolkit runs; they leave the list when they end. Open a folder with `.safetensors` files to inspect them in the [Models section](user-guide.md#model-files), or copy one into ComfyUI to [showcase it](comfyui.md#showcases).
 
 ## Stop a run
 
@@ -68,6 +68,6 @@ If AI-Toolkit does not finish the save within 30 minutes, DataForge says so and 
 
 ## Troubleshooting
 
-- **AI-Toolkit offline.** The jobs drawer shows no AI-Toolkit section. Start AI-Toolkit or check its URL under **Settings > Integrations**.
+- **AI-Toolkit offline.** **Activity > Training** shows no AI-Toolkit section. Start AI-Toolkit or check its URL under **Settings > Integrations**.
 - **Stop cannot find the database.** The checkpoint is saved, but the run keeps training. Set [`OSTRIS_TOOLKIT_ROOT`](#variables), or stop the run in AI-Toolkit.
 - **No samples.** Check that the run's configuration enables sampling, that the run has reached a sample step, and that DataForge can read AI-Toolkit's training folder.

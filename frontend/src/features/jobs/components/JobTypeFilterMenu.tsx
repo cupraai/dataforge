@@ -36,24 +36,24 @@ export function JobTypeFilterMenu({ value, onChange }: JobTypeFilterMenuProps) {
     /* oxlint-disable-next-line
        jsx-a11y/no-static-element-interactions
        -- catches Escape from the trigger and menu */
-    <div ref={rootRef} className="jobs-dialog__type" onKeyDown={handleKeyDown}>
+    <div ref={rootRef} className="activity-jobs__type" onKeyDown={handleKeyDown}>
       {/* Accent while a type filter is in force, like the pressed "This folder" beside it. */}
       <Button
         variant={value.length > 0 ? "primary" : "secondary"}
         size="sm"
         iconEnd={iconChevronDown}
-        className="jobs-dialog__type-trigger"
+        className="activity-jobs__type-trigger"
         aria-label={`Type: ${summary}`}
         {...triggerProps}
       >
-        <span className="jobs-dialog__type-trigger-label">{summary}</span>
+        <span className="activity-jobs__type-trigger-label">{summary}</span>
       </Button>
 
       <Menu
         menu={menu}
         label="Job types"
         placement="bottom-start"
-        className="jobs-dialog__type-panel"
+        className="activity-jobs__type-panel"
       >
         <MenuItem
           kind="checkbox"

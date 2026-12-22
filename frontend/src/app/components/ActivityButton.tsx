@@ -54,16 +54,16 @@ export function ActivityButton() {
         aria-expanded={drawerOpen}
         aria-controls={drawerOpen ? "activity-panel" : undefined}
         className={classNames(
-          "jobs-button",
+          "activity-button",
           "top-bar__activity-btn",
-          running && "jobs-button--running",
-          badgeCount > 0 && "jobs-button--unseen",
-          urgent && "jobs-button--failed",
-          warning && "jobs-button--warning",
+          running && "activity-button--running",
+          badgeCount > 0 && "activity-button--unseen",
+          urgent && "activity-button--failed",
+          warning && "activity-button--warning",
         )}
         onClick={toggleDrawer}
       >
-        <Icon icon={iconAnvilBuddy} className="button__icon jobs-button__icon" />
+        <Icon icon={iconAnvilBuddy} className="button__icon activity-button__icon" />
         <CountBadge count={badgeCount} tone={urgent ? "danger" : warning ? "warning" : "accent"} />
       </Button>
     </Tooltip>

@@ -389,7 +389,7 @@ Nothing from your datasets. DataForge reads the current run, its queue, and its 
 
 ## Hardware sensors on Windows
 
-The system specifications panel (the CPU button in the toolbar) shows these readings:
+The hardware usage popover in the status bar shows these readings:
 
 - **GPU.** Temperature, power draw against its limit, and fan speed, when `nvidia-smi` reports them.
 - **CPU on Linux.** DataForge also tries CPU temperature and CPU package power from the kernel's sensors; package power is usually readable only by root.

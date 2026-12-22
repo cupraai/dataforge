@@ -1,12 +1,12 @@
-import { act, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/features/automation/api/jobs";
-import { ComfyRunDialog } from "@/features/automation/components/ComfyRunDialog";
-import { ComfyShowcaseDialog } from "@/features/automation/components/ComfyShowcaseDialog";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { useLiveComfyPresets } from "@/features/automation/hooks/useComfyPresets";
+import { fetchComfyPresets } from "@/features/automation/api/jobs";
+import {
+  useComfyPresetList,
+  useComfyPresetsAvailable,
+  useLiveComfyPresets,
+  type ComfyPresetKind,
+} from "@/features/automation/hooks/useComfyPresets";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import type { ComfyPresetSummary } from "@/shared/types";
 import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
@@ -15,15 +15,9 @@ import { queryWrapper } from "@/test/queryClient";
 
 vi.mock("@/features/automation/api/jobs", () => ({
   fetchComfyPresets: vi.fn<typeof fetchComfyPresets>(),
-  fetchComfyWorkflowMap: vi.fn<typeof fetchComfyWorkflowMap>(),
 }));
 
 const fetchPresets = vi.mocked(fetchComfyPresets);
-const fetchMap = vi.mocked(fetchComfyWorkflowMap);
-
-const SCOPE = { itemCount: 1, folderLabel: "Renders", kind: "folder" as const };
-const SETTINGS = emptyAutomationSettings("/renders");
-const noop = () => {};
 
 function listPresets(names: string[], generates: boolean) {
   const presets: ComfyPresetSummary[] = names.map((name) => ({
@@ -40,55 +34,38 @@ function listPresets(names: string[], generates: boolean) {
   fetchPresets.mockResolvedValue({ presets, available: true, base_url: "http://127.0.0.1:9000" });
 }
 
-const DIALOGS: { title: string; generates: boolean; start: string; dialog: ReactNode }[] = [
-  {
-    title: "Run ComfyUI workflow",
-    generates: false,
-    start: "Start workflow",
-    dialog: (
-      <ComfyRunDialog
-        scope={SCOPE}
-        destinationScope={{ ...SCOPE, kind: "destination" }}
-        initialSettings={SETTINGS.comfy_run}
-        folderItems={[]}
-        onConfirm={noop}
-        onCancel={noop}
-      />
-    ),
-  },
-  {
-    title: "LoRA showcase",
-    generates: true,
-    start: "Start showcase",
-    dialog: (
-      <ComfyShowcaseDialog
-        scope={SCOPE}
-        initialSettings={SETTINGS.comfy_showcase}
-        folderItems={[]}
-        onConfirm={noop}
-        onCancel={noop}
-      />
-    ),
-  },
-];
-
-function Host({ children }: { children: ReactNode }) {
+function PresetHarness({ kind }: { kind: ComfyPresetKind }) {
   useLiveComfyPresets();
-  return children;
+  const state = useComfyPresetList(kind);
+  const available = useComfyPresetsAvailable();
+  return (
+    <div>
+      <span data-testid="available">{String(available[kind])}</span>
+      {state.status === "ready" && (
+        <ul>
+          {state.presets.map((preset) => (
+            <li key={preset.name}>{preset.name}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
-describe.each(DIALOGS)("live presets in $title", ({ generates, start, dialog }) => {
+describe.each<{ kind: ComfyPresetKind; generates: boolean }>([
+  { kind: "run", generates: false },
+  { kind: "showcase", generates: true },
+])("live presets for $kind", ({ kind, generates }) => {
   let stream: FakeStream;
 
   beforeEach(() => {
     installMockBackend();
     stream = installFakeEventSource();
-    fetchMap.mockReset().mockResolvedValue({ name: "m", branch: null, error: "Broken." });
     fetchPresets.mockReset();
     listPresets(["middle", "zebra"], generates);
     render(
       <ServerEventsProvider>
-        <Host>{dialog}</Host>
+        <PresetHarness kind={kind} />
       </ServerEventsProvider>,
       { wrapper: queryWrapper().wrapper },
     );
@@ -104,63 +81,25 @@ describe.each(DIALOGS)("live presets in $title", ({ generates, start, dialog }) 
     act(() => stream.push({ type: "comfy_presets" }));
   }
 
-  const radio = (name: string) =>
-    within(screen.getByRole("radiogroup", { name: "Workflow presets" })).getByRole("radio", {
-      name,
-    });
-
-  it("lists an added preset without moving the selection to it", async () => {
-    expect(await screen.findByRole("radio", { name: "middle" })).toBeChecked();
+  it("adds and removes presets in response to comfy_presets server events", async () => {
+    expect(await screen.findByText("middle")).toBeInTheDocument();
+    expect(screen.getByText("zebra")).toBeInTheDocument();
+    expect(screen.getByTestId("available")).toHaveTextContent("true");
 
     change(["aardvark", "middle", "zebra"]);
-
-    expect(await screen.findByRole("radio", { name: "aardvark" })).not.toBeChecked();
-    expect(radio("middle")).toBeChecked();
-  });
-
-  it("drops a removed preset and keeps the one selected", async () => {
-    await screen.findByRole("radio", { name: "zebra" });
+    expect(await screen.findByText("aardvark")).toBeInTheDocument();
+    expect(screen.getByText("middle")).toBeInTheDocument();
 
     change(["middle"]);
+    await vi.waitFor(() => expect(screen.queryByText("zebra")).not.toBeInTheDocument());
+    expect(screen.getByText("middle")).toBeInTheDocument();
 
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("radio", { name: "zebra" })).not.toBeInTheDocument(),
-    );
-    expect(radio("middle")).toBeChecked();
-  });
-
-  it("selects nothing once the selected preset is removed, until it returns", async () => {
-    const user = userEvent.setup();
-    const prompt = await screen.findByRole("textbox", { name: "Prompt" });
-    await user.click(await screen.findByRole("radio", { name: "zebra" }));
-    await user.type(prompt, "a lake");
-
-    change(["middle"]);
-
-    expect(await screen.findByText(/is no longer listed/)).toHaveTextContent(
-      "zebra is no longer listed. Choose another preset.",
-    );
-    expect(radio("middle")).not.toBeChecked();
-    expect(screen.getByRole("button", { name: start })).toBeDisabled();
-    expect(prompt).toHaveValue("a lake");
-
-    change(["middle", "zebra"]);
-
-    expect(await screen.findByRole("radio", { name: "zebra" })).toBeChecked();
-    expect(screen.queryByText(/is no longer listed/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: start })).toBeEnabled();
-    expect(prompt).toHaveValue("a lake");
-  });
-
-  it("offers the first preset added to an empty folder", async () => {
-    await screen.findByRole("radio", { name: "middle" });
     change([]);
-    await vi.waitFor(() => {
-      expect(screen.queryByRole("radio", { name: "middle" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("radio", { name: "zebra" })).not.toBeInTheDocument();
-    });
+    await vi.waitFor(() => expect(screen.queryByText("middle")).not.toBeInTheDocument());
+    expect(screen.getByTestId("available")).toHaveTextContent("false");
 
     change(["fresh"]);
-    expect(await screen.findByRole("radio", { name: "fresh" })).toBeInTheDocument();
+    expect(await screen.findByText("fresh")).toBeInTheDocument();
+    expect(screen.getByTestId("available")).toHaveTextContent("true");
   });
 });

@@ -163,6 +163,8 @@ type ActiveConfirm =
 
 interface FolderReviewViewProps {
   folderPath: string;
+  /** True while the parent folder listing itself is still loading (e.g. opened from Starred). */
+  loading?: boolean;
   /** Every listed media file in the folder (used to pair staged candidates cleanly). */
   allItems: readonly GalleryItem[];
   /** Scoped items to review (selection, filtered/search view, or all folder items). */
@@ -194,6 +196,7 @@ interface FolderReviewViewProps {
  */
 export function FolderReviewView({
   folderPath,
+  loading = false,
   allItems,
   items,
   reviewPaths = null,
@@ -352,6 +355,7 @@ export function FolderReviewView({
   }, [allItems, candidatesQuery.data, folderPath, reviewPaths, settledCandidatePaths]);
 
   const activeQueueLoading =
+    loading ||
     (activeQueue === "duplicates" && duplicatesQuery.isPending) ||
     (activeQueue === "candidates" && candidatesQuery.isPending);
   const activeQueueError =
@@ -415,8 +419,10 @@ export function FolderReviewView({
   }
 
   // Jump directly to a requested file when opened from the Inspector's Review/Compare action.
+  const [appliedFocusKey, setAppliedFocusKey] = useState("");
   const focusReadyKey = focusPath && !activeQueueLoading ? `${activeQueue}:${focusPath}` : "";
-  if (useChanged(focusReadyKey) && focusReadyKey && focusPath) {
+  if (focusReadyKey && focusReadyKey !== appliedFocusKey) {
+    setAppliedFocusKey(focusReadyKey);
     let found = -1;
     if (activeQueue === "issues") {
       found = issueItems.findIndex((item) => item.path === focusPath);
@@ -432,6 +438,8 @@ export function FolderReviewView({
     if (found >= 0) {
       setIndices((current) => ({ ...current, [activeQueue]: found }));
     }
+  } else if (!focusReadyKey && appliedFocusKey) {
+    setAppliedFocusKey("");
   }
   useEffect(() => {
     if (focusPath && !activeQueueLoading) onConsumeFocusPath?.();

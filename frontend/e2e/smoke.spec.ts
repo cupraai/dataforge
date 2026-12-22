@@ -44,17 +44,17 @@ function systemText(request: ModelRequest): string {
   return typeof system?.content === "string" ? system.content : "";
 }
 
-/** A clean finish leaves no activity strip, so the outcome is read from the jobs drawer. */
+/** A clean finish leaves no activity strip, so the outcome is read from the Activity panel. */
 async function expectJobCompleted(page: Page, folder: string, timeout: number) {
-  await page.getByRole("button", { name: /^Open automation jobs/ }).click();
-  const drawer = page.getByRole("dialog", { name: "Automation jobs" });
-  const card = drawer.getByRole("article", {
+  await page.getByRole("button", { name: /^Activity/ }).click();
+  const panel = page.getByRole("complementary", { name: "Activity" });
+  const card = panel.getByRole("article", {
     name: `Auto-caption job for ${path.basename(folder)}`,
     exact: true,
   });
   await expect(card).toContainText("Completed", { timeout });
   await page.keyboard.press("Escape");
-  await expect(drawer).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
 }
 
 test("opens a folder, auto-captions it with the vision model and keeps the result", async ({
@@ -72,10 +72,10 @@ test("opens a folder, auto-captions it with the vision model and keeps the resul
   await expect(page.getByText("photo.png")).toBeVisible();
   await expect(page.getByText("clip.mp4")).toBeVisible();
 
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Auto-caption/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Auto-caption" });
-  await dialog.getByRole("button", { name: "Start auto-caption" }).click();
+  await page.getByRole("button", { name: "Run job", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Run a job" });
+  await dialog.getByRole("option", { name: "Auto-caption" }).click();
+  await dialog.getByRole("button", { name: /^Run on/ }).click();
 
   // Two real decodes and two model round trips; the poll that reports it is on its own clock.
   await expectJobCompleted(page, folder, 90_000);

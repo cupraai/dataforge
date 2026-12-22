@@ -41,26 +41,26 @@ export function CreationTimelineChart({
   return (
     <figure
       ref={chartRef}
-      className="stats-dialog__timeline"
+      className="creation-timeline"
       aria-label="Distribution by media creation date"
     >
-      <div className="stats-dialog__timeline-body">
-        <div className="stats-dialog__timeline-y-axis" aria-hidden="true">
+      <div className="creation-timeline__body">
+        <div className="creation-timeline__y-axis" aria-hidden="true">
           {ticks.map((tick) => (
             <span key={tick}>{countFormatter.format(tick)}</span>
           ))}
         </div>
-        <div className="stats-dialog__timeline-viewport">
-          <div className="stats-dialog__timeline-plot">
-            <div className="stats-dialog__timeline-grid" aria-hidden="true">
+        <div className="creation-timeline__viewport">
+          <div className="creation-timeline__plot">
+            <div className="creation-timeline__grid" aria-hidden="true">
               {ticks.map((tick) => (
                 <span key={tick} style={{ bottom: `${(tick / maximum) * 100}%` }} />
               ))}
             </div>
             <dl
               className={classNames(
-                "stats-dialog__timeline-columns",
-                buckets.length > 12 && "stats-dialog__timeline-columns--dense",
+                "creation-timeline__columns",
+                buckets.length > 12 && "creation-timeline__columns--dense",
               )}
               style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}
             >
@@ -74,20 +74,20 @@ export function CreationTimelineChart({
                   (index % labelStep === 0 && buckets.length - 1 - index > labelStep / 2);
                 const countLabel = `${bucket.count} ${bucket.count === 1 ? "file" : "files"}`;
                 return (
-                  <div key={bucket.label} className="stats-dialog__timeline-column">
+                  <div key={bucket.label} className="creation-timeline__column">
                     <dt
                       className={classNames(
-                        "stats-dialog__timeline-label",
-                        buckets.length > 12 && index === 0 && "stats-dialog__timeline-label--first",
+                        "creation-timeline__label",
+                        buckets.length > 12 && index === 0 && "creation-timeline__label--first",
                         buckets.length > 12 &&
                           index === buckets.length - 1 &&
-                          "stats-dialog__timeline-label--last",
+                          "creation-timeline__label--last",
                       )}
                     >
-                      <span className="stats-dialog__timeline-full-label">{bucket.label}</span>
+                      <span className="creation-timeline__full-label">{bucket.label}</span>
                       {showLabel && <span aria-hidden="true">{label}</span>}
                     </dt>
-                    <dd className="stats-dialog__timeline-value">
+                    <dd className="creation-timeline__value">
                       {bucket.count > 0 ? (
                         <Tooltip
                           content={`${bucket.label}: ${countLabel}`}
@@ -95,7 +95,7 @@ export function CreationTimelineChart({
                           placement="top"
                         >
                           <span
-                            className="stats-dialog__timeline-fill"
+                            className="creation-timeline__fill"
                             style={{ height: `${(bucket.count / maximum) * progress}%` }}
                             /* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex --
                                focusable so keyboard users get the bar's tooltip */
@@ -104,14 +104,14 @@ export function CreationTimelineChart({
                             aria-label={countLabel}
                           >
                             {buckets.length <= 12 && (
-                              <span className="stats-dialog__timeline-count">
+                              <span className="creation-timeline__count">
                                 {countFormatter.format(Math.round((bucket.count * progress) / 100))}
                               </span>
                             )}
                           </span>
                         </Tooltip>
                       ) : (
-                        <span className="stats-dialog__timeline-zero">0 files</span>
+                        <span className="creation-timeline__zero">0 files</span>
                       )}
                     </dd>
                   </div>
@@ -121,9 +121,11 @@ export function CreationTimelineChart({
           </div>
         </div>
       </div>
-      <figcaption className="stats-dialog__timeline-caption">
-        <div className="stats-dialog__timeline-navigation">
-          {peak === 0 && <p className="stats-dialog__note">No media created in this period.</p>}
+      <figcaption className="creation-timeline__caption">
+        <div className="creation-timeline__navigation">
+          {peak === 0 && (
+            <p className="creation-timeline__note">No media created in this period.</p>
+          )}
           {grouping !== "year" && (
             <IconButton
               icon={iconChevronLeft}

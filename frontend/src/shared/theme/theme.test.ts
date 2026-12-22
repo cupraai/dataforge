@@ -158,6 +158,33 @@ describe("theme", () => {
     expect(startViewTransition).toHaveBeenCalledTimes(1);
     expect(root.dataset.theme).toBe("dark");
   });
+
+  it("handles a skipped view transition whose ready and finished promises reject", async () => {
+    stubSystemScheme(false);
+    holdServerTheme();
+    renderHookWithQueryClient(() => useThemeSync());
+    const readyRejection = Promise.reject(new DOMException("Transition was skipped", "AbortError"));
+    const finishedRejection = Promise.reject(
+      new DOMException("Transition was skipped", "AbortError"),
+    );
+    document.startViewTransition = vi.fn<(swap: () => void) => ViewTransition>((swap) => {
+      swap();
+      return {
+        ready: readyRejection,
+        updateCallbackDone: Promise.resolve(undefined),
+        finished: finishedRejection,
+      } as unknown as ViewTransition;
+    });
+    const root = document.documentElement;
+
+    act(() => setThemePreference("light"));
+    await act(async () => {
+      await Promise.allSettled([readyRejection, finishedRejection]);
+    });
+
+    expect(root.dataset.theme).toBe("light");
+    expect(root).not.toHaveClass("theme-switching");
+  });
 });
 
 /** Runs the inline script index.html runs before first paint. */

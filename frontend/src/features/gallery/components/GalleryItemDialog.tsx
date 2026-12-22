@@ -132,7 +132,6 @@ import { CropOverlay } from "./CropOverlay";
 import { AdjustCanvas } from "./AdjustCanvas";
 import { MaskOverlay } from "./MaskOverlay";
 import { ImageEditPanel } from "./ImageEditPanel";
-import { StageHintSlot } from "@/features/gallery/lib/stageHintSlot";
 import { ImageEditStage } from "./ImageEditStage";
 import { VideoEditPanel } from "./VideoEditPanel";
 import { AudioEditPanel } from "./AudioEditPanel";
@@ -416,7 +415,6 @@ export function GalleryItemDialog({
   });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [hintSlot, setHintSlot] = useState<HTMLDivElement | null>(null);
   const audioEdit = useAudioEdit({
     item,
     audioRef,
@@ -1046,8 +1044,6 @@ export function GalleryItemDialog({
           )}
         </ZoomableImage>
       )}
-
-      {editMode && <div ref={setHintSlot} className="gallery-item-dialog__hint-slot" />}
     </div>
   );
 
@@ -1420,7 +1416,7 @@ export function GalleryItemDialog({
   );
 
   const editorContent = (
-    <StageHintSlot.Provider value={hintSlot}>
+    <>
       {editing && canEditVideoItem && (
         <VideoEditPanel
           edit={videoEdit}
@@ -1468,7 +1464,7 @@ export function GalleryItemDialog({
           onRevertRequested={() => setRevertConfirmOpen(true)}
         />
       )}
-    </StageHintSlot.Provider>
+    </>
   );
 
   const focusContent = (

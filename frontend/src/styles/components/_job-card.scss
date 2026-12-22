@@ -1,10 +1,7 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-// The content scroller's top padding; sticky section headers pull up by the same amount.
-$jobs-content-pad-top: 0.75rem;
-
-.jobs-button {
+.activity-button {
   position: relative;
 
   &__icon {
@@ -28,13 +25,13 @@ $jobs-content-pad-top: 0.75rem;
     }
   }
 
-  // The drawer already shows the work in detail; the button stops moving while it is open.
+  // The panel already shows the work in detail; the button stops moving while it is open.
   &--running[aria-expanded="true"] &__icon,
   &--running[aria-expanded="true"] &__icon > * {
     animation-play-state: paused;
   }
 
-  // After the running rule so the tone wins over its accent. The open drawer keeps the tone too:
+  // After the running rule so the tone wins over its accent. The open panel keeps the tone too:
   // unseen jobs are marked seen only when it closes.
   @each $modifier, $tone in (failed: danger, warning: warning) {
     &--#{$modifier} {
@@ -51,72 +48,7 @@ $jobs-content-pad-top: 0.75rem;
   }
 }
 
-.jobs-dialog {
-  @include drawer-shell;
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: var(--panel-padding);
-    padding-bottom: 0.75rem;
-  }
-
-  &__title {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-
-    h2 {
-      margin: 0;
-      font-size: var(--text-md);
-      font-weight: var(--font-semibold);
-      line-height: var(--leading-snug);
-      color: var(--text);
-    }
-  }
-
-  // Twice the anvil buddy's 16px grid, so its strokes land on whole pixels.
-  &__title-icon {
-    flex-shrink: 0;
-    @include icon-size(2rem);
-    color: var(--accent);
-  }
-
-  &__title-text {
-    min-width: 0;
-  }
-
-  &__summary {
-    margin: 0.125rem 0 0;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    @include tabular-nums;
-  }
-
-  &__header-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    flex-shrink: 0;
-  }
-
-  &__filters {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    padding: 0 var(--panel-padding) 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  &__refine {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
+.activity-jobs {
   &__type {
     flex: 1;
     min-width: 0;
@@ -159,51 +91,21 @@ $jobs-content-pad-top: 0.75rem;
     @include tabular-nums;
   }
 
-  &__content {
-    @include app-scrollbar;
-    flex: 1;
-    overflow-y: auto;
-    padding: $jobs-content-pad-top var(--panel-padding) 1.25rem;
-  }
-
   &__section + &__section,
   &__section + &__local {
     margin-top: 1.25rem;
   }
 
   &__section-title {
-    position: sticky;
-    top: -$jobs-content-pad-top;
-    z-index: 1;
     display: flex;
     align-items: center;
     gap: 0.4375rem;
-    margin: 0 calc(-1 * var(--panel-padding)) 0.5rem;
-    padding: 0.4375rem var(--panel-padding);
+    margin: 0 0 0.5rem;
     font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
     letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-subtle);
-
-    // Solid chrome only while docked over the cards; at rest the title sits flat on the drawer.
-    &::before {
-      @include floating-sticky-surface;
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      opacity: 0;
-      visibility: hidden;
-      transition:
-        opacity var(--duration-base) var(--ease-standard),
-        visibility var(--duration-base) var(--ease-standard);
-    }
-
-    &--floating::before {
-      opacity: 1;
-      visibility: visible;
-    }
   }
 
   &__section--new &__section-title {
@@ -813,8 +715,8 @@ $jobs-content-pad-top: 0.75rem;
   }
 }
 
-// The first cards rise in one after another as the drawer opens; a card added later rises alone.
-.jobs-dialog__list > * {
+// The first cards rise in one after another as the panel opens; a card added later rises alone.
+.activity-jobs__list > * {
   @include motion-safe {
     animation: content-enter var(--duration-moderate) var(--ease-emphasized) backwards;
 

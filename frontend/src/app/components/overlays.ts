@@ -1,7 +1,5 @@
 import type { WorkflowOverlaysState } from "@/features/workflows/hooks/useWorkflowHost";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
 import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
-import type { AutomationDialogsState } from "@/features/automation/types";
 import type { ConfirmableJobType } from "@/features/jobs/lib/jobMeta";
 import type { SelectionActionOverlaysProps } from "@/features/gallery/components/SelectionActionOverlays";
 import type { SidecarSweepDialogProps } from "@/features/gallery/components/SidecarSweepDialog";
@@ -9,29 +7,12 @@ import type { DeleteFolderOverlayState } from "@/features/folder/hooks/useDelete
 import type { RenameFolderOverlayState } from "@/features/folder/hooks/useRenameFolderDialog";
 import type { SettleAllCandidatesDialogProps } from "@/features/gallery/components/SettleAllCandidatesDialog";
 import type { QuickActionOverlayState } from "@/features/quickAction/hooks/useQuickActionHost";
-import type { CaptionSaveResponse, InstructionFileResponse } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { ComponentProps } from "react";
-import type { CandidateReviewDialog } from "@/features/gallery/components/CandidateReviewDialog";
-import type { DuplicateResolverDialog } from "@/features/gallery/components/DuplicateResolverDialog";
-import type { IssueResolverDialog } from "@/features/gallery/components/IssueResolverDialog";
-import type { QualityReviewDialog } from "@/features/gallery/components/QualityReviewDialog";
 import type { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
 import type { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
 import type { useOpenState } from "@/shared/hooks/useOpenState";
 import type { SettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
-
-type CaptionSavedHandler = (path: string, update: CaptionSaveResponse) => void;
-
-type InstructionsOverlayState = {
-  open: boolean;
-  folderPath: string | undefined;
-  tab: InstructionKind;
-  onClose: () => void;
-  onSaved: (kind: InstructionKind, saved: InstructionFileResponse) => void;
-};
-
-type PagingOverlayState<Props> = Props & { open: boolean };
 
 type JobStartConfirmState = {
   pending: ConfirmableJobType | null;
@@ -56,18 +37,8 @@ export type AppOverlaysProps = {
   renameFile: RenameFileOverlayState | null;
   sidecarSweep: SidecarSweepDialogProps;
   settleAllCandidates: SettleAllCandidatesDialogProps;
-  onCaptionSaved: CaptionSavedHandler;
-  issueResolver: Omit<
-    PagingOverlayState<ComponentProps<typeof IssueResolverDialog>>,
-    "onCaptionSaved"
-  >;
-  instructions: InstructionsOverlayState;
-  duplicateResolver: PagingOverlayState<ComponentProps<typeof DuplicateResolverDialog>>;
-  qualityReview: PagingOverlayState<ComponentProps<typeof QualityReviewDialog>>;
-  candidateReview: PagingOverlayState<ComponentProps<typeof CandidateReviewDialog>>;
   jobStart: JobStartConfirmState;
   jobSheet: JobSheetProps | null;
-  automation: AutomationDialogsState;
   workflows: WorkflowOverlaysState;
   fileImport: ComponentProps<typeof FileImportOverwriteDialog> | null;
   createFolder: ComponentProps<typeof CreateFolderDialog> | null;
