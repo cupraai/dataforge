@@ -403,9 +403,9 @@ $hero-font-size: 3rem;
         padding: 0;
         border: 0;
         cursor: pointer;
+        @include focus-ring-detached;
 
         &:focus-visible {
-          @include focus-ring;
           z-index: 1;
         }
       }
