@@ -63,8 +63,12 @@ describe("galleryColumnWidth", () => {
 });
 
 describe("largeCardBodyHeight", () => {
-  it("reserves the caption lines when the file has a description", () => {
-    expect(largeCardBodyHeight(captioned(), 4)).toBe(largeCardCaptionBodyHeight(4));
+  it("reserves lines proportional to caption length up to the configured cap", () => {
+    const shortCaption = captioned({ description: "Golden hour" });
+    const longCaption = captioned({ description: "A ".repeat(140) });
+
+    expect(largeCardBodyHeight(shortCaption, 4)).toBe(largeCardCaptionBodyHeight(1));
+    expect(largeCardBodyHeight(longCaption, 4)).toBe(largeCardCaptionBodyHeight(4));
   });
 
   it("grows by the same step for every two caption lines", () => {

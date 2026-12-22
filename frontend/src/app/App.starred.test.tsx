@@ -172,7 +172,7 @@ describe("App: starred files", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /^Starred files/ }));
+    await user.click(await screen.findByRole("button", { name: /^Starred files/ }));
 
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument(),

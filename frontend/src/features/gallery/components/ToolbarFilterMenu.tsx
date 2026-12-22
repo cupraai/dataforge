@@ -1,6 +1,4 @@
-import { Button } from "@/shared/ui/Button";
-import { useState, type ReactNode } from "react";
-import { FilterRangesDialog } from "@/features/gallery/components/FilterRangesDialog";
+import { useMemo, useState } from "react";
 import {
   FILE_FILTER_OPTIONS,
   FILTER_AXIS_LABELS,
@@ -11,34 +9,61 @@ import {
 } from "@/features/gallery/lib/filters";
 import {
   RANGE_AXES,
+  applyRanges,
   formatRange,
   invertFileFilter,
   isActiveRange,
   isInvertedFileFilter,
+  rangeValue,
   type FileFilter,
+  type GalleryRange,
   type GalleryRanges,
   type ItemFilter,
   type MediaTypeFilter,
   type RangeAxis,
 } from "@/features/gallery/lib/query";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
-import { iconBan, iconFilter, iconRulerDimensionLine } from "@/shared/icons";
+import { iconListFilter, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { Menu, MenuGroup, MenuGroupToggle, MenuItem } from "@/shared/ui/Menu";
-import { Tooltip } from "@/shared/ui/Tooltip";
+import { formatCount } from "@/shared/lib/format";
+import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
 import type { GalleryItem } from "@/shared/types";
+import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
+import { Button } from "@/shared/ui/Button";
+import { Checkbox } from "@/shared/ui/Checkbox";
+import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { RangeChart, type ChartRange } from "@/shared/ui/RangeChart";
+import { Tooltip } from "@/shared/ui/Tooltip";
 
-const RANGE_MENU_LABELS: Record<RangeAxis, string> = {
-  megapixels: "Megapixels",
-  duration: "Video duration",
-  caption_length: "Caption length",
+const RANGE_CHART_SPEC: Record<
+  RangeAxis,
+  { label: string; bins: readonly number[]; unit: string }
+> = {
+  megapixels: {
+    label: "Megapixels",
+    bins: [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5],
+    unit: " MP",
+  },
+  caption_length: {
+    label: "Caption length",
+    bins: [0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400],
+    unit: " chars",
+  },
+  duration: {
+    label: "Video duration",
+    bins: [0, 1, 2, 4, 7, 10, 15, 30, 60],
+    unit: " s",
+  },
 };
+
+const PANEL_RANGE_ORDER: readonly RangeAxis[] = ["megapixels", "caption_length", "duration"];
 
 /** The range filters, threaded through the toolbar as one prop. */
 export interface RangeControls {
   ranges: GalleryRanges;
   onRangesChange: (ranges: GalleryRanges) => void;
-  /** What every filter but the ranges keeps, which the range dialog charts and counts. */
+  /** What every filter but the ranges keeps, which the range charts graph and count. */
   rangeBaseItems: () => GalleryItem[];
 }
 
@@ -50,31 +75,13 @@ interface ToolbarFilterMenuProps extends RangeControls {
   mediaTypeFilterCounts: Record<MediaTypeFilter, number>;
   fileFilter: FileFilter;
   fileFilterCounts: Record<FileFilter, number>;
+  aspectFilter?: string | null;
+  extensionFilter?: string | null;
+  filteredCount?: number;
   onFilterChange: (value: ItemFilter) => void;
   onMediaTypeFilterChange: (value: MediaTypeFilter) => void;
   onFileFilterChange: (value: FileFilter) => void;
-}
-
-interface FilterMenuGroupProps<T extends string> {
-  label: string;
-  options: ReadonlyArray<FilterOption<T> & { negation?: Omit<FilterOption<T>, "icon"> }>;
-  counts: Record<T, number>;
-  value: T;
-  searchQuery: string;
-  onChange: (value: T) => void;
-  /** Each option with a `negation` is offered as that inverse instead, on the same row. */
-  inverted?: boolean;
-  /** A control in the group's heading. */
-  action?: ReactNode;
-}
-
-function filterCountLabel(ariaLabel: string, count: number, searchQuery: string): string {
-  const trimmedSearch = searchQuery.trim();
-  if (!trimmedSearch) {
-    return `${ariaLabel} (${count})`;
-  }
-
-  return `${ariaLabel} (${count} matching "${trimmedSearch}")`;
+  onResetFilters?: () => void;
 }
 
 function optionLabelFor(
@@ -84,40 +91,58 @@ function optionLabelFor(
   return options.find((option) => option.value === value)?.label ?? value;
 }
 
-function FilterMenuGroup<T extends string>({
+function filterRowAriaLabel(ariaLabel: string, count: number, searchQuery: string): string {
+  const trimmed = searchQuery.trim();
+  if (!trimmed) return `${ariaLabel} (${count})`;
+  return `${ariaLabel} (${count} matching "${trimmed}")`;
+}
+
+function toChartRange(range: GalleryRange | null | undefined): ChartRange | null {
+  if (!isActiveRange(range)) return null;
+  return [range.min ?? 0, range.max ?? null];
+}
+
+function fromChartRange(range: ChartRange | null): GalleryRange | null {
+  if (!range) return null;
+  const min = range[0] > 0 ? range[0] : null;
+  const max = range[1];
+  if (min === null && max === null) return null;
+  return { min, max };
+}
+
+function FilterRow<T extends string>({
+  option,
   label,
-  options,
-  counts,
-  value,
+  ariaLabel,
+  count,
+  active,
   searchQuery,
-  onChange,
-  inverted = false,
-  action,
-}: FilterMenuGroupProps<T>) {
+  onSelect,
+}: {
+  option: FilterOption<T>;
+  label?: string;
+  ariaLabel?: string;
+  count: number;
+  active: boolean;
+  searchQuery: string;
+  onSelect: () => void;
+}) {
   return (
-    <MenuGroup label={label} action={action}>
-      {options.map(({ negation, ...option }) => {
-        // Keyed by the row, so inverting relabels each row in place instead of remounting it.
-        const shown = inverted && negation ? negation : option;
-        const count = counts[shown.value];
-        const other = shown === option ? negation : option;
-        return (
-          <MenuItem
-            key={option.value}
-            kind="radio"
-            icon={option.icon}
-            label={shown.label}
-            count={count}
-            reserve={other && { label: other.label, count: counts[other.value] }}
-            checked={shown.value === value}
-            aria-label={filterCountLabel(shown.ariaLabel, count, searchQuery)}
-            onSelect={() => onChange(shown.value)}
-          />
-        );
-      })}
-    </MenuGroup>
+    <button
+      type="button"
+      className={classNames("filter-panel__row", active && "filter-panel__row--on")}
+      aria-pressed={active}
+      aria-label={filterRowAriaLabel(ariaLabel ?? option.ariaLabel, count, searchQuery)}
+      onClick={onSelect}
+    >
+      <Icon icon={option.icon} className="filter-panel__row-icon" />
+      <span className="filter-panel__row-label">{label ?? option.label}</span>
+      <em className="filter-panel__row-count">{formatCount(count)}</em>
+    </button>
   );
 }
+
+const FILE_ROWS = FILE_FILTER_OPTIONS.filter((option) => option.value !== "all");
 
 export function ToolbarFilterMenu({
   searchQuery,
@@ -127,29 +152,34 @@ export function ToolbarFilterMenu({
   mediaTypeFilterCounts,
   fileFilter,
   fileFilterCounts,
+  aspectFilter = null,
+  extensionFilter = null,
+  filteredCount,
   onFilterChange,
   onMediaTypeFilterChange,
   onFileFilterChange,
+  onResetFilters,
   ranges,
   onRangesChange,
   rangeBaseItems,
 }: ToolbarFilterMenuProps) {
   const menu = usePopupMenu();
-  const { close, rootRef, triggerProps } = menu;
-  const [rangesAxis, setRangesAxis] = useState<RangeAxis | null>(null);
-  // An active filter says whether it is inverted; with none, the toggle remembers its own state.
+  const { open, close, rootRef, panelRef, menuId, triggerProps } = menu;
   const [invertWithoutFilter, setInvertWithoutFilter] = useState(false);
+
   const fileFiltersInverted =
     fileFilter === "all" ? invertWithoutFilter : isInvertedFileFilter(fileFilter);
-  const toggleFileFiltersInverted = () => {
-    setInvertWithoutFilter(!fileFiltersInverted);
+
+  const toggleFileFiltersInverted = (next: boolean) => {
+    setInvertWithoutFilter(next);
     if (fileFilter !== "all") onFileFilterChange(invertFileFilter(fileFilter));
   };
-  const pickFileFilter = (value: FileFilter) => {
-    // Picking All keeps the rows inverted rather than flipping them back under the pointer.
+
+  const toggleFileRow = (value: FileFilter) => {
     setInvertWithoutFilter(fileFiltersInverted);
-    onFileFilterChange(value);
+    onFileFilterChange(fileFilter === value ? "all" : value);
   };
+
   const activeLabels: string[] = [];
   if (mediaTypeFilter !== "all") {
     activeLabels.push(optionLabelFor(MEDIA_TYPE_FILTER_OPTIONS, mediaTypeFilter));
@@ -157,102 +187,211 @@ export function ToolbarFilterMenu({
   if (filter !== "all") {
     activeLabels.push(optionLabelFor(FILTER_OPTIONS, filter));
   }
-  // Last, matching the panel order, so the summary reads in the order the sections appear.
   if (fileFilter !== "all") {
     activeLabels.push(fileFilterLabel(fileFilter));
   }
+  if (aspectFilter) activeLabels.push(`Aspect ${aspectFilter}`);
+  if (extensionFilter) activeLabels.push(extensionFilter.replace(/^\./, "").toUpperCase());
   for (const axis of RANGE_AXES) {
     const range = ranges[axis];
     if (isActiveRange(range)) activeLabels.push(formatRange(axis, range));
   }
 
-  const filtering = activeLabels.length > 0;
+  const activeCount = activeLabels.length;
+  const filtering = activeCount > 0;
   const tooltip = filtering
     ? `Filtering by ${activeLabels.join(" & ")}`
     : "Filter by media type, caption status, files and ranges";
+
+  // Read range base items only while the panel is open so large folders skip histogram prep at rest.
+  const baseItems = useMemo(() => (open ? rangeBaseItems() : []), [open, rangeBaseItems]);
+  const matchCount = filteredCount ?? applyRanges(baseItems, ranges).length;
+
+  const setAxisRange = (axis: RangeAxis, next: GalleryRange | null) => {
+    const updated: GalleryRanges = { ...ranges };
+    if (next) updated[axis] = next;
+    else delete updated[axis];
+    onRangesChange(updated);
+  };
+
+  const resetAll = () => {
+    if (onResetFilters) {
+      onResetFilters();
+      return;
+    }
+    onMediaTypeFilterChange("all");
+    onFilterChange("all");
+    onFileFilterChange("all");
+    onRangesChange({});
+  };
 
   return (
     <div ref={rootRef} className="toolbar__filter-menu">
       <Tooltip content={tooltip}>
         <Button
-          iconOnly
-          icon={iconFilter}
+          icon={iconListFilter}
+          pressed={filtering}
           className={classNames(
-            "toolbar__filter-menu-trigger",
-            filtering && "toolbar__filter-menu-trigger--filtering",
+            "toolbar__filter-menu-trigger toolbar__lean",
+            filtering && "toolbar__filter-menu-trigger--filtering toolbar__lean--counted",
           )}
           aria-label="Filter media"
           {...triggerProps}
-        />
+          aria-haspopup="dialog"
+        >
+          <span className="toolbar__word">Filter{filtering ? " · " : ""}</span>
+          {filtering ? <span className="toolbar__count">{activeCount}</span> : null}
+        </Button>
       </Tooltip>
 
-      <Menu menu={menu} label="Filters">
-        <FilterMenuGroup
-          label={FILTER_AXIS_LABELS.mediaType}
-          options={MEDIA_TYPE_FILTER_OPTIONS}
-          counts={mediaTypeFilterCounts}
-          value={mediaTypeFilter}
-          searchQuery={searchQuery}
-          onChange={onMediaTypeFilterChange}
-        />
-        <FilterMenuGroup
-          label={FILTER_AXIS_LABELS.caption}
-          options={FILTER_OPTIONS}
-          counts={filterCounts}
-          value={filter}
-          searchQuery={searchQuery}
-          onChange={onFilterChange}
-        />
-        <FilterMenuGroup
-          label={FILTER_AXIS_LABELS.file}
-          options={FILE_FILTER_OPTIONS}
-          counts={fileFilterCounts}
-          value={fileFilter}
-          searchQuery={searchQuery}
-          onChange={pickFileFilter}
-          inverted={fileFiltersInverted}
-          action={
-            <Tooltip content="Show the files each filter leaves out" placement="right">
-              <MenuGroupToggle
-                label="Invert"
-                icon={iconBan}
-                checked={fileFiltersInverted}
-                aria-label="Invert file filters"
-                onToggle={toggleFileFiltersInverted}
-              />
-            </Tooltip>
-          }
-        />
-        <MenuGroup label="Ranges">
-          {RANGE_AXES.map((axis) => {
-            const range = ranges[axis];
-            const active = isActiveRange(range);
-            return (
-              <MenuItem
-                key={axis}
-                icon={iconRulerDimensionLine}
-                label={RANGE_MENU_LABELS[axis]}
-                count={active ? formatRange(axis, range) : "Any"}
-                active={active}
-                onSelect={() => {
-                  close();
-                  setRangesAxis(axis);
-                }}
-              />
-            );
-          })}
-        </MenuGroup>
-      </Menu>
+      <AnchoredLayer
+        anchorRef={rootRef}
+        floatingRef={panelRef}
+        open={open}
+        exitDuration={DURATION_INSTANT_MS}
+        id={menuId}
+        role="dialog"
+        label="Filters"
+        placement="bottom-start"
+        className="filter-panel"
+      >
+        <div className="filter-panel__cols">
+          <section className="filter-panel__col" aria-label="Media type and caption">
+            <h4 className="filter-panel__heading">{FILTER_AXIS_LABELS.mediaType}</h4>
+            <div
+              className="filter-panel__group"
+              role="group"
+              aria-label={FILTER_AXIS_LABELS.mediaType}
+            >
+              {MEDIA_TYPE_FILTER_OPTIONS.map((option) => (
+                <FilterRow
+                  key={option.value}
+                  option={option}
+                  label={option.value === "all" ? "All types" : option.label}
+                  count={mediaTypeFilterCounts[option.value]}
+                  active={mediaTypeFilter === option.value}
+                  searchQuery={searchQuery}
+                  onSelect={() => onMediaTypeFilterChange(option.value)}
+                />
+              ))}
+            </div>
 
-      {rangesAxis && (
-        <FilterRangesDialog
-          ranges={ranges}
-          focusAxis={rangesAxis}
-          rangeBaseItems={rangeBaseItems}
-          onApply={onRangesChange}
-          onClose={() => setRangesAxis(null)}
-        />
-      )}
+            <h4 className="filter-panel__heading">Caption</h4>
+            <div
+              className="filter-panel__group"
+              role="group"
+              aria-label={FILTER_AXIS_LABELS.caption}
+            >
+              {FILTER_OPTIONS.map((option) => (
+                <FilterRow
+                  key={option.value}
+                  option={option}
+                  label={option.value === "all" ? "Any" : option.label}
+                  count={filterCounts[option.value]}
+                  active={filter === option.value}
+                  searchQuery={searchQuery}
+                  onSelect={() => onFilterChange(option.value)}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section className="filter-panel__col" aria-label={FILTER_AXIS_LABELS.file}>
+            <div className="filter-panel__heading-row">
+              <h4 className="filter-panel__heading">{FILTER_AXIS_LABELS.file}</h4>
+              <Checkbox
+                label="Invert"
+                checked={fileFiltersInverted}
+                onChange={toggleFileFiltersInverted}
+                className="filter-panel__invert"
+              />
+            </div>
+            <div className="filter-panel__group" role="group" aria-label={FILTER_AXIS_LABELS.file}>
+              {FILE_ROWS.map(({ negation, ...option }) => {
+                const shown = fileFiltersInverted && negation ? negation : option;
+                return (
+                  <FilterRow
+                    key={option.value}
+                    option={option}
+                    label={shown.label}
+                    ariaLabel={shown.ariaLabel}
+                    count={fileFilterCounts[shown.value]}
+                    active={fileFilter === shown.value}
+                    searchQuery={searchQuery}
+                    onSelect={() => toggleFileRow(shown.value)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="filter-panel__col filter-panel__col--wide" aria-label="Ranges">
+            <div className="filter-panel__heading-row">
+              <h4 className="filter-panel__heading">Ranges</h4>
+              <span className="filter-panel__hint">Drag across the bars</span>
+            </div>
+            {PANEL_RANGE_ORDER.map((axis) => {
+              const spec = RANGE_CHART_SPEC[axis];
+              const range = ranges[axis];
+              const active = isActiveRange(range);
+              const otherRanges: GalleryRanges = {};
+              for (const other of RANGE_AXES) {
+                if (other !== axis && isActiveRange(ranges[other])) {
+                  otherRanges[other] = ranges[other];
+                }
+              }
+              const values = applyRanges(baseItems, otherRanges)
+                .map((item) => rangeValue(item, axis))
+                .filter((value): value is number => value !== null && value > 0);
+              return (
+                <div key={axis} className="filter-panel__range">
+                  <div className="filter-panel__range-head">
+                    <span className="filter-panel__range-label">{spec.label}</span>
+                    <span
+                      className={classNames(
+                        "filter-panel__range-value",
+                        active && "filter-panel__range-value--active",
+                      )}
+                    >
+                      {active ? formatRange(axis, range) : "Any"}
+                    </span>
+                    {active && (
+                      <IconButton
+                        icon={iconX}
+                        label={`Clear ${spec.label.toLowerCase()} range`}
+                        size="2xs"
+                        variant="ghost"
+                        tooltip={false}
+                        onClick={() => setAxisRange(axis, null)}
+                      />
+                    )}
+                  </div>
+                  <RangeChart
+                    label={spec.label}
+                    values={values}
+                    bins={spec.bins}
+                    value={toChartRange(range)}
+                    unit={spec.unit}
+                    height={40}
+                    onChange={(next) => setAxisRange(axis, fromChartRange(next))}
+                  />
+                </div>
+              );
+            })}
+          </section>
+        </div>
+
+        <footer className="filter-panel__footer">
+          <span className="filter-panel__matches">
+            {formatCount(matchCount)} {matchCount === 1 ? "file matches" : "files match"}
+          </span>
+          <span className="filter-panel__grow" aria-hidden="true" />
+          <Button variant="text" onClick={resetAll} disabled={!filtering}>
+            Reset all
+          </Button>
+          <Button onClick={close}>Close</Button>
+        </footer>
+      </AnchoredLayer>
     </div>
   );
 }

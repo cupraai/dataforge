@@ -10,7 +10,7 @@ describe("GalleryListHeader", () => {
     (selectionMode) => {
       const { container } = render(
         <>
-          <GalleryListHeader selectionMode={selectionMode} />
+          <GalleryListHeader />
           <GalleryListRow
             item={homeFolder.items[0]}
             onSelect={vi.fn<(path: string) => void>()}
@@ -20,11 +20,10 @@ describe("GalleryListHeader", () => {
       );
 
       const header = container.querySelector(".gallery-list-header");
-      expect(header).toHaveTextContent(/Name.*Caption.*Pixels.*Ratio.*Length.*Size.*Modified/);
+      expect(header).toHaveTextContent(/Name.*Caption.*Dimensions.*Length.*File size.*Modified/);
       expect(header?.childElementCount).toBe(
         container.querySelector(".gallery-list-row")?.childElementCount,
       );
-      expect(header?.classList.contains("gallery-list-header--selecting")).toBe(selectionMode);
     },
   );
 });

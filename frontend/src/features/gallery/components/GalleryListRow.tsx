@@ -1,11 +1,17 @@
 import { memo, type MouseEvent } from "react";
-import { rowMarkers, rowMetaCells, rowStatus } from "@/features/gallery/lib/listRowCells";
-import { isAudio, isVideo } from "@/features/gallery/lib/itemKind";
+import { rowMarkers } from "@/features/gallery/lib/listRowCells";
+import { isAudio } from "@/features/gallery/lib/itemKind";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
-import { iconAudioLines, iconCheck, iconImage, iconVideo } from "@/shared/icons";
+import { iconAudioLines, iconCheck } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import {
+  formatCount,
+  formatDurationSeconds,
+  formatFileSize,
+  formatModifiedAt,
+} from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
 import { GalleryCardMedia } from "./GalleryCardMedia";
@@ -15,27 +21,45 @@ interface GalleryListRowProps {
   inspected?: boolean;
   item: GalleryItem;
   onSelect: (path: string) => void;
+  onOpenFocus?: (path: string) => void;
   selectionMode?: boolean;
   selected?: boolean;
   onToggleSelect?: (path: string) => void;
   onExtendSelect?: (path: string) => void;
-  /** Shows the caption after the file name. */
+  /** Shows the caption text in the Caption column. Defaults to true in the list table. */
   captionPreview?: boolean;
+}
+
+function dimensionsLabel(item: GalleryItem): string {
+  if (item.width && item.height) return `${item.width} × ${item.height}`;
+  return formatDurationSeconds(item.duration);
+}
+
+function shortModified(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return formatModifiedAt(value) ?? "";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 export const GalleryListRow = memo(function GalleryListRow({
   inspected = false,
   item,
   onSelect,
+  onOpenFocus,
   selectionMode = false,
   selected = false,
   onToggleSelect,
   onExtendSelect,
-  captionPreview = false,
+  captionPreview = true,
 }: GalleryListRowProps) {
-  const status = rowStatus(item);
   const markers = rowMarkers(item);
-  const metaCells = rowMetaCells(item);
+  const itemIsAudio = isAudio(item);
+  const preview = item.description ? captionPreviewText(item.description) : "";
+  const captionLen = preview ? formatCount(preview.length) : "–";
+  const dimensions = dimensionsLabel(item);
+  const size = item.size ? formatFileSize(item.size) : "";
+  const modified = shortModified(item.modified_at);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const intent = selectionIntentFor(event, selectionMode);
@@ -51,65 +75,88 @@ export const GalleryListRow = memo(function GalleryListRow({
     onSelect(item.path);
   };
 
+  const handlePickClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (event.shiftKey && onExtendSelect) {
+      onExtendSelect(item.path);
+      return;
+    }
+    onToggleSelect?.(item.path);
+  };
+
   return (
-    <button
-      data-inspected={inspected || undefined}
-      type="button"
+    <div
       className={classNames(
-        "gallery-list-row",
-        // Adds the leading checkbox column to the row's grid.
-        selectionMode && "gallery-list-row--selecting",
-        selected && "gallery-list-row--selected",
+        "gallery-list-row-wrap",
+        selected && "gallery-list-row-wrap--selected",
+        inspected && "gallery-list-row-wrap--inspected",
       )}
-      onClick={handleClick}
-      onDragStart={(event) => event.preventDefault()}
-      aria-label={
-        selectionMode ? `${selected ? "Deselect" : "Select"} ${item.name}` : `View ${item.name}`
-      }
-      aria-pressed={selectionMode ? selected : undefined}
     >
-      {selectionMode && (
-        <span className="gallery-list-row__check" aria-hidden="true">
-          {selected && <Icon icon={iconCheck} className="gallery-list-row__check-icon" />}
+      <button
+        type="button"
+        role="checkbox"
+        className={classNames("gallery-list-row__pick", selected && "gallery-list-row__pick--on")}
+        aria-label={`Select ${item.name}`}
+        aria-checked={selected}
+        disabled={!onToggleSelect}
+        onClick={handlePickClick}
+      >
+        <Icon icon={iconCheck} className="gallery-list-row__pick-icon" />
+      </button>
+
+      <button
+        data-inspected={inspected || undefined}
+        type="button"
+        className={classNames("gallery-list-row", selected && "gallery-list-row--selected")}
+        onClick={handleClick}
+        onDoubleClick={() => {
+          if (!selectionMode) onOpenFocus?.(item.path);
+        }}
+        onDragStart={(event) => event.preventDefault()}
+        aria-label={
+          selectionMode ? `${selected ? "Deselect" : "Select"} ${item.name}` : `View ${item.name}`
+        }
+        aria-pressed={selectionMode ? selected : undefined}
+      >
+        <span className="gallery-list-row__check-slot" aria-hidden="true" />
+        <span className="gallery-list-row__thumb" aria-hidden="true">
+          {itemIsAudio ? (
+            <Icon icon={iconAudioLines} className="gallery-list-row__audio-icon" />
+          ) : (
+            <GalleryCardMedia item={item} />
+          )}
         </span>
-      )}
-      <span className="gallery-list-row__thumb">
-        <GalleryCardMedia item={item} />
-      </span>
-      <span className="gallery-list-row__name">
-        <Icon
-          icon={isVideo(item) ? iconVideo : isAudio(item) ? iconAudioLines : iconImage}
-          className="gallery-list-row__name-icon"
-        />
-        <MiddleTruncate text={item.name} className="gallery-list-row__name-text" />
-        {captionPreview && item.description && (
-          <span className="gallery-list-row__caption">{captionPreviewText(item.description)}</span>
-        )}
-      </span>
-      <span className="gallery-list-row__markers">
-        {markers.map((marker) => (
-          <Tooltip key={marker.key} content={marker.label}>
-            <span
-              className={`gallery-list-row__marker gallery-list-row__marker--${marker.variant}`}
-            >
-              <Icon icon={marker.icon} className="gallery-list-row__marker-icon" />
-            </span>
-          </Tooltip>
-        ))}
-      </span>
-      <Tooltip content={status.label}>
-        <span className={`gallery-list-row__status gallery-list-row__status--${status.variant}`}>
-          <Icon icon={status.icon} className="gallery-list-row__status-icon" />
+        <MiddleTruncate text={item.name} className="gallery-list-row__name" />
+        <span className="gallery-list-row__markers">
+          {markers.map((marker) => (
+            <Tooltip key={marker.key} content={marker.label}>
+              <span
+                className={`gallery-list-row__marker gallery-list-row__marker--${marker.variant}`}
+              >
+                <Icon icon={marker.icon} className="gallery-list-row__marker-icon" />
+              </span>
+            </Tooltip>
+          ))}
         </span>
-      </Tooltip>
-      {metaCells.map((cell) => (
         <span
-          key={cell.key}
-          className={`gallery-list-row__meta-item gallery-list-row__meta-item--${cell.key}`}
+          className={classNames(
+            "gallery-list-row__caption",
+            (!preview || !captionPreview) && "gallery-list-row__caption--none",
+          )}
         >
-          {cell.value}
+          {preview ? (captionPreview ? preview : "Captioned") : "No caption"}
         </span>
-      ))}
-    </button>
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c1">
+          {dimensions}
+        </span>
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c2">
+          {captionLen}
+        </span>
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c3">{size}</span>
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c4">
+          {modified}
+        </span>
+      </button>
+    </div>
   );
 });

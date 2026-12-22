@@ -12,7 +12,7 @@ async function openLintDialog(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function openAutoCaptionDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Run job" }));
+  await user.click((await screen.findAllByRole("button", { name: "Run job" }))[0]);
   await user.click(screen.getByRole("menuitem", { name: /^Auto-caption/ }));
   return screen.findByRole("dialog", { name: "Auto-caption" });
 }
@@ -42,8 +42,7 @@ describe("App: dialogs", () => {
     installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
 
     const dialog = await openAutoCaptionDialog(user);
     expect(dialog.querySelector(".dialog-scope__line")).toHaveTextContent(

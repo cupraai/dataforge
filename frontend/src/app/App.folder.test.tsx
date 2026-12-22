@@ -44,10 +44,9 @@ describe("App: folder navigation", () => {
     const { renameItem } = installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-    await user.click(screen.getByRole("button", { name: "Select beach.jpg" }));
-    expect(screen.getByLabelText("2 of 3")).toHaveClass("gallery-section__count");
+    await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select beach.jpg" }));
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("2selected");
 
     renameItem(HOME_PATH, "sunset.png", "sunrise.png");
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
@@ -56,7 +55,7 @@ describe("App: folder navigation", () => {
       expect(screen.getByRole("button", { name: "Select sunrise.png" })).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText("1 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("1selected");
     expect(screen.getByRole("button", { name: "Deselect beach.jpg" })).toBeInTheDocument();
   });
 
@@ -132,8 +131,7 @@ describe("App: folder navigation", () => {
 
     await waitFor(() => {
       const card = screen.getByRole("button", { name: /Vacation/ });
-      expect(card.querySelector(".folder-card__stat-placeholder")).toBeNull();
-      expect(card.textContent).toContain("captioned");
+      expect(card.textContent).toContain("1 file");
     });
   });
 

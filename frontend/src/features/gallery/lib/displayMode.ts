@@ -1,5 +1,5 @@
 import type { AppIcon } from "@/shared/icons";
-import { iconGrid2x2, iconGrid3x3, iconRows3 } from "@/shared/icons";
+import { iconGalleryCards, iconLayoutGrid, iconRows3 } from "@/shared/icons";
 import type { ShortcutId } from "@/shared/lib/shortcuts";
 import type { GalleryDisplayMode } from "@/shared/types";
 
@@ -8,16 +8,16 @@ export const DEFAULT_DISPLAY_MODE: GalleryDisplayMode = "large";
 export const DISPLAY_MODE_OPTIONS = [
   {
     value: "large" as const,
-    label: "Large cards",
-    ariaLabel: "Large cards",
-    icon: iconGrid2x2,
+    label: "Cards with captions",
+    ariaLabel: "Cards with captions",
+    icon: iconGalleryCards,
     shortcut: "displayLarge" as const,
   },
   {
     value: "small" as const,
-    label: "Small cards",
-    ariaLabel: "Small cards",
-    icon: iconGrid3x3,
+    label: "Pictures only",
+    ariaLabel: "Pictures only",
+    icon: iconLayoutGrid,
     shortcut: "displaySmall" as const,
   },
   {

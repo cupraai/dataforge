@@ -38,7 +38,6 @@ const uncaptionedVideo: GalleryItem = {
   media_type: "video",
 };
 
-/** The label an icon shows as its tooltip, which only exists while the icon is hovered. */
 async function tooltipOf(icon: Element | null | undefined): Promise<string | null> {
   fireEvent.mouseEnter(icon!.parentElement!);
   const text = (await screen.findByRole("tooltip")).textContent;
@@ -47,37 +46,28 @@ async function tooltipOf(icon: Element | null | undefined): Promise<string | nul
 }
 
 describe("GalleryListRow", () => {
-  it("shows the caption state as an icon instead of the caption text", async () => {
-    const { container } = render(
+  it("shows the caption preview text by default, or muted Captioned when preview is off", () => {
+    const { rerender } = render(
       <GalleryListRow item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
-    );
-
-    // Captions and state words would swamp a one-line row; the label is the tooltip.
-    expect(screen.queryByText("Golden hour over the harbour")).toBeNull();
-    expect(screen.queryByText("Captioned")).toBeNull();
-
-    const status = container.querySelector(".gallery-list-row__status")!;
-    expect(status.querySelector(".gallery-list-row__status-icon")).toBeInTheDocument();
-    fireEvent.mouseEnter(status.parentElement!);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Captioned");
-  });
-
-  it("previews the caption after the file name when asked", () => {
-    render(
-      <GalleryListRow
-        item={captionedItem}
-        onSelect={vi.fn<(path: string) => void>()}
-        captionPreview
-      />,
     );
 
     const preview = screen.getByText("Golden hour over the harbour");
     expect(preview).toHaveClass("gallery-list-row__caption");
-    expect(preview.previousElementSibling).toHaveTextContent("sunset.png");
+
+    rerender(
+      <GalleryListRow
+        item={captionedItem}
+        onSelect={vi.fn<(path: string) => void>()}
+        captionPreview={false}
+      />,
+    );
+
+    expect(screen.queryByText("Golden hour over the harbour")).toBeNull();
+    expect(screen.getByText("Captioned")).toHaveClass("gallery-list-row__caption--none");
   });
 
-  it("previews nothing for a file without a caption", () => {
-    const { container } = render(
+  it("shows No caption for a file without a caption", () => {
+    render(
       <GalleryListRow
         item={uncaptionedVideo}
         onSelect={vi.fn<(path: string) => void>()}
@@ -85,7 +75,7 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    expect(container.querySelector(".gallery-list-row__caption")).toBeNull();
+    expect(screen.getByText("No caption")).toHaveClass("gallery-list-row__caption--none");
   });
 
   it("never starts a native drag of the row", () => {
@@ -94,83 +84,56 @@ describe("GalleryListRow", () => {
     expect(fireEvent.dragStart(screen.getByRole("button", { name: /^View / }))).toBe(false);
   });
 
-  it("gives each caption state its own icon and tooltip", async () => {
-    const statusOf = async (item: GalleryItem) => {
-      const { container } = render(
-        <GalleryListRow item={item} onSelect={vi.fn<(path: string) => void>()} />,
-      );
-      const status = container.querySelector(".gallery-list-row__status");
-      return {
-        title: await tooltipOf(status),
-        variant: [...(status?.classList ?? [])].find((name) => name.includes("--")),
-        // The drawn shape, which is what actually distinguishes one icon from another.
-        icon: status?.querySelector("svg")?.innerHTML,
-      };
-    };
-
-    const captioned = await statusOf(captionedItem);
-    const empty = await statusOf({ ...uncaptionedVideo, caption_status: "empty" });
-    const missing = await statusOf(uncaptionedVideo);
-
-    expect([captioned.title, empty.title, missing.title]).toEqual([
-      "Captioned",
-      "Empty",
-      "No caption",
-    ]);
-    expect([captioned.variant, empty.variant, missing.variant]).toEqual([
-      "gallery-list-row__status--success",
-      "gallery-list-row__status--warning",
-      "gallery-list-row__status--muted",
-    ]);
-    // Three states, three different icons.
-    expect(new Set([captioned.icon, empty.icon, missing.icon]).size).toBe(3);
-  });
-
-  it("shows megapixels, aspect ratio, size, and modified date", () => {
+  it("shows dimensions, caption length, file size, and short modified date", () => {
     const { container } = render(
       <GalleryListRow item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
     );
 
-    // Resolution is one number per row, not a w × h pair to compare down the column.
-    expect(container.querySelector(".gallery-list-row__meta-item--megapixels")?.textContent).toBe(
-      "2.1 MP",
+    expect(container.querySelector(".gallery-list-row__meta-item--c1")?.textContent).toBe(
+      "1920 × 1080",
     );
-    expect(container.querySelector(".gallery-list-row__meta-item--aspect-ratio")?.textContent).toBe(
-      "16:9",
+    expect(container.querySelector(".gallery-list-row__meta-item--c2")?.textContent).toBe(
+      String(captionedItem.description!.length),
     );
-    expect(container.querySelector(".gallery-list-row__meta-item--size")?.textContent).toBe(
-      "2.4 MB",
-    );
-    expect(container.querySelector(".gallery-list-row__meta-item--modified")?.textContent).not.toBe(
-      "",
-    );
+    expect(container.querySelector(".gallery-list-row__meta-item--c3")?.textContent).toBe("2.4 MB");
+    expect(container.querySelector(".gallery-list-row__meta-item--c4")?.textContent).not.toBe("");
   });
 
-  it("keeps an empty column for a file fact the media item does not carry", () => {
+  it("keeps all four numeric columns even when a file lacks metadata", () => {
     const { container } = render(
       <GalleryListRow
-        item={{ ...captionedItem, width: null, height: null, size: null, modified_at: null }}
+        item={{
+          ...captionedItem,
+          description: null,
+          width: null,
+          height: null,
+          size: null,
+          modified_at: null,
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
 
-    // Dropping the cells would slide every later column out of the list's table.
     const cells = [...container.querySelectorAll(".gallery-list-row__meta-item")];
-    expect(cells).toHaveLength(5);
-    expect(cells.map((cell) => cell.textContent)).toEqual(["", "", "", "", ""]);
+    expect(cells).toHaveLength(4);
+    expect(cells.map((cell) => cell.textContent)).toEqual(["", "–", "", ""]);
   });
 
-  it("shows a video's length in seconds", () => {
+  it("falls back to duration when dimensions are absent (such as audio)", () => {
     const { container } = render(
       <GalleryListRow
-        item={{ ...uncaptionedVideo, duration: 5.4 }}
+        item={{
+          ...uncaptionedVideo,
+          media_type: "audio",
+          width: null,
+          height: null,
+          duration: 5.4,
+        }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
 
-    expect(container.querySelector(".gallery-list-row__meta-item--duration")?.textContent).toBe(
-      "5 s",
-    );
+    expect(container.querySelector(".gallery-list-row__meta-item--c1")?.textContent).toBe("5 s");
   });
 
   it("keeps the marker column for an item with no markers", () => {
@@ -196,19 +159,6 @@ describe("GalleryListRow", () => {
       "Caption issue",
       "Duplicate",
     ]);
-  });
-
-  it("puts the media type icon in front of the name", () => {
-    const iconOf = (item: GalleryItem) => {
-      const { container } = render(
-        <GalleryListRow item={item} onSelect={vi.fn<(path: string) => void>()} />,
-      );
-      const name = container.querySelector(".gallery-list-row__name");
-      expect(name?.firstElementChild).toHaveClass("gallery-list-row__name-icon");
-      return name?.querySelector("svg")?.innerHTML;
-    };
-
-    expect(iconOf(captionedItem)).not.toBe(iconOf(uncaptionedVideo));
   });
 
   it("marks a candidate", async () => {
@@ -247,10 +197,18 @@ describe("GalleryListRow", () => {
     expect(onSelect).toHaveBeenCalledWith(captionedItem.path);
   });
 
-  it("shows a leading checkbox and toggles instead of opening in selection mode", () => {
+  it("toggles selection directly from its checkbox or from clicking the row in selection mode", () => {
     const onSelect = vi.fn<(path: string) => void>();
     const onToggleSelect = vi.fn<(path: string) => void>();
-    const { container } = render(
+    const { rerender } = render(
+      <GalleryListRow item={captionedItem} onSelect={onSelect} onToggleSelect={onToggleSelect} />,
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: `Select ${captionedItem.name}` }));
+    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.path);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    rerender(
       <GalleryListRow
         item={captionedItem}
         onSelect={onSelect}
@@ -259,26 +217,9 @@ describe("GalleryListRow", () => {
       />,
     );
 
-    const row = container.querySelector(".gallery-list-row");
-    // The checkbox leads the row, ahead of the thumbnail, and the modifier is
-    // what opens the column for it.
-    expect(row).toHaveClass("gallery-list-row--selecting");
-    expect(row?.firstElementChild).toHaveClass("gallery-list-row__check");
-
     fireEvent.click(screen.getByRole("button", { name: `Select ${captionedItem.name}` }));
-    expect(onToggleSelect).toHaveBeenCalledWith(captionedItem.path);
+    expect(onToggleSelect).toHaveBeenCalledTimes(2);
     expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it("hides the checkbox outside selection mode", () => {
-    const { container } = render(
-      <GalleryListRow item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
-    );
-
-    const row = container.querySelector(".gallery-list-row");
-    expect(container.querySelector(".gallery-list-row__check")).toBeNull();
-    expect(row).not.toHaveClass("gallery-list-row--selecting");
-    expect(row?.firstElementChild).toHaveClass("gallery-list-row__thumb");
   });
 
   it("selects on Ctrl+click without opening the item", () => {
@@ -323,7 +264,6 @@ describe("GalleryListRow", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  // A row rendered without the handler predates the gesture; it must still open.
   it("falls back to opening when no selection handler is wired", () => {
     const onSelect = vi.fn<(path: string) => void>();
     render(<GalleryListRow item={captionedItem} onSelect={onSelect} />);
@@ -347,6 +287,10 @@ describe("GalleryListRow", () => {
 
     const row = screen.getByRole("button", { name: `Deselect ${captionedItem.name}` });
     expect(row).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("checkbox", { name: `Select ${captionedItem.name}` })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(container.querySelector(".gallery-list-row--selected")).toBeInTheDocument();
   });
 });

@@ -47,11 +47,10 @@ describe("App: search and filters", () => {
     expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
 
-    expect(screen.getByLabelText("1 of 2")).toHaveClass("folder-section__count");
-    expect(screen.getByLabelText("0 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("0 of 3 files");
   });
 
-  it("keeps the folder section header when a search matches no folder", async () => {
+  it("keeps the folder section landmark when a search matches no folder", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
@@ -70,9 +69,8 @@ describe("App: search and filters", () => {
     });
 
     expect(screen.getByRole("region", { name: "Subfolders" })).toBeInTheDocument();
-    expect(screen.getByLabelText("0 of 2")).toHaveClass("folder-section__count");
     expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    expect(screen.getByLabelText("1 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("1 of 3 files");
   });
 
   it("searches captions only and leaves subfolders unfiltered when name matching is off", async () => {
@@ -96,8 +94,7 @@ describe("App: search and filters", () => {
 
     expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Empty/ })).toBeInTheDocument();
-    expect(document.querySelector(".folder-section__count")).toHaveTextContent("2");
-    expect(screen.getByLabelText("1 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("1 of 3 files");
   });
 
   it("remembers each folder's filters", async () => {
@@ -117,10 +114,8 @@ describe("App: search and filters", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: "Filter media" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /Images \(\d+\)/ }));
-    await user.click(
-      await screen.findByRole("menuitemradio", { name: /ComfyUI candidates \(\d+\)/ }),
-    );
+    await user.click(await screen.findByRole("button", { name: /Images \(\d+\)/ }));
+    await user.click(await screen.findByRole("button", { name: /ComfyUI candidates \(\d+\)/ }));
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
@@ -154,7 +149,7 @@ describe("App: search and filters", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /With issues/i }));
+    await user.click(await screen.findByRole("button", { name: /With issues/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "No files with issues" })).toBeInTheDocument();
@@ -166,10 +161,9 @@ describe("App: search and filters", () => {
     installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
-    await user.click(screen.getByRole("button", { name: "Select waves.mp4" }));
-    expect(screen.getByLabelText("2 of 3")).toHaveClass("gallery-section__count");
+    await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select waves.mp4" }));
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("2selected");
 
     const searchbox = screen.getByRole("searchbox", {
       name: "Search files and folders by name or caption",
@@ -181,14 +175,16 @@ describe("App: search and filters", () => {
     });
 
     expect(screen.getByRole("button", { name: "Deselect sunset.png" })).toBeInTheDocument();
-    expect(screen.getByLabelText("1 of 1")).toHaveClass("gallery-section__count");
+    const bar = screen.getByRole("toolbar", { name: "Selection" });
+    expect(bar).toHaveTextContent("1selected");
+    expect(bar).toHaveTextContent("1 hidden by filters");
 
     await user.clear(searchbox);
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Deselect waves.mp4" })).toBeInTheDocument();
     });
-    expect(screen.getByLabelText("2 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("2selected");
   });
 
   it("drops the selection when another folder is opened", async () => {
@@ -196,14 +192,15 @@ describe("App: search and filters", () => {
     installMockBackend();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Select" }));
-    await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Select sunset.png" }));
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Vacation/ }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
     });
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Exit selection mode" })).not.toBeInTheDocument();
   });
 
@@ -236,8 +233,7 @@ describe("App: search and filters", () => {
 
     expect(screen.queryByRole("button", { name: /Vacation/ })).not.toBeInTheDocument();
     expect(screen.queryByText("No matches")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Media" })).toBeInTheDocument();
-    expect(document.querySelector(".gallery-section__count")).toHaveTextContent("0");
+    expect(screen.getByRole("region", { name: "Media" })).toBeInTheDocument();
     expect(
       screen.getByText(
         "This folder has no supported image, video, or audio files. Drop compatible files here to import them.",

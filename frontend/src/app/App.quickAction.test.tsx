@@ -207,8 +207,7 @@ describe("App: quick action bar", () => {
       renderApp();
       await waitForHomeFolder();
 
-      await user.click(screen.getByRole("button", { name: "Select" }));
-      await user.click(screen.getByRole("button", { name: "Select sunset.png" }));
+      await user.click(screen.getByRole("checkbox", { name: "Select sunset.png" }));
       await openQuickAction(user);
       const palette = await screen.findByRole("dialog", { name: "Quick actions" });
       await user.type(within(palette).getByRole("combobox"), query);
@@ -261,7 +260,7 @@ describe("App: quick action bar", () => {
       expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
-    expect(screen.getByLabelText("3 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("3selected");
   });
 
   it("offers the reset only once a filter is on, then restores every file", async () => {

@@ -8,10 +8,16 @@ export interface PackedMasonryCard<T> {
 
 export interface PackedMasonryLayout<T> {
   cards: PackedMasonryCard<T>[];
+  lanes: PackedMasonryCard<T>[][];
   columnCount: number;
   totalHeight: number;
 }
 
+/**
+ * Shortest-column masonry: each item goes into the leftmost shortest lane so tall portraits do not
+ * open large voids in neighboring columns. Each lane is kept in ascending `top` order for binary
+ * search visibility queries.
+ */
 export function packColumnMasonry<T>(
   items: readonly T[],
   options: {
@@ -21,15 +27,23 @@ export function packColumnMasonry<T>(
   },
 ): PackedMasonryLayout<T> {
   const columnCount = Math.max(1, options.columnCount);
-  if (items.length === 0) return { cards: [], columnCount, totalHeight: 0 };
+  const lanes: PackedMasonryCard<T>[][] = Array.from({ length: columnCount }, () => []);
+  if (items.length === 0) return { cards: [], lanes, columnCount, totalHeight: 0 };
 
   const columnHeights = Array.from({ length: columnCount }, () => 0);
   const cards = items.map((item, index) => {
-    const lane = index % columnCount;
+    let lane = 0;
+    for (let candidate = 1; candidate < columnCount; candidate += 1) {
+      if (columnHeights[candidate] < columnHeights[lane] - 0.5) {
+        lane = candidate;
+      }
+    }
     const height = Math.max(0, options.heightOf(item, index));
     const top = columnHeights[lane];
     columnHeights[lane] = top + height + options.gap;
-    return { item, index, lane, top, height };
+    const card: PackedMasonryCard<T> = { item, index, lane, top, height };
+    lanes[lane].push(card);
+    return card;
   });
 
   const totalHeight = Math.max(
@@ -37,26 +51,16 @@ export function packColumnMasonry<T>(
     ...columnHeights.map((height) => (height > 0 ? height - options.gap : 0)),
   );
 
-  return { cards, columnCount, totalHeight };
+  return { cards, lanes, columnCount, totalHeight };
 }
 
-function laneLength(count: number, lane: number, columnCount: number): number {
-  return Math.max(0, Math.ceil((count - lane) / columnCount));
-}
-
-function firstBelow<T>(
-  cards: readonly PackedMasonryCard<T>[],
-  lane: number,
-  columnCount: number,
-  length: number,
-  start: number,
-): number {
+function firstBelowInLane<T>(laneCards: readonly PackedMasonryCard<T>[], start: number): number {
   let low = 0;
-  let high = length;
+  let high = laneCards.length;
 
   while (low < high) {
     const middle = (low + high) >> 1;
-    const card = cards[lane + middle * columnCount];
+    const card = laneCards[middle];
     if (card.top + card.height > start) {
       high = middle;
     } else {
@@ -71,15 +75,12 @@ export function visibleMasonryCards<T>(
   layout: PackedMasonryLayout<T>,
   view: { start: number; end: number },
 ): PackedMasonryCard<T>[] {
-  const { cards, columnCount } = layout;
   const visible: PackedMasonryCard<T>[] = [];
 
-  for (let lane = 0; lane < columnCount; lane += 1) {
-    const length = laneLength(cards.length, lane, columnCount);
-    const first = firstBelow(cards, lane, columnCount, length, view.start);
-
-    for (let slot = first; slot < length; slot += 1) {
-      const card = cards[lane + slot * columnCount];
+  for (const laneCards of layout.lanes) {
+    const first = firstBelowInLane(laneCards, view.start);
+    for (let slot = first; slot < laneCards.length; slot += 1) {
+      const card = laneCards[slot];
       if (card.top >= view.end) break;
       visible.push(card);
     }

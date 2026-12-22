@@ -1,7 +1,13 @@
 import { Button } from "@/shared/ui/Button";
 import { DEFAULT_SORT, sortOptionLabel, type SortOption } from "@/features/gallery/lib/query";
-import { SORT_FIELDS, sortDirectionIcon, sortFieldOf } from "@/features/gallery/lib/sortMenu";
+import {
+  SORT_FIELDS,
+  sortDirectionIcon,
+  sortFieldOf,
+  sortShortLabel,
+} from "@/features/gallery/lib/sortMenu";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import { iconChevronsUpDown } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Menu, MenuGroup, MenuItem } from "@/shared/ui/Menu";
 import { Tooltip } from "@/shared/ui/Tooltip";
@@ -13,7 +19,7 @@ interface ToolbarSortMenuProps {
   onChange: (value: SortOption) => void;
 }
 
-/** An icon showing direction; the menu picks a field, then a direction. */
+/** Shows the active sort order; shrinks to its icon when the toolbar narrows. */
 export function ToolbarSortMenu({
   value,
   defaultValue = DEFAULT_SORT,
@@ -27,19 +33,21 @@ export function ToolbarSortMenu({
     <div ref={rootRef} className="toolbar__sort-menu">
       <Tooltip content={`Sorted by ${sortOptionLabel(value)}`}>
         <Button
-          iconOnly
           icon={sortDirectionIcon(value)}
+          iconEnd={iconChevronsUpDown}
           className={classNames(
-            "toolbar__sort-menu-trigger",
+            "toolbar__sort-menu-trigger toolbar__lean",
             value !== defaultValue && "toolbar__sort-menu-trigger--sorted",
           )}
           aria-label="Sort media"
           {...triggerProps}
-        />
+        >
+          <span className="toolbar__word">{sortShortLabel(value)}</span>
+        </Button>
       </Tooltip>
 
-      {/* Stays open like the filter menu, so a field and then its direction take two clicks. */}
-      <Menu menu={menu} label="Sort">
+      {/* Stays open so picking a field and then its direction takes two clicks. */}
+      <Menu menu={menu} label="Sort" placement="bottom-end">
         <MenuGroup label="Sort by">
           {SORT_FIELDS.map((field) => (
             <MenuItem

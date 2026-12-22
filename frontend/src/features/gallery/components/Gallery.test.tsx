@@ -4,9 +4,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as captionStatus from "@/features/gallery/lib/captionStatus";
 import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
+import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { galleryLayoutFor } from "@/features/gallery/lib/layout";
 import {
   CARD_BORDER_PX,
+  galleryColumnCount,
   galleryColumnWidth,
   largeCardHeight,
 } from "@/features/gallery/lib/cardGeometry";
@@ -163,8 +165,7 @@ function expectMasonryGeometry(
   captionLines: number = CAPTION_LINES,
 ): void {
   const layout = galleryLayoutFor("large");
-  const minColumnWidth = layout.minColumnWidth ?? 0;
-  const columnCount = Math.max(1, Math.floor((width + layout.gap) / (minColumnWidth + layout.gap)));
+  const columnCount = galleryColumnCount(width, PICTURE_SIZE_DEFAULT, layout.gap);
   const columnWidth = galleryColumnWidth(width, columnCount, layout.gap);
   const cells = [...container.querySelectorAll(".gallery-masonry-item")] as HTMLElement[];
 
@@ -176,7 +177,10 @@ function expectMasonryGeometry(
 
   items.forEach((item, index) => {
     const cell = cells[index];
-    const lane = index % columnCount;
+    let lane = 0;
+    for (let candidate = 1; candidate < columnCount; candidate++) {
+      if (laneTops[candidate] < laneTops[lane] - 0.5) lane = candidate;
+    }
     const height = largeCardHeight(item, columnWidth, captionLines);
 
     expect(cell.dataset.lane).toBe(String(lane));
@@ -189,7 +193,7 @@ function expectMasonryGeometry(
     const body = Number.parseFloat(cell.style.getPropertyValue("--card-body-h"));
     expect(2 * CARD_BORDER_PX + media + body).toBeCloseTo(height);
 
-    laneTops[lane] = laneTops[lane] + height + layout.gap;
+    laneTops[lane] = laneTops[lane] + height + layout.gapY;
   });
 }
 
@@ -335,7 +339,7 @@ describe("Gallery", () => {
     expect(cardRenderSpy.mock.calls.map(([item]) => item.path)).toEqual([imageItem.path]);
   });
 
-  it("packs large cards into sorted columns without row-height gaps", () => {
+  it("packs large cards into shortest-column masonry without row-height gaps", () => {
     const { container } = render(
       withGallerySelection(
         <main className="main">
@@ -350,17 +354,10 @@ describe("Gallery", () => {
 
     expectMasonryGeometry(container, LARGE_ITEMS, 1000);
 
-    // Three lanes, so the fourth card sits under the first rather than under the
-    // tall portrait beside it.
+    // At 1000px with pictureSize=268, 4 columns fit on row 1; test a 5th card stacking under the
+    // shortest lane (lane 0 landscape, not lane 1 tall portrait).
     const cells = [...container.querySelectorAll(".gallery-masonry-item")] as HTMLElement[];
-    expect(cells.map((cell) => cell.dataset.lane)).toEqual(["0", "1", "2", "0"]);
-    expect(Number.parseFloat(cells[3].style.top)).toBeLessThan(
-      largeCardHeight(
-        LARGE_ITEMS[1],
-        galleryColumnWidth(1000, 3, galleryLayoutFor("large").gap),
-        CAPTION_LINES,
-      ),
-    );
+    expect(cells.map((cell) => cell.dataset.lane)).toEqual(["0", "1", "2", "3"]);
   });
 
   it("packs large cards without the caption when its lines are off", () => {
@@ -400,11 +397,11 @@ describe("Gallery", () => {
 
       expectMasonryGeometry(container, LARGE_ITEMS, 1000);
 
-      // Narrow enough to drop a column: nothing may survive from the old width.
-      stubClientWidth(640);
+      // Narrow enough to drop columns: nothing may survive from the old width.
+      stubClientWidth(520);
       act(() => observers.fire());
 
-      expectMasonryGeometry(container, LARGE_ITEMS, 640);
+      expectMasonryGeometry(container, LARGE_ITEMS, 520);
 
       const cells = [...container.querySelectorAll(".gallery-masonry-item")] as HTMLElement[];
       expect(cells.map((cell) => cell.dataset.lane)).toEqual(["0", "1", "0", "1"]);
@@ -509,19 +506,24 @@ describe("Gallery", () => {
       );
       const main = container.querySelector("main.main") as HTMLElement;
       scrollMain(main, 100);
+      const secondTop = () =>
+        Number.parseFloat(
+          (container.querySelectorAll(".gallery-justified-item")[1] as HTMLElement).style.top,
+        );
+      const before = secondTop();
 
-      // One column puts the second card on the second row, 340px lower in the suite's mock.
-      stubClientWidth(180);
+      stubClientWidth(220);
       act(() => observers.fire());
 
-      expect(container.querySelectorAll(".gallery-row")).toHaveLength(2);
-      expect(main.scrollTop).toBe(440);
+      const after = secondTop();
+      expect(after).toBeGreaterThan(before);
+      expect(main.scrollTop).toBe(100 + after - before);
     } finally {
       observers.restore();
     }
   });
 
-  it("changes the column count before the browser paints the resized gallery", () => {
+  it("reflows the justified grid before the browser paints the resized gallery", () => {
     const observers = captureResizeObservers();
     const actEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 
@@ -537,23 +539,23 @@ describe("Gallery", () => {
           </main>,
         ),
       );
-      const columns = () =>
-        (container.querySelector(".gallery-row") as HTMLElement).style.gridTemplateColumns;
-      const before = columns();
+      const secondTop = () =>
+        (container.querySelectorAll(".gallery-justified-item")[1] as HTMLElement).style.top;
+      const before = secondTop();
 
       // As the browser runs it: no act() around the callback, nothing flushed afterwards.
       Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
-      stubClientWidth(320);
+      stubClientWidth(220);
       observers.fire();
 
-      expect(columns()).not.toBe(before);
+      expect(secondTop()).not.toBe(before);
     } finally {
       Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
       observers.restore();
     }
   });
 
-  it("keeps small mode on equal-width columns", () => {
+  it("packs pictures-only tiles into justified equal-height rows", () => {
     const { container } = render(
       withGallerySelection(
         <main className="main">
@@ -566,8 +568,10 @@ describe("Gallery", () => {
       ),
     );
 
-    const row = container.querySelector(".gallery-row") as HTMLElement;
-    expect(row.style.gridTemplateColumns).toContain("repeat");
+    const tiles = [...container.querySelectorAll(".gallery-justified-item")] as HTMLElement[];
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0].style.top).toBe(tiles[1].style.top);
+    expect(tiles[0].style.height).toBe(tiles[1].style.height);
   });
 
   it("puts one item per row in list mode", () => {

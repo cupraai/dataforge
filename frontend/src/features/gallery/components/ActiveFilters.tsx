@@ -1,4 +1,3 @@
-import { Button } from "@/shared/ui/Button";
 import {
   RANGE_AXES,
   formatRange,
@@ -16,6 +15,8 @@ import {
   fileFilterLabel,
 } from "@/features/gallery/lib/filters";
 import { iconFilterX, iconX } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 
 const RANGE_CHIP_NAMES: Record<RangeAxis, string> = {
@@ -39,9 +40,30 @@ interface ActiveFiltersProps {
   onRangeChange: (axis: RangeAxis, range: GalleryRange | null) => void;
   /** Every axis and range; the search has its own clear button. */
   onClearFilters: () => void;
+  /** Inline inside the toolbar: single-line overflow clip, without a redundant clear-all icon. */
+  inline?: boolean;
 }
 
-/** A chip per active filter to remove it; the Media count already says how many files match. */
+function FilterChip({
+  label,
+  ariaLabel,
+  onRemove,
+}: {
+  label: string;
+  ariaLabel: string;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="filter-chip">
+      <button type="button" className="filter-chip__btn" aria-label={ariaLabel} onClick={onRemove}>
+        <span className="filter-chip__label">{label}</span>
+        <Icon icon={iconX} className="filter-chip__x" />
+      </button>
+    </span>
+  );
+}
+
+/** One removable chip per active filter. */
 export function ActiveFilters({
   filter,
   mediaTypeFilter,
@@ -56,6 +78,7 @@ export function ActiveFilters({
   onExtensionFilterChange,
   onRangeChange,
   onClearFilters,
+  inline = false,
 }: ActiveFiltersProps) {
   const activeRanges = RANGE_AXES.flatMap((axis) => {
     const range = ranges[axis];
@@ -68,83 +91,67 @@ export function ActiveFilters({
     aspectFilter !== null ||
     extensionFilter !== null ||
     activeRanges.length > 0;
-  if (!anyFilter) return null;
-  const captionLabel = FILTER_OPTIONS.find((option) => option.value === filter)?.label;
-  const mediaTypeLabel = MEDIA_TYPE_FILTER_OPTIONS.find(
-    (option) => option.value === mediaTypeFilter,
-  )?.label;
+  if (!anyFilter && !inline) return null;
+
+  const captionLabel = FILTER_OPTIONS.find((option) => option.value === filter)?.label ?? filter;
+  const mediaTypeLabel =
+    MEDIA_TYPE_FILTER_OPTIONS.find((option) => option.value === mediaTypeFilter)?.label ??
+    mediaTypeFilter;
   const extensionLabel = extensionFilter ? extensionFilter.replace(/^\./, "").toUpperCase() : null;
 
   return (
-    <div className="active-filters">
-      {filter !== "all" && (
-        <Button
-          iconEnd={iconX}
-          onClick={() => onFilterChange("all")}
-          aria-label={`Remove caption filter: ${captionLabel}`}
-          variant="primary"
-          size="xs"
-        >
-          {captionLabel}
-        </Button>
-      )}
+    <div
+      className={classNames("active-filters", inline && "active-filters--inline")}
+      onBlur={(event) => {
+        if (inline) event.currentTarget.scrollTop = 0;
+      }}
+    >
       {mediaTypeFilter !== "all" && (
-        <Button
-          iconEnd={iconX}
-          onClick={() => onMediaTypeFilterChange("all")}
-          aria-label={`Remove media type filter: ${mediaTypeLabel}`}
-          variant="primary"
-          size="xs"
-        >
-          {mediaTypeLabel}
-        </Button>
+        <FilterChip
+          label={mediaTypeLabel}
+          ariaLabel={`Remove media type filter: ${mediaTypeLabel}`}
+          onRemove={() => onMediaTypeFilterChange("all")}
+        />
+      )}
+      {filter !== "all" && (
+        <FilterChip
+          label={captionLabel}
+          ariaLabel={`Remove caption filter: ${captionLabel}`}
+          onRemove={() => onFilterChange("all")}
+        />
       )}
       {fileFilter !== "all" && (
-        <Button
-          iconEnd={iconX}
-          onClick={() => onFileFilterChange("all")}
-          aria-label={`Remove file filter: ${fileFilterLabel(fileFilter)}`}
-          variant="primary"
-          size="xs"
-        >
-          {fileFilterLabel(fileFilter)}
-        </Button>
+        <FilterChip
+          label={fileFilterLabel(fileFilter)}
+          ariaLabel={`Remove file filter: ${fileFilterLabel(fileFilter)}`}
+          onRemove={() => onFileFilterChange("all")}
+        />
       )}
       {aspectFilter && onAspectFilterChange && (
-        <Button
-          iconEnd={iconX}
-          onClick={() => onAspectFilterChange(null)}
-          aria-label={`Remove aspect ratio filter: ${aspectFilter}`}
-          variant="primary"
-          size="xs"
-        >
-          {`Aspect ${aspectFilter}`}
-        </Button>
+        <FilterChip
+          label={`Aspect ${aspectFilter}`}
+          ariaLabel={`Remove aspect ratio filter: ${aspectFilter}`}
+          onRemove={() => onAspectFilterChange(null)}
+        />
       )}
       {extensionLabel && onExtensionFilterChange && (
-        <Button
-          iconEnd={iconX}
-          onClick={() => onExtensionFilterChange(null)}
-          aria-label={`Remove format filter: ${extensionLabel}`}
-          variant="primary"
-          size="xs"
-        >
-          {extensionLabel}
-        </Button>
+        <FilterChip
+          label={extensionLabel}
+          ariaLabel={`Remove format filter: ${extensionLabel}`}
+          onRemove={() => onExtensionFilterChange(null)}
+        />
       )}
       {activeRanges.map(({ axis, range }) => (
-        <Button
-          iconEnd={iconX}
+        <FilterChip
           key={axis}
-          onClick={() => onRangeChange(axis, null)}
-          aria-label={`Remove ${RANGE_CHIP_NAMES[axis]} range: ${formatRange(axis, range)}`}
-          variant="primary"
-          size="xs"
-        >
-          {formatRange(axis, range)}
-        </Button>
+          label={formatRange(axis, range)}
+          ariaLabel={`Remove ${RANGE_CHIP_NAMES[axis]} range: ${formatRange(axis, range)}`}
+          onRemove={() => onRangeChange(axis, null)}
+        />
       ))}
-      <IconButton icon={iconFilterX} label="Clear filters" onClick={onClearFilters} size="xs" />
+      {!inline && anyFilter && (
+        <IconButton icon={iconFilterX} label="Clear filters" onClick={onClearFilters} size="xs" />
+      )}
     </div>
   );
 }

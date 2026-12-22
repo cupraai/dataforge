@@ -125,7 +125,7 @@ describe("GalleryItemDialog", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: /ComfyUI/ }));
+    await user.click(await screen.findByRole("button", { name: "Show workflow" }));
 
     const prompts = await screen.findByRole("dialog", { name: "ComfyUI workflow" });
     expect(within(prompts).getByText("a mountain lake at sunrise")).toBeInTheDocument();
@@ -175,9 +175,10 @@ describe("GalleryItemDialog", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     const meta = within(dialog).getByLabelText("Media details");
-    const heading = within(dialog).getByText("Caption").parentElement!;
+    const footer = dialog.querySelector(".gallery-item-dialog__caption-foot") as HTMLElement;
 
-    expect(within(heading).getByText("~7 tokens")).toBeInTheDocument();
+    expect(within(footer).getByText("~7 tokens")).toBeInTheDocument();
+    expect(within(footer).getByText("5 words")).toBeInTheDocument();
     expect(meta).not.toHaveTextContent("tokens");
     expect(dialog).not.toHaveTextContent("Characters");
 
@@ -186,7 +187,7 @@ describe("GalleryItemDialog", () => {
     await user.type(captionInput, "Short");
 
     await waitFor(() => {
-      expect(within(heading).getByText("~2 tokens")).toBeInTheDocument();
+      expect(within(footer).getByText("~2 tokens")).toBeInTheDocument();
     });
   });
 
@@ -466,12 +467,12 @@ describe("GalleryItemDialog", () => {
       const user = userEvent.setup();
       renderDocked();
       const edge = await screen.findByRole("separator", { name: "Caption inspector width" });
-      expect(edge).toHaveAttribute("aria-valuenow", "380");
+      expect(edge).toHaveAttribute("aria-valuenow", "376");
 
       edge.focus();
       await user.keyboard("{ArrowLeft}");
-      expect(edge).toHaveAttribute("aria-valuenow", "400");
-      expect(localStorage.getItem("workspace-inspector-width")).toBe("400");
+      expect(edge).toHaveAttribute("aria-valuenow", "396");
+      expect(localStorage.getItem("workspace-inspector-width")).toBe("396");
 
       await user.keyboard("{ArrowLeft>8/}");
       expect(edge).toHaveAttribute("aria-valuenow", "520");
@@ -491,8 +492,7 @@ describe("GalleryItemDialog", () => {
       expect(panel).toHaveStyle({ "--inspector-width": "460px" });
     });
 
-    it("opens as a dialog with paging and the caption below the docking width", async () => {
-      // Mirrors the stylesheet's breakpoint, which useMediaQuery reads through matchMedia.
+    it("keeps paging and the caption accessible as an overlay inspector on narrow screens", async () => {
       vi.stubGlobal("matchMedia", (query: string) => ({
         matches: 800 <= Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
         media: query,
@@ -501,17 +501,13 @@ describe("GalleryItemDialog", () => {
       }));
       renderDocked();
 
-      const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
-      expect(within(dialog).getByRole("button", { name: "Previous item" })).toBeInTheDocument();
-      expect(within(dialog).getByRole("button", { name: "Next item" })).toBeInTheDocument();
-      expect(within(dialog).getByText("1 / 2")).toBeInTheDocument();
+      const panel = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      expect(within(panel).getByRole("button", { name: "Previous item" })).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Next item" })).toBeInTheDocument();
+      expect(within(panel).getByText("1 / 2")).toBeInTheDocument();
       expect(
-        within(dialog).getByRole("textbox", { name: "Caption for sunset.png" }),
+        within(panel).getByRole("textbox", { name: "Caption for sunset.png" }),
       ).toBeInTheDocument();
-      expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("separator", { name: "Caption inspector width" }),
-      ).not.toBeInTheDocument();
     });
   });
 
@@ -1055,13 +1051,8 @@ describe("GalleryItemDialog", () => {
     const findings = within(dialog).getByRole("region", {
       name: "Caption findings for sunset.png",
     });
-    // Collapsed, the first finding still shows, so a review pass needs no click to read it.
+    // Every finding renders directly on the card, so a review pass needs no extra click.
     expect(findings).toHaveTextContent('Replace "lake" with "river".');
-    expect(findings).not.toHaveTextContent("Caption is under 8 words.");
-
-    await user.click(
-      within(findings).getByRole("button", { name: /1 suggested change · 1 rule hit/ }),
-    );
     expect(findings).toHaveTextContent("Caption is under 8 words.");
 
     (document.activeElement as HTMLElement | null)?.blur();
@@ -1113,7 +1104,6 @@ describe("GalleryItemDialog", () => {
       });
 
     it("shows the file's quality findings above the caption, in the tone of the worst", async () => {
-      const user = userEvent.setup();
       renderWithProviders(
         <GalleryItemDialog
           items={[noisy()]}
@@ -1127,11 +1117,8 @@ describe("GalleryItemDialog", () => {
 
       const card = await screen.findByRole("region", { name: "Quality findings for sunset.png" });
       expect(card).toHaveClass("findings-card--error");
-      // Collapsed, it reads the worst finding, which sets the card's tone.
-      expect(within(card).getByText("Too dark to train.")).toBeInTheDocument();
-
-      await user.click(within(card).getByRole("button", { name: /2 quality findings/ }));
-      expect(within(card).getByText(/Noisy/)).toBeInTheDocument();
+      expect(within(card).getByText(/Too dark to train\./)).toBeInTheDocument();
+      expect(within(card).getByText(/Noisy\./)).toBeInTheDocument();
     });
 
     it("keeps the file, clearing its findings, and opens the review from the card", async () => {
@@ -1195,36 +1182,36 @@ describe("GalleryItemDialog", () => {
     );
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await within(dialog).findByRole("button", { name: /with its backup$/ });
-    const actionRow = within(dialog).getByRole("button", {
-      name: "Compare the caption for sunset.png with its backup",
-    }).parentElement!;
-    const labels = () =>
-      [...actionRow.querySelectorAll("button")].map((button) => button.textContent);
+    const actionRow = dialog.querySelector(".gallery-item-dialog__caption-actions") as HTMLElement;
+    const ariaLabels = () =>
+      [...actionRow.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"));
 
-    // They lead the header, ahead of the file actions every item has.
-    const preview = within(dialog).getByRole("button", { name: "Open in image preview" });
+    // Duplicate and candidate findings sit on tinted cards above the caption label.
+    const label = within(dialog).getByText("Caption", { selector: "label" });
     for (const name of ["Review candidate for sunset.png", "Resolve duplicate for sunset.png"]) {
       const button = within(dialog).getByRole("button", { name });
-      expect(button.closest("header")).not.toBeNull();
-      expect(
-        button.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(button.closest(".findings-card")).not.toBeNull();
+      expect(button.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(labels()).toEqual(["Compare", "Copy"]);
+    expect(ariaLabels()).toEqual(["Compare the caption for sunset.png with its backup", "Copy"]);
     // The issue's own actions sit on its card, above the caption label.
     const card = within(dialog).getByRole("region", { name: "Caption findings for sunset.png" });
     expect(
       within(card).getByRole("button", { name: "Review caption issue for sunset.png" }),
     ).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Resolve" })).toBeInTheDocument();
-    const label = within(dialog).getByText("Caption", { selector: "label" });
     expect(card.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    // The comparison hides the caption the issue is about, and Restoring takes Copy's slot.
+    // Toggling compare shows Restore inside the in-place diff overlay while keeping the toolbar.
     await userEvent
       .setup()
       .click(within(actionRow).getByRole("button", { name: /with its backup$/ }));
-    expect(labels()).toEqual(["Back to editing", "Restore"]);
+    expect(
+      within(dialog).getByRole("button", { name: "Back to editing the caption for sunset.png" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(dialog).getByRole("button", { name: "Restore the backed up caption for sunset.png" }),
+    ).toBeInTheDocument();
   });
 
   describe("caption backup", () => {
@@ -1256,9 +1243,7 @@ describe("GalleryItemDialog", () => {
       await user.click(compare);
 
       expect(compare).toHaveAccessibleName("Back to editing the caption for sunset.png");
-      expect(compare).toHaveTextContent("Back to editing");
-      // Copy acts on the editor's text, which the comparison hides.
-      expect(within(dialog).queryByRole("button", { name: /Copy/ })).toBeNull();
+      expect(compare).toHaveAttribute("aria-pressed", "true");
       const region = within(dialog).getByRole("region", {
         name: "Caption compared with its backup for sunset.png",
       });
@@ -1303,7 +1288,8 @@ describe("GalleryItemDialog", () => {
           { baseRevision: null },
         ),
       );
-      expect(compare).toHaveTextContent("Compare");
+      expect(compare).toHaveAccessibleName("Compare the caption for sunset.png with its backup");
+      expect(compare).toHaveAttribute("aria-pressed", "false");
       expect(within(dialog).queryByRole("region", { name: /compared with its backup/ })).toBeNull();
       expect(within(dialog).getByRole("textbox", { name: "Caption for sunset.png" })).toHaveValue(
         "The caption as it was backed up",

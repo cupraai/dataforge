@@ -1,60 +1,36 @@
-import { IconButton } from "@/shared/ui/IconButton";
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import {
+  PICTURE_SIZE_DEFAULT,
+  PICTURE_SIZE_MAX,
+  PICTURE_SIZE_MIN,
+} from "@/features/gallery/hooks/usePictureSize";
+import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
+import {
+  searchRegexError,
   type FileFilter,
+  type GalleryRange,
+  type GalleryRanges,
   type ItemFilter,
   type MediaTypeFilter,
+  type RangeAxis,
   type SortOption,
 } from "@/features/gallery/lib/query";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import {
-  iconArchive,
-  iconFileBraces,
-  iconFileText,
-  iconFolder,
-  iconMessageCheck,
-  iconMessageWarning,
-  iconImages,
-  iconRegex,
-  iconSearch,
-  iconFile,
-  iconX,
-  type AppIcon,
-} from "@/shared/icons";
-import { useToolbarCompactMode } from "@/features/gallery/hooks/useToolbarCompactMode";
-import { searchRegexError } from "@/features/gallery/lib/query";
-import { ToolbarCompactContext } from "@/features/gallery/lib/toolbarCompact";
+import { iconAsterisk, iconFile, iconImage, iconSearch, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
+import type { CardBadgeMode, GalleryDisplayMode } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
 import { ShortcutHint } from "@/shared/ui/ShortcutKeys";
-import { JobsButton } from "@/features/jobs/components/JobsButton";
-import { NotificationsButton } from "@/shared/notifications/NotificationsButton";
-import { StatsButton } from "./StatsButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { ActiveFilters } from "./ActiveFilters";
+import { GalleryDisplayMenu } from "./GalleryDisplayMenu";
 import { ToolbarFilterMenu, type RangeControls } from "./ToolbarFilterMenu";
 import { ToolbarSortMenu } from "./ToolbarSortMenu";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
-import type { FolderInstructionsResponse } from "@/shared/types";
-import { instructionFileSummary } from "@/shared/lib/instructionFileState";
-import { RollingNumber } from "@/shared/ui/RollingNumber";
-import { SystemSpecsButton } from "@/features/automation/components/SystemSpecsButton";
 
 interface ToolbarProps {
-  /** Folder actions placed between the stats and the view controls. */
-  actions?: ReactNode;
-  /** Left out where the view has no folders of its own, as in the Starred gallery. */
-  subfolderCount?: number;
-  fileCount: number;
-  captionedCount: number;
-  issueCount?: number;
-  instructions?: FolderInstructionsResponse | null;
-  hasCaptionBackup?: boolean;
-  /** Opens the folder instructions on the marker's own tab. */
-  onOpenInstructions?: (tab: InstructionKind) => void;
-  onRestoreCaptions?: () => void;
-  statsLoading?: boolean;
   searchQuery: string;
   searchRegex: boolean;
   searchNames: boolean;
@@ -66,10 +42,15 @@ interface ToolbarProps {
   mediaTypeFilterCounts: Record<MediaTypeFilter, number>;
   fileFilter: FileFilter;
   fileFilterCounts: Record<FileFilter, number>;
-  statsOpen?: boolean;
-  onToggleStats?: () => void;
-  /** In the redesigned frame stats and app-wide buttons live in the top bar and status bar. */
-  showChrome?: boolean;
+  aspectFilter?: string | null;
+  extensionFilter?: string | null;
+  filteredCount?: number;
+  displayMode?: GalleryDisplayMode;
+  onDisplayModeChange?: (value: GalleryDisplayMode) => void;
+  badges?: CardBadgeMode;
+  onBadgesChange?: (value: CardBadgeMode) => void;
+  pictureSize?: number;
+  onPictureSizeChange?: (value: number) => void;
   onSearchQueryChange: (value: string) => void;
   onSearchRegexChange: (value: boolean) => void;
   onSearchNamesChange: (value: boolean) => void;
@@ -77,16 +58,13 @@ interface ToolbarProps {
   onFilterChange: (value: ItemFilter) => void;
   onMediaTypeFilterChange: (value: MediaTypeFilter) => void;
   onFileFilterChange: (value: FileFilter) => void;
+  onAspectFilterChange?: (value: string | null) => void;
+  onExtensionFilterChange?: (value: string | null) => void;
+  onRangeChange?: (axis: RangeAxis, range: GalleryRange | null) => void;
+  onResetFilters?: () => void;
   rangeControls: RangeControls;
-}
-
-interface ToolbarSearchProps {
-  value: string;
-  regex: boolean;
-  names: boolean;
-  onQueryChange: (value: string) => void;
-  onRegexChange: (value: boolean) => void;
-  onNamesChange: (value: boolean) => void;
+  /** Optional trailing slot, unused in the Files view. */
+  trailing?: ReactNode;
 }
 
 function searchLabel(names: boolean): string {
@@ -100,17 +78,22 @@ function ToolbarSearch({
   onQueryChange,
   onRegexChange,
   onNamesChange,
-}: ToolbarSearchProps) {
+}: {
+  value: string;
+  regex: boolean;
+  names: boolean;
+  onQueryChange: (value: string) => void;
+  onRegexChange: (value: boolean) => void;
+  onNamesChange: (value: boolean) => void;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [focused, setFocused] = useState(false);
   const errorId = useId();
   const hasValue = value.trim().length > 0;
-  const expanded = focused || value.length > 0;
-  // Checked on every keystroke, not the deferred filter value, so the field reacts at once.
+  // Checked on every keystroke so an invalid pattern flags immediately.
   const regexError = regex ? searchRegexError(value) : null;
   const errorText = regexError && `Invalid regular expression: ${regexError}`;
 
-  const openSearch = () => {
+  const focusSearch = () => {
     const input = inputRef.current;
     if (!input) return;
     input.focus();
@@ -120,168 +103,154 @@ function ToolbarSearch({
   useGlobalShortcut(
     SHORTCUTS.search,
     (event) => {
-      // A typed slash belongs to whatever field has focus; only the Ctrl+F chord reaches in.
+      // A typed slash belongs to whatever field has focus; only Ctrl+F reaches in.
       if (event.key === "/" && isEditableTarget(event)) return false;
-      openSearch();
+      focusSearch();
     },
     { inEditable: true },
   );
 
   return (
     <Tooltip
-      // The error stays up until the pattern compiles; it is the field's only explanation.
       open={Boolean(errorText)}
-      content={
-        errorText ? (
-          <span className="toolbar__search-error">{errorText}</span>
-        ) : (
-          <span className="toolbar__search-help">
-            <ShortcutHint shortcut={SHORTCUTS.search}>{searchLabel(false)}</ShortcutHint>
-            <span>
-              <Icon icon={iconFile} /> Include file and folder names
-            </span>
-            <span>
-              <Icon icon={iconRegex} /> Use regular expressions
-            </span>
-          </span>
-        )
-      }
-      disabled={!errorText && expanded && focused}
+      content={<span className="toolbar__search-error">{errorText}</span>}
+      disabled={!errorText}
     >
-      {/* oxlint-disable-next-line
-          jsx-a11y/click-events-have-key-events,
-          jsx-a11y/no-noninteractive-element-interactions
-          -- focusing the input expands it */}
-      <label
+      <span
         className={classNames(
           "toolbar__search",
-          expanded ? "toolbar__search--expanded" : "toolbar__search--collapsed",
+          regex && "toolbar__search--mono",
+          !names && "toolbar__search--captions-only",
           hasValue && "toolbar__search--filtering",
           errorText && "toolbar__search--invalid",
         )}
-        // Drives how far the expanded field grows; the width itself is clamped in CSS.
-        style={{ "--toolbar-search-length": value.length } as CSSProperties}
-        onClick={() => {
-          if (!expanded) {
-            openSearch();
-          }
-        }}
       >
         <Icon icon={iconSearch} className="toolbar__search-icon" />
-        <span className="toolbar__search-field">
-          <input
-            ref={inputRef}
-            type="search"
-            className="toolbar__search-input"
-            value={value}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder="Search..."
-            aria-label={searchLabel(names)}
-            aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS.search)}
-            aria-invalid={errorText ? true : undefined}
-            aria-describedby={errorText ? errorId : undefined}
-          />
-          {errorText && (
-            <span id={errorId} className="toolbar__search-error-text">
-              {errorText}
-            </span>
-          )}
-          {/* No tooltips of their own: the whole field is one tooltip's trigger. */}
-          <IconButton
-            icon={iconFile}
-            label="Match file and folder names"
-            tooltip={false}
-            size="2xs"
-            variant="ghost"
-            className="toolbar__search-button"
-            pressed={names}
+        <input
+          ref={inputRef}
+          type="search"
+          className="toolbar__search-input"
+          value={value}
+          onChange={(event) => onQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            if (value) onQueryChange("");
+            else event.currentTarget.blur();
+          }}
+          placeholder={names ? "Search names and captions" : "Search captions"}
+          aria-label={searchLabel(names)}
+          aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS.search)}
+          aria-invalid={errorText ? true : undefined}
+          aria-describedby={errorText ? errorId : undefined}
+        />
+        {errorText && (
+          <span id={errorId} className="toolbar__search-error-text">
+            {errorText}
+          </span>
+        )}
+        {hasValue && (
+          <button
+            type="button"
+            className="toolbar__search-clear"
+            aria-label="Clear search"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onNamesChange(!names)}
-          />
-          <IconButton
-            icon={iconRegex}
-            label="Toggle regular expression search"
-            tooltip={false}
-            size="2xs"
-            variant="ghost"
-            className="toolbar__search-button toolbar__search-regex"
-            pressed={regex}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onRegexChange(!regex)}
-          />
-          {hasValue && (
-            <IconButton
-              icon={iconX}
-              label="Clear search"
-              tooltip={false}
-              size="2xs"
-              variant="ghost"
-              className="toolbar__search-button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onQueryChange("")}
-            />
+            onClick={() => onQueryChange("")}
+          >
+            <Icon icon={iconX} className="toolbar__search-clear-icon" />
+          </button>
+        )}
+        <IconButton
+          icon={iconFile}
+          label="Match file and folder names"
+          size="2xs"
+          variant="ghost"
+          className={classNames(
+            "toolbar__search-button toolbar__search-names",
+            !names && "toolbar__search-names--off",
           )}
-        </span>
-      </label>
+          pressed={names}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onNamesChange(!names)}
+        />
+        <IconButton
+          icon={iconAsterisk}
+          label="Toggle regular expression search"
+          tooltip="Regular expression"
+          size="2xs"
+          variant="ghost"
+          className="toolbar__search-button toolbar__search-regex"
+          pressed={regex}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onRegexChange(!regex)}
+        />
+      </span>
     </Tooltip>
   );
 }
 
-function StatValue({ loading, value }: { loading?: boolean; value: number }) {
-  if (loading) {
-    return <span className="stat__value-skeleton skeleton-shimmer" aria-hidden="true" />;
-  }
-
-  return (
-    <strong>
-      <RollingNumber value={value} />
-    </strong>
-  );
-}
-
-function FolderMarker({
-  icon,
-  label,
-  hint,
-  warning = false,
-  onClick,
+function ViewSegmented({
+  value,
+  onChange,
 }: {
-  icon: AppIcon;
-  label: string;
-  /** What a click does, shown after the label once the marker is clickable. */
-  hint: string;
-  warning?: boolean;
-  onClick?: () => void;
+  value: GalleryDisplayMode;
+  onChange: (value: GalleryDisplayMode) => void;
 }) {
-  const className = classNames("stat", warning && "stat--warning", onClick && "stat--filter");
   return (
-    <Tooltip content={onClick ? `${label} — ${hint}` : label}>
-      {onClick ? (
-        <button type="button" className={className} aria-label={label} onClick={onClick}>
-          <Icon icon={icon} className="stat__icon" />
-        </button>
-      ) : (
-        <span className={className} aria-label={label}>
-          <Icon icon={icon} className="stat__icon" />
-        </span>
-      )}
-    </Tooltip>
+    <div className="toolbar__view" role="radiogroup" aria-label="View">
+      {DISPLAY_MODE_OPTIONS.map((option) => {
+        const checked = option.value === value;
+        const shortcut = SHORTCUTS[option.shortcut];
+        return (
+          <Tooltip
+            key={option.value}
+            content={<ShortcutHint shortcut={shortcut}>{option.label}</ShortcutHint>}
+            placement="bottom"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              aria-label={option.ariaLabel}
+              aria-keyshortcuts={ariaKeyShortcuts(shortcut)}
+              tabIndex={checked ? 0 : -1}
+              className="toolbar__view-btn"
+              onClick={(event) => {
+                if (event.detail > 0) event.currentTarget.blur();
+                if (!checked) onChange(option.value);
+              }}
+              onKeyDown={(event) => {
+                const delta =
+                  event.key === "ArrowRight" || event.key === "ArrowDown"
+                    ? 1
+                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                      ? -1
+                      : 0;
+                if (!delta) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const current = DISPLAY_MODE_OPTIONS.findIndex((o) => o.value === value);
+                const next =
+                  DISPLAY_MODE_OPTIONS[
+                    (current + delta + DISPLAY_MODE_OPTIONS.length) % DISPLAY_MODE_OPTIONS.length
+                  ];
+                onChange(next.value);
+                const group = event.currentTarget.closest('[role="radiogroup"]');
+                requestAnimationFrame(() =>
+                  group?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus(),
+                );
+              }}
+            >
+              <Icon icon={option.icon} className="toolbar__view-icon" />
+            </button>
+          </Tooltip>
+        );
+      })}
+    </div>
   );
 }
 
 export function Toolbar({
-  actions,
-  subfolderCount,
-  fileCount,
-  captionedCount,
-  issueCount = 0,
-  instructions,
-  hasCaptionBackup = false,
-  onOpenInstructions,
-  onRestoreCaptions,
-  statsLoading = false,
   searchQuery,
   searchRegex,
   searchNames,
@@ -293,9 +262,15 @@ export function Toolbar({
   mediaTypeFilterCounts,
   fileFilter,
   fileFilterCounts,
-  statsOpen = false,
-  onToggleStats,
-  showChrome = true,
+  aspectFilter = null,
+  extensionFilter = null,
+  filteredCount,
+  displayMode,
+  onDisplayModeChange,
+  badges,
+  onBadgesChange,
+  pictureSize = PICTURE_SIZE_DEFAULT,
+  onPictureSizeChange,
   onSearchQueryChange,
   onSearchRegexChange,
   onSearchNamesChange,
@@ -303,166 +278,121 @@ export function Toolbar({
   onFilterChange,
   onMediaTypeFilterChange,
   onFileFilterChange,
+  onAspectFilterChange,
+  onExtensionFilterChange,
+  onRangeChange,
+  onResetFilters,
   rangeControls,
+  trailing,
 }: ToolbarProps) {
-  const allCaptioned = captionedCount === fileCount;
-  const captionPercent =
-    fileCount > 0 && !statsLoading ? Math.round((captionedCount / fileCount) * 100) : null;
-  const captionedTooltip =
-    captionPercent != null
-      ? `${captionedCount} captioned (${captionPercent}%)`
-      : `${captionedCount} captioned`;
-  const issueTooltip = `${issueCount} caption ${issueCount === 1 ? "issue" : "issues"}`;
-  const issueFilterActive = filter === "issue";
-  const captionedFilterActive = filter === "captioned";
-  // Both counts toggle their own filter, so a second click restores every file.
-  const filterHint = (active: boolean, only: string) =>
-    active ? "click to clear the filter" : `click to show only ${only}`;
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const compact = useToolbarCompactMode(toolbarRef);
-  const promptState = instructions?.sysprompt.state;
-  const rulesState = instructions?.caption_rules.state;
-  const hasPrompt = promptState && promptState.origin !== "missing";
-  const hasRules = rulesState && rulesState.origin !== "missing";
+  const handleRangeChange = (axis: RangeAxis, range: GalleryRange | null) => {
+    if (onRangeChange) {
+      onRangeChange(axis, range);
+      return;
+    }
+    const next: GalleryRanges = { ...rangeControls.ranges };
+    if (range) next[axis] = range;
+    else delete next[axis];
+    rangeControls.onRangesChange(next);
+  };
+
+  const handleResetFilters = () => {
+    if (onResetFilters) {
+      onResetFilters();
+      return;
+    }
+    onMediaTypeFilterChange("all");
+    onFilterChange("all");
+    onFileFilterChange("all");
+    onAspectFilterChange?.(null);
+    onExtensionFilterChange?.(null);
+    rangeControls.onRangesChange({});
+  };
+
   return (
-    <div ref={toolbarRef} className={classNames("toolbar", compact && "toolbar--compact")}>
-      <span className="toolbar__measure" aria-hidden="true" />
-      {showChrome && (
-        <div
-          className={classNames("toolbar__stats", statsLoading && "toolbar__stats--loading")}
-          aria-busy={statsLoading || undefined}
-          aria-live="polite"
-        >
-          {subfolderCount !== undefined && (
-            <Tooltip content={`${subfolderCount} folders`}>
-              <span className="stat" aria-label={`${subfolderCount} folders`}>
-                <Icon icon={iconFolder} className="stat__icon" />
-                <StatValue loading={statsLoading} value={subfolderCount} />
-              </span>
-            </Tooltip>
-          )}
-          <Tooltip content={`${fileCount} files`}>
-            <span className="stat" aria-label={`${fileCount} files`}>
-              <Icon icon={iconImages} className="stat__icon" />
-              <StatValue loading={statsLoading} value={fileCount} />
-            </span>
-          </Tooltip>
-          <Tooltip
-            content={`${captionedTooltip} — ${filterHint(captionedFilterActive, "captioned files")}`}
-          >
-            <button
-              type="button"
-              className={classNames(
-                `stat stat--${allCaptioned ? "success" : "warning"}`,
-                "stat--filter",
-              )}
-              aria-label={captionedTooltip}
-              aria-pressed={captionedFilterActive}
-              onClick={() => onFilterChange(captionedFilterActive ? "all" : "captioned")}
-            >
-              <Icon icon={iconMessageCheck} className="stat__icon" />
-              <StatValue loading={statsLoading} value={captionedCount} />
-              {captionPercent != null && (
-                <span className="stat__percent" aria-hidden="true">
-                  (<RollingNumber value={captionPercent} />
-                  %)
-                </span>
-              )}
-            </button>
-          </Tooltip>
-          {issueCount > 0 && (
-            <Tooltip
-              content={`${issueTooltip} — ${filterHint(issueFilterActive, "files with issues")}`}
-            >
-              <button
-                type="button"
-                className="stat stat--warning stat--filter"
-                aria-label={issueTooltip}
-                aria-pressed={issueFilterActive}
-                onClick={() => onFilterChange(issueFilterActive ? "all" : "issue")}
-              >
-                <Icon icon={iconMessageWarning} className="stat__icon" />
-                <StatValue loading={statsLoading} value={issueCount} />
-              </button>
-            </Tooltip>
-          )}
-          {(hasPrompt || hasRules || hasCaptionBackup) && (
-            <span className="toolbar__markers">
-              {hasPrompt && (
-                <FolderMarker
-                  icon={iconFileText}
-                  warning={promptState.status !== "ready"}
-                  label={`System prompt: ${instructionFileSummary(promptState)}`}
-                  hint="click to edit"
-                  onClick={onOpenInstructions && (() => onOpenInstructions("sysprompt"))}
-                />
-              )}
-              {hasRules && (
-                <FolderMarker
-                  icon={iconFileBraces}
-                  warning={rulesState.status !== "ready"}
-                  label={`Caption rules: ${instructionFileSummary(rulesState)}`}
-                  hint="click to edit"
-                  onClick={onOpenInstructions && (() => onOpenInstructions("caption_rules"))}
-                />
-              )}
-              {hasCaptionBackup && (
-                <FolderMarker
-                  icon={iconArchive}
-                  label="This folder has backed up captions"
-                  hint="click to restore"
-                  onClick={onRestoreCaptions}
-                />
-              )}
-            </span>
-          )}
-        </div>
+    <div className="toolbar">
+      <ToolbarSearch
+        value={searchQuery}
+        regex={searchRegex}
+        names={searchNames}
+        onQueryChange={onSearchQueryChange}
+        onRegexChange={onSearchRegexChange}
+        onNamesChange={onSearchNamesChange}
+      />
+
+      <ToolbarFilterMenu
+        searchQuery={searchQuery}
+        filter={filter}
+        filterCounts={filterCounts}
+        mediaTypeFilter={mediaTypeFilter}
+        mediaTypeFilterCounts={mediaTypeFilterCounts}
+        fileFilter={fileFilter}
+        fileFilterCounts={fileFilterCounts}
+        aspectFilter={aspectFilter}
+        extensionFilter={extensionFilter}
+        filteredCount={filteredCount}
+        onFilterChange={onFilterChange}
+        onMediaTypeFilterChange={onMediaTypeFilterChange}
+        onFileFilterChange={onFileFilterChange}
+        onResetFilters={handleResetFilters}
+        {...rangeControls}
+      />
+
+      <ActiveFilters
+        inline
+        filter={filter}
+        mediaTypeFilter={mediaTypeFilter}
+        fileFilter={fileFilter}
+        aspectFilter={aspectFilter}
+        extensionFilter={extensionFilter}
+        ranges={rangeControls.ranges}
+        onFilterChange={onFilterChange}
+        onMediaTypeFilterChange={onMediaTypeFilterChange}
+        onFileFilterChange={onFileFilterChange}
+        onAspectFilterChange={onAspectFilterChange}
+        onExtensionFilterChange={onExtensionFilterChange}
+        onRangeChange={handleRangeChange}
+        onClearFilters={handleResetFilters}
+      />
+
+      <ToolbarSortMenu value={sort} defaultValue={defaultSort} onChange={onSortChange} />
+
+      {displayMode !== "list" && onPictureSizeChange && (
+        <Tooltip content="Picture size">
+          <label className="toolbar__zoomer">
+            <Icon icon={iconImage} className="toolbar__zoomer-sm" />
+            <input
+              type="range"
+              className="toolbar__zoomer-range"
+              min={PICTURE_SIZE_MIN}
+              max={PICTURE_SIZE_MAX}
+              value={pictureSize}
+              aria-label="Picture size"
+              aria-valuetext={`${pictureSize} px`}
+              onChange={(event) => onPictureSizeChange(Number(event.currentTarget.value))}
+              onDoubleClick={() => onPictureSizeChange(PICTURE_SIZE_DEFAULT)}
+            />
+            <Icon icon={iconImage} className="toolbar__zoomer-lg" />
+          </label>
+        </Tooltip>
       )}
 
-      {actions && (
-        <div className="toolbar__actions">
-          <ToolbarCompactContext.Provider value={compact}>{actions}</ToolbarCompactContext.Provider>
-        </div>
+      {displayMode && onDisplayModeChange && (
+        <ViewSegmented value={displayMode} onChange={onDisplayModeChange} />
       )}
 
-      <div className="toolbar__controls">
-        <div className="toolbar__group">
-          <ToolbarSearch
-            value={searchQuery}
-            regex={searchRegex}
-            names={searchNames}
-            onQueryChange={onSearchQueryChange}
-            onRegexChange={onSearchRegexChange}
-            onNamesChange={onSearchNamesChange}
-          />
+      {displayMode && onDisplayModeChange && (
+        <GalleryDisplayMenu
+          value={displayMode}
+          onChange={onDisplayModeChange}
+          badges={badges}
+          onBadgesChange={onBadgesChange}
+          pictureSize={pictureSize}
+          onPictureSizeChange={onPictureSizeChange}
+        />
+      )}
 
-          <ToolbarSortMenu value={sort} defaultValue={defaultSort} onChange={onSortChange} />
-
-          <ToolbarFilterMenu
-            searchQuery={searchQuery}
-            filter={filter}
-            filterCounts={filterCounts}
-            mediaTypeFilter={mediaTypeFilter}
-            mediaTypeFilterCounts={mediaTypeFilterCounts}
-            fileFilter={fileFilter}
-            fileFilterCounts={fileFilterCounts}
-            onFilterChange={onFilterChange}
-            onMediaTypeFilterChange={onMediaTypeFilterChange}
-            onFileFilterChange={onFileFilterChange}
-            {...rangeControls}
-          />
-
-          {showChrome && onToggleStats && <StatsButton open={statsOpen} onToggle={onToggleStats} />}
-        </div>
-
-        {showChrome && (
-          <div className="toolbar__group toolbar__global">
-            <SystemSpecsButton />
-            <NotificationsButton />
-            <JobsButton />
-          </div>
-        )}
-      </div>
+      {trailing}
     </div>
   );
 }

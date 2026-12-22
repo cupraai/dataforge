@@ -25,7 +25,7 @@ function ladder(count: number, height: number): TestItem[] {
 
 describe("packColumnMasonry", () => {
   it("returns an empty layout when there are no items", () => {
-    expect(pack([])).toEqual({ cards: [], columnCount: 3, totalHeight: 0 });
+    expect(pack([])).toEqual({ cards: [], lanes: [[], [], []], columnCount: 3, totalHeight: 0 });
   });
 
   it("places the first items left to right in sort order", () => {

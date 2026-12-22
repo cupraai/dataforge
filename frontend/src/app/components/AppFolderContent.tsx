@@ -1,36 +1,25 @@
-import { Button } from "@/shared/ui/Button";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type Ref } from "react";
 import { FolderErrorState } from "@/features/folder/components/FolderErrorState";
 import { FolderLoadingState } from "@/features/folder/components/FolderLoadingState";
-import { FolderGrid } from "@/features/folder/components/FolderGrid";
+import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner";
+import { FolderOverview } from "@/features/folder/components/FolderOverview";
 import type { FolderDropZone } from "@/features/folder/hooks/useFolderFileDrop";
 import { Gallery } from "@/features/gallery/components/Gallery";
-import { GalleryBadgeMenu } from "@/features/gallery/components/GalleryBadgeMenu";
-import { GalleryDisplayMenu } from "@/features/gallery/components/GalleryDisplayMenu";
-import { GalleryListHeader } from "@/features/gallery/components/GalleryListHeader";
-import { ModelGrid } from "@/features/gallery/components/ModelGrid";
 import { GalleryFileDropOverlay } from "@/features/gallery/components/GalleryFileDropOverlay";
-import { GallerySelectionControls } from "@/features/gallery/components/GallerySelectionControls";
-import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
-import { useGalleryListColumns } from "@/features/gallery/hooks/useGalleryListColumns";
+import { GalleryListHeader } from "@/features/gallery/components/GalleryListHeader";
+import { GalleryShelf } from "@/features/gallery/components/GalleryShelf";
+import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import type { FilterEmptyState } from "@/features/gallery/lib/filters";
+import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import type { FolderError } from "@/shared/api/http";
-import {
-  iconCheck,
-  iconFolderOpen,
-  iconImages,
-  iconPencilLine,
-  iconStar,
-  iconTrash2,
-} from "@/shared/icons";
+import { iconComfyUi, iconPencilLine, iconStar, iconTrash2, iconUpload } from "@/shared/icons";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { formatCount } from "@/shared/lib/format";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings } from "@/shared/preferences/uiPreferences";
 import type { FolderResponse, GalleryDisplayMode, GalleryItem, Subfolder } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
+import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { SectionHeader } from "@/shared/ui/SectionHeader";
-import { VideoProjectGrid } from "@/features/videoEditor/components/VideoProjectGrid";
 import { useFolderEntrance } from "@/app/hooks/useFolderEntrance";
 import { AppInitialLoading } from "./AppInitialLoading";
 
@@ -41,28 +30,35 @@ type AppFolderContentProps = {
   subfolders: Subfolder[];
   filteredSubfolders: Subfolder[];
   onNavigate: (path: string) => void;
+  onCreateFolder?: () => void;
   /** Set only while the open folder has no media and no subfolders. */
   onRenameFolder?: () => void;
   onDeleteFolder?: () => void;
+  onImportFiles?: () => void;
+  onGenerateComfy?: () => void;
   items: GalleryItem[];
   filteredItems: GalleryItem[];
-  /** Model files, shown in their own section; opening one pages through the others. */
+  /** Model files, shown in the shelf; opening one pages through the others. */
   models?: GalleryItem[];
   filteredModels?: GalleryItem[];
   filterEmptyState: FilterEmptyState;
-  /** The search and filter summary, shown at the start of the Media header actions. */
-  activeFilters?: ReactNode;
+  onResetFilters?: () => void;
   onOpenGalleryItem: (path: string) => void;
-  /** Opens a saved editor draft; the drafts section is left out without it. */
+  onOpenFocusItem?: (path: string) => void;
+  /** Opens a saved editor draft; drafts stay hidden without it. */
   onOpenVideoProject?: (projectPath: string) => void;
   searchQuery?: string;
   displayMode: GalleryDisplayMode;
-  onDisplayModeChange: (value: GalleryDisplayMode) => void;
+  pictureSize?: number;
+  scrollHandleRef?: Ref<GalleryScrollHandle>;
+  onVisibleRangeChange?: (range: readonly [number, number]) => void;
   fileDrop: FolderDropZone;
   /** The Starred gallery: its files come from every folder, so it has no folder sections. */
   starred?: boolean;
   /** Starred files in folders that cannot be read right now, left out of the listing. */
   unavailableStarredCount?: number;
+  /** True when the folder only contains subfolders and no search is active. */
+  showFolderOverview?: boolean;
 };
 
 export function AppFolderContent({
@@ -72,30 +68,31 @@ export function AppFolderContent({
   subfolders,
   filteredSubfolders,
   onNavigate,
+  onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
+  onImportFiles,
+  onGenerateComfy,
   items,
   filteredItems,
   models = [],
   filteredModels = models,
   filterEmptyState,
-  activeFilters,
+  onResetFilters,
   onOpenGalleryItem,
+  onOpenFocusItem,
   onOpenVideoProject,
   searchQuery = "",
   displayMode,
-  onDisplayModeChange,
+  pictureSize = PICTURE_SIZE_DEFAULT,
+  scrollHandleRef,
+  onVisibleRangeChange,
   fileDrop,
   starred = false,
   unavailableStarredCount = 0,
+  showFolderOverview = false,
 }: AppFolderContentProps) {
-  const { selectionMode, visibleSelectedCount } = useGallerySelectionContext();
   const { galleryCards } = useUiSettings();
-  const updateUiSettings = useUpdateUiSettings();
-  const showListHeader = displayMode === "list" && filteredItems.length > 0;
-  // On the section, so the headings in its sticky header and the rows below share the widths.
-  const [mediaSection, setMediaSection] = useState<HTMLElement | null>(null);
-  const listColumns = useGalleryListColumns(mediaSection, filteredItems, showListHeader);
   const contentRef = useRef<HTMLDivElement>(null);
   // Keyed on loading too: a folder that shows its skeleton first enters when the content mounts.
   useFolderEntrance(contentRef, `${starred ? STARRED_VIEW_KEY : (folder?.path ?? "")}:${loading}`);
@@ -104,9 +101,9 @@ export function AppFolderContent({
   const shown = starred || folder !== null;
   const dropEnabled = fileDrop.enabled && !starred;
   const showEmptyFolder = !error && items.length === 0 && models.length === 0;
-  // A folder of models alone has nothing for the media section to say.
   const showMediaSection = items.length > 0 || models.length === 0;
   const showFilterEmptyState = !error && filteredItems.length === 0 && !showEmptyFolder;
+  const showListHeader = displayMode === "list" && filteredItems.length > 0;
   const emptyFolderDescription =
     subfolders.length > 0
       ? "This folder has no supported image, video, or audio files. Drop compatible files here to import them."
@@ -133,123 +130,116 @@ export function AppFolderContent({
             onDrop={fileDrop.onDrop}
           >
             <div ref={contentRef} className="gallery-drop-zone__content">
-              {starred && unavailableStarredCount > 0 && (
-                <p className="starred-unavailable" role="status">
-                  {unavailableStarredCount === 1
-                    ? "1 starred file is in a folder that can't be read right now."
-                    : `${formatCount(unavailableStarredCount)} starred files are in folders that can't be read right now.`}
-                </p>
-              )}
-              {folder && !folderNotFound && subfolders.length > 0 && (
-                <FolderGrid
-                  key={folder.path}
-                  folderPath={folder.path}
+              {showFolderOverview && folder && !folderNotFound ? (
+                <FolderOverview
                   folders={filteredSubfolders}
-                  totalCount={subfolders.length}
                   onOpen={onNavigate}
+                  onCreateFolder={onCreateFolder}
                 />
-              )}
-              {folder && !folderNotFound && onOpenVideoProject && (
-                <VideoProjectGrid
-                  folderPath={folder.path}
-                  fingerprint={folder.fingerprint}
-                  searchQuery={searchQuery}
-                  onOpen={onOpenVideoProject}
-                />
-              )}
-              {!folderNotFound && !starred && (
-                <ModelGrid models={models} shown={filteredModels} onOpen={onOpenGalleryItem} />
-              )}
-              {!folderNotFound && showMediaSection && (
-                <section
-                  ref={setMediaSection}
-                  className="gallery-section"
-                  style={listColumns}
-                  aria-label="Media"
-                >
-                  <SectionHeader
-                    section="gallery"
-                    icon={iconImages}
-                    title="Media"
-                    count={selectionMode ? visibleSelectedCount : filteredItems.length}
-                    total={selectionMode ? filteredItems.length : items.length}
-                    alwaysShowTotal={selectionMode}
-                    countIcon={selectionMode ? iconCheck : undefined}
-                    sticky
-                    actions={
-                      items.length > 0 ? (
-                        <div className="gallery-section__actions">
-                          {activeFilters}
-                          {filteredItems.length > 0 && (
-                            <GallerySelectionControls totalCount={filteredItems.length} />
-                          )}
-                          {displayMode !== "list" && (
-                            <GalleryBadgeMenu
-                              value={galleryCards.badges}
-                              onChange={(badges) =>
-                                updateUiSettings({ galleryCards: { ...galleryCards, badges } })
-                              }
-                            />
-                          )}
-                          <GalleryDisplayMenu value={displayMode} onChange={onDisplayModeChange} />
-                        </div>
-                      ) : undefined
-                    }
-                    below={
-                      showListHeader ? (
-                        <GalleryListHeader selectionMode={selectionMode} />
-                      ) : undefined
-                    }
-                  />
+              ) : (
+                <>
+                  {!folderNotFound && (
+                    <div className="gallery-head">
+                      {starred && unavailableStarredCount > 0 && (
+                        <p className="starred-unavailable" role="status">
+                          {unavailableStarredCount === 1
+                            ? "1 starred file is in a folder that can't be read right now."
+                            : `${formatCount(unavailableStarredCount)} starred files are in folders that can't be read right now.`}
+                        </p>
+                      )}
+                      {folder?.note && !starred && !showFilterEmptyState && (
+                        <FolderNoteBanner folderPath={folder.path} note={folder.note} />
+                      )}
+                      {!starred && (
+                        <GalleryShelf
+                          folderPath={folder?.path}
+                          fingerprint={folder?.fingerprint}
+                          subfolders={subfolders}
+                          filteredSubfolders={filteredSubfolders}
+                          models={models}
+                          filteredModels={filteredModels}
+                          searchQuery={searchQuery}
+                          onOpenFolder={onNavigate}
+                          onOpenVideoProject={onOpenVideoProject}
+                          onOpenModel={onOpenGalleryItem}
+                        />
+                      )}
+                    </div>
+                  )}
 
-                  {filteredItems.length > 0 ? (
-                    <Gallery
-                      items={filteredItems}
-                      onSelect={onOpenGalleryItem}
-                      displayMode={displayMode}
-                      cardOptions={galleryCards}
-                    />
-                  ) : showEmptyFolder && starred ? (
-                    <EmptyState
-                      icon={iconStar}
-                      title="No starred files yet"
-                      description="Star a file with the star on its card, in the inspector, or with S while viewing it. Starred files from every folder gather here."
-                      variant="muted"
-                    />
-                  ) : showEmptyFolder ? (
-                    <EmptyState
-                      icon={iconFolderOpen}
-                      title="Empty folder"
-                      description={emptyFolderDescription}
-                      variant="muted"
-                      action={
-                        <>
-                          {onRenameFolder && (
-                            <Button icon={iconPencilLine} onClick={onRenameFolder}>
-                              Rename folder
-                            </Button>
-                          )}
-                          {onDeleteFolder && (
-                            <Button icon={iconTrash2} onClick={onDeleteFolder}>
-                              Delete folder
-                            </Button>
-                          )}
-                        </>
-                      }
-                    />
-                  ) : showFilterEmptyState ? (
-                    <EmptyState
-                      icon={filterEmptyState.icon}
-                      title={filterEmptyState.title}
-                      description={filterEmptyState.description}
-                      variant={filterEmptyState.variant}
-                    />
-                  ) : null}
-                </section>
-              )}
+                  {!folderNotFound && showMediaSection && (
+                    <section className="gallery-section" aria-label="Media">
+                      {showListHeader && <GalleryListHeader />}
 
-              {error?.kind === "folder-not-found" && (
-                <FolderErrorState error={error} folderPath={folder?.path} />
+                      {filteredItems.length > 0 ? (
+                        <Gallery
+                          items={filteredItems}
+                          onSelect={onOpenGalleryItem}
+                          onOpenFocus={onOpenFocusItem}
+                          displayMode={displayMode}
+                          cardOptions={galleryCards}
+                          pictureSize={pictureSize}
+                          scrollHandleRef={scrollHandleRef}
+                          onVisibleRangeChange={onVisibleRangeChange}
+                        />
+                      ) : showEmptyFolder && starred ? (
+                        <EmptyState
+                          icon={iconStar}
+                          title="No starred files yet"
+                          description="Star a file with the star on its card, in the inspector, or with S while viewing it. Starred files from every folder gather here."
+                          variant="muted"
+                        />
+                      ) : showEmptyFolder ? (
+                        <EmptyState
+                          buddy
+                          title="Empty folder"
+                          description={emptyFolderDescription}
+                          variant="muted"
+                          action={
+                            <>
+                              {onImportFiles && (
+                                <Button icon={iconUpload} onClick={onImportFiles}>
+                                  Import files
+                                </Button>
+                              )}
+                              {onGenerateComfy && (
+                                <Button icon={iconComfyUi} onClick={onGenerateComfy}>
+                                  Generate with ComfyUI
+                                </Button>
+                              )}
+                              {onRenameFolder && (
+                                <Button icon={iconPencilLine} onClick={onRenameFolder}>
+                                  Rename folder
+                                </Button>
+                              )}
+                              {onDeleteFolder && (
+                                <Button icon={iconTrash2} onClick={onDeleteFolder}>
+                                  Delete folder
+                                </Button>
+                              )}
+                            </>
+                          }
+                        />
+                      ) : showFilterEmptyState ? (
+                        <EmptyState
+                          icon={filterEmptyState.icon}
+                          title={filterEmptyState.title}
+                          description={filterEmptyState.description}
+                          variant={filterEmptyState.variant}
+                          action={
+                            onResetFilters ? (
+                              <Button onClick={onResetFilters}>Reset filters</Button>
+                            ) : undefined
+                          }
+                        />
+                      ) : null}
+                    </section>
+                  )}
+
+                  {error?.kind === "folder-not-found" && (
+                    <FolderErrorState error={error} folderPath={folder?.path} />
+                  )}
+                </>
               )}
             </div>
 

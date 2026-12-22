@@ -128,19 +128,19 @@
 }
 
 // Images and video look the same in either theme, so what sits over them keeps the dark theme:
-// the card's actions bar and badges, and the editor's reference tags.
+// the card's actions bar, on-picture badges, and the editor's reference tags.
 :root[data-theme="light"] {
-  $card-badges: ".card__media :is(.card__badge--starred, .card__badge--video, .card__badge--candidate, .card__badge--duplicate, .card__badge--edited, .card__badge--watermarked)";
-
   .card-actions,
-  .video-editor__reference-tag,
-  #{$card-badges} {
+  .card__marks--on-pic,
+  .card__tag,
+  .video-editor__reference-tag {
     @include root.dark-theme;
   }
 
   // Inherited color was already resolved against the light --text on .card.
   .card-actions,
-  #{$card-badges} {
-    color: var(--text);
+  .card__marks--on-pic,
+  .card__tag {
+    color: var(--media-text);
   }
 }

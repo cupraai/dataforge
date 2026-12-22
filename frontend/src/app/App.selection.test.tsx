@@ -91,7 +91,7 @@ describe("App: select-all shortcut", () => {
       expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
     });
     expect(selectedNames()).toEqual(ORDER);
-    expect(screen.getByLabelText("3 of 3")).toHaveClass("gallery-section__count");
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("3selected");
   });
 });
 

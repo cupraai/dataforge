@@ -1,16 +1,15 @@
 import { useMemo } from "react";
 import { cleanFindings, issueGroups } from "@/features/gallery/lib/issues";
-import { iconCircleCheck, iconMessageWarning, iconTriangleAlert } from "@/shared/icons";
+import { iconBrain, iconSpellCheck2 } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
+import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { FindingsCard } from "./FindingsCard";
 
 interface CaptionFindingsProps {
   item: GalleryItem;
-  expanded: boolean;
-  onToggle: () => void;
   resolving: boolean;
   disabled: boolean;
   error: string | null;
@@ -19,15 +18,9 @@ interface CaptionFindingsProps {
   onReview?: () => void;
 }
 
-function countLabel(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /** The open file's caption findings, so a review pass needs no extra dialog. */
 export function CaptionFindings({
   item,
-  expanded,
-  onToggle,
   resolving,
   disabled,
   error,
@@ -39,30 +32,23 @@ export function CaptionFindings({
     const ruleHits = cleanFindings(item.rule_findings);
     return { fixes, ruleHits, groups: issueGroups(item, fixes, ruleHits, false) };
   }, [item]);
+
+  const total = fixes.length + ruleHits.length;
   const summary =
-    [
-      fixes.length > 0 && countLabel(fixes.length, "suggested change", "suggested changes"),
-      ruleHits.length > 0 && countLabel(ruleHits.length, "rule hit", "rule hits"),
-    ]
-      .filter(Boolean)
-      .join(" · ") || "Caption issue";
+    total === 1 ? "1 caption issue" : total > 1 ? `${total} caption issues` : "Caption issue";
   const stale = groups.some((group) => group.stale);
 
   return (
     <FindingsCard
       label={`Caption findings for ${item.name}`}
-      icon={iconTriangleAlert}
       summary={summary}
-      expanded={expanded}
-      onToggle={onToggle}
-      toggleDisabled={groups.length === 0}
-      aside={stale && <span className="findings-card__stale">Caption changed since the check</span>}
+      aside={stale && <span className="findings-card__stale">Caption changed</span>}
       actions={
         <>
           {onReview && (
             <Tooltip content="Correct it in the issue resolver">
               <Button
-                icon={iconMessageWarning}
+                variant="text"
                 size="xs"
                 disabled={disabled}
                 onClick={onReview}
@@ -77,8 +63,8 @@ export function CaptionFindings({
             shortcut={SHORTCUTS.markResolved}
           >
             <Button
-              icon={iconCircleCheck}
               size="xs"
+              shortcut={SHORTCUTS.markResolved}
               busy={resolving}
               disabled={disabled}
               onClick={onMarkResolved}
@@ -88,19 +74,24 @@ export function CaptionFindings({
           </Tooltip>
         </>
       }
-      preview={groups[0]?.entries[0] ?? "The issue file could not be read."}
       error={error}
     >
-      {groups.map((group) => (
-        <div key={group.label} className="findings-card__group">
-          <span className="findings-card__label">{group.label}</span>
-          <ol className="findings-card__list">
-            {group.entries.map((entry) => (
-              <li key={entry}>{entry}</li>
-            ))}
-          </ol>
-        </div>
-      ))}
+      {groups.length > 0 ? (
+        <ul className="findings-card__entries">
+          {groups.flatMap((group) => {
+            const isRule = group.label.toLowerCase().includes("rule");
+            const icon = isRule ? iconSpellCheck2 : iconBrain;
+            return group.entries.map((entry) => (
+              <li key={`${group.label}:${entry}`} className="findings-card__entry">
+                <Icon icon={icon} className="findings-card__entry-icon" />
+                <span>{entry}</span>
+              </li>
+            ));
+          })}
+        </ul>
+      ) : (
+        <p className="findings-card__preview">The issue file could not be read.</p>
+      )}
     </FindingsCard>
   );
 }

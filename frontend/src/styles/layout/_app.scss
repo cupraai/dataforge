@@ -35,16 +35,28 @@
   }
 }
 
+.files {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  container: files / inline-size;
+}
+
 .files-toolbar {
   flex: none;
-  padding: 0.4375rem 1.25rem;
-  border-bottom: 1px solid var(--border);
   background: var(--bg);
   user-select: none;
 }
 
-.main-note {
+.files-stripbar {
   flex: none;
+  padding: 0 1.25rem 0.4375rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  user-select: none;
 }
 
 .main {
@@ -52,26 +64,33 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0.875rem 0 2rem;
+  overscroll-behavior: contain;
+  padding: 0 0 2.5rem;
   background: var(--bg);
   @include app-scrollbar;
 
-  // Section headers bleed into the gutter by the same amount, so it is a variable.
+  // Section headers and gallery grids share this gutter variable.
   &__inner {
     --main-gutter: 1.25rem;
     padding: 0 var(--main-gutter);
   }
 }
 
+.files__scroller {
+  container: gallery / inline-size;
+}
+
+@container files (max-width: 560px) {
+  .files-stripbar {
+    padding: 0 0.625rem 0.375rem;
+  }
+
+  .main__inner {
+    --main-gutter: 0.75rem;
+  }
+}
+
 @media (max-width: 719px) {
-  .files-toolbar {
-    padding: 0.4375rem 0.625rem;
-  }
-
-  .main-note {
-    padding: 0.5rem 0.625rem;
-  }
-
   .main__inner {
     --main-gutter: 0.625rem;
   }

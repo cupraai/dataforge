@@ -1,12 +1,14 @@
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { Button } from "@/shared/ui/Button";
+import { DisclosureButton } from "@/shared/ui/Disclosure";
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -51,24 +53,27 @@ import {
   iconChevronLeft,
   iconChevronRight,
   iconClapperboard,
-  iconCopyCheck,
   iconCopyPlus,
   iconExpand,
   iconFolderInput,
   iconFolderOpen,
   iconMinimize2,
   iconPencilLine,
-  iconSquareExclamationPoint,
-  iconSquarePen,
+  iconSliders,
   iconStar,
   iconTrash2,
   iconVideo,
   iconX,
 } from "@/shared/icons";
 import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
+import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { isStarred } from "@/features/starred/lib/starPatch";
-import { reviewProgressLabel } from "@/features/gallery/lib/reviewJump";
+import {
+  isUncaptionedItem,
+  nextIndexWhere,
+  reviewProgressLabel,
+} from "@/features/gallery/lib/reviewJump";
 import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
 import {
@@ -99,15 +104,26 @@ import {
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import { classNames } from "@/shared/lib/classNames";
+import {
+  formatCount,
+  formatDurationSeconds,
+  formatFileSize,
+  formatMegapixels,
+  formatModifiedAt,
+} from "@/shared/lib/format";
 import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
 import { useIssueResolve } from "@/features/gallery/hooks/useIssueResolve";
 import { useQualityKeep } from "@/features/gallery/hooks/useQualityKeep";
+import { CaptionFindings } from "./CaptionFindings";
+import { FindingsCard } from "./FindingsCard";
 import { GalleryItemCaption } from "./GalleryItemCaption";
 import { FileRenameDialog } from "./FileRenameDialog";
-import { MediaInfoBar } from "./MediaInfoBar";
+import { InspectorComfySummary } from "./InspectorComfySummary";
+import { InspectorFilmstrip } from "./InspectorFilmstrip";
 import { ModelInfoStage, ModelMetadataList } from "./ModelInfoPanel";
+import { QualityFindings } from "./QualityFindings";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
 import { TransferMediaDialog } from "./TransferMediaDialog";
@@ -135,6 +151,7 @@ import { evenTrunc } from "@/features/gallery/lib/videoEdit";
 import { applyRememberedSound, rememberSound } from "@/features/gallery/lib/videoSound";
 import { useVideoEditorLauncher } from "@/features/videoEditor/context/VideoEditorContext";
 import { useChanged } from "@/shared/hooks/useChanged";
+import { useNotify } from "@/shared/notifications/notifications";
 import { trashName } from "@/shared/lib/platform";
 
 const NO_BOXES: readonly IdeogramBox[] = [];
@@ -166,7 +183,9 @@ interface GalleryItemDialogProps {
   onReviewCandidate?: (item: GalleryItem) => void;
   onResolveDuplicate?: (item: GalleryItem) => void;
   onReviewQuality?: (item: GalleryItem) => void;
-  /** Offered in the ComfyUI workflow dialog for an output that can run as a generation. */
+  /** Runs auto-caption for just this file. */
+  onAutoCaptionItem?: (item: GalleryItem) => void;
+  /** Offered in the ComfyUI workflow dialog and summary for an output that can generate. */
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
   /** The star stays hidden without it; S toggles it too. */
   onToggleStar?: (item: GalleryItem) => void;
@@ -189,6 +208,24 @@ const AUDIO_STAGE_WAVEFORM_WIDTH = 1200;
 const AUDIO_STAGE_WAVEFORM_HEIGHT = 240;
 const AUDIO_TRACK_WAVEFORM_HEIGHT = 64;
 
+function relatedFilesFor(item: GalleryItem, hasBackupCaption: boolean): Array<[string, string]> {
+  const dot = item.name.lastIndexOf(".");
+  const stem = dot > 0 ? item.name.slice(0, dot) : item.name;
+  const ext = item.caption_extension || ".txt";
+  const rows: Array<[string, string]> = [];
+  if (item.has_caption_file) rows.push([`${stem}${ext}`, "Caption"]);
+  if (hasBackupCaption) rows.push([`.backup/${stem}${ext}`, "Caption backup"]);
+  if (item.has_issue_file) rows.push([`${item.name}.issue.json`, "Caption findings"]);
+  if (item.quality_findings.length > 0)
+    rows.push([`${item.name}.quality.json`, "Quality findings"]);
+  if (item.has_duplicate_file) rows.push([`${item.name}.duplicate.json`, "Duplicate group"]);
+  if (item.has_backup) {
+    rows.push([`${item.name}.bak`, "Kept original"]);
+    rows.push([`${item.name}.edit.json`, "Edit settings"]);
+  }
+  return rows;
+}
+
 export function GalleryItemDialog({
   items,
   index,
@@ -210,6 +247,7 @@ export function GalleryItemDialog({
   onReviewCandidate,
   onResolveDuplicate,
   onReviewQuality,
+  onAutoCaptionItem,
   onGenerateFromWorkflow,
   onToggleStar,
   onShowInFolder,
@@ -221,6 +259,7 @@ export function GalleryItemDialog({
   transitionRef,
   suspended = false,
 }: GalleryItemDialogProps) {
+  const notify = useNotify();
   const item = items[index];
   const itemPath = item?.path ?? "";
   const { recordResolution, getResolution } = useMediaResolution();
@@ -255,7 +294,7 @@ export function GalleryItemDialog({
   } | null>(null);
   const activeBox = activeElement?.path === itemPath ? activeElement.index : null;
   const handleActiveElementChange = useCallback(
-    (index: number | null) => setActiveElement({ path: itemPath, index }),
+    (nextIndex: number | null) => setActiveElement({ path: itemPath, index: nextIndex }),
     [itemPath],
   );
   const {
@@ -285,15 +324,17 @@ export function GalleryItemDialog({
 
   // Survives paging, so a review can step through the files without reopening it each time.
   const [comparingBackup, setComparingBackup] = useState(false);
-  // A loading backup keeps the comparison up rather than flashing the editor in between.
   const showingBackupDiff = comparingBackup && (backupCaption !== null || backupPending);
-  // Owned here so next/prev keeps capture across videos and GIFs; per-hook flags dropped it.
   const [frameMode, setFrameMode] = useState(openIntent?.mode === "frame");
-  // Exclusive with frameMode: one `<video>` cannot serve a scrubber and a timeline.
   const [editMode, setEditMode] = useState(openIntent?.mode === "edit");
   const [revertConfirmOpen, setRevertConfirmOpen] = useState(false);
   const [comfyWorkflowOpen, setComfyWorkflowOpen] = useState(false);
-  const narrow = useMediaQuery("(max-width: 999px)");
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [relatedOpen, setRelatedOpen] = useState(false);
+  const detailsBodyId = useId();
+  const relatedBodyId = useId();
+
+  const narrow = useMediaQuery("(max-width: 979px)");
   const dialogRef = useRef<HTMLDivElement>(null);
   const inspector = useInspectorWidth(dialogRef);
 
@@ -313,12 +354,9 @@ export function GalleryItemDialog({
   const itemIsAudio = item ? isAudio(item) : false;
   const itemHasFrames = itemIsGif || itemIsWebp;
   const animationFrameCount = useAnimationFrameCount(item, itemHasFrames);
-  // Only its frame count says whether a WebP animates; until it arrives, it might.
   const webpUncounted = itemIsWebp && animationFrameCount === undefined;
   const itemIsAnimated = itemIsGif || (itemIsWebp && (animationFrameCount ?? 0) > 1);
-  // Editing would keep only the first frame, so the server refuses an animated WebP.
   const canEditImageItem = item ? isEditableImage(item) && !itemIsAnimated : false;
-  // Editing plays the original, so the problem follows whichever file is on screen.
   const videoSrc =
     item && itemIsVideo
       ? editMode
@@ -327,7 +365,6 @@ export function GalleryItemDialog({
       : undefined;
   const playback = useMediaPlaybackProblem(videoSrc);
 
-  // Both hooks run unconditionally; hooks cannot be called behind a branch.
   const { videoRef, ...videoCapture } = useVideoFrameCapture({
     item,
     folderPath: currentFolder,
@@ -413,9 +450,7 @@ export function GalleryItemDialog({
       : item && isEditableAudio(item)
         ? audioEdit
         : imageEdit;
-  // Pending work is unsaved too, though Apply would not write it.
   const unsavedEdits = editMode && (activeEdit.dirty || activeEdit.pending);
-  // Mirrors when the panels enable Apply; busy already keeps every key from the viewer.
   const applyEditFromKeys = () => {
     if (activeEdit.ready && !activeEdit.applying && activeEdit.dirty && !activeEdit.pending) {
       activeEdit.apply();
@@ -464,11 +499,9 @@ export function GalleryItemDialog({
       if (transitionRef.current === leave) transitionRef.current = null;
     };
   }, [leave, transitionRef]);
-  // Frame mode stays out: this feeds DialogShell.suspended, which would make the slider inert.
   const childOverlayOpen = otherOverlayOpen || discard.confirming || renameDiscard.confirming;
   const canTransfer = Boolean(currentFolder) && Boolean(onMoved) && Boolean(onCopied);
 
-  // Transfer state stays out: a move advances early. Keyed to its item, so paging keeps focus.
   const [focusCaptionOf, setFocusCaptionOf] = useState<string | null>(null);
 
   if (useChanged(item?.path)) {
@@ -476,13 +509,11 @@ export function GalleryItemDialog({
     setComfyWorkflowOpen(false);
   }
 
-  // The initial states cover a dialog this intent mounted; this one was already open.
   if (useChanged(openIntent) && openIntent) {
     setFrameMode(openIntent.mode === "frame");
     setEditMode(openIntent.mode === "edit");
   }
 
-  // Drop sticky capture on a still or missing destination so the bar needs no scrubber.
   if (
     frameMode &&
     (!item || !currentFolder || (!itemIsVideo && !itemIsAnimated && !webpUncounted))
@@ -502,7 +533,6 @@ export function GalleryItemDialog({
     return schedulePrefetchDialogMedia(collectAdjacentDialogMediaTargets(items, index));
   }, [index, items]);
 
-  // Editing and capture expand the view through `inline` below; the saved layout stays put.
   const toggleFrameMode = useCallback(() => {
     void requestDiscard(() => {
       setEditMode(false);
@@ -537,7 +567,6 @@ export function GalleryItemDialog({
     void leave(() => onResolveIssue({ ...item, description: caption }));
   }, [busy, caption, leave, item, onResolveIssue]);
 
-  // Keyed by path: a resolve that settles after paging must not show on the next file.
   const hasIssue = item ? isResolvableIssueItem(item) : false;
   const issueResolve = useIssueResolve(item, captionEditor.resolveIssue, busy);
 
@@ -551,7 +580,6 @@ export function GalleryItemDialog({
     void leave(() => onResolveDuplicate(item));
   }, [busy, leave, item, onResolveDuplicate]);
 
-  // Keeping clears the sidecar; the folder's refresh drops the findings from the listing.
   const qualityKeep = useQualityKeep(item, onCopied);
 
   const handleReviewQuality = useCallback(() => {
@@ -559,13 +587,30 @@ export function GalleryItemDialog({
     void leave(() => onReviewQuality(item));
   }, [busy, leave, item, onReviewQuality]);
 
-  // Derived above the early return so the hooks below are not called conditionally.
+  const handleSaveAndNext = useCallback(() => {
+    if (busy) return;
+    if (items.length < 2) {
+      void flushPendingSave();
+      return;
+    }
+    void leave(onNext);
+  }, [busy, flushPendingSave, items.length, leave, onNext]);
+
+  const handleNextUncaptioned = useCallback(() => {
+    if (busy) return;
+    const target = nextIndexWhere(items, index, isUncaptionedItem, 1);
+    if (target < 0 || !onGoTo) {
+      notify({ variant: "warning", message: "No other uncaptioned files." });
+      return;
+    }
+    void leave(() => onGoTo(target));
+  }, [busy, index, items, leave, notify, onGoTo]);
+
   const canEditVideoItem = item ? isEditableVideo(item) : false;
   const videoEditor = useVideoEditorLauncher();
   const canOpenInVideoEditor = Boolean(videoEditor && item && isVideoProjectVideo(item));
   const canEditAudioItem = item ? isEditableAudio(item) : false;
   const editing = editMode && (canEditVideoItem || canEditImageItem || canEditAudioItem);
-  // Open Fill owns Ctrl+Z for its strokes; text fields keep their own undo.
   const draftHistoryKeys = {
     enabled:
       editing &&
@@ -577,11 +622,10 @@ export function GalleryItemDialog({
   };
   useGlobalShortcut(SHORTCUTS.editUndo, () => activeEdit.undoDraft(), draftHistoryKeys);
   useGlobalShortcut(SHORTCUTS.editRedo, () => activeEdit.redoDraft(), draftHistoryKeys);
-  const inline =
-    Boolean(onFocusViewChange) && !focusView && !narrow && !editing && !frameCapture.frameMode;
-  // The docked panel is narrow; its actions match the step buttons beside the counter.
-  const headerActionSize = inline ? "xs" : "md";
   const editExpanded = editing || frameCapture.frameMode;
+  const inline = Boolean(onFocusViewChange) && !focusView && !editExpanded;
+  const isFocusView = !inline && !editExpanded;
+  const workspaceFocusView = Boolean(onFocusViewChange) && isFocusView;
   const stageRef = useRef<HTMLDivElement>(null);
   useStagePaging(stageRef, item?.path, index, items.length, !editExpanded);
 
@@ -594,14 +638,13 @@ export function GalleryItemDialog({
   const { openTransferPicker } = transfer;
   const openMovePicker = useCallback(() => openTransferPicker("move"), [openTransferPicker]);
   const leaveComparison = useCallback(() => setComparingBackup(false), []);
-  // Destination folder only; a missing onCopied costs the refresh, not the save.
   const canCaptureFrame = (itemIsVideo || itemIsAnimated) && Boolean(currentFolder);
   useGalleryItemKeys({
     items,
     index,
     item,
     blocked: childOverlayOpen || busy,
-    inline,
+    inline: inline && !narrow,
     panelRef: dialogRef,
     modeOwnsKeys: editing || frameCapture.frameMode,
     showingBackupDiff,
@@ -619,7 +662,6 @@ export function GalleryItemDialog({
     onApplyEdit: editing ? applyEditFromKeys : undefined,
     onMarkResolved:
       hasIssue && !captionEditor.captionLocked ? () => void issueResolve.resolve() : undefined,
-    // Mirrors the Edit button: a video that cannot play has no picture to edit.
     onEdit:
       (canEditImageItem || canEditAudioItem || canEditVideoItem) &&
       !(canEditVideoItem && playback.problem !== null)
@@ -627,7 +669,6 @@ export function GalleryItemDialog({
         : undefined,
     onRename: onRenamed ? fileActions.openRename : undefined,
     onToggleStar: toggleStar,
-    // Mirror the header buttons; edit and frame modes already keep these keys from arriving.
     onCaptureFrame: canCaptureFrame && playback.problem === null ? toggleFrameMode : undefined,
     onToggleFocusView:
       onFocusViewChange && !itemIsModel ? () => onFocusViewChange(!focusView) : undefined,
@@ -635,13 +676,12 @@ export function GalleryItemDialog({
 
   const reviewLeft = useMemo(() => reviewProgressLabel(items), [items]);
 
-  // In frame/edit mode Escape steps back to viewing; DialogShell stands down via escape="none".
   useEscapeKey(frameCapture.exitFrameMode, frameCapture.frameMode && !busy && !childOverlayOpen);
   useEscapeKey(exitEditMode, editing && !busy && !childOverlayOpen);
+  useEscapeKey(closeDialog, workspaceFocusView && !busy && !childOverlayOpen && !showingBackupDiff);
 
   if (!item) return null;
 
-  // The original's sound: what the trims and the preview are measured against.
   const originalWaveform = (width: number, height: number) =>
     canEditAudioItem && audioEdit.ready
       ? audioOriginalWaveformUrl(
@@ -672,580 +712,898 @@ export function GalleryItemDialog({
         ? "image"
         : null;
 
-  const Surface = inline ? InspectorPanel : DialogShell;
-  return (
-    <DialogSuspendedContext.Provider value={parentSuspended || leaving}>
-      <Surface
-        block="gallery-item-dialog"
-        label={`Viewing ${item.name}`}
-        onClose={closeDialog}
-        busy={busy}
-        suspended={childOverlayOpen}
-        escape={frameCapture.frameMode || editMode || showingBackupDiff ? "none" : "close"}
-        panelRef={dialogRef}
-        scrollLock="gallery-item-dialog-open"
-        style={{ "--inspector-width": `${inspector.width}px` } as CSSProperties}
-      >
-        {inline && <div className="workspace-inspector-resize" {...inspector.separatorProps} />}
-        <header className="gallery-item-dialog__header">
-          <div className="gallery-item-dialog__header-text">
-            <Tooltip content={item.name} whenTruncated>
-              <h2 className="gallery-item-dialog__title">{item.name}</h2>
-            </Tooltip>
-            {inline && (
-              <IconButton
-                icon={iconChevronLeft}
-                label="Previous item"
-                onClick={() => void leave(onPrevious)}
-                disabled={busy}
-                size="xs"
-              />
-            )}
-            <Tooltip
-              content={reviewLeft ? `Left in view: ${reviewLeft}` : ""}
-              disabled={!reviewLeft}
-            >
-              <span className="gallery-item-dialog__counter">
-                {index + 1} / {items.length}
-              </span>
-            </Tooltip>
-            {/* The docked header has no room; the tooltip carries it there. */}
-            {!inline && reviewLeft && (
-              <span className="gallery-item-dialog__review-left">{reviewLeft} left</span>
-            )}
-            {selected && <span className="gallery-item-dialog__selected">Selected</span>}
-            {inline && (
-              <IconButton
-                icon={iconChevronRight}
-                label="Next item"
-                onClick={() => void leave(onNext)}
-                disabled={busy}
-                size="xs"
-              />
-            )}
-          </div>
-          <div className="gallery-item-dialog__header-actions">
-            {toggleStar && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconStar}
-                label={`${starred ? "Unstar" : "Star"} ${item.name}`}
-                tooltip={starred ? "Unstar" : "Star"}
-                shortcut={SHORTCUTS.starItem}
-                className="gallery-item-dialog__star"
-                pressed={starred}
-                onClick={toggleStar}
-              />
-            )}
-            {onShowInFolder && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconFolderOpen}
-                label={`Show ${item.name} in its folder`}
-                tooltip={`Show in ${folderLeafName(parentFolderPath(item.path))}`}
-                tone="accent"
-                onClick={() => void leave(() => onShowInFolder(item))}
-                disabled={busy}
-              />
-            )}
-            {(canReviewCandidate || canResolveDuplicate) && (
-              <div className="gallery-item-dialog__review-actions">
-                {canReviewCandidate && (
-                  <IconButton
-                    size={headerActionSize}
-                    icon={iconSquareExclamationPoint}
-                    label={`Review candidate for ${item.name}`}
-                    tooltip="Review candidate"
-                    tone="accent"
-                    onClick={handleReviewCandidate}
-                    disabled={busy}
-                  />
-                )}
-                {canResolveDuplicate && (
-                  <IconButton
-                    size={headerActionSize}
-                    icon={iconCopyCheck}
-                    label={`Resolve duplicate for ${item.name}`}
-                    tooltip="Resolve duplicate"
-                    tone="accent"
-                    onClick={handleResolveDuplicate}
-                    disabled={busy}
-                  />
-                )}
-              </div>
-            )}
-            {canOpenInVideoEditor && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconClapperboard}
-                label={`Open ${item.name} in the video editor`}
-                tooltip="Open in video editor"
-                tone="accent"
-                onClick={() => void leave(() => videoEditor?.open(item.path))}
-                disabled={busy || editing}
-              />
-            )}
-            {editKind && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconSquarePen}
-                label={editMode ? `Exit ${editKind} editing for ${item.name}` : `Edit ${item.name}`}
-                tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
-                tone="accent"
-                pressed={editMode}
-                shortcut={editMode ? undefined : SHORTCUTS.editItem}
-                onClick={toggleEditMode}
-                // Editing needs a picture to draw on; the notice over the video says why.
-                disabled={busy || (editKind === "video" && playback.problem !== null && !editMode)}
-              />
-            )}
-            {!isMotion(item) && !itemIsAudio && !itemIsModel && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconArrowUpRight}
-                label="Open in image preview"
-                tooltip={fileActions.viewerError ?? "Open in image preview"}
-                tone="accent"
-                busy={fileActions.openingInViewer}
-                onClick={() => {
-                  void fileActions.openInViewer();
-                }}
-                disabled={busy}
-              />
-            )}
-            {itemIsAnimated && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconVideo}
-                label={`Convert ${item.name} to MP4`}
-                tooltip={`Convert to MP4 (${ANIMATION_MP4_FRAME_RATE} fps)`}
-                tone="accent"
-                busy={animationToMp4.converting}
-                onClick={animationToMp4.convert}
-                disabled={busy}
-              />
-            )}
-            {canCaptureFrame && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconCamera}
-                label={
-                  frameCapture.frameMode
-                    ? `Exit frame capture for ${item.name}`
-                    : `Save a frame from ${item.name}`
-                }
-                tooltip={frameCapture.frameMode ? "Exit frame capture" : "Save a frame as JPG"}
-                shortcut={frameCapture.frameMode ? undefined : SHORTCUTS.captureFrame}
-                tone="accent"
-                pressed={frameCapture.frameMode}
-                onClick={toggleFrameMode}
-                disabled={busy || (playback.problem !== null && !frameCapture.frameMode)}
-              />
-            )}
-            {canTransfer && (
-              <>
-                <IconButton
-                  size={headerActionSize}
-                  icon={iconCopyPlus}
-                  label={`Copy ${item.name} to another folder`}
-                  tooltip="Copy file"
-                  tone="accent"
-                  busy={transferring === "copy"}
-                  onClick={() => void flushAndLeave(() => transfer.openTransferPicker("copy"))}
-                  disabled={busy}
-                />
-                <IconButton
-                  size={headerActionSize}
-                  icon={iconFolderInput}
-                  label={`Move ${item.name} to another folder`}
-                  tooltip="Move file"
-                  tone="accent"
-                  busy={transferring === "move"}
-                  onClick={() => void leave(() => transfer.openTransferPicker("move"))}
-                  disabled={busy}
-                />
-              </>
-            )}
-            {onRenamed && (
-              <IconButton
-                size={headerActionSize}
-                icon={iconPencilLine}
-                label={`Rename ${item.name}`}
-                tooltip="Rename file"
-                shortcut={SHORTCUTS.renameItem}
-                tone="accent"
-                onClick={fileActions.openRename}
-                disabled={busy}
-              />
-            )}
-            <IconButton
-              size={headerActionSize}
-              icon={iconTrash2}
-              label={`Delete ${item.name}`}
-              tooltip="Delete file"
-              tone="danger"
-              onClick={fileActions.openDeleteConfirm}
-              disabled={busy}
-            />
-            <div className="gallery-item-dialog__presentation-actions">
-              {onFocusViewChange && !itemIsModel && (
-                <IconButton
-                  size={headerActionSize}
-                  icon={focusView ? iconMinimize2 : iconExpand}
-                  label={focusView ? "Minimize to caption inspector" : "Expand media view"}
-                  shortcut={SHORTCUTS.toggleFocusView}
-                  disabled={busy || editing || frameCapture.frameMode}
-                  onClick={() => onFocusViewChange(!focusView)}
-                />
-              )}
-              <IconButton
-                size={headerActionSize}
-                icon={iconX}
-                label="Close"
-                tooltip={false}
-                onClick={closeDialog}
-                disabled={busy}
-              />
-            </div>
-          </div>
-        </header>
+  const durationText = formatDurationSeconds(item.duration);
+  const sizeText = item.size ? formatFileSize(item.size) : null;
+  const modifiedText = item.modified_at ? formatModifiedAt(item.modified_at) : null;
+  const subtitleParts = [
+    resolution ? `${formatCount(resolution.width)} × ${formatCount(resolution.height)}` : null,
+    durationText || null,
+    sizeText,
+  ].filter(Boolean);
 
-        <div
-          ref={stageRef}
-          className={classNames(
-            "gallery-item-dialog__stage",
-            editing && "gallery-item-dialog__stage--editing",
-          )}
-        >
-          {!inline && (
-            <IconButton
-              icon={iconChevronLeft}
-              label="Previous item"
-              className="gallery-item-dialog__nav gallery-item-dialog__nav--prev"
-              onClick={() => void leave(onPrevious)}
-              disabled={busy}
-              size="lg"
-              shape="round"
-              tooltip={false}
-            />
-          )}
+  const relatedFiles = relatedFilesFor(item, backupCaption !== null);
+  const showImagePreviewAction = !isMotion(item) && !itemIsAudio && !itemIsModel;
+  const hasSecondaryActions =
+    showImagePreviewAction || itemIsAnimated || canCaptureFrame || canOpenInVideoEditor;
 
-          {itemIsVideo ? (
-            <>
-              <div className="gallery-item-dialog__video-backdrop">
-                <video
-                  // Editing plays the original, so source and key change with the mode, not just the bytes.
-                  key={`${editMode ? `${item.path}#original` : item.path}#${playback.retryKey}`}
-                  ref={videoRef}
-                  className="gallery-item-dialog__video"
-                  style={{
-                    opacity: !editMode || videoEdit.activeMediaRef !== standbyVideoRef ? 1 : 0,
-                  }}
-                  aria-hidden={editMode && videoEdit.activeMediaRef === standbyVideoRef}
-                  src={videoSrc}
-                  {...playback.mediaProps}
-                  // Native timeline would seek behind the capture slider or trim handles.
-                  controls={!frameCapture.frameMode && !editMode}
-                  autoPlay
-                  // Editing loops the trim band; capture, since Chrome wraps a looping video seeking its last frame.
-                  loop={!editMode && !frameCapture.frameMode}
-                  muted
-                  playsInline
-                  onLoadedMetadata={(event) => {
-                    const video = event.currentTarget;
-                    playback.noteMetadata(video);
-                    recordResolution(video.videoWidth, video.videoHeight, item.path);
-                    videoCapture.handleLoadedMetadata(video);
-                    // Edit mode drives sound itself, and swaps it between this and the standby.
-                    if (!editMode) applyRememberedSound(video);
-                    videoEdit.handleLoadedMetadata(video);
-                  }}
-                  onVolumeChange={(event) => {
-                    if (!editMode) rememberSound(event.currentTarget);
-                  }}
-                  // Streamed MP4s report Infinity at loadedmetadata and settle later, stranding the slider.
-                  onDurationChange={(event) => {
-                    videoCapture.handleLoadedMetadata(event.currentTarget);
-                    videoEdit.handleLoadedMetadata(event.currentTarget);
-                  }}
-                />
-                {editMode && canEditVideoItem && (
-                  <video
-                    key={`${item.path}#standby`}
-                    ref={standbyVideoRef}
-                    className="gallery-item-dialog__video gallery-item-dialog__video--standby"
-                    style={{ opacity: videoEdit.activeMediaRef === standbyVideoRef ? 1 : 0 }}
-                    aria-hidden={videoEdit.activeMediaRef !== standbyVideoRef}
-                    src={videoOriginalUrl(item.path)}
-                    preload="auto"
-                    muted
-                    playsInline
-                  />
-                )}
-                {playback.problem && (
-                  <MediaProblemNotice
-                    problem={playback.problem}
-                    onRetry={playback.retry}
-                    action={
-                      canEditVideoItem && !editMode && canTranscodeAway(playback.problem) ? (
-                        <Tooltip content="Re-encodes it in place; Revert original brings it back">
-                          <Button
-                            size="xs"
-                            onClick={() => void fileActions.convertToPlayable()}
-                            disabled={busy}
-                          >
-                            {fileActions.converting ? "Converting..." : "Convert to H.264"}
-                          </Button>
-                        </Tooltip>
-                      ) : undefined
-                    }
-                  />
-                )}
-              </div>
-              {editMode && canEditVideoItem && (
-                <AdjustCanvas
-                  key={item.path}
-                  mediaRef={videoEdit.activeMediaRef}
-                  sourceWidth={videoEdit.sourceWidth}
-                  sourceHeight={videoEdit.sourceHeight}
-                  crop={videoEdit.draft.crop}
-                  scale={videoEdit.draft.scale}
-                  effect={videoEdit.draft.effect}
-                  controls={videoEdit.adjust}
-                  onPictureChange={setVideoPicture}
-                />
-              )}
-              {editMode && videoEdit.draft.masks.length > 0 && !videoEdit.adjust.zoomed && (
-                <MaskOverlay
-                  mediaRef={videoEdit.activeMediaRef}
-                  src={videoOriginalUrl(item.path)}
-                  masks={videoEdit.draft.masks}
-                  selectedId={videoEdit.selectedMaskId}
-                  sourceWidth={videoEdit.sourceWidth}
-                  sourceHeight={videoEdit.sourceHeight}
-                  disabled={busy}
-                  interactive={videoEdit.maskActive}
-                  picture={videoPicture}
-                  onSelect={videoEdit.selectMask}
-                  onChange={videoEdit.setMaskRect}
-                  onRemove={videoEdit.removeMask}
-                />
-              )}
-              {editMode && videoEdit.cropActive && (
-                <CropOverlay
-                  mediaRef={videoEdit.activeMediaRef}
-                  crop={videoEdit.draft.crop}
-                  sourceWidth={videoEdit.sourceWidth}
-                  sourceHeight={videoEdit.sourceHeight}
-                  aspectRatio={videoEdit.aspectRatio}
-                  round={evenTrunc}
-                  disabled={busy}
-                  onCropChange={videoEdit.setCrop}
-                />
-              )}
-            </>
-          ) : itemIsAudio && editMode && canEditAudioItem ? (
-            <div className="gallery-item-dialog__audio">
-              <AudioWaveform
-                src={audioStageWaveform ?? galleryItemWaveformUrl(item)}
-                className="gallery-item-dialog__waveform"
-              />
-              <audio
-                // The hook sets the source: the original, or the proxy that carries its effects.
-                key={`${item.path}#edit`}
-                ref={audioRef}
+  const inspectorHeader = (
+    <header className="inspector__head">
+      <IconButton
+        icon={iconChevronLeft}
+        label="Previous item"
+        tooltip="Previous file"
+        shortcut={SHORTCUTS.previousItem}
+        variant="ghost"
+        onClick={() => void leave(onPrevious)}
+        disabled={busy || items.length < 2}
+      />
+      <IconButton
+        icon={iconChevronRight}
+        label="Next item"
+        tooltip="Next file"
+        shortcut={SHORTCUTS.nextItem}
+        variant="ghost"
+        onClick={() => void leave(onNext)}
+        disabled={busy || items.length < 2}
+      />
+      <Tooltip content={reviewLeft ? `Left in view: ${reviewLeft}` : ""} disabled={!reviewLeft}>
+        <span className="inspector__counter gallery-item-dialog__counter">
+          {index + 1} / {formatCount(items.length)}
+        </span>
+      </Tooltip>
+      <span className="inspector__grow" aria-hidden="true" />
+      {toggleStar && (
+        <IconButton
+          icon={iconStar}
+          label={`${starred ? "Unstar" : "Star"} ${item.name}`}
+          tooltip={starred ? "Unstar" : "Star"}
+          shortcut={SHORTCUTS.starItem}
+          variant="ghost"
+          className="gallery-item-dialog__star"
+          pressed={starred}
+          onClick={toggleStar}
+        />
+      )}
+      {onShowInFolder && (
+        <IconButton
+          icon={iconFolderOpen}
+          label={`Show ${item.name} in its folder`}
+          tooltip={`Show in ${folderLeafName(parentFolderPath(item.path))}`}
+          variant="ghost"
+          onClick={() => void leave(() => onShowInFolder(item))}
+          disabled={busy}
+        />
+      )}
+      {editKind && (
+        <IconButton
+          icon={iconSliders}
+          label={editMode ? `Exit ${editKind} editing for ${item.name}` : `Edit ${item.name}`}
+          tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
+          variant="ghost"
+          pressed={editMode}
+          shortcut={editMode ? undefined : SHORTCUTS.editItem}
+          onClick={toggleEditMode}
+          disabled={busy || (editKind === "video" && playback.problem !== null && !editMode)}
+        />
+      )}
+      {canTransfer && (
+        <>
+          <IconButton
+            icon={iconFolderInput}
+            label={`Move ${item.name} to another folder`}
+            tooltip="Move file"
+            shortcut={SHORTCUTS.moveItem}
+            variant="ghost"
+            busy={transferring === "move"}
+            onClick={() => void leave(() => transfer.openTransferPicker("move"))}
+            disabled={busy}
+          />
+          <IconButton
+            icon={iconCopyPlus}
+            label={`Copy ${item.name} to another folder`}
+            tooltip="Copy file"
+            variant="ghost"
+            busy={transferring === "copy"}
+            onClick={() => void flushAndLeave(() => transfer.openTransferPicker("copy"))}
+            disabled={busy}
+          />
+        </>
+      )}
+      <IconButton
+        icon={iconTrash2}
+        label={`Delete ${item.name}`}
+        tooltip="Delete file"
+        shortcut={SHORTCUTS.deleteItem}
+        variant="ghost"
+        tone="danger"
+        onClick={fileActions.openDeleteConfirm}
+        disabled={busy}
+      />
+      <span className="inspector__vr" aria-hidden="true" />
+      {onFocusViewChange && !itemIsModel && (
+        <IconButton
+          icon={focusView ? iconMinimize2 : iconExpand}
+          label={focusView ? "Minimize to caption inspector" : "Expand media view"}
+          tooltip={focusView ? "Back to the gallery" : "Expand"}
+          shortcut={SHORTCUTS.toggleFocusView}
+          variant="ghost"
+          disabled={busy || editing || frameCapture.frameMode}
+          onClick={() => onFocusViewChange(!focusView)}
+        />
+      )}
+      <IconButton
+        icon={iconX}
+        label="Close"
+        tooltip="Close"
+        shortcut={SHORTCUTS.close}
+        variant="ghost"
+        onClick={closeDialog}
+        disabled={busy}
+      />
+    </header>
+  );
+
+  const mediaStage = (
+    <div
+      ref={stageRef}
+      className={classNames(
+        "gallery-item-dialog__stage",
+        editing && "gallery-item-dialog__stage--editing",
+        isFocusView && "gallery-item-dialog__stage--focus",
+      )}
+    >
+      {itemIsVideo ? (
+        <>
+          <div className="gallery-item-dialog__video-backdrop">
+            <video
+              key={`${editMode ? `${item.path}#original` : item.path}#${playback.retryKey}`}
+              ref={videoRef}
+              className="gallery-item-dialog__video"
+              style={{
+                opacity: !editMode || videoEdit.activeMediaRef !== standbyVideoRef ? 1 : 0,
+              }}
+              aria-hidden={editMode && videoEdit.activeMediaRef === standbyVideoRef}
+              src={videoSrc}
+              {...playback.mediaProps}
+              controls={!frameCapture.frameMode && !editMode}
+              autoPlay
+              loop={!editMode && !frameCapture.frameMode}
+              muted
+              playsInline
+              onLoadedMetadata={(event) => {
+                const video = event.currentTarget;
+                playback.noteMetadata(video);
+                recordResolution(video.videoWidth, video.videoHeight, item.path);
+                videoCapture.handleLoadedMetadata(video);
+                if (!editMode) applyRememberedSound(video);
+                videoEdit.handleLoadedMetadata(video);
+              }}
+              onVolumeChange={(event) => {
+                if (!editMode) rememberSound(event.currentTarget);
+              }}
+              onDurationChange={(event) => {
+                videoCapture.handleLoadedMetadata(event.currentTarget);
+                videoEdit.handleLoadedMetadata(event.currentTarget);
+              }}
+            />
+            {editMode && canEditVideoItem && (
+              <video
+                key={`${item.path}#standby`}
+                ref={standbyVideoRef}
+                className="gallery-item-dialog__video gallery-item-dialog__video--standby"
+                style={{ opacity: videoEdit.activeMediaRef === standbyVideoRef ? 1 : 0 }}
+                aria-hidden={videoEdit.activeMediaRef !== standbyVideoRef}
+                src={videoOriginalUrl(item.path)}
                 preload="auto"
-                onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
+                muted
+                playsInline
               />
-            </div>
-          ) : itemIsAudio ? (
-            <div className="gallery-item-dialog__audio">
-              <AudioWaveform
-                src={galleryItemWaveformUrl(item)}
-                className="gallery-item-dialog__waveform"
+            )}
+            {playback.problem && (
+              <MediaProblemNotice
+                problem={playback.problem}
+                onRetry={playback.retry}
+                action={
+                  canEditVideoItem && !editMode && canTranscodeAway(playback.problem) ? (
+                    <Tooltip content="Re-encodes it in place; Revert original brings it back">
+                      <Button
+                        size="xs"
+                        onClick={() => void fileActions.convertToPlayable()}
+                        disabled={busy}
+                      >
+                        {fileActions.converting ? "Converting..." : "Convert to H.264"}
+                      </Button>
+                    </Tooltip>
+                  ) : undefined
+                }
               />
-              <audio
-                // Paging swaps the element, so the next clip starts from the top, not mid-play.
-                key={item.path}
-                className="gallery-item-dialog__audio-player"
-                src={galleryItemMediaUrl(item)}
-                controls
-                preload="metadata"
-              />
-            </div>
-          ) : itemIsModel ? (
-            <ModelInfoStage item={item} />
-          ) : editMode && canEditImageItem ? (
-            <ImageEditStage edit={imageEdit} path={item.path} alt={item.name} disabled={busy} />
-          ) : (
-            <ZoomableImage
-              // Frame mode swaps in a still; a leftover GIF zoom would apply to a differently decoded image.
-              key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
-              className="gallery-item-dialog__media-wrap"
-              imgClassName="gallery-item-dialog__img"
-              zoomKeys={!childOverlayOpen && !suspended && !busy}
-              src={animationCapture.previewUrl ?? galleryItemMediaUrl(item)}
+            )}
+          </div>
+          {editMode && canEditVideoItem && (
+            <AdjustCanvas
+              key={item.path}
+              mediaRef={videoEdit.activeMediaRef}
+              sourceWidth={videoEdit.sourceWidth}
+              sourceHeight={videoEdit.sourceHeight}
+              crop={videoEdit.draft.crop}
+              scale={videoEdit.draft.scale}
+              effect={videoEdit.draft.effect}
+              controls={videoEdit.adjust}
+              onPictureChange={setVideoPicture}
+            />
+          )}
+          {editMode && videoEdit.draft.masks.length > 0 && !videoEdit.adjust.zoomed && (
+            <MaskOverlay
+              mediaRef={videoEdit.activeMediaRef}
+              src={videoOriginalUrl(item.path)}
+              masks={videoEdit.draft.masks}
+              selectedId={videoEdit.selectedMaskId}
+              sourceWidth={videoEdit.sourceWidth}
+              sourceHeight={videoEdit.sourceHeight}
+              disabled={busy}
+              interactive={videoEdit.maskActive}
+              picture={videoPicture}
+              onSelect={videoEdit.selectMask}
+              onChange={videoEdit.setMaskRect}
+              onRemove={videoEdit.removeMask}
+            />
+          )}
+          {editMode && videoEdit.cropActive && (
+            <CropOverlay
+              mediaRef={videoEdit.activeMediaRef}
+              crop={videoEdit.draft.crop}
+              sourceWidth={videoEdit.sourceWidth}
+              sourceHeight={videoEdit.sourceHeight}
+              aspectRatio={videoEdit.aspectRatio}
+              round={evenTrunc}
+              disabled={busy}
+              onCropChange={videoEdit.setCrop}
+            />
+          )}
+        </>
+      ) : itemIsAudio && editMode && canEditAudioItem ? (
+        <div className="gallery-item-dialog__audio">
+          <AudioWaveform
+            src={audioStageWaveform ?? galleryItemWaveformUrl(item)}
+            className="gallery-item-dialog__waveform"
+          />
+          <audio
+            key={`${item.path}#edit`}
+            ref={audioRef}
+            preload="auto"
+            onLoadedMetadata={(event) => audioEdit.handleLoadedMetadata(event.currentTarget)}
+          />
+        </div>
+      ) : itemIsAudio ? (
+        <div className="gallery-item-dialog__audio">
+          <AudioWaveform
+            src={galleryItemWaveformUrl(item)}
+            className="gallery-item-dialog__waveform"
+          />
+          <audio
+            key={item.path}
+            className="gallery-item-dialog__audio-player"
+            src={galleryItemMediaUrl(item)}
+            controls
+            preload="metadata"
+          />
+        </div>
+      ) : itemIsModel ? (
+        <ModelInfoStage item={item} />
+      ) : editMode && canEditImageItem ? (
+        <ImageEditStage edit={imageEdit} path={item.path} alt={item.name} disabled={busy} />
+      ) : (
+        <ZoomableImage
+          key={animationCapture.previewUrl ? `${item.path}#frame` : item.path}
+          className="gallery-item-dialog__media-wrap"
+          imgClassName="gallery-item-dialog__img"
+          zoomKeys={!childOverlayOpen && !suspended && !busy}
+          src={animationCapture.previewUrl ?? galleryItemMediaUrl(item)}
+          alt={item.name}
+          onLoad={(event) => {
+            const img = event.currentTarget;
+            recordResolution(img.naturalWidth, img.naturalHeight, item.path);
+          }}
+        >
+          {captionBoxes.length > 0 && (
+            <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
+          )}
+        </ZoomableImage>
+      )}
+
+      {editMode && <div ref={setHintSlot} className="gallery-item-dialog__hint-slot" />}
+    </div>
+  );
+
+  const dockedPreview = (
+    <div className="inspector__preview-wrap">
+      {itemIsModel ? (
+        <ModelInfoStage item={item} />
+      ) : itemIsAudio ? (
+        <div className="inspector__audio">
+          <AudioWaveform src={galleryItemWaveformUrl(item)} className="inspector__waveform" />
+          <audio
+            key={item.path}
+            className="inspector__audio-player"
+            src={galleryItemMediaUrl(item)}
+            controls
+            preload="metadata"
+          />
+        </div>
+      ) : itemIsVideo ? (
+        <div className="inspector__preview inspector__preview--video">
+          <video
+            key={`${item.path}#${playback.retryKey}`}
+            ref={videoRef}
+            className="inspector__video"
+            src={videoSrc}
+            {...playback.mediaProps}
+            controls
+            autoPlay
+            loop
+            muted
+            playsInline
+            onLoadedMetadata={(event) => {
+              const video = event.currentTarget;
+              playback.noteMetadata(video);
+              recordResolution(video.videoWidth, video.videoHeight, item.path);
+              applyRememberedSound(video);
+            }}
+            onVolumeChange={(event) => rememberSound(event.currentTarget)}
+          />
+          {playback.problem && (
+            <MediaProblemNotice
+              problem={playback.problem}
+              onRetry={playback.retry}
+              action={
+                canEditVideoItem && canTranscodeAway(playback.problem) ? (
+                  <Tooltip content="Re-encodes it in place; Revert original brings it back">
+                    <Button
+                      size="xs"
+                      onClick={() => void fileActions.convertToPlayable()}
+                      disabled={busy}
+                    >
+                      {fileActions.converting ? "Converting..." : "Convert to H.264"}
+                    </Button>
+                  </Tooltip>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="inspector__preview"
+          aria-label={`Expand ${item.name}`}
+          onClick={() => onFocusViewChange?.(true)}
+        >
+          <span className="inspector__pic">
+            <img
+              className="inspector__img"
+              src={galleryItemMediaUrl(item)}
               alt={item.name}
+              draggable={false}
               onLoad={(event) => {
                 const img = event.currentTarget;
                 recordResolution(img.naturalWidth, img.naturalHeight, item.path);
               }}
-            >
-              {captionBoxes.length > 0 && (
-                <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
-              )}
-            </ZoomableImage>
-          )}
-
-          {/* The edit panels portal their hint here, over the media they describe. */}
-          {editMode && <div ref={setHintSlot} className="gallery-item-dialog__hint-slot" />}
-
-          {!inline && (
-            <IconButton
-              icon={iconChevronRight}
-              label="Next item"
-              className="gallery-item-dialog__nav gallery-item-dialog__nav--next"
-              onClick={() => void leave(onNext)}
-              disabled={busy}
-              size="lg"
-              shape="round"
-              tooltip={false}
             />
-          )}
-        </div>
-
-        {frameCapture.frameMode &&
-          (itemHasFrames ? (
-            <FrameCaptureBar
-              min={0}
-              max={Math.max(0, animationCapture.frameCount - 1)}
-              step={1}
-              value={animationCapture.frameIndex}
-              ready={animationCapture.ready}
-              saving={animationCapture.saving}
-              busy={otherWorkBusy}
-              currentLabel={formatFrameOrdinal(
-                animationCapture.frameIndex,
-                animationCapture.frameCount,
-              )}
-              totalLabel={String(animationCapture.frameCount)}
-              hint="Frame count loads with the animation."
-              onValueChange={animationCapture.setFrameIndex}
-              onStepFrame={animationCapture.stepFrame}
-              onSave={animationCapture.saveFrame}
-            />
-          ) : (
-            <FrameCaptureBar
-              min={0}
-              max={videoCapture.sliderMax}
-              step={1}
-              value={videoCapture.sliderFrame}
-              ready={videoCapture.ready}
-              saving={videoCapture.saving}
-              busy={otherWorkBusy}
-              currentLabel={formatFrameTime(videoCapture.displayTime)}
-              totalLabel={formatFrameTime(videoCapture.duration)}
-              hint="Frame times load with the video."
-              onValueChange={videoCapture.setSliderFrame}
-              onStepFrame={videoCapture.stepFrame}
-              onSave={videoCapture.saveFrame}
-            />
-          ))}
-
-        <StageHintSlot.Provider value={hintSlot}>
-          {editMode && canEditVideoItem && (
-            <VideoEditPanel
-              edit={videoEdit}
-              busy={otherWorkBusy}
-              onRevertRequested={() => setRevertConfirmOpen(true)}
-            />
-          )}
-
-          {editMode && canEditAudioItem && (
-            <AudioEditPanel
-              edit={audioEdit}
-              waveformUrl={audioTrackWaveform}
-              busy={otherWorkBusy}
-              onRevertRequested={() => setRevertConfirmOpen(true)}
-            />
-          )}
-
-          {editMode && canEditImageItem && (
-            <ImageEditPanel
-              edit={imageEdit}
-              busy={otherWorkBusy}
-              onRevertRequested={() => setRevertConfirmOpen(true)}
-            />
-          )}
-        </StageHintSlot.Provider>
-
-        {!editMode && (
-          <>
-            <MediaInfoBar
-              className="gallery-item-dialog__meta"
-              item={item}
-              resolution={resolution}
-              hasComfyWorkflow={hasComfyWorkflow}
-              onInspectComfyWorkflow={() => setComfyWorkflowOpen(true)}
-            />
-            {itemIsModel ? (
-              <footer className="gallery-item-dialog__footer">
-                <ModelMetadataList item={item} />
-              </footer>
-            ) : (
-              <footer className="gallery-item-dialog__footer">
-                <GalleryItemCaption
-                  item={item}
-                  editor={captionEditor}
-                  completions={captionCompletions}
-                  searchQuery={searchQuery}
-                  searchRegex={searchRegex}
-                  busy={busy}
-                  leaving={leaving}
-                  autoFocus={focusCaptionOf === item.path}
-                  backupCaption={backupCaption}
-                  showingBackupDiff={showingBackupDiff}
-                  onToggleComparison={() => setComparingBackup((current) => !current)}
-                  onLeaveComparison={leaveComparison}
-                  findings={
-                    hasIssue
-                      ? {
-                          resolving: issueResolve.resolving,
-                          error: issueResolve.error,
-                          onMarkResolved: () => void issueResolve.resolve(),
-                          onReview: onResolveIssue ? handleResolveIssue : undefined,
-                        }
-                      : undefined
-                  }
-                  quality={
-                    qualityKeep.shown
-                      ? {
-                          keeping: qualityKeep.keeping,
-                          error: qualityKeep.error,
-                          onKeep: () => void qualityKeep.keep(),
-                          onReview: onReviewQuality ? handleReviewQuality : undefined,
-                        }
-                      : undefined
-                  }
-                  onActiveElementChange={handleActiveElementChange}
-                  leaveFailure={
-                    saveLeave.failed
-                      ? {
-                          conflict: captionEditor.conflict,
-                          leaving,
-                          saving: captionEditor.saving,
-                          onRetry: () => void saveLeave.retryAndContinue(leave),
-                          onDiscard: saveLeave.discardAndContinue,
-                          onKeep: saveLeave.keepEditing,
-                        }
-                      : null
-                  }
-                />
-              </footer>
+            {captionBoxes.length > 0 && (
+              <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
             )}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+
+  const inspectorBody = (
+    <div className="inspector__scroll">
+      {inline && dockedPreview}
+
+      <div className="inspector__title">
+        <h2 className="inspector__heading" aria-label={item.name}>
+          {onRenamed ? (
+            <Tooltip content="Rename" shortcut={SHORTCUTS.renameItem}>
+              <button
+                type="button"
+                className="inspector__name"
+                aria-label={`Rename ${item.name}`}
+                disabled={busy}
+                onClick={fileActions.openRename}
+              >
+                {item.name}
+              </button>
+            </Tooltip>
+          ) : (
+            <span className="inspector__name inspector__name--static">{item.name}</span>
+          )}
+        </h2>
+        {(subtitleParts.length > 0 || selected) && (
+          <div className="inspector__subtitle">
+            {subtitleParts.length > 0 && <span>{subtitleParts.join(" · ")}</span>}
+            {selected && <span className="gallery-item-dialog__selected">Selected</span>}
+          </div>
+        )}
+      </div>
+
+      <div className="inspector__body">
+        {!itemIsModel && (
+          <>
+            {(hasIssue || qualityKeep.shown || canResolveDuplicate || canReviewCandidate) && (
+              <div className="inspector__findings">
+                {hasIssue && (
+                  <CaptionFindings
+                    item={item}
+                    resolving={issueResolve.resolving}
+                    disabled={busy || leaving || captionEditor.captionLocked}
+                    error={issueResolve.error}
+                    onMarkResolved={() => void issueResolve.resolve()}
+                    onReview={onResolveIssue ? handleResolveIssue : undefined}
+                  />
+                )}
+                {qualityKeep.shown && (
+                  <QualityFindings
+                    item={item}
+                    keeping={qualityKeep.keeping}
+                    disabled={busy || leaving}
+                    error={qualityKeep.error}
+                    onKeep={() => void qualityKeep.keep()}
+                    onReview={onReviewQuality ? handleReviewQuality : undefined}
+                  />
+                )}
+                {canResolveDuplicate && (
+                  <FindingsCard
+                    label={`Duplicate finding for ${item.name}`}
+                    summary="Looks like another file"
+                    actions={
+                      <Button
+                        size="xs"
+                        disabled={busy}
+                        aria-label={`Resolve duplicate for ${item.name}`}
+                        onClick={handleResolveDuplicate}
+                      >
+                        Compare
+                      </Button>
+                    }
+                  />
+                )}
+                {canReviewCandidate && (
+                  <FindingsCard
+                    label={`Candidate for ${item.name}`}
+                    tone="accent"
+                    summary="Candidate waiting"
+                    actions={
+                      <Button
+                        size="xs"
+                        disabled={busy}
+                        aria-label={`Review candidate for ${item.name}`}
+                        onClick={handleReviewCandidate}
+                      >
+                        Compare
+                      </Button>
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            <GalleryItemCaption
+              item={item}
+              editor={captionEditor}
+              completions={captionCompletions}
+              searchQuery={searchQuery}
+              searchRegex={searchRegex}
+              busy={busy}
+              leaving={leaving}
+              autoFocus={focusCaptionOf === item.path}
+              backupCaption={backupCaption}
+              showingBackupDiff={showingBackupDiff}
+              onToggleComparison={() => setComparingBackup((current) => !current)}
+              onLeaveComparison={leaveComparison}
+              hasFindings={hasIssue}
+              onAutoCaption={onAutoCaptionItem ? () => onAutoCaptionItem(item) : undefined}
+              onSaveAndNext={handleSaveAndNext}
+              onNextUncaptioned={onGoTo ? handleNextUncaptioned : undefined}
+              canPage={items.length > 0}
+              onActiveElementChange={handleActiveElementChange}
+              leaveFailure={
+                saveLeave.failed
+                  ? {
+                      conflict: captionEditor.conflict,
+                      leaving,
+                      saving: captionEditor.saving,
+                      onRetry: () => void saveLeave.retryAndContinue(leave),
+                      onDiscard: saveLeave.discardAndContinue,
+                      onKeep: saveLeave.keepEditing,
+                    }
+                  : null
+              }
+            />
           </>
         )}
-      </Surface>
+
+        {itemIsModel && <ModelMetadataList item={item} />}
+
+        <div className="inspector__disclosures">
+          <section className="inspector__disc" aria-label="Details">
+            <DisclosureButton
+              className="inspector__disc-head"
+              open={detailsOpen}
+              controls={detailsBodyId}
+              label="Details"
+              onClick={() => setDetailsOpen((current) => !current)}
+            />
+            {detailsOpen && (
+              <div id={detailsBodyId} className="inspector__disc-body">
+                <dl className="inspector__facts" aria-label="Media details">
+                  {resolution && (
+                    <>
+                      <div className="inspector__fact">
+                        <dt>Dimensions</dt>
+                        <dd>
+                          {formatCount(resolution.width)} × {formatCount(resolution.height)}
+                        </dd>
+                      </div>
+                      <div className="inspector__fact">
+                        <dt>Aspect ratio</dt>
+                        <dd>{formatAspectRatio(resolution.width, resolution.height)}</dd>
+                      </div>
+                      <div className="inspector__fact">
+                        <dt>Megapixels</dt>
+                        <dd>{formatMegapixels(resolution.width, resolution.height)}</dd>
+                      </div>
+                    </>
+                  )}
+                  {durationText && (
+                    <div className="inspector__fact">
+                      <dt>Duration</dt>
+                      <dd>{durationText}</dd>
+                    </div>
+                  )}
+                  {sizeText && (
+                    <div className="inspector__fact">
+                      <dt>File size</dt>
+                      <dd>{sizeText}</dd>
+                    </div>
+                  )}
+                  {modifiedText && (
+                    <div className="inspector__fact">
+                      <dt>Modified</dt>
+                      <dd>{modifiedText}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {hasSecondaryActions && (
+                  <div className="inspector__disc-actions">
+                    {showImagePreviewAction && (
+                      <Tooltip content={fileActions.viewerError ?? "Open in image preview"}>
+                        <Button
+                          size="xs"
+                          variant="text"
+                          icon={iconArrowUpRight}
+                          busy={fileActions.openingInViewer}
+                          disabled={busy}
+                          onClick={() => void fileActions.openInViewer()}
+                        >
+                          Open in image preview
+                        </Button>
+                      </Tooltip>
+                    )}
+                    {canOpenInVideoEditor && (
+                      <Button
+                        size="xs"
+                        variant="text"
+                        icon={iconClapperboard}
+                        aria-label={`Open ${item.name} in the video editor`}
+                        disabled={busy || editing}
+                        onClick={() => void leave(() => videoEditor?.open(item.path))}
+                      >
+                        Open in video editor
+                      </Button>
+                    )}
+                    {canCaptureFrame && (
+                      <Tooltip content="Save a frame as JPG" shortcut={SHORTCUTS.captureFrame}>
+                        <Button
+                          size="xs"
+                          variant="text"
+                          icon={iconCamera}
+                          aria-label={
+                            frameCapture.frameMode
+                              ? `Exit frame capture for ${item.name}`
+                              : `Save a frame from ${item.name}`
+                          }
+                          disabled={busy || (playback.problem !== null && !frameCapture.frameMode)}
+                          onClick={toggleFrameMode}
+                        >
+                          Save frame
+                        </Button>
+                      </Tooltip>
+                    )}
+                    {itemIsAnimated && (
+                      <Tooltip content={`Convert to MP4 (${ANIMATION_MP4_FRAME_RATE} fps)`}>
+                        <Button
+                          size="xs"
+                          variant="text"
+                          icon={iconVideo}
+                          aria-label={`Convert ${item.name} to MP4`}
+                          busy={animationToMp4.converting}
+                          disabled={busy}
+                          onClick={animationToMp4.convert}
+                        >
+                          Convert to MP4
+                        </Button>
+                      </Tooltip>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {hasComfyWorkflow && (
+            <InspectorComfySummary
+              mediaPath={item.path}
+              mediaName={item.name}
+              busy={busy}
+              onShowWorkflow={() => setComfyWorkflowOpen(true)}
+              onGenerate={onGenerateFromWorkflow}
+            />
+          )}
+
+          {relatedFiles.length > 0 && (
+            <section className="inspector__disc" aria-label="Related files">
+              <DisclosureButton
+                className="inspector__disc-head"
+                open={relatedOpen}
+                controls={relatedBodyId}
+                label="Related files"
+                onClick={() => setRelatedOpen((current) => !current)}
+              >
+                <span className="inspector__disc-count">{relatedFiles.length}</span>
+              </DisclosureButton>
+              {relatedOpen && (
+                <div id={relatedBodyId} className="inspector__disc-body">
+                  <ul className="inspector__related">
+                    {relatedFiles.map(([fileName, role]) => (
+                      <li key={fileName}>
+                        <code>{fileName}</code>
+                        <span>{role}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const focusContent = (
+    <div className="gallery-item-dialog__focus">
+      <div className="gallery-item-dialog__focus-main">
+        {mediaStage}
+        <InspectorFilmstrip
+          items={items}
+          index={index}
+          disabled={busy}
+          onSelectIndex={(target) => onGoTo && void leave(() => onGoTo(target))}
+        />
+      </div>
+      <div className="gallery-item-dialog__focus-inspector">
+        {inspectorHeader}
+        {inspectorBody}
+      </div>
+    </div>
+  );
+
+  const Surface = inline ? InspectorPanel : DialogShell;
+  return (
+    <DialogSuspendedContext.Provider value={parentSuspended || leaving}>
+      {workspaceFocusView ? (
+        <div
+          ref={dialogRef}
+          className="gallery-item-dialog gallery-item-dialog--focus"
+          role="dialog"
+          aria-label={`Viewing ${item.name}`}
+          aria-hidden={childOverlayOpen || undefined}
+          inert={childOverlayOpen}
+          tabIndex={-1}
+        >
+          {focusContent}
+        </div>
+      ) : (
+        <Surface
+          block="gallery-item-dialog"
+          panelClassName={isFocusView ? "gallery-item-dialog__panel--focus" : undefined}
+          label={`Viewing ${item.name}`}
+          onClose={closeDialog}
+          busy={busy}
+          suspended={childOverlayOpen}
+          escape={frameCapture.frameMode || editMode || showingBackupDiff ? "none" : "close"}
+          panelRef={dialogRef}
+          scrollLock="gallery-item-dialog-open"
+          style={{ "--inspector-width": `${inspector.width}px` } as CSSProperties}
+        >
+          {inline && <div className="workspace-inspector-resize" {...inspector.separatorProps} />}
+
+          {inline ? (
+            <>
+              {inspectorHeader}
+              {inspectorBody}
+            </>
+          ) : isFocusView ? (
+            focusContent
+          ) : (
+            <>
+              <header className="gallery-item-dialog__header">
+                <div className="gallery-item-dialog__header-text">
+                  <Tooltip content={item.name} whenTruncated>
+                    <h2 className="gallery-item-dialog__title">{item.name}</h2>
+                  </Tooltip>
+                  <span className="gallery-item-dialog__counter">
+                    {index + 1} / {items.length}
+                  </span>
+                </div>
+                <div className="gallery-item-dialog__header-actions">
+                  <IconButton
+                    icon={iconChevronLeft}
+                    label="Previous item"
+                    tooltip="Previous file"
+                    shortcut={SHORTCUTS.previousItem}
+                    onClick={() => void leave(onPrevious)}
+                    disabled={busy}
+                  />
+                  <IconButton
+                    icon={iconChevronRight}
+                    label="Next item"
+                    tooltip="Next file"
+                    shortcut={SHORTCUTS.nextItem}
+                    onClick={() => void leave(onNext)}
+                    disabled={busy}
+                  />
+                  {onRenamed && (
+                    <IconButton
+                      icon={iconPencilLine}
+                      label={`Rename ${item.name}`}
+                      tooltip="Rename"
+                      shortcut={SHORTCUTS.renameItem}
+                      onClick={fileActions.openRename}
+                      disabled={busy}
+                    />
+                  )}
+                  {itemIsAnimated && (
+                    <IconButton
+                      icon={iconVideo}
+                      label={`Convert ${item.name} to MP4`}
+                      tooltip={`Convert to MP4 (${ANIMATION_MP4_FRAME_RATE} fps)`}
+                      busy={animationToMp4.converting}
+                      onClick={animationToMp4.convert}
+                      disabled={busy}
+                    />
+                  )}
+                  {editKind && (
+                    <IconButton
+                      icon={iconSliders}
+                      label={
+                        editMode ? `Exit ${editKind} editing for ${item.name}` : `Edit ${item.name}`
+                      }
+                      tooltip={editMode ? `Exit ${editKind} editing` : `Edit ${editKind}`}
+                      pressed={editMode}
+                      onClick={toggleEditMode}
+                      disabled={busy}
+                    />
+                  )}
+                  {canCaptureFrame && (
+                    <IconButton
+                      icon={iconCamera}
+                      label={
+                        frameCapture.frameMode
+                          ? `Exit frame capture for ${item.name}`
+                          : `Save a frame from ${item.name}`
+                      }
+                      tooltip={
+                        frameCapture.frameMode ? "Exit frame capture" : "Save a frame as JPG"
+                      }
+                      pressed={frameCapture.frameMode}
+                      onClick={toggleFrameMode}
+                      disabled={busy}
+                    />
+                  )}
+                  <IconButton
+                    icon={iconTrash2}
+                    label={`Delete ${item.name}`}
+                    tooltip="Delete file"
+                    shortcut={SHORTCUTS.deleteItem}
+                    tone="danger"
+                    onClick={fileActions.openDeleteConfirm}
+                    disabled={busy}
+                  />
+                  <IconButton
+                    icon={iconX}
+                    label="Close"
+                    tooltip={false}
+                    onClick={closeDialog}
+                    disabled={busy}
+                  />
+                </div>
+              </header>
+
+              {mediaStage}
+
+              {frameCapture.frameMode &&
+                (itemHasFrames ? (
+                  <FrameCaptureBar
+                    min={0}
+                    max={Math.max(0, animationCapture.frameCount - 1)}
+                    step={1}
+                    value={animationCapture.frameIndex}
+                    ready={animationCapture.ready}
+                    saving={animationCapture.saving}
+                    busy={otherWorkBusy}
+                    currentLabel={formatFrameOrdinal(
+                      animationCapture.frameIndex,
+                      animationCapture.frameCount,
+                    )}
+                    totalLabel={String(animationCapture.frameCount)}
+                    hint="Frame count loads with the animation."
+                    onValueChange={animationCapture.setFrameIndex}
+                    onStepFrame={animationCapture.stepFrame}
+                    onSave={animationCapture.saveFrame}
+                  />
+                ) : (
+                  <FrameCaptureBar
+                    min={0}
+                    max={videoCapture.sliderMax}
+                    step={1}
+                    value={videoCapture.sliderFrame}
+                    ready={videoCapture.ready}
+                    saving={videoCapture.saving}
+                    busy={otherWorkBusy}
+                    currentLabel={formatFrameTime(videoCapture.displayTime)}
+                    totalLabel={formatFrameTime(videoCapture.duration)}
+                    hint="Frame times load with the video."
+                    onValueChange={videoCapture.setSliderFrame}
+                    onStepFrame={videoCapture.stepFrame}
+                    onSave={videoCapture.saveFrame}
+                  />
+                ))}
+
+              <StageHintSlot.Provider value={hintSlot}>
+                {editMode && canEditVideoItem && (
+                  <VideoEditPanel
+                    edit={videoEdit}
+                    busy={otherWorkBusy}
+                    onRevertRequested={() => setRevertConfirmOpen(true)}
+                  />
+                )}
+
+                {editMode && canEditAudioItem && (
+                  <AudioEditPanel
+                    edit={audioEdit}
+                    waveformUrl={audioTrackWaveform}
+                    busy={otherWorkBusy}
+                    onRevertRequested={() => setRevertConfirmOpen(true)}
+                  />
+                )}
+
+                {editMode && canEditImageItem && (
+                  <ImageEditPanel
+                    edit={imageEdit}
+                    busy={otherWorkBusy}
+                    onRevertRequested={() => setRevertConfirmOpen(true)}
+                  />
+                )}
+              </StageHintSlot.Provider>
+            </>
+          )}
+        </Surface>
+      )}
+
       {discard.promptProps && <DiscardChangesDialog {...discard.promptProps} />}
       {renameDiscard.promptProps && <DiscardChangesDialog {...renameDiscard.promptProps} />}
 

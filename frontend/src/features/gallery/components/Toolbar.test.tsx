@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -9,34 +9,15 @@ import {
 } from "@/shared/hooks/scrollLockManager";
 import type {
   FileFilter,
+  GalleryRanges,
   ItemFilter,
   MediaTypeFilter,
   SortOption,
 } from "@/features/gallery/lib/query";
-import type { GalleryRanges } from "@/features/gallery/lib/query";
-import type { GalleryItem, FolderInstructionsResponse } from "@/shared/types";
-import { instructionFile } from "@/test/instructionFixtures";
+import type { CardBadgeMode, GalleryDisplayMode, GalleryItem } from "@/shared/types";
 import { Toolbar } from "./Toolbar";
 
-vi.mock("@/features/jobs/components/JobsButton", () => ({
-  JobsButton: () => null,
-}));
-
-vi.mock("@/shared/notifications/NotificationsButton", () => ({
-  NotificationsButton: () => null,
-}));
-
-vi.mock("@/features/automation/components/SystemSpecsButton", () => ({
-  SystemSpecsButton: () => null,
-}));
-
 const defaultProps = {
-  subfolderCount: 1,
-  fileCount: 3,
-  captionedCount: 2,
-  issueCount: 0,
-  instructions: undefined as FolderInstructionsResponse | undefined,
-  hasCaptionBackup: false,
   searchQuery: "",
   searchRegex: false,
   searchNames: true,
@@ -71,9 +52,13 @@ const defaultProps = {
     starred: 0,
     "not-starred": 5,
   },
-  statsOpen: false,
-  onToggleStats: vi.fn<() => void>(),
-  onOpenSettings: vi.fn<() => void>(),
+  filteredCount: 3,
+  displayMode: "large" as GalleryDisplayMode,
+  onDisplayModeChange: vi.fn<(mode: GalleryDisplayMode) => void>(),
+  badges: "full" as CardBadgeMode,
+  onBadgesChange: vi.fn<(mode: CardBadgeMode) => void>(),
+  pictureSize: 268,
+  onPictureSizeChange: vi.fn<(value: number) => void>(),
   onSearchQueryChange: vi.fn<(value: string) => void>(),
   onSearchRegexChange: vi.fn<(value: boolean) => void>(),
   onSearchNamesChange: vi.fn<(value: boolean) => void>(),
@@ -81,6 +66,7 @@ const defaultProps = {
   onFilterChange: vi.fn<(value: ItemFilter) => void>(),
   onMediaTypeFilterChange: vi.fn<(value: MediaTypeFilter) => void>(),
   onFileFilterChange: vi.fn<(value: FileFilter) => void>(),
+  onResetFilters: vi.fn<() => void>(),
   rangeControls: {
     ranges: {} as GalleryRanges,
     onRangesChange: vi.fn<(ranges: GalleryRanges) => void>(),
@@ -168,58 +154,26 @@ describe("Toolbar", () => {
     expect(search.selectionEnd).toBe("sunset".length);
   });
 
-  it("expands search while focused or holding a query, and collapses once cleared and blurred", async () => {
+  it("clears search with the clear button or Escape without collapsing the field", async () => {
     const user = userEvent.setup();
     render(<SearchHarness />);
     const search = screen.getByRole("searchbox", {
       name: "Search files and folders by name or caption",
     });
-    const field = search.closest(".toolbar__search");
-    expect(field).toHaveClass("toolbar__search--collapsed");
 
     await user.click(search);
-    expect(field).toHaveClass("toolbar__search--expanded");
-
     await user.type(search, "photo");
-    await user.click(document.body);
-    expect(search).not.toHaveFocus();
-    expect(field).toHaveClass("toolbar__search--expanded");
+    expect(search).toHaveValue("photo");
 
-    await user.keyboard("{Control>}f{/Control}");
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
-    expect(field).toHaveClass("toolbar__search--expanded");
 
-    await user.click(document.body);
-    expect(field).toHaveClass("toolbar__search--collapsed");
-  });
-
-  it("explains the search toggles in a tooltip, and drops it while the field is focused", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-    const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
-    });
-
-    await user.hover(search);
-    const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Include file and folder names");
-    expect(tooltip).toHaveTextContent("Use regular expressions");
-
-    await user.keyboard("{Control>}f{/Control}");
-    expect(search).toHaveFocus();
-    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
-  });
-
-  it("tracks the query length so the expanded field can grow with it", () => {
-    const { rerender } = renderToolbar({ searchQuery: "sun" });
-
-    const field = () => document.querySelector(".toolbar__search") as HTMLElement;
-    expect(field().style.getPropertyValue("--toolbar-search-length")).toBe("3");
-
-    rerender(<Toolbar {...defaultProps} searchQuery={"a".repeat(40)} />);
-    expect(field().style.getPropertyValue("--toolbar-search-length")).toBe("40");
+    await user.type(search, "lake");
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    await user.keyboard("{Escape}");
+    expect(search).not.toHaveFocus();
   });
 
   it("toggles matching names in search", async () => {
@@ -281,29 +235,30 @@ describe("Toolbar", () => {
     expect(screen.getByRole("searchbox", { name: "Search captions" })).toBeInTheDocument();
   });
 
-  it("opens every filter group from the filter menu", async () => {
+  it("opens the three-column filter panel with media type, caption, files, and range charts", async () => {
     const user = userEvent.setup();
     renderToolbar({ mediaTypeFilter: "video" });
 
-    expect(screen.queryByRole("menu", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
 
-    const menu = screen.getByRole("menu", { name: "Filters" });
-    expect(within(menu).getByRole("group", { name: "Media type" })).toBeInTheDocument();
-    expect(within(menu).getByRole("group", { name: "Caption status" })).toBeInTheDocument();
-    // Duplicates is a property of the file, so it gets its own axis rather than sitting
-    // among the caption states.
-    expect(within(menu).getByRole("group", { name: "Files" })).toBeInTheDocument();
-    expect(within(menu).getByRole("menuitemradio", { name: "Videos and GIFs (1)" })).toBeChecked();
+    const panel = screen.getByRole("dialog", { name: "Filters" });
+    expect(within(panel).getByRole("group", { name: "Media type" })).toBeInTheDocument();
+    expect(within(panel).getByRole("group", { name: "Caption status" })).toBeInTheDocument();
+    expect(within(panel).getByRole("group", { name: "Files" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Videos and GIFs (1)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
-    await user.click(within(menu).getByRole("menuitemradio", { name: "Images (2)" }));
+    await user.click(within(panel).getByRole("button", { name: "Images (2)" }));
     expect(defaultProps.onMediaTypeFilterChange).toHaveBeenCalledWith("image");
-    // Picking one axis leaves the menu open for the other.
-    expect(screen.getByRole("menu", { name: "Filters" })).toBeInTheDocument();
+    // Picking one axis leaves the panel open for the next.
+    expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
   });
 
-  it("shows each range and opens the range dialog on the picked axis", async () => {
+  it("shows active ranges in the filter panel and clears a range with its X button", async () => {
     const user = userEvent.setup();
     const onRangesChange = vi.fn<(ranges: GalleryRanges) => void>();
     renderToolbar({
@@ -315,29 +270,11 @@ describe("Toolbar", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    const ranges = within(screen.getByRole("menu", { name: "Filters" })).getByRole("group", {
-      name: "Ranges",
-    });
-    expect(
-      within(ranges).getByRole("menuitem", { name: /Megapixels\s*1 – 2 MP/ }),
-    ).toBeInTheDocument();
-    expect(
-      within(ranges).getByRole("menuitem", { name: /Video duration\s*Any/ }),
-    ).toBeInTheDocument();
+    const panel = screen.getByRole("dialog", { name: "Filters" });
+    expect(within(panel).getByText("1 – 2 MP")).toBeInTheDocument();
 
-    await user.click(within(ranges).getByRole("menuitem", { name: /Video duration/ }));
-    const dialog = screen.getByRole("dialog", { name: "Filter by range" });
-    expect(within(dialog).getByRole("textbox", { name: "Minimum video duration" })).toHaveFocus();
-
-    await user.type(within(dialog).getByRole("textbox", { name: "Minimum video duration" }), "2");
-    await user.type(within(dialog).getByRole("textbox", { name: "Maximum video duration" }), "8");
-    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
-
-    expect(onRangesChange).toHaveBeenCalledWith({
-      megapixels: { min: 1, max: 2 },
-      duration: { min: 2, max: 8 },
-    });
-    expect(screen.queryByRole("dialog", { name: "Filter by range" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Clear megapixels range" }));
+    expect(onRangesChange).toHaveBeenCalledWith({});
   });
 
   it("names active ranges in the filter button's tooltip summary", async () => {
@@ -351,101 +288,25 @@ describe("Toolbar", () => {
     expect(await screen.findByText("Filtering by ≥ 4 s")).toBeInTheDocument();
   });
 
-  it("keeps the file options out of the caption status group", async () => {
+  it("picks an inverted file filter through Invert and relabels every row", async () => {
     const user = userEvent.setup();
     renderToolbar();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-
-    const menu = screen.getByRole("menu", { name: "Filters" });
-    const captionGroup = within(menu).getByRole("group", { name: "Caption status" });
-    const filesGroup = within(menu).getByRole("group", { name: "Files" });
-
-    expect(within(captionGroup).queryByRole("menuitemradio", { name: /Duplicates/ })).toBeNull();
-    expect(
-      within(filesGroup).getByRole("menuitemradio", { name: "Duplicates (2)" }),
-    ).toBeInTheDocument();
-    expect(
-      within(filesGroup).getByRole("menuitemradio", { name: "ComfyUI candidates (1)" }),
-    ).toBeInTheDocument();
-  });
-
-  // Same shape as the other two axes, so "All" is what switches the section back off.
-  it("offers All first in the Files group, checked by default", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-
-    const filesGroup = within(screen.getByRole("menu", { name: "Filters" })).getByRole("group", {
-      name: "Files",
-    });
-    const all = within(filesGroup).getByRole("menuitemradio", { name: "All files (5)" });
-    const edited = within(filesGroup).getByRole("menuitemradio", { name: "Edited files (3)" });
-    const watermarked = within(filesGroup).getByRole("menuitemradio", {
-      name: "Watermarked files (1)",
-    });
-    const duplicates = within(filesGroup).getByRole("menuitemradio", { name: "Duplicates (2)" });
-    const candidates = within(filesGroup).getByRole("menuitemradio", {
-      name: "ComfyUI candidates (1)",
-    });
-
-    expect(all).toBeChecked();
-    expect(duplicates).not.toBeChecked();
-    const inOrder = [all, edited, watermarked, duplicates, candidates];
-    for (const [index, option] of inOrder.slice(0, -1).entries()) {
-      const next = inOrder[index + 1];
-      expect(option.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-  });
-
-  // Sized in but never shown, so turning on Invert leaves the menu's width alone.
-  it("holds room in the Edited files row for the Unedited label and its count", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-    const edited = screen.getByRole("menuitemradio", { name: "Edited files (3)" });
-    const reserved = Array.from(edited.querySelectorAll(".menu__reserve"));
-
-    expect(reserved.map((element) => element.textContent)).toEqual(["Unedited", "2"]);
-    for (const element of reserved) expect(element).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("picks an inverted filter through Invert", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Unedited files (2)" }));
-
-    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-edited");
-  });
-
-  // One toggle in the heading, so the rows and their counts keep the other groups' columns.
-  it("relabels every file filter as its inverse while Invert is on", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-    const filesGroup = within(screen.getByRole("menu", { name: "Filters" })).getByRole("group", {
-      name: "Files",
-    });
-    const invert = within(filesGroup).getByRole("menuitemcheckbox", {
-      name: "Invert file filters",
-    });
+    const panel = screen.getByRole("dialog", { name: "Filters" });
+    const invert = within(panel).getByRole("checkbox", { name: "Invert" });
     expect(invert).not.toBeChecked();
-    await user.click(invert);
 
+    await user.click(invert);
     expect(invert).toBeChecked();
     expect(defaultProps.onFileFilterChange).not.toHaveBeenCalled();
+
+    const filesGroup = within(panel).getByRole("group", { name: "Files" });
     expect(
       within(filesGroup)
-        .getAllByRole("menuitemradio")
+        .getAllByRole("button")
         .map((item) => item.getAttribute("aria-label")),
     ).toEqual([
-      "All files (5)",
       "Files not starred (5)",
       "Unedited files (2)",
       "Files not watermarked (4)",
@@ -453,234 +314,91 @@ describe("Toolbar", () => {
       "Files without quality findings (5)",
       "Files without a ComfyUI candidate (4)",
     ]);
+
+    await user.click(within(filesGroup).getByRole("button", { name: "Unedited files (2)" }));
+    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-edited");
   });
 
-  it("flips an active file filter in one click", async () => {
+  it("flips an active file filter when Invert is toggled", async () => {
     const user = userEvent.setup();
     renderToolbar({ fileFilter: "watermarked" });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" }));
+    await user.click(screen.getByRole("checkbox", { name: "Invert" }));
 
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("not-watermarked");
   });
 
-  it("shows an active inverted filter inverted and checked", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ fileFilter: "not-duplicates" });
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-
-    expect(screen.getByRole("menuitemcheckbox", { name: "Invert file filters" })).toBeChecked();
-    expect(screen.getByRole("menuitemradio", { name: "Files not duplicated (3)" })).toBeChecked();
-    expect(screen.queryByRole("menuitemradio", { name: "Duplicates (2)" })).toBeNull();
-  });
-
-  it("names an inverted filter in the trigger's summary", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ fileFilter: "not-edited" });
-
-    await user.hover(screen.getByRole("button", { name: "Filter media" }));
-
-    expect(await screen.findByText("Filtering by Unedited")).toBeInTheDocument();
-  });
-
-  it("picks file filters and keeps the menu open", async () => {
-    const user = userEvent.setup();
-    renderToolbar();
-
-    await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Edited files (3)" }));
-    expect(defaultProps.onFileFilterChange).toHaveBeenLastCalledWith("edited");
-
-    await user.click(screen.getByRole("menuitemradio", { name: "Duplicates (2)" }));
-    expect(defaultProps.onFileFilterChange).toHaveBeenLastCalledWith("duplicates");
-    // Same as the other axes: selecting does not close the menu.
-    expect(screen.getByRole("menu", { name: "Filters" })).toBeInTheDocument();
-  });
-
-  // Two checkboxes could each switch off; a lone radio could not.
-  it("clears the file filter through All", async () => {
+  it("clears an active file filter by clicking its pressed row again", async () => {
     const user = userEvent.setup();
     renderToolbar({ fileFilter: "duplicates" });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
+    const row = screen.getByRole("button", { name: "Duplicates (2)" });
+    expect(row).toHaveAttribute("aria-pressed", "true");
 
-    expect(screen.getByRole("menuitemradio", { name: "Duplicates (2)" })).toBeChecked();
-
-    await user.click(screen.getByRole("menuitemradio", { name: "All files (5)" }));
-
+    await user.click(row);
     expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("all");
   });
 
-  it("marks the trigger as filtering when a file filter is the only active axis", () => {
-    renderToolbar({ fileFilter: "candidates" });
+  it("shows active filter count and inline removable chips", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ fileFilter: "candidates", filter: "uncaptioned" });
 
     const trigger = screen.getByRole("button", { name: "Filter media" });
     expect(trigger).toHaveClass("toolbar__filter-menu-trigger--filtering");
-    expect(trigger.querySelector(".toolbar__filter-menu-trigger-dot")).toBeNull();
+    expect(trigger).toHaveTextContent("Filter · 2");
+
+    await user.click(screen.getByRole("button", { name: "Remove file filter: Candidates" }));
+    expect(defaultProps.onFileFilterChange).toHaveBeenCalledWith("all");
   });
 
-  it("closes the filter menu on Escape", async () => {
+  it("resets all filters from the filter panel footer", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ filter: "captioned" });
+
+    await user.click(screen.getByRole("button", { name: "Filter media" }));
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
+
+    expect(defaultProps.onResetFilters).toHaveBeenCalledOnce();
+  });
+
+  it("closes the filter panel on Escape", async () => {
     const user = userEvent.setup();
     renderToolbar();
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    expect(screen.getByRole("menu", { name: "Filters" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Filters" })).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("menu", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Filters" })).not.toBeInTheDocument();
   });
 
-  it("counts caption and file filter options against the active search", async () => {
+  it("counts filter options against the active search", async () => {
     const user = userEvent.setup();
     renderToolbar({ searchQuery: "sun" });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
 
     expect(
-      screen.getByRole("menuitemradio", { name: 'Captioned (2 matching "sun")' }),
+      screen.getByRole("button", { name: 'Captioned (2 matching "sun")' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitemradio", { name: /Duplicates \(2 matching/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Duplicates \(2 matching/ })).toBeInTheDocument();
   });
 
-  it("shows clickable caption and issue counts, with singular and hidden issue states", () => {
-    const { unmount } = renderToolbar();
-    expect(screen.getByLabelText("2 captioned (67%)")).toHaveClass("stat--filter");
-    expect(screen.queryByLabelText(/caption issue/)).not.toBeInTheDocument();
-    unmount();
-
-    const single = renderToolbar({ issueCount: 1 });
-    expect(screen.getByLabelText("1 caption issue")).toBeInTheDocument();
-    single.unmount();
-
-    renderToolbar({ issueCount: 2 });
-    const stat = screen.getByLabelText("2 caption issues");
-    expect(stat).toHaveClass("stat--warning");
-    expect(stat).toHaveTextContent("2");
-    expect(stat.closest(".toolbar__stats")).not.toBeNull();
-  });
-
-  it("toggles caption and issue count filters by click and keyboard", async () => {
+  it("switches gallery view from the segmented buttons and adjusts picture size", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderToolbar({ issueCount: 2 });
-
-    await user.click(screen.getByLabelText("2 captioned (67%)"));
-    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("captioned");
-    await user.click(screen.getByLabelText("2 caption issues"));
-    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("issue");
-    unmount();
-
-    const captionedView = renderToolbar({ filter: "captioned" });
-    await user.click(screen.getByLabelText("2 captioned (67%)"));
-    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("all");
-    captionedView.unmount();
-
-    renderToolbar({ issueCount: 2, filter: "issue" });
-    const captioned = screen.getByRole("button", { name: "2 captioned (67%)" });
-    const issues = screen.getByRole("button", { name: "2 caption issues" });
-    expect(captioned).toHaveAttribute("aria-pressed", "false");
-    expect(issues).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(issues);
-    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("all");
-
-    captioned.focus();
-    await user.keyboard("{Enter}");
-    expect(defaultProps.onFilterChange).toHaveBeenLastCalledWith("captioned");
-  });
-
-  it("groups every folder marker behind one divider, instructions first", () => {
-    const { unmount } = renderToolbar({
-      instructions: {
-        sysprompt: instructionFile({ has_file: true, text: "Describe." }),
-        caption_rules: instructionFile(),
-        caption_rules_template: "",
-      },
-    });
-    expect(screen.getByLabelText("System prompt: Local: .sysprompt")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/caption rules/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("This folder has backed up captions")).not.toBeInTheDocument();
-    unmount();
-
-    renderToolbar({
-      instructions: {
-        sysprompt: instructionFile({ has_file: true, text: "Describe." }),
-        caption_rules: instructionFile(
-          { has_file: true, text: "trigger: example" },
-          ".captionrules",
-        ),
-        caption_rules_template: "",
-      },
-      hasCaptionBackup: true,
-    });
-
-    const groups = document.querySelectorAll(".toolbar__markers");
-    expect(groups).toHaveLength(1);
-    expect(groups[0].closest(".toolbar__stats")).not.toBeNull();
-    expect(
-      Array.from(groups[0].querySelectorAll(".stat"), (marker) =>
-        marker.getAttribute("aria-label"),
-      ),
-    ).toEqual([
-      "System prompt: Local: .sysprompt",
-      "Caption rules: Local: .captionrules",
-      "This folder has backed up captions",
-    ]);
-  });
-
-  it("opens each marker's own dialog on click", async () => {
-    const user = userEvent.setup();
-    const onOpenInstructions = vi.fn<(tab: "sysprompt" | "caption_rules") => void>();
-    const onRestoreCaptions = vi.fn<() => void>();
-    render(
-      <Toolbar
-        {...defaultProps}
-        instructions={{
-          sysprompt: instructionFile({ has_file: true, text: "Describe." }),
-          caption_rules: instructionFile(
-            { has_file: true, text: "trigger: example" },
-            ".captionrules",
-          ),
-          caption_rules_template: "",
-        }}
-        hasCaptionBackup
-        onOpenInstructions={onOpenInstructions}
-        onRestoreCaptions={onRestoreCaptions}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "System prompt: Local: .sysprompt" }));
-    await user.click(screen.getByRole("button", { name: "Caption rules: Local: .captionrules" }));
-    await user.click(screen.getByRole("button", { name: "This folder has backed up captions" }));
-
-    expect(onOpenInstructions.mock.calls).toEqual([["sysprompt"], ["caption_rules"]]);
-    expect(onRestoreCaptions).toHaveBeenCalledOnce();
-  });
-
-  it("marks inherited sources and highlights invalid instructions", () => {
-    const prompt = instructionFile({
-      parent_folder: "C:\\datasets",
-      parent_relative_path: "..\\.sysprompt",
-      parent_text: "# Instructions",
-    });
-    const rules = instructionFile({ has_file: true, text: "unknown: value" }, ".captionrules");
-    rules.state = { ...rules.state, status: "invalid", message: "unknown setting" };
-    renderToolbar({
-      instructions: { sysprompt: prompt, caption_rules: rules, caption_rules_template: "" },
-    });
-    expect(screen.getByLabelText("System prompt: Inherited: ..\\.sysprompt")).toBeInTheDocument();
-    expect(screen.getByLabelText("Caption rules: Local, Invalid: .captionrules")).toHaveClass(
-      "stat--warning",
-    );
-  });
-
-  it("leaves the stats unmarked without instructions or a backup", () => {
     renderToolbar();
 
-    expect(document.querySelector(".toolbar__markers")).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Pictures only" }));
+    expect(defaultProps.onDisplayModeChange).toHaveBeenCalledWith("small");
+
+    const slider = screen.getByRole("slider", { name: "Picture size" });
+    fireEvent.change(slider, { target: { value: "320" } });
+    expect(defaultProps.onPictureSizeChange).toHaveBeenCalledWith(320);
+
+    fireEvent.doubleClick(slider);
+    expect(defaultProps.onPictureSizeChange).toHaveBeenCalledWith(268);
   });
 
   it("does not focus search while an overlay is open", async () => {

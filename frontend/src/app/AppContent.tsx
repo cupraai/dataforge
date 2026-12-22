@@ -5,6 +5,7 @@ import {
   useEffect,
   useInsertionEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
 } from "react";
@@ -16,15 +17,17 @@ import { TopBar } from "@/app/components/TopBar";
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { useAppWorkspace } from "@/app/hooks/useAppWorkspace";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
-import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner";
 import type { ReviewQueueId } from "@/features/folder/lib/folderHistory";
 import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { ActiveFilters } from "@/features/gallery/components/ActiveFilters";
 import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
+import { GallerySelectionControls } from "@/features/gallery/components/GallerySelectionControls";
 import { Toolbar } from "@/features/gallery/components/Toolbar";
 import { GallerySelectionProvider } from "@/features/gallery/context/GallerySelectionContext";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
 import { useGalleryCardActions } from "@/features/gallery/hooks/useGalleryCardActions";
+import { usePictureSize } from "@/features/gallery/hooks/usePictureSize";
+import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
+import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
 import { ActivityPanel } from "@/features/jobs/components/ActivityPanel";
 import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import { useJobs } from "@/features/jobs/context/JobsContext";
@@ -40,8 +43,10 @@ import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { Strip } from "@/shared/ui/Strip";
 
 const GalleryItemDialog = lazy(() =>
   import("@/features/gallery/components/GalleryItemDialog").then((module) => ({
@@ -126,6 +131,12 @@ export function AppContent() {
 
   const sidebar = useSidebarState();
   const narrowActivity = useMediaQuery("(max-width: 979px)");
+  const { galleryCards } = useUiSettings();
+  const updateUiSettings = useUpdateUiSettings();
+  const { pictureSize, setPictureSize } = usePictureSize();
+  const galleryScrollRef = useRef<GalleryScrollHandle>(null);
+  const emptyImportInputRef = useRef<HTMLInputElement>(null);
+  const [viewportRange, setViewportRange] = useState<readonly [number, number]>([0, 0]);
 
   const {
     query,
@@ -186,7 +197,6 @@ export function AppContent() {
     onRenamed: gallery.onGalleryItemRenamed,
     onToggleStar: stars.toggleStar,
   });
-  // History as the gallery's own way in, its folder under the editor, so Back lands there.
   const { switchTo: switchEditor } = editor;
   const openProjectElsewhere = useCallback(
     (path: string) =>
@@ -194,8 +204,16 @@ export function AppContent() {
     [showFolderUnderEditor, switchEditor],
   );
 
-  // An export lands in the listing once the folder watcher reports it; open it then.
-  const { openGalleryItem: openItem } = gallery;
+  const { openGalleryItem: openItem, itemDialog } = gallery;
+  const { onFocusViewChange } = itemDialog;
+  const openFocusItem = useCallback(
+    (path: string) => {
+      onFocusViewChange(true);
+      openItem(path);
+    },
+    [onFocusViewChange, openItem],
+  );
+
   useEffect(() => {
     if (!pendingOpen) return;
     const arrived = !loading && foldersMatch(folder?.path, pendingOpen.folder);
@@ -212,7 +230,6 @@ export function AppContent() {
     return () => window.clearTimeout(timer);
   }, [folder?.path, loading, openItem, pendingOpen, query.filteredItems]);
 
-  // The folder change waits until the editor's entry is gone, or the folder's URL would keep it.
   const openExport = useCallback(
     (path: string) => {
       closeEditor(() => {
@@ -234,7 +251,6 @@ export function AppContent() {
   const itemFolder =
     starredView && gallery.selectedPath ? parentFolderPath(gallery.selectedPath) : folder?.path;
   useExportNotifications(editorRequest === null ? openExport : null);
-  // After Undo, which a toast offers first: providers answer in the order they registered.
   useJobUndoNotifications();
   const { showJob, openActivity } = useJobsActions();
   useJobOutcomeNotificationActions({
@@ -285,6 +301,45 @@ export function AppContent() {
   );
 
   const isFiltered = query.hasActiveSearch || query.hasActiveFilters;
+  const showFolderOverview =
+    !starredView &&
+    Boolean(folder) &&
+    !folderNotFound &&
+    !loading &&
+    !error &&
+    items.length === 0 &&
+    gallery.models.length === 0 &&
+    subfolders.length > 0 &&
+    !query.hasActiveSearch &&
+    !query.hasActiveFilters;
+
+  const inspectedFilteredIndex = useMemo(() => {
+    if (!gallery.selectedPath) return null;
+    const found = query.filteredItems.findIndex((entry) => entry.path === gallery.selectedPath);
+    return found >= 0 ? found : null;
+  }, [gallery.selectedPath, query.filteredItems]);
+
+  const handleStripSeek = useCallback((index: number) => {
+    galleryScrollRef.current?.scrollToIndex(index);
+  }, []);
+
+  const handleResetAllFilters = useCallback(() => {
+    query.resetFilters();
+    if (query.hasActiveSearch) query.setSearchQuery("");
+  }, [query]);
+
+  const handleAutoCaptionSingle = useCallback(
+    (item: GalleryItem) => {
+      automation.requestStart("auto_caption", [item.path], "selected");
+    },
+    [automation],
+  );
+
+  const handleVisibleRangeChange = useCallback((next: readonly [number, number]) => {
+    setViewportRange((current) =>
+      current[0] === next[0] && current[1] === next[1] ? current : next,
+    );
+  }, []);
 
   return (
     <ThumbnailProvider
@@ -361,50 +416,68 @@ export function AppContent() {
               >
                 <div className="app__work">
                   {showFilesView && (
-                    <>
-                      {(folder || starredView) && (
-                        <div className="files-toolbar">
-                          <Toolbar
-                            showChrome={false}
-                            subfolderCount={folder?.subfolder_count}
-                            fileCount={items.length}
-                            captionedCount={query.captionedCount}
-                            issueCount={gallery.issueCount}
-                            statsLoading={loading && !refreshing}
-                            searchQuery={query.searchQuery}
-                            searchRegex={query.searchRegex}
-                            searchNames={query.searchNames}
-                            sort={query.sort}
-                            defaultSort={starredView ? DEFAULT_STARRED_SORT : undefined}
-                            filter={query.filter}
-                            filterCounts={query.filterCounts}
-                            mediaTypeFilter={query.mediaTypeFilter}
-                            mediaTypeFilterCounts={query.mediaTypeFilterCounts}
-                            fileFilter={query.fileFilter}
-                            fileFilterCounts={query.fileFilterCounts}
-                            onSearchQueryChange={query.setSearchQuery}
-                            onSearchRegexChange={query.setSearchRegex}
-                            onSearchNamesChange={query.setSearchNames}
-                            onSortChange={query.setSort}
-                            onFilterChange={query.setFilter}
-                            onMediaTypeFilterChange={query.setMediaTypeFilter}
-                            onFileFilterChange={query.setFileFilter}
-                            rangeControls={{
-                              ranges: query.ranges,
-                              onRangesChange: query.setRanges,
-                              rangeBaseItems: query.rangeBaseItems,
-                            }}
-                          />
-                        </div>
+                    <div className="files">
+                      {(folder || starredView) && !showFolderOverview && (
+                        <>
+                          <div className="files-toolbar">
+                            <Toolbar
+                              searchQuery={query.searchQuery}
+                              searchRegex={query.searchRegex}
+                              searchNames={query.searchNames}
+                              sort={query.sort}
+                              defaultSort={starredView ? DEFAULT_STARRED_SORT : undefined}
+                              filter={query.filter}
+                              filterCounts={query.filterCounts}
+                              mediaTypeFilter={query.mediaTypeFilter}
+                              mediaTypeFilterCounts={query.mediaTypeFilterCounts}
+                              fileFilter={query.fileFilter}
+                              fileFilterCounts={query.fileFilterCounts}
+                              aspectFilter={query.aspectFilter}
+                              extensionFilter={query.extensionFilter}
+                              filteredCount={query.filteredItems.length}
+                              displayMode={gallery.displayMode}
+                              onDisplayModeChange={gallery.setDisplayMode}
+                              badges={galleryCards.badges}
+                              onBadgesChange={(badges) =>
+                                updateUiSettings({ galleryCards: { ...galleryCards, badges } })
+                              }
+                              pictureSize={pictureSize}
+                              onPictureSizeChange={setPictureSize}
+                              onSearchQueryChange={query.setSearchQuery}
+                              onSearchRegexChange={query.setSearchRegex}
+                              onSearchNamesChange={query.setSearchNames}
+                              onSortChange={query.setSort}
+                              onFilterChange={query.setFilter}
+                              onMediaTypeFilterChange={query.setMediaTypeFilter}
+                              onFileFilterChange={query.setFileFilter}
+                              onAspectFilterChange={query.setAspectFilter}
+                              onExtensionFilterChange={query.setExtensionFilter}
+                              onRangeChange={query.setRange}
+                              onResetFilters={query.resetFilters}
+                              rangeControls={{
+                                ranges: query.ranges,
+                                onRangesChange: query.setRanges,
+                                rangeBaseItems: query.rangeBaseItems,
+                              }}
+                            />
+                          </div>
+                          <div className="files-stripbar">
+                            <Strip
+                              items={query.filteredItems}
+                              tick={galleryItemToStripTick}
+                              windowRange={
+                                query.filteredItems.length > 0 ? viewportRange : undefined
+                              }
+                              activeIndex={inspectedFilteredIndex}
+                              height={26}
+                              label="Files in gallery order. Height is caption length, color is state."
+                              onSeek={handleStripSeek}
+                            />
+                          </div>
+                        </>
                       )}
 
-                      {folder?.note && !folderNotFound && (
-                        <div className="main-note">
-                          <FolderNoteBanner folderPath={folder.path} note={folder.note} />
-                        </div>
-                      )}
-
-                      <main ref={mainRef} className="main">
+                      <main ref={mainRef} className="main files__scroller">
                         <div className="main__inner">
                           <AppFolderContent
                             error={error}
@@ -415,40 +488,65 @@ export function AppContent() {
                             subfolders={subfolders}
                             filteredSubfolders={filteredSubfolders}
                             onNavigate={navigateTo}
-                            onRenameFolder={renameFolder.openDialog}
-                            onDeleteFolder={deleteFolder.openDialog}
+                            onCreateFolder={
+                              folder && !folderNotFound && !createFolder.busy
+                                ? createFolder.openDialog
+                                : undefined
+                            }
+                            onRenameFolder={folderIsEmpty ? renameFolder.openDialog : undefined}
+                            onDeleteFolder={folderIsEmpty ? deleteFolder.openDialog : undefined}
+                            onImportFiles={
+                              folder && !folderNotFound
+                                ? () => emptyImportInputRef.current?.click()
+                                : undefined
+                            }
+                            onGenerateComfy={
+                              !starredView && folder && !folderNotFound
+                                ? () => automation.actions.onRequestStart("comfy_run")
+                                : undefined
+                            }
                             items={items}
                             filteredItems={query.filteredItems}
                             models={gallery.models}
                             filteredModels={gallery.filteredModels}
                             filterEmptyState={query.filterEmptyState}
+                            onResetFilters={isFiltered ? handleResetAllFilters : undefined}
                             onOpenGalleryItem={openGalleryItem}
+                            onOpenFocusItem={openFocusItem}
                             onOpenVideoProject={editorLauncher.openProject}
                             searchQuery={query.searchQuery}
                             displayMode={gallery.displayMode}
-                            onDisplayModeChange={gallery.setDisplayMode}
-                            activeFilters={
-                              <ActiveFilters
-                                filter={query.filter}
-                                mediaTypeFilter={query.mediaTypeFilter}
-                                fileFilter={query.fileFilter}
-                                aspectFilter={query.aspectFilter}
-                                extensionFilter={query.extensionFilter}
-                                ranges={query.ranges}
-                                onFilterChange={query.setFilter}
-                                onMediaTypeFilterChange={query.setMediaTypeFilter}
-                                onFileFilterChange={query.setFileFilter}
-                                onAspectFilterChange={query.setAspectFilter}
-                                onExtensionFilterChange={query.setExtensionFilter}
-                                onRangeChange={query.setRange}
-                                onClearFilters={query.resetFilters}
-                              />
-                            }
+                            pictureSize={pictureSize}
+                            scrollHandleRef={galleryScrollRef}
+                            onVisibleRangeChange={handleVisibleRangeChange}
                             fileDrop={fileDrop.dropZone}
+                            showFolderOverview={showFolderOverview}
                           />
                         </div>
                       </main>
-                    </>
+
+                      {(folder || starredView) && !showFolderOverview && (
+                        <GallerySelectionControls
+                          totalCount={query.filteredItems.length}
+                          automation={!starredView ? automation.actions : undefined}
+                        />
+                      )}
+
+                      {folder && !folderNotFound && (
+                        <input
+                          ref={emptyImportInputRef}
+                          type="file"
+                          multiple
+                          hidden
+                          tabIndex={-1}
+                          onChange={(event) => {
+                            const files = event.target.files ? Array.from(event.target.files) : [];
+                            event.target.value = "";
+                            if (files.length > 0) void fileDrop.importFiles(files);
+                          }}
+                        />
+                      )}
+                    </div>
                   )}
 
                   {!starredView && folder && activeTab === "statistics" && (
@@ -522,6 +620,7 @@ export function AppContent() {
                       onReviewCandidate={candidateReview.reviewGalleryItemCandidate}
                       onResolveDuplicate={duplicateResolver.resolveGalleryItemDuplicate}
                       onReviewQuality={qualityReview.reviewGalleryItemQuality}
+                      onAutoCaptionItem={!starredView ? handleAutoCaptionSingle : undefined}
                       suspended={
                         gallery.instructions.open ||
                         editorRequest !== null ||

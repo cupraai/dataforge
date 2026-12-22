@@ -280,8 +280,7 @@ describe("App: gallery item dialog", () => {
 
     expect(await screen.findByRole("tab", { name: /^Review 2/ })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    await user.click(await screen.findByRole("button", { name: "Select beach.jpg" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Select beach.jpg" }));
 
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
     await user.click(await screen.findByRole("button", { name: "Review caption issues" }));
@@ -479,8 +478,8 @@ describe("App: gallery item dialog", () => {
     expect(card("beach.jpg")).not.toHaveAttribute("data-inspected");
     expect(card("waves.mp4")).not.toHaveAttribute("data-inspected");
 
-    await user.click(screen.getByRole("button", { name: "Display mode" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Small cards" }));
+    await user.click(screen.getByRole("button", { name: "Display" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Pictures only/ }));
     await waitFor(() => expect(card("sunset.png")).toHaveClass("card--small"));
     expect(card("sunset.png")).toHaveAttribute("data-inspected");
     expect(card("beach.jpg")).not.toHaveAttribute("data-inspected");

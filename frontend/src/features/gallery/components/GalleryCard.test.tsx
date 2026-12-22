@@ -114,7 +114,7 @@ describe("GalleryCard", () => {
     expect(container.querySelector(".card")).toHaveClass("card--partial");
   });
 
-  it("keeps the badges over the media when captions are off", () => {
+  it("keeps the badges and media tag over the media when captions are off", () => {
     const item = {
       ...uncaptionedItem,
       has_issue_file: true,
@@ -127,7 +127,7 @@ describe("GalleryCard", () => {
     );
 
     const media = container.querySelector(".card__media");
-    expect(media?.querySelector(".card__badge--video")).toBeInTheDocument();
+    expect(media?.querySelector(".card__tag")).toHaveTextContent("Video");
     expect(media?.querySelector(".card__badge--issue")).toBeInTheDocument();
     expect(media?.querySelector(".card__badge--candidate")).toBeInTheDocument();
     expect(media?.querySelector(".card__badge--duplicate")).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("GalleryCard", () => {
       />,
     );
 
-    expect(container.querySelector(".card__meta")).toHaveTextContent("2.1 MP · 16:9");
+    expect(container.querySelector(".card__meta")).toHaveTextContent("16:9 · 2.1 MP");
   });
 
   it("hides the megapixels when asked, keeping the aspect ratio", () => {
@@ -193,36 +193,41 @@ describe("GalleryCard", () => {
     expect(container.querySelector(".card--small")).toBeInTheDocument();
   });
 
-  it.each([
-    ["small", 1],
-    ["large", 0],
-  ] as const)("gives %s cards %i blurred backdrop behind the thumbnail", (displayMode, count) => {
-    vi.spyOn(scrollRoot, "getGalleryMediaZones").mockReturnValue({
-      shouldLoad: true,
-      shouldKeep: true,
-      priority: "visible",
-    });
-    const loads = installThumbnailImages();
+  it.each(["small", "large"] as const)(
+    "renders crisp media without a blurred backdrop on %s cards",
+    (displayMode) => {
+      vi.spyOn(scrollRoot, "getGalleryMediaZones").mockReturnValue({
+        shouldLoad: true,
+        shouldKeep: true,
+        priority: "visible",
+      });
+      const loads = installThumbnailImages();
+      const { container } = render(
+        <GalleryCard
+          item={captionedItem}
+          onSelect={vi.fn<(path: string) => void>()}
+          displayMode={displayMode}
+        />,
+      );
+      act(() => {
+        loads.load();
+      });
+      expect(container.querySelector("img.card__img")).not.toBeNull();
+      expect(container.querySelectorAll(".card__backdrop")).toHaveLength(0);
+    },
+  );
+
+  it("pins state badges over the thumbnail in full badge mode", () => {
     const { container } = render(
       <GalleryCard
-        item={captionedItem}
+        item={{ ...uncaptionedItem, has_issue_file: true }}
         onSelect={vi.fn<(path: string) => void>()}
-        displayMode={displayMode}
       />,
     );
-    act(() => {
-      loads.load();
-    });
-    expect(container.querySelector("img.card__img")).not.toBeNull();
-    expect(container.querySelectorAll(".card__backdrop")).toHaveLength(count);
-  });
 
-  it("pins badges over the thumbnail", () => {
-    const { container } = render(
-      <GalleryCard item={uncaptionedItem} onSelect={vi.fn<(path: string) => void>()} />,
-    );
-
-    expect(container.querySelector(".card__media .card__badge")).toBeInTheDocument();
+    expect(
+      container.querySelector(".card__media .card__marks--on-pic .card__badge"),
+    ).toBeInTheDocument();
   });
 
   it("badges a file that has a candidate", () => {
@@ -238,7 +243,7 @@ describe("GalleryCard", () => {
     expect(badge).toHaveTextContent("Candidate");
   });
 
-  it("badges a file with a watermarked copy among the file's own facts", () => {
+  it("badges a file with a watermarked copy in the state marks", () => {
     const { container } = render(
       <GalleryCard
         item={{ ...captionedItem, has_backup: true, has_watermarked_copy: true }}
@@ -246,13 +251,12 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const badges = container.querySelector(".card__file-badges");
-    expect(badges?.lastElementChild).toHaveClass("card__badge--watermarked");
-    expect(badges?.lastElementChild).toHaveTextContent("Watermarked");
-    expect(container.querySelector(".card__badge-stack")).not.toBeInTheDocument();
+    const marks = container.querySelector(".card__marks--on-pic");
+    expect(marks?.lastElementChild).toHaveClass("card__badge--watermarked");
+    expect(marks?.lastElementChild).toHaveTextContent("Watermarked");
   });
 
-  it("stacks the issue and candidate badges in one column, issue first", () => {
+  it("orders issue before candidate in the state marks", () => {
     const { container } = render(
       <GalleryCard
         item={{ ...captionedItem, has_issue_file: true, has_candidate: true }}
@@ -260,18 +264,18 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const stack = container.querySelector(".card__badge-stack");
-    expect(stack).toBeInTheDocument();
+    const marks = container.querySelector(".card__marks--on-pic");
+    expect(marks).toBeInTheDocument();
     expect(
-      Array.from(stack!.children, (badge) => badge.classList.contains("card__badge--issue")),
+      Array.from(marks!.children, (badge) => badge.classList.contains("card__badge--issue")),
     ).toEqual([true, false]);
-    expect(stack?.lastElementChild).toHaveClass("card__badge--candidate");
+    expect(marks?.lastElementChild).toHaveClass("card__badge--candidate");
   });
 
   it.each([
     ["issue", { has_issue_file: true }],
     ["candidate", { has_candidate: true }],
-  ])("keeps a lone %s badge in the stack corner", (variant, flags) => {
+  ])("shows a lone %s mark on the picture", (variant, flags) => {
     const { container } = render(
       <GalleryCard
         item={{ ...captionedItem, ...flags }}
@@ -279,15 +283,15 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const stack = container.querySelector(".card__badge-stack");
-    expect(stack?.children).toHaveLength(1);
-    expect(stack?.firstElementChild).toHaveClass(`card__badge--${variant}`);
+    const marks = container.querySelector(".card__marks--on-pic");
+    expect(marks?.children).toHaveLength(1);
+    expect(marks?.firstElementChild).toHaveClass(`card__badge--${variant}`);
   });
 
   it.each([
     ["warning", "card__badge--quality"],
     ["error", "card__badge--quality-error"],
-  ] as const)("badges a %s quality finding with the findings", (severity, badgeClass) => {
+  ] as const)("badges a %s quality finding in the state marks", (severity, badgeClass) => {
     const { container } = render(
       <GalleryCard
         item={{
@@ -298,12 +302,12 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const stack = container.querySelector(".card__badge-stack");
-    expect(stack?.children).toHaveLength(1);
-    expect(stack?.firstElementChild).toHaveClass(badgeClass);
+    const marks = container.querySelector(".card__marks--on-pic");
+    expect(marks?.children).toHaveLength(1);
+    expect(marks?.firstElementChild).toHaveClass(badgeClass);
   });
 
-  it("stacks the duplicate badge last, with the other findings", () => {
+  it("places the duplicate mark after caption issues", () => {
     const { container } = render(
       <GalleryCard
         item={{ ...captionedItem, has_issue_file: true, has_duplicate_file: true }}
@@ -311,13 +315,13 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const stack = container.querySelector(".card__badge-stack");
-    expect(stack?.children).toHaveLength(2);
-    expect(stack?.lastElementChild).toHaveClass("card__badge--duplicate");
+    const marks = container.querySelector(".card__marks--on-pic");
+    expect(marks?.children).toHaveLength(2);
+    expect(marks?.lastElementChild).toHaveClass("card__badge--duplicate");
   });
 
   it.each(["large", "small"] as const)(
-    "badges an edited file on %s cards with its kind, apart from the findings",
+    "badges an edited file on %s cards alongside its media tag",
     (displayMode) => {
       const { container, rerender } = render(
         <GalleryCard
@@ -327,13 +331,10 @@ describe("GalleryCard", () => {
         />,
       );
 
-      const fileBadges = container.querySelector(".card__file-badges");
-      expect(Array.from(fileBadges?.children ?? [], (badge) => badge.classList.item(1))).toEqual([
-        "card__badge--video",
-        "card__badge--edited",
-      ]);
-      expect(fileBadges?.lastElementChild?.querySelector(".lucide-pencil")).not.toBeNull();
-      expect(container.querySelector(".card__badge-stack .card__badge--edited")).toBeNull();
+      expect(container.querySelector(".card__tag")).toHaveTextContent("Video");
+      const edited = container.querySelector(".card__badge--edited");
+      expect(edited).toBeInTheDocument();
+      expect(edited?.querySelector(".lucide-pencil")).not.toBeNull();
 
       rerender(
         <GalleryCard
@@ -346,7 +347,7 @@ describe("GalleryCard", () => {
     },
   );
 
-  it("labels a video badge with the clip length when it is known", () => {
+  it("labels a video tag with the clip length when it is known", () => {
     const { container, rerender } = render(
       <GalleryCard
         item={{ ...uncaptionedItem, duration: 12.4 }}
@@ -354,7 +355,7 @@ describe("GalleryCard", () => {
       />,
     );
 
-    expect(container.querySelector(".card__badge--video")).toHaveTextContent("12 s");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("12 s");
 
     rerender(
       <GalleryCard
@@ -363,10 +364,10 @@ describe("GalleryCard", () => {
       />,
     );
 
-    expect(container.querySelector(".card__badge--video")).toHaveTextContent("Video");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("Video");
   });
 
-  it("badges audio with its length, and never as a video", () => {
+  it("tags audio with its length, and never as a video", () => {
     const audio: GalleryItem = {
       ...uncaptionedItem,
       name: "voice.wav",
@@ -380,8 +381,7 @@ describe("GalleryCard", () => {
       <GalleryCard item={audio} onSelect={vi.fn<(path: string) => void>()} />,
     );
 
-    expect(container.querySelector(".card__badge--audio")).toHaveTextContent("1:15");
-    expect(container.querySelector(".card__badge--video")).toBeNull();
+    expect(container.querySelector(".card__tag")).toHaveTextContent("1:15");
     expect(container.querySelector(".card")).not.toHaveClass("card--video");
 
     rerender(
@@ -391,10 +391,10 @@ describe("GalleryCard", () => {
       />,
     );
 
-    expect(container.querySelector(".card__badge--audio")).toHaveTextContent("Audio");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("Audio");
   });
 
-  it("shows the megapixel count beside the title on large and small cards", () => {
+  it("shows the megapixel count beside the title on large cards and omits text on pictures-only tiles", () => {
     const { container, rerender } = render(
       <GalleryCard item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
     );
@@ -409,7 +409,7 @@ describe("GalleryCard", () => {
         displayMode="small"
       />,
     );
-    expect(container.querySelector(".card__meta")).toHaveTextContent("2.1 MP");
+    expect(container.querySelector(".card__body")).toBeNull();
 
     rerender(
       <GalleryCard
@@ -420,12 +420,12 @@ describe("GalleryCard", () => {
     expect(container.querySelector(".card__meta")).toBeNull();
   });
 
-  it("renders no stack when neither badge applies", () => {
+  it("renders no state marks when none apply", () => {
     const { container } = render(
       <GalleryCard item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
     );
 
-    expect(container.querySelector(".card__badge-stack")).toBeNull();
+    expect(container.querySelector(".card__marks")).toBeNull();
   });
 
   it("labels badges on small cards unless they are compact", () => {
@@ -440,7 +440,7 @@ describe("GalleryCard", () => {
     expect(container.querySelector(".card__badge--candidate")).toHaveTextContent("Candidate");
   });
 
-  it("shrinks badges to their icon when compact, on large cards too", () => {
+  it("moves compact badges inline beside the filename on large cards", () => {
     const { container } = render(
       <GalleryCard
         item={{ ...captionedItem, has_candidate: true }}
@@ -449,13 +449,13 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const badge = container.querySelector(".card__badge--candidate");
-    expect(badge).toHaveClass("card__badge--compact");
+    const badge = container.querySelector(".card__marks--inline .card__badge--candidate");
+    expect(badge).toHaveClass("card__badge--compact", "card__badge--inline");
     expect(badge?.textContent).toBe("");
     expect(badge?.querySelector(".card__badge-icon")).toBeInTheDocument();
   });
 
-  it("keeps a clip's length and the GIF mark when compact, where the icon says neither", () => {
+  it("keeps a clip's length and the GIF tag even when badges are compact", () => {
     const { container, rerender } = render(
       <GalleryCard
         item={{ ...uncaptionedItem, duration: 84 }}
@@ -465,9 +465,7 @@ describe("GalleryCard", () => {
       />,
     );
 
-    const video = container.querySelector(".card__badge--video");
-    expect(video).not.toHaveClass("card__badge--compact");
-    expect(video).toHaveTextContent("1:24");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("1:24");
 
     rerender(
       <GalleryCard
@@ -477,7 +475,7 @@ describe("GalleryCard", () => {
         badges="compact"
       />,
     );
-    expect(container.querySelector(".card__badge--video")).toHaveClass("card__badge--compact");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("Video");
 
     rerender(
       <GalleryCard
@@ -487,7 +485,7 @@ describe("GalleryCard", () => {
         badges="compact"
       />,
     );
-    expect(container.querySelector(".card__badge--gif")).toHaveTextContent("GIF");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("GIF");
   });
 
   it("hides every badge when badges are hidden", () => {
@@ -845,11 +843,11 @@ describe("GalleryCard star", () => {
     expect(screen.getByRole("button", { name: "Unstar" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("badges a starred file with the other file badges, whatever the bar holds", () => {
+  it("badges a starred file in the card's state marks, whatever the bar holds", () => {
     renderStarCard(starredItem, { cardActions: [] });
 
     const badge = starBadge();
-    expect(badge?.closest(".card__file-badges")).not.toBeNull();
+    expect(badge?.closest(".card__marks--on-pic")).not.toBeNull();
     expect(badge).toHaveTextContent("Starred");
     expect(starBadge(screen.getByRole("button", { name: "View sunset.png" }))).toBe(badge);
   });

@@ -1,32 +1,48 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
+import type { CardBadgeMode, GalleryDisplayMode } from "@/shared/types";
 import { GalleryDisplayMenu } from "./GalleryDisplayMenu";
-import type { GalleryDisplayMode } from "@/shared/types";
 
 describe("GalleryDisplayMenu", () => {
-  it("marks the active mode and reports a new choice", async () => {
+  it("marks the active view, badges, and picture size and reports new choices", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn<(value: GalleryDisplayMode) => void>();
+    const onBadgesChange = vi.fn<(value: CardBadgeMode) => void>();
+    const onPictureSizeChange = vi.fn<(value: number) => void>();
 
-    render(<GalleryDisplayMenu value="large" onChange={onChange} />);
+    render(
+      <GalleryDisplayMenu
+        value="large"
+        onChange={onChange}
+        badges="full"
+        onBadgesChange={onBadgesChange}
+        pictureSize={268}
+        onPictureSizeChange={onPictureSizeChange}
+      />,
+    );
 
-    await user.click(screen.getByRole("button", { name: "Display mode" }));
+    await user.click(screen.getByRole("button", { name: "Display" }));
 
-    expect(screen.getByRole("menuitemradio", { name: "Large cards" })).toHaveAttribute(
+    expect(screen.getByRole("menuitemradio", { name: /^Cards with captions/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    expect(screen.getByRole("menuitemradio", { name: "List" })).toHaveAttribute(
+    expect(screen.getByRole("menuitemradio", { name: /^List/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
 
-    await user.click(screen.getByRole("menuitemradio", { name: "List" }));
-
+    await user.click(screen.getByRole("menuitemradio", { name: /^List/ }));
     expect(onChange).toHaveBeenCalledWith("list");
-    // Choosing closes the menu so the relaid grid shows.
-    expect(screen.queryByRole("menu")).toBeNull();
+
+    await user.click(screen.getByRole("menuitemradio", { name: /^Hidden/ }));
+    expect(onBadgesChange).toHaveBeenCalledWith("hidden");
+
+    fireEvent.change(screen.getByRole("slider", { name: "Picture size" }), {
+      target: { value: "340" },
+    });
+    expect(onPictureSizeChange).toHaveBeenCalledWith(340);
   });
 
   it("switches modes with Ctrl+1, Ctrl+2 and Ctrl+3", async () => {
@@ -47,17 +63,25 @@ describe("GalleryDisplayMenu", () => {
     expect(onChange.mock.calls).toEqual([["small"], ["list"], ["large"]]);
   });
 
-  it("leaves Ctrl+Shift+digits to the card badges", async () => {
+  it("leaves Ctrl+Shift+digits to card badges", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn<(value: GalleryDisplayMode) => void>();
+    const onBadgesChange = vi.fn<(value: CardBadgeMode) => void>();
 
-    render(<GalleryDisplayMenu value="large" onChange={onChange} />);
+    render(
+      <GalleryDisplayMenu
+        value="large"
+        onChange={onChange}
+        badges="full"
+        onBadgesChange={onBadgesChange}
+      />,
+    );
 
-    // userEvent sends the digit as the key; a US layout sends "!" with the Digit2 code.
     await user.keyboard("{Control>}{Shift>}2{/Shift}{/Control}");
     await user.keyboard("{Control>}{Shift>}[Digit3]{/Shift}{/Control}");
 
     expect(onChange).not.toHaveBeenCalled();
+    expect(onBadgesChange.mock.calls).toEqual([["compact"], ["hidden"]]);
   });
 
   it("names each mode's shortcut on its menu item", async () => {
@@ -67,9 +91,9 @@ describe("GalleryDisplayMenu", () => {
       <GalleryDisplayMenu value="large" onChange={vi.fn<(value: GalleryDisplayMode) => void>()} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Display mode" }));
+    await user.click(screen.getByRole("button", { name: "Display" }));
 
-    expect(screen.getByRole("menuitemradio", { name: "Small cards" })).toHaveAttribute(
+    expect(screen.getByRole("menuitemradio", { name: /^Pictures only/ })).toHaveAttribute(
       "aria-keyshortcuts",
       "Control+2 Meta+2",
     );
@@ -82,14 +106,14 @@ describe("GalleryDisplayMenu", () => {
       <GalleryDisplayMenu value="small" onChange={vi.fn<(value: GalleryDisplayMode) => void>()} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Display mode" }));
-    expect(screen.getByRole("menu", { name: "Display mode" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Display" }));
+    expect(screen.getByRole("dialog", { name: "Display" })).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Display" })).toBeNull();
   });
 
-  it("closes on a click outside the menu", async () => {
+  it("closes on a click outside the popover", async () => {
     const user = userEvent.setup();
 
     render(
@@ -99,9 +123,9 @@ describe("GalleryDisplayMenu", () => {
       </div>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Display mode" }));
+    await user.click(screen.getByRole("button", { name: "Display" }));
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Display" })).toBeNull();
   });
 });

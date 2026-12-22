@@ -127,7 +127,7 @@ describe("App: captions", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Filter media" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: /Missing caption \(\d+\)/ }));
+    await user.click(await screen.findByRole("button", { name: /Missing caption \(\d+\)/ }));
 
     await user.click(screen.getByRole("button", { name: "View beach.jpg" }));
 

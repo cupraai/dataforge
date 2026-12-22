@@ -96,49 +96,42 @@ describe("GallerySelectionControls", () => {
     resetScrollLockManagerForTests();
   });
 
-  it("enters selection mode from the idle state", async () => {
-    const user = userEvent.setup();
-    const onEnterSelectionMode = vi.fn<() => void>();
-
+  it("stays hidden in the idle state until a file is selected", () => {
     renderControls({
       selectionMode: false,
       selectedPaths: new Set(),
-      enterSelectionMode: onEnterSelectionMode,
     });
 
-    await user.click(screen.getByRole("button", { name: "Select" }));
-    expect(onEnterSelectionMode).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
   });
 
   it("shows transfer and delete actions as icons named by their tooltips", async () => {
-    renderControls();
+    renderControls({ selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]) });
 
     for (const name of ["Copy selected files", "Move selected files", "Delete selected files"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveTextContent("");
-      // The bubble exists while hovered, so it has to be provoked.
       fireEvent.mouseEnter(button.parentElement!);
       expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
       fireEvent.mouseLeave(button.parentElement!);
     }
 
-    // The selection verbs keep their text, so the row still reads as a toolbar.
-    expect(screen.getByRole("button", { name: "All" })).toHaveTextContent("All");
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("All");
     expect(screen.getByRole("button", { name: "Invert" })).toHaveTextContent("Invert");
-    expect(screen.getByRole("button", { name: "None" })).toHaveTextContent("None");
   });
 
-  it("places Invert between All and None", () => {
+  it("toggles All to None when every visible file is selected", () => {
+    const { unmount } = renderControls({ selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]) });
+    expect(screen.getByRole("button", { name: /^All/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Invert" })).toBeInTheDocument();
+    unmount();
+
     renderControls();
-
-    const labels = [...screen.getByRole("button", { name: "All" }).parentElement!.children]
-      .filter((node) => node instanceof HTMLButtonElement)
-      .map((button) => button.textContent || button.getAttribute("aria-label"));
-
-    expect(labels.slice(1, 4)).toEqual(["All", "Invert", "None"]);
+    expect(screen.getByRole("button", { name: /^None/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Invert" })).toBeEnabled();
   });
 
-  it("inverts the selection from the header", async () => {
+  it("inverts the selection from the floating bar", async () => {
     const user = userEvent.setup();
     const invertSelectedPaths = vi.fn<() => void>();
 
@@ -154,12 +147,12 @@ describe("GallerySelectionControls", () => {
 
   it("keeps Invert available when everything or nothing is selected", () => {
     const { unmount } = renderControls();
-    expect(screen.getByRole("button", { name: "All" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^None/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Invert" })).toBeEnabled();
     unmount();
 
     renderControls({ selectedPaths: new Set() });
-    expect(screen.getByRole("button", { name: "None" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^All/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Invert" })).toBeEnabled();
   });
 
@@ -296,21 +289,13 @@ describe("GallerySelectionControls", () => {
       label: "Ctrl+A from the idle state",
       selection: { selectionMode: false, selectedPaths: new Set<string>() },
       init: {},
-      buttonName: "Select",
     },
     {
       label: "Cmd+A from the idle state",
       selection: { selectionMode: false, selectedPaths: new Set<string>() },
       init: { ctrlKey: false, metaKey: true },
-      buttonName: "Select",
     },
-    {
-      label: "Ctrl+A while already in selection mode",
-      selection: { selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]) },
-      init: {},
-      buttonName: "All",
-    },
-  ])("selects every visible file on $label", ({ selection, init, buttonName }) => {
+  ])("selects every visible file on $label", ({ selection, init }) => {
     const selectAllPaths = vi.fn<() => void>();
 
     renderControls({ ...selection, selectAllPaths });
@@ -319,7 +304,21 @@ describe("GallerySelectionControls", () => {
 
     expect(selectAllPaths).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getByRole("button", { name: buttonName })).toHaveAttribute(
+  });
+
+  it("selects every visible file on Ctrl+A while already in selection mode", () => {
+    const selectAllPaths = vi.fn<() => void>();
+
+    renderControls({
+      selectedPaths: new Set([`${HOME_PATH}\\sunset.png`]),
+      selectAllPaths,
+    });
+
+    const event = pressSelectAll();
+
+    expect(selectAllPaths).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute(
       "aria-keyshortcuts",
       "Control+A Meta+A",
     );

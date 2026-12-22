@@ -396,7 +396,7 @@
   &__reason {
     display: block;
     margin-top: 0.25rem;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--on-ink) 74%, transparent);
   }
 }
 

@@ -1,4 +1,12 @@
-import { useMemo, useRef, type CSSProperties } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type Ref,
+} from "react";
+import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
@@ -11,6 +19,7 @@ import {
   largeCardBox,
   largeCardHeight,
 } from "@/features/gallery/lib/cardGeometry";
+import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import {
   packColumnMasonry,
   visibleMasonryCards,
@@ -25,24 +34,37 @@ import { GalleryCard } from "./GalleryCard";
 interface GalleryMasonryProps {
   items: GalleryItem[];
   onSelect: (path: string) => void;
-  /** 0 hides the caption and its status pill. */
+  onOpenFocus?: (path: string) => void;
+  /** 0 hides the caption and its status line. */
   captionLines: number;
   showMegapixels: boolean;
   showAspectRatio: boolean;
   badges: CardBadgeMode;
   cardActions: readonly GalleryCardAction[];
+  pictureSize?: number;
+  scrollHandleRef?: Ref<GalleryScrollHandle>;
+  onVisibleRangeChange?: (range: readonly [number, number]) => void;
 }
 
-const UNMEASURED: PackedMasonryLayout<GalleryItem> = { cards: [], columnCount: 1, totalHeight: 0 };
+const UNMEASURED: PackedMasonryLayout<GalleryItem> = {
+  cards: [],
+  lanes: [],
+  columnCount: 1,
+  totalHeight: 0,
+};
 
 export function GalleryMasonry({
   items,
   onSelect,
+  onOpenFocus,
   captionLines,
   showMegapixels,
   showAspectRatio,
   badges,
   cardActions,
+  pictureSize = PICTURE_SIZE_DEFAULT,
+  scrollHandleRef,
+  onVisibleRangeChange,
 }: GalleryMasonryProps) {
   const {
     selectionMode,
@@ -55,11 +77,12 @@ export function GalleryMasonry({
   } = useGallerySelectionContext();
   const listRef = useRef<HTMLDivElement>(null);
   const layout = galleryLayoutFor("large");
-  const { columnCount, width } = useGalleryColumns(listRef, "large");
+  const { columnCount, width } = useGalleryColumns(listRef, "large", pictureSize);
   const { scrollElement, scrollMargin } = useGalleryScrollMargin(listRef, [
     items.length,
     columnCount,
     width,
+    pictureSize,
   ]);
   const { visible: backToTopVisible, scrollToTop } = useGalleryBackToTop(scrollElement);
   const { viewport, scrollTo } = useScrollViewport(scrollElement);
@@ -72,11 +95,11 @@ export function GalleryMasonry({
       columnWidth > 0
         ? packColumnMasonry(items, {
             columnCount,
-            gap: layout.gap,
+            gap: layout.gapY,
             heightOf: (item) => largeCardHeight(item, columnWidth, captionLines),
           })
         : UNMEASURED,
-    [captionLines, columnCount, columnWidth, items, layout.gap],
+    [captionLines, columnCount, columnWidth, items, layout.gapY],
   );
 
   const indexByPath = useMemo(
@@ -86,12 +109,24 @@ export function GalleryMasonry({
   useInspectedCardAnchor(
     scrollElement,
     inspectedPath,
-    `${columnCount}:${width}`,
+    `${columnCount}:${width}:${pictureSize}`,
     (path) => {
       const card = packed.cards[indexByPath.get(path) ?? -1];
       return card ? scrollMargin + card.top : null;
     },
     scrollTo,
+  );
+
+  useImperativeHandle(
+    scrollHandleRef,
+    () => ({
+      scrollToIndex(index: number) {
+        const card = packed.cards[index];
+        if (!card) return;
+        scrollTo(index === 0 ? 0 : Math.max(0, scrollMargin + card.top - 12));
+      },
+    }),
+    [packed.cards, scrollMargin, scrollTo],
   );
 
   const overscanPx = layout.overscan * layout.rowEstimate;
@@ -127,6 +162,12 @@ export function GalleryMasonry({
     }
   }
 
+  const visStart = visibleRange?.min ?? 0;
+  const visEnd = visibleRange ? visibleRange.max + 1 : 0;
+  useEffect(() => {
+    onVisibleRangeChange?.([visStart, visEnd]);
+  }, [onVisibleRangeChange, visEnd, visStart]);
+
   useGalleryItemPrefetch(scrollElement, items, prefetchRange, prefetchNeighbors, visibleRange);
 
   return (
@@ -144,6 +185,7 @@ export function GalleryMasonry({
               badges={badges}
               gap={layout.gap}
               onSelect={onSelect}
+              onOpenFocus={onOpenFocus}
               selectionMode={selectionMode}
               selected={selectedPaths.has(card.item.path)}
               inspected={inspectedPath === card.item.path}
@@ -170,6 +212,7 @@ interface MasonryCardProps {
   badges: CardBadgeMode;
   gap: number;
   onSelect: (path: string) => void;
+  onOpenFocus?: (path: string) => void;
   selectionMode: boolean;
   selected: boolean;
   inspected: boolean;
@@ -189,6 +232,7 @@ function MasonryCard({
   badges,
   gap,
   onSelect,
+  onOpenFocus,
   selectionMode,
   selected,
   inspected,
@@ -218,8 +262,9 @@ function MasonryCard({
       <GalleryCard
         item={card.item}
         onSelect={onSelect}
+        onOpenFocus={onOpenFocus}
         displayMode="large"
-        captionLines={captionLines}
+        captionLines={box.captionLines}
         showMegapixels={showMegapixels}
         showAspectRatio={showAspectRatio}
         badges={badges}

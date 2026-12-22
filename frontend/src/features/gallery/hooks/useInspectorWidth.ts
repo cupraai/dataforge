@@ -4,7 +4,7 @@ import { readStored, writeStored } from "@/shared/lib/storage";
 const STORAGE_KEY = "workspace-inspector-width";
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 520;
-const DEFAULT_WIDTH = 380;
+const DEFAULT_WIDTH = 376;
 const KEY_STEP = 20;
 
 function clampWidth(width: number): number {

@@ -3,14 +3,27 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
 import { iconSearch } from "@/shared/icons";
-import type { GalleryDisplayMode, GalleryItem } from "@/shared/types";
+import type { GalleryDisplayMode, GalleryItem, Subfolder } from "@/shared/types";
 import { homeFolder } from "@/test/fixtures";
 import { withGallerySelection } from "@/test/gallerySelection";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { AppFolderContent } from "./AppFolderContent";
 import { installMockBackend } from "@/test/mockBackend";
 
-function renderContent(displayMode: GalleryDisplayMode, items: GalleryItem[] = homeFolder.items) {
+function renderContent(
+  displayMode: GalleryDisplayMode,
+  options: {
+    items?: GalleryItem[];
+    filteredItems?: GalleryItem[];
+    subfolders?: Subfolder[];
+    showFolderOverview?: boolean;
+    onResetFilters?: () => void;
+    onCreateFolder?: () => void;
+  } = {},
+) {
+  const items = options.items ?? homeFolder.items;
+  const filteredItems = options.filteredItems ?? items;
+  const subfolders = options.subfolders ?? [];
   return renderWithQueryClient(
     withGallerySelection(
       <ThumbnailProvider>
@@ -19,20 +32,22 @@ function renderContent(displayMode: GalleryDisplayMode, items: GalleryItem[] = h
             error={null}
             loading={false}
             folder={homeFolder}
-            subfolders={[]}
-            filteredSubfolders={[]}
+            subfolders={subfolders}
+            filteredSubfolders={subfolders}
             onNavigate={vi.fn<(path: string) => void>()}
+            onCreateFolder={options.onCreateFolder}
+            onResetFilters={options.onResetFilters}
             items={items}
-            filteredItems={items}
+            filteredItems={filteredItems}
             filterEmptyState={{
               icon: iconSearch,
-              title: "No matches",
-              description: "",
+              title: "No files match",
+              description: "Try clearing a filter.",
               variant: "muted",
             }}
             onOpenGalleryItem={vi.fn<(path: string) => void>()}
             displayMode={displayMode}
-            onDisplayModeChange={vi.fn<(mode: GalleryDisplayMode) => void>()}
+            showFolderOverview={options.showFolderOverview}
             fileDrop={{
               enabled: false,
               active: false,
@@ -58,50 +73,47 @@ describe("AppFolderContent", () => {
     vi.unstubAllGlobals();
   });
 
-  it("docks the list's column headings in the sticky Media header", () => {
+  it("renders list column headings directly above list rows", () => {
     const { container } = renderContent("list");
 
     const section = container.querySelector<HTMLElement>(".gallery-section");
-    const headings = container.querySelector(".gallery-section__header .gallery-list-header");
-    expect(headings).toHaveTextContent(/Name.*Caption/);
-    // The headings and the rows read their widths from the section that holds both.
-    expect(section?.style.getPropertyValue("--gallery-list-col-status")).not.toBe("");
+    const headings = section?.querySelector(".gallery-list-header");
+    expect(headings).toHaveTextContent(/Name.*Caption.*Dimensions.*Length.*File size.*Modified/);
     expect(section?.querySelectorAll(".gallery-list-row")).toHaveLength(homeFolder.items.length);
   });
 
-  it("heads no columns over cards", () => {
+  it("omits list column headings in card and pictures-only views", () => {
     const { container } = renderContent("small");
 
     expect(container.querySelector(".gallery-list-header")).toBeNull();
-    expect(container.querySelector(".gallery-section__header--with-below")).toBeNull();
-    expect(
-      container
-        .querySelector<HTMLElement>(".gallery-section")
-        ?.style.getPropertyValue("--gallery-list-col-status"),
-    ).toBe("");
   });
 
-  it("switches card badges from the menu beside the display mode, and saves the choice", async () => {
+  it("renders the picture-first folder overview for folders-only directories", () => {
+    const onCreateFolder = vi.fn<() => void>();
+    renderContent("large", {
+      items: [],
+      filteredItems: [],
+      subfolders: homeFolder.subfolders,
+      showFolderOverview: true,
+      onCreateFolder,
+    });
+
+    expect(screen.getByRole("heading", { name: "2 folders" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /New folder/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
+  });
+
+  it("offers Reset filters when filters hide every file", async () => {
     const user = userEvent.setup();
-    const fetchMock = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}));
-    vi.stubGlobal("fetch", fetchMock);
-    const items = homeFolder.items.map((item) => ({ ...item, has_candidate: true }));
-    const { container } = renderContent("small", items);
+    const onResetFilters = vi.fn<() => void>();
+    renderContent("large", {
+      items: homeFolder.items,
+      filteredItems: [],
+      onResetFilters,
+    });
 
-    expect(container.querySelector(".card__badge--candidate")).toHaveTextContent("Candidate");
-
-    await user.click(screen.getByRole("button", { name: "Card badges" }));
-    await user.click(screen.getByRole("menuitemradio", { name: /Hidden/ }));
-
-    expect(container.querySelector(".card__badge")).toBeNull();
-    const save = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
-    expect(JSON.parse(String(save?.[1]?.body)).gallery_cards.badges).toBe("hidden");
-  });
-
-  it("offers no badge menu in list view", () => {
-    renderContent("list");
-
-    expect(screen.queryByRole("button", { name: "Card badges" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Display mode" })).toBeInTheDocument();
+    expect(screen.getByText("No files match")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(onResetFilters).toHaveBeenCalledOnce();
   });
 });

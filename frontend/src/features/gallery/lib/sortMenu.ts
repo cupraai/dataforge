@@ -100,6 +100,30 @@ export function sortFieldOf(value: SortOption): SortField {
   );
 }
 
+const SHORT_SORT_LABELS: Record<SortOption, string> = {
+  "created-desc": "Newest first",
+  "created-asc": "Oldest first",
+  "date-desc": "Modified newest",
+  "date-asc": "Modified oldest",
+  "starred-desc": "Starred newest",
+  "starred-asc": "Starred oldest",
+  "name-asc": "Name A–Z",
+  "name-desc": "Name Z–A",
+  "size-desc": "Largest first",
+  "size-asc": "Smallest first",
+  "caption-asc": "Shortest caption",
+  "caption-desc": "Longest caption",
+  "megapixels-desc": "Most megapixels",
+  "megapixels-asc": "Fewest megapixels",
+  "duration-asc": "Shortest clip",
+  "duration-desc": "Longest clip",
+};
+
+/** Compact label for the toolbar Sort button. */
+export function sortShortLabel(value: SortOption): string {
+  return SHORT_SORT_LABELS[value] ?? value;
+}
+
 /** Letters for names; for measured fields, a stack that narrows or widens downwards. */
 export function sortDirectionIcon(value: SortOption): AppIcon {
   if (value === "name-asc") return iconArrowUpAZ;

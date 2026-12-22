@@ -9,6 +9,7 @@ import {
 import { findLiteralMatchRanges, findSearchMatchRanges } from "./searchMatchRanges";
 
 const matchMark = Decoration.mark({ class: "cm-query-match" });
+const issuePhraseMark = Decoration.mark({ class: "cm-query-match cm-issue-phrase" });
 const tokenMark = Decoration.mark({ class: "cm-placeholder-token" });
 
 type FindRanges = (text: string) => { from: number; to: number }[];
@@ -60,7 +61,7 @@ export function literalMatchHighlight(terms: readonly string[]): Extension {
   const cleaned = terms.map((term) => term.trim()).filter(Boolean);
   if (cleaned.length === 0) return [];
 
-  return matchHighlight((text) => findLiteralMatchRanges(text, cleaned));
+  return matchHighlight((text) => findLiteralMatchRanges(text, cleaned), issuePhraseMark);
 }
 
 /** Where each token occurs, exactly as written; tokens are assumed not to overlap each other. */

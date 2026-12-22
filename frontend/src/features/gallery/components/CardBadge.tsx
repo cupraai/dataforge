@@ -1,8 +1,9 @@
 import type { AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
+import { Tooltip } from "@/shared/ui/Tooltip";
 
-type CardBadgeVariant =
+export type CardBadgeVariant =
   | "starred"
   | "video"
   | "audio"
@@ -20,23 +21,43 @@ interface CardBadgeProps {
   compact: boolean;
   label: string;
   variant: CardBadgeVariant;
-  /** A measurement such as `12 s`, kept in its own case instead of the badge's capitals. */
+  /** Rendered inline beside the filename without a dark scrim pill. */
+  inline?: boolean;
+  /** A measurement such as `1.6 s`, kept in tabular numerals without caps. */
   numeric?: boolean;
 }
 
-export function CardBadge({ icon, compact, label, variant, numeric = false }: CardBadgeProps) {
-  return (
+export function CardBadge({
+  icon,
+  compact,
+  label,
+  variant,
+  inline = false,
+  numeric = false,
+}: CardBadgeProps) {
+  const node = (
     <span
       className={classNames(
         "card__badge",
         `card__badge--${variant}`,
         compact && "card__badge--compact",
+        inline && "card__badge--inline",
         numeric && "card__badge--numeric",
       )}
-      aria-hidden="true"
+      aria-hidden={inline ? undefined : true}
+      aria-label={inline ? label : undefined}
     >
       <Icon icon={icon} className="card__badge-icon" />
-      {!compact && <span className="card__badge-label">{label}</span>}
+      {!compact && !inline && <span className="card__badge-label">{label}</span>}
     </span>
   );
+
+  if (inline || compact) {
+    return (
+      <Tooltip content={label} placement="top">
+        {node}
+      </Tooltip>
+    );
+  }
+  return node;
 }

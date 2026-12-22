@@ -8,25 +8,41 @@ import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/iss
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import {
   iconArchiveRestore,
+  iconCaptions,
+  iconCheck,
   iconCircleAlert,
+  iconCircleCheck,
   iconCopy,
   iconFileDiff,
-  iconPencilLine,
 } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
+import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
 import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { CaptionEditor } from "@/shared/ui/CaptionEditor";
 import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
-import { CaptionFindings } from "./CaptionFindings";
-import { QualityFindings } from "./QualityFindings";
+
+const NEXT_UNCAPTIONED_FORWARD_SHORTCUT = {
+  ...SHORTCUTS.nextUncaptioned,
+  chords: [SHORTCUTS.nextUncaptioned.chords[0]],
+};
 
 const NO_PHRASES: readonly string[] = [];
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
 
 /** A leave whose caption save failed, waiting on the user. */
 interface LeaveFailure {
@@ -52,27 +68,17 @@ interface GalleryItemCaptionProps {
   showingBackupDiff: boolean;
   onToggleComparison: () => void;
   onLeaveComparison: () => void;
-  /** Set while the file has findings: a card above the label, their phrases marked in the text. */
-  findings?: {
-    resolving: boolean;
-    error: string | null;
-    onMarkResolved: () => void;
-    /** Opens the issue resolver on the file. */
-    onReview?: () => void;
-  };
-  /** Set while the file has quality findings: shown in the same place as caption findings. */
-  quality?: {
-    keeping: boolean;
-    error: string | null;
-    onKeep: () => void;
-    onReview?: () => void;
-  };
+  hasFindings?: boolean;
+  onAutoCaption?: () => void;
+  onSaveAndNext?: () => void;
+  onNextUncaptioned?: () => void;
+  canPage?: boolean;
   /** The Ideogram element the caption's cursor is in, for the image's boxes. */
   onActiveElementChange?: (index: number | null) => void;
   leaveFailure: LeaveFailure | null;
 }
 
-/** The viewer's caption: editor, backup comparison, save status and a failed leave's choices. */
+/** Inspector caption box: recessed editor, footer, in-place backup diff, and next actions. */
 export function GalleryItemCaption({
   item,
   editor,
@@ -86,16 +92,18 @@ export function GalleryItemCaption({
   showingBackupDiff,
   onToggleComparison,
   onLeaveComparison,
-  findings,
-  quality,
+  hasFindings = false,
+  onAutoCaption,
+  onSaveAndNext,
+  onNextUncaptioned,
+  canPage = true,
   onActiveElementChange,
   leaveFailure,
 }: GalleryItemCaptionProps) {
   const { caption, saveState, conflict } = editor;
-  // Kept across files so a review pass reads every file's findings the same way.
-  const [findingsExpanded, setFindingsExpanded] = useState(false);
-  const [qualityExpanded, setQualityExpanded] = useState(false);
   const { issue_fixes: issueFixes, rule_findings: ruleFindings } = item;
+  const [jsonNoteExpanded, setJsonNoteExpanded] = useState(false);
+
   // On a conflict, what the file holds now, so Reload and Overwrite are not chosen blind.
   const [diskCaption, setDiskCaption] = useState<{ path: string; text: string } | null>(null);
   const itemPath = item.path;
@@ -113,7 +121,7 @@ export function GalleryItemCaption({
   }, [conflict, itemPath]);
   const conflictDiskText =
     conflict && diskCaption?.path === itemPath ? diskCaption.text.trim() : null;
-  const hasFindings = findings !== undefined;
+
   const flaggedPhrases = useMemo(
     () =>
       hasFindings
@@ -124,142 +132,198 @@ export function GalleryItemCaption({
   const { copyState, copyLabel, copyText } = useCopyFeedback();
   const captionDisplay = getGalleryItemCaptionDisplay(item, mediaLabelFor(item));
   const placeholder =
-    captionDisplay.variant === "success" ? "Add a caption..." : captionDisplay.message;
+    captionDisplay.variant === "success" ? "Describe this file..." : captionDisplay.message;
   const canRestoreBackup = backupCaption !== null && backupCaption.trim() !== caption.trim();
   const json = isJsonCaption(caption, item.caption_extension);
+  const ideogram = json && editsAsIdeogram(caption);
   const jsonNote = json ? jsonCaptionNote(caption) : null;
   const { showIdeogramBoxes } = useEditorOptions();
+  const words = useMemo(() => countWords(caption), [caption]);
 
   return (
-    <div className="gallery-item-dialog__caption-editor">
-      {/* Above the label: they are about the file, and the caption below is what they flag. */}
-      {quality && !showingBackupDiff && (
-        <QualityFindings
-          item={item}
-          expanded={qualityExpanded}
-          onToggle={() => setQualityExpanded((current) => !current)}
-          keeping={quality.keeping}
-          disabled={busy || leaving}
-          error={quality.error}
-          onKeep={quality.onKeep}
-          onReview={quality.onReview}
-        />
-      )}
-      {findings && !showingBackupDiff && (
-        <CaptionFindings
-          item={item}
-          expanded={findingsExpanded}
-          onToggle={() => setFindingsExpanded((current) => !current)}
-          resolving={findings.resolving}
-          disabled={busy || leaving || editor.captionLocked}
-          error={findings.error}
-          onMarkResolved={findings.onMarkResolved}
-          onReview={findings.onReview}
-        />
-      )}
-      <div className="gallery-item-dialog__caption-toolbar">
+    <section className="gallery-item-dialog__caption-editor" aria-label="Caption">
+      <header className="gallery-item-dialog__caption-toolbar">
         <div className="gallery-item-dialog__caption-heading">
           <label htmlFor="gallery-item-caption" className="gallery-item-dialog__caption-label">
             Caption
           </label>
-          <TokenEstimate text={caption} className="gallery-item-dialog__caption-tokens" />
+          {json && (
+            <span className="gallery-item-dialog__caption-tag">
+              {ideogram ? "Ideogram 4 JSON" : "JSON"}
+            </span>
+          )}
         </div>
         <div className="gallery-item-dialog__caption-actions">
           {(backupCaption !== null || showingBackupDiff) && (
-            <Button
-              icon={showingBackupDiff ? iconPencilLine : iconFileDiff}
-              onClick={onToggleComparison}
-              // The label names the action, not a state: a toggle that renames itself
-              // would contradict aria-pressed.
-              aria-label={
+            <IconButton
+              icon={iconFileDiff}
+              size="xs"
+              variant="ghost"
+              pressed={showingBackupDiff}
+              label={
                 showingBackupDiff
                   ? `Back to editing the caption for ${item.name}`
                   : `Compare the caption for ${item.name} with its backup`
               }
-              size="xs"
-            >
-              {showingBackupDiff ? "Back to editing" : "Compare"}
-            </Button>
-          )}
-          {/* Copy acts on the editor's text, which the comparison hides. Restoring
-              takes its slot. */}
-          {showingBackupDiff ? (
-            <Button
-              icon={iconArchiveRestore}
-              onClick={() => {
-                if (backupCaption === null) return;
-                editor.handleCaptionChange(backupCaption);
-                onLeaveComparison();
-              }}
-              disabled={busy || !canRestoreBackup}
-              aria-label={`Restore the backed up caption for ${item.name}`}
-              size="xs"
-            >
-              Restore
-            </Button>
-          ) : (
-            <Button
-              icon={iconCopy}
-              feedback={copyState}
-              onClick={() => {
-                void copyText(caption);
-              }}
-              disabled={caption.length === 0}
-              aria-label={copyLabel}
-              size="xs"
-            >
-              {copyLabel}
-            </Button>
-          )}
-        </div>
-      </div>
-      {showingBackupDiff && (
-        <div
-          className="gallery-item-dialog__caption-compare"
-          role="region"
-          aria-label={`Caption compared with its backup for ${item.name}`}
-          tabIndex={0}
-        >
-          {backupCaption === null ? null : canRestoreBackup ? (
-            <CaptionWordDiff
-              before={caption.trim()}
-              after={backupCaption.trim()}
-              legend={{ removed: "Only in this caption", added: "From the backup" }}
-              addedVerb="restored"
-              json={json || isJsonCaption(backupCaption, null)}
+              tooltip={showingBackupDiff ? "Back to editing" : "Compare with backup"}
+              onClick={onToggleComparison}
             />
-          ) : (
-            <p className="gallery-item-dialog__caption-compare-note">Matches the backup.</p>
           )}
+          {onAutoCaption && (
+            <IconButton
+              icon={iconCaptions}
+              size="xs"
+              variant="ghost"
+              label={`Auto-caption ${item.name}`}
+              tooltip="Auto-caption this file"
+              disabled={busy || leaving}
+              onClick={onAutoCaption}
+            />
+          )}
+          <IconButton
+            icon={iconCopy}
+            size="xs"
+            variant="ghost"
+            feedback={copyState}
+            label={copyState === "idle" ? "Copy" : copyLabel}
+            tooltip={copyState === "idle" ? "Copy caption" : copyLabel}
+            disabled={caption.length === 0}
+            onClick={() => {
+              void copyText(caption);
+            }}
+          />
         </div>
-      )}
-      <CaptionEditor
-        // Fresh editor per item: CodeMirror maps selection through a document swap.
-        key={item.path}
-        id="gallery-item-caption"
-        // Hidden, not unmounted, so comparing keeps the editor's undo history.
-        className={showingBackupDiff ? "gallery-item-dialog__hidden-editor" : undefined}
-        completions={completions}
-        value={caption}
-        placeholder={placeholder}
-        variant={captionDisplay.variant}
-        saveState={conflict ? "error" : saveState}
-        searchQuery={searchQuery}
-        searchRegex={searchRegex}
-        highlightTerms={flaggedPhrases}
-        aria-label={`Caption for ${item.name}`}
-        aria-invalid={saveState === "error" || conflict}
-        json={json}
-        // The viewer draws boxes over still images only.
-        boxMarkers={item.media_type === "image" && showIdeogramBoxes}
-        onActiveElementChange={onActiveElementChange}
-        onChange={editor.handleCaptionChange}
-        editable={!leaving && !editor.captionLocked}
-        autoFocus={autoFocus}
-      />
+      </header>
+
+      <div
+        className={classNames(
+          "gallery-item-dialog__caption-wrap",
+          showingBackupDiff && "gallery-item-dialog__caption-wrap--comparing",
+        )}
+      >
+        <div
+          className={classNames(
+            "gallery-item-dialog__caption-box",
+            (saveState === "error" || conflict) && "gallery-item-dialog__caption-box--error",
+            saveState === "saved" && "gallery-item-dialog__caption-box--saved",
+          )}
+        >
+          <CaptionEditor
+            // Fresh editor per item: CodeMirror maps selection through a document swap.
+            key={item.path}
+            id="gallery-item-caption"
+            className={classNames(
+              "gallery-item-dialog__caption-cm",
+              json && "gallery-item-dialog__caption-cm--json",
+            )}
+            completions={completions}
+            value={caption}
+            placeholder={placeholder}
+            variant={captionDisplay.variant}
+            saveState={conflict ? "error" : saveState}
+            searchQuery={searchQuery}
+            searchRegex={searchRegex}
+            highlightTerms={flaggedPhrases}
+            aria-label={`Caption for ${item.name}`}
+            aria-invalid={saveState === "error" || conflict}
+            json={json}
+            // The viewer draws boxes over still images only.
+            boxMarkers={item.media_type === "image" && showIdeogramBoxes}
+            onActiveElementChange={onActiveElementChange}
+            onChange={editor.handleCaptionChange}
+            editable={!leaving && !editor.captionLocked}
+            autoFocus={autoFocus}
+          />
+
+          <div
+            className={classNames(
+              "gallery-item-dialog__caption-foot",
+              jsonNoteExpanded && jsonNote && "gallery-item-dialog__caption-foot--long",
+            )}
+          >
+            {saveState === "idle" && !editor.hasUnsavedChanges && caption.trim().length > 0 ? (
+              <span className="gallery-item-dialog__caption-saved" aria-hidden="true">
+                <Icon icon={iconCheck} className="gallery-item-dialog__caption-saved-icon" />
+                Saved
+              </span>
+            ) : (
+              <CaptionSaveStatus
+                state={saveState}
+                error={editor.saveError}
+                onRetry={editor.retrySave}
+                onReload={() => void editor.reloadCaption()}
+                onOverwrite={() => void editor.overwriteCaption()}
+              />
+            )}
+            {jsonNote !== null && !showingBackupDiff ? (
+              <Tooltip content={jsonNote} disabled={jsonNoteExpanded} whenTruncated>
+                <button
+                  type="button"
+                  className="gallery-item-dialog__json-error"
+                  aria-expanded={jsonNoteExpanded}
+                  onClick={() => setJsonNoteExpanded((current) => !current)}
+                >
+                  <Icon icon={iconCircleAlert} className="gallery-item-dialog__json-error-icon" />
+                  <span className="gallery-item-dialog__json-error-text">{jsonNote}</span>
+                </button>
+              </Tooltip>
+            ) : (
+              <div className="gallery-item-dialog__caption-counts">
+                <span>
+                  {formatCount(words)} {words === 1 ? "word" : "words"}
+                </span>
+                <TokenEstimate text={caption} className="gallery-item-dialog__caption-tokens" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {showingBackupDiff && (
+          <div
+            className="gallery-item-dialog__caption-compare"
+            role="region"
+            aria-label={`Caption compared with its backup for ${item.name}`}
+            tabIndex={0}
+          >
+            <div className="gallery-item-dialog__caption-compare-body">
+              {backupCaption === null ? null : canRestoreBackup ? (
+                <CaptionWordDiff
+                  before={caption.trim()}
+                  after={backupCaption.trim()}
+                  legend={{ removed: "This caption", added: "Backup" }}
+                  addedVerb="restored"
+                  json={json || isJsonCaption(backupCaption, null)}
+                />
+              ) : (
+                <p className="gallery-item-dialog__caption-compare-note">
+                  <Icon icon={iconCircleCheck} className="gallery-item-dialog__caption-same-icon" />
+                  <span>Matches the backup.</span>
+                </p>
+              )}
+            </div>
+            <div className="gallery-item-dialog__caption-compare-foot">
+              <span className="gallery-item-dialog__caption-compare-grow" aria-hidden="true" />
+              <Button
+                variant="text"
+                size="xs"
+                icon={iconArchiveRestore}
+                disabled={busy || !canRestoreBackup}
+                aria-label={`Restore the backed up caption for ${item.name}`}
+                onClick={() => {
+                  if (backupCaption === null) return;
+                  editor.handleCaptionChange(backupCaption);
+                  onLeaveComparison();
+                }}
+              >
+                Restore
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {editor.readError && (
         <div className="workspace-save-error" role="alert">
-          {/* The placeholder already says why; this says what the button does. */}
           <p>
             {editor.readError === "encoding"
               ? "Replacing it writes a new UTF-8 caption over the file."
@@ -272,9 +336,10 @@ export function GalleryItemCaption({
           )}
         </div>
       )}
+
       {conflictDiskText !== null && !showingBackupDiff && (
         <div
-          className="gallery-item-dialog__caption-compare"
+          className="gallery-item-dialog__caption-conflict"
           role="region"
           aria-label={`Your caption compared with the file on disk for ${item.name}`}
           tabIndex={0}
@@ -294,24 +359,7 @@ export function GalleryItemCaption({
           )}
         </div>
       )}
-      <div className="gallery-item-dialog__caption-status">
-        <CaptionSaveStatus
-          state={saveState}
-          error={editor.saveError}
-          onRetry={editor.retrySave}
-          onReload={() => void editor.reloadCaption()}
-          onOverwrite={() => void editor.overwriteCaption()}
-        />
-        {/* Outside the save state's live region: it changes with every keystroke. */}
-        {jsonNote !== null && !showingBackupDiff && (
-          <p className="gallery-item-dialog__json-error">
-            <Icon icon={iconCircleAlert} className="gallery-item-dialog__json-error-icon" />
-            <Tooltip content={jsonNote} whenTruncated>
-              <span className="gallery-item-dialog__json-error-text">{jsonNote}</span>
-            </Tooltip>
-          </p>
-        )}
-      </div>
+
       {leaveFailure && (
         <div className="workspace-save-error" role="alert">
           <p>
@@ -331,6 +379,26 @@ export function GalleryItemCaption({
           <Button onClick={leaveFailure.onKeep}>Keep editing</Button>
         </div>
       )}
-    </div>
+
+      {canPage && (onSaveAndNext || onNextUncaptioned) && (
+        <div className="gallery-item-dialog__caption-nav">
+          {onSaveAndNext && (
+            <Button shortcut={SHORTCUTS.saveAndNext} disabled={busy} onClick={onSaveAndNext}>
+              Next
+            </Button>
+          )}
+          {onNextUncaptioned && (
+            <Button
+              variant="text"
+              shortcut={NEXT_UNCAPTIONED_FORWARD_SHORTCUT}
+              disabled={busy}
+              onClick={onNextUncaptioned}
+            >
+              Next without caption
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

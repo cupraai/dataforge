@@ -749,8 +749,8 @@ $map-chip-font-size: 0.59375rem;
     width: 1.125rem;
     height: 1.125rem;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--map-tone) 20%, transparent);
-    color: var(--map-tone);
+    background: color-mix(in srgb, var(--on-ink) 14%, transparent);
+    color: var(--on-ink);
     font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
     @include tabular-nums;
@@ -765,12 +765,14 @@ $map-chip-font-size: 0.59375rem;
   &__kind {
     @include section-label;
     font-size: var(--text-2xs);
-    color: var(--map-tone);
+    color: color-mix(in srgb, var(--on-ink) 74%, transparent);
   }
 
   &__status {
     @include count-pill-muted;
     margin-left: auto;
+    background: color-mix(in srgb, var(--on-ink) 14%, transparent);
+    color: color-mix(in srgb, var(--on-ink) 74%, transparent);
   }
 
   &__title {
@@ -790,7 +792,7 @@ $map-chip-font-size: 0.59375rem;
   }
 
   &__folder {
-    color: var(--text-subtle);
+    color: color-mix(in srgb, var(--on-ink) 66%, transparent);
   }
 
   &__prompt {
@@ -801,7 +803,7 @@ $map-chip-font-size: 0.59375rem;
     font-size: var(--text-xs);
     font-weight: var(--font-normal);
     line-height: var(--leading-relaxed);
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--on-ink) 74%, transparent);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -815,7 +817,7 @@ $map-chip-font-size: 0.59375rem;
 
   &__settings {
     padding-top: 0.375rem;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid color-mix(in srgb, var(--on-ink) 16%, transparent);
   }
 
   &__row {
@@ -828,7 +830,7 @@ $map-chip-font-size: 0.59375rem;
   }
 
   &__label {
-    color: var(--text-subtle);
+    color: color-mix(in srgb, var(--on-ink) 66%, transparent);
     font-weight: var(--font-normal);
   }
 
@@ -841,6 +843,6 @@ $map-chip-font-size: 0.59375rem;
   &__hint {
     font-size: var(--text-2xs);
     font-weight: var(--font-normal);
-    color: var(--text-subtle);
+    color: color-mix(in srgb, var(--on-ink) 66%, transparent);
   }
 }
