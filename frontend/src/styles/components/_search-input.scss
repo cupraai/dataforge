@@ -14,7 +14,6 @@
   box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text-subtle);
   transition: box-shadow var(--transition);
-  @include icon-scope-sm;
   @include focus-ring-within;
 
   &:hover {
@@ -38,7 +37,7 @@
     border: 0;
     background: transparent;
     color: var(--text);
-    font: inherit;
+    @include inherit-font;
     font-size: var(--text-sm);
 
     // The clear button replaces the browser's, which ignores the theme.

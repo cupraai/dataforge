@@ -491,7 +491,7 @@ describe("FolderReviewView", () => {
 
       // Delete key opens confirmation dialog.
       await user.keyboard("{Delete}");
-      const confirm = await screen.findByRole("alertdialog", { name: "Delete file?" });
+      const confirm = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
       await user.click(within(confirm).getByRole("button", { name: "Delete" }));
 
       await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(second.path));
@@ -594,7 +594,7 @@ describe("FolderReviewView", () => {
 
       expect(await screen.findByRole("heading", { name: "lake_009.png" })).toBeInTheDocument();
       expect(screen.getByText("Replaces the source for good.")).toBeInTheDocument();
-      expect(await screen.findAllByText("Upscale Qwen 2.1")).toHaveLength(2);
+      expect(await screen.findByText("Upscale Qwen 2.1")).toBeInTheDocument();
       const keepMetaSwitch = screen.getByRole("switch", { name: /Keep original metadata/ });
       expect(keepMetaSwitch).toBeChecked();
 

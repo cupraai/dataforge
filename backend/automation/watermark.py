@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import BinaryIO, Literal
+from typing import BinaryIO, Literal, get_args
 
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
@@ -24,6 +24,9 @@ from constants import (
     VIDEO_EXTENSIONS,
     WATERMARK_DIR_NAME,
     WATERMARK_EXTENSIONS,
+    WATERMARK_IMAGE_SCALES,
+    WATERMARK_MARGIN_SCALE,
+    WATERMARK_TEXT_SCALES,
     WEBP_EXTENSION,
 )
 from db import get_db_path
@@ -41,7 +44,17 @@ from schemas import WatermarkImageInfo
 
 WatermarkSizeName = Literal["small", "medium", "large"]
 WatermarkOpacity = Literal[25, 50, 75, 100]
-WatermarkSpot = Literal["top_left", "top_right", "center", "bottom_left", "bottom_right"]
+WatermarkSpot = Literal[
+    "top_left",
+    "top_center",
+    "top_right",
+    "center_left",
+    "center",
+    "center_right",
+    "bottom_left",
+    "bottom_center",
+    "bottom_right",
+]
 #: ``tiled`` repeats the mark over the whole frame, each row shifted along from the one above.
 WatermarkPosition = WatermarkSpot | Literal["tiled"]
 
@@ -55,22 +68,11 @@ class WatermarkSize:
 
 
 WATERMARK_SIZES: dict[str, WatermarkSize] = {
-    "small": WatermarkSize(font_scale=0.030, stroke_px=1),
-    "medium": WatermarkSize(font_scale=0.045, stroke_px=2),
-    "large": WatermarkSize(font_scale=0.065, stroke_px=3),
+    name: WatermarkSize(font_scale=scale, stroke_px=stroke_px)
+    for stroke_px, (name, scale) in enumerate(WATERMARK_TEXT_SCALES.items(), start=1)
 }
 WATERMARK_OPACITIES: tuple[int, ...] = (25, 50, 75, 100)
-WATERMARK_POSITIONS: tuple[WatermarkPosition, ...] = (
-    "top_left",
-    "top_right",
-    "center",
-    "bottom_left",
-    "bottom_right",
-    "tiled",
-)
-
-#: Of the frame's shorter side, so wide and tall logos are equally prominent.
-WATERMARK_IMAGE_SCALES: dict[str, float] = {"small": 0.10, "medium": 0.15, "large": 0.22}
+WATERMARK_POSITIONS: tuple[WatermarkPosition, ...] = (*get_args(WatermarkSpot), "tiled")
 
 DEFAULT_WATERMARK_SIZE: WatermarkSizeName = "medium"
 DEFAULT_WATERMARK_OPACITY: WatermarkOpacity = 50
@@ -79,7 +81,6 @@ DEFAULT_WATERMARK_IMAGE_SIZE: WatermarkSizeName = "medium"
 DEFAULT_WATERMARK_IMAGE_OPACITY: WatermarkOpacity = 100
 DEFAULT_WATERMARK_IMAGE_POSITION: WatermarkPosition = "top_right"
 
-WATERMARK_MARGIN_SCALE = 0.02
 WATERMARK_MIN_FONT_PX = 12
 WATERMARK_MIN_MARGIN_PX = 8
 WATERMARK_IMAGE_MIN_PX = 16
@@ -280,23 +281,38 @@ def _pillow_anchor_and_xy(
     return anchor, (margin if left else width - margin, margin if top else height - margin)
 
 
+def _side(position: WatermarkSpot, axis: Literal["x", "y"]) -> Literal["start", "middle", "end"]:
+    """A position names its row, then its column; a side it leaves out is centred."""
+    start, end = ("left", "right") if axis == "x" else ("top", "bottom")
+    if start in position:
+        return "start"
+    return "end" if end in position else "middle"
+
+
+def _place(
+    position: WatermarkSpot, axis: Literal["x", "y"], frame: str, mark: str, margin: str
+) -> str:
+    """The ffmpeg expression that sets ``mark`` along one axis of ``frame``."""
+    side = _side(position, axis)
+    if side == "middle":
+        return f"{axis}=({frame}-{mark})/2"
+    return f"{axis}={margin}" if side == "start" else f"{axis}={frame}-{mark}-({margin})"
+
+
 def _drawtext_xy(margin: str, position: WatermarkSpot) -> tuple[str, str]:
-    if position == "center":
-        return "x=(w-tw)/2", "y=(h-th)/2"
-    x = f"x={margin}" if position.endswith("left") else f"x=w-tw-({margin})"
-    y = f"y={margin}" if position.startswith("top") else f"y=h-th-({margin})"
-    return x, y
+    return _place(position, "x", "w", "tw", margin), _place(position, "y", "h", "th", margin)
 
 
 def _image_mark_xy(
     frame: tuple[int, int], mark: tuple[int, int], margin: int, position: WatermarkSpot
 ) -> tuple[int, int]:
-    (width, height), (mark_width, mark_height) = frame, mark
-    if position == "center":
-        return (width - mark_width) // 2, (height - mark_height) // 2
-    x = margin if position.endswith("left") else width - mark_width - margin
-    y = margin if position.startswith("top") else height - mark_height - margin
-    return x, y
+    def along(axis: Literal["x", "y"], length: int, size: int) -> int:
+        side = _side(position, axis)
+        if side == "middle":
+            return (length - size) // 2
+        return margin if side == "start" else length - size - margin
+
+    return along("x", frame[0], mark[0]), along("y", frame[1], mark[1])
 
 
 def _tile_origins(
@@ -328,11 +344,7 @@ def _spot(position: WatermarkPosition) -> WatermarkSpot:
 
 def _overlay_xy(margin: str, position: WatermarkSpot) -> tuple[str, str]:
     """``W``/``H`` are the frame, ``w``/``h`` the PNG."""
-    if position == "center":
-        return "x=(W-w)/2", "y=(H-h)/2"
-    x = f"x={margin}" if position.endswith("left") else f"x=W-w-({margin})"
-    y = f"y={margin}" if position.startswith("top") else f"y=H-h-({margin})"
-    return x, y
+    return _place(position, "x", "W", "w", margin), _place(position, "y", "H", "h", margin)
 
 
 def validate_watermark_folder(

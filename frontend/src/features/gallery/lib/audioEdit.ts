@@ -15,9 +15,6 @@ import type {
 
 /** The audio edit's draft and its wire form; trimming shares the video edit's rules. */
 
-/** No Mute: a file of silence is not an edit worth keeping. Capped at 2x like the backend. */
-export const AUDIO_VOLUME_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
-export const FADE_PRESETS = [0, 0.5, 1, 2, 3] as const;
 export const AUDIO_LEVELS: ReadonlyArray<{ value: AudioLevel; label: string; hint: string }> = [
   { value: "unchanged", label: "As is", hint: "Keeps the level; a boost can clip." },
   { value: "limit", label: "Limit peaks", hint: "Holds peaks under -1 dB." },
@@ -157,8 +154,4 @@ export function fadeGainAt(draft: AudioEditDraft, time: number): number {
 export function formatPitch(semitones: number): string {
   if (semitones === 0) return "0";
   return semitones > 0 ? `+${semitones}` : `−${-semitones}`;
-}
-
-export function formatFade(seconds: number): string {
-  return seconds === 0 ? "Off" : `${seconds}s`;
 }

@@ -10,6 +10,8 @@ import { Icon } from "@/shared/ui/Icon";
 interface WorkflowRunDialogProps {
   workflow: Workflow;
   scope: DialogScopeInfo;
+  /** The files each step takes, where already known. */
+  stepCounts?: readonly (number | undefined)[];
   busy?: boolean;
   onEdit: () => void;
   onConfirm: () => void;
@@ -26,6 +28,7 @@ function scopeSentence(scope: DialogScopeInfo): string {
 export function WorkflowRunDialog({
   workflow,
   scope,
+  stepCounts,
   busy = false,
   onEdit,
   onConfirm,
@@ -69,20 +72,28 @@ export function WorkflowRunDialog({
       </p>
 
       <ol className="wf-plan" aria-label="Steps">
-        {workflow.steps.map((step, index) => (
-          <li key={`${index}-${step.job_type}`} className="wf-plan__item">
-            <Icon icon={jobTypeIconFor(step.job_type)} className="wf-plan__icon" />
-            <span className="wf-plan__copy">
-              <b>{jobTypeLabelFor(step.job_type)}</b>
-              <small>
-                {stepSummary(step)}
-                {step.on_failed_files === "continue" &&
-                  index < workflow.steps.length - 1 &&
-                  " · continues past failed files"}
-              </small>
-            </span>
-          </li>
-        ))}
+        {workflow.steps.map((step, index) => {
+          const count = stepCounts?.[index];
+          return (
+            <li key={`${index}-${step.job_type}`} className="wf-plan__item">
+              <Icon icon={jobTypeIconFor(step.job_type)} className="wf-plan__icon" />
+              <span className="wf-plan__copy">
+                <b>{jobTypeLabelFor(step.job_type)}</b>
+                <small>
+                  {stepSummary(step)}
+                  {step.on_failed_files === "continue" &&
+                    index < workflow.steps.length - 1 &&
+                    " · continues past failed files"}
+                </small>
+              </span>
+              {count !== undefined && (
+                <span className="wf-plan__count">
+                  {formatCount(count)} {count === 1 ? "file" : "files"}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </Dialog>
   );

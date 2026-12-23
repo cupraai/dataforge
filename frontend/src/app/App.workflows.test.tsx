@@ -48,19 +48,21 @@ describe("App: workflows", () => {
     await waitForHomeFolder();
 
     await user.click(screen.getByRole("button", { name: "Workflows" }));
-    const runPrep = await screen.findByRole("menuitem", {
-      name: "Run Prep: Resize, then Strip metadata",
-    });
-    expect(screen.queryByRole("menuitem", { name: /^Edit / })).not.toBeInTheDocument();
+    const runPrep = await screen.findByRole("menuitem", { name: /^Prep/ });
+    expect(runPrep).toHaveTextContent("Resize, Strip metadata");
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
     await user.click(runPrep);
 
     const dialog = await screen.findByRole("dialog", { name: "Prep" });
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
       "listitem",
     );
+    // Nothing is filtered, so the files in view are the folder.
+    expect(within(dialog).getByText(/on the whole folder/)).toBeInTheDocument();
+    // Each step says how many of the files it takes.
     expect(steps.map((step) => step.textContent)).toEqual([
-      "Resize1 MP · multiple of 16 · only larger",
-      "Strip metadataNo settings",
+      "Resize1 MP · multiple of 16 · only larger3 files",
+      "Strip metadataNo settings3 files",
     ]);
     await user.click(within(dialog).getByRole("button", { name: "Run on 3 files" }));
 
@@ -80,9 +82,9 @@ describe("App: workflows", () => {
     await waitForHomeFolder();
 
     fireEvent.click(screen.getByRole("button", { name: "View sunset.png" }), { ctrlKey: true });
-    await screen.findByRole("button", { name: "Exit selection mode" });
+    await screen.findByRole("button", { name: "Clear selection" });
     await user.click(screen.getByRole("button", { name: "Workflows" }));
-    await user.click(await screen.findByRole("menuitem", { name: /^Run Prep/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Prep/ }));
     const dialog = await screen.findByRole("dialog", { name: "Prep" });
     // The scope is said once, in the run dialog, not in the menu.
     expect(within(dialog).getByText(/selected files/)).toBeInTheDocument();
@@ -115,7 +117,7 @@ describe("App: workflows", () => {
     await user.keyboard("{Control>}p{/Control}");
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "Manage workflows");
-    await user.click(await within(palette).findByRole("option", { name: /Manage workflows/ }));
+    await user.click(await within(palette).findByRole("option", { name: /^Manage workflows/ }));
 
     const editor = await screen.findByRole("dialog", { name: "Workflows" });
     expect(within(editor).getByLabelText("Name")).toHaveValue("Prep");
@@ -128,7 +130,7 @@ describe("App: workflows", () => {
     await waitForHomeFolder();
 
     await user.click(screen.getByRole("button", { name: "Workflows" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Create a workflow" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Manage workflows..." }));
 
     const editor = await screen.findByRole("dialog", { name: "Workflows" });
     expect(within(editor).getByLabelText("Name")).toHaveValue("");
@@ -141,7 +143,7 @@ describe("App: workflows", () => {
     await waitForHomeFolder();
 
     await user.click(screen.getByRole("button", { name: "Workflows" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Manage" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Manage workflows..." }));
 
     const editor = await screen.findByRole("dialog", { name: "Workflows" });
     await user.click(within(editor).getByRole("button", { name: "Run..." }));
@@ -153,10 +155,46 @@ describe("App: workflows", () => {
     const steps = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
       "listitem",
     );
-    expect(steps.map((step) => step.textContent)).toEqual([
-      "Resize1 MP · multiple of 16 · only larger",
-      "Strip metadataNo settings",
-    ]);
+    expect(steps).toHaveLength(2);
+  });
+
+  it("asks the server for the steps only it can count", async () => {
+    const user = userEvent.setup();
+    const { requestsTo } = installMockBackend({
+      workflows: [
+        {
+          name: "Tidy",
+          steps: [
+            {
+              on_failed_files: "stop",
+              job_type: "replace_captions",
+              settings: {
+                mode: "replace",
+                search: "nowhere to be found",
+                replacement: "",
+                use_regex: false,
+                case_sensitive: false,
+                backup: false,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    renderApp();
+    await waitForHomeFolder();
+
+    await user.click(screen.getByRole("button", { name: "Workflows" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Tidy/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Tidy" });
+    expect(await within(dialog).findByText("0 files")).toBeInTheDocument();
+    expect(
+      requestsTo(
+        `/api/automation/replace-captions/preview?path=${encodeURIComponent(HOME_PATH)}`,
+        "POST",
+      ),
+    ).toHaveLength(1);
   });
 
   it("resumes a run from the step that stopped it", async () => {

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from "react";
-import { DURATION_BASE_MS } from "@/shared/lib/motion";
+import { DURATION_MOVE_MS } from "@/shared/lib/motion";
 import { iconCircleAlert, iconCircleCheck, iconTriangleAlert, type AppIcon } from "@/shared/icons";
 import type { NotificationRecord, NotificationVariant } from "@/shared/types";
 
@@ -36,7 +36,7 @@ export interface NotifyOptions {
 export type NotificationActionFor = (record: NotificationRecord) => ToastAction | undefined;
 
 /** Matches the toast exit in `_notifications.scss`. */
-export const NOTIFICATION_EXIT_MS = DURATION_BASE_MS;
+export const NOTIFICATION_EXIT_MS = DURATION_MOVE_MS;
 
 export const variantIcons: Record<NotificationVariant, AppIcon> = {
   danger: iconCircleAlert,

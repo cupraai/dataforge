@@ -1,24 +1,22 @@
 import asyncio
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Query, Response
 
 import folder_watch
 from filesystem import resolve_initial_folder
 from folder_contents import (
     build_folder_changes,
-    build_folder_fingerprint,
+    build_folder_counts_response,
     build_folder_response,
-    build_folder_review_counts,
     build_subfolder_stats_response,
 )
 from routes._helpers import resolve_folder
 from schemas import (
     FolderChangesResponse,
+    FolderCountsResponse,
     FolderCoverOrder,
-    FolderFingerprintResponse,
     FolderResponse,
-    FolderReviewCountsResponse,
     SubfolderStatsResponse,
 )
 
@@ -65,25 +63,11 @@ async def read_subfolder_stats(
     return await asyncio.to_thread(build_subfolder_stats_response, folder, cover)
 
 
-@router.get("/folders/review-counts", response_model=FolderReviewCountsResponse)
-async def read_folder_review_counts(
-    path: str = Query(..., description="Folder whose caption issues and candidates are counted"),
-) -> FolderReviewCountsResponse:
-    folder = await asyncio.to_thread(resolve_folder, path)
-    return await asyncio.to_thread(build_folder_review_counts, folder)
-
-
-@router.get("/folders/fingerprint", response_model=FolderFingerprintResponse)
-async def read_folder_fingerprint(
-    path: str = Query(..., description="Folder to fingerprint"),
-    tab: str = TAB_QUERY,
-) -> FolderFingerprintResponse:
-    folder_watch.touch(tab, path)
-    folder = await asyncio.to_thread(resolve_folder, path)
-    fingerprint = await asyncio.to_thread(build_folder_fingerprint, folder)
-    if fingerprint is None:
-        raise HTTPException(status_code=500, detail="Failed to fingerprint folder")
-    return FolderFingerprintResponse(fingerprint=fingerprint)
+@router.get("/folders/counts", response_model=FolderCountsResponse)
+async def read_folder_counts(
+    path: list[str] = Query(..., description="Folders to count", max_length=100),
+) -> FolderCountsResponse:
+    return await asyncio.to_thread(build_folder_counts_response, path)
 
 
 @router.get("/folders/changes", response_model=FolderChangesResponse)

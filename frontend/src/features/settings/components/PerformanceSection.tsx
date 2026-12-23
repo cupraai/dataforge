@@ -8,17 +8,7 @@ import {
   type UsageLevel,
 } from "@/features/automation/lib/systemLevels";
 import { formatApiError } from "@/shared/api/http";
-import {
-  iconActivity,
-  iconCpu,
-  iconGpu,
-  iconHardDrive,
-  iconLayers,
-  iconMemoryStick,
-  iconThermometer,
-  iconZap,
-  type AppIcon,
-} from "@/shared/icons";
+import { iconCpu, iconGpu, iconLayers, iconMemoryStick, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatBytes, formatBytesValue, formatFileSize } from "@/shared/lib/format";
 import type { GpuProcessMemory, SystemPerformance } from "@/shared/types";
@@ -27,7 +17,6 @@ import { RollingNumber } from "@/shared/ui/RollingNumber";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { fetchSystemPerformance, settingsKeys } from "../api/settings";
 import { assignVramSlots } from "../lib/vramSlots";
-import { SettingsGroup } from "./SettingsGroup";
 
 /** One read a second, like the toolbar's system panel; each costs two nvidia-smi calls. */
 const PERFORMANCE_REFRESH_MS = 1_000;
@@ -55,15 +44,14 @@ function sampleOf(data: SystemPerformance): Sample {
   };
 }
 
-/** The last minute of readings, gathered only while the page is shown. */
-function usePerformance(visible: boolean) {
+/** The last minute of readings, gathered while the page is open. */
+function usePerformance() {
   const query = useQuery({
     queryKey: settingsKeys.performance,
     queryFn: ({ signal }) => fetchSystemPerformance(signal),
-    enabled: visible,
     staleTime: PERFORMANCE_REFRESH_MS,
     refetchOnWindowFocus: false,
-    refetchInterval: visible ? PERFORMANCE_REFRESH_MS : false,
+    refetchInterval: PERFORMANCE_REFRESH_MS,
     refetchIntervalInBackground: true,
     retry: false,
   });
@@ -73,7 +61,7 @@ function usePerformance(visible: boolean) {
     vramSlots: (number | null)[];
   }>({ samples: [], vramSlots: [] });
   // Each read is a new object, so it is recorded once, during the render that first sees it.
-  if (visible && query.data && query.data !== history.source) {
+  if (query.data && query.data !== history.source) {
     setHistory({
       source: query.data,
       samples: [...history.samples, sampleOf(query.data)].slice(-HISTORY_LENGTH),
@@ -111,8 +99,8 @@ function usedOf(used: number, total: number): ReactNode {
   );
 }
 
-export function PerformanceSection({ visible }: { visible: boolean }) {
-  const { query, samples, vramSlots } = usePerformance(visible);
+export function PerformanceSection() {
+  const { query, samples, vramSlots } = usePerformance();
   const data = query.data;
 
   if (!data) {
@@ -203,7 +191,7 @@ export function PerformanceSection({ visible }: { visible: boolean }) {
       </div>
 
       <div className="performance__groups">
-        <SettingsGroup title="Processor" icon={iconCpu}>
+        <FactGroup title="Processor">
           <dl className="settings-facts">
             <Fact label="Model">{data.cpu_name}</Fact>
             <Fact label="Cores">
@@ -214,67 +202,65 @@ export function PerformanceSection({ visible }: { visible: boolean }) {
             <Fact label={data.cpu_clock_is_live ? "Clock" : "Base clock"}>
               {data.cpu_clock_mhz != null ? formatClock(data.cpu_clock_mhz) : "Unavailable"}
             </Fact>
-            <Fact label="Per thread">
-              <CoreStrip loads={data.cpu_core_load_percents} />
-            </Fact>
           </dl>
-        </SettingsGroup>
+          <CoreStrip loads={data.cpu_core_load_percents} />
+        </FactGroup>
 
-        <SettingsGroup title="Graphics" icon={iconGpu}>
+        <FactGroup title="Graphics">
           {gpu ? (
-            <dl className="settings-facts">
-              <Fact label="Model">{data.gpu_name ?? "Unknown"}</Fact>
-              <Fact label="Driver">
-                {[
-                  data.gpu_driver,
-                  data.gpu_pcie_generation != null &&
-                    data.gpu_pcie_width != null &&
-                    `PCIe ${data.gpu_pcie_generation}.0 ×${data.gpu_pcie_width}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Unavailable"}
-              </Fact>
-              <Fact label="Clocks">
-                {data.gpu_clock_mhz != null ? (
-                  <>
-                    {Math.round(data.gpu_clock_mhz)}
-                    {data.gpu_max_clock_mhz != null && (
-                      <span className="performance__total">
-                        {" "}
-                        / {Math.round(data.gpu_max_clock_mhz)}
-                      </span>
-                    )}{" "}
-                    MHz
-                    {data.gpu_memory_clock_mhz != null &&
-                      ` · memory ${Math.round(data.gpu_memory_clock_mhz)} MHz`}
-                  </>
-                ) : (
-                  "Unavailable"
-                )}
-              </Fact>
-              <Fact label="By app">
-                {data.gpu_processes != null &&
-                data.gpu_memory_bytes != null &&
-                data.gpu_memory_used_bytes != null ? (
-                  <VramBar
-                    processes={data.gpu_processes}
-                    slots={vramSlots}
-                    usedBytes={data.gpu_memory_used_bytes}
-                    totalBytes={data.gpu_memory_bytes}
-                  />
-                ) : (
-                  "Unavailable on this system"
-                )}
-              </Fact>
-            </dl>
+            <>
+              <dl className="settings-facts">
+                <Fact label="Model">{data.gpu_name ?? "Unknown"}</Fact>
+                <Fact label="Driver">
+                  {[
+                    data.gpu_driver,
+                    data.gpu_pcie_generation != null &&
+                      data.gpu_pcie_width != null &&
+                      `PCIe ${data.gpu_pcie_generation}.0 ×${data.gpu_pcie_width}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Unavailable"}
+                </Fact>
+                <Fact label="Clocks">
+                  {data.gpu_clock_mhz != null ? (
+                    <>
+                      {Math.round(data.gpu_clock_mhz)}
+                      {data.gpu_max_clock_mhz != null && (
+                        <span className="performance__total">
+                          {" "}
+                          / {Math.round(data.gpu_max_clock_mhz)}
+                        </span>
+                      )}{" "}
+                      MHz
+                      {data.gpu_memory_clock_mhz != null &&
+                        ` · memory ${Math.round(data.gpu_memory_clock_mhz)} MHz`}
+                    </>
+                  ) : (
+                    "Unavailable"
+                  )}
+                </Fact>
+              </dl>
+              {data.gpu_processes != null &&
+              data.gpu_memory_bytes != null &&
+              data.gpu_memory_used_bytes != null ? (
+                <VramBar
+                  processes={data.gpu_processes}
+                  slots={vramSlots}
+                  usedBytes={data.gpu_memory_used_bytes}
+                  totalBytes={data.gpu_memory_bytes}
+                />
+              ) : (
+                <PartHeading label="VRAM by app" value="Unavailable on this system" />
+              )}
+            </>
           ) : (
             <p className="performance__empty">
               No NVIDIA GPU found. Other graphics cards are not read.
             </p>
           )}
-        </SettingsGroup>
+        </FactGroup>
 
-        <SettingsGroup title="System" icon={iconActivity}>
+        <FactGroup title="System">
           <dl className="settings-facts">
             <Fact label="System">{`${data.os_name} · ${data.architecture}`}</Fact>
             <Fact label="Up for">{formatUptime(data.uptime_seconds)}</Fact>
@@ -295,16 +281,16 @@ export function PerformanceSection({ visible }: { visible: boolean }) {
                 : "Unavailable"}
             </Fact>
           </dl>
-        </SettingsGroup>
+        </FactGroup>
 
-        <SettingsGroup title="Storage" icon={iconHardDrive}>
+        <FactGroup title="Storage and network">
           <dl className="settings-facts">
             {data.disks.map((disk) => (
               <Fact key={disk.mountpoint} label={disk.name} title={disk.filesystem}>
                 <DiskBar used={disk.used_bytes} total={disk.total_bytes} name={disk.name} />
               </Fact>
             ))}
-            <Fact label="Disk I/O">
+            <Fact label="Disk">
               read {formatRate(data.disk_read_bytes_per_second)} · write{" "}
               {formatRate(data.disk_write_bytes_per_second)}
             </Fact>
@@ -313,9 +299,31 @@ export function PerformanceSection({ visible }: { visible: boolean }) {
               {formatRate(data.network_sent_bytes_per_second)}
             </Fact>
           </dl>
-        </SettingsGroup>
+        </FactGroup>
       </div>
     </div>
+  );
+}
+
+function FactGroup({ title, children }: { title: string; children: ReactNode }) {
+  const titleId = useId();
+  return (
+    <section className="performance__group" aria-labelledby={titleId}>
+      <h3 id={titleId} className="performance__group-title">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Names a chart under the facts, with its one figure at the end of the line. */
+function PartHeading({ label, value }: { label: string; value: string }) {
+  return (
+    <p className="performance__part">
+      {label}
+      <span>{value}</span>
+    </p>
   );
 }
 
@@ -357,9 +365,7 @@ function UsageTile({ icon, label, percent, history, missing, readings }: UsageTi
       aria-label={label}
     >
       <div className="performance__tile-head">
-        <span className="performance__tile-icon" aria-hidden="true">
-          <Icon icon={icon} />
-        </span>
+        <Icon icon={icon} className="performance__tile-icon" />
         <span className="performance__tile-label">{label}</span>
         <span
           className={classNames(
@@ -387,37 +393,22 @@ function UsageTile({ icon, label, percent, history, missing, readings }: UsageTi
  * it is the reading, so it stays out of the accessibility tree.
  */
 function Sparkline({ values }: { values: (number | null)[] }) {
-  const gradientId = useId();
   const width = HISTORY_LENGTH - 1;
   const offset = HISTORY_LENGTH - values.length;
   const points = values.flatMap((value, index) =>
     value == null ? [] : [[offset + index, 100 - Math.min(100, Math.max(0, value))] as const],
   );
   const line = points.map(([x, y]) => `${x},${y}`).join(" ");
-  const last = values.at(-1);
   return (
     <div className="performance__spark" aria-hidden="true">
       {points.length > 1 && (
         <svg viewBox={`0 0 ${width} 100`} preserveAspectRatio="none">
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" className="performance__spark-stop" />
-              <stop offset="1" className="performance__spark-stop performance__spark-stop--end" />
-            </linearGradient>
-          </defs>
           <polygon
             className="performance__spark-area"
-            fill={`url(#${gradientId})`}
             points={`${points[0][0]},100 ${line} ${points.at(-1)![0]},100`}
           />
           <polyline className="performance__spark-line" points={line} />
         </svg>
-      )}
-      {last != null && (
-        <span
-          className="performance__spark-dot"
-          style={{ "--spark-y": `${100 - Math.min(100, Math.max(0, last))}%` } as CSSProperties}
-        />
       )}
     </div>
   );
@@ -426,7 +417,7 @@ function Sparkline({ values }: { values: (number | null)[] }) {
 function Temperature({ celsius, label }: { celsius: number; label: string }) {
   const rounded = Math.round(celsius);
   return (
-    <Reading icon={iconThermometer} label={label} level={temperatureLevel(rounded)}>
+    <Reading label={label} level={temperatureLevel(rounded)}>
       {rounded}°C
     </Reading>
   );
@@ -443,11 +434,7 @@ function Power({
 }) {
   const limited = limitWatts != null && limitWatts > 0;
   return (
-    <Reading
-      icon={iconZap}
-      label={label}
-      level={limited ? usageLevel((100 * watts) / limitWatts) : "normal"}
-    >
+    <Reading label={label} level={limited ? usageLevel((100 * watts) / limitWatts) : "normal"}>
       {Math.round(watts)}
       {limited ? <span className="performance__total"> / {Math.round(limitWatts)} W</span> : " W"}
     </Reading>
@@ -455,12 +442,10 @@ function Power({
 }
 
 function Reading({
-  icon,
   label,
   level,
   children,
 }: {
-  icon: AppIcon;
   label: string;
   level: UsageLevel;
   children: ReactNode;
@@ -470,7 +455,6 @@ function Reading({
       <span
         className={classNames("performance__reading", levelClass("performance__reading", level))}
       >
-        <Icon icon={icon} className="performance__reading-icon" />
         <span className="performance__sr-label">{label}: </span>
         {children}
       </span>
@@ -480,29 +464,32 @@ function Reading({
 
 /** One bar per hardware thread, so a single busy thread shows even when the average is low. */
 function CoreStrip({ loads }: { loads: number[] }) {
-  if (loads.length === 0) return <>Unavailable</>;
+  if (loads.length === 0) return null;
   const rounded = loads.map((load) => Math.round(Math.min(100, Math.max(0, load))));
   const average = Math.round(rounded.reduce((sum, load) => sum + load, 0) / rounded.length);
+  const busiest = Math.max(...rounded);
   return (
-    <span
-      className="performance__cores"
-      role="img"
-      aria-label={`Busiest thread ${Math.max(...rounded)}%, average ${average}%`}
-    >
-      {rounded.map((load, index) => {
-        return (
-          <span
-            // Threads are fixed for the life of the machine; the index is their identity.
-            key={index}
-            className={classNames(
-              "performance__core",
-              levelClass("performance__core", usageLevel(load)),
-            )}
-            style={{ "--load": load / 100 } as CSSProperties}
-          />
-        );
-      })}
-    </span>
+    <>
+      <PartHeading label="Load per thread" value={`busiest ${busiest}%`} />
+      <div
+        className="performance__cores"
+        role="img"
+        aria-label={`Busiest thread ${busiest}%, average ${average}%`}
+      >
+        {rounded.map((load, index) => (
+          // Threads are fixed for the life of the machine; the index is their identity.
+          <Tooltip key={index} content={`Thread ${index + 1}: ${load}%`}>
+            <span
+              className={classNames(
+                "performance__core",
+                levelClass("performance__core", usageLevel(load)),
+              )}
+              style={{ "--load": load / 100 } as CSSProperties}
+            />
+          </Tooltip>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -579,13 +566,8 @@ interface VramBarProps {
   totalBytes: number;
 }
 
-/**
- * VRAM split by the programs holding it, against the whole card. Each part names itself on
- * hover; the bar, one keyboard stop, lists every part in its tooltip and accessible name.
- */
+/** VRAM split by the programs holding it, against the whole card, with a legend under it. */
 function VramBar({ processes, slots, usedBytes, totalBytes }: VramBarProps) {
-  // The list opens only with focus: on hover it would compete with the part under the pointer.
-  const [focused, setFocused] = useState(false);
   const parts = vramParts(processes, slots, usedBytes);
   // The counters and nvidia-smi are read moments apart; never let the parts overflow the bar.
   const whole = Math.max(
@@ -599,59 +581,41 @@ function VramBar({ processes, slots, usedBytes, totalBytes }: VramBarProps) {
     ...parts.map((part) => `${part.label} ${formatFileSize(part.bytes)}`),
     `${formatFileSize(free)} free`,
   ].join(", ");
-  const legend = (
-    <ul className="performance__vram-legend">
-      {parts.map((part) => (
-        <li key={part.key}>
-          <span className={swatchClass(part.slot)} aria-hidden="true" />
-          <span className="performance__vram-name">{part.label}</span>
-          <span>{formatFileSize(part.bytes)}</span>
-        </li>
-      ))}
-      <li>
-        <span className="performance__vram-swatch" aria-hidden="true" />
-        <span className="performance__vram-name">Free</span>
-        <span>{formatFileSize(free)}</span>
-      </li>
-    </ul>
-  );
 
   return (
-    <span
-      className="performance__vram"
-      onFocus={(event) => setFocused(event.target.classList.contains("performance__vram-bar"))}
-      onBlur={() => setFocused(false)}
-    >
-      <Tooltip content={legend} placement="top" disabled={!focused} open={focused}>
-        <span
-          className="performance__vram-bar"
-          role="img"
-          aria-label={`VRAM by app: ${summary}`}
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- its tooltip lists the parts
-          tabIndex={0}
-        >
-          {parts.map((part) => (
-            <Tooltip
-              key={part.key}
-              placement="top"
-              content={
-                <>
-                  <strong>{part.detail ? `${part.label} · ${part.detail}` : part.label}</strong>
-                  <br />
-                  {formatFileSize(part.bytes)} · {share(part.bytes)}% of VRAM
-                </>
-              }
-            >
-              <span
-                className={classNames("performance__vram-part", swatchClass(part.slot))}
-                style={{ flexBasis: `${(100 * part.bytes) / whole}%` }}
-              />
-            </Tooltip>
-          ))}
-        </span>
-      </Tooltip>
-      <span className="performance__vram-free">{formatFileSize(free)} free</span>
-    </span>
+    <>
+      <PartHeading label="VRAM by app" value="GB" />
+      <div className="performance__vram-bar" role="img" aria-label={`VRAM by app: ${summary}`}>
+        {parts.map((part) => (
+          <Tooltip
+            key={part.key}
+            content={[
+              part.label,
+              part.detail,
+              `${formatFileSize(part.bytes)}, ${share(part.bytes)}% of VRAM`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            <span
+              className={classNames("performance__vram-part", swatchClass(part.slot))}
+              style={{ flexBasis: `${(100 * part.bytes) / whole}%` }}
+            />
+          </Tooltip>
+        ))}
+      </div>
+      <ul className="performance__vram-legend">
+        {[...parts, { key: "free", label: "Free", bytes: free }].map((part) => (
+          <li key={part.key}>
+            <span
+              className={"slot" in part ? swatchClass(part.slot) : "performance__vram-swatch"}
+            />
+            <span className="performance__vram-name">{part.label}</span>
+            <b>{(part.bytes / 1024 ** 3).toFixed(1)}</b>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

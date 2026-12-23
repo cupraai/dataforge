@@ -26,7 +26,7 @@ import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconListFilter, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { GalleryItem } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
@@ -51,7 +51,7 @@ const RANGE_CHART_SPEC: Record<
     unit: " chars",
   },
   duration: {
-    label: "Video duration",
+    label: "Duration",
     bins: [0, 1, 2, 4, 7, 10, 15, 30, 60],
     unit: " s",
   },
@@ -248,7 +248,7 @@ export function ToolbarFilterMenu({
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         role="dialog"
         label="Filters"

@@ -32,18 +32,10 @@ const fizgigRun = externalJob({
   loss: 0.12345,
 });
 
-function badgeIcon(container: HTMLElement) {
-  return container.querySelector(".badge__icon");
-}
-
 beforeEach(() => {
   fetchSamples.mockResolvedValue({ samples: [], unit: "step", position: null, available: true });
   fetchLoss.mockResolvedValue({ points: [], available: true });
 });
-
-function stat(label: string) {
-  return screen.getByText(label, { selector: "dt" }).closest(".job-card__stat");
-}
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -65,40 +57,31 @@ describe("ExternalJobCard", () => {
     const onStop = vi.fn<(job: ExternalJob) => void>();
     renderWithQueryClient(<ExternalJobCard job={runningJob} onStop={onStop} />);
 
-    await user.click(screen.getByRole("button", { name: "Stop job sample_train_v1" }));
+    await user.click(screen.getByRole("button", { name: "Stop and save" }));
 
     expect(onStop).toHaveBeenCalledExactlyOnceWith(runningJob);
   });
 
-  it("promises a checkpoint only when stopping now keeps the training", async () => {
-    const user = userEvent.setup();
-    const { rerender } = renderWithQueryClient(
-      <ExternalJobCard job={runningJob} onStop={vi.fn<(job: ExternalJob) => void>()} />,
-    );
-    const stop = screen.getByRole("button", { name: "Stop job sample_train_v1" });
-
-    await user.hover(stop);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Stop job and save checkpoint");
-
-    rerender(
+  it("promises a checkpoint only when stopping now keeps the training", () => {
+    renderWithQueryClient(
       <ExternalJobCard
         job={{ ...runningJob, stop_saves_checkpoint: false, info: "Cache Preparation" }}
         onStop={vi.fn<(job: ExternalJob) => void>()}
       />,
     );
-    await user.unhover(stop);
-    await user.hover(stop);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Stop job$/);
+
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop and save" })).not.toBeInTheDocument();
   });
 
-  it("shows the step, epoch and loss a trainer reports as labelled figures", () => {
+  it("says where a run is, and which trainer and model it uses", () => {
     renderWithQueryClient(
       <ExternalJobCard job={{ ...fizgigRun, step: 1250, total_steps: 126592 }} />,
     );
 
-    expect(stat("Step")).toHaveTextContent("Step1,250/126,592");
-    expect(stat("Epoch")).toHaveTextContent("Epoch2/10");
-    expect(stat("Loss")).toHaveTextContent("Loss0.1235");
+    expect(screen.getByText("Step 1,250 of 126,592")).toBeInTheDocument();
+    expect(screen.getByText(/^Fizgig · /)).toHaveTextContent("epoch 2 of 10");
+    expect(screen.getByRole("heading", { name: /^Loss/ })).toHaveTextContent("0.1235");
   });
 
   it("draws the run's loss below its progress bar", async () => {
@@ -120,49 +103,26 @@ describe("ExternalJobCard", () => {
     expect(graph.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
-  it("names the run's own trainer while it waits in the queue", () => {
-    renderWithQueryClient(<ExternalJobCard job={{ ...fizgigRun, status: "queued" }} />);
-
-    expect(screen.getByText("Waiting in the Fizgig queue")).toBeInTheDocument();
-  });
-
   it("shows a paused run still, with its progress but no time left", () => {
-    const { container } = renderWithQueryClient(
-      <ExternalJobCard job={{ ...fizgigRun, status: "paused" }} />,
-    );
+    renderWithQueryClient(<ExternalJobCard job={{ ...fizgigRun, status: "paused" }} />);
 
-    expect(screen.getByText("Paused")).toBeInTheDocument();
-    expect(badgeIcon(container)).not.toHaveClass("app-icon--spin");
+    expect(screen.getByText("Paused")).not.toHaveClass("job-card__state--active");
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
-    expect(container.querySelector(".job-card__remaining")).not.toBeInTheDocument();
   });
 
-  it("spins the badge while the run is training", () => {
-    const { container } = renderWithQueryClient(<ExternalJobCard job={runningJob} />);
-
-    expect(badgeIcon(container)).toHaveClass("app-icon--spin");
-    expect(screen.getByText("Running")).toBeInTheDocument();
-  });
-
-  it("renders a queued run still without progress, then spins while stopping", () => {
+  it("shows a queued run without progress, then says that it stops", () => {
     const onStop = vi.fn<(job: ExternalJob) => void>();
-    const { container, rerender } = renderWithQueryClient(
-      <ExternalJobCard job={queuedJob} onStop={onStop} />,
-    );
+    const { rerender } = renderWithQueryClient(<ExternalJobCard job={queuedJob} onStop={onStop} />);
 
-    expect(screen.getByText("Queued")).toBeInTheDocument();
-    expect(badgeIcon(container)).not.toHaveClass("app-icon--spin");
-    expect(screen.getByRole("article")).toHaveClass("job-card--queued");
-    expect(screen.getByRole("article")).not.toHaveClass("job-card--active");
-    expect(container.querySelector(".job-card__badge--queued")).toBeInTheDocument();
-    expect(screen.getByText("Waiting in the AI-Toolkit queue")).toBeInTheDocument();
+    expect(screen.getByText("Queued")).not.toHaveClass("job-card__state--active");
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 
     rerender(<ExternalJobCard job={queuedJob} onStop={onStop} stopping />);
-    expect(badgeIcon(container)).toHaveClass("app-icon--spin");
+    expect(screen.getByText("Stopping")).toHaveClass("job-card__state--active");
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDisabled();
   });
 
-  it("shows the run's samples as a compact strip", async () => {
+  it("shows the run's samples", async () => {
     fetchSamples.mockResolvedValue({
       samples: [
         {
@@ -179,7 +139,6 @@ describe("ExternalJobCard", () => {
     const { container } = renderWithQueryClient(<ExternalJobCard job={runningJob} />);
 
     await waitFor(() => expect(container.querySelector(".training-samples")).toBeInTheDocument());
-    expect(container.querySelector(".training-samples")).toHaveClass("training-samples--compact");
     expect(fetchSamples).toHaveBeenCalledWith(
       "ai_toolkit",
       "sample_train_v1",

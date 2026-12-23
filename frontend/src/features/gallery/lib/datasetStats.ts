@@ -4,57 +4,10 @@ import {
   aspectRatioLabel,
 } from "@/features/gallery/lib/aspectRatio";
 import { tokenizeCaptionWords } from "@/features/gallery/lib/captionTokens";
-import { isAudio, isGif, isVideo } from "@/features/gallery/lib/itemKind";
-import { rangeValue, type GalleryRange, type RangeAxis } from "@/features/gallery/lib/query";
+import { rangeValue } from "@/features/gallery/lib/query";
 import type { GalleryItem } from "@/shared/types";
 
 const TOP_WORD_LIMIT = 32;
-
-const MEGAPIXEL_BUCKETS = [
-  { label: "< 0.3 MP", max: 0.3 },
-  { label: "0.3 – 0.5 MP", max: 0.5 },
-  { label: "0.5 – 1 MP", max: 1 },
-  { label: "1 – 2 MP", max: 2 },
-  { label: "2 – 4 MP", max: 4 },
-  { label: "4 – 20 MP", max: 20 },
-  { label: "20 – 48 MP", max: 48 },
-  { label: "> 48 MP", max: Number.POSITIVE_INFINITY },
-] as const;
-
-const DURATION_BUCKETS = [
-  { label: "0 – 2 s", max: 2 },
-  { label: "2 – 4 s", max: 4 },
-  { label: "4 – 6 s", max: 6 },
-  { label: "6 – 8 s", max: 8 },
-  { label: "8 – 10 s", max: 10 },
-  { label: "10 – 15 s", max: 15 },
-  { label: "> 15 s", max: Number.POSITIVE_INFINITY },
-] as const;
-
-const LENGTH_BUCKETS = [
-  { label: "< 256", max: 256 },
-  { label: "256 – 400", max: 400 },
-  { label: "400 – 600", max: 600 },
-  { label: "600 – 800", max: 800 },
-  { label: "800 – 1000", max: 1000 },
-  { label: "1000 – 1200", max: 1200 },
-  { label: "1200 – 1400", max: 1400 },
-  { label: "> 1400", max: Number.POSITIVE_INFINITY },
-] as const;
-
-function bucketRanges(buckets: ReadonlyArray<{ max: number }>): GalleryRange[] {
-  return buckets.map((bucket, index) => ({
-    min: index === 0 ? null : buckets[index - 1].max,
-    max: Number.isFinite(bucket.max) ? bucket.max : null,
-  }));
-}
-
-/** Each numeric bucket as a range filter, in bucket order, selecting exactly what it counts. */
-export const BUCKET_RANGES: Record<RangeAxis, readonly GalleryRange[]> = {
-  megapixels: bucketRanges(MEGAPIXEL_BUCKETS),
-  duration: bucketRanges(DURATION_BUCKETS),
-  caption_length: bucketRanges(LENGTH_BUCKETS),
-};
 
 export interface StatBucket {
   label: string;
@@ -68,49 +21,23 @@ export interface WordCount {
   count: number;
 }
 
-export interface MediaTypeStats {
-  images: number;
-  videos: number;
-  gifs: number;
-  audio: number;
-  extensions: {
-    images: string[];
-    videos: string[];
-    gifs: string[];
-    audio: string[];
-  };
-  byExtension: StatBucket[];
-}
-
 export interface CaptionLengthStats {
   min: number;
   median: number;
   max: number;
-  buckets: StatBucket[];
-}
-
-export interface DatasetFindings {
-  captioned: number;
-  missingCaption: number;
-  captionIssues: number;
-  duplicates: number;
-  duplicateGroups: number;
 }
 
 export interface DatasetStats {
   total: number;
-  findings: DatasetFindings;
+  captioned: number;
   creationTimeline: StatBucket[];
   creationTimelineGrouping: CreationTimelineGrouping;
   unknownCreationDate: number;
   captionLength: CaptionLengthStats | null;
   topWords: WordCount[];
-  mediaTypes: MediaTypeStats;
-  megapixels: StatBucket[];
+  /** File endings, the most frequent first. */
+  formats: StatBucket[];
   aspectRatios: StatBucket[];
-  unknownResolution: number;
-  durations: StatBucket[];
-  unknownDuration: number;
 }
 
 function median(sorted: number[]): number {
@@ -118,15 +45,6 @@ function median(sorted: number[]): number {
   const middle = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 1) return sorted[middle];
   return Math.round((sorted[middle - 1] + sorted[middle]) / 2);
-}
-
-function bucketize(values: number[], buckets: ReadonlyArray<{ label: string; max: number }>) {
-  const counts = buckets.map((bucket) => ({ label: bucket.label, count: 0 }));
-  for (const value of values) {
-    const index = buckets.findIndex((bucket) => value < bucket.max);
-    counts[index === -1 ? counts.length - 1 : index].count += 1;
-  }
-  return counts;
 }
 
 function countAspectRatios(labels: string[]): StatBucket[] {
@@ -150,24 +68,13 @@ function fileExtension(name: string): string | null {
   return name.slice(dot).toLowerCase();
 }
 
-function bumpExtension(counts: Map<string, number>, name: string) {
-  const extension = fileExtension(name);
-  if (!extension) return;
-  counts.set(extension, (counts.get(extension) ?? 0) + 1);
-}
-
-function rankedExtensions(counts: Map<string, number>): string[] {
-  return rankedExtensionBuckets(counts).map((bucket) => bucket.label);
-}
-
-function rankedExtensionBuckets(...maps: Map<string, number>[]): StatBucket[] {
-  const merged = new Map<string, number>();
-  for (const map of maps) {
-    for (const [label, count] of map) {
-      merged.set(label, (merged.get(label) ?? 0) + count);
-    }
+function countFormats(media: readonly GalleryItem[]): StatBucket[] {
+  const counts = new Map<string, number>();
+  for (const { name } of media) {
+    const extension = fileExtension(name);
+    if (extension) counts.set(extension, (counts.get(extension) ?? 0) + 1);
   }
-  return [...merged.entries()]
+  return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"))
     .map(([label, count]) => ({ label, count }));
 }
@@ -265,124 +172,39 @@ export function computeDatasetStats(
 ): DatasetStats {
   const captions: string[] = [];
   const lengths: number[] = [];
-  const megapixels: number[] = [];
-  const durations: number[] = [];
   const creationDates: Date[] = [];
   const aspectRatioLabels: string[] = [];
-  let captioned = 0;
-  let issues = 0;
-  let duplicates = 0;
-  const duplicateGroups = new Set<string>();
-  let ungroupedDuplicates = 0;
-  let images = 0;
-  let videos = 0;
-  let gifs = 0;
-  let audio = 0;
-  const imageExtensions = new Map<string, number>();
-  const videoExtensions = new Map<string, number>();
-  const gifExtensions = new Map<string, number>();
-  const audioExtensions = new Map<string, number>();
-  let unknownResolution = 0;
-  let unknownDuration = 0;
 
   for (const item of media) {
     const created = creationDate(item);
     if (created) creationDates.push(created);
 
-    if (item.has_issue_file) issues += 1;
-
-    if (item.has_duplicate_file) {
-      duplicates += 1;
-      // No group id counts as its own group so a group is never under-reported.
-      if (item.duplicate_group) duplicateGroups.add(item.duplicate_group);
-      else ungroupedDuplicates += 1;
-    }
-
-    // Measured by rangeValue, so a bucket's range filter selects exactly what it counts.
     const length = rangeValue(item, "caption_length");
     if (length != null && item.description) {
-      captioned += 1;
       captions.push(item.description);
       lengths.push(length);
     }
 
-    if (isAudio(item)) {
-      // No pixels to measure, and its length is not a clip length.
-      audio += 1;
-      bumpExtension(audioExtensions, item.name);
-      continue;
-    }
-
-    if (isGif(item)) {
-      gifs += 1;
-      bumpExtension(gifExtensions, item.name);
-    } else if (isVideo(item)) {
-      videos += 1;
-      bumpExtension(videoExtensions, item.name);
-      const duration = rangeValue(item, "duration");
-      if (duration == null) unknownDuration += 1;
-      else durations.push(duration);
-    } else {
-      images += 1;
-      bumpExtension(imageExtensions, item.name);
-    }
-
-    const pixels = rangeValue(item, "megapixels");
-    if (pixels != null) {
-      megapixels.push(pixels);
+    if (rangeValue(item, "megapixels") != null) {
       aspectRatioLabels.push(aspectRatioLabel(item.width ?? 0, item.height ?? 0));
-    } else {
-      unknownResolution += 1;
     }
   }
 
-  const sortedLengths = [...lengths].sort((a, b) => a - b);
+  lengths.sort((a, b) => a - b);
   const timeline = creationTimeline(creationDates, creationGrouping, creationPeriod);
 
   return {
     total: media.length,
-    findings: {
-      captioned,
-      missingCaption: media.length - captioned,
-      captionIssues: issues,
-      duplicates,
-      duplicateGroups: duplicateGroups.size + ungroupedDuplicates,
-    },
+    captioned: captions.length,
     creationTimeline: timeline.buckets,
     creationTimelineGrouping: timeline.grouping,
     unknownCreationDate: media.length - creationDates.length,
     captionLength:
-      sortedLengths.length === 0
+      lengths.length === 0
         ? null
-        : {
-            min: sortedLengths[0],
-            median: median(sortedLengths),
-            max: sortedLengths[sortedLengths.length - 1],
-            buckets: bucketize(sortedLengths, LENGTH_BUCKETS),
-          },
+        : { min: lengths[0], median: median(lengths), max: lengths[lengths.length - 1] },
     topWords: countWords(captions),
-    mediaTypes: {
-      images,
-      videos,
-      gifs,
-      audio,
-      extensions: {
-        images: rankedExtensions(imageExtensions),
-        videos: rankedExtensions(videoExtensions),
-        gifs: rankedExtensions(gifExtensions),
-        audio: rankedExtensions(audioExtensions),
-      },
-      byExtension: rankedExtensionBuckets(
-        imageExtensions,
-        videoExtensions,
-        gifExtensions,
-        audioExtensions,
-      ),
-    },
-    megapixels: bucketize(megapixels, MEGAPIXEL_BUCKETS),
+    formats: countFormats(media),
     aspectRatios: countAspectRatios(aspectRatioLabels),
-    unknownResolution,
-    durations: bucketize(durations, DURATION_BUCKETS),
-    unknownDuration,
   };
 }

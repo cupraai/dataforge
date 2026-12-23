@@ -130,50 +130,6 @@ export function progressPercent(job: Job): number {
   return Math.min(100, Math.round((job.processed / job.total) * 100));
 }
 
-export function jobIsCancelled(job: Job): boolean {
-  return job.effective_status === "cancelled";
-}
-
-export function statusLabel(job: Job): string {
-  const status = job.effective_status;
-
-  switch (status) {
-    case "queued":
-      return "Queued";
-    case "running":
-      return "Running";
-    case "completed":
-      return jobShowsWarningState(job) ? "Warnings" : "Completed";
-    case "cancelled":
-      return "Cancelled";
-    case "failed":
-      return "Failed";
-    case "interrupted":
-      return "Interrupted";
-    default:
-      return job.status;
-  }
-}
-
-export type JobStatusTone = "active" | "queued" | "success" | "danger" | "warning" | "muted";
-
-export function statusTone(status: JobStatus): JobStatusTone {
-  if (status === "queued") return "queued";
-  if (isActiveJobStatus(status)) return "active";
-  if (status === "completed") return "success";
-  if (status === "failed" || status === "interrupted") return "danger";
-  if (status === "cancelled") return "warning";
-  return "muted";
-}
-
-export function jobStatusTone(job: Job): JobStatusTone {
-  if (jobShowsWarningState(job)) {
-    return "warning";
-  }
-
-  return statusTone(job.effective_status);
-}
-
 const FAST_ITEM_SECONDS = 0.25;
 const FAST_BATCH_MAX_SECONDS_PER_ITEM = 1.5;
 const SLOW_ITEM_MIN_SECONDS = 3;

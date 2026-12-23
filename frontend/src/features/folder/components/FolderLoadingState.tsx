@@ -1,9 +1,10 @@
-import { iconFolderTree, iconImages } from "@/shared/icons";
-import { SectionHeader } from "@/shared/ui/SectionHeader";
+import type { CSSProperties } from "react";
 
-const FOLDER_SKELETON_COUNT = 3;
-const GALLERY_SKELETON_COUNT = 6;
+const SHELF_ITEMS = 3;
+/** Width to height, mixed like the pictures of a folder. */
+const PICTURE_SHAPES = [1.5, 0.75, 1, 1.5, 0.75, 1.33, 1, 0.75, 1.5, 1, 1.33, 0.75];
 
+/** Stands still where the shelf and the pictures will be. */
 export function FolderLoadingState() {
   return (
     <div
@@ -13,45 +14,16 @@ export function FolderLoadingState() {
       aria-label="Loading folder contents"
       aria-busy="true"
     >
-      <section className="folder-section folder-section--loading">
-        <SectionHeader section="folder" icon={iconFolderTree} title="Folders" count={0} loading />
-        <div className="folder-grid folder-grid--skeleton">
-          {Array.from({ length: FOLDER_SKELETON_COUNT }, (_, index) => (
-            <div
-              key={index}
-              className="folder-card folder-card--skeleton"
-              style={{ animationDelay: `${index * 0.07}s` }}
-              aria-hidden="true"
-            >
-              <span className="folder-card__tile folder-card__skeleton-block skeleton-shimmer" />
-              <span className="folder-card__body">
-                <span className="folder-card__skeleton-line skeleton-shimmer" />
-                <span className="folder-card__skeleton-line folder-card__skeleton-line--short skeleton-shimmer" />
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="gallery-section gallery-section--loading">
-        <SectionHeader section="gallery" icon={iconImages} title="Media" count={0} loading />
-        <div className="gallery gallery--skeleton">
-          {Array.from({ length: GALLERY_SKELETON_COUNT }, (_, index) => (
-            <article
-              key={index}
-              className="card card--skeleton"
-              style={{ animationDelay: `${index * 0.05}s` }}
-              aria-hidden="true"
-            >
-              <div className="card__media-skeleton skeleton-shimmer" />
-              <div className="card__body">
-                <span className="card__skeleton-line skeleton-shimmer" />
-                <span className="card__skeleton-line card__skeleton-line--short skeleton-shimmer" />
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+      <div className="folder-loading__shelf" aria-hidden="true">
+        {Array.from({ length: SHELF_ITEMS }, (_, index) => (
+          <span key={index} />
+        ))}
+      </div>
+      <div className="folder-loading__pictures" aria-hidden="true">
+        {PICTURE_SHAPES.map((shape, index) => (
+          <span key={index} style={{ "--shape": shape } as CSSProperties} />
+        ))}
+      </div>
     </div>
   );
 }

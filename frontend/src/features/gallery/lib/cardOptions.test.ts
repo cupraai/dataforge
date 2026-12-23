@@ -4,7 +4,6 @@ import {
   cardOptionsToWire,
   DEFAULT_CARD_OPTIONS,
   readCardOptions,
-  sameCardOptions,
 } from "./cardOptions";
 
 function mirrored(options: object) {
@@ -13,8 +12,14 @@ function mirrored(options: object) {
 }
 
 describe("card actions in the card options", () => {
-  it("default to Open, Copy caption and Delete", () => {
-    expect(DEFAULT_CARD_OPTIONS.cardActions).toEqual(["star", "open", "copy_caption", "delete"]);
+  it("default to what is done most from a card", () => {
+    expect(DEFAULT_CARD_OPTIONS.cardActions).toEqual([
+      "star",
+      "edit",
+      "copy_caption",
+      "move_file",
+      "delete",
+    ]);
   });
 
   it("take the default when a mirror predates them", () => {
@@ -36,31 +41,5 @@ describe("card actions in the card options", () => {
     const options = { ...DEFAULT_CARD_OPTIONS, cardActions: ["rename_file" as const] };
 
     expect(cardOptionsFromWire(cardOptionsToWire(options))).toEqual(options);
-  });
-});
-
-describe("sameCardOptions", () => {
-  it("compares card actions by what they hold", () => {
-    const copy = { ...DEFAULT_CARD_OPTIONS, cardActions: [...DEFAULT_CARD_OPTIONS.cardActions] };
-
-    expect(sameCardOptions(DEFAULT_CARD_OPTIONS, copy)).toBe(true);
-  });
-
-  it("tells different card actions apart", () => {
-    expect(
-      sameCardOptions(DEFAULT_CARD_OPTIONS, {
-        ...DEFAULT_CARD_OPTIONS,
-        cardActions: ["open", "copy_caption", "move_file"],
-      }),
-    ).toBe(false);
-    expect(
-      sameCardOptions(DEFAULT_CARD_OPTIONS, { ...DEFAULT_CARD_OPTIONS, cardActions: ["open"] }),
-    ).toBe(false);
-  });
-
-  it("still tells the other options apart", () => {
-    expect(
-      sameCardOptions(DEFAULT_CARD_OPTIONS, { ...DEFAULT_CARD_OPTIONS, megapixels: false }),
-    ).toBe(false);
   });
 });

@@ -7,9 +7,6 @@ const CARD_MIN_ASPECT = 0.62;
 const CARD_MAX_ASPECT = 2.6;
 const CHAR_WIDTH_PX = 6.35;
 
-/** Borderless picture-first cards: zero outer border eats into the media width. */
-export const CARD_BORDER_PX = 0;
-
 /** Exact CSS heights for the card body below the picture (27px header + 19px per caption line). */
 export const LARGE_CARD_BODY_PX = {
   title: 27,
@@ -80,15 +77,6 @@ export function largeCardVisibleLines(
     return clamp(Math.ceil(preview.length / charsPerLine + 0.25), 1, maxLines);
   }
   return getCardCaptionDisplay(item) ? 1 : 0;
-}
-
-export function largeCardBodyHeight(
-  item: GalleryItem,
-  maxLines: number,
-  columnWidth = 268,
-): number {
-  const lines = largeCardVisibleLines(item, columnWidth, maxLines);
-  return largeCardCaptionBodyHeight(lines);
 }
 
 /** `captionLines` 0 hides the caption and its status line. */

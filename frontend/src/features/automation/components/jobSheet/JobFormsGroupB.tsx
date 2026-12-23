@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { WATERMARK_IMAGE_URL } from "@/features/automation/api/jobs";
 import { ComfyPresetMap } from "@/features/automation/components/ComfyPresetMap";
 import { ComfyPromptField } from "@/features/automation/components/ComfyPromptField";
@@ -16,6 +16,7 @@ import {
   hasAnyExtension,
   type ComfyRunSheetDraft,
   type JobDraftMap,
+  createBlankShowcaseItem,
 } from "@/features/automation/lib/jobSheetRegistry";
 import { describeLora, loraLabel } from "@/features/automation/lib/showcase";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
@@ -36,6 +37,9 @@ import {
   MIN_TRIM_LENGTH_SECONDS,
   VIDEO_EDIT_EXTENSIONS,
   VIDEO_FRAME_RATES,
+  WATERMARK_IMAGE_SCALES,
+  WATERMARK_MARGIN_SCALE,
+  WATERMARK_TEXT_SCALES,
 } from "@/shared/constants";
 import {
   iconArrowDown,
@@ -77,7 +81,7 @@ import { NumberField } from "@/shared/ui/NumberField";
 import { SearchSelect } from "@/shared/ui/SearchSelect";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Select } from "@/shared/ui/Select";
-import { Slider } from "@/shared/ui/Slider";
+import { SliderField } from "@/shared/ui/SliderField";
 
 const RESIZE_MODE_OPTIONS: readonly SegmentOption<ResizeMode>[] = [
   { value: "larger", label: "Only larger" },
@@ -114,41 +118,17 @@ const WATERMARK_SIZE_OPTIONS: readonly SegmentOption<WatermarkSizeName>[] = [
   { value: "large", label: "Large" },
 ];
 
-const WATERMARK_POSITION_SLOTS: ReadonlyArray<{
-  key: string;
-  position: Exclude<WatermarkPosition, "tiled"> | null;
-  label: string;
-}> = [
-  { key: "tl", position: "top_left", label: "Top left" },
-  { key: "tc", position: null, label: "" },
-  { key: "tr", position: "top_right", label: "Top right" },
-  { key: "cl", position: null, label: "" },
-  { key: "cc", position: "center", label: "Center" },
-  { key: "cr", position: null, label: "" },
-  { key: "bl", position: "bottom_left", label: "Bottom left" },
-  { key: "bc", position: null, label: "" },
-  { key: "br", position: "bottom_right", label: "Bottom right" },
-];
-
-const WATERMARK_POSITION_LABELS: Record<WatermarkPosition, string> = {
+/** The nine places in reading order, as the picker lays them out. */
+const WATERMARK_PLACES: Record<Exclude<WatermarkPosition, "tiled">, string> = {
   top_left: "Top left",
+  top_center: "Top center",
   top_right: "Top right",
+  center_left: "Center left",
   center: "Center",
+  center_right: "Center right",
   bottom_left: "Bottom left",
+  bottom_center: "Bottom center",
   bottom_right: "Bottom right",
-  tiled: "Tiled",
-};
-
-const WATERMARK_TEXT_SCALE: Record<WatermarkSizeName, number> = {
-  small: 3,
-  medium: 4.5,
-  large: 6.5,
-};
-
-const WATERMARK_IMAGE_SCALE: Record<WatermarkSizeName, number> = {
-  small: 12,
-  medium: 20,
-  large: 30,
 };
 
 const COMFY_CAPTION_TOKENS = [COMFY_CAPTION_TOKEN] as const;
@@ -235,7 +215,6 @@ export function ResizeForm({
   disabled?: boolean;
 }) {
   const modeLabelId = useId();
-  const mpId = useId();
   const locked = disabled || Boolean(value.reset_size);
   const sliderMax = Math.min(MAX_RESIZE_MEGAPIXELS, Math.max(4, Math.ceil(value.megapixels)));
 
@@ -273,23 +252,17 @@ export function ResizeForm({
         />
       </div>
 
-      <div className="field">
-        <div className="field__label-row">
-          <label htmlFor={mpId} className="field__label">
-            Megapixels
-          </label>
-          <span className="job-form__slider-val">{value.megapixels.toFixed(2)} MP</span>
-        </div>
-        <Slider
-          id={mpId}
-          min={0.25}
-          max={sliderMax}
-          step={0.05}
-          value={Math.min(sliderMax, Math.max(0.25, value.megapixels))}
-          disabled={locked}
-          onChange={(event) => onChange({ megapixels: Number(event.target.value) })}
-        />
-      </div>
+      <SliderField
+        label="Megapixels"
+        min={0.25}
+        max={sliderMax}
+        step={0.05}
+        rest={1}
+        value={value.megapixels}
+        format={(megapixels) => `${megapixels.toFixed(2)} MP`}
+        disabled={locked}
+        onChange={(megapixels) => onChange({ megapixels })}
+      />
 
       <div className="job-form__cols">
         <Field label="Multiple of (px)">
@@ -597,7 +570,6 @@ function WatermarkPlaceControls({
   onChangePosition: (position: WatermarkPosition) => void;
 }) {
   const sizeLabelId = useId();
-  const opacityId = useId();
   const isTiled = position === "tiled";
   return (
     <div className="job-wm-place">
@@ -616,43 +588,32 @@ function WatermarkPlaceControls({
             onChange={onChangeSize}
           />
         </div>
-        <div className="field">
-          <div className="field__label-row">
-            <label htmlFor={opacityId} className="field__label">
-              Opacity
-            </label>
-            <span className="job-form__slider-val">{opacity}%</span>
-          </div>
-          <Slider
-            id={opacityId}
-            min={25}
-            max={100}
-            step={25}
-            value={opacity}
-            disabled={disabled}
-            onChange={(event) => onChangeOpacity(Number(event.target.value) as WatermarkOpacity)}
-          />
-        </div>
+        <SliderField
+          label="Opacity"
+          min={25}
+          max={100}
+          step={25}
+          value={opacity}
+          format={(percent) => `${percent}%`}
+          disabled={disabled}
+          onChange={(percent) => onChangeOpacity(percent as WatermarkOpacity)}
+        />
       </div>
 
       <div className="job-wm-place__pos">
         <div className="job-wm-pos9" role="radiogroup" aria-label="Position">
-          {WATERMARK_POSITION_SLOTS.map((slot) =>
-            slot.position ? (
-              <button
-                key={slot.key}
-                type="button"
-                role="radio"
-                aria-checked={position === slot.position}
-                aria-label={slot.label}
-                disabled={disabled}
-                className="job-wm-pos9__cell"
-                onClick={() => onChangePosition(slot.position!)}
-              />
-            ) : (
-              <span key={slot.key} className="job-wm-pos9__gap" aria-hidden="true" />
-            ),
-          )}
+          {(Object.keys(WATERMARK_PLACES) as (keyof typeof WATERMARK_PLACES)[]).map((place) => (
+            <button
+              key={place}
+              type="button"
+              role="radio"
+              aria-checked={position === place}
+              aria-label={WATERMARK_PLACES[place]}
+              disabled={disabled}
+              className="job-wm-pos9__cell"
+              onClick={() => onChangePosition(place)}
+            />
+          ))}
         </div>
         <Button
           size="sm"
@@ -664,7 +625,9 @@ function WatermarkPlaceControls({
         >
           Tiled
         </Button>
-        <small className="job-wm-place__label">{WATERMARK_POSITION_LABELS[position]}</small>
+        <small className="job-wm-place__label">
+          {position === "tiled" ? "Tiled" : WATERMARK_PLACES[position]}
+        </small>
       </div>
     </div>
   );
@@ -859,8 +822,12 @@ function WatermarkedPreviewBox({
   const showText = value.text_enabled && Boolean(value.text.trim());
   const showImage = value.image_enabled && Boolean(imageUrl);
   return (
-    <div className="job-wm-box">
-      <img src={thumb} alt={item.name} />
+    <div className="job-wm-box" style={{ "--wm-margin": WATERMARK_MARGIN_SCALE } as CSSProperties}>
+      <img
+        src={thumb}
+        alt={item.name}
+        style={{ aspectRatio: item.width && item.height ? item.width / item.height : undefined }}
+      />
       {showImage && imageUrl && (
         <div
           className={classNames(
@@ -870,7 +837,7 @@ function WatermarkedPreviewBox({
           )}
           style={
             {
-              "--wm-size": WATERMARK_IMAGE_SCALE[value.image_size],
+              "--wm-size": WATERMARK_IMAGE_SCALES[value.image_size],
               "--wm-op": value.image_opacity / 100,
             } as React.CSSProperties
           }
@@ -889,7 +856,7 @@ function WatermarkedPreviewBox({
           )}
           style={
             {
-              "--wm-size": WATERMARK_TEXT_SCALE[value.size],
+              "--wm-size": WATERMARK_TEXT_SCALES[value.size],
               "--wm-op": value.opacity / 100,
             } as React.CSSProperties
           }
@@ -935,9 +902,7 @@ export function WatermarkSample({
       {tall && (
         <div className="job-wm-small">
           <WatermarkedPreviewBox item={tall} value={value} imageUrl={imageUrl} />
-          <p className="job-sample-note">
-            Sizes follow the width of each picture, so portraits match.
-          </p>
+          <p className="job-sample-note">Sizes follow each picture, so portraits match.</p>
         </div>
       )}
     </>
@@ -1255,19 +1220,6 @@ export function ComfyRunSample({
 
 /* ---------- 19. LoRA showcase ---------- */
 
-function createBlankShowcaseItem(): ComfyShowcaseItem {
-  return {
-    label: "",
-    enabled: true,
-    prompt_text: "",
-    subject_strength: 1,
-    loras: [],
-    seed: null,
-    inputs: {},
-    source_path: null,
-  };
-}
-
 function showcaseItemTitle(item: ComfyShowcaseItem, index: number): string {
   if (item.label.trim()) return item.label.trim();
   const line = item.prompt_text.trim().split(/\r?\n/)[0] ?? "";
@@ -1311,7 +1263,7 @@ export function ComfyShowcaseForm({
   );
   const selectedPreset = loraPresets.find((preset) => preset.name === value.preset) ?? null;
 
-  const items = value.items.length > 0 ? value.items : [createBlankShowcaseItem()];
+  const { items } = value;
   const enabledCount = items.filter((item) => item.enabled).length;
 
   const updateItems = (next: ComfyShowcaseItem[]) => onChange({ items: next });
@@ -1429,7 +1381,9 @@ export function ComfyShowcaseForm({
               >
                 <div className="job-item-list__head">
                   <Checkbox
-                    label={<span className="visually-hidden">Render item {index + 1}</span>}
+                    label={
+                      <span className="job-item-list__check-label">Render item {index + 1}</span>
+                    }
                     checked={item.enabled}
                     disabled={disabled}
                     onChange={(enabled) => editItem(index, { enabled })}
@@ -1722,8 +1676,9 @@ export function ComfyShowcaseForm({
 
 export function ComfyShowcaseSample({ value }: { value: JobDraftMap["comfy_showcase"] }) {
   const enabled = value.items.filter((item) => item.enabled);
-  if (value.subject_loras.length === 0 || enabled.length === 0) return null;
-  const cols = value.subject_loras.slice(0, 4);
+  if (enabled.length === 0) return null;
+  // Before a LoRA is chosen the sheet stands empty, with a column to show where it goes.
+  const cols = value.subject_loras.length > 0 ? value.subject_loras.slice(0, 4) : ["LoRA"];
   const rows = enabled.slice(0, 6);
   return (
     <div

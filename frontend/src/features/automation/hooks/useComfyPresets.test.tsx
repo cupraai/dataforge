@@ -1,8 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { useQuery } from "@tanstack/react-query";
+import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
 import { fetchComfyPresets } from "@/features/automation/api/jobs";
 import {
-  useComfyPresetList,
   useComfyPresetsAvailable,
   useLiveComfyPresets,
   type ComfyPresetKind,
@@ -36,18 +37,16 @@ function listPresets(names: string[], generates: boolean) {
 
 function PresetHarness({ kind }: { kind: ComfyPresetKind }) {
   useLiveComfyPresets();
-  const state = useComfyPresetList(kind);
+  const { data } = useQuery(comfyPresetsQueryOptions());
   const available = useComfyPresetsAvailable();
   return (
     <div>
       <span data-testid="available">{String(available[kind])}</span>
-      {state.status === "ready" && (
-        <ul>
-          {state.presets.map((preset) => (
-            <li key={preset.name}>{preset.name}</li>
-          ))}
-        </ul>
-      )}
+      <ul>
+        {data?.presets.map((preset) => (
+          <li key={preset.name}>{preset.name}</li>
+        ))}
+      </ul>
     </div>
   );
 }

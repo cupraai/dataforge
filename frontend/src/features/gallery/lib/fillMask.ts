@@ -55,10 +55,6 @@ export function clientPointToFraction(
   };
 }
 
-export function describeFills(count: number): string {
-  return count === 1 ? "1 fill" : `${count} fills`;
-}
-
 export function fractionToSource(point: FillPoint, source: Size): FillPoint {
   return { x: point.x * source.width, y: point.y * source.height };
 }

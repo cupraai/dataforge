@@ -115,12 +115,6 @@ describe("TrainingSamples", () => {
     expect(within(screen.getByRole("dialog")).getByText("Sample at epoch 3")).toBeInTheDocument();
   });
 
-  it("shrinks the thumbnails when compact", () => {
-    const { container } = render(<TrainingSamples round={makeSamples(2)} compact />);
-
-    expect(container.querySelector(".training-samples")).toHaveClass("training-samples--compact");
-  });
-
   it("opens the clicked sample in the lightbox", async () => {
     const user = userEvent.setup();
     render(<TrainingSamples round={makeSamples(3)} />);

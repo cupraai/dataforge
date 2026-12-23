@@ -1,14 +1,7 @@
 import type { AutomationActions } from "@/features/automation/lib/automationActions";
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import {
-  iconCopyPlus,
-  iconFolderInput,
-  iconPlay,
-  iconStar,
-  iconTrash2,
-  iconX,
-} from "@/shared/icons";
+import { iconFiles, iconFolderInput, iconPlay, iconStar, iconTrash2, iconX } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Button } from "@/shared/ui/Button";
@@ -29,7 +22,6 @@ export function GallerySelectionControls({
     selectionMode,
     selectedPaths,
     visibleSelectedCount,
-    exitSelectionMode,
     selectAllPaths,
     invertSelectedPaths,
     clearSelectedPaths,
@@ -40,15 +32,13 @@ export function GallerySelectionControls({
 
   const { busy, deleting, transferring, openDeleteConfirm, startTransfer } = actions;
 
-  // Escape empties a selection first, and only leaves the mode once there is nothing left to lose.
   useGlobalShortcut(
     SHORTCUTS.clearSelection,
     (event) => {
       if (event.target instanceof Element && event.target.closest(".gallery-item-dialog")) {
         return false;
       }
-      if (visibleSelectedCount > 0) clearSelectedPaths();
-      else exitSelectionMode();
+      clearSelectedPaths();
     },
     { enabled: selectionMode, inEditable: true },
   );
@@ -85,7 +75,7 @@ export function GallerySelectionControls({
 
       <Button
         variant="text"
-        size="xs"
+        size="sm"
         shortcut={SHORTCUTS.selectAll}
         onClick={allSelected ? clearSelectedPaths : selectAllPaths}
         disabled={busy || totalCount === 0}
@@ -94,7 +84,7 @@ export function GallerySelectionControls({
       </Button>
       <Button
         variant="text"
-        size="xs"
+        size="sm"
         onClick={invertSelectedPaths}
         disabled={busy || totalCount === 0}
       >
@@ -114,7 +104,7 @@ export function GallerySelectionControls({
         />
       )}
       <IconButton
-        icon={iconCopyPlus}
+        icon={iconFiles}
         label="Copy selected files"
         variant="ghost"
         busy={transferring === "copy"}
@@ -155,11 +145,10 @@ export function GallerySelectionControls({
 
       <IconButton
         icon={iconX}
-        label="Exit selection mode"
-        tooltip="Clear selection"
+        label="Clear selection"
         shortcut={SHORTCUTS.clearSelection}
         variant="ghost"
-        onClick={exitSelectionMode}
+        onClick={clearSelectedPaths}
         disabled={busy}
       />
     </div>

@@ -11,7 +11,6 @@ export type CardBadgeVariant =
   | "issue"
   | "duplicate"
   | "quality"
-  | "quality-error"
   | "candidate"
   | "edited"
   | "watermarked";

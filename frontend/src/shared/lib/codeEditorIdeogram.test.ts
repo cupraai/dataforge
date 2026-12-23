@@ -1,7 +1,6 @@
 import { jsonLanguage } from "@codemirror/lang-json";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { activeIdeogramElement, ideogramCompletions } from "./codeEditorIdeogram";
-import { ideogramElementRanges } from "./codeEditorIdeogramMarkers";
+import { ideogramCompletions } from "./codeEditorIdeogram";
 
 // The setup file stubs the JSON language for component tests; this needs its parser.
 vi.unmock("@codemirror/lang-json");
@@ -108,16 +107,5 @@ describe("ideogramCompletions in an edit instruction", () => {
     expect(
       at('{"instruction_caption": {"style_that_stay_the_same": [{"type": "|"}]}}')?.labels,
     ).toEqual(["style_reference", "color_palette"]);
-  });
-});
-
-describe("activeIdeogramElement", () => {
-  it("is the element around the cursor, by its place in the list", () => {
-    const text = '{"compositional_deconstruction": {"elements": [{"desc": "a"}, {"desc": "b"}]}}';
-    const ranges = ideogramElementRanges(jsonLanguage.parser.parse(text), text);
-
-    expect(activeIdeogramElement(ranges, text.indexOf('"b"'))).toBe(1);
-    expect(activeIdeogramElement(ranges, text.indexOf('"a"'))).toBe(0);
-    expect(activeIdeogramElement(ranges, text.indexOf("elements"))).toBeNull();
   });
 });

@@ -253,7 +253,7 @@ describe("App workspace", () => {
     await user.keyboard("{Control>}p{/Control}");
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "Auto-caption");
-    expect(within(palette).getByRole("option", { name: /Auto-caption/ })).toHaveAttribute(
+    expect(within(palette).getByRole("option", { name: /^Auto-caption/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );

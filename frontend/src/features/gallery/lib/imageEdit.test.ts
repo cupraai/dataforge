@@ -15,7 +15,6 @@ import {
   toImageEditSpec,
   type ImageEditDraft,
 } from "./imageEdit";
-import { formatScale } from "./editSpec";
 import { newMaskDraft } from "./mask";
 import type { ImageEditSpec, MaskRegion } from "@/shared/types";
 import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
@@ -345,11 +344,6 @@ describe("orientationOf", () => {
 });
 
 describe("readouts", () => {
-  it("shows a scale as a whole percentage", () => {
-    expect(formatScale(0.5)).toBe("50%");
-    expect(formatScale(1)).toBe("100%");
-  });
-
   it("shows an angle with its degree sign", () => {
     expect(formatRotation(0)).toBe("0°");
     expect(formatRotation(270)).toBe("270°");

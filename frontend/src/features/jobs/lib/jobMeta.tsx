@@ -4,18 +4,19 @@ import type { AppIcon } from "@/shared/icons";
 import {
   iconArchive,
   iconArchiveRestore,
-  iconComfyUi,
-  iconFilePen,
+  iconImages,
+  iconWorkflow,
+  iconTextCursorInput,
   iconCopyCheck,
-  iconMessageSparkle,
-  iconMessageText,
-  iconMessageWarning,
-  iconPencil,
+  iconCaptions,
+  iconSquarePen,
+  iconBookOpenCheck,
+  iconReplace,
   iconPencilSparkles,
   iconScaling,
-  iconBadgeCheck,
+  iconOctagonAlert,
   iconScissors,
-  iconShredder,
+  iconEraser,
   iconSpellCheck2,
   iconStamp,
   iconTimer,
@@ -62,17 +63,10 @@ interface JobTypeMeta {
 
 // Entry order is menu order: the jobs filter and Quick actions list jobs in this order too.
 export const JOB_TYPE_META = {
-  set_captions: {
-    type: "set_captions" as const,
-    group: "captions" as const,
-    icon: iconMessageText,
-    startUi: "dialog" as const,
-    menuDescription: "Write the same caption text to media files.",
-  },
   auto_caption: {
     type: "auto_caption" as const,
     group: "captions" as const,
-    icon: iconMessageSparkle,
+    icon: iconCaptions,
     startUi: "dialog" as const,
     menuDescription: "Write missing captions and expand drafts with the local model.",
     requires: {
@@ -80,10 +74,17 @@ export const JOB_TYPE_META = {
       reason: "Create folder instructions to enable auto-captioning.",
     },
   },
+  set_captions: {
+    type: "set_captions" as const,
+    group: "captions" as const,
+    icon: iconSquarePen,
+    startUi: "dialog" as const,
+    menuDescription: "Write the same caption text to media files.",
+  },
   replace_captions: {
     type: "replace_captions" as const,
     group: "captions" as const,
-    icon: iconPencil,
+    icon: iconReplace,
     startUi: "dialog" as const,
     menuDescription: "Search and replace, prepend, or append text across captions.",
   },
@@ -104,7 +105,7 @@ export const JOB_TYPE_META = {
   verify_captions: {
     type: "verify_captions" as const,
     group: "check" as const,
-    icon: iconMessageWarning,
+    icon: iconBookOpenCheck,
     startUi: "dialog" as const,
     menuDescription: "Have the local model compare each caption with its media.",
   },
@@ -118,7 +119,7 @@ export const JOB_TYPE_META = {
   check_quality: {
     type: "check_quality" as const,
     group: "check" as const,
-    icon: iconBadgeCheck,
+    icon: iconOctagonAlert,
     startUi: "dialog" as const,
     menuDescription: "Flag media that would train badly: blur, noise, compression, bars, cuts.",
   },
@@ -160,14 +161,14 @@ export const JOB_TYPE_META = {
   batch_rename: {
     type: "batch_rename" as const,
     group: "files" as const,
-    icon: iconFilePen,
+    icon: iconTextCursorInput,
     startUi: "dialog" as const,
     menuDescription: "Rename media files.",
   },
   strip_metadata: {
     type: "strip_metadata" as const,
     group: "files" as const,
-    icon: iconShredder,
+    icon: iconEraser,
     startUi: "confirm" as const,
     menuDescription: "Remove embedded metadata from media files.",
     confirm: {
@@ -198,7 +199,7 @@ export const JOB_TYPE_META = {
   comfy_run: {
     type: "comfy_run" as const,
     group: "integrations" as const,
-    icon: iconComfyUi,
+    icon: iconWorkflow,
     startUi: "dialog" as const,
     menuDescription: "Edit files for review, or make new ones, with a ComfyUI workflow.",
     // A step can only use a preset that edits files.
@@ -211,7 +212,7 @@ export const JOB_TYPE_META = {
   comfy_showcase: {
     type: "comfy_showcase" as const,
     group: "integrations" as const,
-    icon: iconComfyUi,
+    icon: iconImages,
     startUi: "dialog" as const,
     menuDescription:
       "Create a showcase for a LoRA or compare LoRA versions with a ComfyUI workflow.",
@@ -244,14 +245,13 @@ export const JOB_GROUPS: Array<{
   types: JOB_TYPES.filter((type) => jobTypeMeta(type).group === group.id),
 })).filter((group) => group.types.length > 0);
 
-export function jobTypeLabelFor(type: JobType): string {
-  return JOB_TYPE_LABELS[type];
+/** The heading a job stands under, such as "Captions". */
+export function jobGroupLabelFor(type: JobType): string {
+  return JOB_GROUPS.find((group) => group.types.includes(type))?.label ?? "";
 }
 
-/** What a job does as a workflow step. */
-export function jobStepDescriptionFor(type: JobType): string | undefined {
-  const meta = jobTypeMeta(type);
-  return meta.stepDescription ?? meta.menuDescription;
+export function jobTypeLabelFor(type: JobType): string {
+  return JOB_TYPE_LABELS[type];
 }
 
 export interface JobStartContext {
@@ -283,10 +283,6 @@ export function jobStartBlock(type: JobType, context: JobStartContext): JobStart
 
 export function jobTypeIconFor(type: JobType): AppIcon {
   return JOB_TYPE_META[type].icon;
-}
-
-export function isConfirmableJobType(type: JobType): type is ConfirmableJobType {
-  return JOB_TYPE_META[type].startUi === "confirm";
 }
 
 export const JOB_START_CONFIRM: Record<ConfirmableJobType, NonNullable<JobTypeMeta["confirm"]>> = {

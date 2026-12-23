@@ -20,8 +20,7 @@ export const SIDECAR_SWEEP_COPY: Record<SidecarKind, SidecarSweepCopy> = {
     description: (count, folderLabel) => (
       <>
         This will delete <strong>{sidecarCountPhrase("issue", count)}</strong> in{" "}
-        <strong>{folderLabel}</strong>. Captions and media are left untouched. Files are moved to
-        the {trashName()}.
+        <strong>{folderLabel}</strong>. Captions and media are left untouched.
       </>
     ),
   },
@@ -32,8 +31,7 @@ export const SIDECAR_SWEEP_COPY: Record<SidecarKind, SidecarSweepCopy> = {
     description: (count, folderLabel) => (
       <>
         This will delete <strong>{sidecarCountPhrase("duplicate", count)}</strong> in{" "}
-        <strong>{folderLabel}</strong>. The duplicate media themselves are left untouched. Files are
-        moved to the {trashName()}.
+        <strong>{folderLabel}</strong>. The duplicate media themselves are left untouched.
       </>
     ),
   },
@@ -44,8 +42,7 @@ export const SIDECAR_SWEEP_COPY: Record<SidecarKind, SidecarSweepCopy> = {
     description: (count, folderLabel) => (
       <>
         This will delete <strong>{sidecarCountPhrase("quality", count)}</strong> in{" "}
-        <strong>{folderLabel}</strong>. Media and captions are left untouched. Files are moved to
-        the {trashName()}.
+        <strong>{folderLabel}</strong>. Media and captions are left untouched.
       </>
     ),
   },
@@ -56,8 +53,7 @@ export const SIDECAR_SWEEP_COPY: Record<SidecarKind, SidecarSweepCopy> = {
     description: (count, folderLabel) => (
       <>
         This will delete <strong>{sidecarCountPhrase("empty_caption", count)}</strong> in{" "}
-        <strong>{folderLabel}</strong>. Media and captions with text are left untouched. Files are
-        moved to the {trashName()}.
+        <strong>{folderLabel}</strong>. Media and captions with text are left untouched.
       </>
     ),
   },

@@ -33,7 +33,7 @@ describe("App: modifier-click selection", () => {
     fireEvent.click(card("sunset.png"), { ctrlKey: true });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     });
     expect(selectedNames()).toEqual(["sunset.png"]);
     expect(screen.queryByRole("dialog", { name: /sunset\.png/ })).not.toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("App: select-all shortcut", () => {
     fireEvent.keyDown(window, { key: "a", ctrlKey: true });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     });
     expect(selectedNames()).toEqual(ORDER);
     expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("3selected");
@@ -104,7 +104,7 @@ describe("App: Ctrl+Z", () => {
 
     fireEvent.click(card("sunset.png"), { ctrlKey: true });
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
     expect(await screen.findByText("Deleted sunset.png.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dismiss notification" }));

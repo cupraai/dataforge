@@ -5,7 +5,7 @@ import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconCheck, iconChevronDown, iconFileText, iconTriangleAlert } from "@/shared/icons";
 import { instructionFileSummary } from "@/shared/lib/instructionFileState";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { SyspromptPlacement } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
@@ -84,14 +84,16 @@ export function SyspromptPlacementMenu({
     <div ref={rootRef} className="saved-menu sysprompt-menu" onKeyDown={handleKeyDown}>
       <Tooltip content={warn ? source : undefined}>
         <Button
-          icon={warn ? iconTriangleAlert : iconFileText}
+          variant="text"
+          icon={warn ? iconTriangleAlert : undefined}
           iconEnd={iconChevronDown}
           disabled={disabled}
           {...triggerProps}
           aria-haspopup="dialog"
-          size="xs"
+          aria-label={`System prompt: ${NAMES[value]}`}
+          size="sm"
         >
-          System prompt: {NAMES[value]}
+          {value === "off" ? "System prompt" : `System prompt: ${NAMES[value]}`}
         </Button>
       </Tooltip>
 
@@ -99,7 +101,7 @@ export function SyspromptPlacementMenu({
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         className="saved-menu__panel"
         placement="bottom-end"

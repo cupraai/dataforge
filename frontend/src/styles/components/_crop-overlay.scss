@@ -79,8 +79,8 @@ $handle-size: 1.375rem;
     font-size: var(--text-sm);
     font-weight: var(--font-semibold);
     letter-spacing: 0.01em;
-    // Stated, not inherited: a host that collapses line-height leaves the background around padding.
-    line-height: normal;
+    // Stated, not inherited: a host with a collapsed line leaves the background around padding.
+    --line: var(--leading-tight);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;

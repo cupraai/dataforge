@@ -117,18 +117,3 @@ export const iconAnvilBuddy = createLucideIcon("anvil-buddy", [
 export const iconVae = createLucideIcon("vae", [
   ["path", { d: "M3 5l7 5v4l-7 5zM21 5l-7 5v4l7 5z", key: "bow-tie" }],
 ]);
-
-/** Lucide's message-circle with a four-point sparkle inside: a caption the model writes. */
-export const iconMessageSparkle = createLucideIcon("message-circle-sparkle", [
-  [
-    "path",
-    {
-      d: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
-      key: "bubble",
-    },
-  ],
-  [
-    "path",
-    { d: "M12 6.5l1.8 3.7 3.7 1.8-3.7 1.8-1.8 3.7-1.8-3.7-3.7-1.8 3.7-1.8z", key: "sparkle" },
-  ],
-]);

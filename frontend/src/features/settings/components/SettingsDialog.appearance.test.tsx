@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import type { PageId } from "../lib/settingsSections";
 import { SettingsDialog } from "./SettingsDialog";
 
 let requests: ReturnType<typeof installMockBackend>["requestsTo"];
@@ -11,187 +12,109 @@ beforeEach(() => {
   ({ requestsTo: requests } = installMockBackend());
 });
 
-async function openAppearance(onClose = vi.fn<() => void>()) {
+function openAppearance(page: PageId = "appearance") {
   const user = userEvent.setup();
-  const view = renderWithProviders(<SettingsDialog onClose={onClose} />);
-  await screen.findByRole("radiogroup", { name: "Color scheme" });
-  return { ...view, onClose, user };
+  renderWithProviders(
+    <SettingsDialog onClose={vi.fn<() => void>()} initialPage={{ section: "appearance", page }} />,
+  );
+  return user;
 }
 
+const saves = () =>
+  requests("/api/preferences/ui", "PUT").map(
+    ([, init]) => JSON.parse(init?.body as string) as Record<string, unknown>,
+  );
+
 describe("SettingsDialog: appearance", () => {
-  it("keeps a preview when dismissal is cancelled and closes directly after undoing the edit", async () => {
-    const { user, onClose } = await openAppearance();
-    const original = screen.getByRole("radio", { checked: true });
+  it("switches the color scheme at once, as a preference and not a server setting", async () => {
+    const user = openAppearance();
+    expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual([
+      "light",
+      "dark",
+      "system",
+    ]);
 
-    await user.click(screen.getByRole("radio", { name: /^Light/ }));
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).not.toHaveBeenCalled();
-    await user.keyboard("{Escape}");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(screen.getByRole("radio", { name: /^Light/ })).toBeChecked();
-
-    await user.click(original);
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("alertdialog", { name: "Discard changes?" })).not.toBeInTheDocument();
-  });
-
-  it("previews a scheme live and drops the preview when closed unsaved", async () => {
-    const { unmount, user } = await openAppearance();
-
-    await user.click(screen.getByRole("radio", { name: /^Light/ }));
+    await user.click(screen.getByRole("radio", { name: "Light" }));
 
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-
-    unmount();
-
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("ui-theme")).toBeNull();
-  });
-
-  it("saves the scheme as a UI preference, not a server setting", async () => {
-    const { onClose, user } = await openAppearance();
-
-    await user.click(screen.getByRole("radio", { name: /^Light/ }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
     expect(localStorage.getItem("ui-theme")).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({ theme: "light" });
+    await waitFor(() => expect(saves()).toEqual([{ theme: "light" }]));
     expect(requests("/api/settings", "PUT")).toHaveLength(0);
   });
 
-  it("saves the gallery card options together as a UI preference", async () => {
-    const { onClose, user } = await openAppearance();
+  it("saves the card options as they are changed", async () => {
+    const user = openAppearance("gallery");
 
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-    await user.selectOptions(screen.getByLabelText("Large card caption"), "6 lines");
-    await user.selectOptions(screen.getByLabelText("Small card caption"), "Off");
-    await user.click(screen.getByRole("checkbox", { name: "Show megapixels" }));
-    await user.click(
-      screen.getByRole("checkbox", { name: "Show the aspect ratio on large cards" }),
-    );
-    await user.click(screen.getByRole("checkbox", { name: "Show a caption preview" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Caption lines" }), {
+      target: { value: "6" },
+    });
+    await user.click(screen.getByRole("switch", { name: "Show megapixels" }));
+    await user.click(screen.getByRole("switch", { name: "Show a caption preview" }));
 
-    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({
+    await waitFor(() => expect(saves()).toHaveLength(3));
+    expect(saves()[2]).toEqual({
       gallery_cards: {
-        small_caption_lines: 0,
-        large_caption_lines: 6,
+        caption_lines: 6,
         megapixels: false,
-        large_aspect_ratio: false,
-        list_caption_preview: true,
-        badges: "full",
-        card_actions: ["star", "open", "copy_caption", "delete"],
+        aspect_ratio: false,
+        list_caption_preview: false,
+        badges: "compact",
+        card_actions: ["star", "edit", "copy_caption", "move_file", "delete"],
       },
     });
   });
 
-  it("saves the folder gallery preferences as UI preferences", async () => {
-    const { onClose, user } = await openAppearance();
+  it("hides the captions at zero lines and says so", async () => {
+    openAppearance("gallery");
+    const lines = screen.getByRole("slider", { name: "Caption lines" });
+    expect(lines).toHaveAttribute("aria-valuetext", "3 lines");
 
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-    const folders = within(screen.getByRole("region", { name: "Folders" }));
-    expect(folders.getByLabelText("Folder mosaic")).toHaveValue("oldest");
-    await user.click(folders.getByRole("checkbox", { name: "Show hidden folders" }));
-    await user.selectOptions(folders.getByLabelText("Folder mosaic"), "Starred");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(lines, { target: { value: "0" } });
 
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({
-      hide_hidden_folders: true,
-      folder_cover: "starred",
-    });
+    await waitFor(() => expect(lines).toHaveAttribute("aria-valuetext", "Hidden"));
   });
 
-  it("saves the card actions a card shows, in catalog order", async () => {
-    const { onClose, user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
+  it("keeps the card actions in catalog order", async () => {
+    const user = openAppearance("gallery");
     const group = within(screen.getByRole("region", { name: "Card actions" }));
     expect(group.getByRole("checkbox", { name: "Star" })).toBeChecked();
-    expect(group.getByRole("checkbox", { name: "Open" })).toBeChecked();
     expect(group.getByRole("checkbox", { name: "Rename file" })).not.toBeChecked();
-    await user.click(group.getByRole("checkbox", { name: "Rename file" }));
+
     await user.click(group.getByRole("checkbox", { name: "Delete" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(group.getByRole("checkbox", { name: "Rename file" }));
 
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string).gallery_cards.card_actions).toEqual([
-      "star",
-      "open",
-      "copy_caption",
-      "rename_file",
-    ]);
-  });
-
-  it("does not count gallery options or card actions put back as they were", async () => {
-    const { user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Gallery" }));
-    const delete_ = screen.getByRole("checkbox", { name: "Delete" });
-    await user.click(delete_);
-    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-    await user.click(delete_);
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-
-    const large = screen.getByLabelText("Large card caption");
-    await user.selectOptions(large, "Off");
-    await user.selectOptions(large, "4 lines");
-
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  });
-
-  it("saves the editor preferences as a UI preference", async () => {
-    const { onClose, user } = await openAppearance();
-
-    await user.click(screen.getByRole("tab", { name: "Editor" }));
-    await user.click(screen.getByRole("checkbox", { name: "Wrap long lines" }));
-    await user.click(screen.getByRole("checkbox", { name: "Show line numbers" }));
-    await user.selectOptions(screen.getByLabelText("Spelling language"), "German");
-    await user.click(screen.getByRole("checkbox", { name: "Suggest words while typing" }));
-    await user.click(screen.getByRole("checkbox", { name: "Show bounding boxes" }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(await screen.findByText(/^Settings saved\./)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    await waitFor(() => expect(requests("/api/preferences/ui", "PUT")).toHaveLength(1));
-    const [[, init]] = requests("/api/preferences/ui", "PUT");
-    expect(JSON.parse(init?.body as string)).toEqual({
-      editor: {
-        line_wrap: false,
-        line_numbers: false,
-        caption_spellcheck: true,
-        caption_spellcheck_language: "de",
-        caption_suggestions: false,
-        show_ideogram_boxes: false,
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]).toMatchObject({
+      gallery_cards: {
+        card_actions: ["star", "edit", "copy_caption", "move_file", "rename_file"],
       },
     });
   });
 
-  it("disables the spelling language while spelling is off", async () => {
-    const { user } = await openAppearance();
+  it("saves which folders are listed and what their previews show", async () => {
+    const user = openAppearance("gallery");
+    const folders = within(screen.getByRole("region", { name: "Folders" }));
+    expect(folders.getByRole("radio", { name: "Newest created" })).toBeChecked();
 
-    await user.click(screen.getByRole("tab", { name: "Editor" }));
-    await user.click(screen.getByRole("checkbox", { name: "Check spelling" }));
+    await user.click(folders.getByRole("switch", { name: "Show hidden folders" }));
+    await user.click(folders.getByRole("radio", { name: "Starred" }));
+
+    await waitFor(() =>
+      expect(saves()).toEqual([{ hide_hidden_folders: true }, { folder_cover: "starred" }]),
+    );
+  });
+
+  it("saves the editor preferences, with the language only while spelling is checked", async () => {
+    const user = openAppearance("editor");
+    expect(screen.getByRole("switch", { name: "Show line numbers" })).not.toBeChecked();
+
+    await user.selectOptions(screen.getByLabelText("Spelling language"), "German");
+    await user.click(screen.getByRole("switch", { name: "Check spelling" }));
 
     expect(screen.getByLabelText("Spelling language")).toBeDisabled();
+    await waitFor(() => expect(saves()).toHaveLength(2));
+    expect(saves()[1]).toMatchObject({
+      editor: { caption_spellcheck: false, caption_spellcheck_language: "de" },
+    });
   });
 });

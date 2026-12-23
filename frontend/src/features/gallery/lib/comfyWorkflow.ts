@@ -1,15 +1,70 @@
 import { COMFY_WORKFLOW_EXTENSIONS } from "@/shared/constants";
-import type { ComfyOutputBranch, ComfyParameter, ComfyPassStatus } from "@/shared/types";
+import type {
+  ComfyMatchProperty,
+  ComfyOutputBranch,
+  ComfyParameter,
+  ComfyPassStatus,
+} from "@/shared/types";
 
 const COMFY_WORKFLOW_EXTENSION_SET = new Set<string>(COMFY_WORKFLOW_EXTENSIONS);
 
 /** How a box that did not run, or ran switched off, reads; one that ran carries no flag. */
-export const PASS_NOT_RUN: Record<ComfyPassStatus, { flag: string; status: string } | null> = {
+export const PASS_NOT_RUN: Record<ComfyPassStatus, { flag: string; reason: string } | null> = {
   ran: null,
-  switched_off: { flag: "Skipped — switched off", status: "skipped" },
-  bypassed: { flag: "Bypassed", status: "bypassed" },
-  disabled: { flag: "Off", status: "off" },
+  switched_off: { flag: "Skipped", reason: "Switched off in the workflow" },
+  bypassed: { flag: "Bypassed", reason: "Bypassed in the workflow" },
+  disabled: { flag: "Off", reason: "Switched off in its own settings" },
 };
+
+const MATCH_PROPERTY_LABELS: Record<ComfyMatchProperty, string> = {
+  size: "size",
+  aspect_ratio: "aspect ratio",
+  length: "length",
+};
+
+/** "a", "a and b", "a, b and c". */
+function joinWords(words: string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+const propertyWords = (properties: ComfyMatchProperty[]) =>
+  joinWords(properties.map((property) => MATCH_PROPERTY_LABELS[property]));
+
+/** One line under an output's name in the menu: how it relates to the file, and its node. */
+export function outputHint(branch: ComfyOutputBranch, likely: boolean): string {
+  const relation = likely
+    ? "Likely made this file"
+    : branch.is_preview
+      ? "Preview"
+      : branch.mismatches.length > 0
+        ? `Name matches, ${propertyWords(branch.mismatches)} ${branch.mismatches.length > 1 ? "differ" : "differs"}`
+        : branch.matches_filename
+          ? "Name matches"
+          : null;
+  return [relation, `node ${branch.node_id}`].filter(Boolean).join(", ");
+}
+
+/** Whether an output made the file, in a sentence, and what says so. */
+export function outputStatement(
+  branch: ComfyOutputBranch,
+  { likely, only, matchedBy }: { likely: boolean; only: boolean; matchedBy: ComfyMatchProperty[] },
+): string {
+  if (likely) {
+    const words = joinWords(["name", ...matchedBy.map((entry) => MATCH_PROPERTY_LABELS[entry])]);
+    const verb = matchedBy.length > 0 ? "match" : "matches";
+    return `${words[0].toUpperCase()}${words.slice(1)} ${verb}, so this output likely made the file.`;
+  }
+  if (branch.mismatches.length > 0) {
+    const verb = branch.mismatches.length > 1 ? "differ" : "differs";
+    return `The name matches, but the ${propertyWords(branch.mismatches)} ${verb} from the file.`;
+  }
+  if (branch.matches_filename) return "The name matches, but so does another output's.";
+  if (branch.is_preview) return "A preview. ComfyUI did not save this one.";
+  if (!only) return "Nothing links this output to the file.";
+  return branch.filename || branch.filename_prefix
+    ? "The only output, though its name differs from the file's."
+    : "The only output. Its file name was not recorded, so it cannot be checked.";
+}
 
 /** A file path as its folder, separator included, and its name. */
 export function splitPath(path: string): { folder: string; name: string } {

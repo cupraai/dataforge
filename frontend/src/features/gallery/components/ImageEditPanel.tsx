@@ -20,7 +20,7 @@ import {
   iconSliders,
   iconSwatchBook,
 } from "@/shared/icons";
-import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
+import { formatDimensions, formatMegapixelsPrecise } from "@/shared/lib/format";
 import { AdjustTools } from "./AdjustTools";
 import {
   ApplyProgress,
@@ -214,7 +214,7 @@ export function ImageEditPanel({
           <OutputSummary
             from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
             to={formatDimensions(edit.outputWidth, edit.outputHeight)}
-            detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
+            detail={formatMegapixelsPrecise(edit.outputWidth, edit.outputHeight)}
           />
         ) : (
           <OutputNote>The tools load with the image.</OutputNote>

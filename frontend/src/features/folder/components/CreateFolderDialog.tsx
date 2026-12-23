@@ -1,6 +1,6 @@
 import { Field, TextInput } from "@/shared/ui/Field";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { DialogActions } from "@/shared/ui/Dialog";
 
 interface CreateFolderDialogProps {
@@ -19,7 +19,6 @@ export function CreateFolderDialog({
   onCancel,
 }: CreateFolderDialogProps) {
   const [name, setName] = useState("");
-  const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const trimmedName = name.trim();
@@ -35,41 +34,25 @@ export function CreateFolderDialog({
       confirmDisabled={!canSubmit}
       unsavedChanges={name !== ""}
       title="New folder"
-      description={
-        <>
-          Create a subfolder in <strong>{parentLabel}</strong>.
-        </>
-      }
-      panelClassName="create-folder-dialog"
       busy={busy}
       onConfirm={handleConfirm}
       onClose={onCancel}
       initialFocusRef={inputRef}
-      describedById={error ? errorId : undefined}
-      footer={
-        <DialogActions confirmLabel="Create folder" busyLabel="Creating..." onCancel={onCancel} />
-      }
+      footer={<DialogActions confirmLabel="Create" busyLabel="Creating..." onCancel={onCancel} />}
     >
-      <Field label="Folder name">
+      <Field label="Name" hint={`In ${parentLabel}`} error={error}>
         {(control) => (
           <TextInput
             {...control}
             ref={inputRef}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. Landscapes"
             disabled={busy}
             autoComplete="off"
             spellCheck={false}
           />
         )}
       </Field>
-
-      {error && (
-        <p id={errorId} className="dialog__error" role="alert">
-          {error}
-        </p>
-      )}
     </GuardedDialog>
   );
 }

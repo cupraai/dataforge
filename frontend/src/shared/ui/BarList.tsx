@@ -1,4 +1,5 @@
 import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
 
 export interface BarListRow {
   id: string;
@@ -38,7 +39,7 @@ export function BarList({ rows, picked, onPick, max, label, className }: BarList
                 style={{ width: widthPercent }}
               />
             </span>
-            <span className="bar-list__count">{row.count.toLocaleString()}</span>
+            <span className="bar-list__count">{formatCount(row.count)}</span>
           </>
         );
 

@@ -1,4 +1,4 @@
-"""Check that stylesheets size type and round corners from the scale tokens."""
+"""Check that stylesheets size type, round corners and set lines from the scale tokens."""
 
 from __future__ import annotations
 
@@ -12,9 +12,16 @@ STYLES = ROOT / "frontend" / "src" / "styles"
 EXEMPT_DIRS = ("abstracts/", "tokens/")
 
 _FONT_SIZE = re.compile(r"(?<![\w$-])font-size\s*:\s*([^;{}]+);")
-_ALLOWED = re.compile(r"^(?:var\(--text-[\w-]+\)|\$[\w-]+|inherit|100%)$")
+_ALLOWED = re.compile(
+    r"^(?:var\(--text-[\w-]+\)|\$[\w-]+|inherit|100%"
+    # Text drawn on a picture grows with it.
+    r"|calc\(var\(--[\w-]+\) \* 100cq[hw]\))$"
+)
 _RADIUS = re.compile(r"(?<![\w$-])border(?:-[a-z]+)*-radius\s*:\s*([^;{}]+);")
 _RADIUS_PART = re.compile(r"^(?:var\(--radius(?:-[\w-]+)?\)|\$[\w-]+|0|50%|inherit|[12]px)$")
+_LINE_HEIGHT = re.compile(r"(?<![\w$-])line-height\s*:")
+# Rounds every element's line from `--line`, so text sits on whole pixels.
+_LINE_HEIGHT_HOME = "styles/base/_typography.scss"
 _LINE_COMMENT = re.compile(r"(?<!:)//.*$")
 
 
@@ -30,6 +37,8 @@ def problems_in(relative: str, source: str) -> list[str]:
             value = match.group(1).strip()
             if not all(_RADIUS_PART.match(part) for part in value.split()):
                 found.append(f"{relative}:{number}: radius {value!r}; use a var(--radius-*) token")
+        if _LINE_HEIGHT.search(code) and relative != _LINE_HEIGHT_HOME:
+            found.append(f"{relative}:{number}: line-height; set `--line` instead")
     return found
 
 
@@ -48,7 +57,7 @@ def main() -> int:
     for problem in found:
         print(problem)
     if found:
-        print(f"\n{len(found)} value(s) off the type or radius scale.", file=sys.stderr)
+        print(f"\n{len(found)} value(s) off the type, radius or line scale.", file=sys.stderr)
         return 1
     return 0
 

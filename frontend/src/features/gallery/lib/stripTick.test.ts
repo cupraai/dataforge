@@ -24,7 +24,7 @@ describe("galleryItemToStripTick", () => {
         quality_findings: [{ check: "dark", severity: "error", message: "Too dark." }],
       }),
     );
-    expect(errorQuality.tone).toBe("bad");
+    expect(errorQuality.tone).toBe("attn");
 
     const issue = galleryItemToStripTick(
       mediaItem("issue.png", HOME_PATH, { description: "Lake", has_issue_file: true }),

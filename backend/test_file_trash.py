@@ -7,7 +7,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import ANY
+from unittest.mock import ANY, patch
 
 from file_trash import (
     delete_empty_dir,
@@ -114,6 +114,30 @@ class RecycleBinTests(unittest.TestCase):
 
             media.unlink()
             self.assertTrue(restore_from_trash(media))
+
+
+@unittest.skipUnless(sys.platform == "win32", "Drive types are a Windows concern")
+class DriveWithoutRecycleBinTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.enterContext(private_trash())
+
+    def test_a_delete_there_is_final_and_says_so(self) -> None:
+        for kind in ("network", "removable", None):
+            with (
+                self.subTest(kind=kind),
+                TempMediaFolder() as root,
+                patch("file_trash.drive_kind", return_value=kind),
+            ):
+                media = write_media(root, "sunset.png")
+
+                self.assertFalse(trash_available(root))
+                self.assertFalse(delete_path(media))
+                self.assertFalse(media.exists())
+
+    def test_a_fixed_drive_has_one(self) -> None:
+        with patch("file_trash.drive_kind", return_value="fixed") as asked:
+            self.assertTrue(trash_available(Path("C:\\Data\\set")))
+        asked.assert_called_once_with("C:\\")
 
 
 @unittest.skipUnless(IS_LINUX, "the freedesktop trash is a Linux concern")

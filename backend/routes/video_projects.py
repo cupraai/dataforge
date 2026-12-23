@@ -396,11 +396,14 @@ def video_project_filmstrip(
     end: float = Query(..., gt=0.0),
     count: int = Query(6, ge=1),
     height: int = Query(48, ge=1),
+    original: bool = Query(False, description="Show the untouched original of an edited file"),
     v: str | None = Query(None, description="Client cache-busting token"),
 ) -> Response:
     media = _editor_source(path)
     if source_kind_for(media) != "video":
         raise HTTPException(status_code=400, detail="Only a video has a filmstrip")
+    if original:
+        media = original_path_for(media)
     return _timeline_picture(
         lambda executable: filmstrip(executable, media, start, max(end, start), count, height)
     )

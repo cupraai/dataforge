@@ -14,15 +14,15 @@ DataForge shows the runs of [Ostris AI-Toolkit](https://github.com/ostris/ai-too
 ## Connect AI-Toolkit
 
 1. Start AI-Toolkit.
-2. Open **Settings > Integrations**.
+2. Open **Settings > Integrations > Training**.
 3. Enter its origin in **AI-Toolkit URL**. The default is `http://127.0.0.1:8675`.
-4. Use **Test connection**, then **Save**.
+4. Use **Test connection**.
 
 ### Variables
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `OSTRIS_BASE_URL` | `http://127.0.0.1:8675` | Settings > Integrations | AI-Toolkit's HTTP(S) origin |
+| `OSTRIS_BASE_URL` | `http://127.0.0.1:8675` | Settings > Integrations > Training | AI-Toolkit's HTTP(S) origin |
 | `OSTRIS_TOOLKIT_ROOT` | unset | env | AI-Toolkit's installation folder, where **Stop** looks for its database |
 
 Environment changes need a restart, and a value saved in Settings wins; see [How settings are loaded](configuration.md#how-settings-are-loaded).
@@ -68,6 +68,6 @@ If AI-Toolkit does not finish the save within 30 minutes, DataForge says so and 
 
 ## Troubleshooting
 
-- **AI-Toolkit offline.** **Activity > Training** shows no AI-Toolkit section. Start AI-Toolkit or check its URL under **Settings > Integrations**.
+- **AI-Toolkit offline.** **Activity > Training** shows no AI-Toolkit section. Start AI-Toolkit or check its URL under **Settings > Integrations > Training**.
 - **Stop cannot find the database.** The checkpoint is saved, but the run keeps training. Set [`OSTRIS_TOOLKIT_ROOT`](#variables), or stop the run in AI-Toolkit.
 - **No samples.** Check that the run's configuration enables sampling, that the run has reached a sample step, and that DataForge can read AI-Toolkit's training folder.

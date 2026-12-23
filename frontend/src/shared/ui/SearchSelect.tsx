@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useSearchPopup } from "@/shared/hooks/useSearchPopup";
 import { iconCheck, iconChevronDown, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
@@ -108,7 +108,7 @@ export function SearchSelect({
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         className="search-select__panel"
         role="dialog"

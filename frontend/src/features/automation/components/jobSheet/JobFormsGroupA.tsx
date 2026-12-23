@@ -1,4 +1,5 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
+import { CaptionSampleDiff } from "@/features/automation/components/jobSheet/CaptionSampleDiff";
 import { useQueryClient } from "@tanstack/react-query";
 import { previewCaptionEdits } from "@/features/automation/api/jobs";
 import { visionModelLabel, type VisionLlmInfo } from "@/features/automation/api/visionLlm";
@@ -43,10 +44,9 @@ import {
   iconRows3,
   iconSparkles,
 } from "@/shared/icons";
-import { diffCaptionWords } from "@/shared/lib/captionWordDiff";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
+import {} from "@/shared/lib/jsonCaption";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import type {
   CaptionBackupCompareSample,
@@ -61,7 +61,7 @@ import type {
   VideoFrameRate,
 } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { CaptionDiffView, type CaptionDiffLayout } from "@/shared/ui/CaptionWordDiff";
+import type { CaptionDiffLayout } from "@/shared/ui/CaptionWordDiff";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextArea, TextInput } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";
@@ -167,7 +167,7 @@ function ThinkingControls({
         </div>
         {!visionReady ? (
           <div
-            className="thinking-choice__loading skeleton-shimmer"
+            className="thinking-choice__loading"
             role="status"
             aria-label="Loading the model's thinking choices..."
           />
@@ -451,17 +451,12 @@ export function ReplaceCaptionsSample({
   const remaining = Math.max(0, preview.matched - preview.samples.length);
   return (
     <div className="job-diffs">
-      {preview.samples.map((sample) => {
-        const json = isJsonCaption(sample.before, null) || isJsonCaption(sample.after, null);
-        const before = json ? readableJson(sample.before) : sample.before;
-        const after = json ? readableJson(sample.after) : sample.after;
-        return (
-          <div key={sample.name} className="job-diff-row">
-            <b className="job-diff-row__name">{sample.name}</b>
-            <CaptionDiffView segments={diffCaptionWords(before, after)} json={json} />
-          </div>
-        );
-      })}
+      {preview.samples.map((sample) => (
+        <div key={sample.name} className="job-diff-row">
+          <b className="job-diff-row__name">{sample.name}</b>
+          <CaptionSampleDiff before={sample.before} after={sample.after} />
+        </div>
+      ))}
       {remaining > 0 && <p className="job-sample-note">and {formatCount(remaining)} more...</p>}
     </div>
   );
@@ -621,22 +616,16 @@ export function EditCaptionsDryRunSample({
       )}
       {result && result.samples.length > 0 && (
         <div className="job-diffs">
-          {result.samples.map((sample) => {
-            const afterText = sample.after ?? "";
-            const json = isJsonCaption(sample.before, null) || isJsonCaption(afterText, null);
-            const before = json ? readableJson(sample.before) : sample.before;
-            const after = json ? readableJson(afterText) : afterText;
-            return (
-              <div key={sample.name} className="job-diff-row">
-                <b className="job-diff-row__name">{sample.name}</b>
-                {sample.error ? (
-                  <p className="field__hint field__hint--error">{sample.error}</p>
-                ) : (
-                  <CaptionDiffView segments={diffCaptionWords(before, after)} json={json} />
-                )}
-              </div>
-            );
-          })}
+          {result.samples.map((sample) => (
+            <div key={sample.name} className="job-diff-row">
+              <b className="job-diff-row__name">{sample.name}</b>
+              {sample.error ? (
+                <p className="field__hint field__hint--error">{sample.error}</p>
+              ) : (
+                <CaptionSampleDiff before={sample.before} after={sample.after ?? ""} />
+              )}
+            </div>
+          ))}
         </div>
       )}
       {result && result.samples.length === 0 && (
@@ -1191,41 +1180,35 @@ export function RestoreCaptionsSample({
       )}
 
       <div className="job-diffs">
-        {filtered.map((sample) => {
-          const json =
-            isJsonCaption(sample.current ?? "", null) || isJsonCaption(sample.backup, null);
-          const before = json ? readableJson(sample.current ?? "") : (sample.current ?? "");
-          const after = json ? readableJson(sample.backup) : sample.backup;
-          return (
-            <div key={sample.path} className="job-diff-row">
-              <div className="job-diff-row__head">
-                <b className="job-diff-row__name">{sample.name}</b>
-                {canRestoreOne && !sample.error && (
-                  <Button
-                    size="xs"
-                    variant="text"
-                    icon={iconArchiveRestore}
-                    busy={restoringPath === sample.path}
-                    disabled={restoringPath !== null}
-                    onClick={() => void handleRestoreOne(sample)}
-                  >
-                    Restore
-                  </Button>
-                )}
-              </div>
-              {sample.error ? (
-                <p className="field__hint field__hint--error">{sample.error}</p>
-              ) : (
-                <CaptionDiffView
-                  segments={diffCaptionWords(before, after)}
-                  layout={layout}
-                  emptySideLabel="No caption"
-                  json={json}
-                />
+        {filtered.map((sample) => (
+          <div key={sample.path} className="job-diff-row">
+            <div className="job-diff-row__head">
+              <b className="job-diff-row__name">{sample.name}</b>
+              {canRestoreOne && !sample.error && (
+                <Button
+                  size="xs"
+                  variant="text"
+                  icon={iconArchiveRestore}
+                  busy={restoringPath === sample.path}
+                  disabled={restoringPath !== null}
+                  onClick={() => void handleRestoreOne(sample)}
+                >
+                  Restore
+                </Button>
               )}
             </div>
-          );
-        })}
+            {sample.error ? (
+              <p className="field__hint field__hint--error">{sample.error}</p>
+            ) : (
+              <CaptionSampleDiff
+                before={sample.current ?? ""}
+                after={sample.backup}
+                whole
+                layout={layout}
+              />
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );

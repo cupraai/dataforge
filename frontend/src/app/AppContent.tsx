@@ -105,6 +105,7 @@ export function AppContent() {
     subfolders,
     filteredSubfolders,
     items,
+    orderedItems,
     reviewItems,
     reviewPaths,
     reviewScope,
@@ -117,6 +118,7 @@ export function AppContent() {
     reviewGalleryItemQuality,
     refreshFolder,
     totalReviewCount,
+    folderReviewCount,
     navigateTo,
     showFolderUnderEditor,
     createFolder,
@@ -148,8 +150,6 @@ export function AppContent() {
     selectedPaths,
     visibleSelectedPaths,
     visibleSelectedCount,
-    enterSelectionMode,
-    exitSelectionMode,
     handleToggleSelectPath,
     handleExtendSelectionTo,
     clearSelectedPaths,
@@ -334,6 +334,11 @@ export function AppContent() {
     if (query.hasActiveSearch) query.setSearchQuery("");
   }, [query]);
 
+  const showAllForReview = useCallback(() => {
+    clearSelectedPaths();
+    handleResetAllFilters();
+  }, [clearSelectedPaths, handleResetAllFilters]);
+
   const handleAutoCaptionSingle = useCallback(
     (item: GalleryItem) => {
       automation.requestStart("auto_caption", [item.path], "selected");
@@ -357,8 +362,6 @@ export function AppContent() {
         selectedPaths={selectedPaths}
         visibleSelectedPaths={visibleSelectedPaths}
         visibleSelectedCount={visibleSelectedCount}
-        enterSelectionMode={enterSelectionMode}
-        exitSelectionMode={exitSelectionMode}
         toggleSelectedPath={handleToggleSelectPath}
         extendSelectionTo={handleExtendSelectionTo}
         clearSelectedPaths={clearSelectedPaths}
@@ -404,6 +407,7 @@ export function AppContent() {
                   onSelectTab={(nextTab) => void selectTab(nextTab)}
                   fileCount={items.length}
                   reviewCount={totalReviewCount}
+                  reviewTotal={folderReviewCount}
                   onNavigate={navigateTo}
                   onOpenQuickActions={quickAction.show}
                   automation={automation.actions}
@@ -558,7 +562,7 @@ export function AppContent() {
                   {!starredView && folder && activeTab === "statistics" && (
                     <Suspense fallback={null}>
                       <FolderStatisticsView
-                        items={items}
+                        items={orderedItems}
                         onOpenItem={openStatsItem}
                         onShowUncaptioned={() => {
                           query.setFilter("uncaptioned");
@@ -607,7 +611,7 @@ export function AppContent() {
                     <FolderReviewView
                       folderPath={folder.path}
                       loading={loading}
-                      allItems={items}
+                      allItems={orderedItems}
                       items={reviewItems}
                       reviewPaths={reviewPaths}
                       queue={reviewQueue}
@@ -615,6 +619,8 @@ export function AppContent() {
                       onConsumeFocusPath={consumeReviewFocusPath}
                       onSelectQueue={(queue) => void selectTab("review", { queue, replace: true })}
                       scope={reviewScope}
+                      folderCount={folderReviewCount}
+                      onShowAll={showAllForReview}
                       counts={reviewCounts}
                       onCaptionSaved={gallery.onCaptionSaved}
                       onItemsDeleted={gallery.onGalleryItemsDeleted}
@@ -641,11 +647,17 @@ export function AppContent() {
                       onAutoCaptionItem={!starredView ? handleAutoCaptionSingle : undefined}
                       suspended={editorRequest !== null || Boolean(automation.jobSheet)}
                       onGenerateFromWorkflow={automation.openEmbeddedGenerate}
+                      onShowcaseModel={
+                        starredView
+                          ? undefined
+                          : () => automation.actions.onOpenJobSheet?.("comfy_showcase")
+                      }
                       onToggleStar={stars.toggleStar}
                       onShowInFolder={starredView ? showInFolder : undefined}
                       currentFolder={itemFolder}
                       onCaptionSaved={gallery.onCaptionSaved}
                       selected={selectedPaths.has(gallery.itemDialog.selectedPath!)}
+                      selecting={selectedPaths.size > 0}
                       onToggleSelect={handleToggleSelectPath}
                     />
                   </Suspense>

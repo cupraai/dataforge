@@ -1,4 +1,4 @@
-import { qualityCheckLabel, worstQualitySeverity } from "@/features/gallery/lib/quality";
+import { qualityCheckLabel } from "@/features/gallery/lib/quality";
 import { iconOctagonAlert } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { GalleryItem } from "@/shared/types";
@@ -17,7 +17,7 @@ interface QualityFindingsProps {
   onReview?: () => void;
 }
 
-/** The open file's quality findings, in the tone of the worst. */
+/** The open file's quality findings; only the symbol of a problem is red. */
 export function QualityFindings({
   item,
   keeping,
@@ -27,14 +27,12 @@ export function QualityFindings({
   onReview,
 }: QualityFindingsProps) {
   const findings = item.quality_findings;
-  const severity = worstQualitySeverity(findings);
   const summary =
     findings.length === 1 ? "1 quality finding" : `${findings.length} quality findings`;
 
   return (
     <FindingsCard
       label={`Quality findings for ${item.name}`}
-      tone={severity === "error" ? "error" : "warning"}
       summary={summary}
       actions={
         <>

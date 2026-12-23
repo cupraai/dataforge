@@ -3,6 +3,7 @@ import type { TabListState } from "@/shared/hooks/useTabList";
 import { useSlidingIndicator } from "@/shared/hooks/useSlidingIndicator";
 import type { AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 
 export interface TabItem {
@@ -10,6 +11,8 @@ export interface TabItem {
   icon?: AppIcon;
   /** Count shown beside the label in tabular digits when truthy. */
   count?: number;
+  /** What `count` is a part of, read "3 of 27"; also shows a count of zero. */
+  total?: number;
   /** Attention tone for counts that ask for work (e.g. Review queue count). */
   countTone?: "attn";
   /** A dot after the label, also read out: "unsaved" edits, or edits already "changed". */
@@ -55,7 +58,7 @@ export function TabList<T extends string>({
     >
       <span className="tab-list__bar" aria-hidden="true" />
       {tabs.ids.map((id) => {
-        const { label: name, icon, count, countTone, mark } = item(id);
+        const { label: name, icon, count, total, countTone, mark } = item(id);
         return (
           <button
             key={id}
@@ -66,16 +69,28 @@ export function TabList<T extends string>({
           >
             {icon && <Icon icon={icon} className="tab-list__icon" />}
             {name}
-            {count !== undefined && count > 0 && (
+            {count !== undefined && (count > 0 || total !== undefined) && (
               <>
                 {" "}
                 <span
                   className={classNames(
                     "tab-list__count",
-                    countTone && `tab-list__count--${countTone}`,
+                    count > 0 && countTone && `tab-list__count--${countTone}`,
                   )}
                 >
-                  {count.toLocaleString()}
+                  {total === undefined ? (
+                    formatCount(count)
+                  ) : (
+                    <>
+                      <span
+                        className="tab-list__part"
+                        style={{ minWidth: `${formatCount(total).length}ch` }}
+                      >
+                        {formatCount(count)}
+                      </span>
+                      <span className="tab-list__total"> of {formatCount(total)}</span>
+                    </>
+                  )}
                 </span>
               </>
             )}

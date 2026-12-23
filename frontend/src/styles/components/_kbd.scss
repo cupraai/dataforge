@@ -14,14 +14,14 @@
   font-family: var(--font-sans);
   font-size: var(--text-2xs);
   font-weight: var(--font-medium);
-  line-height: 1rem;
+  --line: 1rem;
   text-align: center;
   white-space: nowrap;
 
   &__icon {
     // One line box tall, so an icon cap matches a lettered cap beside it.
-    width: calc(var(--leading-snug) * 1em);
-    height: calc(var(--leading-snug) * 1em);
+    width: var(--leading-snug);
+    height: var(--leading-snug);
     padding: 0.1em;
     --icon-stroke: 1.333px;
   }
@@ -50,6 +50,13 @@
 
   &__or {
     color: var(--text-subtle);
+  }
+}
+
+// A phone has no such keys. The shortcuts dialog, which is about them, keeps its caps.
+@media (max-width: 719px) {
+  .shortcut-keys:not(:has(> .shortcut-keys__text)) {
+    display: none;
   }
 }
 

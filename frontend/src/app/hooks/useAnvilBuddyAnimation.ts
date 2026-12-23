@@ -74,12 +74,14 @@ function playEvery(minMs: number, maxMs: number, play: () => void): () => void {
 /**
  * The sidebar anvil buddy's animation: `bonk` plays when it is pressed and `perk` when the pointer
  * moves onto it. Now and then it plays an idle of its own, and blinks briefly in between. A blink
- * never interrupts a play, an idle interrupts only a blink, and a perk all but a bonk.
+ * never interrupts a play, an idle interrupts only a blink, and a perk all but a bonk. While
+ * `asleep` it only sleeps, until a pointer wakes it for one play.
  */
-export function useAnvilBuddyAnimation() {
+export function useAnvilBuddyAnimation({ asleep = false }: { asleep?: boolean } = {}) {
   const [animation, setAnimation] = useState<AnvilBuddyAnimation | null>(null);
 
   useEffect(() => {
+    if (asleep) return;
     let previous: AnvilBuddyIdleAnimation | null = null;
     const stopIdles = playEvery(ANVIL_BUDDY_IDLE_MIN_MS, ANVIL_BUDDY_IDLE_MAX_MS, () => {
       const next = pickIdleAnimation(previous);
@@ -95,7 +97,7 @@ export function useAnvilBuddyAnimation() {
       stopIdles();
       stopBlinks();
     };
-  }, []);
+  }, [asleep]);
 
   // Setting "bonk" again mid-bonk changes nothing, so the strike plays out instead of restarting.
   const bonk = useCallback(() => setAnimation("bonk"), []);
@@ -105,5 +107,5 @@ export function useAnvilBuddyAnimation() {
     [],
   );
   const done = useCallback(() => setAnimation(null), []);
-  return { animation, bonk, perk, done };
+  return { animation: animation ?? (asleep ? ("sleep" as const) : null), bonk, perk, done };
 }

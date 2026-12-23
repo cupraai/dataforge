@@ -16,11 +16,13 @@ describe("useCaptionBackup", () => {
     vi.spyOn(api, "fetchCaptionBackup").mockResolvedValue({
       exists: true,
       description: "Backed up caption.",
+      created_at: "2026-03-10T10:00:00+00:00",
     });
 
     const { result } = renderHookWithQueryClient(() => useCaptionBackup(MEDIA_PATH, true));
 
     await waitFor(() => expect(result.current.backup).toBe("Backed up caption."));
+    expect(result.current.createdAt).toBe("2026-03-10T10:00:00+00:00");
   });
 
   it("stays null when the folder has no backup of the file", async () => {
@@ -41,7 +43,7 @@ describe("useCaptionBackup", () => {
     const { result } = renderHookWithQueryClient(() => useCaptionBackup(MEDIA_PATH, false));
 
     expect(fetchBackup).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ backup: null, pending: false });
+    expect(result.current).toEqual({ backup: null, createdAt: null, pending: false });
   });
 
   it("drops the previous file's backup while the next one loads", async () => {
@@ -62,7 +64,7 @@ describe("useCaptionBackup", () => {
     vi.spyOn(api, "fetchCaptionBackup").mockResolvedValue({ exists: false, description: null });
     rerender({ path: `${HOME_PATH}\\harbour.png` });
 
-    expect(result.current).toEqual({ backup: null, pending: true });
+    expect(result.current).toEqual({ backup: null, createdAt: null, pending: true });
     await waitFor(() => expect(result.current.pending).toBe(false));
     expect(result.current.backup).toBeNull();
   });

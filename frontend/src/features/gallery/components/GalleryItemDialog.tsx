@@ -2,6 +2,7 @@ import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { Button } from "@/shared/ui/Button";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
+import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import {
@@ -23,7 +24,6 @@ import { DialogShell } from "@/shared/ui/DialogShell";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { useDialogNavigationDraft } from "@/shared/hooks/useDialogNavigationDraft";
 import { DialogSuspendedContext } from "@/shared/ui/dialogSuspendedContext";
-import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/shared/lib/captionSidecar";
 import {
   galleryItemMediaUrl,
   galleryItemWaveformUrl,
@@ -53,12 +53,13 @@ import {
   iconChevronLeft,
   iconChevronRight,
   iconClapperboard,
-  iconCopyPlus,
-  iconExpand,
+  iconFiles,
+  iconMaximize2,
   iconFolderInput,
   iconFolderOpen,
   iconMinimize2,
-  iconPencilLine,
+  iconModel,
+  iconTextCursorInput,
   iconSliders,
   iconStar,
   iconTrash2,
@@ -106,9 +107,10 @@ import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import { classNames } from "@/shared/lib/classNames";
 import {
   formatCount,
-  formatDurationSeconds,
+  formatDimensions,
+  formatDurationPrecise,
   formatFileSize,
-  formatMegapixels,
+  formatMegapixelsPrecise,
   formatModifiedAt,
 } from "@/shared/lib/format";
 import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
@@ -122,10 +124,13 @@ import { GalleryItemCaption } from "./GalleryItemCaption";
 import { FileRenameDialog } from "./FileRenameDialog";
 import { InspectorComfySummary } from "./InspectorComfySummary";
 import { InspectorFilmstrip } from "./InspectorFilmstrip";
-import { ModelInfoStage, ModelMetadataList } from "./ModelInfoPanel";
+import { useModelInfo } from "@/features/gallery/hooks/useModelInfo";
+import { modelKindLabel } from "@/features/gallery/lib/modelKind";
+import { ModelFactRows, ModelMetadata, ModelSummary } from "./ModelInfoPanel";
 import { QualityFindings } from "./QualityFindings";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
+import { DeleteFilesDialog } from "./DeleteFilesDialog";
 import { TransferMediaDialog } from "./TransferMediaDialog";
 import { FrameCaptureBar } from "./FrameCaptureBar";
 import { CropOverlay } from "./CropOverlay";
@@ -158,7 +163,6 @@ import { applyRememberedSound, rememberSound } from "@/features/gallery/lib/vide
 import { useVideoEditorLauncher } from "@/features/videoEditor/context/VideoEditorContext";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNotify } from "@/shared/notifications/notifications";
-import { trashName } from "@/shared/lib/platform";
 
 const NO_BOXES: readonly IdeogramBox[] = [];
 
@@ -193,12 +197,16 @@ interface GalleryItemDialogProps {
   onAutoCaptionItem?: (item: GalleryItem) => void;
   /** Offered in the ComfyUI workflow dialog and summary for an output that can generate. */
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
+  /** Opens the LoRA showcase from a LoRA's own page. */
+  onShowcaseModel?: () => void;
   /** The star stays hidden without it; S toggles it too. */
   onToggleStar?: (item: GalleryItem) => void;
   /** Set where the file is shown away from its folder, as in the Starred gallery. */
   onShowInFolder?: (item: GalleryItem) => void;
   /** Whether the open item is in the gallery selection; X toggles it when this is given. */
   selected?: boolean;
+  /** Whether any file of the gallery is selected. */
+  selecting?: boolean;
   onToggleSelect?: (path: string) => void;
   focusView?: boolean;
   onFocusViewChange?: (focus: boolean) => void;
@@ -254,9 +262,11 @@ export function GalleryItemDialog({
   onReviewQuality,
   onAutoCaptionItem,
   onGenerateFromWorkflow,
+  onShowcaseModel,
   onToggleStar,
   onShowInFolder,
   selected = false,
+  selecting = false,
   onToggleSelect,
   focusView = true,
   onFocusViewChange,
@@ -298,6 +308,7 @@ export function GalleryItemDialog({
     index: number | null;
   } | null>(null);
   const activeBox = activeElement?.path === itemPath ? activeElement.index : null;
+  const [hotBox, setHotBox] = useState<number | null>(null);
   const handleActiveElementChange = useCallback(
     (nextIndex: number | null) => setActiveElement({ path: itemPath, index: nextIndex }),
     [itemPath],
@@ -327,12 +338,15 @@ export function GalleryItemDialog({
   });
   const { leaving, flushAndLeave: saveAndLeave } = saveLeave;
   const itemIsModel = item ? isModel(item) : false;
+  const modelInfo = useModelInfo(item && itemIsModel ? item : null);
+  const modelArchitecture = modelInfo.status === "ready" ? modelInfo.info.architecture : null;
   const starred = item ? isStarred(item) : false;
   const toggleStar = onToggleStar && item && !itemIsModel ? () => onToggleStar(item) : undefined;
-  const { backup: backupCaption, pending: backupPending } = useCaptionBackup(
-    item?.path,
-    hasCaptionBackup && !itemIsModel,
-  );
+  const {
+    backup: backupCaption,
+    createdAt: backupCreatedAt,
+    pending: backupPending,
+  } = useCaptionBackup(item?.path, hasCaptionBackup && !itemIsModel);
   const captionCompletions = useMemo(() => buildCaptionVocabulary(items), [items]);
 
   // Survives paging, so a review can step through the files without reopening it each time.
@@ -641,7 +655,8 @@ export function GalleryItemDialog({
   useGlobalShortcut(SHORTCUTS.editUndo, () => activeEdit.undoDraft(), draftHistoryKeys);
   useGlobalShortcut(SHORTCUTS.editRedo, () => activeEdit.redoDraft(), draftHistoryKeys);
   const editExpanded = editing || frameCapture.frameMode;
-  const inline = Boolean(onFocusViewChange) && !focusView && !editExpanded;
+  // A model has no picture to give the whole window to.
+  const inline = Boolean(onFocusViewChange) && (!focusView || itemIsModel) && !editExpanded;
   const isFocusView = !inline && !editExpanded;
   const workspaceFocusView = Boolean(onFocusViewChange) && (isFocusView || editing);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -675,6 +690,7 @@ export function GalleryItemDialog({
     flushPendingSave,
     onFocusCaptionOf: setFocusCaptionOf,
     onDelete: fileActions.openDeleteConfirm,
+    selecting,
     onMove: canTransfer ? openMovePicker : undefined,
     onToggleSelect,
     onApplyEdit: editing ? applyEditFromKeys : undefined,
@@ -696,8 +712,9 @@ export function GalleryItemDialog({
 
   useEscapeKey(frameCapture.exitFrameMode, frameCapture.frameMode && !busy && !childOverlayOpen);
   useEscapeKey(exitEditMode, editing && !busy && !childOverlayOpen);
+  // One step back at a time: Focus, then the docked inspector, then the gallery alone.
   useEscapeKey(
-    closeDialog,
+    () => (onFocusViewChange ? onFocusViewChange(false) : closeDialog()),
     workspaceFocusView && !editing && !busy && !childOverlayOpen && !showingBackupDiff,
   );
 
@@ -735,11 +752,13 @@ export function GalleryItemDialog({
         ? "image"
         : null;
 
-  const durationText = formatDurationSeconds(item.duration);
+  const durationText = formatDurationPrecise(item.duration);
   const sizeText = item.size ? formatFileSize(item.size) : null;
   const modifiedText = item.modified_at ? formatModifiedAt(item.modified_at) : null;
   const subtitleParts = [
-    resolution ? `${formatCount(resolution.width)} × ${formatCount(resolution.height)}` : null,
+    itemIsModel ? modelKindLabel(item.model_kind) : null,
+    modelArchitecture,
+    resolution ? formatDimensions(resolution.width, resolution.height) : null,
     durationText || null,
     sizeText,
   ].filter(Boolean);
@@ -822,7 +841,7 @@ export function GalleryItemDialog({
             disabled={busy}
           />
           <IconButton
-            icon={iconCopyPlus}
+            icon={iconFiles}
             label={`Copy ${item.name} to another folder`}
             tooltip="Copy file"
             variant="ghost"
@@ -845,7 +864,7 @@ export function GalleryItemDialog({
       <span className="inspector__vr" aria-hidden="true" />
       {onFocusViewChange && !itemIsModel && (
         <IconButton
-          icon={focusView ? iconMinimize2 : iconExpand}
+          icon={focusView ? iconMinimize2 : iconMaximize2}
           label={focusView ? "Minimize to caption inspector" : "Expand media view"}
           tooltip={focusView ? "Back to the gallery" : "Expand"}
           shortcut={SHORTCUTS.toggleFocusView}
@@ -877,7 +896,14 @@ export function GalleryItemDialog({
     >
       {itemIsVideo ? (
         <>
-          <div className="gallery-item-dialog__video-backdrop">
+          <div
+            className="gallery-item-dialog__video-backdrop"
+            style={
+              resolution
+                ? ({ "--video-aspect": resolution.width / resolution.height } as CSSProperties)
+                : undefined
+            }
+          >
             <video
               key={`${editMode ? `${item.path}#original` : item.path}#${playback.retryKey}`}
               ref={videoRef}
@@ -1009,8 +1035,6 @@ export function GalleryItemDialog({
             preload="metadata"
           />
         </div>
-      ) : itemIsModel ? (
-        <ModelInfoStage item={item} />
       ) : editMode && canEditImageItem ? (
         <ImageEditStage
           edit={imageEdit}
@@ -1036,6 +1060,8 @@ export function GalleryItemDialog({
             <IdeogramBoxOverlay
               boxes={captionBoxes}
               activeIndex={activeBox}
+              hotIndex={hotBox}
+              onHotChange={setHotBox}
               onSelect={handleActiveElementChange}
               onBoxChange={
                 !leaving && !busy && !captionEditor.captionLocked ? handleBoxChange : undefined
@@ -1049,9 +1075,7 @@ export function GalleryItemDialog({
 
   const dockedPreview = (
     <div className="inspector__preview-wrap">
-      {itemIsModel ? (
-        <ModelInfoStage item={item} />
-      ) : itemIsAudio ? (
+      {itemIsAudio ? (
         <div className="inspector__audio">
           <AudioWaveform src={galleryItemWaveformUrl(item)} className="inspector__waveform" />
           <audio
@@ -1122,7 +1146,7 @@ export function GalleryItemDialog({
               }}
             />
             {captionBoxes.length > 0 && (
-              <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} />
+              <IdeogramBoxOverlay boxes={captionBoxes} activeIndex={activeBox} hotIndex={hotBox} />
             )}
           </span>
         </button>
@@ -1132,9 +1156,14 @@ export function GalleryItemDialog({
 
   const inspectorBody = (
     <div className="inspector__scroll">
-      {inline && dockedPreview}
+      {inline && !itemIsModel && dockedPreview}
 
-      <div className="inspector__title">
+      <div className={classNames("inspector__title", itemIsModel && "inspector__title--model")}>
+        {itemIsModel && (
+          <span className="inspector__model-tile" aria-hidden="true">
+            <Icon icon={iconModel} />
+          </span>
+        )}
         <h2 className="inspector__heading" aria-label={item.name}>
           {onRenamed ? (
             <Tooltip content="Rename" shortcut={SHORTCUTS.renameItem}>
@@ -1206,6 +1235,13 @@ export function GalleryItemDialog({
                     label={`Candidate for ${item.name}`}
                     tone="accent"
                     summary="Candidate waiting"
+                    aside={
+                      item.candidate_preset && (
+                        <Tooltip content={item.candidate_preset} whenTruncated>
+                          <span className="findings-card__aside">{item.candidate_preset}</span>
+                        </Tooltip>
+                      )
+                    }
                     actions={
                       <Button
                         size="xs"
@@ -1231,6 +1267,7 @@ export function GalleryItemDialog({
               leaving={leaving}
               autoFocus={focusCaptionOf === item.path}
               backupCaption={backupCaption}
+              backupCreatedAt={backupCreatedAt}
               showingBackupDiff={showingBackupDiff}
               onToggleComparison={() => setComparingBackup((current) => !current)}
               onLeaveComparison={leaveComparison}
@@ -1239,7 +1276,10 @@ export function GalleryItemDialog({
               onSaveAndNext={handleSaveAndNext}
               onNextUncaptioned={onGoTo ? handleNextUncaptioned : undefined}
               canPage={items.length > 0}
+              activeElement={activeBox}
+              hotElement={hotBox}
               onActiveElementChange={handleActiveElementChange}
+              onHotElementChange={setHotBox}
               leaveFailure={
                 saveLeave.failed
                   ? {
@@ -1256,7 +1296,7 @@ export function GalleryItemDialog({
           </>
         )}
 
-        {itemIsModel && <ModelMetadataList item={item} />}
+        {itemIsModel && <ModelSummary item={item} onShowcase={onShowcaseModel} />}
 
         <div className="inspector__disclosures">
           <section className="inspector__disc" aria-label="Details">
@@ -1269,14 +1309,16 @@ export function GalleryItemDialog({
             />
             {detailsOpen && (
               <div id={detailsBodyId} className="inspector__disc-body">
-                <dl className="inspector__facts" aria-label="Media details">
+                <dl
+                  className="inspector__facts"
+                  aria-label={itemIsModel ? "Model details" : "Media details"}
+                >
+                  {itemIsModel && <ModelFactRows item={item} />}
                   {resolution && (
                     <>
                       <div className="inspector__fact">
                         <dt>Dimensions</dt>
-                        <dd>
-                          {formatCount(resolution.width)} × {formatCount(resolution.height)}
-                        </dd>
+                        <dd>{formatDimensions(resolution.width, resolution.height)}</dd>
                       </div>
                       <div className="inspector__fact">
                         <dt>Aspect ratio</dt>
@@ -1284,7 +1326,7 @@ export function GalleryItemDialog({
                       </div>
                       <div className="inspector__fact">
                         <dt>Megapixels</dt>
-                        <dd>{formatMegapixels(resolution.width, resolution.height)}</dd>
+                        <dd>{formatMegapixelsPrecise(resolution.width, resolution.height)}</dd>
                       </div>
                     </>
                   )}
@@ -1375,6 +1417,8 @@ export function GalleryItemDialog({
             )}
           </section>
 
+          {itemIsModel && <ModelMetadata item={item} />}
+
           {hasComfyWorkflow && (
             <InspectorComfySummary
               mediaPath={item.path}
@@ -1423,6 +1467,15 @@ export function GalleryItemDialog({
           busy={otherWorkBusy}
           fileName={item.name}
           stage={mediaStage}
+          frames={
+            videoEdit.sourceWidth > 0 && videoEdit.sourceHeight > 0
+              ? {
+                  path: item.path,
+                  version: mediaCacheKey(item.modified_at, item.size) ?? "",
+                  aspect: videoEdit.sourceWidth / videoEdit.sourceHeight,
+                }
+              : undefined
+          }
           comparing={comparingOriginal}
           onCompareChange={setComparingOriginal}
           onClose={exitEditMode}
@@ -1563,7 +1616,7 @@ export function GalleryItemDialog({
                   />
                   {onRenamed && (
                     <IconButton
-                      icon={iconPencilLine}
+                      icon={iconTextCursorInput}
                       label={`Rename ${item.name}`}
                       tooltip="Rename"
                       shortcut={SHORTCUTS.renameItem}
@@ -1618,6 +1671,7 @@ export function GalleryItemDialog({
                   <IconButton
                     icon={iconX}
                     label="Close"
+                    variant="ghost"
                     tooltip={false}
                     onClick={closeDialog}
                     disabled={busy}
@@ -1673,23 +1727,11 @@ export function GalleryItemDialog({
       {renameDiscard.promptProps && <DiscardChangesDialog {...renameDiscard.promptProps} />}
 
       {fileActions.deleteConfirmOpen && (
-        <ConfirmDialog
-          title="Delete file?"
-          description={
-            <span>
-              This will delete <strong>{item.name}</strong>, any matching caption sidecars (
-              {CAPTION_SIDECAR_EXTENSION_LIST}) in this folder, and the stored original if the file
-              has been edited.
-              <br />
-              Files are moved to the {trashName()}.
-            </span>
-          }
-          confirmLabel="Delete"
-          confirmVariant="danger"
+        <DeleteFilesDialog
+          paths={[item.path]}
+          fileName={item.name}
           busy={fileActions.deleting}
-          onConfirm={() => {
-            void fileActions.confirmDelete();
-          }}
+          onConfirm={() => void fileActions.confirmDelete()}
           onCancel={fileActions.cancelDeleteConfirm}
         />
       )}
@@ -1756,17 +1798,11 @@ export function GalleryItemDialog({
         <TransferMediaDialog
           mode={transferPicker}
           currentFolder={currentFolder}
-          selectedCount={1}
-          description={
-            <>
-              Choose a destination for <strong>{item.name}</strong>.
-            </>
-          }
+          count={1}
+          fileName={item.name}
           busy={transferring !== null}
           onClose={transfer.closeTransferPicker}
-          onSelectDestination={(path) => {
-            transfer.selectDestination(transferPicker, path);
-          }}
+          onSelectDestination={transfer.selectDestination}
         />
       )}
 

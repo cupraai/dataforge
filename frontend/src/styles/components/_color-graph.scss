@@ -112,7 +112,7 @@
     background: color-mix(in srgb, var(--bg-media) 80%, transparent);
     color: var(--text-subtle);
     font-size: var(--text-xs);
-    line-height: 1rem;
+    --line: 1rem;
     pointer-events: none;
     @include tabular-nums;
 

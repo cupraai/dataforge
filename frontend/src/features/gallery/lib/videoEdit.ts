@@ -33,8 +33,6 @@ export const MIN_SPEED = 0.25;
 export const MAX_SPEED = 4;
 /** Typed speeds land on hundredths, as precise as the field shows them. */
 export const SPEED_STEP = 0.01;
-/** 0 mutes; the rest are audio gain, capped at 2x to match backend/schemas.py. */
-export const VOLUME_PRESETS = [0, 0.25, 0.5, 1, 1.5, 2] as const;
 
 /** Output lengths in seconds, the clip lengths video trainers commonly take. */
 export const TRIM_LENGTH_PRESETS = [3, 4, 5, 7, 9] as const;

@@ -4,9 +4,8 @@ import {
   formatParameterCount,
   metadataAsJson,
   metadataEntries,
-  modelBadges,
   modelFacts,
-  modelStem,
+  modelSummary,
 } from "./modelInfo";
 
 function info(overrides: Partial<ModelInfoResponse> = {}): ModelInfoResponse {
@@ -31,32 +30,32 @@ describe("formatParameterCount", () => {
   });
 });
 
-describe("modelBadges", () => {
-  it("names the kind, the architecture and the main precision", () => {
-    expect(modelBadges(info({ kind: "lora", rank: 16, architecture: "qwen_image" }))).toEqual([
-      "LoRA",
-      "qwen_image",
-      "BF16",
-    ]);
-    expect(modelBadges(info({ kind: "lokr", factor: 8 }))).toEqual(["LoKr", "BF16"]);
-    expect(modelBadges(info({ kind: "text_encoder", precision: "INT8 ConvRot" }))).toEqual([
-      "Text encoder",
-      "INT8 ConvRot",
-    ]);
-    expect(modelBadges(info({ precision: "INT8 ConvRot" }))).toEqual(["Weights", "INT8 ConvRot"]);
-    expect(modelBadges(info({ precision: null }))).toEqual(["Weights"]);
+describe("modelSummary", () => {
+  it("says what a LoRA is in one line and leaves out what is not recorded", () => {
+    expect(modelSummary(info({ kind: "lora", rank: 32, architecture: "Qwen-Image" }))).toBe(
+      "LoRA · rank 32 · Qwen-Image",
+    );
+    expect(modelSummary(info({ kind: "text_encoder" }))).toBe("Text encoder");
+    expect(modelSummary(info())).toBe("Weights");
   });
 });
 
 describe("modelFacts", () => {
   it("leaves out what the header does not record", () => {
-    expect(modelFacts(info()).map((fact) => fact.label)).toEqual(["Parameters", "Tensors"]);
+    expect(modelFacts(info()).map((fact) => fact.label)).toEqual([
+      "Kind",
+      "Precision",
+      "Parameters",
+      "Tensors",
+    ]);
   });
 
   it("orders training facts before the weights", () => {
     const facts = modelFacts(info({ step: 1500, epoch: 3, rank: 16, software: "ai-toolkit" }));
 
     expect(facts.map((fact) => [fact.label, fact.value])).toEqual([
+      ["Kind", "Weights"],
+      ["Precision", "BF16"],
       ["Step", "1,500"],
       ["Epoch", "3"],
       ["Rank", "16"],
@@ -64,13 +63,13 @@ describe("modelFacts", () => {
       ["Tensors", "480"],
       ["Trained with", "ai-toolkit"],
     ]);
-    expect(facts[3].title).toBe("18,874,368 parameters");
+    expect(facts[5].title).toBe("18,874,368 parameters");
   });
 
   it("shows a LoKr's factor beside its rank", () => {
     const facts = modelFacts(info({ kind: "lokr", factor: 8, rank: 16 }));
 
-    expect(facts.map((fact) => [fact.label, fact.value]).slice(0, 2)).toEqual([
+    expect(facts.map((fact) => [fact.label, fact.value]).slice(2, 4)).toEqual([
       ["Rank", "16"],
       ["Factor", "8"],
     ]);
@@ -102,11 +101,5 @@ describe("metadataEntries", () => {
     const copied = metadataAsJson({ format: "pt", training_info: '{"step": 1500}' });
 
     expect(JSON.parse(copied)).toEqual({ format: "pt", training_info: { step: 1500 } });
-  });
-});
-
-describe("modelStem", () => {
-  it("drops the extension the header falls back to", () => {
-    expect(modelStem("subject_lora_000001500.safetensors")).toBe("subject_lora_000001500");
   });
 });

@@ -1,0 +1,16 @@
+import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import type { GalleryItem } from "@/shared/types";
+
+// Sorting asks for the same file again and again, and a JSON caption has to be parsed each time.
+const lengths = new WeakMap<GalleryItem, number>();
+
+/** Characters of a caption; a JSON caption counts its description, not its code. 0 without one. */
+export function captionLength(item: GalleryItem): number {
+  if (!item.description) return 0;
+  let length = lengths.get(item);
+  if (length === undefined) {
+    length = captionPreviewText(item.description).length;
+    lengths.set(item, length);
+  }
+  return length;
+}

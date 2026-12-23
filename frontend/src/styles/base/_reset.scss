@@ -1,4 +1,5 @@
 @use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
 
 *,
 *::before,
@@ -27,7 +28,7 @@ body {
 
 button,
 input {
-  font: inherit;
+  @include inherit-font;
 }
 
 // Firefox dims placeholders with opacity on top of the color.
@@ -55,6 +56,6 @@ input[type="number"]::-webkit-outer-spin-button {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: var(--duration-moderate);
-  animation-timing-function: var(--ease-standard);
+  animation-duration: var(--duration-move);
+  animation-timing-function: var(--ease);
 }

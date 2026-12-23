@@ -1,24 +1,15 @@
-import { Button } from "@/shared/ui/Button";
+import { useId, useState } from "react";
 import { useModelInfo } from "@/features/gallery/hooks/useModelInfo";
-import {
-  metadataAsJson,
-  metadataEntries,
-  modelBadges,
-  modelFacts,
-  modelStem,
-} from "@/features/gallery/lib/modelInfo";
-import { modelKindStyle } from "@/features/gallery/lib/modelKind";
+import { metadataAsJson, metadataEntries, modelFacts } from "@/features/gallery/lib/modelInfo";
+import { canShowcase } from "@/features/gallery/lib/modelKind";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
-import { iconCheck, iconCopy } from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
-import { Badge } from "@/shared/ui/Badge";
-import { Icon } from "@/shared/ui/Icon";
-import { Tooltip } from "@/shared/ui/Tooltip";
+import { iconCheck, iconCopy, iconImages } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { DisclosureButton } from "@/shared/ui/Disclosure";
+import { Tooltip } from "@/shared/ui/Tooltip";
 
 type ModelItem = Pick<GalleryItem, "path" | "name" | "modified_at" | "size" | "model_kind">;
-
-const SKELETON_FACTS = 4;
 
 function TriggerWord({ word }: { word: string }) {
   const { copyState, copyText } = useCopyFeedback();
@@ -28,8 +19,7 @@ function TriggerWord({ word }: { word: string }) {
   return (
     <li>
       <Button
-        size="xs"
-        className="model-overview__trigger"
+        size="sm"
         iconEnd={copied ? iconCheck : iconCopy}
         feedback={copyState}
         onClick={() => void copyText(word)}
@@ -41,153 +31,122 @@ function TriggerWord({ word }: { word: string }) {
               : `Copy the trigger word ${word}`
         }
       >
-        <span className="model-overview__trigger-text">{word}</span>
+        <span className="model-info__trigger">{word}</span>
       </Button>
     </li>
   );
 }
 
-/** The model at a glance on the stage: what it is, how to prompt it, and how it was trained. */
-export function ModelInfoStage({ item }: { item: ModelItem }) {
+/** What is done with a model: compare it in a showcase, and prompt it with its trigger words. */
+export function ModelSummary({ item, onShowcase }: { item: ModelItem; onShowcase?: () => void }) {
   const state = useModelInfo(item);
   const info = state.status === "ready" ? state.info : null;
-  const title = info?.title ?? modelStem(item.name);
-  // The listing already knows the kind, so the tile is drawn before the header is read.
-  const kind = modelKindStyle(info ? info.kind : item.model_kind);
+  const showcase = onShowcase && canShowcase(info ? info.kind : item.model_kind);
 
   return (
-    <div
-      className={classNames("model-overview", `model-tone--${kind.tone}`)}
-      aria-label={`Model details for ${item.name}`}
-      role="group"
-      aria-busy={state.status === "loading" || undefined}
-    >
-      <div className="model-overview__hero">
-        <span className="model-overview__tile" aria-hidden="true">
-          <Icon icon={kind.icon} className="model-overview__tile-icon" />
-        </span>
-        <div className="model-overview__heading">
-          <Tooltip content={title} whenTruncated>
-            <p className="model-overview__title">{title}</p>
-          </Tooltip>
-          {info && (
-            <ul className="model-overview__badges" aria-label="Model type">
-              {modelBadges(info).map((badge, index) => (
-                <li key={badge}>
-                  <Badge
-                    uppercase={false}
-                    className={index === 0 ? "model-overview__kind" : undefined}
-                  >
-                    {badge}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
+    <>
       {state.status === "error" && (
-        <p className="model-overview__error" role="alert">
+        <p className="model-info__error" role="alert">
           {state.message}
         </p>
       )}
-
+      {showcase && (
+        <Button icon={iconImages} className="model-info__showcase" onClick={onShowcase}>
+          Showcase...
+        </Button>
+      )}
       {info && info.trigger_words.length > 0 && (
-        <div className="model-overview__section">
-          <span className="model-overview__label">Trigger words</span>
-          <ul className="model-overview__triggers">
+        <section className="model-info__section">
+          <h3 className="model-info__heading">Trigger words</h3>
+          <ul className="model-info__triggers">
             {info.trigger_words.map((word) => (
               <TriggerWord key={word} word={word} />
             ))}
           </ul>
-        </div>
+        </section>
       )}
-
-      {state.status !== "error" && (
-        <dl className="model-overview__facts">
-          {info
-            ? modelFacts(info).map((fact) => (
-                <div key={fact.label} className="model-overview__fact">
-                  <dt>{fact.label}</dt>
-                  <Tooltip content={fact.title ?? fact.value} whenTruncated={!fact.title}>
-                    <dd>{fact.value}</dd>
-                  </Tooltip>
-                </div>
-              ))
-            : Array.from({ length: SKELETON_FACTS }, (_, index) => (
-                <div key={index} className="model-overview__fact" aria-hidden="true">
-                  <span className="model-overview__skeleton skeleton-shimmer" />
-                  <span className="model-overview__skeleton skeleton-shimmer" />
-                </div>
-              ))}
-        </dl>
-      )}
-    </div>
+    </>
   );
 }
 
-/** Every `__metadata__` key, in place of the caption editor a model does not have. */
-export function ModelMetadataList({ item }: { item: ModelItem }) {
+/** The header's facts, as rows of the inspector's Details list. */
+export function ModelFactRows({ item }: { item: ModelItem }) {
+  const state = useModelInfo(item);
+  if (state.status !== "ready") return null;
+  return modelFacts(state.info).map((fact) => (
+    <div key={fact.label} className="inspector__fact">
+      <dt>{fact.label}</dt>
+      <Tooltip content={fact.title ?? fact.value} whenTruncated={!fact.title}>
+        <dd>{fact.value}</dd>
+      </Tooltip>
+    </div>
+  ));
+}
+
+/** Every `__metadata__` key: what the trainer wrote down. */
+export function ModelMetadata({ item }: { item: ModelItem }) {
+  const [open, setOpen] = useState(true);
+  const bodyId = useId();
   const state = useModelInfo(item);
   const { copyState, copyLabel, copyText } = useCopyFeedback();
   const metadata = state.status === "ready" ? state.info.metadata : null;
   const entries = metadata ? metadataEntries(metadata) : [];
+  const empty =
+    state.status === "loading"
+      ? "Reading..."
+      : state.status === "error"
+        ? "No metadata could be read."
+        : "This file records no metadata.";
 
   return (
-    <div className="model-metadata">
-      <div className="model-metadata__header">
-        <h3 className="model-metadata__heading">
-          Metadata
-          {metadata && <span className="model-metadata__count">{entries.length}</span>}
-        </h3>
-        <Button
-          icon={iconCopy}
-          feedback={copyState}
-          onClick={() => metadata && void copyText(metadataAsJson(metadata))}
-          disabled={entries.length === 0}
-          aria-label={`Copy the metadata of ${item.name} as JSON`}
-          size="xs"
-        >
-          {copyState === "idle" ? "Copy JSON" : copyLabel}
-        </Button>
-      </div>
-      {/* Scrolls on its own, so it takes focus for keyboard scrolling. */}
-      <div
-        className="model-metadata__list"
-        role="region"
-        aria-label={`Metadata of ${item.name}`}
-        tabIndex={0}
+    <section className="inspector__disc" aria-label={`Metadata of ${item.name}`}>
+      <DisclosureButton
+        className="inspector__disc-head"
+        open={open}
+        controls={bodyId}
+        label="Training metadata"
+        onClick={() => setOpen((current) => !current)}
       >
-        {state.status === "loading" && <p className="model-metadata__empty">Reading...</p>}
-        {state.status === "error" && (
-          <p className="model-metadata__empty">No metadata could be read.</p>
-        )}
-        {metadata && entries.length === 0 && (
-          <p className="model-metadata__empty">This file records no metadata.</p>
-        )}
-        {entries.length > 0 && (
-          <dl className="model-metadata__entries">
-            {entries.map((entry) => (
-              <div key={entry.key} className="model-metadata__entry">
-                <Tooltip content={entry.key} whenTruncated>
-                  <dt>{entry.key}</dt>
-                </Tooltip>
-                <dd>
-                  {entry.json === null ? (
-                    <span className="model-metadata__value">{entry.value}</span>
-                  ) : (
-                    <details className="model-metadata__json">
-                      <summary>{entry.summary}</summary>
-                      <pre>{entry.json}</pre>
-                    </details>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </div>
-    </div>
+        {entries.length > 0 && <span className="inspector__disc-count">{entries.length}</span>}
+      </DisclosureButton>
+      {open && (
+        <div id={bodyId} className="inspector__disc-body">
+          {entries.length === 0 ? (
+            <p className="model-info__empty">{empty}</p>
+          ) : (
+            <>
+              <dl className="inspector__facts model-info__metadata">
+                {entries.map((entry) => (
+                  <div key={entry.key} className="inspector__fact">
+                    <Tooltip content={entry.key} whenTruncated>
+                      <dt>{entry.key}</dt>
+                    </Tooltip>
+                    <dd>
+                      {entry.json === null ? (
+                        entry.value
+                      ) : (
+                        <details className="model-info__json">
+                          <summary>{entry.summary}</summary>
+                          <pre>{entry.json}</pre>
+                        </details>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <Button
+                size="sm"
+                icon={iconCopy}
+                feedback={copyState}
+                aria-label={`Copy the metadata of ${item.name} as JSON`}
+                onClick={() => metadata && void copyText(metadataAsJson(metadata))}
+              >
+                {copyState === "idle" ? "Copy as JSON" : copyLabel}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

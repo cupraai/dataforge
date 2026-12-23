@@ -11,7 +11,7 @@
   border-radius: var(--radius-sm);
   background: var(--warning-soft);
   font-size: var(--text-sm);
-  line-height: 1.25rem;
+  --line: 1.25rem;
 
   &__row {
     display: flex;
@@ -24,6 +24,12 @@
     font-weight: var(--font-semibold);
     color: var(--warning);
     white-space: nowrap;
+  }
+
+  &__aside {
+    min-width: 0;
+    color: var(--text-subtle);
+    @include truncate;
   }
 
   &__stale {
@@ -55,6 +61,7 @@
     padding: 0;
     list-style: none;
     color: var(--text);
+    --line: 1.1875rem;
   }
 
   &__entry {
@@ -86,14 +93,6 @@
   &__error {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--danger);
-  }
-
-  &--error {
-    background: var(--danger-soft);
-  }
-
-  &--error &__title {
     color: var(--danger);
   }
 

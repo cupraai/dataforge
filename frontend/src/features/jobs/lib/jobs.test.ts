@@ -10,12 +10,10 @@ import {
   runningJobCount,
   jobErrorMessage,
   jobIcon,
-  jobIsCancelled,
   jobRemainingSeconds,
   jobRemainingTimeLabel,
   jobShowsErrorState,
   jobShowsWarningState,
-  jobStatusTone,
   jobTimeLabel,
   jobTypeLabel,
   jobWarningMessage,
@@ -23,13 +21,11 @@ import {
   queuedFolderJobs,
   queueSpot,
   selectFolderJob,
-  statusLabel,
-  statusTone,
   updateJobTimingTracker,
   upsertJob,
 } from "./jobs";
 import { externalJob as makeExternalJob, job } from "@/test/fixtures";
-import { iconMessageSparkle } from "@/shared/icons";
+import { iconCaptions } from "@/shared/icons";
 
 function makeJob(overrides: Partial<Job> = {}): Job {
   return job({
@@ -76,7 +72,7 @@ describe("job type display", () => {
   it("uses registry metadata for known job types", () => {
     const job = makeJob({ job_type: "auto_caption" });
     expect(jobTypeLabel(job)).toBe("Auto-caption");
-    expect(jobIcon(job)).toBe(iconMessageSparkle);
+    expect(jobIcon(job)).toBe(iconCaptions);
   });
 });
 
@@ -364,13 +360,6 @@ describe("elapsed time", () => {
   });
 });
 
-describe("statusLabel", () => {
-  it("uses a short running label without the current file name", () => {
-    const job = makeJob({ status: "running", current_name: "very-long-image-filename.png" });
-    expect(statusLabel(job)).toBe("Running");
-  });
-});
-
 describe("queuedFolderJobs", () => {
   it("lists the folder's queued jobs in the order they start", () => {
     const folder = "C:\\Photos";
@@ -559,8 +548,6 @@ describe("job severity presentation", () => {
 
     expect(jobShowsWarningState(job)).toBe(true);
     expect(jobWarningMessage(job)).toBe("1 file had no caption sidecar (.txt) and was skipped.");
-    expect(statusLabel(job)).toBe("Warnings");
-    expect(jobStatusTone(job)).toBe("warning");
   });
 
   it("reads a clean completion as a success", () => {
@@ -568,8 +555,6 @@ describe("job severity presentation", () => {
 
     expect(jobShowsWarningState(job)).toBe(false);
     expect(jobWarningMessage(job)).toBeNull();
-    expect(statusLabel(job)).toBe("Completed");
-    expect(jobStatusTone(job)).toBe("success");
   });
 
   it("follows the effective status when stats demoted a completed job", () => {
@@ -581,23 +566,12 @@ describe("job severity presentation", () => {
 
     expect(jobShowsErrorState(job)).toBe(true);
     expect(jobErrorMessage(job)).toBe("Model server unavailable");
-    expect(statusLabel(job)).toBe("Failed");
-    expect(jobStatusTone(job)).toBe("danger");
   });
 
   it("treats an interrupted job as an error state", () => {
     expect(
       jobShowsErrorState(makeJob({ status: "interrupted", effective_status: "interrupted" })),
     ).toBe(true);
-  });
-});
-
-describe("cancelled presentation", () => {
-  it("identifies cancelled jobs and uses the warning tone", () => {
-    expect(jobIsCancelled(makeJob({ status: "cancelled" }))).toBe(true);
-    expect(jobIsCancelled(makeJob({ status: "completed" }))).toBe(false);
-    expect(statusTone("cancelled")).toBe("warning");
-    expect(jobStatusTone(makeJob({ status: "cancelled" }))).toBe("warning");
   });
 });
 

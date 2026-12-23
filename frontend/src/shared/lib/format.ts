@@ -10,6 +10,11 @@ export function formatMegapixels(width: number, height: number): string {
   return `${Math.round(mp)} MP`;
 }
 
+/** Megapixels of the one file being looked at, always with two decimals. */
+export function formatMegapixelsPrecise(width: number, height: number): string {
+  return `${((width * height) / 1_000_000).toFixed(2)} MP`;
+}
+
 const MONTH_NAMES = [
   "Jan",
   "Feb",
@@ -47,6 +52,12 @@ function clockTime(date: Date): string {
 export function formatModifiedAt(isoDate: string): string | null {
   const date = parseDate(isoDate);
   return date ? `${calendarDate(date)}, ${clockTime(date)}` : null;
+}
+
+/** Day and month, e.g. ``19 Dec``, where the year goes without saying. */
+export function formatShortDate(isoDate: string | null | undefined): string {
+  const date = isoDate ? parseDate(isoDate) : null;
+  return date?.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) ?? "";
 }
 
 /** Local time of day, e.g. ``14:05``. */
@@ -114,25 +125,31 @@ export function durationSeconds(seconds: number | null | undefined): number | nu
   return seconds;
 }
 
-/** Media length: ``5 s`` under a minute, then ``m:ss`` or ``h:mm:ss``. */
-export function formatDurationSeconds(seconds: number | null | undefined): string {
-  const value = durationSeconds(seconds);
-  if (value == null) return "";
-
-  // Rounded first so 59.6 s reads as a minute, never as "60 s".
-  const total = Math.round(value);
-  if (total < 60) return `${total} s`;
-
+/** Length on a clock, ``m:ss`` or ``h:mm:ss``, also under a minute. */
+export function formatClockDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const secs = String(total % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
 }
 
-/** Length where a small difference is the point, e.g. ``10.4 s``. The list column rounds. */
-export function formatDurationPrecise(seconds: number | null | undefined): string {
+function formatLength(seconds: number | null | undefined, digits: number): string {
   const value = durationSeconds(seconds);
-  return value == null ? "" : `${value.toFixed(1)} s`;
+  if (value == null) return "";
+  // Rounded first, so 59.96 s reads as a minute and never as "60.0 s".
+  const text = value.toFixed(digits);
+  return Number(text) < 60 ? `${text} s` : formatClockDuration(value);
+}
+
+/** Media length among many files: ``1.6 s`` under a minute, then ``m:ss`` or ``h:mm:ss``. */
+export function formatDurationSeconds(seconds: number | null | undefined): string {
+  return formatLength(seconds, 1);
+}
+
+/** Media length of the one file being looked at, e.g. ``1.63 s``. */
+export function formatDurationPrecise(seconds: number | null | undefined): string {
+  return formatLength(seconds, 2);
 }
 
 export function formatBytes(bytes: number): string {

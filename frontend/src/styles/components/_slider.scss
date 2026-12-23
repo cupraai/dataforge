@@ -80,3 +80,35 @@
     @include disabled-state;
   }
 }
+
+// Name and value over a track as wide as the form.
+.slider-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 1px;
+  align-items: center;
+  min-width: 0;
+
+  &__label {
+    font-size: var(--text-sm);
+  }
+
+  &__value {
+    @include tabular-nums;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+  }
+
+  &--set &__value {
+    color: var(--text);
+  }
+
+  > .slider {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  &[data-disabled] > :not(.slider) {
+    @include disabled-state;
+  }
+}

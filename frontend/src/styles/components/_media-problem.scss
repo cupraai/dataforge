@@ -19,7 +19,7 @@
   background-image: linear-gradient(var(--warning-soft), var(--warning-soft));
   color: var(--text);
   font-size: var(--text-sm);
-  line-height: var(--leading-snug);
+  --line: var(--leading-snug);
 
   &__icon {
     flex-shrink: 0;

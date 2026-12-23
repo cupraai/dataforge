@@ -43,6 +43,8 @@ interface GalleryItemKeysOptions {
   /** Focuses the caption of the item a save-and-next lands on. */
   onFocusCaptionOf: (path: string) => void;
   onDelete: () => void;
+  /** A selection in the gallery keeps Delete for itself while the focus is outside the panel. */
+  selecting: boolean;
   /** Set only where the file can be moved. */
   onMove?: () => void;
   onToggleSelect?: (path: string) => void;
@@ -84,6 +86,7 @@ export function useGalleryItemKeys({
   flushPendingSave,
   onFocusCaptionOf,
   onDelete,
+  selecting,
   onMove,
   onToggleSelect,
   onApplyEdit,
@@ -109,7 +112,8 @@ export function useGalleryItemKeys({
     };
     const fromCaptionEditor = (event: KeyboardEvent) =>
       event.target instanceof Element && event.target.closest(".code-editor--caption") !== null;
-    // Review keys: plain letters, never while typing or while an editor owns the keyboard.
+    // The open file's keys: plain letters and Delete, never while typing or while an editor has the
+    // keyboard.
     const handleReviewKey = (event: KeyboardEvent) => {
       if (modeOwnsKeys || !item) return false;
       const jump = matchesShortcut(event, SHORTCUTS.nextUncaptioned)
@@ -120,6 +124,11 @@ export function useGalleryItemKeys({
       if (jump) {
         event.preventDefault();
         jumpTo(jump, event.shiftKey ? -1 : 1);
+        return true;
+      }
+      if (matchesShortcut(event, SHORTCUTS.deleteItem)) {
+        event.preventDefault();
+        onDelete();
         return true;
       }
       if (onMove && matchesShortcut(event, SHORTCUTS.moveItem)) {
@@ -195,6 +204,7 @@ export function useGalleryItemKeys({
           target?.closest(OUTSIDE_ARROW_OWNERS)
         )
           return;
+        if (selecting && matchesShortcut(event, SHORTCUTS.deleteItem)) return;
         if (leavesComparison(event)) return;
         if (matchesShortcut(event, SHORTCUTS.close)) {
           event.preventDefault();
@@ -250,12 +260,6 @@ export function useGalleryItemKeys({
       // A focused scrubber is exempt via isEditableTarget so arrows still step frames.
       if (isEditableTarget(event)) return;
 
-      if (matchesShortcut(event, SHORTCUTS.deleteItem)) {
-        if (modeOwnsKeys) return;
-        event.preventDefault();
-        onDelete();
-        return;
-      }
       if (handleReviewKey(event)) return;
 
       const step = queueStepFor(event);
@@ -287,6 +291,7 @@ export function useGalleryItemKeys({
     onCaptureFrame,
     onToggleFocusView,
     onDelete,
+    selecting,
     onFocusCaptionOf,
     onGoTo,
     onLeaveComparison,

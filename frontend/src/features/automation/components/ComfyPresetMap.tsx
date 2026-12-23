@@ -98,7 +98,6 @@ function PresetBranchMap({ branch }: { branch: ComfyOutputBranch }) {
         passNumbers={passNumbers}
         passSettings={passSettings}
         output={branch.label}
-        heading={null}
       />
       {loadsNothing && (
         <p className="comfy-preset-map__message">

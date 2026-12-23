@@ -3,8 +3,9 @@ import { pathRangeBetween } from "@/features/gallery/lib/selectionIntent";
 
 export function useGallerySelection() {
   const [folderResetToken, setFolderResetToken] = useState(0);
-  const [selectionMode, setSelectionMode] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(() => new Set());
+  // Not a mode of its own: with nothing selected, a click opens a file again.
+  const selectionMode = selectedPaths.size > 0;
 
   // Last-clicked item for Shift+click. A ref, not state: context would re-render every card.
   const selectionAnchorRef = useRef<string | null>(null);
@@ -17,16 +18,6 @@ export function useGallerySelection() {
   // Folder navigation only. Filters keep hidden paths so widening restores them, inert till then.
   const clearSelection = useCallback(() => {
     setFolderResetToken((token) => token + 1);
-    setSelectionMode(false);
-    clearSelectedPaths();
-  }, [clearSelectedPaths]);
-
-  const enterSelectionMode = useCallback(() => {
-    setSelectionMode(true);
-  }, []);
-
-  const exitSelectionMode = useCallback(() => {
-    setSelectionMode(false);
     clearSelectedPaths();
   }, [clearSelectedPaths]);
 
@@ -105,8 +96,6 @@ export function useGallerySelection() {
     selectionMode,
     selectedPaths,
     selectedPathsList,
-    enterSelectionMode,
-    exitSelectionMode,
     toggleSelectedPath,
     selectPathRange,
     replaceSelectedPaths,

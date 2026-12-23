@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from candidate_pairing import candidate_path_for, candidate_sidecar_path
 from captions import issue_file_path
 from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from folder_contents import build_folder_changes, build_folder_fingerprint
+from folder_contents import build_folder_changes
 from media_transfer import (
     preview_media_transfer,
     transfer_media_batch,
@@ -475,7 +475,7 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
             target.write_bytes(bytes(reversed(media.read_bytes())))
             stat = media.stat()
             os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-            baseline = build_folder_fingerprint(destination_dir)
+            baseline = build_folder_changes(destination_dir, "").fingerprint
             assert baseline is not None
 
             transfer_media_with_sidecars(media, destination_dir, mode="copy", overwrite=True)

@@ -26,7 +26,7 @@ describe("useScrollLock", () => {
     allowed.appendChild(scroller);
     scrollHost.appendChild(allowed);
 
-    renderHook(() => useScrollLock(true, "settings-dialog-open", { current: scrollHost }));
+    renderHook(() => useScrollLock(true, "quick-action-open", { current: scrollHost }));
 
     const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
     const preventDefault = vi.spyOn(wheel, "preventDefault");
@@ -67,7 +67,7 @@ describe("useScrollLock", () => {
     scrollHost.className = "main";
     document.body.appendChild(scrollHost);
 
-    renderHook(() => useScrollLock(true, "settings-dialog-open", { current: scrollHost }));
+    renderHook(() => useScrollLock(true, "quick-action-open", { current: scrollHost }));
 
     const wheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
     const preventDefault = vi.spyOn(wheel, "preventDefault");
@@ -110,16 +110,16 @@ describe("useScrollLock", () => {
   it("updates the lock class without releasing the handle", () => {
     const removeSpy = vi.spyOn(document, "removeEventListener");
     const { rerender } = renderHook(
-      ({ lockClass }: { lockClass: "gallery-item-dialog-open" | "settings-dialog-open" }) =>
+      ({ lockClass }: { lockClass: "gallery-item-dialog-open" | "quick-action-open" }) =>
         useScrollLock(true, lockClass),
       { initialProps: { lockClass: "gallery-item-dialog-open" } },
     );
 
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(true);
 
-    rerender({ lockClass: "settings-dialog-open" });
+    rerender({ lockClass: "quick-action-open" });
     expect(document.documentElement.classList.contains("gallery-item-dialog-open")).toBe(false);
-    expect(document.documentElement.classList.contains("settings-dialog-open")).toBe(true);
+    expect(document.documentElement.classList.contains("quick-action-open")).toBe(true);
     const wheelRemoves = removeSpy.mock.calls.filter(([eventName]) => eventName === "wheel");
     expect(wheelRemoves).toHaveLength(0);
   });
@@ -131,7 +131,7 @@ describe("useScrollLock", () => {
     document.body.appendChild(scrollHost);
 
     const view = renderHook(() =>
-      useScrollLock(true, "settings-dialog-open", { current: scrollHost }),
+      useScrollLock(true, "quick-action-open", { current: scrollHost }),
     );
 
     // A drawer navigates to another folder before its exit animation unmounts the lock.

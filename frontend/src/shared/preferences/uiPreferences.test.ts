@@ -25,10 +25,9 @@ const serverCopy = {
   keep_candidate_metadata: false,
   jobs_drawer_filters: { job_types: ["watermark"], status: "failed", folder: "all" },
   gallery_cards: {
-    small_caption_lines: 0,
-    large_caption_lines: 6,
+    caption_lines: 6,
     megapixels: false,
-    large_aspect_ratio: false,
+    aspect_ratio: false,
     list_caption_preview: false,
     badges: "compact",
     card_actions: ["open", "rename_file"],
@@ -73,10 +72,9 @@ describe("useUiSettings", () => {
         keepCandidateMetadata: false,
         jobsDrawerFilters: { jobTypes: ["watermark"], status: "failed", folder: "all" },
         galleryCards: {
-          smallCaptionLines: 0,
-          largeCaptionLines: 6,
+          captionLines: 6,
           megapixels: false,
-          largeAspectRatio: false,
+          aspectRatio: false,
           listCaptionPreview: false,
           badges: "compact",
           cardActions: ["open", "rename_file"],
@@ -119,10 +117,9 @@ describe("useUiSettings", () => {
 
   it("paints the mirrored card options before the server answers", async () => {
     const cards = {
-      smallCaptionLines: 4,
-      largeCaptionLines: 2,
+      captionLines: 2,
       megapixels: false,
-      largeAspectRatio: false,
+      aspectRatio: false,
       listCaptionPreview: true,
       badges: "hidden",
       cardActions: ["delete"],
@@ -151,13 +148,13 @@ describe("useUiSettings", () => {
   });
 
   it("drops a mirrored caption line count the build does not offer", async () => {
-    localStorage.setItem("gallery-card-options", JSON.stringify({ largeCaptionLines: 3 }));
+    localStorage.setItem("gallery-card-options", JSON.stringify({ captionLines: 9 }));
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     const { wrapper } = queryWrapper(createTestQueryClient({ retry: false }));
 
     const { result } = renderHook(() => useUiSettings(), { wrapper });
 
-    expect(result.current.galleryCards.largeCaptionLines).toBe(4);
+    expect(result.current.galleryCards.captionLines).toBe(3);
   });
 
   it("keeps the local copy when the backend cannot be reached", async () => {

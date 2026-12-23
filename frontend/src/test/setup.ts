@@ -18,6 +18,7 @@ vi.mock("@/shared/lib/codeEditorTheme", () => ({
 
 vi.mock("@codemirror/lang-markdown", () => ({
   markdown: () => [],
+  markdownLanguage: {},
 }));
 
 vi.mock("@codemirror/lang-yaml", () => ({
@@ -57,6 +58,21 @@ vi.mock("@codemirror/state", () => ({
       return {};
     }
   },
+}));
+
+// The widgets of a JSON caption need the real editor; their own tests bring it back.
+vi.mock("@/shared/lib/codeEditorIdeogramParts", () => ({
+  captionNotePosition: () => 0,
+  ideogramPartsOf: () => ({ elements: [], colors: [], palettes: [], choices: [], list: null }),
+}));
+
+vi.mock("@/shared/lib/codeEditorJsonEdits", () => ({
+  NEW_BOX: { top: 350, left: 350, bottom: 650, right: 650 },
+}));
+
+vi.mock("@/shared/lib/codeEditorJsonWidgets", () => ({
+  captionWidgets: () => [],
+  reportElementAtCursor: () => [],
 }));
 
 vi.mock("@codemirror/search", () => ({
@@ -245,6 +261,10 @@ Object.defineProperty(window, "IntersectionObserver", {
   value: IntersectionObserverMock,
   writable: true,
 });
+
+// jsdom lays out no text, which CodeMirror measures whenever it scrolls to a position.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 afterEach(() => {
   cleanup();

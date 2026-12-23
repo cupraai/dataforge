@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import {
-  iconChevronDown,
-  iconChevronLeft,
-  iconChevronRight,
-  iconChevronUp,
+  iconArrowDown,
+  iconArrowLeft,
+  iconArrowRight,
+  iconArrowUp,
   type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -12,10 +12,10 @@ import { formatChord, formatShortcut, type ShortcutDefinition } from "@/shared/l
 
 // The arrow glyphs fall back to different fonts, so ← → never match ↑ ↓ in weight or size.
 const KEY_ICONS: Record<string, AppIcon> = {
-  "↑": iconChevronUp,
-  "↓": iconChevronDown,
-  "←": iconChevronLeft,
-  "→": iconChevronRight,
+  "↑": iconArrowUp,
+  "↓": iconArrowDown,
+  "←": iconArrowLeft,
+  "→": iconArrowRight,
 };
 
 export function KeyCap({ label }: { label: string }) {
@@ -24,7 +24,7 @@ export function KeyCap({ label }: { label: string }) {
 }
 
 interface ShortcutKeysProps {
-  shortcut: ShortcutDefinition;
+  shortcut: Pick<ShortcutDefinition, "chords">;
   className?: string;
   /** Read the keys out; otherwise the owning control names them through `aria-keyshortcuts`. */
   announce?: boolean;

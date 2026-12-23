@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   iconCircleCheck,
-  iconMessageDashed,
+  iconCircleDashed,
   iconImage,
   iconSearch,
   iconVideo,
@@ -18,6 +18,7 @@ const baseOptions = {
   imageCount: 3,
   videoCount: 1,
   audioCount: 2,
+  totalCount: 6,
 };
 
 describe("getFilterEmptyState", () => {
@@ -41,8 +42,8 @@ describe("getFilterEmptyState", () => {
     });
 
     expect(state.icon).toBe(iconSearch);
-    expect(state.title).toBe("No search matches");
-    expect(state.description).toContain("sunset");
+    expect(state.title).toBe("No files match");
+    expect(state.description).toBe("6 files are hidden by the search or filters.");
     expect(state.variant).toBe("muted");
   });
 
@@ -110,7 +111,7 @@ describe("getFilterEmptyState", () => {
       filter: "captioned",
     });
 
-    expect(state.icon).toBe(iconMessageDashed);
+    expect(state.icon).toBe(iconCircleDashed);
     expect(state.title).toBe("No captioned files");
     expect(state.variant).toBe("default");
   });
@@ -134,7 +135,7 @@ describe("getFilterEmptyState", () => {
     ]) {
       const state = getFilterEmptyState({ ...baseOptions, ...filters, hasRanges: true });
 
-      expect(state.title).toBe("Nothing in range");
+      expect(state.title).toBe("No files match");
       expect(state.variant).toBe("muted");
     }
   });
@@ -235,7 +236,7 @@ describe("getFilterEmptyState", () => {
       hasFilterMatches: true,
     });
 
-    expect(state.title).toBe("No matches");
+    expect(state.title).toBe("No files match");
     expect(state.variant).toBe("muted");
   });
 
@@ -248,6 +249,6 @@ describe("getFilterEmptyState", () => {
       hasFilterMatches: false,
     });
 
-    expect(state.title).toBe("No matches");
+    expect(state.title).toBe("No files match");
   });
 });

@@ -42,7 +42,3 @@ export function isGalleryDisplayMode(value: unknown): value is GalleryDisplayMod
 export function parseDisplayMode(value: unknown): GalleryDisplayMode {
   return isGalleryDisplayMode(value) ? value : DEFAULT_DISPLAY_MODE;
 }
-
-export function displayModeOption(mode: GalleryDisplayMode) {
-  return DISPLAY_MODE_OPTIONS.find((option) => option.value === mode) ?? DISPLAY_MODE_OPTIONS[0];
-}

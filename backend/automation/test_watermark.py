@@ -19,6 +19,7 @@ from automation.watermark import (
     IMAGE_MISSING_MESSAGE,
     MAX_WATERMARK_TEXT_LENGTH,
     NO_MARK_MESSAGE,
+    WATERMARK_POSITIONS,
     WATERMARK_SIZES,
     WATERMARK_STALE_MARKER,
     WATERMARK_TEMP_MARKER,
@@ -130,6 +131,10 @@ class DrawtextFilterTests(unittest.TestCase):
             "top_left": (":x=max(8\\,h*0.02)", ":y=max(8\\,h*0.02)"),
             "top_right": (":x=w-tw-(max(8\\,h*0.02))", ":y=max(8\\,h*0.02)"),
             "center": (":x=(w-tw)/2", ":y=(h-th)/2"),
+            "top_center": (":x=(w-tw)/2", ":y=max(8\\,h*0.02)"),
+            "center_left": (":x=max(8\\,h*0.02)", ":y=(h-th)/2"),
+            "center_right": (":x=w-tw-(max(8\\,h*0.02))", ":y=(h-th)/2"),
+            "bottom_center": (":x=(w-tw)/2", ":y=h-th-(max(8\\,h*0.02))"),
             "bottom_left": (":x=max(8\\,h*0.02)", ":y=h-th-(max(8\\,h*0.02))"),
             "bottom_right": (":x=w-tw-(max(8\\,h*0.02))", ":y=h-th-(max(8\\,h*0.02))"),
         }
@@ -233,8 +238,7 @@ class WatermarkValidationTests(unittest.TestCase):
         self.assertEqual(resolve_watermark_alpha(75), 0.75)
 
     def test_resolves_known_positions(self) -> None:
-        positions = ("top_left", "top_right", "center", "bottom_left", "bottom_right", "tiled")
-        for position in positions:
+        for position in WATERMARK_POSITIONS:
             with self.subTest(position=position):
                 self.assertEqual(resolve_watermark_position(position), position)
 
@@ -377,7 +381,7 @@ class WatermarkImageTests(unittest.TestCase):
 
         self.assertGreater(widths["large"], widths["small"])
 
-    def test_text_takes_the_same_five_positions_as_the_png(self) -> None:
+    def test_text_takes_the_same_corners_as_the_png(self) -> None:
         expected = {
             "top_left": (lambda x: x < 200, lambda y: y < 150),
             "top_right": (lambda x: x > 200, lambda y: y < 150),
@@ -1063,6 +1067,10 @@ class WatermarkPngTests(unittest.TestCase):
             "top_left": (lambda x: x < 200, lambda y: y < 150),
             "top_right": (lambda x: x > 200, lambda y: y < 150),
             "center": (lambda x: abs(x - 200) < 2, lambda y: abs(y - 150) < 2),
+            "top_center": (lambda x: abs(x - 200) < 2, lambda y: y < 150),
+            "center_left": (lambda x: x < 200, lambda y: abs(y - 150) < 2),
+            "center_right": (lambda x: x > 200, lambda y: abs(y - 150) < 2),
+            "bottom_center": (lambda x: abs(x - 200) < 2, lambda y: y > 150),
             "bottom_left": (lambda x: x < 200, lambda y: y > 150),
             "bottom_right": (lambda x: x > 200, lambda y: y > 150),
         }
@@ -1378,6 +1386,10 @@ class WatermarkGraphTests(unittest.TestCase):
             "top_left": f"x={margin}:y={margin}",
             "top_right": f"x=W-w-({margin}):y={margin}",
             "center": "x=(W-w)/2:y=(H-h)/2",
+            "top_center": f"x=(W-w)/2:y={margin}",
+            "center_left": f"x={margin}:y=(H-h)/2",
+            "center_right": f"x=W-w-({margin}):y=(H-h)/2",
+            "bottom_center": f"x=(W-w)/2:y=H-h-({margin})",
             "bottom_left": f"x={margin}:y=H-h-({margin})",
             "bottom_right": f"x=W-w-({margin}):y=H-h-({margin})",
         }

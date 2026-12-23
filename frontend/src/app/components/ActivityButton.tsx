@@ -48,7 +48,6 @@ export function ActivityButton() {
     <Tooltip content={tooltip}>
       <Button
         iconOnly
-        variant="text"
         pressed={drawerOpen}
         aria-label={label}
         aria-expanded={drawerOpen}
@@ -58,13 +57,11 @@ export function ActivityButton() {
           "top-bar__activity-btn",
           running && "activity-button--running",
           badgeCount > 0 && "activity-button--unseen",
-          urgent && "activity-button--failed",
-          warning && "activity-button--warning",
         )}
         onClick={toggleDrawer}
       >
         <Icon icon={iconAnvilBuddy} className="button__icon activity-button__icon" />
-        <CountBadge count={badgeCount} tone={urgent ? "danger" : warning ? "warning" : "accent"} />
+        <CountBadge count={badgeCount} tone="accent" />
       </Button>
     </Tooltip>
   );

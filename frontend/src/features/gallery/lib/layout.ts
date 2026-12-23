@@ -2,7 +2,7 @@ import type { GalleryDisplayMode } from "@/shared/types";
 
 export const GALLERY_GAP_X_PX = 18;
 export const GALLERY_GAP_Y_PX = 22;
-export const GALLERY_GAP_PX = GALLERY_GAP_X_PX;
+
 export const JUSTIFIED_GAP_PX = 6;
 export const GALLERY_LIST_ROW_PX = 48;
 

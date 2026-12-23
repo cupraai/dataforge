@@ -1,0 +1,281 @@
+@use "../abstracts/mixins" as *;
+
+// Widgets that stand in the text of a JSON caption, and the panels they open.
+.cm-widget {
+  position: relative;
+  top: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--font-medium);
+  --line: 1rem;
+  @include tabular-nums;
+  vertical-align: middle;
+  user-select: none;
+
+  svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &--number {
+    min-width: 1.125rem;
+    margin-right: 0.375rem;
+    padding: 0 0.3125rem;
+    background: var(--widget-color);
+    color: var(--bbox-tag-text);
+    font-weight: var(--font-semibold);
+  }
+
+  // An element without a box has a number, but nothing on the picture in that color.
+  &--bare {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+    color: var(--text-muted);
+  }
+
+  &--box {
+    margin-right: 0.3125rem;
+    padding: 0 0.1875rem;
+    background: var(--surface-hover);
+  }
+
+  &__frame {
+    stroke: var(--text-subtle);
+    stroke-width: 1;
+  }
+
+  &__box {
+    fill: var(--widget-color);
+    stroke: none;
+  }
+
+  &--color {
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0 0.25rem 0 0.125rem;
+    background: var(--widget-color);
+    box-shadow: inset 0 0 0 1px var(--swatch-edge);
+  }
+
+  &--choice {
+    width: 1rem;
+    margin-left: 0.1875rem;
+  }
+
+  &--add-box,
+  &--add-color,
+  &--add-element {
+    margin-left: 0.375rem;
+    padding: 0 0.375rem;
+    background: var(--surface-hover);
+  }
+
+  &--fold {
+    margin: 0 0.1875rem;
+    padding: 0 0.375rem;
+    background: var(--surface-hover);
+  }
+}
+
+button.cm-widget {
+  @include focus-ring-detached;
+  cursor: pointer;
+
+  // The area to press is at least 24px, though the widget keeps to its line.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.cm-widget--number:not(.cm-widget--bare):hover {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--widget-color) 40%, transparent);
+    color: var(--bbox-tag-text);
+  }
+
+  &.cm-widget--box:hover,
+  &.cm-widget--choice:hover,
+  &.cm-widget--add-box:hover,
+  &.cm-widget--add-color:hover,
+  &.cm-widget--add-element:hover,
+  &.cm-widget--fold:hover {
+    background: var(--fill-3);
+  }
+
+  &.cm-widget--color:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--swatch-edge),
+      0 0 0 2px var(--fill-3);
+  }
+}
+
+// A widget never breaks away from the value it stands for.
+.cm-widget-tie {
+  white-space: nowrap;
+}
+
+.cm-box-number {
+  border-bottom: 1px dotted var(--text-subtle);
+  cursor: ew-resize;
+}
+
+.code-editor .cm-element {
+  background: color-mix(in srgb, var(--widget-color) 7%, transparent);
+
+  &--active {
+    box-shadow: inset 2px 0 0 var(--widget-color);
+  }
+}
+
+@media (pointer: coarse) {
+  .cm-widget,
+  .cm-widget--color {
+    height: 1.5rem;
+    min-width: 1.5rem;
+    --line: 1.5rem;
+  }
+}
+
+.json-caption {
+  position: relative;
+  min-width: 0;
+
+  &__pin {
+    position: absolute;
+    visibility: hidden;
+  }
+
+  &__panel {
+    @include dropdown-menu-surface(null);
+    padding: 0.75rem;
+  }
+}
+
+.caption-panel {
+  display: grid;
+  gap: 0.625rem;
+
+  &--box {
+    width: 18.75rem;
+  }
+
+  &--color {
+    width: 14.75rem;
+  }
+
+  // As large as fits the panel, whatever the picture's shape.
+  &__picture {
+    --picture-height: 15rem;
+    position: relative;
+    justify-self: center;
+    user-select: none;
+
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius-xs);
+      object-fit: cover;
+    }
+  }
+
+  &__edges {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.375rem;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+
+    .button {
+      margin-left: auto;
+    }
+  }
+
+  &__note {
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+  }
+
+  &__color {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  &__well {
+    flex: none;
+    width: var(--control-height);
+    height: var(--control-height);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    cursor: pointer;
+    @include focus-ring-detached;
+
+    &::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    &::-webkit-color-swatch {
+      border: 1px solid var(--swatch-edge);
+      border-radius: var(--radius-sm);
+    }
+
+    &::-moz-color-swatch {
+      border: 1px solid var(--swatch-edge);
+      border-radius: var(--radius-sm);
+    }
+  }
+
+  &__hex {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+  }
+
+  &__colors {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 0.25rem;
+    margin-top: 0.3125rem;
+  }
+
+  &__swatch {
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    box-shadow: inset 0 0 0 1px var(--swatch-edge);
+    cursor: pointer;
+    @include focus-ring-detached;
+
+    &[aria-pressed="true"] {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+}

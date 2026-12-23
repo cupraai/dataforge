@@ -4,13 +4,12 @@ import {
   type QuickActionItem,
   type QuickActionSection,
 } from "../types";
-import { MAX_RECENT_ACTIONS } from "./quickActionHistory";
 
-/** Global cap so six sections cannot stack into a scrolling list. */
-export const MAX_RESULT_ROWS = 8;
+/** The best matches of a search; past these, another letter helps more than another row. */
+export const MAX_RESULT_ROWS = 24;
 
-/** Slots one section claims before others get a turn; leftovers still backfill a short list. */
-export const MAX_ROWS_PER_SECTION = 3;
+/** How many of the last used actions lead the list before anything is typed. */
+export const MAX_RECENT_ROWS = 4;
 
 /** Substring, like other search; exact beats prefix, and word starts come last. */
 const RANK_LABEL_EXACT = 0;
@@ -25,11 +24,10 @@ const NON_WORD = /[^\p{L}\p{N}]+/gu;
 // Past this the backtracking costs more than a query that long could be worth.
 const MAX_WORD_STARTS_NEEDLE = 24;
 
-interface RankedItem {
-  item: QuickActionItem;
-  rank: number;
-  buildIndex: number;
-}
+const SECTION_INDEX = new Map<QuickActionSection, number>(
+  QUICK_ACTION_SECTIONS.map((section, index) => [section.id, index]),
+);
+const sectionIndex = (item: QuickActionItem) => SECTION_INDEX.get(item.section) ?? 0;
 
 /**
  * Whether the needle reads as a prefix of each of some successive words, as "acap" does in
@@ -59,7 +57,7 @@ function rankOf(item: QuickActionItem, needle: string): number | null {
   if (label.split(WORD_SEPARATORS).some((word) => word.startsWith(needle))) return RANK_LABEL_WORD;
   if (label.includes(needle)) return RANK_LABEL_SUBSTRING;
 
-  const secondary = `${item.detail ?? ""} ${item.keywords ?? ""}`.toLowerCase();
+  const secondary = `${item.end ?? ""} ${item.detail ?? ""} ${item.keywords ?? ""}`.toLowerCase();
   if (secondary.includes(needle)) return RANK_SECONDARY;
 
   const compact = needle.replace(NON_WORD, "");
@@ -71,136 +69,72 @@ function rankOf(item: QuickActionItem, needle: string): number | null {
   return null;
 }
 
-export function rankQuickActionItems(items: QuickActionItem[], query: string): QuickActionGroup[] {
+/** The best matches for a query, best first. */
+export function rankQuickActionItems(
+  items: readonly QuickActionItem[],
+  query: string,
+): QuickActionItem[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
 
-  const declaredIndex = new Map(QUICK_ACTION_SECTIONS.map((section, index) => [section.id, index]));
-  const sectionRank = (section: QuickActionSection) => declaredIndex.get(section) ?? 0;
-
-  const compare = (a: RankedItem, b: RankedItem) =>
-    a.rank - b.rank ||
-    sectionRank(a.item.section) - sectionRank(b.item.section) ||
-    a.buildIndex - b.buildIndex;
-
-  // Rank flat before grouping so a weak early match cannot crowd out a stronger later one.
-  const ranked = items
+  return items
     .map((item, buildIndex) => ({ item, rank: rankOf(item, needle), buildIndex }))
-    .filter((entry): entry is RankedItem => entry.rank !== null)
-    .sort(compare);
-
-  // Each section gets its quota, then the rest goes to the best remaining.
-  const taken: RankedItem[] = [];
-  const spill: RankedItem[] = [];
-  const used = new Map<QuickActionSection, number>();
-
-  for (const entry of ranked) {
-    const count = used.get(entry.item.section) ?? 0;
-
-    if (taken.length < MAX_RESULT_ROWS && count < MAX_ROWS_PER_SECTION) {
-      used.set(entry.item.section, count + 1);
-      taken.push(entry);
-    } else {
-      spill.push(entry);
-    }
-  }
-
-  const best = taken
-    .concat(spill.slice(0, Math.max(0, MAX_RESULT_ROWS - taken.length)))
-    .sort(compare);
-
-  const groups: QuickActionGroup[] = [];
-  const bySection = new Map<QuickActionSection, QuickActionGroup>();
-
-  for (const { item } of best) {
-    let group = bySection.get(item.section);
-
-    if (!group) {
-      const section = QUICK_ACTION_SECTIONS[sectionRank(item.section)];
-      group = { id: section.id, label: section.label, items: [] };
-      bySection.set(item.section, group);
-      groups.push(group);
-    }
-
-    group.items.push(item);
-  }
-
-  return groups;
+    .filter((entry): entry is typeof entry & { rank: number } => entry.rank !== null)
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        sectionIndex(a.item) - sectionIndex(b.item) ||
+        a.buildIndex - b.buildIndex,
+    )
+    .slice(0, MAX_RESULT_ROWS)
+    .map((entry) => entry.item);
 }
 
+/** The last used actions that still exist, as rows of their own beside the ones they repeat. */
 export function resolveRecentActions(
-  recentIds: string[],
-  items: QuickActionItem[],
+  recentIds: readonly string[],
+  items: readonly QuickActionItem[],
   synthesize: (id: string) => QuickActionItem | null,
-  topUp: QuickActionItem[],
 ): QuickActionItem[] {
   const byId = new Map(items.map((item) => [item.id.toLowerCase(), item]));
   const resolved: QuickActionItem[] = [];
-  const taken = new Set<string>();
-
-  const push = (item: QuickActionItem | null | undefined): void => {
-    if (!item) return;
-
-    const key = item.id.toLowerCase();
-    if (taken.has(key)) return;
-
-    taken.add(key);
-    resolved.push(item);
-  };
-
   for (const id of recentIds) {
-    if (resolved.length >= MAX_RECENT_ACTIONS) break;
-    push(byId.get(id.toLowerCase()) ?? synthesize(id));
+    const item = byId.get(id.toLowerCase()) ?? synthesize(id);
+    if (!item || item.disabled) continue;
+    resolved.push({ ...item, id: `recent:${item.id}`, repeats: item.id });
+    if (resolved.length >= MAX_RECENT_ROWS) break;
   }
-
-  for (const item of topUp) {
-    if (resolved.length >= MAX_RECENT_ACTIONS) break;
-    push(item);
-  }
-
   return resolved;
 }
 
-export function recentActionsGroup(items: QuickActionItem[]): QuickActionGroup[] {
-  return items.length > 0 ? [{ id: "recent", label: "Recent", items }] : [];
+/** Everything that can be done now, by section: what the list shows before a search. */
+export function browseGroups(
+  recent: readonly QuickActionItem[],
+  items: readonly QuickActionItem[],
+): QuickActionGroup[] {
+  // A blocked job stays, with the reason; any other row that cannot run is only noise here.
+  const shown = items.filter(
+    (item) => !item.searchOnly && (!item.disabled || item.section === "run"),
+  );
+  return [
+    { id: "recent", label: "Recent", items: [...recent] },
+    ...QUICK_ACTION_SECTIONS.map(({ id, label }) => ({
+      id,
+      label,
+      items: shown.filter((item) => item.section === id),
+    })),
+  ].filter((group) => group.items.length > 0);
 }
 
-export function flattenGroups(groups: QuickActionGroup[]): QuickActionItem[] {
-  return groups.flatMap((group) => group.items);
-}
-
-/** Drop duplicate ids; the palette tracks the active row by id, so repeats pin the highlight. */
-export function withUniqueIds(groups: QuickActionGroup[]): QuickActionGroup[] {
+/** By section, each id once: the list tracks its row by id, so repeats would pin the highlight. */
+export function orderQuickActionItems(items: readonly QuickActionItem[]): QuickActionItem[] {
   const taken = new Set<string>();
-
-  return groups.flatMap((group) => {
-    const items = group.items.filter((item) => {
+  return items
+    .filter((item) => {
       const key = item.id.toLowerCase();
       if (taken.has(key)) return false;
-
       taken.add(key);
       return true;
-    });
-
-    return items.length > 0 ? [{ ...group, items }] : [];
-  });
-}
-
-export function orderQuickActionItems(
-  bySection: Record<QuickActionSection, QuickActionItem[]>,
-): QuickActionItem[] {
-  const ordered: QuickActionItem[] = [];
-  const taken = new Set<string>();
-
-  for (const section of QUICK_ACTION_SECTIONS) {
-    for (const item of bySection[section.id]) {
-      const key = item.id.toLowerCase();
-      if (taken.has(key)) continue;
-
-      taken.add(key);
-      ordered.push(item);
-    }
-  }
-
-  return ordered;
+    })
+    .sort((a, b) => sectionIndex(a) - sectionIndex(b));
 }

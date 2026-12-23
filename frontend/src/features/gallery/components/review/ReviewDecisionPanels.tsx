@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   differenceLabel,
   isOrphanedCandidate,
@@ -6,7 +6,8 @@ import {
   resolutionGain,
   type CandidateReviewEntry,
 } from "@/features/gallery/lib/candidateReview";
-import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStatus";
+import { captionPictureOf } from "@/features/gallery/lib/captionPicture";
+import { captionPlaceholder } from "@/features/gallery/lib/captionStatus";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
 import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
@@ -17,7 +18,7 @@ import {
   iconCircleAlert,
   iconCrop,
   iconInfo,
-  iconListChecks,
+  iconSpellCheck2,
   iconPencil,
   iconTriangleAlert,
   iconWorkflow,
@@ -25,9 +26,10 @@ import {
 import { classNames } from "@/shared/lib/classNames";
 import {
   formatCount,
+  formatDimensions,
   formatDurationPrecise,
   formatFileSize,
-  formatMegapixels,
+  formatMegapixelsPrecise,
 } from "@/shared/lib/format";
 import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
 import { isJsonCaption } from "@/shared/lib/jsonCaption";
@@ -42,6 +44,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { JsonCaptionEditor } from "../JsonCaptionEditor";
 import type { CandidateCompareMode } from "./CandidateCompareStage";
 import {
   buildFileFacts,
@@ -149,12 +152,21 @@ export function IssueReviewPanel({
       ]),
     [item.issue_fixes, item.rule_findings],
   );
-  const captionDisplay = getGalleryItemCaptionDisplay(item, mediaLabelFor(item));
-  const placeholder =
-    captionDisplay.variant === "success" ? "Describe this file..." : captionDisplay.message;
   const json = isJsonCaption(caption, item.caption_extension);
   const ideogram = json && editsAsIdeogram(caption);
   const words = useMemo(() => countWords(caption), [caption]);
+  const picture = useMemo(() => captionPictureOf(item), [item]);
+  const [activeElement, setActiveElement] = useState<number | null>(null);
+  const editorProps = {
+    id: "review-caption",
+    value: caption,
+    placeholder: captionPlaceholder(item, mediaLabelFor(item)),
+    saveState: saveError !== null ? ("error" as const) : ("idle" as const),
+    "aria-label": `Caption for ${item.name}`,
+    "aria-invalid": saveError !== null,
+    editable: !busy && !captionLocked,
+    onChange: onCaptionChange,
+  };
 
   return (
     <>
@@ -170,7 +182,7 @@ export function IssueReviewPanel({
           findings.map((finding) => (
             <li key={finding.id} className="review-says__item">
               <Icon
-                icon={finding.source === "rule" ? iconListChecks : iconBrain}
+                icon={finding.source === "rule" ? iconSpellCheck2 : iconBrain}
                 className="review-says__icon"
               />
               <div className="review-says__body">
@@ -210,22 +222,24 @@ export function IssueReviewPanel({
             saveError !== null && "review-caption__box--error",
           )}
         >
-          <CaptionEditor
-            key={item.path}
-            id="review-caption"
-            className={classNames("review-caption__editor", json && "review-caption__editor--json")}
-            completions={completions}
-            value={caption}
-            placeholder={placeholder}
-            highlightTerms={flaggedPhrases}
-            variant={captionDisplay.variant}
-            saveState={saveError !== null ? "error" : "idle"}
-            aria-label={`Caption for ${item.name}`}
-            aria-invalid={saveError !== null}
-            json={json}
-            editable={!busy && !captionLocked}
-            onChange={onCaptionChange}
-          />
+          {json ? (
+            <JsonCaptionEditor
+              {...editorProps}
+              key={item.path}
+              className="review-caption__editor review-caption__editor--json"
+              picture={picture}
+              activeElement={activeElement}
+              onActiveElementChange={setActiveElement}
+            />
+          ) : (
+            <CaptionEditor
+              {...editorProps}
+              key={item.path}
+              className="review-caption__editor"
+              completions={completions}
+              highlightTerms={flaggedPhrases}
+            />
+          )}
           <div className="review-caption__foot">
             <span className="review-caption__status">
               {busy ? (
@@ -439,12 +453,12 @@ interface CandidateReviewPanelProps {
 
 function formatDimensionsCell(item: GalleryItem | null): string {
   if (!item?.width || !item.height) return "—";
-  return `${formatCount(item.width)} × ${formatCount(item.height)}`;
+  return formatDimensions(item.width, item.height);
 }
 
 function formatMegapixelsCell(item: GalleryItem | null): string {
   if (!item?.width || !item.height) return "—";
-  return formatMegapixels(item.width, item.height).replace(" MP", "");
+  return formatMegapixelsPrecise(item.width, item.height).replace(" MP", "");
 }
 
 export function CandidateReviewPanel({

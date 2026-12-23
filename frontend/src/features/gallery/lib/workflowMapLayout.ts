@@ -1,13 +1,15 @@
 import type { ComfyMapNode } from "@/shared/types";
 
-// Laid out in viewBox units, one per CSS pixel; below the minimum the drawing scales down.
-const MIN_WIDTH = 480;
-const PAD = 8;
-const NODE_HEIGHT = 30;
-const LAYER_GAP = 36;
-const MAX_NODE_WIDTH = 240;
+// Laid out in CSS pixels.
+const MIN_WIDTH = 240;
+const PAD = 2;
+const NODE_HEIGHT = 42;
+const LAYER_GAP = 26;
+const MAX_NODE_WIDTH = 236;
+/** Below this the parts take two columns instead of three, so their names stay readable. */
+const SLIM_BELOW = 470;
 /** Room beside each column for the lanes of connections that skip rows. */
-const COLUMN_WIRE_ROOM = 32;
+const COLUMN_WIRE_ROOM = { wide: 30, slim: 18 };
 /** How far a lane keeps from boxes. */
 const LANE_CLEARANCE = 6;
 /** Lane spacings and the detour each is worth. */
@@ -24,19 +26,12 @@ const CROSSING_COST = 80;
 const LANE_ROUNDS = 3;
 
 /** Related preparations share a column, with unused columns omitted. */
-const KIND_COLUMN = {
-  model: 0,
-  loras: 0,
-  spectrum: 0,
-  clip: 1,
-  prompt: 1,
-  vae: 2,
-  input: 2,
+const KIND_COLUMNS = {
+  wide: { model: 0, loras: 0, spectrum: 0, clip: 1, prompt: 1, vae: 2, input: 2 },
+  slim: { model: 0, loras: 0, spectrum: 0, input: 0, vae: 0, clip: 1, prompt: 1 },
 } as const;
 
-function columnOf(node: ComfyMapNode): number | undefined {
-  return node.kind === "pass" || node.kind === "output" ? undefined : KIND_COLUMN[node.kind];
-}
+type ColumnOf = (node: ComfyMapNode) => number | undefined;
 
 export interface PlacedMapNode {
   node: ComfyMapNode;
@@ -83,17 +78,20 @@ interface Point {
 }
 
 /** Passes down the centre, preparations above; long edges route through gutter lanes. */
-export function layoutWorkflowMap(map: ComfyMapNode[], available = MIN_WIDTH): WorkflowMapLayout {
+export function layoutWorkflowMap(map: ComfyMapNode[], available: number): WorkflowMapLayout {
   const width = Math.max(MIN_WIDTH, Math.floor(available));
   if (map.length === 0) return { width, height: 2 * PAD, nodes: [], edges: [] };
-  const rowOf = assignRows(map);
+  const form = width < SLIM_BELOW ? "slim" : "wide";
+  const columnOf: ColumnOf = (node) =>
+    node.kind === "pass" || node.kind === "output" ? undefined : KIND_COLUMNS[form][node.kind];
+  const rowOf = assignRows(map, columnOf);
   const row = (id: string) => rowOf.get(id)!;
   const rowCount = Math.max(0, ...rowOf.values()) + 1;
   const top = (index: number) => PAD + index * (NODE_HEIGHT + LAYER_GAP);
 
   const columns = [...new Set(map.flatMap((node) => columnOf(node) ?? []))].sort((a, b) => a - b);
   const columnWidth = (width - 2 * PAD) / Math.max(1, columns.length);
-  const boxWidth = Math.min(MAX_NODE_WIDTH, columnWidth - COLUMN_WIRE_ROOM);
+  const boxWidth = Math.round(Math.min(MAX_NODE_WIDTH, columnWidth - COLUMN_WIRE_ROOM[form]));
   const nodes: PlacedMapNode[] = map.map((node) => {
     const column = columnOf(node);
     const middle =
@@ -101,7 +99,7 @@ export function layoutWorkflowMap(map: ComfyMapNode[], available = MIN_WIDTH): W
     return {
       node,
       ran: node.status === "ran",
-      x: middle - boxWidth / 2,
+      x: Math.round(middle) - boxWidth / 2,
       y: top(row(node.id)),
       width: boxWidth,
       height: NODE_HEIGHT,
@@ -244,7 +242,7 @@ function clear(low: number, high: number, blocked: [number, number][]): [number,
 }
 
 /** Each pass gets a section above it; boxes rise from the pass, above what they feed. */
-function assignRows(map: ComfyMapNode[]): Map<string, number> {
+function assignRows(map: ComfyMapNode[], columnOf: ColumnOf): Map<string, number> {
   const byId = new Map(map.map((node) => [node.id, node]));
   const order = new Map(map.map((node, index) => [node.id, index]));
   const feeders = new Map<string, string[]>();

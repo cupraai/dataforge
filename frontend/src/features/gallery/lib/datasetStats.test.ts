@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { BUCKET_RANGES, computeDatasetStats } from "./datasetStats";
-import { RANGE_AXES, applyRanges } from "./query";
+import { computeDatasetStats } from "./datasetStats";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 
 function captioned(name: string, description: string) {
@@ -140,49 +139,14 @@ describe("computeDatasetStats", () => {
     });
   });
 
-  it("counts caption coverage and issues", () => {
+  it("counts caption coverage", () => {
     const stats = computeDatasetStats([
       captioned("one.png", "a dog"),
       mediaItem("two.png", HOME_PATH),
       mediaItem("three.png", HOME_PATH, { has_issue_file: true }),
     ]);
 
-    expect(stats.total).toBe(3);
-    expect(stats.findings).toMatchObject({
-      captioned: 1,
-      missingCaption: 2,
-      captionIssues: 1,
-      duplicates: 0,
-      duplicateGroups: 0,
-    });
-  });
-
-  it("counts duplicate files and the groups they span", () => {
-    const inGroup = (name: string, group: string) =>
-      mediaItem(name, HOME_PATH, { has_duplicate_file: true, duplicate_group: group });
-
-    const stats = computeDatasetStats([
-      inGroup("a.png", "g1"),
-      inGroup("b.png", "g1"),
-      inGroup("c.png", "g2"),
-      inGroup("d.png", "g2"),
-      mediaItem("e.png", HOME_PATH),
-    ]);
-
-    expect(stats.findings.duplicates).toBe(4);
-    expect(stats.findings.duplicateGroups).toBe(2);
-  });
-
-  it("counts a flagged file with no group id as a group of its own", () => {
-    // The safe direction: a group is never under-reported.
-    const stats = computeDatasetStats([
-      mediaItem("a.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" }),
-      mediaItem("b.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: "g1" }),
-      mediaItem("c.png", HOME_PATH, { has_duplicate_file: true, duplicate_group: null }),
-    ]);
-
-    expect(stats.findings.duplicates).toBe(3);
-    expect(stats.findings.duplicateGroups).toBe(2);
+    expect(stats).toMatchObject({ total: 3, captioned: 1 });
   });
 
   it("summarizes caption length", () => {
@@ -192,17 +156,7 @@ describe("computeDatasetStats", () => {
       captioned("three.png", "a".repeat(400)),
     ]);
 
-    expect(stats.captionLength).toMatchObject({ min: 10, median: 100, max: 400 });
-    expect(stats.captionLength?.buckets).toEqual([
-      { label: "< 256", count: 2 },
-      { label: "256 – 400", count: 0 },
-      { label: "400 – 600", count: 1 },
-      { label: "600 – 800", count: 0 },
-      { label: "800 – 1000", count: 0 },
-      { label: "1000 – 1200", count: 0 },
-      { label: "1200 – 1400", count: 0 },
-      { label: "> 1400", count: 0 },
-    ]);
+    expect(stats.captionLength).toEqual({ min: 10, median: 100, max: 400 });
   });
 
   it("has no caption length stats when nothing is captioned", () => {
@@ -226,28 +180,7 @@ describe("computeDatasetStats", () => {
     expect(stats.topWords.map((entry) => entry.word)).not.toContain("the");
   });
 
-  it("counts media types with GIFs separate from videos", () => {
-    const stats = computeDatasetStats([
-      mediaItem("one.png", HOME_PATH),
-      mediaItem("clip.mp4", HOME_PATH),
-      mediaItem("loop.gif", HOME_PATH),
-    ]);
-
-    expect(stats.mediaTypes).toEqual({
-      images: 1,
-      videos: 1,
-      gifs: 1,
-      audio: 0,
-      extensions: { images: [".png"], videos: [".mp4"], gifs: [".gif"], audio: [] },
-      byExtension: [
-        { label: ".gif", count: 1 },
-        { label: ".mp4", count: 1 },
-        { label: ".png", count: 1 },
-      ],
-    });
-  });
-
-  it("ranks extensions inside a media type by how often they appear", () => {
+  it("ranks file endings by how often they appear", () => {
     const stats = computeDatasetStats([
       mediaItem("one.png", HOME_PATH),
       mediaItem("two.png", HOME_PATH),
@@ -257,93 +190,11 @@ describe("computeDatasetStats", () => {
       mediaItem("other.mov", HOME_PATH),
     ]);
 
-    expect(stats.mediaTypes.extensions).toEqual({
-      images: [".png", ".jpg"],
-      videos: [".mp4", ".mov"],
-      gifs: [],
-      audio: [],
-    });
-    expect(stats.mediaTypes.byExtension).toEqual([
+    expect(stats.formats).toEqual([
       { label: ".mp4", count: 2 },
       { label: ".png", count: 2 },
       { label: ".jpg", count: 1 },
       { label: ".mov", count: 1 },
-    ]);
-  });
-
-  it("counts audio on its own, outside resolution and video length", () => {
-    const stats = computeDatasetStats([
-      mediaItem("one.png", HOME_PATH),
-      mediaItem("voice.wav", HOME_PATH, { width: null, height: null, duration: 4 }),
-      mediaItem("song.mp3", HOME_PATH, { width: null, height: null, duration: 180 }),
-      mediaItem("take.mp3", HOME_PATH, { width: null, height: null, duration: null }),
-    ]);
-
-    expect(stats.mediaTypes.audio).toBe(3);
-    expect(stats.mediaTypes.images).toBe(1);
-    expect(stats.mediaTypes.extensions.audio).toEqual([".mp3", ".wav"]);
-    // Audio has no pixels, so missing dimensions are not an unknown resolution.
-    expect(stats.unknownResolution).toBe(0);
-    expect(stats.unknownDuration).toBe(0);
-    expect(stats.durations.every((bucket) => bucket.count === 0)).toBe(true);
-  });
-
-  it("keeps files with unknown dimensions out of the megapixel buckets", () => {
-    // Every non-MP4-family video reports null dimensions, which is not zero megapixels.
-    const stats = computeDatasetStats([
-      mediaItem("one.png", HOME_PATH, { width: 1920, height: 1080 }),
-      mediaItem("clip.mkv", HOME_PATH, { width: null, height: null }),
-    ]);
-
-    expect(stats.unknownResolution).toBe(1);
-    // 1920x1080 is 2.07 MP, just over the 2 MP boundary.
-    expect(stats.megapixels).toEqual([
-      { label: "< 0.3 MP", count: 0 },
-      { label: "0.3 – 0.5 MP", count: 0 },
-      { label: "0.5 – 1 MP", count: 0 },
-      { label: "1 – 2 MP", count: 0 },
-      { label: "2 – 4 MP", count: 1 },
-      { label: "4 – 20 MP", count: 0 },
-      { label: "20 – 48 MP", count: 0 },
-      { label: "> 48 MP", count: 0 },
-    ]);
-  });
-
-  it("splits high-resolution files across the upper megapixel buckets", () => {
-    const stats = computeDatasetStats([
-      mediaItem("six.png", HOME_PATH, { width: 3000, height: 2000 }),
-      mediaItem("twenty-four.png", HOME_PATH, { width: 6000, height: 4000 }),
-      mediaItem("fifty-six.png", HOME_PATH, { width: 8000, height: 7000 }),
-    ]);
-
-    expect(stats.megapixels).toEqual([
-      { label: "< 0.3 MP", count: 0 },
-      { label: "0.3 – 0.5 MP", count: 0 },
-      { label: "0.5 – 1 MP", count: 0 },
-      { label: "1 – 2 MP", count: 0 },
-      { label: "2 – 4 MP", count: 0 },
-      { label: "4 – 20 MP", count: 1 },
-      { label: "20 – 48 MP", count: 1 },
-      { label: "> 48 MP", count: 1 },
-    ]);
-  });
-
-  it("splits long captions across the upper length buckets", () => {
-    const stats = computeDatasetStats([
-      captioned("short.png", "a".repeat(1100)),
-      captioned("mid.png", "a".repeat(1300)),
-      captioned("long.png", "a".repeat(1500)),
-    ]);
-
-    expect(stats.captionLength?.buckets).toEqual([
-      { label: "< 256", count: 0 },
-      { label: "256 – 400", count: 0 },
-      { label: "400 – 600", count: 0 },
-      { label: "600 – 800", count: 0 },
-      { label: "800 – 1000", count: 0 },
-      { label: "1000 – 1200", count: 1 },
-      { label: "1200 – 1400", count: 1 },
-      { label: "> 1400", count: 1 },
     ]);
   });
 
@@ -389,96 +240,5 @@ describe("computeDatasetStats", () => {
     expect(stats.total).toBe(0);
     expect(stats.topWords).toEqual([]);
     expect(stats.captionLength).toBeNull();
-    expect(stats.unknownDuration).toBe(0);
-  });
-
-  it("buckets video duration into two-second steps, then 10-15 and over 15", () => {
-    const stats = computeDatasetStats([
-      mediaItem("half.mp4", HOME_PATH, { duration: 0.5 }),
-      mediaItem("two.mp4", HOME_PATH, { duration: 2 }),
-      mediaItem("five.mp4", HOME_PATH, { duration: 5.4 }),
-      mediaItem("eight.mp4", HOME_PATH, { duration: 8 }),
-      mediaItem("twelve.mp4", HOME_PATH, { duration: 12 }),
-      mediaItem("twenty.mp4", HOME_PATH, { duration: 20 }),
-    ]);
-
-    expect(stats.durations).toEqual([
-      { label: "0 – 2 s", count: 1 },
-      { label: "2 – 4 s", count: 1 },
-      { label: "4 – 6 s", count: 1 },
-      { label: "6 – 8 s", count: 0 },
-      { label: "8 – 10 s", count: 1 },
-      { label: "10 – 15 s", count: 1 },
-      { label: "> 15 s", count: 1 },
-    ]);
-    expect(stats.unknownDuration).toBe(0);
-  });
-
-  it("keeps videos without a duration out of the length buckets", () => {
-    const stats = computeDatasetStats([
-      mediaItem("clip.mp4", HOME_PATH, { duration: 5.4 }),
-      mediaItem("other.mkv", HOME_PATH, { duration: null }),
-      mediaItem("still.png", HOME_PATH),
-    ]);
-
-    expect(stats.unknownDuration).toBe(1);
-    expect(stats.durations).toEqual([
-      { label: "0 – 2 s", count: 0 },
-      { label: "2 – 4 s", count: 0 },
-      { label: "4 – 6 s", count: 1 },
-      { label: "6 – 8 s", count: 0 },
-      { label: "8 – 10 s", count: 0 },
-      { label: "10 – 15 s", count: 0 },
-      { label: "> 15 s", count: 0 },
-    ]);
-  });
-
-  it("does not treat stills or GIFs as videos when counting duration", () => {
-    const stats = computeDatasetStats([
-      mediaItem("photo.png", HOME_PATH, { duration: 3 }),
-      mediaItem("loop.gif", HOME_PATH, { duration: 4 }),
-    ]);
-
-    expect(stats.unknownDuration).toBe(0);
-    expect(stats.durations.every((bucket) => bucket.count === 0)).toBe(true);
-  });
-});
-
-describe("BUCKET_RANGES", () => {
-  const boundaryItems = [
-    mediaItem("tiny.png", HOME_PATH, { width: 100, height: 100 }),
-    mediaItem("one-mp.png", HOME_PATH, { width: 1000, height: 1000 }),
-    mediaItem("two-mp.png", HOME_PATH, { width: 2000, height: 1000 }),
-    mediaItem("huge.png", HOME_PATH, { width: 8000, height: 8000 }),
-    mediaItem("zero.mp4", HOME_PATH, { duration: 0.5 }),
-    mediaItem("two.mp4", HOME_PATH, { duration: 2 }),
-    mediaItem("four.mp4", HOME_PATH, { duration: 4 }),
-    mediaItem("long.mp4", HOME_PATH, { duration: 30 }),
-    mediaItem("short.png", HOME_PATH, { caption_status: "text", description: "a".repeat(255) }),
-    mediaItem("edge.png", HOME_PATH, { caption_status: "text", description: "a".repeat(256) }),
-    mediaItem("wordy.png", HOME_PATH, { caption_status: "text", description: "a".repeat(2000) }),
-  ];
-
-  it("selects exactly the files each bucket counts, boundaries included", () => {
-    const stats = computeDatasetStats(boundaryItems);
-    const bucketsByAxis = {
-      megapixels: stats.megapixels,
-      duration: stats.durations,
-      caption_length: stats.captionLength?.buckets ?? [],
-    };
-
-    for (const axis of RANGE_AXES) {
-      const buckets = bucketsByAxis[axis];
-      expect(BUCKET_RANGES[axis]).toHaveLength(buckets.length);
-      buckets.forEach((bucket, index) => {
-        const matched = applyRanges(boundaryItems, { [axis]: BUCKET_RANGES[axis][index] });
-        expect([axis, bucket.label, matched.length]).toEqual([axis, bucket.label, bucket.count]);
-      });
-    }
-  });
-
-  it("leaves the outer sides of the first and last buckets open", () => {
-    expect(BUCKET_RANGES.duration[0]).toEqual({ min: null, max: 2 });
-    expect(BUCKET_RANGES.duration.at(-1)).toEqual({ min: 15, max: null });
   });
 });

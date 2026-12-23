@@ -62,97 +62,106 @@ const SETTINGS = new Map([
   ],
 ]);
 
-function renderMap(onSelect?: (nodeId: string) => void) {
+function renderMap(props: Partial<Parameters<typeof ComfyWorkflowMap>[0]> = {}) {
   return render(
     <ComfyWorkflowMap
       map={MAP}
       passNumbers={NUMBERS}
       passSettings={SETTINGS}
       output="Text to Image"
-      onSelect={onSelect}
+      {...props}
     />,
   );
 }
 
-function box(label: string): HTMLElement {
-  return screen.getByText(label).closest(".comfy-workflow-dialog__map-node") as HTMLElement;
-}
+const box = (name: string | RegExp) =>
+  screen.queryByRole("button", { name }) ?? screen.getByRole("img", { name });
 
 describe("ComfyWorkflowMap", () => {
-  it("opens a pass from the map by click or keyboard, and only passes", async () => {
+  it("picks a box by click or keyboard, and lets go of it the same way", async () => {
     const user = userEvent.setup();
-    const onSelect = vi.fn<(nodeId: string) => void>();
-    renderMap(onSelect);
+    const onChoose = vi.fn<(id: string | null) => void>();
+    const { rerender } = renderMap({ onChoose });
 
     await user.click(screen.getByRole("button", { name: "Pass 2: FaceDetailer, bypassed" }));
-    screen.getByRole("button", { name: "Pass 1: KSampler" }).focus();
+    screen.getByRole("button", { name: "Model: landscape" }).focus();
     await user.keyboard("{Enter}");
+    expect(onChoose.mock.calls).toEqual([["6"], ["1"]]);
 
-    expect(onSelect.mock.calls).toEqual([["6"], ["4"]]);
-    expect(screen.getAllByRole("button")).toHaveLength(2);
+    rerender(
+      <ComfyWorkflowMap
+        map={MAP}
+        passNumbers={NUMBERS}
+        passSettings={SETTINGS}
+        output="Text to Image"
+        chosen="1"
+        onChoose={onChoose}
+      />,
+    );
+    const model = screen.getByRole("button", { name: "Model: landscape" });
+    expect(model).toHaveAttribute("aria-pressed", "true");
+    await user.click(model);
+    expect(onChoose).toHaveBeenLastCalledWith(null);
   });
 
-  it("traces a box's edges on hover and dims the rest until the pointer leaves", () => {
-    const { container } = renderMap();
-    const map = screen.getByRole("group", { name: "Workflow map" });
-    const edges = container.querySelectorAll(".comfy-workflow-dialog__map-edge");
-    const edge = (from: string, to: string) => edges[EDGES.indexOf(`${from}>${to}`)];
-    const lit = (element: Element) =>
-      element.classList.contains("comfy-workflow-dialog__map-edge--lit");
+  it("only explains its boxes where nothing can be picked", () => {
+    renderMap();
 
-    fireEvent.mouseEnter(box("FaceDetailer"));
-
-    expect(map).toHaveClass("comfy-workflow-dialog__map--tracing");
-    expect([lit(edge("4", "6")), lit(edge("6", "7")), lit(edge("4", "7"))]).toEqual([
-      true,
-      true,
-      false,
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("img").map((entry) => entry.getAttribute("aria-label"))).toEqual([
+      "Model: landscape",
+      "Negative prompt: blurry",
+      "Pass 1: KSampler",
+      "Pass 2: FaceDetailer, bypassed",
+      "Output: Output",
     ]);
-    expect(box("KSampler")).toHaveClass("comfy-workflow-dialog__map-node--lit");
-    expect(box("landscape")).not.toHaveClass("comfy-workflow-dialog__map-node--lit");
-    fireEvent.mouseLeave(box("FaceDetailer"));
-    expect(map).not.toHaveClass("comfy-workflow-dialog__map--tracing");
   });
 
-  it("traces a single edge on hover until the pointer leaves", () => {
+  it("lights what belongs to the pointed box and dims the rest until the pointer leaves", () => {
     const { container } = renderMap();
     const map = screen.getByRole("group", { name: "Workflow map" });
-    const edges = container.querySelectorAll(".comfy-workflow-dialog__map-edge");
-    const edge = (from: string, to: string) => edges[EDGES.indexOf(`${from}>${to}`)];
+    const wires = container.querySelectorAll(".workflow-map__wire");
+    const lit = (from: string, to: string) =>
+      wires[EDGES.indexOf(`${from}>${to}`)].classList.contains("workflow-map__wire--lit");
 
-    fireEvent.mouseEnter(edge("4", "6"));
+    fireEvent.pointerEnter(box("Pass 2: FaceDetailer, bypassed"));
 
-    expect(map).toHaveClass("comfy-workflow-dialog__map--tracing");
-    expect(edge("4", "6")).toHaveClass("comfy-workflow-dialog__map-edge--lit");
-    expect(edge("6", "7")).not.toHaveClass("comfy-workflow-dialog__map-edge--lit");
-    fireEvent.mouseLeave(edge("4", "6"));
-    expect(map).not.toHaveClass("comfy-workflow-dialog__map--tracing");
+    expect(map).toHaveClass("workflow-map--tracing");
+    expect([lit("4", "6"), lit("6", "7"), lit("4", "7")]).toEqual([true, true, false]);
+    expect(box("Pass 1: KSampler")).toHaveClass("workflow-map__box--lit");
+    expect(box("Model: landscape")).not.toHaveClass("workflow-map__box--lit");
+    fireEvent.pointerLeave(box("Pass 2: FaceDetailer, bypassed"));
+    expect(map).not.toHaveClass("workflow-map--tracing");
   });
 
-  it("shows a pass's kind, state and leading settings in a tooltip", async () => {
-    const user = userEvent.setup();
-    renderMap(() => {});
+  it("draws a box that did not run, and the wires at it, as skipped", () => {
+    const { container } = renderMap();
 
-    await user.hover(box("KSampler"));
+    expect(box("Pass 2: FaceDetailer, bypassed")).toHaveClass("workflow-map__box--skipped");
+    expect(container.querySelectorAll(".workflow-map__wire--skipped")).toHaveLength(2);
+  });
+
+  it("shows a pass's leading settings in a tooltip", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.hover(box("Pass 1: KSampler"));
     const tip = await screen.findByRole("tooltip");
 
-    expect(tip).toHaveTextContent("Pass 1");
     expect(within(tip).getByText("Steps").nextSibling).toHaveTextContent("30");
     expect(within(tip).getByText("Seed")).toBeInTheDocument();
     // Only the settings that say what a pass did; the rest are in its section.
     expect(within(tip).queryByText("Width")).not.toBeInTheDocument();
-    expect(tip).toHaveTextContent("Click to show its settings");
   });
 
   it("names a bypassed box's state and a model's full path in their tooltips", async () => {
     const user = userEvent.setup();
     renderMap();
 
-    // Looked up first: once its tooltip is open, the label shows twice.
-    const detailer = box("FaceDetailer");
-    const model = box("landscape");
+    const detailer = box(/FaceDetailer/);
+    const model = box("Model: landscape");
     await user.hover(detailer);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Bypassed");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Bypassed in the workflow");
     await user.unhover(detailer);
 
     await user.hover(model);
@@ -200,9 +209,8 @@ describe("ComfyWorkflowMap", () => {
       />,
     );
 
-    await user.hover(box("sharp"));
+    await user.hover(box("VAE: sharp"));
     const tip = await screen.findByRole("tooltip");
-    expect(tip).toHaveTextContent("VAE");
     expect(tip).toHaveTextContent("vae/sharp.safetensors");
   });
 
@@ -245,10 +253,8 @@ describe("ComfyWorkflowMap", () => {
       />,
     );
 
-    // A file name is cut in the middle, so its end is a span of its own.
-    await user.hover(box("t5xxl"));
+    await user.hover(box(/^CLIP: /));
     const tip = await screen.findByRole("tooltip");
-    expect(tip).toHaveTextContent("CLIP");
     expect(tip).toHaveTextContent("clip_l.safetensors");
     expect(tip).toHaveTextContent("t5/t5xxl.safetensors");
   });
@@ -258,41 +264,16 @@ describe("ComfyWorkflowMap", () => {
     renderMap();
 
     const wires = screen.getByRole("group", { name: "Workflow map" }).querySelector("svg");
-    expect(wires?.getAttribute("viewBox")).toMatch(/^0 0 1000 /);
+    expect(wires).toHaveAttribute("width", "1000");
   });
 
-  it("draws the output with the icon of the media it writes", () => {
-    const { container } = render(
-      <ComfyWorkflowMap
-        map={[
-          {
-            id: "2",
-            kind: "pass",
-            label: "KSampler",
-            detail: [],
-            status: "ran",
-            feeds: ["3"],
-            settings: [],
-          },
-          {
-            id: "3",
-            kind: "output",
-            label: "Output",
-            detail: [],
-            status: "ran",
-            feeds: [],
-            settings: [],
-            media: "video",
-          },
-        ]}
-        passNumbers={new Map([["2", 1]])}
-        passSettings={new Map()}
-        output="Image to Video"
-      />,
-    );
+  it("shows the file itself in the output box when it is given", () => {
+    const { container } = renderMap({ picture: "/thumb.webp" });
 
-    const output = container.querySelector(".comfy-workflow-dialog__map-node--output");
-    expect(output?.querySelector("svg")).toHaveClass("lucide-video");
+    expect(container.querySelector(".workflow-map__box--output img")).toHaveAttribute(
+      "src",
+      "/thumb.webp",
+    );
   });
 
   it("keeps a file name's end visible when its label has to be cut", () => {
@@ -333,7 +314,7 @@ describe("ComfyWorkflowMap", () => {
       />,
     );
 
-    expect(screen.getByText("0High")).toHaveClass("comfy-workflow-dialog__map-label-tail");
+    expect(screen.getByText("0High")).toHaveClass("workflow-map__label-tail");
   });
 
   it("names a loaded input by its media and file", async () => {
@@ -376,9 +357,8 @@ describe("ComfyWorkflowMap", () => {
       />,
     );
 
-    await user.hover(box("voice"));
+    await user.hover(box("Audio: voice"));
     const tip = await screen.findByRole("tooltip");
-    expect(tip).toHaveTextContent("Audio input");
     expect(tip).toHaveTextContent("clips/voice.wav");
   });
   it("shows a Spectrum node's variant and settings, and marks one switched off", async () => {
@@ -424,16 +404,15 @@ describe("ComfyWorkflowMap", () => {
       />,
     );
 
-    const node = box("Spectrum");
-    expect(node).toHaveClass("comfy-workflow-dialog__map-node--skipped");
-    expect(node.querySelector("svg")).toHaveClass("lucide-activity");
-    expect(container.querySelector(".comfy-workflow-dialog__map-edge")).toHaveClass(
-      "comfy-workflow-dialog__map-edge--skipped",
+    const node = box("Spectrum: Spectrum, off");
+    expect(node).toHaveClass("workflow-map__box--skipped");
+    expect(container.querySelector(".workflow-map__wire")).toHaveClass(
+      "workflow-map__wire--skipped",
     );
     await user.hover(node);
     const tip = await screen.findByRole("tooltip");
     expect(tip).toHaveTextContent("Spectrum Apply MiniMax H3");
-    expect(within(tip).getByText("Off")).toBeInTheDocument();
+    expect(within(tip).getByText("Switched off in its own settings")).toBeInTheDocument();
     expect(within(tip).getByText("Blend").nextSibling).toHaveTextContent("0.5");
     expect(within(tip).getByText("Window").nextSibling).toHaveTextContent("2.0");
   });

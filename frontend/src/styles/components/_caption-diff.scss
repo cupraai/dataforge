@@ -1,13 +1,21 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
+.caption-diff-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 // One look for every caption comparison: the unchanged text steps back, the two tints carry
 // the change. Views set their own density through `font-size` and nothing else.
 .caption-diff {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
+  --line: var(--leading-relaxed);
   white-space: pre-wrap;
   // Captions may have no spaces; break mid-word rather than stretching the panel.
   overflow-wrap: anywhere;
@@ -112,7 +120,7 @@
   gap: 0.375rem;
   font-size: var(--text-2xs);
   font-weight: var(--font-semibold);
-  line-height: var(--leading-tight);
+  --line: var(--leading-tight);
   white-space: nowrap;
   @include tabular-nums;
 
@@ -132,7 +140,7 @@
   color: var(--text-muted);
   font-size: var(--text-2xs);
   font-weight: var(--font-medium);
-  line-height: var(--leading-tight);
+  --line: var(--leading-tight);
 
   &__item {
     display: inline-flex;
@@ -170,56 +178,4 @@
   margin-bottom: 0.625rem;
   padding-bottom: 0.5625rem;
   border-bottom: 1px solid var(--border);
-}
-
-.caption-diff-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  min-height: 1.25rem;
-
-  &__name {
-    @include truncate;
-    min-width: 0;
-    color: var(--text);
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-  }
-
-  &__stat,
-  &__action {
-    display: inline-flex;
-    flex-shrink: 0;
-    margin-left: auto;
-  }
-
-  // The stat already took the free space.
-  &__stat + &__action {
-    margin-left: 0;
-  }
-}
-
-.caption-diff-badge {
-  @include text-pill($height: 1.125rem);
-  flex-shrink: 0;
-  padding-inline: 0.4375rem;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-2xs);
-  font-weight: var(--font-semibold);
-
-  &--added {
-    background: var(--success-soft);
-    color: var(--success);
-  }
-
-  &--error {
-    background: var(--danger-soft);
-    color: var(--danger);
-  }
-
-  &--neutral {
-    background: var(--surface-hover);
-    color: var(--text-muted);
-  }
 }

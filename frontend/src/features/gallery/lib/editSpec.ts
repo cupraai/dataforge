@@ -17,10 +17,6 @@ export function sameNumber(a: number, b: number): boolean {
   return Math.abs(a - b) < IDENTITY_EPSILON;
 }
 
-export function formatScale(scale: number): string {
-  return `${Math.round(scale * 100)}%`;
-}
-
 export function cropFromSpec(crop: EditCropRect | null | undefined): CropRect {
   return crop
     ? clampCrop({ x: crop.x, y: crop.y, width: crop.width, height: crop.height })

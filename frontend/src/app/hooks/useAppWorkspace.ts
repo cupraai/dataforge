@@ -38,12 +38,15 @@ import {
   isDuplicateItem,
 } from "@/features/gallery/lib/duplicates";
 import { countQualityFindings, hasQualityFindings } from "@/features/gallery/lib/quality";
-import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candidateReview";
 import { countResolvableIssues, isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { useQuickActionHost } from "@/features/quickAction/hooks/useQuickActionHost";
 import { useSettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
-import { filterSubfoldersBySearch, searchRegexError } from "@/features/gallery/lib/query";
+import {
+  filterSubfoldersBySearch,
+  searchRegexError,
+  sortGalleryItems,
+} from "@/features/gallery/lib/query";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
 import { reviewScopeFor } from "@/features/gallery/lib/reviewScope";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
@@ -239,7 +242,6 @@ export function useAppWorkspace() {
 
   const selectionActions = useGallerySelectionActions({
     currentFolder: folder?.path,
-    scopeLabel: starredView ? "Starred" : undefined,
     visibleSelectedPaths: gallery.visibleSelectedPaths,
     visibleSelectedCount: gallery.visibleSelectedCount,
     onDeleted: gallery.onGalleryItemsDeleted,
@@ -324,9 +326,12 @@ export function useAppWorkspace() {
     () => selectedPaths ?? (narrowed ? new Set(filteredItems.map((item) => item.path)) : null),
     [filteredItems, narrowed, selectedPaths],
   );
+  // One order everywhere: strips, queues and samples follow the gallery's sort.
+  const { sort } = gallery.query;
+  const orderedItems = useMemo(() => sortGalleryItems(items, sort), [items, sort]);
   const reviewItems = useMemo(
-    () => (reviewPaths ? items.filter((item) => reviewPaths.has(item.path)) : items),
-    [items, reviewPaths],
+    () => (reviewPaths ? orderedItems.filter((item) => reviewPaths.has(item.path)) : orderedItems),
+    [orderedItems, reviewPaths],
   );
   const reviewIssueCount = useMemo(() => countResolvableIssues(reviewItems), [reviewItems]);
   const duplicateGroupCount = useMemo(() => countDuplicateGroups(reviewItems), [reviewItems]);
@@ -343,6 +348,16 @@ export function useAppWorkspace() {
   );
   const totalReviewCount =
     reviewIssueCount + reviewQualityCount + duplicateGroupCount + candidateCount;
+  // What the whole folder has, while a selection, search or filter leaves some of it out.
+  const folderReviewCount = useMemo(() => {
+    if (!reviewPaths) return undefined;
+    const all =
+      countResolvableIssues(items) +
+      countQualityFindings(items) +
+      countDuplicateGroups(items) +
+      countCandidates(items);
+    return all > totalReviewCount ? all : undefined;
+  }, [items, reviewPaths, totalReviewCount]);
   const candidateSourcePaths = useMemo(
     () => items.filter(isCandidateItem).map((item) => item.path),
     [items],
@@ -435,21 +450,19 @@ export function useAppWorkspace() {
     requestJobStartRef.current(job.job_type, undefined, undefined, jobDialogSettings(job));
   }, []);
 
-  const jobItems = useMemo(() => jobEligibleItems(items), [items]);
-  const jobViewItems = useMemo(() => jobEligibleItems(filteredItems), [filteredItems]);
   const jobSelectedItems = useMemo(
-    () => (selectedPaths ? jobViewItems.filter((item) => selectedPaths.has(item.path)) : []),
-    [jobViewItems, selectedPaths],
+    () => (selectedPaths ? filteredItems.filter((item) => selectedPaths.has(item.path)) : []),
+    [filteredItems, selectedPaths],
   );
   const openInstructionsTab = useCallback(
     (kind: "sysprompt" | "caption_rules") => void selectTab("instructions", { doc: kind }),
     [selectTab],
   );
   const automation = useAutomationHost({
-    folder: folder?.path,
+    folder: folderNotFound ? undefined : folder?.path,
     breadcrumbs: folder?.breadcrumbs ?? [],
-    items: jobItems,
-    viewItems: jobViewItems,
+    items: orderedItems,
+    viewItems: filteredItems,
     selectedItems: jobSelectedItems,
     syspromptApplies: folder?.sysprompt_applies ?? false,
     hasCaptionBackup: folder?.has_caption_backup ?? false,
@@ -575,6 +588,7 @@ export function useAppWorkspace() {
     subfolders,
     filteredSubfolders,
     items,
+    orderedItems,
     reviewItems,
     reviewPaths,
     reviewScope,
@@ -587,6 +601,7 @@ export function useAppWorkspace() {
     reviewGalleryItemQuality,
     refreshFolder,
     totalReviewCount,
+    folderReviewCount,
     navigateTo,
     createFolder,
     renameFolder,

@@ -15,14 +15,13 @@ from animation_frames import extract_animation_first_frame, keyframe_indices
 from app_settings import effective_settings
 from automation.audio import AUDIO_FORMAT, AUDIO_MAX_SECONDS
 from automation.llm import DEFAULT_MODEL_SETTINGS, ModelSettings, run_chat_completion
-from constants import GIF_EXTENSION, VIDEO_EXTENSIONS
+from constants import GIF_EXTENSION, VIDEO_EXTENSIONS, VIDEO_KEYFRAME_COUNT
 from image_io import displayed_image
 
 logger = logging.getLogger(__name__)
 
 JPEG_QUALITY = 85
 
-VIDEO_KEYFRAME_COUNT = 8
 # Above this, fps is usually a 90000 MPEG timescale.
 MAX_PLAUSIBLE_FPS = 1000.0
 # Walk back this far when CAP_PROP_FRAME_COUNT overshoots.

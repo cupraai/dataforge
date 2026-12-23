@@ -6,7 +6,6 @@ import {
   externalJobRemainingTimeLabel,
   externalJobShowsSamples,
   externalJobStatusLabel,
-  groupByTrainer,
 } from "./externalJobs";
 import { trainingRemainingTimeLabel } from "./jobs";
 
@@ -51,16 +50,5 @@ describe("externalJobs utils", () => {
     expect(externalJobKey(runningJob)).not.toBe(
       externalJobKey({ ...runningJob, provider: "fizgig" }),
     );
-  });
-
-  it("groups runs per trainer in the order the server lists them", () => {
-    const toolkit = externalJob({ id: "a" });
-    const first = externalJob({ provider: "fizgig", id: "run:1" });
-    const queued = externalJob({ provider: "fizgig", id: "queue:2", status: "queued" });
-
-    expect(groupByTrainer([toolkit, first, queued])).toEqual([
-      ["ai_toolkit", [toolkit]],
-      ["fizgig", [first, queued]],
-    ]);
   });
 });

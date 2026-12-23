@@ -15,7 +15,8 @@ export type AnvilBuddyAnimation =
   | "shine"
   | "think"
   | "music"
-  | "loading";
+  | "loading"
+  | "sleep";
 
 /** Rows of pixels from (x, y); each letter is a palette key, "." is empty. */
 interface PixelArt {
@@ -162,7 +163,7 @@ interface AnvilBuddyProps {
   className?: string;
   onPointerDown?: (event: PointerEvent<SVGSVGElement>) => void;
   onPointerEnter?: (event: PointerEvent<SVGSVGElement>) => void;
-  /** A one-shot `animation` finished; never called for the looping "loading". */
+  /** A one-shot `animation` finished; never called for the looping "loading" and "sleep". */
   onDone?: () => void;
 }
 

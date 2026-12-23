@@ -2,7 +2,8 @@ import { Button } from "@/shared/ui/Button";
 import type { KeyboardEvent } from "react";
 import { JOB_TYPE_FILTER_OPTIONS, toggleJobType } from "@/features/jobs/lib/jobFilters";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
-import { iconChevronDown } from "@/shared/icons";
+import { iconChevronsUpDown } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
 import type { JobType } from "@/shared/types";
 import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 
@@ -13,8 +14,8 @@ interface JobTypeFilterMenuProps {
 }
 
 function summaryFor(value: readonly JobType[]): string {
-  if (value.length === 0) return "All types";
-  if (value.length > 1) return `${value.length} types`;
+  if (value.length === 0) return "All jobs";
+  if (value.length > 1) return `${value.length} jobs`;
   return JOB_TYPE_FILTER_OPTIONS.find((option) => option.value === value[0])?.title ?? value[0];
 }
 
@@ -37,13 +38,15 @@ export function JobTypeFilterMenu({ value, onChange }: JobTypeFilterMenuProps) {
        jsx-a11y/no-static-element-interactions
        -- catches Escape from the trigger and menu */
     <div ref={rootRef} className="activity-jobs__type" onKeyDown={handleKeyDown}>
-      {/* Accent while a type filter is in force, like the pressed "This folder" beside it. */}
+      {/* Accent while a filter is in force, like the pressed "This folder" beside it. */}
       <Button
-        variant={value.length > 0 ? "primary" : "secondary"}
         size="sm"
-        iconEnd={iconChevronDown}
-        className="activity-jobs__type-trigger"
-        aria-label={`Type: ${summary}`}
+        iconEnd={iconChevronsUpDown}
+        className={classNames(
+          "activity-jobs__type-trigger",
+          value.length > 0 && "activity-jobs__filter--on",
+        )}
+        aria-label={`Kind of job: ${summary}`}
         {...triggerProps}
       >
         <span className="activity-jobs__type-trigger-label">{summary}</span>
@@ -51,14 +54,14 @@ export function JobTypeFilterMenu({ value, onChange }: JobTypeFilterMenuProps) {
 
       <Menu
         menu={menu}
-        label="Job types"
+        label="Kinds of job"
         placement="bottom-start"
         className="activity-jobs__type-panel"
       >
         <MenuItem
           kind="checkbox"
           checked={value.length === 0}
-          label="All types"
+          label="All jobs"
           onSelect={() => onChange([])}
         />
         <MenuSeparator />

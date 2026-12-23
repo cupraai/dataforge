@@ -343,38 +343,12 @@ export function CaptionDiffLegend({ removed, added, className }: CaptionDiffLege
   );
 }
 
-interface CaptionDiffHeadingProps {
-  name: string;
-  /** Badges after the name. */
-  children?: ReactNode;
-  /** Pushed to the far edge; usually a `CaptionDiffStat`. */
-  stat?: ReactNode;
-  /** A control after the stat, such as a per-file button. */
-  action?: ReactNode;
-}
-
-/** The line above one file's diff: its name, what kind of change it is, and how large. */
-export function CaptionDiffHeading({ name, children, stat, action }: CaptionDiffHeadingProps) {
+/** The two tints named in their own marks, for a line below the text. */
+export function CaptionDiffKey({ removed, added }: { removed: string; added: string }) {
   return (
-    <div className="caption-diff-heading">
-      <Tooltip content={name} whenTruncated>
-        <span className="caption-diff-heading__name">{name}</span>
-      </Tooltip>
-      {children}
-      {stat && <span className="caption-diff-heading__stat">{stat}</span>}
-      {action && <span className="caption-diff-heading__action">{action}</span>}
-    </div>
+    <span className="caption-diff-key">
+      <del className="caption-diff__removed">{removed}</del>
+      <ins className="caption-diff__added">{added}</ins>
+    </span>
   );
-}
-
-type CaptionDiffBadgeTone = "added" | "error" | "neutral";
-
-export function CaptionDiffBadge({
-  tone,
-  children,
-}: {
-  tone: CaptionDiffBadgeTone;
-  children: ReactNode;
-}) {
-  return <span className={`caption-diff-badge caption-diff-badge--${tone}`}>{children}</span>;
 }

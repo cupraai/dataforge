@@ -5,6 +5,7 @@ import { QuickActionDialog } from "@/features/quickAction/components/QuickAction
 import { FileRenameDialog } from "@/features/gallery/components/FileRenameDialog";
 import { JOB_START_CONFIRM, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
 import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
+import { TrashNote } from "@/features/folder/components/TrashNote";
 import { SidecarSweepDialog } from "@/features/gallery/components/SidecarSweepDialog";
 import { SettleAllCandidatesDialog } from "@/features/gallery/components/SettleAllCandidatesDialog";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -67,9 +68,12 @@ export function AppOverlays({
         />
       )}
 
-      <SidecarSweepDialog {...sidecarSweep} />
+      <SidecarSweepDialog {...sidecarSweep} folderPath={selectionActions.currentFolder} />
 
-      <SettleAllCandidatesDialog {...settleAllCandidates} />
+      <SettleAllCandidatesDialog
+        {...settleAllCandidates}
+        folderPath={selectionActions.currentFolder}
+      />
 
       {quickAction.open && (
         <QuickActionDialog
@@ -112,12 +116,6 @@ export function AppOverlays({
       {renameFolder && (
         <RenameDialog
           title="Rename folder"
-          description={
-            <>
-              Give the empty folder <strong>{renameFolder.folderName}</strong> another name.
-            </>
-          }
-          fieldLabel="Folder name"
           initialName={renameFolder.folderName}
           busy={renameFolder.busy}
           error={renameFolder.error}
@@ -131,7 +129,10 @@ export function AppOverlays({
           title="Delete this folder?"
           description={
             <>
-              <strong>{deleteFolder.folderLabel}</strong> is empty. It goes to the {trashName()}.
+              <strong>{deleteFolder.folderLabel}</strong> is empty.{" "}
+              <TrashNote folders={[selectionActions.currentFolder]}>
+                It goes to the {trashName()}.
+              </TrashNote>
             </>
           }
           confirmLabel={deleteFolder.busy ? "Deleting..." : "Delete"}

@@ -10,6 +10,7 @@ export function WorkflowOverlays({ state }: { state: WorkflowOverlaysState }) {
         <WorkflowRunDialog
           workflow={run.workflow}
           scope={run.scope}
+          stepCounts={run.stepCounts}
           busy={run.busy}
           onEdit={run.onEdit}
           onConfirm={run.onConfirm}

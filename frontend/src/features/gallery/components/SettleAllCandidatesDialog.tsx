@@ -1,3 +1,4 @@
+import { TrashNote } from "@/features/folder/components/TrashNote";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import type { SettleAllCandidatesAction } from "@/features/gallery/lib/settleAllCandidates";
@@ -9,6 +10,7 @@ import { trashName } from "@/shared/lib/platform";
 export interface SettleAllCandidatesDialogProps {
   action: SettleAllCandidatesAction | null;
   scope: DialogScopeInfo;
+  folderPath?: string;
   busy: boolean;
   /** Accept only: give each file its original's metadata instead of ComfyUI's. */
   keepMetadata: boolean;
@@ -20,6 +22,7 @@ export interface SettleAllCandidatesDialogProps {
 export function SettleAllCandidatesDialog({
   action,
   scope,
+  folderPath,
   busy,
   keepMetadata,
   onKeepMetadataChange,
@@ -41,7 +44,12 @@ export function SettleAllCandidatesDialog({
             : "Delete all staged candidates?"
         }
         scope={scope}
-        description={`Deletes each staged candidate and keeps the files they were made from. Candidates are moved to the ${trashName()}.`}
+        description={
+          <>
+            Deletes each staged candidate and keeps the files they were made from.{" "}
+            <TrashNote folders={[folderPath]}>Candidates are moved to the {trashName()}.</TrashNote>
+          </>
+        }
         confirmLabel={busy ? "Deleting..." : "Delete"}
         confirmVariant="danger"
         busy={busy}

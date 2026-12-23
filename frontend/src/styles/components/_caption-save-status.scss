@@ -10,7 +10,7 @@
   margin: 0.4375rem 0 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  --line: var(--leading-tight);
 
   &--saved {
     color: var(--caption-saved);
@@ -22,7 +22,7 @@
   }
 
   &__icon {
-    @include icon-size-sm;
+    @include icon-size(var(--icon-size-base));
     flex-shrink: 0;
 
     &--spin {

@@ -39,9 +39,9 @@ export function Gallery({
         items={items}
         onSelect={onSelect}
         onOpenFocus={onOpenFocus}
-        captionLines={cardOptions.largeCaptionLines}
+        captionLines={cardOptions.captionLines}
         showMegapixels={cardOptions.megapixels}
-        showAspectRatio={cardOptions.largeAspectRatio}
+        showAspectRatio={cardOptions.aspectRatio}
         badges={cardOptions.badges}
         cardActions={cardOptions.cardActions}
         pictureSize={pictureSize}

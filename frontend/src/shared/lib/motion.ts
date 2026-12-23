@@ -1,13 +1,7 @@
 /** Mirrors of the `--duration-*` tokens in `abstracts/_variables.scss`, for timers that unmount. */
-export const DURATION_INSTANT_MS = 90;
-export const DURATION_FAST_MS = 90;
-export const DURATION_BASE_MS = 160;
-export const DURATION_MODERATE_MS = 160;
-export const EASE_STANDARD = "cubic-bezier(0.2, 0, 0, 1)";
-export const EASE_EMPHASIZED = "cubic-bezier(0.2, 0, 0, 1)";
-/** One step of a staggered entrance, and the most steps any list staggers. */
-export const STAGGER_STEP_MS = 18;
-export const STAGGER_MAX = 12;
+export const DURATION_QUICK_MS = 90;
+export const DURATION_MOVE_MS = 160;
+export const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
 /** Backstop if `animationend` never fires, such as in a hidden tab that renders no frames. */
 export const EXIT_FALLBACK_MS = 400;

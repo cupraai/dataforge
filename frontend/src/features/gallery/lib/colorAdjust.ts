@@ -9,7 +9,7 @@ const EFFECT_LABELS: Record<StyleEffect["preset"], string> = {
   golden: "Golden",
   arctic: "Arctic",
   glacier: "Glacier",
-  blue_hour: "Blue Hour",
+  blue_hour: "Blue hour",
   moonlight: "Moonlight",
   faded: "Faded",
   cinema: "Cinema",

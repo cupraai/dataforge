@@ -96,7 +96,7 @@ export function TrainingSampleDialog({
             {index + 1} / {samples.length}
           </span>
         </div>
-        <IconButton icon={iconX} label="Close" onClick={onClose} tooltip={false} />
+        <IconButton icon={iconX} label="Close" variant="ghost" onClick={onClose} tooltip={false} />
       </header>
 
       <div className="training-sample-dialog__stage">

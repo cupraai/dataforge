@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { mediaItem } from "@/test/fixtures";
 import { applyFileFilter } from "./query";
-import { countQualityFindings, qualitySummary, worstQualitySeverity } from "./quality";
+import { countQualityFindings, qualitySummary } from "./quality";
 import type { QualityFinding } from "@/shared/types";
 
 const SOFT: QualityFinding = { check: "soft", severity: "warning", message: "Soft." };
@@ -19,10 +19,5 @@ describe("quality findings", () => {
   it("names one finding and counts several", () => {
     expect(qualitySummary([SOFT])).toBe("Soft or upscaled");
     expect(qualitySummary([SOFT, CUT])).toBe("2 findings");
-  });
-
-  it("reads as an error when any finding is one", () => {
-    expect(worstQualitySeverity([SOFT])).toBe("warning");
-    expect(worstQualitySeverity([SOFT, CUT])).toBe("error");
   });
 });

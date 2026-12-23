@@ -30,7 +30,7 @@ describe("EffectTools", () => {
     const user = userEvent.setup();
     const onChange = renderTools({ preset: "blue_hour", strength: 0.99 });
 
-    expect(styles().getByRole("button", { name: "Blue Hour" })).toHaveAttribute(
+    expect(styles().getByRole("button", { name: "Blue hour" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

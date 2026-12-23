@@ -1,6 +1,6 @@
 import { showcaseSetsStore } from "@/features/automation/api/showcase";
 import { SavedMenu } from "@/features/automation/components/SavedMenu";
-import type { ShowcaseContent } from "@/features/automation/hooks/useShowcaseDraft";
+import type { ShowcaseContent } from "@/features/automation/lib/showcase";
 import { plural } from "@/features/automation/lib/showcase";
 import { MAX_SHOWCASE_SET_NAME_LENGTH } from "@/shared/constants";
 import type { ComfyShowcaseSet } from "@/shared/types";

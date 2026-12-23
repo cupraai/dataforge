@@ -13,9 +13,7 @@ export function GalleryBackToTop({ visible, onClick }: GalleryBackToTopProps) {
       <IconButton
         icon={iconArrowUp}
         label="Back to top"
-        tooltip={false}
-        size="lg"
-        shape="round"
+        tooltipPlacement="left"
         className={classNames("gallery-back-to-top", visible && "gallery-back-to-top--visible")}
         onClick={onClick}
         tabIndex={visible ? 0 : -1}

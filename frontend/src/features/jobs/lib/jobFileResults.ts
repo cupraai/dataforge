@@ -132,7 +132,3 @@ export function sortResultsForDisplay(results: JobFileResult[]): JobFileResult[]
 export function failedResultPaths(results: JobFileResult[]): string[] {
   return results.filter(isFailedResult).map((result) => result.path);
 }
-
-export function countFailedResults(results: JobFileResult[]): number {
-  return results.filter(isFailedResult).length;
-}

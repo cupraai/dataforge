@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  describeLora,
-  loraLabel,
-  sheetLayoutText,
-  showcaseItemTitle,
-  showcaseTotals,
-  showcaseTotalsText,
-} from "./showcase";
+import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import type { ComfyPresetSummary, ComfyShowcaseItem } from "@/shared/types";
+import { describeLora, loraLabel, showcaseBody, showcaseItemTitle } from "./showcase";
 
 describe("showcase helpers", () => {
   it("titles an item like the backend: label, then the prompt's first line, then its place", () => {
@@ -39,12 +34,32 @@ describe("showcase helpers", () => {
     expect(loraLabel("v6.safetensors", ["v6.safetensors", "v7.safetensors"])).toBe("v6");
   });
 
-  it("counts only items that are on, once per LoRA compared", () => {
-    const totals = showcaseTotals([{ enabled: true }, { enabled: false }, { enabled: true }], 3);
-    expect(totals).toEqual({ items: 2, loras: 3, generations: 6 });
-    expect(showcaseTotalsText(totals)).toBe("2 items × 3 LoRAs = 6 generations");
-    expect(showcaseTotalsText({ items: 1, loras: 1, generations: 1 })).toBe("1 item");
-    expect(sheetLayoutText(totals)).toBe("2 items down, 3 LoRAs across");
-    expect(sheetLayoutText({ items: 4, loras: 1, generations: 4 })).toBe("4 items in a grid");
+  it("sends only what the chosen preset takes", () => {
+    const item: ComfyShowcaseItem = {
+      label: " Beach ",
+      enabled: true,
+      prompt_text: "A beach.",
+      subject_strength: 1,
+      loras: [],
+      seed: null,
+      inputs: { Denoise: 0.4, Steps: 20 },
+      source_path: "C:\\Photos\\a.png",
+    };
+    const draft = { ...emptyAutomationSettings("C:\\Photos").comfy_showcase, items: [item] };
+    const preset: ComfyPresetSummary = {
+      name: "portrait",
+      accepts_prompt: false,
+      source_kind: null,
+      inputs: [{ name: "Steps", kind: "integer", default: 8 }],
+    };
+
+    expect(showcaseBody(draft, preset).items).toEqual([
+      { ...item, label: "Beach", prompt_text: "", inputs: { Steps: 20 }, source_path: null },
+    ]);
+    const taking = { ...preset, accepts_prompt: true, source_kind: "image" as const };
+    expect(showcaseBody(draft, taking).items[0]).toMatchObject({
+      prompt_text: "A beach.",
+      source_path: item.source_path,
+    });
   });
 });

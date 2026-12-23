@@ -20,7 +20,6 @@ import {
   secondsForFrameCount,
   trimForLength,
 } from "@/features/gallery/lib/videoEdit";
-import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
 import { VIDEO_FRAME_RATES } from "@/shared/constants";
 import {
   iconCamera,
@@ -37,7 +36,11 @@ import {
   iconVolume2,
   iconVolumeX,
 } from "@/shared/icons";
-import { formatDimensions, formatMegapixels } from "@/shared/lib/format";
+import {
+  formatDimensions,
+  formatDurationPrecise,
+  formatMegapixelsPrecise,
+} from "@/shared/lib/format";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { VideoFrameRate } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
@@ -58,7 +61,7 @@ import {
 } from "./EditPanelParts";
 import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
 import { EffectTools } from "./EffectTools";
-import { VideoEditTimeline } from "./VideoEditTimeline";
+import { VideoEditTimeline, type TrimFramesSource } from "./VideoEditTimeline";
 
 type ToolId = "trim" | "crop" | "color" | "effects" | "masks" | "speed" | "volume";
 
@@ -83,6 +86,8 @@ interface VideoEditPanelProps {
   onRevertRequested: () => void;
   fileName?: string;
   stage?: ReactNode;
+  /** The untouched clip, for the frames in the trim bar. */
+  frames?: TrimFramesSource;
   comparing?: boolean;
   onCompareChange?: (comparing: boolean) => void;
   onClose?: () => void;
@@ -97,6 +102,7 @@ export function VideoEditPanel({
   onRevertRequested,
   fileName,
   stage,
+  frames,
   comparing = false,
   onCompareChange,
   onClose,
@@ -267,6 +273,7 @@ export function VideoEditPanel({
       disabled={busy || edit.applying}
       hideControls={Boolean(stage)}
       variant={stage ? "bar" : "default"}
+      frames={frames}
       onTrimStartChange={edit.setTrimStart}
       onTrimEndChange={edit.setTrimEnd}
       onSeek={edit.seekTo}
@@ -309,7 +316,7 @@ export function VideoEditPanel({
         onClick={edit.toggleMuted}
       />
       <span className="editor__time">
-        {edit.ready ? formatFrameTime(outputTime(edit.playheadTime, edit.draft.speed)) : "--"}
+        {edit.ready ? formatDurationPrecise(outputTime(edit.playheadTime, edit.draft.speed)) : "--"}
       </span>
     </>
   );
@@ -339,11 +346,11 @@ export function VideoEditPanel({
             <OutputSummary
               from={formatDimensions(edit.sourceWidth, edit.sourceHeight)}
               to={formatDimensions(edit.outputWidth, edit.outputHeight)}
-              detail={formatMegapixels(edit.outputWidth, edit.outputHeight)}
+              detail={formatMegapixelsPrecise(edit.outputWidth, edit.outputHeight)}
             />
             <OutputSummary
-              from={formatFrameTime(edit.duration)}
-              to={formatFrameTime(edit.outputSeconds)}
+              from={formatDurationPrecise(edit.duration)}
+              to={formatDurationPrecise(edit.outputSeconds)}
             />
           </>
         ) : (
@@ -375,7 +382,6 @@ export function VideoEditPanel({
               label="Start"
               name="Trim start time"
               unit="s"
-              size="sm"
               min={0}
               max={Math.max(0, edit.draft.trimEnd - MIN_TRIM_SECONDS)}
               step={0.01}
@@ -388,7 +394,6 @@ export function VideoEditPanel({
               label="End"
               name="Trim end time"
               unit="s"
-              size="sm"
               min={edit.draft.trimStart + MIN_TRIM_SECONDS}
               max={edit.ready ? edit.duration : 0}
               step={0.01}
@@ -400,10 +405,10 @@ export function VideoEditPanel({
           </div>
 
           <div className="editor-row">
-            <Button size="sm" disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
+            <Button disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
               Start here
             </Button>
-            <Button size="sm" disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
+            <Button disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
               End here
             </Button>
           </div>
@@ -469,7 +474,6 @@ export function VideoEditPanel({
 
           {onSaveFrame && (
             <Button
-              size="sm"
               icon={iconCamera}
               shortcut={SHORTCUTS.captureFrame}
               className="editor-action-start"
@@ -537,7 +541,6 @@ export function VideoEditPanel({
           <EditorField label="Frame rate">
             <SegmentedControl
               label="Frame rate"
-              size="sm"
               stretch
               value={edit.draft.frameRate ?? "source"}
               options={FRAME_RATE_OPTIONS}

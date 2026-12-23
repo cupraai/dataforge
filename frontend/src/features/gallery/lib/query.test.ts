@@ -595,7 +595,7 @@ describe("formatRange", () => {
   it("names both bounds, or the open side", () => {
     expect(formatRange("megapixels", { min: 1, max: 2 })).toBe("1 – 2 MP");
     expect(formatRange("duration", { min: 4 })).toBe("≥ 4 s");
-    expect(formatRange("caption_length", { max: 256 })).toBe("< 256 chars");
+    expect(formatRange("caption_length", { max: 256 })).toBe("< 256 characters");
     expect(formatRange("megapixels", { min: 0.3, max: 0.5 })).toBe("0.3 – 0.5 MP");
   });
 });

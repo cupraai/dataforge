@@ -1,13 +1,16 @@
 import {
   folderLeafName,
   folderPathsEqual,
+  parentFolderPath,
   normalizeFolderPath,
 } from "@/features/folder/lib/folderPath";
-import { jobIcon, jobTypeLabel, statusLabel } from "@/features/jobs/lib/jobs";
+import { jobState } from "@/features/jobs/lib/jobInsights";
+import { jobIcon, jobTypeLabel } from "@/features/jobs/lib/jobs";
 import {
   JOB_TYPE_META,
   JOB_TYPES,
   jobStartBlock,
+  jobGroupLabelFor,
   jobTypeIconFor,
   jobTypeLabelFor,
   type JobStartContext,
@@ -30,11 +33,13 @@ import {
 } from "@/features/gallery/lib/query";
 import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
 import {
+  pageTerms,
   SETTINGS_SECTIONS,
   type SettingsPageTarget,
 } from "@/features/settings/lib/settingsSections";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import {
+  iconActivity,
   iconArrowLeftRight,
   iconArrowUp,
   iconArrowUpRight,
@@ -43,27 +48,26 @@ import {
   iconChartBar,
   iconClapperboard,
   iconPanelLeftClose,
-  iconBrain,
   iconCode,
   iconCopy,
-  iconCopyPlus,
+  iconFiles,
   iconEye,
   iconEyeOff,
   iconCopyCheck,
-  iconBadgeCheck,
+  iconOctagonAlert,
   iconFolder,
-  iconFilter,
+  iconListFilter,
   iconFilterX,
   iconFolderInput,
   iconFolderPlus,
   iconHome,
   iconKeyboard,
   iconListChecks,
-  iconMessageWarning,
+  iconMessageSquareWarning,
   iconMoon,
-  iconPencilLine,
+  iconTextCursorInput,
   iconRefresh,
-  iconSquareExclamationPoint,
+  iconSquareSplitHorizontal,
   iconSettings,
   iconStar,
   iconHeart,
@@ -89,7 +93,7 @@ import type {
   Workflow,
 } from "@/shared/types";
 import type { ResolvedTheme } from "@/shared/theme/theme";
-import type { QuickActionItem, QuickActionSection } from "../types";
+import type { QuickActionItem } from "../types";
 import { reviewScopeSuffix, type ReviewScope } from "@/features/gallery/lib/reviewScope";
 import { fileManagerName } from "@/shared/lib/platform";
 
@@ -114,7 +118,6 @@ export function folderPathFromQuickActionId(id: string): string | null {
 
 export function folderQuickAction(
   path: string,
-  section: QuickActionSection,
   onNavigate: (path: string) => void,
   options: { name?: string; icon?: AppIcon } = {},
 ): QuickActionItem {
@@ -122,8 +125,9 @@ export function folderQuickAction(
 
   return {
     id: quickActionFolderId(normalized),
-    section,
+    section: "goTo",
     label: options.name ?? folderLeafName(normalized),
+    end: parentFolderPath(normalized),
     detail: normalized,
     icon: options.icon ?? iconFolder,
     run: () => onNavigate(normalized),
@@ -135,7 +139,7 @@ export function buildSubfolderItems(
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
   return subfolders.map((subfolder) =>
-    folderQuickAction(subfolder.path, "subfolders", onNavigate, { name: subfolder.name }),
+    folderQuickAction(subfolder.path, onNavigate, { name: subfolder.name }),
   );
 }
 
@@ -148,7 +152,7 @@ export function buildRecentFolderItems(
   return recentPaths
     .filter((path) => !currentFolder || !folderPathsEqual(path, currentFolder))
     .filter((path) => !favoritePaths.some((favorite) => folderPathsEqual(favorite, path)))
-    .map((path) => folderQuickAction(path, "recentFolders", onNavigate));
+    .map((path) => folderQuickAction(path, onNavigate));
 }
 
 export function buildFavoriteItems(
@@ -156,7 +160,7 @@ export function buildFavoriteItems(
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
   return favorites.map((favorite) =>
-    folderQuickAction(favorite.path, "favorites", onNavigate, {
+    folderQuickAction(favorite.path, onNavigate, {
       name: favorite.name,
       icon: iconHeart,
     }),
@@ -177,18 +181,20 @@ export function buildJobItems(
     .filter((job): job is ExternalJob & { dataset_folder: string } => Boolean(job.dataset_folder))
     .map<QuickActionItem>((job) => ({
       id: quickActionJobFolderId(job.dataset_folder),
-      section: "jobs",
+      section: "goTo",
       label: job.dataset_folder_name || folderLeafName(job.dataset_folder),
-      detail: `${EXTERNAL_TRAINER_LABELS[job.provider]} · ${externalJobStatusLabel(job)}`,
-      icon: iconBrain,
+      end: `${EXTERNAL_TRAINER_LABELS[job.provider]} · ${externalJobStatusLabel(job)}`,
+      searchOnly: true,
+      icon: iconActivity,
       run: () => onNavigate(job.dataset_folder),
     }));
 
   const localItems = jobs.map<QuickActionItem>((job) => ({
     id: quickActionJobFolderId(job.folder),
-    section: "jobs",
+    section: "goTo",
     label: job.folder_name || folderLeafName(job.folder),
-    detail: `${jobTypeLabel(job)} · ${statusLabel(job)}`,
+    end: `${jobTypeLabel(job)} · ${jobState(job).label}`,
+    searchOnly: true,
     icon: jobIcon(job),
     run: () => onNavigate(job.folder),
   }));
@@ -216,7 +222,7 @@ export function buildRunJobItems({
 }: RunJobOptions): QuickActionItem[] {
   const workflowItems = workflows.map<QuickActionItem>((workflow) => ({
     id: quickActionRunWorkflowId(workflow.name),
-    section: "run",
+    section: "workflows",
     label: `Run workflow: ${workflow.name}`,
     detail: workflow.steps.map((step) => jobTypeLabelFor(step.job_type)).join(" → "),
     icon: iconWorkflow,
@@ -231,7 +237,8 @@ export function buildRunJobItems({
       id: quickActionRunJobId(type),
       section: "run",
       label: jobTypeLabelFor(type),
-      detail: reason ? `${description} ${reason}` : description,
+      end: reason ?? jobGroupLabelFor(type),
+      detail: description,
       icon: jobTypeIconFor(type),
       disabled: blocked,
       run: () => onRequestStart(type),
@@ -262,7 +269,7 @@ export function buildNavigationCommandItems({
     ? [
         {
           id: "cmd:starred",
-          section: "commands",
+          section: "goTo",
           label: "Go to starred files",
           detail: "Starred files from every folder",
           icon: iconStar,
@@ -275,7 +282,7 @@ export function buildNavigationCommandItems({
   return [
     {
       id: "cmd:home-folder",
-      section: "commands",
+      section: "goTo",
       label: "Home",
       detail: "Go to your home folder",
       icon: iconHome,
@@ -286,8 +293,9 @@ export function buildNavigationCommandItems({
     },
     {
       id: "cmd:parent-folder",
-      section: "commands",
+      section: "goTo",
       label: "Go to parent folder",
+      end: parentPath ?? undefined,
       detail: parentPath ?? "No parent folder",
       icon: iconArrowUp,
       keywords: "up back level higher directory",
@@ -324,7 +332,7 @@ export function buildFolderCommandItems({
 }: FolderCommandOptions): QuickActionItem[] {
   const refresh: QuickActionItem = {
     id: "cmd:refresh-folder",
-    section: "commands",
+    section: "app",
     label: "Refresh folder",
     detail: "Reload this folder from disk",
     icon: iconRefresh,
@@ -337,7 +345,7 @@ export function buildFolderCommandItems({
   return [
     {
       id: "cmd:new-folder",
-      section: "commands",
+      section: "app",
       label: "New folder",
       detail: "Create a subfolder here",
       icon: iconFolderPlus,
@@ -349,10 +357,10 @@ export function buildFolderCommandItems({
       ? [
           {
             id: "cmd:rename-folder",
-            section: "commands",
+            section: "app",
             label: "Rename folder",
             detail: "Give this empty folder another name",
-            icon: iconPencilLine,
+            icon: iconTextCursorInput,
             keywords: "name relabel change directory",
             run: onRenameFolder,
           } satisfies QuickActionItem,
@@ -362,7 +370,7 @@ export function buildFolderCommandItems({
       ? [
           {
             id: "cmd:delete-folder",
-            section: "commands",
+            section: "app",
             label: "Delete folder",
             detail: "Remove this empty folder",
             icon: iconTrash2,
@@ -374,7 +382,7 @@ export function buildFolderCommandItems({
     isFavorite
       ? {
           id: "cmd:unfavorite-folder",
-          section: "commands",
+          section: "app",
           label: "Unfavorite folder",
           detail: "Remove this folder from favorites",
           icon: iconHeartMinus,
@@ -383,7 +391,7 @@ export function buildFolderCommandItems({
         }
       : {
           id: "cmd:favorite-folder",
-          section: "commands",
+          section: "app",
           label: "Favorite folder",
           detail: "Add this folder to favorites",
           icon: iconHeartPlus,
@@ -425,10 +433,11 @@ export function buildReviewCommandItems({
   if (onResolveIssues) {
     items.push({
       id: "cmd:resolve-issues",
-      section: "commands",
+      section: "review",
       label: "Resolve caption issues",
+      end: `${issueCount}${within}`,
       detail: `${issueCount} flagged${within}`,
-      icon: iconMessageWarning,
+      icon: iconMessageSquareWarning,
       keywords: "fix captions problems flagged findings warnings verify review",
       run: onResolveIssues,
     });
@@ -437,8 +446,9 @@ export function buildReviewCommandItems({
   if (onResolveDuplicates) {
     items.push({
       id: "cmd:resolve-duplicates",
-      section: "commands",
+      section: "review",
       label: "Resolve duplicates",
+      end: `${duplicateGroupCount}${within}`,
       detail: `${duplicateGroupCount} group${duplicateGroupCount === 1 ? "" : "s"}${within}`,
       icon: iconCopyCheck,
       keywords: "dedupe near identical similar copies clones compare review",
@@ -449,10 +459,11 @@ export function buildReviewCommandItems({
   if (onReviewQuality) {
     items.push({
       id: "cmd:review-quality",
-      section: "commands",
+      section: "review",
       label: "Review quality findings",
+      end: `${qualityCount}${within}`,
       detail: `${qualityCount} flagged${within}`,
-      icon: iconBadgeCheck,
+      icon: iconOctagonAlert,
       keywords: "check quality blur noise soft compression training lora unusable keep delete",
       run: onReviewQuality,
     });
@@ -461,10 +472,11 @@ export function buildReviewCommandItems({
   if (onReviewCandidates) {
     items.push({
       id: "cmd:review-candidates",
-      section: "commands",
+      section: "review",
       label: "Review candidates",
+      end: `${candidateCount}${within}`,
       detail: `${candidateCount} waiting${within}`,
-      icon: iconSquareExclamationPoint,
+      icon: iconSquareSplitHorizontal,
       keywords:
         "comfyui upscale upscaled staging staged accept reject approve compare before after side by side",
       run: onReviewCandidates,
@@ -516,8 +528,9 @@ export function buildSidecarSweepItems({
 
   return SIDECAR_SWEEP_KINDS.map((kind) => ({
     id: `cmd:delete-${kind}-sidecars`,
-    section: "commands",
+    section: "review",
     label: SIDECAR_SWEEP_COMMANDS[kind].label,
+    end: String(counts[kind]),
     detail: sidecarSweepDetail(kind, counts[kind]),
     icon: iconTrash2,
     keywords: SIDECAR_SWEEP_COMMANDS[kind].keywords,
@@ -561,10 +574,11 @@ export function buildSettleAllCandidatesItems({
   return [
     {
       id: "cmd:accept-all-candidates",
-      section: "commands",
+      section: "review",
       label: fromSelection ? "Accept selected candidates" : "Accept all staged candidates",
+      end: String(count),
       detail,
-      icon: iconSquareExclamationPoint,
+      icon: iconSquareSplitHorizontal,
       keywords:
         "comfyui upscale upscaled staging staged approve apply keep publish replace bulk batch",
       disabled,
@@ -572,8 +586,9 @@ export function buildSettleAllCandidatesItems({
     },
     {
       id: "cmd:delete-all-candidates",
-      section: "commands",
+      section: "review",
       label: fromSelection ? "Delete selected candidates" : "Delete all staged candidates",
+      end: String(count),
       detail,
       icon: iconTrash2,
       keywords:
@@ -624,6 +639,7 @@ export function buildSelectionCommandItems({
   const allVisibleSelected = visibleCount > 0 && selectedCount === visibleCount;
   const canActOnSelection = selectedCount > 0 && !busy;
   const selectionDetail = selectedCountDetail(selectedCount);
+  const selectionEnd = selectedCount > 0 ? `${selectedCount} selected` : undefined;
   let invertDetail = "Swap selected and unselected in this view";
   if (!selectionMode) invertDetail = "Not in selection mode";
   else if (nothingVisible) invertDetail = "No files in this view";
@@ -631,7 +647,7 @@ export function buildSelectionCommandItems({
   return [
     {
       id: "cmd:select-all",
-      section: "commands",
+      section: "app",
       label: "Select all",
       detail: nothingVisible ? "No files in this view" : "Every file in this view",
       icon: iconListChecks,
@@ -642,7 +658,7 @@ export function buildSelectionCommandItems({
     },
     {
       id: "cmd:invert-selection",
-      section: "commands",
+      section: "app",
       label: "Invert selection",
       detail: invertDetail,
       icon: iconArrowLeftRight,
@@ -654,8 +670,9 @@ export function buildSelectionCommandItems({
       ? [
           {
             id: "cmd:star-selected",
-            section: "commands",
+            section: "app",
             label: selectionStarred ? "Unstar selected files" : "Star selected files",
+            end: selectionEnd,
             detail: selectionDetail,
             icon: iconStar,
             keywords: "selection star unstar favorite bookmark mark",
@@ -666,8 +683,9 @@ export function buildSelectionCommandItems({
       : []),
     {
       id: "cmd:move-selected",
-      section: "commands",
+      section: "app",
       label: "Move selected files",
+      end: selectionEnd,
       detail: selectionDetail,
       icon: iconFolderInput,
       keywords: "selection transfer relocate cut send",
@@ -676,18 +694,20 @@ export function buildSelectionCommandItems({
     },
     {
       id: "cmd:copy-selected",
-      section: "commands",
+      section: "app",
       label: "Copy selected files",
+      end: selectionEnd,
       detail: selectionDetail,
-      icon: iconCopyPlus,
+      icon: iconFiles,
       keywords: "selection transfer duplicate clone send",
       disabled: !canActOnSelection,
       run: onCopy,
     },
     {
       id: "cmd:delete-selected",
-      section: "commands",
+      section: "app",
       label: "Delete selected files",
+      end: selectionEnd,
       detail: selectionDetail,
       icon: iconTrash2,
       keywords: "selection remove erase discard trash recycle bin",
@@ -701,7 +721,7 @@ export function buildSelectionCommandItems({
 export function buildSyspromptCommandItem(onEditSysprompt: () => void): QuickActionItem {
   return {
     id: "cmd:edit-sysprompt",
-    section: "commands",
+    section: "app",
     label: "Edit system prompt",
     detail: "The captioning instructions for this folder",
     icon: iconCode,
@@ -713,7 +733,7 @@ export function buildSyspromptCommandItem(onEditSysprompt: () => void): QuickAct
 export function buildCaptionRulesCommandItem(onEditCaptionRules: () => void): QuickActionItem {
   return {
     id: "cmd:edit-caption-rules",
-    section: "commands",
+    section: "app",
     label: "Edit caption rules",
     detail: "Lint rules for captions in this folder",
     icon: iconCode,
@@ -725,7 +745,7 @@ export function buildCaptionRulesCommandItem(onEditCaptionRules: () => void): Qu
 export function buildVideoEditorCommandItem(onOpenVideoEditor: () => void): QuickActionItem {
   return {
     id: "cmd:open-video-editor",
-    section: "commands",
+    section: "app",
     label: "Open video editor",
     detail: "Start a multi-track video project in this folder",
     icon: iconClapperboard,
@@ -748,7 +768,7 @@ export function buildManageWorkflowsCommandItem({
   const first = workflows.at(0);
   return {
     id: "cmd:manage-workflows",
-    section: "commands",
+    section: "workflows",
     label: "Manage workflows...",
     detail: first ? "Edit, reorder, or create saved job chains" : "Create a saved job chain",
     icon: iconWorkflow,
@@ -771,7 +791,7 @@ export function buildFolderPathCommandItems({
   return [
     {
       id: "cmd:copy-path",
-      section: "commands",
+      section: "app",
       label: "Copy folder path",
       detail: folderPath,
       icon: iconCopy,
@@ -780,7 +800,7 @@ export function buildFolderPathCommandItems({
     },
     {
       id: "cmd:open-in-explorer",
-      section: "commands",
+      section: "app",
       label: `Open in ${fileManagerName()}`,
       detail: folderPath,
       icon: iconArrowUpRight,
@@ -818,7 +838,7 @@ export function buildAppCommandItems({
   return [
     {
       id: "cmd:settings",
-      section: "commands",
+      section: "app",
       label: "Settings...",
       detail: "Theme, server addresses, and the thumbnail cache",
       icon: iconSettings,
@@ -828,7 +848,7 @@ export function buildAppCommandItems({
     },
     {
       id: "cmd:toggle-theme",
-      section: "commands",
+      section: "app",
       label: `Switch to ${other} theme`,
       detail: "Change the color scheme",
       icon: other === "light" ? iconSun : iconMoon,
@@ -839,7 +859,7 @@ export function buildAppCommandItems({
       ? [
           {
             id: "cmd:system-theme",
-            section: "commands",
+            section: "app",
             label: "Use system theme",
             detail: "Follow the operating system color scheme",
             icon: iconSun,
@@ -852,7 +872,7 @@ export function buildAppCommandItems({
       ? [
           {
             id: "cmd:undo-last",
-            section: "commands",
+            section: "app",
             label: "Undo last delete or move",
             detail: "Restore the most recent reversible file action",
             icon: iconUndo2,
@@ -864,7 +884,7 @@ export function buildAppCommandItems({
       : []),
     {
       id: "cmd:toggle-hidden-folders",
-      section: "commands",
+      section: "app",
       label: hideHiddenFolders ? "Show hidden folders" : "Hide hidden folders",
       detail: "Folders named with a leading dot, or marked hidden by the system",
       icon: hideHiddenFolders ? iconEye : iconEyeOff,
@@ -874,7 +894,7 @@ export function buildAppCommandItems({
     },
     {
       id: "cmd:keyboard-shortcuts",
-      section: "commands",
+      section: "app",
       label: "Keyboard shortcuts",
       detail: "Every key the app responds to",
       icon: iconKeyboard,
@@ -924,7 +944,7 @@ export function buildViewCommandItems({
   const panels: QuickActionItem[] = [
     {
       id: "cmd:toggle-sidebar",
-      section: "commands",
+      section: "view",
       // The sidebar keeps its own open state, so the row cannot say which way it goes.
       label: "Toggle folder sidebar",
       detail: "Show or hide favorites and recent folders",
@@ -937,7 +957,7 @@ export function buildViewCommandItems({
   if (onShowJobs) {
     panels.push({
       id: "cmd:open-jobs",
-      section: "commands",
+      section: "view",
       label: "Open jobs",
       detail: "Running, queued and finished jobs",
       icon: iconAnvilBuddy,
@@ -951,7 +971,7 @@ export function buildViewCommandItems({
     ...panels,
     {
       id: "cmd:show-stats",
-      section: "commands",
+      section: "view",
       label: "Show statistics",
       detail: "Counts, sizes and caption words across this folder",
       icon: iconChartBar,
@@ -960,8 +980,8 @@ export function buildViewCommandItems({
     },
     ...DISPLAY_MODE_OPTIONS.map((option): QuickActionItem => ({
       id: `cmd:display:${option.value}`,
-      section: "commands",
-      label: SHORTCUTS[option.shortcut].label,
+      section: "view",
+      label: `View: ${SHORTCUTS[option.shortcut].label}`,
       detail: "Gallery display",
       icon: option.icon,
       keywords: "view layout grid cards list display",
@@ -972,10 +992,11 @@ export function buildViewCommandItems({
     ...(onCardBadgesChange
       ? CARD_BADGE_OPTIONS.map((option): QuickActionItem => ({
           id: `cmd:badges:${option.value}`,
-          section: "commands",
-          label: SHORTCUTS[option.shortcut].label,
+          section: "view",
+          label: `Badges: ${SHORTCUTS[option.shortcut].label}`,
           detail: "Card badges",
-          icon: iconBadgeCheck,
+          searchOnly: true,
+          icon: iconOctagonAlert,
           keywords: "badges pills overlays tags cards full compact hide",
           shortcut: option.shortcut,
           disabled: option.value === cardBadges,
@@ -984,7 +1005,7 @@ export function buildViewCommandItems({
       : []),
     ...SORT_OPTIONS.map((option): QuickActionItem => ({
       id: `cmd:sort:${option.value}`,
-      section: "commands",
+      section: "view",
       label: `Sort by ${option.label}`,
       detail: "Gallery order",
       icon: iconArrowDownWideNarrow,
@@ -1002,17 +1023,11 @@ export function buildSettingsPageItems(
   return SETTINGS_SECTIONS.flatMap((section) =>
     section.pages.map((page): QuickActionItem => ({
       id: `cmd:settings:${section.id}:${page.id}`,
-      section: "commands",
+      section: "settings",
       label: `Settings: ${page.label}`,
       detail: section.pages.length > 1 ? section.label : undefined,
       icon: section.icon,
-      keywords: [
-        "preferences options",
-        section.label,
-        section.caption,
-        page.keywords,
-        ...page.groups.map((group) => group.title),
-      ]
+      keywords: ["preferences options", section.label, page.keywords, ...pageTerms(page)]
         .filter(Boolean)
         .join(" "),
       run: () => onOpenPage({ section: section.id, page: page.id }),
@@ -1166,11 +1181,12 @@ function filterAxisItems<T extends string>(
       return {
         id: `filter:${axis}:${option.value}`,
         section: "filters",
-        label: option.ariaLabel,
+        label: `Filter: ${option.ariaLabel}`,
+        end: isActive ? "Active" : String(count),
         detail: isActive
           ? `${axisLabel} · already active`
           : `${axisLabel} · ${count} file${count === 1 ? "" : "s"}`,
-        icon: iconFilter,
+        icon: iconListFilter,
         keywords: `filter show only hide others ${option.value.startsWith("not-") ? "not exclude without " : ""}${option.label}`,
         disabled: isActive,
         run: () => onSelect(option.value),

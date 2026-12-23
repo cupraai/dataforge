@@ -21,10 +21,3 @@ export function reviewScopeSuffix(scope: ReviewScope | undefined): string {
   const files = scope.fileCount === 1 ? "file" : "files";
   return ` in ${scope.fileCount} ${scope.kind} ${files}`;
 }
-
-/** A toolbar menu's one-line note on what its actions cover. */
-export function reviewScopeNote(scope: ReviewScope | undefined): string {
-  if (!scope || scope.kind === "folder") return "Whole folder";
-  const files = scope.fileCount === 1 ? "file" : "files";
-  return `${scope.fileCount} ${scope.kind} ${files}`;
-}

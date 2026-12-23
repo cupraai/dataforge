@@ -14,7 +14,7 @@ function makeItem(
 ): QuickActionItem {
   return {
     id,
-    section: "commands",
+    section: "app",
     label,
     icon: iconFolder,
     run: vi.fn<() => void>(),
@@ -30,14 +30,7 @@ function renderBar(overrides: Partial<Parameters<typeof QuickActionDialog>[0]> =
     makeItem("cmd:gamma", "Gamma"),
   ];
 
-  render(
-    <QuickActionDialog
-      items={items}
-      recentItems={overrides.recentItems ?? items}
-      onClose={onClose}
-      {...overrides}
-    />,
-  );
+  render(<QuickActionDialog items={items} recentItems={[]} onClose={onClose} {...overrides} />);
 
   return { onClose, items };
 }
@@ -61,13 +54,27 @@ describe("QuickActionDialog", () => {
     expect(activeOptionName()).toBe("Alpha");
   });
 
-  it("shows the recent rows under a Recent heading before anything is typed", () => {
+  it("lists every action by section before anything is typed, the last used ones first", async () => {
+    const user = userEvent.setup();
+    const run = vi.fn<() => void>();
     renderBar({
-      recentItems: [makeItem("cmd:beta", "Beta")],
+      recentItems: [makeItem("recent:cmd:beta", "Beta", { repeats: "cmd:beta", run })],
     });
 
-    expect(screen.getByRole("group", { name: "Recent" })).toBeInTheDocument();
-    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Recent",
+      "App",
+    ]);
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    await user.keyboard("{Enter}");
+    expect(run).toHaveBeenCalledOnce();
+    expect(readRecentActionIds()).toEqual(["cmd:beta"]);
+  });
+
+  it("puts each row on one line, with its group, count or place at the end", () => {
+    renderBar({ items: [makeItem("run:resize", "Resize", { section: "run", end: "Media" })] });
+
+    expect(screen.getByRole("option")).toHaveTextContent("ResizeMedia");
   });
 
   it("moves the highlight with the arrow keys and wraps at both ends", async () => {
@@ -99,9 +106,9 @@ describe("QuickActionDialog", () => {
     const user = userEvent.setup();
     renderBar({
       items: [
-        makeItem("cmd:alpha", "Alpha"),
-        makeItem("cmd:beta", "Beta", { disabled: true }),
-        makeItem("cmd:gamma", "Gamma"),
+        makeItem("run:alpha", "Alpha", { section: "run" }),
+        makeItem("run:beta", "Beta", { section: "run", disabled: true }),
+        makeItem("run:gamma", "Gamma", { section: "run" }),
       ],
     });
 
@@ -115,7 +122,7 @@ describe("QuickActionDialog", () => {
     const beta = makeItem("cmd:beta", "Beta", { run: () => order.push("run") });
     const onClose = vi.fn<() => number>(() => order.push("close"));
 
-    render(<QuickActionDialog items={[beta]} recentItems={[beta]} onClose={onClose} />);
+    render(<QuickActionDialog items={[beta]} recentItems={[]} onClose={onClose} />);
 
     await user.keyboard("{Enter}");
 
@@ -134,10 +141,10 @@ describe("QuickActionDialog", () => {
   it("records nothing and stays open for a disabled row", async () => {
     const user = userEvent.setup();
     const run = vi.fn<() => void>();
-    const item = makeItem("cmd:alpha", "Alpha", { disabled: true, run });
+    const item = makeItem("run:alpha", "Alpha", { section: "run", disabled: true, run });
     const onClose = vi.fn<() => void>();
 
-    render(<QuickActionDialog items={[item]} recentItems={[item]} onClose={onClose} />);
+    render(<QuickActionDialog items={[item]} recentItems={[]} onClose={onClose} />);
     await user.keyboard("{Enter}");
 
     expect(run).not.toHaveBeenCalled();
@@ -145,18 +152,19 @@ describe("QuickActionDialog", () => {
     expect(readRecentActionIds()).toEqual([]);
   });
 
-  it("filters as the user types and shows the matching section heading", async () => {
+  it("ranks the matches in one list without headings", async () => {
     const user = userEvent.setup();
     renderBar({
       items: [
-        makeItem("folder:C:\\Shots", "Shots", { section: "subfolders" }),
+        makeItem("folder:C:\\Shots", "Shots", { section: "goTo" }),
         makeItem("cmd:alpha", "Alpha"),
       ],
     });
 
     await user.type(screen.getByRole("combobox"), "shot");
 
-    expect(screen.getByRole("group", { name: "Subfolders" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Results" })).toBeInTheDocument();
+    expect(screen.queryByText("Go to")).not.toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(1);
   });
 
@@ -182,14 +190,14 @@ describe("QuickActionDialog", () => {
     expect(screen.getByRole("combobox")).not.toHaveAttribute("aria-activedescendant");
   });
 
-  it("offers to search the gallery when nothing matches, and records nothing", async () => {
+  it("ends with a search of the files, which stands alone when nothing else matches", async () => {
     const user = userEvent.setup();
     const onSearchGallery = vi.fn<(query: string) => void>();
     const { onClose } = renderBar({ onSearchGallery });
 
     await user.type(screen.getByRole("combobox"), " sunset ");
     expect(screen.queryByText("No matches")).not.toBeInTheDocument();
-    expect(activeOptionName()).toBe('Search the gallery for "sunset"');
+    expect(activeOptionName()).toBe('Search files for "sunset"');
     await user.keyboard("{Enter}");
 
     expect(onClose).toHaveBeenCalledOnce();
@@ -207,41 +215,9 @@ describe("QuickActionDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("labels the footer keys for the platform", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
-    renderBar();
-
-    const footer = document.querySelector(".quick-action__hint")?.textContent ?? "";
-    expect(footer).toContain("↩");
-    expect(footer).toContain("Esc");
-    expect(footer).not.toContain("Enter");
-  });
-
   it("holds a scroll lock while it is open", () => {
     renderBar();
     expect(document.documentElement).toHaveClass("quick-action-open");
-  });
-
-  it("lists a folder once when it is both a subfolder and a recent, and keeps arrowing", async () => {
-    const user = userEvent.setup();
-    // A repeated id would pin the highlight to the first copy.
-    const shared = "folder:C:\\Shots";
-    renderBar({
-      recentItems: [
-        makeItem(shared, "Shots", { section: "subfolders" }),
-        makeItem(shared, "Shots", { section: "recentFolders" }),
-        makeItem("cmd:alpha", "Alpha"),
-      ],
-    });
-
-    expect(screen.getAllByRole("option")).toHaveLength(2);
-    expect(activeOptionName()).toBe("Shots");
-
-    await user.keyboard("{ArrowDown}");
-    expect(activeOptionName()).toBe("Alpha");
-
-    await user.keyboard("{ArrowDown}");
-    expect(activeOptionName()).toBe("Shots");
   });
 
   it("keeps the highlight on the keyboard's row while the pointer rests elsewhere", async () => {
@@ -277,12 +253,11 @@ describe("QuickActionDialog", () => {
     expect(selected[0]).toHaveTextContent("Beta");
   });
 
-  it("ignores a hover on a disabled row", () => {
+  it("ignores a hover on a job that cannot run", () => {
     renderBar({
-      items: [makeItem("cmd:alpha", "Alpha"), makeItem("cmd:beta", "Beta", { disabled: true })],
-      recentItems: [
-        makeItem("cmd:alpha", "Alpha"),
-        makeItem("cmd:beta", "Beta", { disabled: true }),
+      items: [
+        makeItem("run:alpha", "Alpha", { section: "run" }),
+        makeItem("run:beta", "Beta", { section: "run", disabled: true }),
       ],
     });
 
@@ -292,30 +267,6 @@ describe("QuickActionDialog", () => {
     });
 
     expect(activeOptionName()).toBe("Alpha");
-  });
-
-  it("marks what the query matched in the row's name", async () => {
-    const user = userEvent.setup();
-    renderBar({ items: [makeItem("cmd:alpha", "Alphabet")] });
-
-    await user.type(screen.getByRole("combobox"), "pha");
-
-    const marks = screen.getAllByRole("option")[0].querySelectorAll("mark");
-    expect(Array.from(marks).map((mark) => mark.textContent)).toEqual(["pha"]);
-  });
-
-  it("marks it on the second line too, so a detail-only match shows why the row is there", async () => {
-    const user = userEvent.setup();
-    renderBar({
-      items: [makeItem("cmd:copy", "Copy folder path", { detail: "D:\\ml\\renders" })],
-    });
-
-    await user.type(screen.getByRole("combobox"), "renders");
-
-    const detail = screen
-      .getAllByRole("option")[0]
-      .querySelector(".quick-action__option-detail mark");
-    expect(detail).toHaveTextContent("renders");
   });
 
   it("offers direct navigation when an absolute folder path is pasted", async () => {

@@ -6,6 +6,7 @@ import {
   loadAutomationSettings,
   type AutomationSettings,
 } from "@/features/automation/preferences/automationPreferences";
+import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
@@ -96,12 +97,14 @@ export function useAutomationHost({
   onRunAgain,
 }: UseAutomationHostOptions) {
   const { startJob } = automation;
+  // The sheet counts every file and shows audio as skipped; no job is ever given any.
+  const eligibleCount = useMemo(() => jobEligibleItems(items).length, [items]);
   const jobStart = useJobStartConfirmation(folder, breadcrumbs, startJob, getJobPaths);
 
   // Explicit paths distinguish matching results from the training folder exception.
   const jobPaths = getJobPaths();
   const scopeKind = jobScopeKind ?? (jobPaths !== undefined ? "selected" : "folder");
-  const jobItemCount = jobPaths?.length ?? items.length;
+  const jobItemCount = jobPaths?.length ?? eligibleCount;
   const liveScope = useMemo<DialogScopeInfo>(
     () => ({ itemCount: jobItemCount, folderLabel: jobStart.folderLabel, kind: scopeKind }),
     [jobItemCount, jobStart.folderLabel, scopeKind],
@@ -122,7 +125,8 @@ export function useAutomationHost({
     folderLabel: jobStart.folderLabel,
     liveScope,
     scopeKind,
-    folderItemCount: items.length,
+    folderItems: items,
+    folderItemCount: eligibleCount,
     getJobPaths,
     queuedAfter,
     estimate,
@@ -231,7 +235,7 @@ export function useAutomationHost({
     ) => {
       // Every trigger already disables blocked jobs; re-checked so a stale flag cannot start one.
       const paths = explicitPaths ?? getJobPaths();
-      const itemCount = paths?.length ?? items.length;
+      const itemCount = paths?.length ?? eligibleCount;
       if (jobStartBlock(jobType, { ...startContext, itemCount }).blocked) return;
       const open = () => {
         touchRecentAction(quickActionRunJobId(jobType));
@@ -244,7 +248,7 @@ export function useAutomationHost({
       if (requestTransition) void requestTransition(open);
       else open();
     },
-    [getJobPaths, items.length, launchJobSheet, requestTransition, startContext],
+    [eligibleCount, getJobPaths, launchJobSheet, requestTransition, startContext],
   );
 
   /** Generate with a file's own workflow: no preset is needed, so only the folder can block it. */

@@ -52,7 +52,7 @@ async function expectJobCompleted(page: Page, folder: string, timeout: number) {
     name: `Auto-caption job for ${path.basename(folder)}`,
     exact: true,
   });
-  await expect(card).toContainText("Completed", { timeout });
+  await expect(card).toContainText("Done", { timeout });
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 }

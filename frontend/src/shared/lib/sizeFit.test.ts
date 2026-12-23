@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ResizeMode } from "@/shared/types";
-import { fittedSize, formatSizeFit } from "./sizeFit";
+import { fittedSize } from "./sizeFit";
 
 type Case = [[number, number], number, number, ResizeMode, boolean, [number, number] | null];
 
@@ -39,14 +39,4 @@ describe("fittedSize", () => {
       expect(result && [result.width, result.height]).toEqual(expected);
     },
   );
-});
-
-describe("formatSizeFit", () => {
-  it.each([
-    ["larger", "up to 2 MP, 32 px grid"],
-    ["smaller", "at least 2 MP, 32 px grid"],
-    ["both", "2 MP, 32 px grid"],
-  ] as const)("names the %s budget", (mode, label) => {
-    expect(formatSizeFit({ megapixels: 2, multiple: 32, mode })).toBe(label);
-  });
 });

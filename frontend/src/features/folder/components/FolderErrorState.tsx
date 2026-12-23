@@ -7,9 +7,11 @@ import {
   listDrives,
   type Drive,
 } from "@/features/folder/lib/drives";
+import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { folderKeys, folderRootsQueryOptions } from "@/features/folder/lib/folderQuery";
 import { FOLDER_NOT_FOUND, type FolderError } from "@/shared/api/http";
 import { iconCircleAlert, iconUnplug } from "@/shared/icons";
+import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 
 type FolderErrorStateProps = {
@@ -17,6 +19,7 @@ type FolderErrorStateProps = {
   error: Exclude<FolderError, { kind: "backend-unreachable" }>;
   /** The folder that failed to open, to tell a disconnected drive from a missing folder. */
   folderPath?: string;
+  onNavigate?: (path: string) => void;
 };
 
 function isDriveMissing(folderPath: string, drives: readonly Drive[]): boolean {
@@ -25,7 +28,7 @@ function isDriveMissing(folderPath: string, drives: readonly Drive[]): boolean {
   return isOnMissingVolume(folderPath, drives);
 }
 
-export function FolderErrorState({ error, folderPath }: FolderErrorStateProps) {
+export function FolderErrorState({ error, folderPath, onNavigate }: FolderErrorStateProps) {
   const drive = folderPath ? driveRootOf(folderPath) : null;
   const onVolume = folderPath ? isUnderVolumeParent(folderPath) : false;
   const notFound = error.kind === "folder-not-found";
@@ -52,6 +55,20 @@ export function FolderErrorState({ error, folderPath }: FolderErrorStateProps) {
     }
   }, [driveMissing, drivesKnown, folderPath, queryClient]);
 
+  // With the drive gone, so is everything above the folder.
+  const parent = folderPath && !driveMissing ? parentFolderPath(folderPath) : undefined;
+  const home = rootsQuery.data?.home;
+  const wayOut = onNavigate && (
+    <>
+      {parent && parent !== folderPath && (
+        <Button variant="primary" onClick={() => onNavigate(parent)}>
+          Open {folderLeafName(parent) || parent}
+        </Button>
+      )}
+      {home && <Button onClick={() => onNavigate(home)}>Home folder</Button>}
+    </>
+  );
+
   if (notFound && driveMissing) {
     return (
       <EmptyState
@@ -62,6 +79,7 @@ export function FolderErrorState({ error, folderPath }: FolderErrorStateProps) {
             : "This folder's volume is not connected"
         }
         description="Reconnect it and this folder opens again."
+        action={wayOut}
         variant="error"
         role="alert"
       />
@@ -74,6 +92,7 @@ export function FolderErrorState({ error, folderPath }: FolderErrorStateProps) {
         icon={iconCircleAlert}
         title={FOLDER_NOT_FOUND.title}
         description={FOLDER_NOT_FOUND.description}
+        action={wayOut}
         variant="error"
         role="alert"
       />

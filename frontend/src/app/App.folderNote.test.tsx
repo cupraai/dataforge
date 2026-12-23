@@ -36,9 +36,9 @@ describe("App: folder note", () => {
 
     const menu = await openFolderMenu(user, "Photos");
     await user.click(within(menu).getByRole("menuitem", { name: "Add note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add note" });
+    const dialog = await screen.findByRole("dialog", { name: "Folder note" });
     await user.type(within(dialog).getByRole("textbox", { name: "Note" }), "Reshoot the dusk set.");
-    await user.click(within(dialog).getByRole("button", { name: "Save note" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     const banner = await screen.findByRole("complementary", { name: "Folder note" });
     expect(banner).toHaveTextContent("Reshoot the dusk set.");

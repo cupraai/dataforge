@@ -47,7 +47,7 @@
     color: var(--text-muted);
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
-    line-height: 1;
+    --line: 1em;
     white-space: nowrap;
 
     &:hover:not(:disabled, :has(:disabled)) {
@@ -119,8 +119,8 @@
 
     @include motion-safe {
       transition:
-        translate var(--duration-base) var(--ease-standard),
-        width var(--duration-base) var(--ease-standard);
+        translate var(--duration-move) var(--ease),
+        width var(--duration-move) var(--ease);
     }
   }
 

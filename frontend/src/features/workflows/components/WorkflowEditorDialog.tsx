@@ -440,6 +440,7 @@ export function WorkflowEditorDialog({
         <IconButton
           icon={iconX}
           label="Close workflows"
+          variant="ghost"
           tooltip={false}
           disabled={busy}
           onClick={requestClose}

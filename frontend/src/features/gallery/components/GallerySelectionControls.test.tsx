@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import * as mediaApi from "@/features/gallery/api/media";
 import {
@@ -180,7 +181,7 @@ describe("GallerySelectionControls", () => {
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
     // The dialog promises exactly what the delete will reach, not the whole set.
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
@@ -192,7 +193,6 @@ describe("GallerySelectionControls", () => {
   it("deletes selected files after confirmation", async () => {
     const user = userEvent.setup();
     const onDeleted = vi.fn<(paths: string[]) => void | Promise<void>>();
-    const exitSelectionMode = vi.fn<() => void>();
     const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\beach.jpg`]);
 
     deleteSelectedMediaMock.mockResolvedValue({
@@ -201,19 +201,13 @@ describe("GallerySelectionControls", () => {
       responses: [],
     });
 
-    renderControls({ selectedPaths, onDeleted, exitSelectionMode });
+    renderControls({ selectedPaths, onDeleted });
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
-    const confirmDialog = await screen.findByRole("alertdialog", {
-      name: "Delete selected files?",
-    });
-    // The scope row says what and where; the description is left the caveats.
-    expect(confirmDialog.querySelector(".dialog-scope__line")).toHaveTextContent(
-      "2 selected files in Photos",
-    );
-    expect(within(confirmDialog).getByText(/matching caption sidecars/i)).toBeInTheDocument();
-    expect(within(confirmDialog).getByText(/moved to the Trash/i)).toBeInTheDocument();
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 2 files?" });
+    expect(confirmDialog).toHaveTextContent("Captions, findings and kept originals go with them.");
+    expect(confirmDialog).toHaveTextContent("restore the files from the Trash");
 
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
@@ -221,7 +215,6 @@ describe("GallerySelectionControls", () => {
       expect(deleteSelectedMediaMock).toHaveBeenCalledWith(Array.from(selectedPaths));
       expect(onDeleted).toHaveBeenCalledWith(Array.from(selectedPaths));
     });
-    expect(exitSelectionMode).not.toHaveBeenCalled();
   });
 
   it("uses singular copy when one file is selected", async () => {
@@ -238,7 +231,7 @@ describe("GallerySelectionControls", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     expect(within(confirmDialog).getByText("sunset.png")).toBeInTheDocument();
   });
 
@@ -264,7 +257,7 @@ describe("GallerySelectionControls", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
@@ -380,68 +373,45 @@ describe("GallerySelectionControls", () => {
     expect(event.defaultPrevented).toBe(expectedPrevented);
   });
 
-  it("clears the selection on Escape rather than leaving selection mode", () => {
-    const exitSelectionMode = vi.fn<() => void>();
+  it("clears the selection on Escape", () => {
     const clearSelectedPaths = vi.fn<() => void>();
 
-    renderControls({ exitSelectionMode, clearSelectedPaths });
+    renderControls({ clearSelectedPaths });
 
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(clearSelectedPaths).toHaveBeenCalledTimes(1);
-    expect(exitSelectionMode).not.toHaveBeenCalled();
-  });
-
-  it("exits selection mode on Escape once nothing is selected", () => {
-    const exitSelectionMode = vi.fn<() => void>();
-    const clearSelectedPaths = vi.fn<() => void>();
-
-    renderControls({
-      selectedPaths: new Set(),
-      exitSelectionMode,
-      clearSelectedPaths,
-    });
-
-    fireEvent.keyDown(window, { key: "Escape" });
-
-    expect(exitSelectionMode).toHaveBeenCalledTimes(1);
-    expect(clearSelectedPaths).not.toHaveBeenCalled();
   });
 
   it("ignores Escape entirely while scroll lock is active", () => {
-    const exitSelectionMode = vi.fn<() => void>();
     const clearSelectedPaths = vi.fn<() => void>();
     const handle = acquireScrollLock("dialog-open");
 
-    renderControls({ exitSelectionMode, clearSelectedPaths });
+    renderControls({ clearSelectedPaths });
 
     fireEvent.keyDown(window, { key: "Escape" });
 
-    expect(exitSelectionMode).not.toHaveBeenCalled();
     expect(clearSelectedPaths).not.toHaveBeenCalled();
     releaseScrollLock(handle);
   });
 
   it("ignores Escape entirely while the delete confirm dialog is open", async () => {
     const user = userEvent.setup();
-    const exitSelectionMode = vi.fn<() => void>();
     const clearSelectedPaths = vi.fn<() => void>();
 
-    renderControls({ exitSelectionMode, clearSelectedPaths });
+    renderControls({ clearSelectedPaths });
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
-    await screen.findByRole("alertdialog", { name: "Delete selected files?" });
+    await screen.findByRole("alertdialog", { name: /^Delete \d+ files\?$/ });
 
     fireEvent.keyDown(window, { key: "Escape" });
 
-    expect(exitSelectionMode).not.toHaveBeenCalled();
     expect(clearSelectedPaths).not.toHaveBeenCalled();
   });
 
   it("moves selected files after choosing a destination folder", async () => {
     const user = userEvent.setup();
     const onMoved = vi.fn<(paths: string[]) => void | Promise<void>>();
-    const exitSelectionMode = vi.fn<() => void>();
     const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\beach.jpg`]);
 
     previewMediaTransferMock.mockResolvedValue({
@@ -456,12 +426,12 @@ describe("GallerySelectionControls", () => {
       transferred: [],
     });
 
-    renderControls({ selectedPaths, onMoved, exitSelectionMode });
+    renderControls({ selectedPaths, onMoved });
 
     await user.click(screen.getByRole("button", { name: "Move selected files" }));
 
-    const picker = await screen.findByRole("dialog", { name: "Move to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: /^Move \d files?$/ });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
     await waitFor(() => {
@@ -478,7 +448,6 @@ describe("GallerySelectionControls", () => {
       );
       expect(onMoved).toHaveBeenCalledWith(Array.from(selectedPaths));
     });
-    expect(exitSelectionMode).not.toHaveBeenCalled();
   });
 
   it("asks whether to replace files when the destination already has conflicts", async () => {
@@ -501,8 +470,8 @@ describe("GallerySelectionControls", () => {
 
     await user.click(screen.getByRole("button", { name: "Move selected files" }));
 
-    const picker = await screen.findByRole("dialog", { name: "Move to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: /^Move \d files?$/ });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
     const overwriteDialog = await screen.findByRole("alertdialog", {
@@ -545,8 +514,8 @@ describe("GallerySelectionControls", () => {
 
     await user.click(screen.getByRole("button", { name: "Move selected files" }));
 
-    const picker = await screen.findByRole("dialog", { name: "Move to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: /^Move \d files?$/ });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
     expect(
@@ -558,7 +527,6 @@ describe("GallerySelectionControls", () => {
     const user = userEvent.setup();
     const onMoved = vi.fn<(paths: string[]) => void | Promise<void>>();
     const onCopied = vi.fn<() => void | Promise<void>>();
-    const exitSelectionMode = vi.fn<() => void>();
     const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\beach.jpg`]);
 
     previewMediaTransferMock.mockResolvedValue({
@@ -573,12 +541,12 @@ describe("GallerySelectionControls", () => {
       transferred: [],
     });
 
-    renderControls({ selectedPaths, onMoved, onCopied, exitSelectionMode });
+    renderControls({ selectedPaths, onMoved, onCopied });
 
     await user.click(screen.getByRole("button", { name: "Copy selected files" }));
 
-    const picker = await screen.findByRole("dialog", { name: "Copy to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: /^Copy \d files?$/ });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Copy here" }));
 
     await waitFor(() => {
@@ -598,7 +566,6 @@ describe("GallerySelectionControls", () => {
 
     // The originals stay put, so nothing is dropped and the selection survives.
     expect(onMoved).not.toHaveBeenCalled();
-    expect(exitSelectionMode).not.toHaveBeenCalled();
     expect(await screen.findByText("Copied 2 files to Vacation.")).toBeInTheDocument();
   });
 
@@ -621,8 +588,8 @@ describe("GallerySelectionControls", () => {
     renderControls({ selectedPaths });
 
     await user.click(screen.getByRole("button", { name: "Move selected files" }));
-    const picker = await screen.findByRole("dialog", { name: "Move to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: /^Move \d files?$/ });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
     const overwriteDialog = await screen.findByRole("alertdialog", {
@@ -643,7 +610,6 @@ describe("GallerySelectionControls", () => {
   it("reports files the backend could not delete and keeps selection mode open", async () => {
     const user = userEvent.setup();
     const onDeleted = vi.fn<(paths: string[]) => void | Promise<void>>();
-    const exitSelectionMode = vi.fn<() => void>();
     const selectedPaths = new Set([`${HOME_PATH}\\sunset.png`, `${HOME_PATH}\\beach.jpg`]);
 
     deleteSelectedMediaMock.mockResolvedValue({
@@ -652,18 +618,17 @@ describe("GallerySelectionControls", () => {
       responses: [],
     });
 
-    renderControls({ selectedPaths, onDeleted, exitSelectionMode });
+    renderControls({ selectedPaths, onDeleted });
 
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
 
     const confirmDialog = await screen.findByRole("alertdialog", {
-      name: "Delete selected files?",
+      name: /^Delete \d+ files\?$/,
     });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
       expect(onDeleted).toHaveBeenCalledWith([`${HOME_PATH}\\sunset.png`]);
-      expect(exitSelectionMode).not.toHaveBeenCalled();
     });
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -696,7 +661,7 @@ describe("GallerySelectionControls", () => {
 
     renderControls({ selectedPaths: new Set([sunset]) }, 1);
     await user.click(screen.getByRole("button", { name: "Delete selected files" }));
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(
@@ -714,7 +679,7 @@ describe("GallerySelectionControls", () => {
     const event = pressDelete(key);
 
     expect(
-      await screen.findByRole("alertdialog", { name: "Delete selected files?" }),
+      await screen.findByRole("alertdialog", { name: /^Delete \d+ files\?$/ }),
     ).toBeInTheDocument();
     expect(event.defaultPrevented).toBe(true);
     expect(screen.getByRole("button", { name: "Delete selected files" })).toHaveAttribute(
@@ -800,7 +765,7 @@ describe("GallerySelectionControls", () => {
 
     pressDelete();
 
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {

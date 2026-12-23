@@ -40,7 +40,7 @@ describe("FillStatusBar", () => {
       vi.advanceTimersByTime(3000);
     });
     const elapsed = bar()?.querySelector(".editor-fill-notice__elapsed");
-    expect(elapsed).toHaveTextContent("3 s");
+    expect(elapsed).toHaveTextContent("0:03");
     expect(elapsed).toHaveAttribute("aria-hidden", "true");
   });
 
@@ -59,7 +59,7 @@ describe("FillStatusBar", () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("1 s");
+    expect(bar()?.querySelector(".editor-fill-notice__elapsed")).toHaveTextContent("0:01");
   });
 
   it("asks for a decision on a result, and says how to compare", () => {

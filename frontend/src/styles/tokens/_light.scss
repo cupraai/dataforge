@@ -7,7 +7,6 @@
   --bg-card: #ffffff;
   --bg-pop: #ffffff;
   --bg-media: #ebebeb;
-  --bg-sticky: #f4f4f4;
   --bg-soft: rgb(0 0 0 / 0.05);
   --border: rgb(0 0 0 / 0.1);
   --border-strong: rgb(0 0 0 / 0.2);
@@ -23,6 +22,10 @@
   --accent-soft: rgb(26 102 232 / 0.11);
   --accent-border: rgb(26 102 232 / 0.45);
   --accent-hover: rgb(26 102 232 / 0.11);
+  --accent-part: rgb(26 102 232 / 0.05);
+  --accent-sel: rgb(26 102 232 / 0.22);
+  --hit: rgb(236 176 48 / 0.32);
+  --hit-on: rgb(236 176 48 / 0.62);
   --ok: #1f8f57;
   --success: #187445;
   --success-soft: rgb(31 143 87 / 0.13);
@@ -42,7 +45,6 @@
   --fill-3: rgb(0 0 0 / 0.13);
   --dialog-backdrop: rgb(20 20 20 / 0.36);
   --kbd-bg: rgb(0 0 0 / 0.05);
-  --shimmer-mid: rgb(0 0 0 / 0.05);
   --caption-input-bg: #ffffff;
   --caption-saved: #187445;
   --caption-error: #b92a1c;
@@ -60,43 +62,15 @@
   --snap-line: #c98a00;
   --marker: #d9730d;
 
-  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.06);
-  --elevation-2: 0 2px 8px rgb(0 0 0 / 0.1);
   --elevation-3: 0 0 0 1px rgb(0 0 0 / 0.1), 0 10px 28px rgb(0 0 0 / 0.16);
   --elevation-4: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);
 
   // Monokai Pro Light (adjusted for WCAG AA contrast on --bg-media).
-  --code-text: #29242a;
-  --code-bright: #1c1a1c;
-  --code-muted: #5c5759;
-  --code-yellow: #8a5200;
-  --code-orange: #b33c0f;
-  --code-pink: #d62f63;
-  --code-green: #136e47;
-  --code-cyan: #0b6780;
-  --code-purple: #6a4fc4;
-  --code-gutter-border: rgb(0 0 0 / 0.08);
-  --code-selection: rgba(17, 127, 155, 0.18);
-  --code-selection-match: rgba(106, 79, 196, 0.16);
-  --code-search-match: rgba(179, 107, 0, 0.2);
-  --code-search-match-outline: rgba(179, 107, 0, 0.45);
-  --code-search-match-selected: rgba(214, 47, 99, 0.22);
-  --code-search-match-selected-outline: rgba(214, 47, 99, 0.6);
 
   // Categorical slots, in order, for parts told apart by name (VRAM by program).
   --chart-series-1: #6a4ce2;
   --chart-series-2: #00a080;
   --chart-series-3: #e8672a;
-  --chart-series-4: #eda100;
-  --chart-series-5: #e87ba4;
-  --chart-other: #64748b;
-
-  --map-model: #7c3aed;
-  --map-clip: #a16207;
-  --map-vae: #b91c1c;
-  --map-input: #0284c7;
-  --map-prompt: #15803d;
-  --map-negative: #c2410c;
 
   color-scheme: light;
 }

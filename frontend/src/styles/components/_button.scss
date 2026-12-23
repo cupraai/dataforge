@@ -18,7 +18,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   font-weight: var(--font-medium);
-  line-height: 1;
+  --line: 1.25rem;
   white-space: nowrap;
   @include btn-disabled;
 
@@ -52,7 +52,6 @@
     height: var(--button-height);
     padding: 0 var(--button-padding);
     font-size: var(--text-sm);
-    @include icon-scope-sm;
   }
 
   &--xs {
@@ -63,7 +62,6 @@
     height: var(--button-height);
     padding: 0 var(--button-padding);
     font-size: var(--text-xs);
-    @include icon-scope-sm;
   }
 
   // After the sizes: the inline padding that centres a bare icon in a square.
@@ -191,7 +189,7 @@
   flex-shrink: 0;
   padding: 0;
   border-radius: var(--radius-sm);
-  line-height: 1;
+  --line: 1em;
   @include btn-disabled;
 
   &--lg {
@@ -212,13 +210,22 @@
   &--xs {
     width: var(--control-height-xs);
     height: var(--control-height-xs);
-    @include icon-scope-sm;
   }
 
   &--2xs {
+    position: relative;
     width: 1.375rem;
     height: 1.375rem;
     @include icon-scope-sm;
+
+    // Sits inside chips and fields, so a finger's room reaches past the button instead.
+    @media (pointer: coarse) {
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -0.4375rem;
+      }
+    }
   }
 
   &--round {
@@ -294,7 +301,7 @@
     color: var(--on-accent);
     font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
-    line-height: 0.9375rem;
+    --line: 0.9375rem;
     text-align: center;
     @include tabular-nums;
   }

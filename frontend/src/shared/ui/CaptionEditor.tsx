@@ -1,12 +1,17 @@
-import { useCallback, useMemo } from "react";
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { useCallback, useMemo, type Ref } from "react";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { SaveState } from "@/shared/hooks/useDebouncedSave";
 import { classNames } from "@/shared/lib/classNames";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { leaveModEnterToHost } from "@/shared/lib/codeEditorCommitKey";
 import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
-import { ideogramActiveElement, ideogramEditing } from "@/shared/lib/codeEditorIdeogram";
-import { ideogramBoxMarkers } from "@/shared/lib/codeEditorIdeogramMarkers";
+import { ideogramCompletion } from "@/shared/lib/codeEditorIdeogram";
+import {
+  captionWidgets,
+  reportElementAtCursor,
+  type CaptionWidgetHandlers,
+} from "@/shared/lib/codeEditorJsonWidgets";
 import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
 import {
   literalMatchHighlight,
@@ -16,14 +21,10 @@ import {
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
 
-export type CaptionEditorVariant = "success" | "warning" | "muted";
-
 export type CaptionEditorProps = Omit<
   CodeMirrorEditorProps,
   "language" | "onBlur" | "extensions" | "spellcheck" | "spellcheckLanguage"
 > & {
-  /** Placeholder / empty-state tone from caption status display. */
-  variant?: CaptionEditorVariant;
   /** Autosave or explicit save feedback. */
   saveState?: SaveState;
   /** Gallery toolbar search — highlight matching spans in the caption. */
@@ -37,13 +38,16 @@ export type CaptionEditorProps = Omit<
   completions?: readonly VocabularyEntry[];
   /**
    * A structured JSON caption: JSON highlighting, and no word suggestions or spellcheck. One that
-   * is Ideogram's gets colour swatches and key completion.
+   * is Ideogram's gets widgets beside its values, and key completion.
    */
   json?: boolean;
-  /** With `json`: numbers each boxed Ideogram element in its box's colour on the image. */
-  boxMarkers?: boolean;
-  /** With `boxMarkers`: the element the cursor is in while the editor has focus. */
+  /** With `json`: width over height of the picture, for the small pictures of its boxes. */
+  aspect?: number;
+  /** With `json`: what the widgets do; without them they only show what the text holds. */
+  widgets?: { readonly current: CaptionWidgetHandlers };
+  /** With `widgets`: the element the cursor is in while the editor has focus. */
   onActiveElementChange?: (index: number | null) => void;
+  ref?: Ref<ReactCodeMirrorRef>;
 };
 
 const NO_HIGHLIGHT_TERMS: readonly string[] = [];
@@ -51,7 +55,6 @@ const NO_COMPLETIONS: readonly VocabularyEntry[] = [];
 
 export function CaptionEditor({
   className,
-  variant,
   saveState = "idle",
   searchQuery = "",
   searchRegex = false,
@@ -59,7 +62,8 @@ export function CaptionEditor({
   placeholderTokens = NO_HIGHLIGHT_TERMS,
   completions = NO_COMPLETIONS,
   json = false,
-  boxMarkers = false,
+  aspect = 1,
+  widgets,
   onActiveElementChange,
   value,
   onChange,
@@ -78,7 +82,7 @@ export function CaptionEditor({
   // One listener per editor; it reads the latest callback.
   const onActiveElementRef = useLatestRef(onActiveElementChange);
   const activeElement = useMemo(
-    () => ideogramActiveElement(onActiveElementRef),
+    () => reportElementAtCursor(onActiveElementRef),
     [onActiveElementRef],
   );
 
@@ -88,8 +92,8 @@ export function CaptionEditor({
       queryMatchHighlight(searchQuery, searchRegex),
       literalMatchHighlight(highlightTerms),
       placeholderTokenHighlight(placeholderTokens),
-      ideogram ? ideogramEditing : [],
-      json && boxMarkers ? [ideogramBoxMarkers, activeElement] : [],
+      ideogram ? [ideogramCompletion, captionWidgets({ aspect, handlers: widgets ?? null })] : [],
+      ideogram && widgets ? activeElement : [],
       ...(completions.length > 0 && !json
         ? [vocabularyCompletion(completions, captionSuggestions)]
         : []),
@@ -103,7 +107,8 @@ export function CaptionEditor({
       captionSuggestions,
       json,
       ideogram,
-      boxMarkers,
+      aspect,
+      widgets,
       activeElement,
     ],
   );
@@ -113,7 +118,6 @@ export function CaptionEditor({
       language={json ? "json" : "plaintext"}
       className={classNames(
         "code-editor--caption",
-        variant && `code-editor--${variant}`,
         saveState !== "idle" && `code-editor--${saveState}`,
         className,
       )}

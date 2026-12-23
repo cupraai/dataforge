@@ -1,6 +1,6 @@
 import { Field, TextArea } from "@/shared/ui/Field";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useSaveFolderNote } from "@/features/folder/hooks/useSaveFolderNote";
 import { formatApiError } from "@/shared/api/http";
 import { DialogActions } from "@/shared/ui/Dialog";
@@ -15,7 +15,6 @@ interface FolderNoteDialogProps {
 export function FolderNoteDialog({ folderPath, initialText, onClose }: FolderNoteDialogProps) {
   const [text, setText] = useState(initialText);
   const save = useSaveFolderNote();
-  const errorId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const adding = initialText === "";
   const busy = save.isPending;
@@ -31,21 +30,23 @@ export function FolderNoteDialog({ folderPath, initialText, onClose }: FolderNot
     <GuardedDialog
       confirmDisabled={!canSave}
       unsavedChanges={text !== initialText}
-      title={adding ? "Add note" : "Edit note"}
-      description="Shown above this folder's gallery."
-      panelClassName="folder-note-dialog"
+      title="Folder note"
       busy={busy}
       onConfirm={handleConfirm}
       onClose={onClose}
       initialFocusRef={textRef}
-      describedById={save.error ? errorId : undefined}
-      footer={<DialogActions confirmLabel="Save note" busyLabel="Saving..." onCancel={onClose} />}
+      footer={<DialogActions confirmLabel="Save" busyLabel="Saving..." onCancel={onClose} />}
     >
-      <Field label="Note">
+      <Field
+        label="Note"
+        hint={adding ? undefined : "Saving an empty note removes it."}
+        error={save.error ? formatApiError(save.error) : undefined}
+      >
         {(control) => (
           <TextArea
             {...control}
             ref={textRef}
+            placeholder="Shown above the gallery"
             value={text}
             onChange={(event) => setText(event.target.value)}
             rows={5}
@@ -53,12 +54,6 @@ export function FolderNoteDialog({ folderPath, initialText, onClose }: FolderNot
           />
         )}
       </Field>
-
-      {save.error && (
-        <p id={errorId} className="dialog__error" role="alert">
-          {formatApiError(save.error)}
-        </p>
-      )}
     </GuardedDialog>
   );
 }

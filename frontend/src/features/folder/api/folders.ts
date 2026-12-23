@@ -8,8 +8,8 @@ import type {
   FolderNoteResponse,
   FolderNoteUpdate,
   FolderOpenResponse,
-  FolderReviewCountsResponse,
   FolderRootsResponse,
+  FolderTrashResponse,
   RenameResponse,
 } from "@/shared/types";
 
@@ -26,14 +26,13 @@ export async function fetchFolderChildren(
   return requestJson<FolderChildrenResponse>(`/api/folders/children?${params}`, { signal });
 }
 
-export async function fetchFolderReviewCounts(
-  folderPath: string,
+/** Whether files deleted from all of these folders can be brought back. */
+export async function fetchFolderTrash(
+  folderPaths: readonly string[],
   signal?: AbortSignal,
-): Promise<FolderReviewCountsResponse> {
-  const params = new URLSearchParams({ path: folderPath });
-  return requestJson<FolderReviewCountsResponse>(`/api/folders/review-counts?${params}`, {
-    signal,
-  });
+): Promise<FolderTrashResponse> {
+  const params = new URLSearchParams(folderPaths.map((path) => ["path", path]));
+  return requestJson<FolderTrashResponse>(`/api/folders/trash?${params}`, { signal });
 }
 
 export async function fetchFolderFavorites(): Promise<FolderFavoritesResponse> {

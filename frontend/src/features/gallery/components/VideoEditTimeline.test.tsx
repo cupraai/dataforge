@@ -68,7 +68,7 @@ describe("VideoEditTimeline", () => {
     renderTimeline();
 
     expect(startHandle()).toHaveAttribute("aria-valuenow", "2");
-    expect(startHandle()).toHaveAttribute("aria-valuetext", "0:02.000");
+    expect(startHandle()).toHaveAttribute("aria-valuetext", "2.00 s");
     expect(endHandle()).toHaveAttribute("aria-valuenow", "8");
     expect(endHandle()).toHaveAttribute("aria-valuemax", "12");
   });
@@ -181,16 +181,16 @@ describe("VideoEditTimeline", () => {
   it("shows the kept span against the source length", () => {
     renderTimeline();
 
-    expect(screen.getByText("0:02.000 - 0:08.000")).toBeInTheDocument();
-    expect(screen.getByText("of 0:12.000")).toBeInTheDocument();
+    expect(screen.getByText("2.00 s - 8.00 s")).toBeInTheDocument();
+    expect(screen.getByText("of 12.00 s")).toBeInTheDocument();
   });
 
   it("reads the kept span in the retimed length once the clip is sped up", () => {
     renderTimeline({ speed: 2 });
 
-    expect(screen.getByText("0:01.000 - 0:04.000")).toBeInTheDocument();
-    expect(screen.getByText("of 0:06.000")).toBeInTheDocument();
-    expect(startHandle()).toHaveAttribute("aria-valuetext", "0:01.000");
+    expect(screen.getByText("1.00 s - 4.00 s")).toBeInTheDocument();
+    expect(screen.getByText("of 6.00 s")).toBeInTheDocument();
+    expect(startHandle()).toHaveAttribute("aria-valuetext", "1.00 s");
     expect(endHandle()).toHaveAttribute("aria-valuenow", "4");
     expect(endHandle()).toHaveAttribute("aria-valuemax", "6");
   });
@@ -198,8 +198,8 @@ describe("VideoEditTimeline", () => {
   it("stretches the readout when the clip is slowed down", () => {
     renderTimeline({ speed: 0.5 });
 
-    expect(screen.getByText("0:04.000 - 0:16.000")).toBeInTheDocument();
-    expect(screen.getByText("of 0:24.000")).toBeInTheDocument();
+    expect(screen.getByText("4.00 s - 16.00 s")).toBeInTheDocument();
+    expect(screen.getByText("of 24.00 s")).toBeInTheDocument();
   });
 
   it("still reports source seconds while retimed, which is what the render consumes", () => {

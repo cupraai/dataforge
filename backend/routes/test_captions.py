@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
@@ -480,6 +482,18 @@ class CaptionBackupEndpointTests(unittest.TestCase):
             payload = response.json()
             self.assertTrue(payload["exists"])
             self.assertEqual(payload["description"], "Current caption.")
+
+    def test_dates_a_backup_by_when_it_was_made_not_by_the_caption(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "sunset.png")
+            caption = write_txt_caption(media, "Written long ago.")
+            os.utime(caption, (1_000_000_000, 1_000_000_000))
+            run_backup_captions_job(root)
+
+            payload = client.get(f"/api/caption/backup?path={quote(str(media))}").json()
+
+            made = datetime.fromisoformat(payload["created_at"])
+            self.assertLess(abs((datetime.now(UTC) - made).total_seconds()), 60)
 
     def test_ignores_a_backup_belonging_to_another_file(self) -> None:
         with TempMediaFolder() as root:

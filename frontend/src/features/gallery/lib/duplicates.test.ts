@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  chooseKeeper,
-  countDuplicateGroups,
-  countDuplicates,
-  duplicateGridColumns,
-  duplicateOpenOutcome,
-  isDuplicateItem,
-} from "./duplicates";
+import { chooseKeeper, countDuplicateGroups, countDuplicates, isDuplicateItem } from "./duplicates";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 
 function duplicate(name: string, group: string, overrides = {}) {
@@ -107,40 +100,5 @@ describe("chooseKeeper", () => {
 
   it("returns nothing for an empty group", () => {
     expect(chooseKeeper([])).toBeNull();
-  });
-});
-
-describe("duplicateOpenOutcome", () => {
-  it("stays quiet when there are groups to compare", () => {
-    expect(duplicateOpenOutcome(0, 3)).toBeNull();
-    expect(duplicateOpenOutcome(4, 3)).toBeNull();
-  });
-
-  it("points at a re-run when every finding lost its partner", () => {
-    expect(duplicateOpenOutcome(2, 0)).toEqual({
-      variant: "warning",
-      message:
-        "2 duplicate findings have no partner left to compare. Re-run find duplicates to rebuild them.",
-    });
-  });
-
-  it("reads as English for a single finding", () => {
-    expect(duplicateOpenOutcome(1, 0)?.message).toBe(
-      "1 duplicate finding has no partner left to compare. Re-run find duplicates to rebuild it.",
-    );
-  });
-
-  it("says the folder is clean when there was nothing to compare at all", () => {
-    expect(duplicateOpenOutcome(0, 0)).toEqual({
-      variant: "warning",
-      message: "No duplicate groups left in this folder.",
-    });
-  });
-});
-
-describe("duplicateGridColumns", () => {
-  it("balances rows instead of lining every file up in one row", () => {
-    const columns = [2, 3, 4, 5, 6, 7, 8, 12].map(duplicateGridColumns);
-    expect(columns).toEqual([2, 3, 2, 3, 3, 4, 4, 4]);
   });
 });

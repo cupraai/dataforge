@@ -24,12 +24,13 @@ import {
 import { isEditableAudio } from "@/features/gallery/lib/itemKind";
 import { snapTrimEnd, snapTrimStart, trimForLength } from "@/features/gallery/lib/videoEdit";
 import { useVideoPreviewPlayback } from "@/features/gallery/hooks/useVideoPreviewPlayback";
-import { formatFrameTime, hasUsableDuration } from "@/features/gallery/lib/videoFrameCapture";
+import { hasUsableDuration } from "@/features/gallery/lib/videoFrameCapture";
 import { VIDEO_PROJECT_LOUDNESS_TARGET_LUFS } from "@/shared/constants";
 import { formatApiError, isAbortError } from "@/shared/api/http";
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { RESTING_EFFECTS, createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects";
 import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/shared/types";
+import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
@@ -67,6 +68,9 @@ export interface AudioEdit {
   measuring: boolean;
   /** No Web Audio: the preview can neither boost nor shape the sound. */
   previewLimited: boolean;
+  /** The untouched sound plays while the user holds "Hold for original". */
+  comparing: boolean;
+  setComparing: (comparing: boolean) => void;
   /** Unsaved work Apply would not take; the audio edit has none. */
   pending: false;
   toggleEditMode: () => void;
@@ -134,8 +138,10 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loudness, setLoudness] = useState<{ key: string; lufs: number | null } | null>(null);
   const [previewLimited, setPreviewLimited] = useState(false);
+  const [comparing, setComparingState] = useState(false);
 
   const draftRef = useLatestRef(draft);
+  const comparingRef = useLatestRef(comparing);
   const durationRef = useLatestRef(duration);
   const savedSpecRef = useLatestRef(savedSpec);
   const seededPathRef = useRef<string | null>(null);
@@ -288,7 +294,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
 
   const sourceUrl = !path
     ? null
-    : wantedProxy !== null && proxy?.key === wantedProxy
+    : !comparing && wantedProxy !== null && proxy?.key === wantedProxy
       ? proxy.url
       : audioOriginalUrl(path);
 
@@ -376,8 +382,9 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     const element = audioRef.current;
     if (!element) return;
     const current = draftRef.current;
-    const level =
-      current.volume * fadeGainAt(current, element.currentTime) * normalizeGainRef.current;
+    const level = comparingRef.current
+      ? 1
+      : current.volume * fadeGainAt(current, element.currentTime) * normalizeGainRef.current;
     const graph = graphRef.current;
     if (graph?.element === element) {
       graph.gain.gain.value = level;
@@ -385,7 +392,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     } else {
       element.volume = Math.min(1, Math.max(0, level));
     }
-  }, [audioRef, draftRef, normalizeGainRef]);
+  }, [audioRef, comparingRef, draftRef, normalizeGainRef]);
 
   useEffect(() => {
     if (!editMode) return;
@@ -396,18 +403,18 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [draft, editMode, normalizeGain, playheadTime, playing, syncLevel]);
+  }, [comparing, draft, editMode, normalizeGain, playheadTime, playing, syncLevel]);
 
   useEffect(() => {
-    graphRef.current?.chain.update(draft.effects);
-  }, [draft.effects]);
+    graphRef.current?.chain.update(comparing ? RESTING_EFFECTS : draft.effects);
+  }, [comparing, draft.effects]);
 
   useEffect(() => {
     const element = audioRef.current;
     if (!editMode || !element) return;
     element.preservesPitch = true;
-    element.playbackRate = draft.speed;
-  }, [audioRef, draft.speed, editMode, path, sourceUrl]);
+    element.playbackRate = comparing ? 1 : draft.speed;
+  }, [audioRef, comparing, draft.speed, editMode, path, sourceUrl]);
 
   const togglePlay = useCallback(() => {
     const graph = ensureGraph();
@@ -415,6 +422,22 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     syncLevel();
     playback.togglePlay();
   }, [ensureGraph, playback, syncLevel]);
+
+  // A sound can only be compared while it plays, so holding starts it and letting go stops it.
+  const startedByHoldRef = useRef(false);
+  const setComparing = useCallback(
+    (next: boolean) => {
+      setComparingState(next);
+      if (next && !playing) {
+        startedByHoldRef.current = true;
+        togglePlay();
+      } else if (!next && startedByHoldRef.current) {
+        startedByHoldRef.current = false;
+        audioRef.current?.pause();
+      }
+    },
+    [audioRef, playing, togglePlay],
+  );
 
   const update = useCallback((change: (current: AudioEditDraft) => AudioEditDraft) => {
     setDraft((current) => fittedFades(change(current)));
@@ -531,7 +554,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     const seconds = audioOutputDuration(currentDraft);
     runEdit(
       (mediaPath) => applyAudioEdit(mediaPath, next),
-      (name) => `Edited ${name} - ${formatFrameTime(seconds)} long.`,
+      (name) => `Edited ${name} - ${formatDurationPrecise(seconds)} long.`,
       () => setSavedSpec(next),
     );
   }, [draftRef, durationRef, revert, runEdit]);
@@ -582,6 +605,8 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     previewError,
     measuring: measuredKey !== null && loudness?.key !== measuredKey && previewError === null,
     previewLimited,
+    comparing,
+    setComparing,
     pending: false,
     toggleEditMode,
     exitEditMode,

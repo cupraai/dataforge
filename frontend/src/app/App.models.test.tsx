@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -38,6 +38,10 @@ function info(path: string): ModelInfoResponse {
 }
 
 describe("model files", () => {
+  beforeEach(() => {
+    vi.mocked(modelInfoApi.fetchModelInfo).mockRejectedValue(new Error("Unreadable header"));
+  });
+
   it("are listed in their own section, not among the media", async () => {
     installMockBackend({ folderByPath: { undefined: modelFolder, [HOME_PATH]: modelFolder } });
     renderApp();
@@ -53,7 +57,7 @@ describe("model files", () => {
     expect(within(media).queryByText(/\.safetensors$/)).not.toBeInTheDocument();
   });
 
-  it("show what each file is for in the workflow map's hues", async () => {
+  it("show what each file is for", async () => {
     const folder: FolderResponse = {
       ...homeFolder,
       items: [
@@ -68,11 +72,8 @@ describe("model files", () => {
     const models = await screen.findByRole("region", { name: "Models" });
     const card = (name: string) =>
       within(models).getByRole("button", { name: `Open the model ${name}` });
-    expect(card("subject.safetensors")).toHaveClass("model-tone--loras");
     expect(card("subject.safetensors")).toHaveTextContent(/LoKr · 150 MB/);
-    expect(card("ae.safetensors")).toHaveClass("model-tone--vae");
     expect(card("ae.safetensors")).toHaveTextContent(/VAE · /);
-    expect(card("unknown.safetensors")).toHaveClass("model-tone--accent");
     expect(card("unknown.safetensors")).toHaveTextContent(/Weights · /);
   });
 
@@ -177,8 +178,8 @@ describe("model files", () => {
       name: "Viewing subject_000002000.safetensors",
     });
     expect(
-      await within(dialog).findByRole("group", {
-        name: "Model details for subject_000002000.safetensors",
+      await within(dialog).findByRole("region", {
+        name: "Metadata of subject_000002000.safetensors",
       }),
     ).toBeInTheDocument();
 

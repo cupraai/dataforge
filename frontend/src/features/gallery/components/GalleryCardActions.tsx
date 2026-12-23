@@ -1,7 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from "react";
 import { CARD_ACTIONS, cardActionsFor } from "@/features/gallery/lib/cardActions";
 import { isStarred } from "@/features/starred/lib/starPatch";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
+import { useRovingToolbar } from "@/shared/hooks/useRovingToolbar";
 import { iconCheck, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
@@ -40,8 +40,6 @@ export function GalleryCardActions({
   onCopyCaptionFailed,
   onAction,
 }: GalleryCardActionsProps) {
-  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [active, setActive] = useState(0);
   const { copyState, copyLabel, copyText } = useCopyFeedback();
 
   const actions: CardAction[] = [];
@@ -76,25 +74,8 @@ export function GalleryCardActions({
     }
   }
 
+  const toolbar = useRovingToolbar(actions.length);
   if (actions.length === 0) return null;
-
-  const current = Math.min(active, actions.length - 1);
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const targets: Record<string, number> = {
-      ArrowLeft: current - 1,
-      ArrowRight: current + 1,
-      Home: 0,
-      End: actions.length - 1,
-    };
-    const target = targets[event.key];
-    if (target === undefined) return;
-
-    event.preventDefault();
-    const next = (target + actions.length) % actions.length;
-    setActive(next);
-    buttonRefs.current[next]?.focus();
-  };
 
   return (
     <div className={classNames("card-actions", `card-actions--${displayMode}`)}>
@@ -105,14 +86,12 @@ export function GalleryCardActions({
         className="card-actions__bar"
         role="toolbar"
         aria-label={`Actions for ${item.name}`}
-        onKeyDown={handleKeyDown}
+        onKeyDown={toolbar.onKeyDown}
       >
         {actions.map((action, index) => (
           <Tooltip key={action.id} content={action.label} placement="top">
             <button
-              ref={(element) => {
-                buttonRefs.current[index] = element;
-              }}
+              {...toolbar.buttonProps(index)}
               type="button"
               className={classNames(
                 "card-actions__button",
@@ -122,8 +101,6 @@ export function GalleryCardActions({
               )}
               aria-label={action.label}
               aria-pressed={action.pressed}
-              tabIndex={index === current ? 0 : -1}
-              onFocus={() => setActive(index)}
               onClick={action.run}
             >
               <Icon icon={action.icon} />

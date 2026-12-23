@@ -28,7 +28,7 @@ export const JOB_STATUS_FILTER_OPTIONS: ReadonlyArray<{
   value: JobHistoryStatus | "all";
   title: string;
 }> = [
-  { value: "all", title: "All statuses" },
+  { value: "all", title: "Any status" },
   { value: "active", title: "Active" },
   { value: "completed", title: "Completed" },
   { value: "failed", title: "Failed" },

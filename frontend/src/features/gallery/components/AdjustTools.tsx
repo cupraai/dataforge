@@ -133,7 +133,6 @@ export function AdjustTools({
     <div className="adjust-tools">
       <div className="adjust-tools__top">
         <Button
-          size="sm"
           icon={controls.autoPending ? iconLoader2 : iconWandSparkles}
           busy={controls.autoPending}
           pressed={autoOn}
@@ -142,12 +141,7 @@ export function AdjustTools({
         >
           {controls.autoPending ? "Auto..." : "Auto"}
         </Button>
-        <Button
-          variant="text"
-          size="sm"
-          disabled={disabled || !hasAnyValue}
-          onClick={controls.reset}
-        >
+        <Button variant="text" disabled={disabled || !hasAnyValue} onClick={controls.reset}>
           Reset all
         </Button>
       </div>

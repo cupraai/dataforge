@@ -111,10 +111,10 @@ describe("App: keyboard shortcuts", () => {
     await user.keyboard("?");
 
     const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    const global = within(dialog).getByRole("region", { name: "Global" });
-    expect(within(global).getByText("Open Quick actions")).toBeInTheDocument();
+    const global = within(dialog).getByRole("region", { name: "Anywhere" });
+    expect(within(global).getByText("Quick actions")).toBeInTheDocument();
     expect(within(global).getByText("Ctrl+P")).toBeInTheDocument();
-    expect(within(dialog).getByRole("region", { name: "Review queues" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("region", { name: "Review" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("region", { name: "Video editor" })).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
@@ -144,7 +144,7 @@ describe("App: keyboard shortcuts", () => {
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "keyboard");
 
-    const row = within(palette).getByRole("option", { name: /Keyboard shortcuts/ });
+    const row = within(palette).getByRole("option", { name: /^Keyboard shortcuts/ });
     expect(row).toHaveAttribute("aria-keyshortcuts", "?");
     await user.keyboard("{Enter}");
 

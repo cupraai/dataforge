@@ -1,15 +1,16 @@
 import type { AppIcon } from "@/shared/icons";
+import { formatCount } from "@/shared/lib/format";
 import {
   iconCircleCheck,
   iconCopyCheck,
   iconMessageCheck,
-  iconMessageDashed,
-  iconMessageWarning,
+  iconCircleDashed,
+  iconMessageSquareWarning,
   iconPencil,
-  iconBadgeCheck,
+  iconOctagonAlert,
   iconStamp,
   iconStar,
-  iconSquareExclamationPoint,
+  iconSquareSplitHorizontal,
   iconSearch,
   iconImage,
   iconImages,
@@ -49,13 +50,13 @@ export const FILTER_OPTIONS = [
     value: "issue" as const,
     label: "With issues",
     ariaLabel: "With issues",
-    icon: iconMessageWarning,
+    icon: iconMessageSquareWarning,
   },
   {
     value: "uncaptioned" as const,
     label: "Missing",
     ariaLabel: "Missing caption",
-    icon: iconMessageDashed,
+    icon: iconCircleDashed,
   },
 ] satisfies ReadonlyArray<{
   value: ItemFilter;
@@ -112,9 +113,9 @@ export const FILE_FILTER_OPTIONS: readonly FileFilterOption[] = [
   },
   {
     value: "quality",
-    label: "Quality",
+    label: "Quality findings",
     ariaLabel: "Quality findings",
-    icon: iconBadgeCheck,
+    icon: iconOctagonAlert,
     negation: {
       value: "not-quality",
       label: "No findings",
@@ -125,7 +126,7 @@ export const FILE_FILTER_OPTIONS: readonly FileFilterOption[] = [
     value: "candidates",
     label: "Candidates",
     ariaLabel: "ComfyUI candidates",
-    icon: iconSquareExclamationPoint,
+    icon: iconSquareSplitHorizontal,
     negation: {
       value: "not-candidates",
       label: "No candidate",
@@ -249,7 +250,7 @@ const FILE_FILTER_EMPTY: Record<
       "Nothing in this folder is both flagged by check quality and matched by the caption filter.",
   },
   "not-quality": {
-    icon: iconBadgeCheck,
+    icon: iconOctagonAlert,
     variant: "muted",
     title: "Every file has findings",
     description: "Every file in this folder is flagged by check quality.",
@@ -267,7 +268,7 @@ const FILE_FILTER_EMPTY: Record<
       "Nothing in this folder has a candidate waiting that the caption filter also keeps.",
   },
   "not-candidates": {
-    icon: iconSquareExclamationPoint,
+    icon: iconSquareSplitHorizontal,
     variant: "muted",
     title: "Every file has a candidate",
     description: "Every file in this folder has a ComfyUI candidate waiting for review.",
@@ -291,7 +292,12 @@ export function getFilterEmptyState(options: {
   imageCount: number;
   videoCount: number;
   audioCount: number;
+  /** Every file of the folder; all of them are hidden while this state shows. */
+  totalCount: number;
 }): FilterEmptyState {
+  const hiddenText = `${formatCount(options.totalCount)} ${
+    options.totalCount === 1 ? "file is" : "files are"
+  } hidden by the search or filters.`;
   const trimmedSearch = options.searchQuery.trim();
   const hasActiveSearch = trimmedSearch.length > 0;
 
@@ -317,8 +323,8 @@ export function getFilterEmptyState(options: {
   if (hasActiveSearch && options.hasFilterMatches) {
     return {
       icon: iconSearch,
-      title: "No search matches",
-      description: `Nothing in this folder matches "${trimmedSearch}". Try a different search phrase.`,
+      title: "No files match",
+      description: hiddenText,
       variant: "muted",
     };
   }
@@ -353,9 +359,8 @@ export function getFilterEmptyState(options: {
   if (options.hasRanges) {
     return {
       icon: iconSearch,
-      title: "Nothing in range",
-      description:
-        "No files match the ranges together with the other filters. Widen or remove a range.",
+      title: "No files match",
+      description: hiddenText,
       variant: "muted",
     };
   }
@@ -419,14 +424,14 @@ export function getFilterEmptyState(options: {
   if (options.filter === "captioned") {
     if (options.mediaTypeFilter !== "all") {
       return {
-        icon: iconMessageDashed,
+        icon: iconCircleDashed,
         title: "No captioned matches",
         description: "None of the files matching the media type filter have caption text yet.",
         variant: "muted",
       };
     }
     return {
-      icon: iconMessageDashed,
+      icon: iconCircleDashed,
       title: "No captioned files",
       description: "None of the files in this folder have caption text yet.",
       variant: "default",
@@ -435,8 +440,8 @@ export function getFilterEmptyState(options: {
 
   return {
     icon: iconImages,
-    title: "No matches",
-    description: "No files match the current filter.",
+    title: "No files match",
+    description: hiddenText,
     variant: "muted",
   };
 }

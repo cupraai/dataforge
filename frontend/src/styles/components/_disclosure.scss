@@ -11,7 +11,7 @@
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text);
-  font: inherit;
+  @include inherit-font;
   text-align: left;
   cursor: pointer;
   transition: color var(--transition);
@@ -24,7 +24,7 @@
     @include icon-size(0.875rem);
     flex-shrink: 0;
     color: var(--text-subtle);
-    transition: transform var(--duration-base) var(--ease-standard);
+    transition: transform var(--duration-move) var(--ease);
   }
 
   &[aria-expanded="false"] &__chevron {
@@ -40,7 +40,7 @@
   &__label {
     @include truncate;
     min-width: 0;
-    line-height: 1.25;
+    --line: 1.25em;
   }
 
   &--section &__label {

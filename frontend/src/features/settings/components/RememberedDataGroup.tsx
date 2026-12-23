@@ -8,13 +8,12 @@ import {
   readRecentActionIds,
 } from "@/features/quickAction/lib/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
-import { iconEraser } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { RememberedDataResponse } from "@/shared/types";
 import { fetchRememberedData, forgetRememberedData, settingsKeys } from "../api/settings";
 import { Button } from "@/shared/ui/Button";
-import { SettingsGroup } from "./SettingsGroup";
+import { SettingsGroup, SettingsLine } from "./SettingsGroup";
 
 interface Row {
   id: string;
@@ -27,19 +26,12 @@ interface Row {
 const counted = (count: number | null, [one, many]: [string, string]) =>
   count === null ? "Counting..." : `${formatCount(count)} ${count === 1 ? one : many}`;
 
-interface RememberedDataGroupProps {
-  /** Counting asks the server, so it waits until the section is first shown. */
-  visible: boolean;
-  disabled: boolean;
-}
-
-export function RememberedDataGroup({ visible, disabled }: RememberedDataGroupProps) {
+export function RememberedDataGroup() {
   const notify = useNotify();
   const queryClient = useQueryClient();
   const serverQuery = useQuery({
     queryKey: settingsKeys.remembered,
     queryFn: ({ signal }) => fetchRememberedData(signal),
-    enabled: visible,
   });
   const server = serverQuery.data ?? null;
   const setServer = (data: RememberedDataResponse) => {
@@ -85,7 +77,7 @@ export function RememberedDataGroup({ visible, disabled }: RememberedDataGroupPr
     },
     {
       id: "display-modes",
-      label: "Display, sort and filters per folder",
+      label: "View, sort and filters per folder",
       unit: ["folder", "folders"],
       count: server?.display_mode_folders ?? null,
       clear: async () => {
@@ -111,28 +103,25 @@ export function RememberedDataGroup({ visible, disabled }: RememberedDataGroupPr
   return (
     <SettingsGroup
       title="Remembered data"
-      icon={iconEraser}
-      hint="What DataForge remembers to save you clicks. Job options keep your latest choices as the starting point."
+      hint="What the app remembers to save you clicks. Media and captions are never touched."
     >
-      <ul className="remembered-data">
-        {rows.map((row) => (
-          <li key={row.id} className="remembered-data__row">
-            <span className="remembered-data__text">
-              <span className="remembered-data__label">{row.label}</span>
-              <span className="remembered-data__count">{counted(row.count, row.unit)}</span>
-            </span>
-            <Button
-              size="xs"
-              icon={iconEraser}
-              busy={clearing === row.id}
-              disabled={disabled || !row.count}
-              onClick={() => void handleClear(row)}
-            >
-              Clear
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {rows.map((row) => (
+        <SettingsLine
+          key={row.id}
+          label={row.label}
+          detail={row.count === 0 ? "Nothing remembered" : counted(row.count, row.unit)}
+        >
+          <Button
+            size="xs"
+            aria-label={`Clear ${row.label.toLowerCase()}`}
+            busy={clearing === row.id}
+            disabled={!row.count}
+            onClick={() => void handleClear(row)}
+          >
+            Clear
+          </Button>
+        </SettingsLine>
+      ))}
     </SettingsGroup>
   );
 }

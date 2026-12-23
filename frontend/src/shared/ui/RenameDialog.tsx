@@ -1,12 +1,14 @@
 import { Field, TextInput } from "@/shared/ui/Field";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { useCallback, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { DialogActions } from "@/shared/ui/Dialog";
 
 interface RenameDialogProps {
   title: string;
-  description: ReactNode;
-  fieldLabel: string;
+  /** Under the field, until there is an error. */
+  hint?: ReactNode;
+  /** The ending that stays, shown inside the field. */
+  suffix?: string;
   /** What the field starts with: a folder's name, or a file's name before its extension. */
   initialName: string;
   busy?: boolean;
@@ -18,8 +20,8 @@ interface RenameDialogProps {
 
 export function RenameDialog({
   title,
-  description,
-  fieldLabel,
+  hint,
+  suffix,
   initialName,
   busy = false,
   suspended = false,
@@ -28,7 +30,6 @@ export function RenameDialog({
   onCancel,
 }: RenameDialogProps) {
   const [name, setName] = useState(initialName);
-  const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const trimmedName = name.trim();
@@ -44,21 +45,19 @@ export function RenameDialog({
       confirmDisabled={!canSubmit}
       unsavedChanges={name !== initialName}
       title={title}
-      description={description}
-      panelClassName="rename-dialog"
       busy={busy}
       suspended={suspended}
       onConfirm={handleConfirm}
       onClose={onCancel}
       initialFocusRef={inputRef}
-      describedById={error ? errorId : undefined}
       footer={<DialogActions confirmLabel="Rename" busyLabel="Renaming..." onCancel={onCancel} />}
     >
-      <Field label={fieldLabel}>
+      <Field label="Name" hint={hint} error={error}>
         {(control) => (
           <TextInput
             {...control}
             ref={inputRef}
+            end={suffix ?? null}
             value={name}
             onChange={(event) => setName(event.target.value)}
             onFocus={(event) => event.currentTarget.select()}
@@ -68,12 +67,6 @@ export function RenameDialog({
           />
         )}
       </Field>
-
-      {error && (
-        <p id={errorId} className="dialog__error" role="alert">
-          {error}
-        </p>
-      )}
     </GuardedDialog>
   );
 }

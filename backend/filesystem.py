@@ -291,6 +291,15 @@ def list_subfolders(
         return list(pool.map(summarize, subfolder_entries))
 
 
+def count_folders(folders: list[Path]) -> list[SubfolderSummary]:
+    """Counts for folders that need not be siblings; missing and unreadable ones are left out."""
+    readable = [folder for folder in folders if folder.is_dir()]
+    if not readable:
+        return []
+    with ThreadPoolExecutor(max_workers=min(8, len(readable))) as pool:
+        return list(pool.map(_subfolder_with_stats, readable))
+
+
 class FolderExplorerError(Exception):
     """The OS file manager could not open the folder."""
 

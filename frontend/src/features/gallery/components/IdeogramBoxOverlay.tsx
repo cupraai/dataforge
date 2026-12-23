@@ -31,6 +31,9 @@ interface IdeogramBoxOverlayProps {
   boxes: readonly IdeogramBox[];
   /** The element being edited: its box stands out and the others step back. */
   activeIndex?: number | null;
+  /** The element pointed at, here or in the caption. */
+  hotIndex?: number | null;
+  onHotChange?: (index: number | null) => void;
   /** Selects or deselects a box when clicked on the picture (Focus view). */
   onSelect?: (index: number | null) => void;
   /** Updates the selected box's 0-1000 bounds when moved or resized on the picture. */
@@ -71,12 +74,13 @@ function rectToBounds(rect: CropRect): IdeogramBoxBounds {
 export function IdeogramBoxOverlay({
   boxes,
   activeIndex = null,
+  hotIndex = null,
+  onHotChange,
   onSelect,
   onBoxChange,
 }: IdeogramBoxOverlayProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<ZoomRect | null>(null);
-  const [hotIndex, setHotIndex] = useState<number | null>(null);
 
   const interactive = Boolean(onBoxChange);
 
@@ -216,8 +220,8 @@ export function IdeogramBoxOverlay({
               aria-label={tagLabel}
               onPointerDown={(event) => event.stopPropagation()}
               onPointerUp={(event) => event.stopPropagation()}
-              onPointerEnter={() => setHotIndex(box.index)}
-              onPointerLeave={() => setHotIndex((cur) => (cur === box.index ? null : cur))}
+              onPointerEnter={() => onHotChange?.(box.index)}
+              onPointerLeave={() => onHotChange?.(null)}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelect?.(isActive ? null : box.index);

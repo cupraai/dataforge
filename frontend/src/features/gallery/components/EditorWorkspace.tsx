@@ -19,7 +19,7 @@ import { Tooltip } from "@/shared/ui/Tooltip";
 
 export interface EditorRailTool<T extends string> {
   id: T;
-  /** Single-word label shown under the icon in the 74px vertical rail. */
+  /** Single-word label under the icon in the tool rail. */
   railLabel: string;
   /** Full tool name shown in the right panel header and rail tooltip. */
   title: string;
@@ -77,9 +77,8 @@ interface EditorWorkspaceProps<T extends string> {
 }
 
 /**
- * Shared 3-column + footer editor shell: 74px vertical tool rail on the left, media stage +
- * playback/undo/compare strip in the center, 330px tool settings on the right, and 54px footer
- * with output readout, removable change chips, Revert, Close, and Apply.
+ * The editor: the stage with its playback bar, then the tools right beside their settings, and a
+ * footer with the output, removable change chips, Revert, Close, and Apply.
  */
 export function EditorWorkspace<T extends string>({
   label,
@@ -149,36 +148,6 @@ export function EditorWorkspace<T extends string>({
       role="group"
       aria-label={label}
     >
-      <nav ref={railRef} className="editor__rail" aria-label="Edit tools" {...tabs.tabListProps}>
-        {tools.map((tool, index) => {
-          const changed = modified[tool.id];
-          const tabLabel = changed ? `${tool.railLabel}, changed` : tool.railLabel;
-          return (
-            <Tooltip
-              key={tool.id}
-              content={tool.title}
-              shortcut={{
-                label: tool.title,
-                group: "editors",
-                chords: [{ key: String(index + 1) }],
-              }}
-              placement="right"
-            >
-              <button
-                {...tabs.tabProps(tool.id)}
-                className={classNames("editor__rail-btn", changed && "editor__rail-btn--changed")}
-                aria-label={tabLabel}
-                disabled={locked}
-              >
-                <Icon icon={tool.icon} className="editor__rail-icon" />
-                <span className="editor__rail-label">{tool.railLabel}</span>
-                {changed && <span className="editor__rail-dot" aria-hidden="true" />}
-              </button>
-            </Tooltip>
-          );
-        })}
-      </nav>
-
       {!compact && (
         <div className="editor__stage">
           <div className={classNames("editor__stage-media", stageClassName)}>{stage}</div>
@@ -211,7 +180,6 @@ export function EditorWorkspace<T extends string>({
             {compareHandlers && (
               <Button
                 variant="text"
-                size="sm"
                 icon={iconSquareSplitHorizontal}
                 className="editor__compare"
                 aria-pressed={comparing}
@@ -224,6 +192,36 @@ export function EditorWorkspace<T extends string>({
           </div>
         </div>
       )}
+
+      <nav ref={railRef} className="editor__rail" aria-label="Edit tools" {...tabs.tabListProps}>
+        {tools.map((tool, index) => {
+          const changed = modified[tool.id];
+          const tabLabel = changed ? `${tool.railLabel}, changed` : tool.railLabel;
+          return (
+            <Tooltip
+              key={tool.id}
+              content={tool.title}
+              shortcut={{
+                label: tool.title,
+                group: "editors",
+                chords: [{ key: String(index + 1) }],
+              }}
+              placement="left"
+            >
+              <button
+                {...tabs.tabProps(tool.id)}
+                className={classNames("editor__rail-btn", changed && "editor__rail-btn--changed")}
+                aria-label={tabLabel}
+                disabled={locked}
+              >
+                <Icon icon={tool.icon} className="editor__rail-icon" />
+                <span className="editor__rail-label">{tool.railLabel}</span>
+                {changed && <span className="editor__rail-dot" aria-hidden="true" />}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </nav>
 
       <aside className="editor__side">
         <header className="editor__side-head">
@@ -283,25 +281,24 @@ export function EditorWorkspace<T extends string>({
           <div className="editor__actions">
             {hasBackup && (
               <Tooltip content="Bring back the original file">
-                <Button variant="danger" size="sm" disabled={locked} onClick={onRevertRequested}>
+                <Button variant="danger" disabled={locked} onClick={onRevertRequested}>
                   Revert
                 </Button>
               </Tooltip>
             )}
             {onClose ? (
-              <Button size="sm" disabled={applying} onClick={onClose}>
+              <Button disabled={applying} onClick={onClose}>
                 Close
               </Button>
             ) : (
               onResetDraft && (
-                <Button size="sm" disabled={locked || (!dirty && !pending)} onClick={onResetDraft}>
+                <Button disabled={locked || (!dirty && !pending)} onClick={onResetDraft}>
                   Reset
                 </Button>
               )
             )}
             <Button
               variant="primary"
-              size="sm"
               className="editor__apply"
               shortcut={SHORTCUTS.applyEdit}
               disabled={locked || !dirty || pending}

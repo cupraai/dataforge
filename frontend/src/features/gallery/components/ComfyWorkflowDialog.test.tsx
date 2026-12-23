@@ -52,6 +52,11 @@ function renderDialog(response: ComfyWorkflowPromptsResponse) {
   );
 }
 
+async function pickOutput(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(screen.getByRole("button", { name: /^Output: / }));
+  await user.click(screen.getByRole("menuitemradio", { name }));
+}
+
 describe("ComfyWorkflowDialog", () => {
   beforeEach(() => {
     installMockBackend();
@@ -70,15 +75,16 @@ describe("ComfyWorkflowDialog", () => {
     );
 
     const skeleton = await screen.findByRole("status", { name: "Loading workflow" });
-    expect(skeleton).toHaveClass("comfy-workflow-dialog__body");
     expect(skeleton).toHaveAttribute("aria-busy", "true");
 
     resolve(makeResponse({ branches: [makeBranch()] }));
-    expect(await screen.findByRole("group", { name: "Details" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Settings of this output" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Loading workflow" })).not.toBeInTheDocument();
   });
 
-  it("opens on the likely output and keeps its badge when inspecting another branch", async () => {
+  it("opens on the likely output, says why, and marks it in the menu of outputs", async () => {
     const user = userEvent.setup();
     renderDialog(
       makeResponse({
@@ -115,19 +121,23 @@ describe("ComfyWorkflowDialog", () => {
       }),
     );
 
-    const shown = within(await screen.findByRole("group", { name: "Details" }));
+    const shown = within(await screen.findByRole("region", { name: "Settings of this output" }));
     expect(shown.getByText("a harbour at night")).toBeInTheDocument();
     expect(shown.queryByText("a forest path in fog")).not.toBeInTheDocument();
-    expect(shown.getByText("Node #8 · SaveImage")).toBeInTheDocument();
-    expect(shown.getByText("Filename prefix: scenery")).toBeInTheDocument();
-    expect(shown.getByText("Likely output — matched by filename")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Upscale/ }));
-    const comparison = within(screen.getByRole("group", { name: "Details" }));
-    expect(comparison.getByText("a forest path in fog")).toBeInTheDocument();
-    expect(comparison.getByText("Selected for inspection — source unverified")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Text to Image/ })).toHaveTextContent(
-      "Likely output — matched by filename",
+    expect(shown.getByText("8, SaveImage")).toBeInTheDocument();
+    expect(shown.getByText("scenery")).toBeInTheDocument();
+    expect(
+      screen.getByText("Name matches, so this output likely made the file."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Output: Text to Image" }));
+    expect(screen.getByRole("menuitemradio", { name: /^Text to Image/ })).toHaveTextContent(
+      "Likely made this file, node 8",
     );
+    await user.click(screen.getByRole("menuitemradio", { name: /^Upscale/ }));
+    const comparison = within(screen.getByRole("region", { name: "Settings of this output" }));
+    expect(comparison.getByText("a forest path in fog")).toBeInTheDocument();
+    expect(screen.getByText("Nothing links this output to the file.")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
   });
 
   it("offers Generate only for an output that loads no file, and closes before handing it over", async () => {
@@ -153,12 +163,12 @@ describe("ComfyWorkflowDialog", () => {
       />,
     );
 
-    await screen.findByRole("group", { name: "Details" });
+    await screen.findByRole("region", { name: "Settings of this output" });
     expect(
       screen.queryByRole("button", { name: "Generate with this workflow..." }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Forest shot/ }));
+    await pickOutput(user, /^Forest shot/);
     await user.click(screen.getByRole("button", { name: "Generate with this workflow..." }));
 
     expect(onClose).toHaveBeenCalledOnce();
@@ -178,7 +188,7 @@ describe("ComfyWorkflowDialog", () => {
     const generation = { accepts_prompt: false, accepts_seed: false, inputs: [] };
     renderDialog(makeResponse({ branches: [makeBranch({ generation })] }));
 
-    await screen.findByRole("group", { name: "Details" });
+    await screen.findByRole("region", { name: "Settings of this output" });
     expect(
       screen.queryByRole("button", { name: "Generate with this workflow..." }),
     ).not.toBeInTheDocument();
@@ -213,7 +223,7 @@ describe("ComfyWorkflowDialog", () => {
       }),
     );
 
-    const positive = await screen.findByRole("textbox", { name: "positive prompt" });
+    const positive = await screen.findByRole("textbox", { name: "Prompt" });
     expect(positive).toHaveValue(
       [
         "{",
@@ -227,7 +237,7 @@ describe("ComfyWorkflowDialog", () => {
     expect(positive).toBeDisabled();
     expect(screen.getByText("blurry").tagName).toBe("P");
 
-    await user.click(screen.getByRole("button", { name: "Copy positive prompt" }));
+    await user.click(screen.getByRole("button", { name: "Copy prompt" }));
     expect(await navigator.clipboard.readText()).toBe(compact);
     expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Copy negative prompt" }));
@@ -271,16 +281,15 @@ describe("ComfyWorkflowDialog", () => {
 
     // Without a filename match the first output is still shown, never an empty pane.
     expect(
-      within(await screen.findByRole("group", { name: "Details" })).getByText("a harbour at night"),
+      within(await screen.findByRole("region", { name: "Settings of this output" })).getByText(
+        "a harbour at night",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Harbour shot/ })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Output: Harbour shot" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Forest shot/ }));
+    await pickOutput(user, /^Forest shot/);
 
-    const shown = within(screen.getByRole("group", { name: "Details" }));
+    const shown = within(screen.getByRole("region", { name: "Settings of this output" }));
     expect(shown.getByText("a forest path in fog")).toBeInTheDocument();
     expect(shown.queryByText("a harbour at night")).not.toBeInTheDocument();
   });
@@ -295,13 +304,12 @@ describe("ComfyWorkflowDialog", () => {
       }),
     );
 
-    expect(await screen.findAllByText("Matches filename")).toHaveLength(2);
-    const shown = within(screen.getByRole("group", { name: "Details" }));
-    expect(shown.getByText("Node #8 · SaveImage")).toBeInTheDocument();
-    expect(shown.getByText("Selected for inspection — source unverified")).toBeInTheDocument();
+    expect(
+      await screen.findByText("The name matches, but so does another output's."),
+    ).toBeInTheDocument();
   });
 
-  it("shows the identity and uncertainty of a single unmatched output", async () => {
+  it("shows a single output without a menu, and how far its name can be checked", async () => {
     renderDialog(
       makeResponse({
         branches: [
@@ -315,25 +323,15 @@ describe("ComfyWorkflowDialog", () => {
         ],
       }),
     );
-    const shown = within(await screen.findByRole("group", { name: "Selected output" }));
-    expect(shown.getByText("Restored video")).toBeInTheDocument();
-    expect(shown.getByText("Node #7:12 · SwiftVRRestoreVideo")).toBeInTheDocument();
-    expect(shown.getByText("Filename: renders/scene.mp4")).toBeInTheDocument();
+    const output = within(await screen.findByRole("group", { name: "Output" }));
+    expect(output.getByText("Restored video")).toBeInTheDocument();
     expect(
-      shown.getByText("Only output in embedded workflow — filename unverified"),
+      output.getByText("The only output, though its name differs from the file's."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Workflow outputs" })).not.toBeInTheDocument();
-  });
-
-  it("shows a likely single output even without an output list", async () => {
-    renderDialog(
-      makeResponse({
-        matched_node_id: "7",
-        branches: [makeBranch({ matches_filename: true })],
-      }),
-    );
-    expect(await screen.findByText("Likely output — matched by filename")).toBeInTheDocument();
-    expect(screen.getByText("Node #7 · SaveImage")).toBeInTheDocument();
+    expect(output.queryByRole("button")).not.toBeInTheDocument();
+    const saved = within(screen.getByRole("region", { name: "Output settings" }));
+    expect(saved.getByText("7:12, SwiftVRRestoreVideo")).toBeInTheDocument();
+    expect(saved.getByText("renders/scene.mp4")).toBeInTheDocument();
   });
 
   it("lists model files apart from settings and splits LoRA strengths off their names", async () => {
@@ -350,20 +348,17 @@ describe("ComfyWorkflowDialog", () => {
         ],
       }),
     );
-    const models = (await screen.findByText("Models")).parentElement!;
-    // Long names truncate; hovering a cut one shows it whole.
-    const model = within(models).getByText("base_model.safetensors");
-    Object.defineProperty(model, "scrollWidth", { configurable: true, value: 300 });
-    Object.defineProperty(model, "clientWidth", { configurable: true, value: 120 });
-    fireEvent.mouseEnter(model.parentElement!);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("base_model.safetensors");
-    const settings = screen.getByText("Settings").parentElement!;
-    expect(within(settings).getByText("12")).toBeInTheDocument();
-    expect(within(settings).queryByText("base_model.safetensors")).not.toBeInTheDocument();
-    const loras = within(screen.getByText("LoRAs").parentElement!).getAllByRole("listitem");
-    expect(loras[0]).toHaveTextContent(/^styles\\soft_light\.safetensors0\.6$/);
-    expect(within(loras[0]).getByText("0.6")).toBeInTheDocument();
-    expect(loras[1]).toHaveTextContent(/^detail\.safetensors$/);
+    const section = within(await screen.findByRole("region", { name: "Settings" }));
+    const files = section.getAllByRole("listitem");
+    expect(files.map((row) => row.textContent)).toEqual([
+      "Modelbase_model.safetensors",
+      "LoRAsoft_light.safetensors0.6",
+      "LoRAdetail.safetensors",
+    ]);
+    expect(section.getByText("Steps").nextSibling).toHaveTextContent("12");
+    // The row names the file; hovering it adds the folder.
+    fireEvent.mouseEnter(files[1].querySelector(".workflow-files__name")!.parentElement!);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("styles\\soft_light.safetensors");
   });
 
   it("shows a single-pass output's settings without pass headings", async () => {
@@ -419,7 +414,7 @@ describe("ComfyWorkflowDialog", () => {
     expect(within(base).getByText("Text to Image")).toBeInTheDocument();
     expect(within(base).queryByText(/Skipped/)).not.toBeInTheDocument();
     const refine = screen.getByRole("region", { name: "Pass 2: High-res pass, skipped" });
-    expect(within(refine).getByText("Skipped — switched off")).toBeInTheDocument();
+    expect(within(refine).getByText("Skipped")).toBeInTheDocument();
     expect(within(refine).getByText("6")).toBeInTheDocument();
     expect(within(refine).getByText("detail.safetensors")).toBeInTheDocument();
     expect(within(base).queryByText("6")).not.toBeInTheDocument();
@@ -475,7 +470,6 @@ describe("ComfyWorkflowDialog", () => {
       regions.indexOf("Pass 3: Sample High") - 1,
     );
     const output = screen.getByRole("region", { name: "Output settings" });
-    expect(within(output).getByText("Read after sampling")).toBeInTheDocument();
     expect(within(output).getByText("16")).toBeInTheDocument();
     expect(regions.at(-1)).toBe("Output settings");
   });
@@ -512,15 +506,13 @@ describe("ComfyWorkflowDialog", () => {
     );
 
     const map = await screen.findByRole("group", { name: "Workflow map" });
-    // A lone pass has no section to open, so its box is not a button.
-    await user.hover(within(map).getByText("KSampler"));
+    await user.hover(within(map).getByRole("button", { name: "Pass 1: KSampler" }));
 
     const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Pass 1");
     expect(tooltip).toHaveTextContent(/Steps\s*20/);
   });
 
-  it("opens a pass's settings from the workflow map below the passes", async () => {
+  it("shows a pass's settings when its box is picked, and lights both", async () => {
     const user = userEvent.setup();
     const scrolled: Element[] = [];
     // jsdom does not scroll, so it has no scrollIntoView to spy on.
@@ -584,9 +576,14 @@ describe("ComfyWorkflowDialog", () => {
     const map = await screen.findByRole("group", { name: "Workflow map" });
     await user.click(within(map).getByRole("button", { name: "Pass 2: FaceDetailer, bypassed" }));
 
-    expect(scrolled).toEqual([
-      screen.getByRole("region", { name: "Pass 2: FaceDetailer, bypassed" }),
-    ]);
+    const section = screen.getByRole("region", { name: "Pass 2: FaceDetailer, bypassed" });
+    expect(scrolled).toEqual([section]);
+    expect(section).toHaveClass("workflow-part--at");
+    // Pointing at another section lights its box instead.
+    fireEvent.pointerOver(screen.getByRole("region", { name: "Pass 1: KSampler" }));
+    expect(within(map).getByRole("button", { name: "Pass 1: KSampler" })).toHaveClass(
+      "workflow-map__box--at",
+    );
   });
 
   it("marks a bypassed pass and says when the workflow kept none of its settings", async () => {
@@ -627,19 +624,14 @@ describe("ComfyWorkflowDialog", () => {
     renderDialog(
       makeResponse({ branches: [makeBranch({ filename_prefix: null, is_preview: true })] }),
     );
-    expect(await screen.findByText("Saved name not recorded")).toBeInTheDocument();
-    expect(
-      screen.getByText("Only output in embedded workflow — filename unverified"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Not saved, only a preview")).toBeInTheDocument();
+    expect(screen.getByText("A preview. ComfyUI did not save this one.")).toBeInTheDocument();
   });
 
-  it("names the file and what the dialog shows", async () => {
+  it("names the file beside its title", async () => {
     renderDialog(makeResponse({ branches: [makeBranch()] }));
 
-    const description = await screen.findByText(/Prompts and settings from the workflow/);
-    expect(description).toHaveTextContent(
-      "Prompts and settings from the workflow embedded in scenery_00002_.png.",
-    );
+    expect(await screen.findByText("scenery_00002_.png")).toBeInTheDocument();
   });
 
   it("reports a file that carries no workflow", async () => {
@@ -661,11 +653,12 @@ describe("ComfyWorkflowDialog", () => {
     );
 
     expect(
-      (await screen.findAllByText("Likely output — matched by filename, size and length")).length,
-    ).toBeGreaterThan(0);
+      await screen.findByText("Name, size and length match, so this output likely made the file."),
+    ).toBeInTheDocument();
   });
 
   it("does not call an output the file contradicts a match", async () => {
+    const user = userEvent.setup();
     renderDialog(
       makeResponse({
         branches: [
@@ -680,12 +673,13 @@ describe("ComfyWorkflowDialog", () => {
       }),
     );
 
-    expect(await screen.findByText("Filename matches, length differs")).toBeInTheDocument();
-    expect(screen.queryByText("Matches filename")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Filename matches, aspect ratio and length differ"),
+      await screen.findByText("The name matches, but the length differs from the file."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Filename matches, length differs from the file")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Output: Text to Image" }));
+    expect(screen.getByRole("menuitemradio", { name: /^Upscale/ })).toHaveTextContent(
+      "Name matches, aspect ratio and length differ, node 9",
+    );
   });
 
   it("copies the workflow of the selected output for pasting into ComfyUI", async () => {
@@ -700,7 +694,8 @@ describe("ComfyWorkflowDialog", () => {
       }),
     );
 
-    await user.click(await screen.findByRole("button", { name: /Upscale/ }));
+    await screen.findByRole("button", { name: "Copy workflow" });
+    await pickOutput(user, /^Upscale/);
     await user.click(screen.getByRole("button", { name: "Copy workflow" }));
 
     expect(fetchWorkflow).toHaveBeenCalledWith(expect.stringMatching(/scenery_00002_\.png$/), "9");
@@ -723,7 +718,7 @@ describe("ComfyWorkflowDialog", () => {
   it("offers no workflow copy when ComfyUI could not paste what the file carries", async () => {
     renderDialog(makeResponse({ branches: [makeBranch()] }));
 
-    expect(await screen.findByText("Filename prefix: scenery")).toBeInTheDocument();
+    expect(await screen.findByText("File name prefix")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy workflow" })).not.toBeInTheDocument();
   });
 

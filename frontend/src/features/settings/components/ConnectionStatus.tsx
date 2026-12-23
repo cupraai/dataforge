@@ -1,34 +1,34 @@
-import { iconCircleAlert, iconCircleCheck, iconLoader2 } from "@/shared/icons";
+import { iconCircleAlert, iconCircleCheck } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { ServiceProbeResponse } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
-import { Tooltip } from "@/shared/ui/Tooltip";
 
 export type ProbeState =
   | { status: "testing" }
   | { status: "done"; result: ServiceProbeResponse }
   | { status: "failed"; message: string };
 
-function describe(state: ProbeState): { tone: "busy" | "ok" | "bad"; text: string } {
-  if (state.status === "testing") return { tone: "busy", text: "Testing..." };
+function describe(state: Exclude<ProbeState, { status: "testing" }>): {
+  tone: "ok" | "bad";
+  text: string;
+} {
   if (state.status === "failed") return { tone: "bad", text: state.message };
   const { reachable, detail, models } = state.result;
   if (!reachable) return { tone: "bad", text: `Not reachable: ${detail ?? "no answer"}` };
-  if (models.length === 0) return { tone: "ok", text: "Reachable" };
+  if (models.length === 0) return { tone: "ok", text: "Connected." };
   const count = `${models.length} ${models.length === 1 ? "model" : "models"}`;
-  return { tone: "ok", text: `Reachable, ${count}: ${models.join(", ")}` };
+  return { tone: "ok", text: `Connected. ${count} available.` };
 }
 
-export function ConnectionStatus({ state }: { state: ProbeState }) {
+/** The result of a connection test, beside its button. */
+export function ConnectionStatus({ state }: { state: ProbeState | undefined }) {
+  if (!state || state.status === "testing") return null;
   const { tone, text } = describe(state);
-  const icon = tone === "busy" ? iconLoader2 : tone === "ok" ? iconCircleCheck : iconCircleAlert;
 
   return (
     <p className={classNames("connection-status", `connection-status--${tone}`)} role="status">
-      <Icon icon={icon} spin={tone === "busy"} className="connection-status__icon" />
-      <Tooltip content={text} whenTruncated>
-        <span className="connection-status__text">{text}</span>
-      </Tooltip>
+      <Icon icon={tone === "ok" ? iconCircleCheck : iconCircleAlert} />
+      {text}
     </p>
   );
 }

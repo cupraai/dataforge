@@ -10,7 +10,7 @@ from dataclasses import astuple, dataclass
 from pathlib import Path
 
 from automation.backup_captions import has_caption_backup
-from candidate_pairing import candidate_name_for
+from candidate_pairing import candidate_name_for, candidate_sidecar_name
 from constants import (
     CAPTION_RULES_FILENAME,
     CAPTION_SIDECAR_EXTENSIONS,
@@ -75,6 +75,10 @@ def _media_dependents(
     candidate_name = candidate_name_for(name, scan.candidates, scan.files)
     slots.append(
         _signed("candidate", scan.candidates.get(candidate_name) if candidate_name else None)
+    )
+    record_name = candidate_sidecar_name(candidate_name) if candidate_name else None
+    slots.append(
+        _signed("candidate_record", scan.candidates.get(record_name) if record_name else None)
     )
     slots.append(_signed("watermarked", scan.watermarked.get(name)))
     starred_us = star_time(stars, name)

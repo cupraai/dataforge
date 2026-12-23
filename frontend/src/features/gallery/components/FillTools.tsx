@@ -17,7 +17,6 @@ import {
   iconRefresh,
   iconSquareSplitHorizontal,
   iconUndo2,
-  iconWandSparkles,
   iconX,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -116,7 +115,6 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
           <div className="editor-row">
             <SegmentedControl
               label="Brush"
-              size="sm"
               value={fill.brushMode}
               options={BRUSH_OPTIONS}
               disabled={paintLocked}
@@ -128,13 +126,11 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
               tooltip="Undo stroke"
               shortcut={SHORTCUTS.fillUndoStroke}
               variant="ghost"
-              size="sm"
               disabled={!canUndoStroke}
               onClick={fill.undoStroke}
             />
             <Button
               variant="text"
-              size="sm"
               disabled={paintLocked || !hasStrokes}
               onClick={fill.clearStrokes}
             >
@@ -173,7 +169,6 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
       <EditorField label="Quality">
         <SegmentedControl
           label="Quality"
-          size="sm"
           stretch
           value={fill.preset}
           options={QUALITY_OPTIONS}
@@ -198,7 +193,6 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
           <Button
             icon={iconCheck}
             variant="primary"
-            size="sm"
             disabled={disabled || fill.candidateStale}
             onClick={fill.keep}
           >
@@ -206,7 +200,6 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
           </Button>
           <Button
             icon={iconRefresh}
-            size="sm"
             disabled={disabled || !fill.canGenerate}
             onClick={fill.generate}
           >
@@ -215,7 +208,6 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
           <Tooltip content="Hold to see the original">
             <Button
               icon={iconSquareSplitHorizontal}
-              size="sm"
               aria-pressed={fill.showBefore}
               disabled={disabled || fill.candidateStale}
               {...holdToCompareProps(fill.setShowBefore)}
@@ -223,19 +215,12 @@ export function FillTools({ fill, keptFills, disabled, onUndoFill }: FillToolsPr
               Before
             </Button>
           </Tooltip>
-          <Button variant="text" icon={iconX} size="sm" disabled={disabled} onClick={fill.discard}>
+          <Button variant="text" icon={iconX} disabled={disabled} onClick={fill.discard}>
             Discard
           </Button>
         </div>
       ) : (
-        <Button
-          icon={iconWandSparkles}
-          variant="primary"
-          size="sm"
-          className="editor-action-start"
-          disabled={disabled || !fill.canGenerate}
-          onClick={fill.generate}
-        >
+        <Button variant="primary" disabled={disabled || !fill.canGenerate} onClick={fill.generate}>
           Generate
         </Button>
       )}

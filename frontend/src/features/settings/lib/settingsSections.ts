@@ -1,21 +1,14 @@
 import {
-  iconAiToolkit,
   iconBell,
   iconBrain,
-  iconComfyUi,
-  iconGauge,
-  iconHardDrive,
-  iconHistory,
-  iconImage,
+  iconDatabase,
   iconInfo,
-  iconLink,
   iconPalette,
   iconPlug,
-  iconVideo,
-  iconZap,
   type AppIcon,
 } from "@/shared/icons";
 import type { AppSettingKey, ProbedService } from "@/shared/types";
+import { SETTING_FIELDS } from "./settingsForm";
 
 export type SectionId =
   | "appearance"
@@ -34,18 +27,20 @@ export type PageId =
   | "sampling"
   | "media"
   | "integrations"
-  | "storage"
+  | "trainers"
   | "data"
+  | "storage"
   | "about"
   | "performance";
 
 export interface Group {
   title: string;
-  icon: AppIcon;
   hint?: string;
-  /** Fields in layout order; a row of two sits side by side. */
+  /** Fields in layout order; those of one row sit side by side. */
   rows: AppSettingKey[][];
   probe?: ProbedService;
+  /** One Reset in the heading for these, which show no reset of their own when they are sliders. */
+  resets?: AppSettingKey[];
 }
 
 export interface Page {
@@ -54,71 +49,101 @@ export interface Page {
   groups: Group[];
   /** Groups sit side by side instead of stacking. */
   columns?: boolean;
-  /** Extra terms for Quick Actions search on pages whose fields are rendered outside `groups`. */
+  /** Names of the settings a page renders outside `groups`, for the search. */
+  terms?: string[];
+  /** Other words Quick actions finds the page by. */
   keywords?: string;
 }
 
 export interface Section {
   id: SectionId;
   label: string;
-  caption: string;
   icon: AppIcon;
-  /** A section with more than one page shows them as tabs under its header. */
+  /** A section with more than one page shows them as tabs. */
   pages: Page[];
 }
 
-const samplingRows = (mode: "thinking" | "instruct"): AppSettingKey[][] => [
-  [`${mode}_temperature`],
-  [`${mode}_top_p`, `${mode}_min_p`],
-  [`${mode}_presence_penalty`],
-  [`${mode}_repeat_penalty`],
+const samplingKeys = (mode: "thinking" | "instruct"): AppSettingKey[] => [
+  `${mode}_temperature`,
+  `${mode}_top_p`,
+  `${mode}_min_p`,
+  `${mode}_presence_penalty`,
+  `${mode}_repeat_penalty`,
+];
+
+const samplingGroup = (title: string, mode: "thinking" | "instruct"): Group => ({
+  title,
+  rows: samplingKeys(mode).map((key) => [key]),
+  resets: samplingKeys(mode),
+});
+
+const FILL_ROWS: AppSettingKey[][] = [
+  ["fill_diffusion_model", "fill_text_encoder"],
+  ["fill_vae", "fill_turbo_lora"],
+  ["fill_quality_steps", "fill_quality_cfg"],
 ];
 
 export const SETTINGS_SECTIONS: readonly Section[] = [
   {
     id: "appearance",
     label: "Appearance",
-    caption: "Color scheme, gallery, editor",
     icon: iconPalette,
     pages: [
       {
         id: "appearance",
         label: "Color scheme",
         groups: [],
-        keywords: "theme dark light system mode",
+        terms: ["Theme"],
+        keywords: "dark light system mode",
       },
       {
         id: "gallery",
         label: "Gallery",
         groups: [],
-        keywords: "cards list grid badges thumbnails megapixels aspect ratio caption lines",
+        terms: [
+          "Caption lines",
+          "Show megapixels",
+          "Show aspect ratio",
+          "Card actions",
+          "Show a caption preview",
+          "Show hidden folders",
+          "Folder mosaic",
+        ],
+        keywords: "cards list grid badges thumbnails",
       },
       {
         id: "editor",
         label: "Editor",
         groups: [],
-        keywords: "crop mask blur mosaic fill bounding boxes ideogram overlays inspector",
+        terms: [
+          "Wrap long lines",
+          "Show line numbers",
+          "Check spelling",
+          "Spelling language",
+          "Suggest words while typing",
+          "Show bounding boxes",
+        ],
+        keywords: "ideogram captions",
       },
     ],
   },
   {
     id: "notifications",
     label: "Notifications",
-    caption: "Desktop alerts",
     icon: iconBell,
     pages: [
       {
         id: "notifications",
         label: "Notifications",
         groups: [],
-        keywords: "desktop browser alerts toast warnings errors",
+        terms: ["Show desktop notifications"],
+        keywords: "browser alerts warnings errors",
       },
     ],
   },
   {
     id: "vision",
     label: "Vision model",
-    caption: "Server, sampling, media",
     icon: iconBrain,
     pages: [
       {
@@ -127,15 +152,13 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         groups: [
           {
             title: "Connection",
-            icon: iconLink,
-            hint: "An OpenAI-compatible server for Auto-caption, Verify captions, and Edit captions.",
+            hint: "An OpenAI-compatible server for Auto-caption, Verify captions and Edit captions.",
             rows: [["vision_base_url"], ["vision_api_key", "vision_model"]],
             probe: "vision",
           },
           {
             title: "Limits",
-            icon: iconGauge,
-            hint: "Max tokens caps for each reply from the server.",
+            hint: "Max tokens caps each reply. Auto-caption expands captions up to the draft threshold and keeps longer ones.",
             rows: [["vision_max_tokens", "vision_top_k", "draft_caption_threshold"]],
           },
         ],
@@ -144,18 +167,7 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         id: "sampling",
         label: "Sampling",
         columns: true,
-        groups: [
-          {
-            title: "Thinking",
-            icon: iconBrain,
-            rows: samplingRows("thinking"),
-          },
-          {
-            title: "Thinking off",
-            icon: iconZap,
-            rows: samplingRows("instruct"),
-          },
-        ],
+        groups: [samplingGroup("Thinking", "thinking"), samplingGroup("Thinking off", "instruct")],
       },
       {
         id: "media",
@@ -163,18 +175,19 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
         groups: [
           {
             title: "Stills",
-            icon: iconImage,
-            hint: "Images, and a GIF's or animated WebP's first frame, are downscaled to fit this budget. Lower it first when VRAM or context runs out.",
+            hint: "Pictures larger than this are scaled down before they are sent. Lower it first when VRAM or context runs out.",
             rows: [["image_max_pixels"]],
+            resets: ["image_max_pixels"],
           },
           {
             title: "Video",
-            icon: iconVideo,
-            hint: "Frames are spread across the first 15 s of a clip. Their budget falls from the short-clip value at 7 s to the long-clip value at 15 s. Fewer or smaller frames save VRAM and context.",
+            hint: "Frames are spread across the first 15 seconds of a clip. Their budget falls from the short-clip value at 7 seconds to the long-clip value at 15.",
             rows: [
               ["video_keyframes_per_second", "video_max_keyframes"],
-              ["video_frame_max_pixels", "video_frame_min_pixels"],
+              ["video_frame_max_pixels"],
+              ["video_frame_min_pixels"],
             ],
+            resets: ["video_frame_max_pixels", "video_frame_min_pixels"],
           },
         ],
       },
@@ -183,41 +196,39 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
   {
     id: "integrations",
     label: "Integrations",
-    caption: "Generation and training",
     icon: iconPlug,
     pages: [
       {
         id: "integrations",
-        label: "Integrations",
+        label: "Generation",
         groups: [
           {
             title: "ComfyUI",
-            icon: iconComfyUi,
-            hint: "Used by Run ComfyUI workflow, LoRA showcase, and the editor's Fill tool. Enter the server's origin, not a page within it.",
+            hint: "Runs workflows, LoRA showcases and the editor's Fill tool. Enter the server's address, not a page within it.",
             rows: [["comfy_base_url"]],
             probe: "comfy",
           },
           {
             title: "Generative fill",
-            icon: iconComfyUi,
-            hint: "File names as ComfyUI lists them, for the editor's Fill tool on Qwen-Image 2.1. Fast runs the Turbo LoRA at its own 8 steps and CFG 1.",
-            rows: [
-              ["fill_diffusion_model", "fill_text_encoder"],
-              ["fill_vae", "fill_turbo_lora"],
-              ["fill_quality_steps", "fill_quality_cfg"],
-            ],
+            hint: "File names as ComfyUI lists them, for the Fill tool on Qwen-Image 2.1. Steps and CFG apply to Quality; Fast always runs the Turbo LoRA at its own 8 steps and CFG 1.",
+            rows: FILL_ROWS,
+            resets: FILL_ROWS.flat(),
           },
+        ],
+      },
+      {
+        id: "trainers",
+        label: "Training",
+        groups: [
           {
             title: "Ostris AI-Toolkit",
-            icon: iconAiToolkit,
-            hint: "Shows its training runs in the jobs drawer. Enter the server's origin, not a page within it.",
+            hint: "Shows its training runs in Activity. Enter the server's address, not a page within it.",
             rows: [["ai_toolkit_base_url"]],
             probe: "ai_toolkit",
           },
           {
             title: "Fizgig",
-            icon: iconBrain,
-            hint: "Shows its training runs in the jobs drawer. Fizgig must run on this computer without a web password.",
+            hint: "Shows its training runs in Activity. Fizgig must run on this computer without a web password.",
             rows: [["fizgig_base_url"]],
             probe: "fizgig",
           },
@@ -228,47 +239,45 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
   {
     id: "data",
     label: "Data",
-    caption: "History and cache",
-    icon: iconHardDrive,
+    icon: iconDatabase,
     pages: [
       {
         id: "data",
         label: "History",
         groups: [
           {
-            title: "History",
-            icon: iconHistory,
-            hint: "Finished jobs and notifications past this age are deleted. 0 keeps everything.",
+            title: "Keep history",
+            hint: "Older finished jobs and notifications are deleted. 0 keeps everything.",
             rows: [["job_history_days", "notification_history_days"]],
           },
         ],
+        terms: ["Delete all jobs", "Recent folders", "Recent quick actions", "Job options"],
       },
       {
         id: "storage",
         label: "Storage",
-        groups: [
-          { title: "Thumbnail cache", icon: iconHardDrive, rows: [["thumbnail_cache_max_mb"]] },
-        ],
+        groups: [{ title: "Thumbnail cache", rows: [["thumbnail_cache_max_mb"]] }],
       },
     ],
   },
   {
     id: "about",
     label: "About",
-    caption: "Version and performance",
     icon: iconInfo,
     pages: [
       {
         id: "about",
         label: "About",
         groups: [],
-        keywords: "version build updates changelog license",
+        terms: ["Version", "Locations", "Copy diagnostics"],
+        keywords: "build updates changelog license",
       },
       {
         id: "performance",
         label: "Performance",
         groups: [],
-        keywords: "system specs cpu gpu ram vram memory hardware monitor",
+        terms: ["CPU", "GPU", "VRAM", "RAM", "Storage and network"],
+        keywords: "system specs memory hardware monitor",
       },
     ],
   },
@@ -278,4 +287,41 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
 export interface SettingsPageTarget {
   section: SectionId;
   page: PageId;
+}
+
+/** What a page holds, by the names its settings show. */
+export function pageTerms(page: Page): string[] {
+  const fields = page.groups.flatMap((group) => [
+    group.title,
+    ...group.rows.flat().map((key) => SETTING_FIELDS[key].label),
+  ]);
+  return [...new Set([...fields, ...(page.terms ?? [])])];
+}
+
+export interface SettingHit extends SettingsPageTarget {
+  label: string;
+  /** The page or section it stands on. */
+  where: string;
+  icon: AppIcon;
+}
+
+const HITS: readonly SettingHit[] = SETTINGS_SECTIONS.flatMap((section) =>
+  section.pages.flatMap((page) => {
+    const target = { section: section.id, page: page.id, icon: section.icon };
+    return [
+      { ...target, label: page.label, where: section.label },
+      ...pageTerms(page)
+        .filter((term) => term !== page.label)
+        .map((term) => ({ ...target, label: term, where: page.label })),
+    ];
+  }),
+);
+
+/** The settings and pages whose name or place contains every word of `query`. */
+export function findSettings(query: string): readonly SettingHit[] {
+  const words = query.trim().toLowerCase().split(/\s+/);
+  return HITS.filter((hit) => {
+    const text = `${hit.label} ${hit.where}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
 }

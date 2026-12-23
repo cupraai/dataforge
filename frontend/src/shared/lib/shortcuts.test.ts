@@ -121,14 +121,9 @@ describe("formatChord", () => {
     expect(formatChord({ key: "Backspace", mod: true }, true)).toEqual(["⌘", "⌫"]);
   });
 
-  it("expands the arrow-key placeholder", () => {
-    expect(formatChord({ key: "Arrows", shift: true }, false)).toEqual([
-      "Shift",
-      "↑",
-      "↓",
-      "←",
-      "→",
-    ]);
+  it("names a group of keys on one cap", () => {
+    expect(formatChord({ key: "Arrows", shift: true }, false)).toEqual(["Shift", "Arrows"]);
+    expect(formatChord({ key: "Tools" }, false)).toEqual(["1–7"]);
   });
 });
 

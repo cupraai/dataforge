@@ -6,30 +6,23 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
 } from "react";
-import { iconFolder, iconSearch } from "@/shared/icons";
+import { iconFolder, iconSearch, iconZap } from "@/shared/icons";
 import { folderLeafName, parseDirectFolderPath } from "@/features/folder/lib/folderPath";
 import { classNames } from "@/shared/lib/classNames";
-import { findSearchMatchRanges } from "@/shared/lib/searchMatchRanges";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogShell } from "@/shared/ui/DialogShell";
-import { KeyCap, ShortcutKeys } from "@/shared/ui/ShortcutKeys";
+import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import { touchRecentAction } from "../lib/quickActionHistory";
-import {
-  flattenGroups,
-  rankQuickActionItems,
-  recentActionsGroup,
-  withUniqueIds,
-} from "../lib/quickActionResults";
-import type { QuickActionItem } from "../types";
+import { browseGroups, rankQuickActionItems } from "../lib/quickActionResults";
+import type { QuickActionGroup, QuickActionItem } from "../types";
 
 interface QuickActionDialogProps {
   items: QuickActionItem[];
   recentItems: QuickActionItem[];
   onClose: () => void;
-  /** Set while a gallery is on screen; a query nothing matches is offered to its search. */
+  /** Set while a gallery is on screen; the last row hands the query to its search. */
   onSearchGallery?: (query: string) => void;
   /** Navigates directly when the user types or pastes an absolute folder path. */
   onNavigateFolder?: (path: string) => void;
@@ -38,28 +31,6 @@ interface QuickActionDialogProps {
 // Made per query, so it never resolves from the recent list.
 const SEARCH_FALLBACK_ID = "search:gallery";
 const DIRECT_PATH_ID = "navigate:direct-path";
-
-function HighlightedMatch({ text, query }: { text: string; query: string }) {
-  const ranges = findSearchMatchRanges(text, query, false);
-  if (ranges.length === 0) return <>{text}</>;
-
-  const parts: ReactNode[] = [];
-  let cursor = 0;
-
-  ranges.forEach((range, index) => {
-    if (range.from > cursor) parts.push(text.slice(cursor, range.from));
-    parts.push(
-      <mark key={index} className="quick-action__match">
-        {text.slice(range.from, range.to)}
-      </mark>,
-    );
-    cursor = range.to;
-  });
-
-  if (cursor < text.length) parts.push(text.slice(cursor));
-
-  return <>{parts}</>;
-}
 
 export function QuickActionDialog({
   items,
@@ -73,38 +44,34 @@ export function QuickActionDialog({
   const activeRowRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
 
-  const groups = useMemo(() => {
-    const trimmed = query.trim();
+  const trimmed = query.trim();
+  const groups = useMemo<QuickActionGroup[]>(() => {
+    if (!trimmed) return browseGroups(recentItems, items);
+
+    const results = rankQuickActionItems(items, trimmed);
     const directPath = onNavigateFolder ? parseDirectFolderPath(trimmed) : null;
-    const built = trimmed ? rankQuickActionItems(items, query) : recentActionsGroup(recentItems);
     if (directPath && onNavigateFolder) {
-      const openPath: QuickActionItem = {
+      results.unshift({
         id: DIRECT_PATH_ID,
-        section: "subfolders",
+        section: "goTo",
         label: `Open folder: ${folderLeafName(directPath)}`,
-        detail: directPath,
+        end: directPath,
         icon: iconFolder,
         run: () => onNavigateFolder(directPath),
-      };
-      return withUniqueIds([
-        { id: "go-to-path", label: "Go to path", items: [openPath] },
-        ...built,
-      ]);
-    }
-    if (built.length === 0 && trimmed && onSearchGallery) {
-      const search: QuickActionItem = {
+      });
+    } else if (onSearchGallery) {
+      results.push({
         id: SEARCH_FALLBACK_ID,
-        section: "commands",
-        label: `Search the gallery for "${trimmed}"`,
+        section: "app",
+        label: `Search files for "${trimmed}"`,
         icon: iconSearch,
         run: () => onSearchGallery(trimmed),
-      };
-      return [{ id: "search", label: "Search", items: [search] }];
+      });
     }
-    return withUniqueIds(built);
-  }, [items, onNavigateFolder, onSearchGallery, query, recentItems]);
+    return results.length > 0 ? [{ id: "results", label: "Results", items: results }] : [];
+  }, [items, onNavigateFolder, onSearchGallery, recentItems, trimmed]);
 
-  const rows = useMemo(() => flattenGroups(groups), [groups]);
+  const rows = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // Where each group's items start in `rows`, so a row's option id matches its flat index.
   const groupOffsets = useMemo(
     () =>
@@ -156,7 +123,9 @@ export function QuickActionDialog({
   const runItem = (item: QuickActionItem) => {
     if (item.disabled) return;
 
-    if (item.id !== SEARCH_FALLBACK_ID && item.id !== DIRECT_PATH_ID) touchRecentAction(item.id);
+    if (item.id !== SEARCH_FALLBACK_ID && item.id !== DIRECT_PATH_ID) {
+      touchRecentAction(item.repeats ?? item.id);
+    }
     onClose();
     item.run();
   };
@@ -204,7 +173,7 @@ export function QuickActionDialog({
       initialFocusRef={inputRef}
     >
       <div className="quick-action__search">
-        <Icon icon={iconSearch} className="quick-action__search-icon" />
+        <Icon icon={iconZap} className="quick-action__search-icon" />
         <input
           ref={inputRef}
           type="text"
@@ -212,7 +181,7 @@ export function QuickActionDialog({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search jobs, actions, folders, or paste a path"
+          placeholder="Run a job, go to a folder, change the view..."
           aria-label="Search jobs, actions, and folders"
           role="combobox"
           aria-expanded
@@ -232,9 +201,11 @@ export function QuickActionDialog({
       >
         {groups.map((group, groupIndex) => (
           <div key={group.id} className="quick-action__group" role="group" aria-label={group.label}>
-            <div className="quick-action__group-label" aria-hidden="true">
-              {group.label}
-            </div>
+            {!trimmed && (
+              <div className="quick-action__group-label" aria-hidden="true">
+                {group.label}
+              </div>
+            )}
 
             {group.items.map((item, itemIndex) => {
               const rowIndex = groupOffsets[groupIndex] + itemIndex;
@@ -263,16 +234,8 @@ export function QuickActionDialog({
                   onClick={() => runItem(item)}
                 >
                   <Icon icon={item.icon} className="quick-action__option-icon" />
-                  <div className="quick-action__option-text">
-                    <div className="quick-action__option-label">
-                      <HighlightedMatch text={item.label} query={query} />
-                    </div>
-                    {item.detail && (
-                      <div className="quick-action__option-detail">
-                        <HighlightedMatch text={item.detail} query={query} />
-                      </div>
-                    )}
-                  </div>
+                  <span className="quick-action__option-label">{item.label}</span>
+                  {item.end && <span className="quick-action__option-end">{item.end}</span>}
                   {item.shortcut && (
                     <ShortcutKeys
                       shortcut={SHORTCUTS[item.shortcut]}
@@ -291,19 +254,6 @@ export function QuickActionDialog({
           </p>
         )}
       </div>
-
-      <footer className="quick-action__hint" aria-hidden="true">
-        <span>
-          <KeyCap label="↑" />
-          <KeyCap label="↓" /> navigate
-        </span>
-        <span>
-          <ShortcutKeys shortcut={SHORTCUTS.confirm} /> select
-        </span>
-        <span>
-          <ShortcutKeys shortcut={SHORTCUTS.close} /> close
-        </span>
-      </footer>
     </DialogShell>
   );
 }

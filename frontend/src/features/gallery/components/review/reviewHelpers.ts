@@ -10,9 +10,10 @@ import {
 import { STAGING_DIR_NAME } from "@/shared/constants";
 import {
   formatCount,
-  formatDurationSeconds,
+  formatDimensions,
+  formatDurationPrecise,
   formatFileSize,
-  formatMegapixels,
+  formatMegapixelsPrecise,
   formatModifiedAt,
 } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";
@@ -45,8 +46,8 @@ export function formatFileSubtitle(
   const width = resolution?.width ?? item.width;
   const height = resolution?.height ?? item.height;
   const parts = [
-    width && height ? `${formatCount(width)} × ${formatCount(height)}` : null,
-    formatDurationSeconds(item.duration) || null,
+    width && height ? formatDimensions(width, height) : null,
+    formatDurationPrecise(item.duration) || null,
     item.size != null ? formatFileSize(item.size) : null,
   ].filter(Boolean);
   return parts.join(" · ");
@@ -60,12 +61,12 @@ export function buildFileFacts(
   const height = resolution?.height ?? item.height;
   const rows: Array<[string, string]> = [];
   if (width && height) {
-    rows.push(["Dimensions", `${formatCount(width)} × ${formatCount(height)}`]);
+    rows.push(["Dimensions", formatDimensions(width, height)]);
     const aspect = formatAspectRatio(width, height);
     if (aspect) rows.push(["Aspect ratio", aspect]);
-    rows.push(["Megapixels", formatMegapixels(width, height)]);
+    rows.push(["Megapixels", formatMegapixelsPrecise(width, height)]);
   }
-  const duration = formatDurationSeconds(item.duration);
+  const duration = formatDurationPrecise(item.duration);
   if (duration) rows.push(["Duration", duration]);
   if (item.size != null) rows.push(["File size", formatFileSize(item.size)]);
   const modified = item.modified_at ? formatModifiedAt(item.modified_at) : null;

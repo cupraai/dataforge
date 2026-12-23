@@ -27,6 +27,7 @@ export function Checkbox({
   className,
 }: CheckboxProps) {
   const id = useId();
+  const labelId = `${id}-label`;
   const hintId = `${id}-hint`;
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -41,7 +42,9 @@ export function Checkbox({
       <div className={classNames("field field--check", className)}>
         <label className="switch" htmlFor={id}>
           <span className="switch__copy">
-            <span className="switch__label">{label}</span>
+            <span id={labelId} className="switch__label">
+              {label}
+            </span>
             {hint && (
               <span id={hintId} className="switch__hint">
                 {hint}
@@ -54,6 +57,8 @@ export function Checkbox({
             type="checkbox"
             role="switch"
             aria-checked={checked}
+            // The label wraps the hint too; only the first line names the switch.
+            aria-labelledby={labelId}
             className="switch__input"
             checked={checked}
             disabled={disabled}

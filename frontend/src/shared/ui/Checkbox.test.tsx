@@ -43,7 +43,7 @@ describe("Checkbox", () => {
       />,
     );
 
-    const toggle = screen.getByRole("switch", { name: /Wrap long lines/ });
+    const toggle = screen.getByRole("switch", { name: "Wrap long lines" });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription("Wraps lines inside the editor.");
 

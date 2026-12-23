@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from candidate_pairing import candidate_sidecar_path
 from caption_cache import clear_caption_cache_for_tests
 from captions import (
     IssueSummary,
@@ -43,7 +44,7 @@ from media_listing import (
     summarize_folder_contents,
 )
 from media_stars import star_name_key
-from schemas import FolderCoverOrder
+from schemas import ComfyCandidateSidecar, FolderCoverOrder
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -387,6 +388,31 @@ class ScanBackedListingTests(unittest.TestCase):
             self.assertTrue(by_name["upscaled.png"]["has_candidate"])
             self.assertFalse(by_name["plain.png"]["has_candidate"])
             self.assertEqual(sorted(by_name), ["plain.png", "upscaled.png"])
+
+    def test_listing_names_the_preset_a_candidate_came_from(self) -> None:
+        with TempMediaFolder() as root:
+            for name in ("upscaled.png", "older.png"):
+                write_media(root, name)
+            staging = root / STAGING_DIR_NAME
+            staging.mkdir()
+            for name in ("upscaled.png", "older.png"):
+                write_media(staging, name)
+            record = ComfyCandidateSidecar(
+                source_name="upscaled.png",
+                preset="Upscale",
+                prompt_id="1",
+                created_at="2026-03-10T10:00:00+00:00",
+            )
+            candidate_sidecar_path(staging / "upscaled.png").write_text(
+                record.model_dump_json(), encoding="utf-8"
+            )
+
+            by_name = {item["name"]: item for item in _listing(root)}
+
+            self.assertEqual(by_name["upscaled.png"]["candidate_preset"], "Upscale")
+            # A candidate without a readable record still counts, only unnamed.
+            self.assertTrue(by_name["older.png"]["has_candidate"])
+            self.assertIsNone(by_name["older.png"]["candidate_preset"])
 
     def test_listing_reports_whether_a_file_has_a_watermarked_copy(self) -> None:
         with TempMediaFolder() as root:

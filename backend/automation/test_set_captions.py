@@ -96,6 +96,17 @@ class SetCaptionsJobTests(unittest.TestCase):
                 "New caption.",
             )
 
+    def test_an_empty_text_clears_captions_and_makes_none(self) -> None:
+        with TempMediaFolder() as root:
+            captioned = write_txt_caption(write_media(root, "one.png"), "Old caption.")
+            bare = write_media(root, "two.png").with_suffix(".txt")
+
+            result = run_set_captions_job(root, caption=" ", overwrite=True)
+
+            self.assertEqual(captioned.read_text(encoding="utf-8").strip(), "")
+            self.assertFalse(bare.exists())
+            self.assertEqual((result["stats"]["success"], result["stats"]["skipped"]), (1, 1))
+
     def test_a_json_caption_is_an_existing_caption(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")

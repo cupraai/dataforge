@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
-import { rowMarkers, rowMetaCells } from "./listRowCells";
+import { rowMarkers } from "./listRowCells";
 
 function item(overrides: Partial<GalleryItem> = {}): GalleryItem {
   return {
@@ -43,7 +43,7 @@ describe("rowMarkers", () => {
     expect(markers[0]?.label).toBe("Candidate");
   });
 
-  it("marks quality findings with their summary and worst severity", () => {
+  it("marks quality findings with their summary", () => {
     const soft = { check: "soft", severity: "warning", message: "Soft." } as const;
     const skipped = { check: "trainer_skips", severity: "error", message: "Skipped." } as const;
 
@@ -55,7 +55,7 @@ describe("rowMarkers", () => {
       label: "Quality: Soft or upscaled",
       variant: "quality",
     });
-    expect(two).toMatchObject({ label: "Quality: 2 findings", variant: "quality-error" });
+    expect(two).toMatchObject({ label: "Quality: 2 findings", variant: "quality" });
   });
 
   it("marks an edited image by the original stored beside it", () => {
@@ -80,41 +80,5 @@ describe("rowMarkers", () => {
 
   it("leaves an untouched file unmarked", () => {
     expect(rowMarkers(item({ media_type: "image" }))).toEqual([]);
-  });
-});
-
-describe("rowMetaCells", () => {
-  it("places the aspect ratio beside the megapixels", () => {
-    const cells = rowMetaCells(item({ width: 2048, height: 1024 }));
-    expect(cells.map((cell) => cell.key)).toEqual([
-      "megapixels",
-      "aspect-ratio",
-      "duration",
-      "size",
-      "modified",
-    ]);
-    expect(cells[1]?.value).toBe("~16:9");
-  });
-
-  it("leaves the aspect ratio cell empty when the item has no dimensions", () => {
-    const cells = rowMetaCells(item({ width: null, height: null }));
-    expect(cells.find((cell) => cell.key === "aspect-ratio")?.value).toBe("");
-  });
-
-  it("formats a video duration in seconds", () => {
-    const cells = rowMetaCells(item({ duration: 5.4 }));
-    expect(cells.find((cell) => cell.key === "duration")?.value).toBe("5 s");
-  });
-
-  it("formats long audio and video alike, in minutes", () => {
-    const audio = rowMetaCells(item({ name: "song.mp3", media_type: "audio", duration: 185 }));
-    const video = rowMetaCells(item({ duration: 185 }));
-    expect(audio.find((cell) => cell.key === "duration")?.value).toBe("3:05");
-    expect(video.find((cell) => cell.key === "duration")?.value).toBe("3:05");
-  });
-
-  it("leaves the duration cell empty when the item has no length", () => {
-    const cells = rowMetaCells(item({ media_type: "image", duration: null }));
-    expect(cells.find((cell) => cell.key === "duration")?.value).toBe("");
   });
 });

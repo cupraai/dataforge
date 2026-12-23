@@ -47,13 +47,3 @@ export function fittedSize(size: FitSize, fit: SizeFit, even = false): FitSize |
     height: Math.min(target.height, largestHeight),
   };
 }
-
-const BUDGET_PREFIX: Record<SizeFit["mode"], string> = {
-  larger: "up to ",
-  smaller: "at least ",
-  both: "",
-};
-
-export function formatSizeFit(fit: SizeFit): string {
-  return `${BUDGET_PREFIX[fit.mode]}${fit.megapixels} MP, ${fit.multiple} px grid`;
-}

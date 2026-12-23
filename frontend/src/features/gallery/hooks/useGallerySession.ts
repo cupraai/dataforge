@@ -60,8 +60,6 @@ export function useGallerySession({
     selectionMode,
     selectedPaths,
     selectedPathsList,
-    enterSelectionMode,
-    exitSelectionMode,
     toggleSelectedPath,
     selectPathRange,
     replaceSelectedPaths,
@@ -217,10 +215,9 @@ export function useGallerySession({
 
   const handleToggleSelectPath = useCallback(
     (path: string) => {
-      enterSelectionMode();
       toggleSelectedPath(path);
     },
-    [enterSelectionMode, toggleSelectedPath],
+    [toggleSelectedPath],
   );
 
   // Ref so this handler keeps identity; a new function per folder change re-renders the grid.
@@ -228,27 +225,24 @@ export function useGallerySession({
 
   const handleExtendSelectionTo = useCallback(
     (path: string) => {
-      enterSelectionMode();
       selectPathRange(
         filteredItemsRef.current.map((item) => item.path),
         path,
       );
     },
-    [enterSelectionMode, filteredItemsRef, selectPathRange],
+    [filteredItemsRef, selectPathRange],
   );
 
   const handleSelectAllPaths = useCallback(() => {
-    enterSelectionMode();
     selectAllPaths(query.filteredItems.map((item) => item.path));
-  }, [enterSelectionMode, query.filteredItems, selectAllPaths]);
+  }, [query.filteredItems, selectAllPaths]);
 
   /** Scopes the next job to exactly these files. Filters still narrow what a job receives. */
   const selectOnlyPaths = useCallback(
     (paths: readonly string[]) => {
-      enterSelectionMode();
       replaceSelectedPaths(paths);
     },
-    [enterSelectionMode, replaceSelectedPaths],
+    [replaceSelectedPaths],
   );
 
   // A model has no media to expand, so it stays in the inspector whatever the saved layout.
@@ -267,8 +261,6 @@ export function useGallerySession({
     getJobPaths,
     jobScopeKind:
       selectionMode && visibleSelectedCount > 0 ? ("selected" as const) : ("visible" as const),
-    enterSelectionMode,
-    exitSelectionMode,
     handleToggleSelectPath,
     handleExtendSelectionTo,
     clearSelectedPaths,

@@ -1,8 +1,15 @@
+import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from captions import build_caption_response, load_backup_caption, save_caption
+from captions import (
+    backup_caption_path,
+    build_caption_response,
+    load_backup_caption,
+    save_caption,
+)
 from comfy_editor_workflow import workflow_for_output
 from comfy_metadata import media_has_comfy_workflow
 from comfy_prompts import (
@@ -123,7 +130,27 @@ def read_caption_backup(
 ) -> CaptionBackupResponse:
     file_path = resolve_captioned_file(path)
     description = load_backup_caption(file_path)
-    return CaptionBackupResponse(exists=description is not None, description=description)
+    if description is None:
+        return CaptionBackupResponse(exists=False)
+    return CaptionBackupResponse(
+        exists=True, description=description, created_at=_backup_time(file_path)
+    )
+
+
+def _backup_time(media_path: Path) -> str | None:
+    """The backup keeps the caption's own modification time, so only its creation tells."""
+    path = backup_caption_path(media_path)
+    try:
+        stat = path.stat() if path else None
+    except OSError:
+        return None
+    if stat is None:
+        return None
+    if sys.platform == "win32":
+        created = stat.st_birthtime
+    else:
+        created = getattr(stat, "st_birthtime", stat.st_ctime)
+    return datetime.fromtimestamp(created, tz=UTC).isoformat()
 
 
 @router.get("/comfy-workflow", response_model=PngWorkflowResponse)

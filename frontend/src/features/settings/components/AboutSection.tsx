@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { systemSpecsQueryOptions } from "@/features/automation/lib/automationQueries";
 import { formatApiError } from "@/shared/api/http";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
-import { iconCopy, iconFolder, iconInfo } from "@/shared/icons";
+import { iconCopy } from "@/shared/icons";
 import { formatFileSize } from "@/shared/lib/format";
 import type { AboutResponse, AppSettingsResponse, SystemSpecs } from "@/shared/types";
 import { fetchAbout, settingsKeys } from "../api/settings";
@@ -70,22 +70,19 @@ function diagnosticsText(
 
 interface AboutSectionProps {
   settings: AppSettingsResponse | null;
-  /** Probing ffmpeg and the GPU takes a moment, so it waits until the section is first shown. */
-  visible: boolean;
 }
 
-export function AboutSection({ settings, visible }: AboutSectionProps) {
+export function AboutSection({ settings }: AboutSectionProps) {
   const { copyLabel, copyState, copyText } = useCopyFeedback();
 
   // An installation does not change while the app runs, so once read it stays read.
   const aboutQuery = useQuery({
     queryKey: settingsKeys.about,
     queryFn: ({ signal }) => fetchAbout(signal),
-    enabled: visible,
     staleTime: Infinity,
   });
   // The same specs the workspace system panel reads; the GPU line waits when they are missing.
-  const specsQuery = useQuery({ ...systemSpecsQueryOptions(), enabled: visible, retry: false });
+  const specsQuery = useQuery({ ...systemSpecsQueryOptions(), retry: false });
 
   if (aboutQuery.isError) {
     return (
@@ -103,8 +100,7 @@ export function AboutSection({ settings, visible }: AboutSectionProps) {
     <>
       <SettingsGroup
         title="Installation"
-        icon={iconInfo}
-        hint="What is installed. Copy diagnostics when reporting a problem."
+        hint="Copy diagnostics when you report a problem."
         action={
           <Button
             size="xs"
@@ -124,7 +120,7 @@ export function AboutSection({ settings, visible }: AboutSectionProps) {
           <dd>{about ? `DataForge ${about.version}` : pending}</dd>
           <dt>Python</dt>
           <dd>{about ? `${about.python_version} on ${about.platform}` : pending}</dd>
-          <dt>ffmpeg</dt>
+          <dt>FFmpeg</dt>
           <dd className={about && !about.ffmpeg_path ? "settings-facts__warning" : undefined}>
             {about ? ffmpegText(about) : pending}
           </dd>
@@ -135,10 +131,9 @@ export function AboutSection({ settings, visible }: AboutSectionProps) {
 
       <SettingsGroup
         title="Locations"
-        icon={iconFolder}
         hint="Files DataForge reads and writes outside your media folders."
       >
-        <dl className="settings-paths">
+        <dl className="settings-facts settings-facts--paths">
           <dt>.env file</dt>
           <dd>
             <span>{about ? (about.env_file ?? "None loaded") : pending}</span>

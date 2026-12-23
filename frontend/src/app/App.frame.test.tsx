@@ -154,7 +154,7 @@ describe("App: frame, tab routes, status bar, and activity", () => {
     expect(activity).toHaveClass("activity-panel--overlay");
 
     await user.click(within(activity).getByRole("tab", { name: /^Training/ }));
-    expect(await within(activity).findByText("No training runs")).toBeInTheDocument();
+    expect(await within(activity).findByText("No training is running.")).toBeInTheDocument();
 
     await user.click(within(activity).getByRole("tab", { name: /^Notifications/ }));
     expect(
@@ -170,7 +170,7 @@ describe("App: frame, tab routes, status bar, and activity", () => {
     await user.click(await screen.findByRole("button", { name: "View sunset.png" }));
     const inspector = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
     await user.click(within(inspector).getByRole("button", { name: "Delete sunset.png" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirm).getByRole("button", { name: "Delete" }));
 
     await waitFor(() =>

@@ -425,19 +425,25 @@ export function installMockBackend(options: MockBackendOptions = {}) {
       });
     }
 
+    if (url.pathname === "/api/folders/trash") {
+      return jsonResponse({ deletes_to_trash: true });
+    }
+
     if (url.pathname === "/api/folders/children") {
       const rawPath = url.searchParams.get("path");
       const pathKey = normalizeFolderKey(rawPath);
-      if (!pathKey || !folderExists(pathKey)) {
+      // A folder above the known ones, such as the drive, lists those right in it.
+      const held = Object.keys(folderResponses)
+        .filter((path) => parentFolderPath(path) === pathKey?.replace(/\\+$/, ""))
+        .map((path) => ({ name: path.slice(path.lastIndexOf("\\") + 1), path, hidden: false }));
+      if (!pathKey || (!folderExists(pathKey) && held.length === 0)) {
         return jsonResponse(FOLDER_NOT_FOUND_BODY, 404);
       }
 
       const data = folderResponses[pathKey];
-      const children = (data?.subfolders ?? []).map((entry) => ({
-        name: entry.name,
-        path: entry.path,
-        hidden: entry.hidden,
-      }));
+      const children = data
+        ? data.subfolders.map(({ name, path, hidden }) => ({ name, path, hidden }))
+        : held;
       return jsonResponse({ folder: pathKey, children });
     }
 
@@ -479,24 +485,6 @@ export function installMockBackend(options: MockBackendOptions = {}) {
           issue_count: entry.issue_count ?? 0,
           cover: entry.cover ?? [],
         })),
-      });
-    }
-
-    if (url.pathname === "/api/folders/review-counts") {
-      const pathKey = normalizeFolderKey(url.searchParams.get("path"));
-      const data = pathKey ? folderResponses[pathKey] : undefined;
-      if (!data) {
-        return jsonResponse(FOLDER_NOT_FOUND_BODY, 404);
-      }
-
-      return jsonResponse({
-        path: data.path,
-        issue_count: data.items.filter((item) => item.has_issue_file).length,
-        quality_count: data.items.filter((item) => item.quality_findings.length > 0).length,
-        duplicate_group_count: new Set(
-          data.items.filter((item) => item.has_duplicate_file).map((item) => item.duplicate_group),
-        ).size,
-        candidate_count: data.items.filter((item) => item.has_candidate).length,
       });
     }
 

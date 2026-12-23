@@ -43,10 +43,10 @@ class TransitionCheckTests(unittest.TestCase):
         for line in (
             "a { transition: opacity 0.2s ease; }",
             "a { transition: opacity var(--transition), transform 150ms ease; }",
-            "a { transition: opacity var(--duration-base) ease 0.05s; }",
+            "a { transition: opacity var(--duration-move) ease 0.05s; }",
             "a { transition-duration: 0.3s; }",
             "a { animation: spin 0.9s linear infinite; }",
-            "a { animation: pop-in var(--duration-fast) ease 40ms; }",
+            "a { animation: pop-in var(--duration-quick) ease 40ms; }",
             "a { animation-duration: 1ms; }",
             "a { animation-delay: 0.1s; }",
         ):
@@ -56,14 +56,14 @@ class TransitionCheckTests(unittest.TestCase):
     def test_tokens_and_scss_variables_pass(self) -> None:
         for line in (
             "a { transition: opacity var(--transition); }",
-            "a { transition: width var(--duration-slow) var(--ease-standard); }",
-            "a { transition: opacity var(--duration-base) ease calc(var(--duration-fast) / 3); }",
+            "a { transition: width var(--duration-move) var(--ease); }",
+            "a { transition: opacity var(--duration-move) ease calc(var(--duration-quick) / 3); }",
             "a { transition: max-width $search-duration $search-ease; }",
             "a { transition: --fade-bg var(--transition); }",
             "a { transition: none; }",
             "a { transition-duration: 0s; }",
             "a { animation: spin $loop-spin linear infinite; }",
-            "a { animation: pop-in var(--duration-fast) var(--ease-spring) both; }",
+            "a { animation: pop-in var(--duration-quick) var(--ease) both; }",
             "a { animation: none; }",
             "a { animation-delay: calc(var(--i) * var(--stagger-step)); }",
             "// transition: opacity 0.2s ease;",

@@ -25,7 +25,7 @@ export function BreadcrumbDriveMenu({ currentFolder, onNavigate }: BreadcrumbDri
   const prefetch = useFolderPrefetch();
   const openInNewTab = useOpenFolderInNewTab();
 
-  // Polled, not read on open: whether the button shows at all depends on the list.
+  // Polled, not read on open, so a drive that was just plugged in is there.
   const rootsQuery = useQuery({ ...folderRootsQueryOptions(), refetchInterval: DRIVES_REFRESH_MS });
   const drives = listDrives(rootsQuery.data?.roots ?? []);
   const currentDrive = driveRootOf(currentFolder, drives);
@@ -35,8 +35,7 @@ export function BreadcrumbDriveMenu({ currentFolder, onNavigate }: BreadcrumbDri
     onNavigate(path);
   };
 
-  // The current drive may be the one unplugged, which still leaves somewhere to go.
-  if (!drives.some((drive) => drive.path !== currentDrive)) return null;
+  if (drives.length === 0) return null;
 
   return (
     <div ref={rootRef} className="breadcrumbs__menu">

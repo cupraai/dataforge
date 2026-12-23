@@ -13,15 +13,15 @@ DataForge shows the runs of [Fizgig](https://github.com/shootthesound/Fizgig) un
 ## Connect Fizgig
 
 1. Start Fizgig on **this computer**, as the desktop app or with `--web`, **without a web password**.
-2. Open **Settings > Integrations**.
+2. Open **Settings > Integrations > Training**.
 3. Enter its origin in **Fizgig URL**. The default is `http://127.0.0.1:8081`; Fizgig moves to the next free port when 8081 is taken, and its window or console shows the one it uses.
-4. Use **Test connection**, then **Save**.
+4. Use **Test connection**.
 
 ### Variables
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `FIZGIG_BASE_URL` | `http://127.0.0.1:8081` | Settings > Integrations | Fizgig's web UI origin |
+| `FIZGIG_BASE_URL` | `http://127.0.0.1:8081` | Settings > Integrations > Training | Fizgig's web UI origin |
 
 Environment changes need a restart, and a value saved in Settings wins; see [How settings are loaded](configuration.md#how-settings-are-loaded).
 
@@ -58,7 +58,7 @@ If Fizgig does not write the checkpoint within a few steps, or within 30 minutes
 
 ## Troubleshooting
 
-- **Fizgig offline.** **Activity > Training** shows no Fizgig section. Start Fizgig or check its URL under **Settings > Integrations**; **Test connection** says what is wrong.
+- **Fizgig offline.** **Activity > Training** shows no Fizgig section. Start Fizgig or check its URL under **Settings > Integrations > Training**; **Test connection** says what is wrong.
 - **Not a Fizgig server.** Something else answers at the address. Check the port Fizgig reports.
 - **Fizgig only answers addresses on this computer.** Use `127.0.0.1` or `localhost` in **Fizgig URL**.
 - **Fizgig asks for a password.** Remove the web password in Fizgig's settings; DataForge connects without one.

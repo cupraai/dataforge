@@ -2,16 +2,11 @@ import type { MediaTransferMode } from "@/features/gallery/api/media";
 import type { MediaTransferPrompt } from "@/features/gallery/hooks/useMediaTransfer";
 import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
 import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
+import { DeleteFilesDialog } from "@/features/gallery/components/DeleteFilesDialog";
 import { TransferMediaDialog } from "@/features/gallery/components/TransferMediaDialog";
-import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/shared/lib/captionSidecar";
-import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
-import { trashName } from "@/shared/lib/platform";
 
 export interface SelectionActionOverlaysProps {
   currentFolder: string | undefined;
-  /** Names the scope in place of the folder, as the Starred gallery does. */
-  scopeLabel?: string;
   selectedCount: number;
   /** The one file a card's own Move or Copy names; null for the selection. */
   transferPath: string | null;
@@ -21,7 +16,6 @@ export interface SelectionActionOverlaysProps {
   deleteConfirmOpen: boolean;
   /** The selection, or the one file a card's own Delete names. */
   deletePaths: ReadonlySet<string>;
-  deletesSelection: boolean;
   deleting: boolean;
   onCloseTransferPicker: () => void;
   onSelectDestination: (mode: MediaTransferMode, destination: string) => void;
@@ -33,7 +27,6 @@ export interface SelectionActionOverlaysProps {
 
 export function SelectionActionOverlays({
   currentFolder,
-  scopeLabel,
   selectedCount,
   transferPath,
   transferPicker,
@@ -41,7 +34,6 @@ export function SelectionActionOverlays({
   transferring,
   deleteConfirmOpen,
   deletePaths,
-  deletesSelection,
   deleting,
   onCloseTransferPicker,
   onSelectDestination,
@@ -50,30 +42,7 @@ export function SelectionActionOverlays({
   onConfirmDelete,
   onCancelDelete,
 }: SelectionActionOverlaysProps) {
-  // A card's own Delete names its file in the description; a selection scope would misstate it.
-  const scope: DialogScopeInfo | undefined =
-    currentFolder && deletesSelection
-      ? {
-          itemCount: selectedCount,
-          folderLabel: scopeLabel ?? pathBaseName(currentFolder),
-          kind: "selected" as const,
-        }
-      : undefined;
-
-  const deleteCount = deletePaths.size;
-  const deleteDescription =
-    deleteCount === 1 ? (
-      <span>
-        This will delete <strong>{pathBaseName(Array.from(deletePaths)[0])}</strong> and any
-        matching caption sidecars ({CAPTION_SIDECAR_EXTENSION_LIST}). Files are moved to the{" "}
-        {trashName()}.
-      </span>
-    ) : (
-      <span>
-        This also deletes any matching caption sidecars ({CAPTION_SIDECAR_EXTENSION_LIST}). Files
-        are moved to the {trashName()}.
-      </span>
-    );
+  const deleted = Array.from(deletePaths);
 
   return (
     <>
@@ -81,20 +50,11 @@ export function SelectionActionOverlays({
         <TransferMediaDialog
           mode={transferPicker}
           currentFolder={currentFolder}
-          scope={transferPath ? undefined : scope}
-          selectedCount={transferPath ? 1 : selectedCount}
-          description={
-            transferPath ? (
-              <>
-                Choose a destination for <strong>{pathBaseName(transferPath)}</strong>.
-              </>
-            ) : undefined
-          }
+          count={transferPath ? 1 : selectedCount}
+          fileName={transferPath ? pathBaseName(transferPath) : undefined}
           busy={transferring !== null}
           onClose={onCloseTransferPicker}
-          onSelectDestination={(path) => {
-            onSelectDestination(transferPicker, path);
-          }}
+          onSelectDestination={onSelectDestination}
         />
       )}
 
@@ -114,16 +74,11 @@ export function SelectionActionOverlays({
       )}
 
       {deleteConfirmOpen && (
-        <ConfirmDialog
-          title={deleteCount === 1 ? "Delete file?" : "Delete selected files?"}
-          scope={scope}
-          description={deleteDescription}
-          confirmLabel={deleting ? "Deleting..." : "Delete"}
-          confirmVariant="danger"
+        <DeleteFilesDialog
+          paths={deleted}
+          fileName={deleted.length === 1 ? pathBaseName(deleted[0]) : undefined}
           busy={deleting}
-          onConfirm={() => {
-            void onConfirmDelete();
-          }}
+          onConfirm={() => void onConfirmDelete()}
           onCancel={onCancelDelete}
         />
       )}

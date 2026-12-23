@@ -1,19 +1,31 @@
-import { Button } from "@/shared/ui/Button";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
 import { fetchComfyEditorWorkflow } from "@/features/gallery/api/captions";
+import { optionalThumbnailUrl } from "@/features/gallery/api/media";
 import { ComfyWorkflowMap } from "@/features/gallery/components/ComfyWorkflowMap";
+import { useComfyWorkflowPrompts } from "@/features/gallery/hooks/useComfyWorkflowPrompts";
 import {
   branchPassInfo,
+  outputHint,
+  outputStatement,
   PASS_NOT_RUN,
   passList,
   splitLora,
 } from "@/features/gallery/lib/comfyWorkflow";
-import { useComfyWorkflowPrompts } from "@/features/gallery/hooks/useComfyWorkflowPrompts";
+import { relatedParts } from "@/features/gallery/lib/workflowTrace";
+import { useChanged } from "@/shared/hooks/useChanged";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
-import { iconComfyUi, iconCopy, iconLoader2 } from "@/shared/icons";
+import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import {
+  iconChevronsUpDown,
+  iconCircleCheck,
+  iconCopy,
+  iconInfo,
+  iconWorkflow,
+} from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
+import { scrollBehavior } from "@/shared/lib/motion";
 import type {
   ComfyMatchProperty,
   ComfyOutputBranch,
@@ -21,12 +33,13 @@ import type {
   ComfyPromptText,
   ComfySharedSettings,
 } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
 import { CaptionEditor } from "@/shared/ui/CaptionEditor";
-import { IconButton } from "@/shared/ui/IconButton";
 import { Dialog } from "@/shared/ui/Dialog";
-import { scrollBehavior } from "@/shared/lib/motion";
 import { Icon } from "@/shared/ui/Icon";
-import { useChanged } from "@/shared/hooks/useChanged";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Menu, MenuItem } from "@/shared/ui/Menu";
+import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
 interface ComfyWorkflowDialogProps {
@@ -37,106 +50,53 @@ interface ComfyWorkflowDialogProps {
   onGenerate?: (workflow: EmbeddedGenerateWorkflow) => void;
 }
 
-const MATCH_PROPERTY_LABELS: Record<ComfyMatchProperty, string> = {
-  size: "size",
-  aspect_ratio: "aspect ratio",
-  length: "length",
-};
-// Model files get full-width rows; their names are too long for a settings tile.
+// Model files get full-width rows; their names are too long to share a line.
 const MODEL_FILE_PATTERN = /\.(safetensors|gguf|ckpt|pth?|bin|sft)$/i;
+const READ_ONLY = () => {};
 
-/** "a", "a and b", "a, b and c". */
-function joinWords(words: string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+/** Marks a row or section as one part of the map, lit together with its box. */
+interface PartProps {
+  "data-part"?: string;
+  className?: string;
 }
+type PartOf = (id: string | undefined, className?: string) => PartProps;
 
-function propertyWords(properties: ComfyMatchProperty[]): string[] {
-  return properties.map((property) => MATCH_PROPERTY_LABELS[property]);
-}
-
-function likelyLabel(matchedBy: ComfyMatchProperty[]): string {
-  return `Likely output — matched by ${joinWords(["filename", ...propertyWords(matchedBy)])}`;
-}
-
-/** For a filename match the file rules out. */
-function mismatchLabel(mismatches: ComfyMatchProperty[]): string {
-  const verb = mismatches.length > 1 ? "differ" : "differs";
-  return `Filename matches, ${joinWords(propertyWords(mismatches))} ${verb}`;
-}
-
-function OutputIdentity({ branch }: { branch: ComfyOutputBranch }) {
-  return (
-    <span className="comfy-workflow-dialog__identity">
-      <span>
-        Node #{branch.node_id} · {branch.class_type}
-      </span>
-      {branch.filename && <span>Filename: {branch.filename}</span>}
-      {branch.filename_prefix && <span>Filename prefix: {branch.filename_prefix}</span>}
-      {!branch.filename && !branch.filename_prefix && <span>Saved name not recorded</span>}
-    </span>
-  );
-}
-
-function BranchList({
+function OutputMenu({
   branches,
-  selectedId,
+  selected,
   matchedNodeId,
-  likelyLabel,
   onSelect,
 }: {
   branches: ComfyOutputBranch[];
-  selectedId: string;
+  selected: ComfyOutputBranch;
   matchedNodeId: string | null | undefined;
-  likelyLabel: string;
   onSelect: (nodeId: string) => void;
 }) {
+  const menu = usePopupMenu();
   return (
-    <div className="field comfy-workflow-dialog__outputs-field">
-      <div className="field__label">
-        Outputs
-        <span className="comfy-workflow-dialog__outputs-count">{branches.length}</span>
-      </div>
-      <ul className="comfy-workflow-dialog__outputs" aria-label="Workflow outputs">
+    <div ref={menu.rootRef}>
+      <Button
+        iconEnd={iconChevronsUpDown}
+        aria-label={`Output: ${selected.label}`}
+        {...menu.triggerProps}
+      >
+        {selected.label}
+      </Button>
+      <Menu menu={menu} label="Workflow outputs" placement="bottom-start">
         {branches.map((branch) => (
-          <li key={branch.node_id}>
-            <button
-              type="button"
-              className={classNames(
-                "comfy-workflow-dialog__output",
-                branch.node_id === selectedId && "comfy-workflow-dialog__output--selected",
-              )}
-              onClick={() => onSelect(branch.node_id)}
-              aria-current={branch.node_id === selectedId}
-            >
-              <span className="comfy-workflow-dialog__output-label">{branch.label}</span>
-              {(branch.matches_filename || branch.is_preview) && (
-                <span className="comfy-workflow-dialog__output-flags">
-                  {branch.matches_filename && (
-                    <span
-                      className={classNames(
-                        "comfy-workflow-dialog__output-flag",
-                        branch.mismatches.length > 0 && "comfy-workflow-dialog__output-flag--muted",
-                      )}
-                    >
-                      {branch.node_id === matchedNodeId
-                        ? likelyLabel
-                        : branch.mismatches.length > 0
-                          ? mismatchLabel(branch.mismatches)
-                          : "Matches filename"}
-                    </span>
-                  )}
-                  {branch.is_preview && (
-                    <span className="comfy-workflow-dialog__output-flag comfy-workflow-dialog__output-flag--muted">
-                      preview
-                    </span>
-                  )}
-                </span>
-              )}
-              <OutputIdentity branch={branch} />
-            </button>
-          </li>
+          <MenuItem
+            key={branch.node_id}
+            kind="radio"
+            checked={branch === selected}
+            label={branch.label}
+            description={outputHint(branch, branch.node_id === matchedNodeId)}
+            onSelect={() => {
+              menu.close();
+              onSelect(branch.node_id);
+            }}
+          />
         ))}
-      </ul>
+      </Menu>
     </div>
   );
 }
@@ -158,51 +118,33 @@ function CopyWorkflowButton({ mediaPath, nodeId }: { mediaPath: string; nodeId: 
         // Fetched on demand: a workflow can run to megabytes, and most opens never copy it.
         void copyText(fetchComfyEditorWorkflow(mediaPath, nodeId)).finally(() => setBusy(false));
       }}
-      size="xs"
     >
       {label}
     </Button>
   );
 }
 
-const READ_ONLY = () => {};
-
-function PromptCopyButton({ text, role }: { text: string; role: string }) {
+function PromptSection({ prompt, part }: { prompt: ComfyPromptText; part: PartProps }) {
   const { copyState, copyLabel, copyText } = useCopyFeedback();
+  const name = prompt.role === "negative" ? "Negative prompt" : "Prompt";
   return (
-    <IconButton
-      icon={iconCopy}
-      label={copyState === "idle" ? `Copy ${role} prompt` : copyLabel}
-      size="2xs"
-      variant="ghost"
-      feedback={copyState}
-      className="comfy-workflow-dialog__prompt-copy"
-      onClick={() => void copyText(text)}
-    />
-  );
-}
-
-/** One prompt as the workflow holds it; a JSON prompt reads like the caption editor shows it. */
-function PromptBox({ prompt }: { prompt: ComfyPromptText }) {
-  const json = isJsonCaption(prompt.text, null);
-  return (
-    <div
-      className={classNames(
-        "comfy-workflow-dialog__prompt",
-        `comfy-workflow-dialog__prompt--${prompt.role}`,
-      )}
-    >
-      <div className="comfy-workflow-dialog__prompt-head">
-        <span className="comfy-workflow-dialog__prompt-role">{prompt.role}</span>
-        <span className="comfy-workflow-dialog__prompt-source">
-          {prompt.node_title ?? prompt.node_id}
-        </span>
-        <PromptCopyButton text={prompt.text} role={prompt.role} />
-      </div>
-      {json ? (
+    <section {...part} aria-label={name}>
+      <h3 className="workflow-section__title">
+        <span>{name}</span>
+        <IconButton
+          icon={iconCopy}
+          label={copyState === "idle" ? `Copy ${name.toLowerCase()}` : copyLabel}
+          size="xs"
+          variant="ghost"
+          feedback={copyState}
+          className="workflow-section__copy"
+          onClick={() => void copyText(prompt.text)}
+        />
+      </h3>
+      {isJsonCaption(prompt.text, null) ? (
         <CaptionEditor
-          className="comfy-workflow-dialog__prompt-json"
-          aria-label={`${prompt.role} prompt`}
+          className="workflow-section__json"
+          aria-label={name}
           value={readableJson(prompt.text)}
           editable={false}
           focusable={false}
@@ -210,330 +152,333 @@ function PromptBox({ prompt }: { prompt: ComfyPromptText }) {
           onChange={READ_ONLY}
         />
       ) : (
-        <p className="comfy-workflow-dialog__prompt-text">{prompt.text}</p>
+        <p className="workflow-section__text">{prompt.text}</p>
       )}
-    </div>
+    </section>
   );
 }
 
-function SettingsGroups({ parameters, loras }: { parameters: ComfyParameter[]; loras: string[] }) {
+/** One file of a pass: its kind, its name cut in the middle, and a LoRA's strength. */
+function FileRow({
+  kind,
+  path,
+  strength,
+  part,
+}: {
+  kind: string;
+  path: string;
+  strength?: string | null;
+  part: PartProps;
+}) {
+  return (
+    <li {...part}>
+      <span className="workflow-files__kind">{kind}</span>
+      <Tooltip content={path}>
+        <span className="workflow-files__name">
+          <MiddleTruncate text={splitLora(path).name} />
+        </span>
+      </Tooltip>
+      {strength && <b>{strength}</b>}
+    </li>
+  );
+}
+
+/** The files and settings of one pass, or those several share. */
+function Settings({
+  parameters,
+  loras,
+  partOf,
+  partNamed,
+}: {
+  parameters: ComfyParameter[];
+  loras: string[];
+  partOf: PartOf;
+  /** The box that holds this file, by its full name. */
+  partNamed: (detail: string) => string | undefined;
+}) {
   const models = parameters.filter((parameter) => MODEL_FILE_PATTERN.test(parameter.value));
   const settings = parameters.filter((parameter) => !models.includes(parameter));
 
   return (
     <>
-      {models.length > 0 && (
-        <div className="comfy-workflow-dialog__group">
-          <span className="comfy-workflow-dialog__group-label">Models</span>
-          <dl className="comfy-workflow-dialog__models">
-            {models.map((parameter) => (
-              <div key={`${parameter.label}-${parameter.value}`}>
-                <dt>{parameter.label}</dt>
-                <Tooltip content={parameter.value} whenTruncated>
-                  <dd>{parameter.value}</dd>
-                </Tooltip>
-              </div>
-            ))}
-          </dl>
-        </div>
+      {models.length + loras.length > 0 && (
+        <ul className="workflow-files">
+          {models.map(({ label, value }) => (
+            <FileRow
+              key={`${label}-${value}`}
+              kind={label}
+              path={value}
+              part={partOf(partNamed(value))}
+            />
+          ))}
+          {loras.map((lora) => {
+            const { folder, name, strength } = splitLora(lora);
+            return (
+              <FileRow
+                key={lora}
+                kind="LoRA"
+                path={folder + name}
+                strength={strength}
+                part={partOf(partNamed(lora))}
+              />
+            );
+          })}
+        </ul>
       )}
-
-      {loras.length > 0 && (
-        <div className="comfy-workflow-dialog__group">
-          <span className="comfy-workflow-dialog__group-label">LoRAs</span>
-          <ul className="comfy-workflow-dialog__loras">
-            {loras.map((lora) => {
-              const { folder, name, strength } = splitLora(lora);
-              return (
-                <li key={lora} className="comfy-workflow-dialog__lora">
-                  <Tooltip content={folder + name} whenTruncated>
-                    <span className="comfy-workflow-dialog__lora-path">
-                      {folder && (
-                        <span className="comfy-workflow-dialog__lora-folder">{folder}</span>
-                      )}
-                      {name}
-                    </span>
-                  </Tooltip>
-                  {strength && (
-                    <span className="comfy-workflow-dialog__lora-strength">{strength}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
       {settings.length > 0 && (
-        <div className="comfy-workflow-dialog__group">
-          <span className="comfy-workflow-dialog__group-label">Settings</span>
-          <dl className="comfy-workflow-dialog__parameters">
-            {settings.map((parameter) => (
-              <div key={`${parameter.label}-${parameter.value}`}>
-                <dt>{parameter.label}</dt>
-                <dd>{parameter.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** Settings several passes read, shown before the first of them. */
-function SharedSection({
-  shared,
-  passNumbers,
-}: {
-  shared: ComfySharedSettings;
-  passNumbers: number[];
-}) {
-  const passes = passList(passNumbers);
-  return (
-    <section
-      className="comfy-workflow-dialog__pass"
-      aria-label={`Shared by ${passes.toLowerCase()}`}
-    >
-      <div className="comfy-workflow-dialog__pass-head">
-        <span className="comfy-workflow-dialog__pass-number">{passes}</span>
-        <span className="comfy-workflow-dialog__pass-label">Shared</span>
-      </div>
-      <SettingsGroups parameters={shared.parameters} loras={shared.loras} />
-    </section>
-  );
-}
-
-/**
- * One section per sampling pass, so settings that run together read together. Settings several
- * passes read sit before the first of them, one section per set of passes, so models of
- * different passes never mix. What only the way from the passes to the output reads, such as
- * the frame rate or the decoding VAE, comes last.
- */
-function SamplingPasses({
-  branch,
-  sections,
-}: {
-  branch: ComfyOutputBranch;
-  /** Filled with each pass's section, so the workflow map can open one. */
-  sections: Map<string, HTMLElement>;
-}) {
-  const hasOutputSettings = branch.parameters.length > 0 || branch.loras.length > 0;
-  const numbers = new Map(branch.stages.map((stage, index) => [stage.node_id, index + 1]));
-
-  return (
-    <>
-      {branch.stages.map((stage, index) => {
-        const notRun = PASS_NOT_RUN[stage.status];
-        const hasSettings = stage.parameters.length > 0 || stage.loras.length > 0;
-        return (
-          <Fragment key={stage.node_id}>
-            {branch.shared
-              .filter((shared) => shared.passes[0] === stage.node_id)
-              .map((shared) => (
-                <SharedSection
-                  key={shared.passes.join(",")}
-                  shared={shared}
-                  passNumbers={shared.passes.flatMap((nodeId) => numbers.get(nodeId) ?? [])}
-                />
-              ))}
-            <section
-              ref={(element) => {
-                if (element) sections.set(stage.node_id, element);
-                else sections.delete(stage.node_id);
-              }}
-              className={classNames(
-                "comfy-workflow-dialog__pass",
-                notRun && "comfy-workflow-dialog__pass--skipped",
-              )}
-              aria-label={`Pass ${index + 1}: ${stage.label}${notRun ? `, ${notRun.status}` : ""}`}
+        <dl className="workflow-settings">
+          {settings.map(({ label, value }) => (
+            <div
+              key={`${label}-${value}`}
+              className={classNames(value.length > 13 && "workflow-settings__wide")}
             >
-              <div className="comfy-workflow-dialog__pass-head">
-                <span className="comfy-workflow-dialog__pass-number">Pass {index + 1}</span>
-                <span className="comfy-workflow-dialog__pass-label">{stage.label}</span>
-                {notRun && <span className="comfy-workflow-dialog__pass-flag">{notRun.flag}</span>}
-                {stage.group && (
-                  <span className="comfy-workflow-dialog__pass-group">{stage.group}</span>
-                )}
-              </div>
-              {hasSettings ? (
-                <div className="comfy-workflow-dialog__pass-body">
-                  <SettingsGroups parameters={stage.parameters} loras={stage.loras} />
-                </div>
-              ) : (
-                <p className="comfy-workflow-dialog__empty">
-                  {stage.status === "bypassed"
-                    ? "The workflow does not record this bypassed node's settings."
-                    : "No settings of its own."}
-                </p>
-              )}
-            </section>
-          </Fragment>
-        );
-      })}
-
-      {hasOutputSettings && (
-        <section className="comfy-workflow-dialog__pass" aria-label="Output settings">
-          <div className="comfy-workflow-dialog__pass-head">
-            <span className="comfy-workflow-dialog__pass-label">Output</span>
-            <span className="comfy-workflow-dialog__pass-group">Read after sampling</span>
-          </div>
-          <SettingsGroups parameters={branch.parameters} loras={branch.loras} />
-        </section>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
     </>
   );
 }
 
-function BranchDetails({
+function SectionTitle({
+  number,
+  title,
+  note,
+  end,
+}: {
+  number?: number;
+  title: string;
+  note?: string | null;
+  end?: ReactNode;
+}) {
+  return (
+    <h3 className="workflow-section__title">
+      {number !== undefined && <span className="workflow-pass-number">{number}</span>}
+      <span>{title}</span>
+      {note && <span className="workflow-section__note">{note}</span>}
+      {end}
+    </h3>
+  );
+}
+
+function OutputView({
   branch,
-  matchedNodeId,
-  likelyLabel,
-  onlyOutput,
+  likely,
+  only,
   mediaPath,
-  canCopyWorkflow,
-  onGenerate,
 }: {
   branch: ComfyOutputBranch;
-  matchedNodeId: string | null | undefined;
-  likelyLabel: string;
-  onlyOutput: boolean;
+  likely: boolean;
+  only: boolean;
   mediaPath: string;
-  canCopyWorkflow: boolean;
-  /** Set only when this output can run as a generation. */
-  onGenerate?: () => void;
 }) {
-  // Filled by the sections' ref callbacks; stable for the dialog's lifetime.
-  const [sections] = useState(() => new Map<string, HTMLElement>());
+  const listRef = useRef<HTMLDivElement>(null);
+  const [traced, setTraced] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const { passNumbers, passSettings } = useMemo(() => branchPassInfo(branch), [branch]);
+  const { map } = branch;
+  const at = traced ?? chosen;
+  const related = useMemo(() => relatedParts(map, at), [map, at]);
+
+  // A row lights its box and a box its row; both are found by the file or node they name.
+  const partNamed = (detail: string) => map.find((node) => node.detail.includes(detail))?.id;
+  const partOf: PartOf = (id, className) => ({
+    "data-part": id,
+    className:
+      classNames(
+        className,
+        id !== undefined && id === at && "workflow-part--at",
+        id !== undefined && id !== at && related.boxes.has(id) && "workflow-part--related",
+      ) || undefined,
+  });
+  const section = (id: string | undefined, skipped = false) =>
+    partOf(id, classNames("workflow-section", skipped && "workflow-section--skipped"));
+
+  // One listener for the list: whatever part the pointer is in lights its box.
+  const handlePointerOver = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") return;
+    const part = (event.target as Element).closest<HTMLElement>("[data-part]");
+    setTraced(part?.dataset.part ?? null);
+  };
+  const choose = (id: string | null) => {
+    setChosen(id);
+    if (id === null) return;
+    listRef.current
+      ?.querySelector(`[data-part="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+  };
+
+  const settingsProps = { partOf, partNamed };
+  const renderShared = (shared: ComfySharedSettings) => {
+    const passes = passList(shared.passes.flatMap((nodeId) => passNumbers.get(nodeId) ?? []));
+    return (
+      <section
+        key={shared.passes.join(",")}
+        className="workflow-section"
+        aria-label={`Shared by ${passes.toLowerCase()}`}
+      >
+        <SectionTitle title="Shared" note={passes} />
+        <Settings parameters={shared.parameters} loras={shared.loras} {...settingsProps} />
+      </section>
+    );
+  };
+
+  const savedAs = branch.filename
+    ? ["Saved as", branch.filename]
+    : branch.filename_prefix
+      ? ["File name prefix", branch.filename_prefix]
+      : ["Saved as", branch.is_preview ? "Not saved, only a preview" : "Not recorded"];
+  const inputs = map.filter((node) => node.kind === "input");
+  const lonePass = passNumbers.size === 1 ? [...passNumbers.keys()][0] : undefined;
 
   return (
-    <div className="field comfy-workflow-dialog__details-field">
-      <div className="field__label">
-        Details
-        {(canCopyWorkflow || onGenerate) && (
-          <span className="comfy-workflow-dialog__details-actions">
-            {onGenerate && (
-              <Button icon={iconComfyUi} size="xs" onClick={onGenerate}>
-                Generate with this workflow...
-              </Button>
-            )}
-            {canCopyWorkflow && (
-              <CopyWorkflowButton mediaPath={mediaPath} nodeId={branch.node_id} />
-            )}
-          </span>
-        )}
-      </div>
-
-      <div className="comfy-workflow-dialog__details" role="group" aria-label="Details">
-        <div
-          className="comfy-workflow-dialog__selected-output"
-          role="group"
-          aria-label="Selected output"
-        >
-          <strong className="comfy-workflow-dialog__selected-label">{branch.label}</strong>
-          <OutputIdentity branch={branch} />
-          <p
-            className={classNames(
-              "comfy-workflow-dialog__source-status",
-              branch.node_id === matchedNodeId && "comfy-workflow-dialog__source-status--matched",
-            )}
-          >
-            {branch.node_id === matchedNodeId
-              ? likelyLabel
-              : branch.mismatches.length > 0
-                ? `${mismatchLabel(branch.mismatches)} from the file`
-                : onlyOutput
-                  ? "Only output in embedded workflow — filename unverified"
-                  : "Selected for inspection — source unverified"}
-          </p>
-        </div>
-        {branch.prompts.length === 0 && (
-          <p className="comfy-workflow-dialog__empty">
-            Nothing on this path carries text - it renders from an image, not a prompt.
-          </p>
-        )}
-
-        {branch.prompts.map((prompt) => (
-          <PromptBox key={`${prompt.node_id}-${prompt.input_name}`} prompt={prompt} />
-        ))}
-
-        {branch.stages.length > 0 ? (
-          <SamplingPasses branch={branch} sections={sections} />
-        ) : (
-          <SettingsGroups parameters={branch.parameters} loras={branch.loras} />
-        )}
-
-        {branch.map.length > 0 && (
+    <div className="comfy-workflow-dialog__main">
+      {map.length > 0 && (
+        /* oxlint-disable-next-line jsx-a11y/click-events-have-key-events,
+           jsx-a11y/no-static-element-interactions
+           -- a click beside the boxes lets go of the picked one, which each box does too */
+        <div className="comfy-workflow-dialog__map" onClick={() => setChosen(null)}>
           <ComfyWorkflowMap
-            map={branch.map}
+            map={map}
             passNumbers={passNumbers}
             passSettings={passSettings}
             output={branch.label}
-            onSelect={
-              branch.stages.length > 0
-                ? (nodeId) =>
-                    sections
-                      .get(nodeId)
-                      ?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() })
-                : undefined
-            }
+            traced={traced}
+            onTrace={setTraced}
+            chosen={chosen}
+            onChoose={choose}
+            picture={likely || only ? optionalThumbnailUrl(mediaPath, 96) : undefined}
           />
+        </div>
+      )}
+      <div
+        ref={listRef}
+        className="comfy-workflow-dialog__sections"
+        role="region"
+        aria-label="Settings of this output"
+        tabIndex={0}
+        onPointerOver={handlePointerOver}
+        onPointerLeave={() => setTraced(null)}
+      >
+        {branch.prompts.map((prompt) => (
+          <PromptSection
+            key={`${prompt.node_id}-${prompt.input_name}`}
+            prompt={prompt}
+            part={section(
+              map.find(
+                (node) =>
+                  node.kind === "prompt" &&
+                  (node.role ?? "positive") ===
+                    (prompt.role === "negative" ? "negative" : "positive") &&
+                  node.detail.includes(prompt.text),
+              )?.id,
+            )}
+          />
+        ))}
+
+        {branch.stages.map((stage, index) => {
+          const notRun = PASS_NOT_RUN[stage.status];
+          const empty = stage.parameters.length + stage.loras.length === 0;
+          return (
+            <Fragment key={stage.node_id}>
+              {branch.shared.filter(({ passes }) => passes[0] === stage.node_id).map(renderShared)}
+              <section
+                {...section(stage.node_id, notRun !== null)}
+                aria-label={`Pass ${index + 1}: ${stage.label}${notRun ? `, ${notRun.flag.toLowerCase()}` : ""}`}
+              >
+                <SectionTitle
+                  number={index + 1}
+                  title={stage.label}
+                  note={stage.group}
+                  end={
+                    notRun && (
+                      <Tooltip content={notRun.reason}>
+                        <span className="workflow-section__flag">{notRun.flag}</span>
+                      </Tooltip>
+                    )
+                  }
+                />
+                {empty ? (
+                  <p className="workflow-section__text">
+                    {stage.status === "bypassed"
+                      ? "The workflow does not record this bypassed node's settings."
+                      : "No settings of its own."}
+                  </p>
+                ) : (
+                  <Settings parameters={stage.parameters} loras={stage.loras} {...settingsProps} />
+                )}
+              </section>
+            </Fragment>
+          );
+        })}
+
+        {branch.stages.length === 0 && branch.parameters.length + branch.loras.length > 0 && (
+          <section {...section(lonePass)} aria-label="Settings">
+            <SectionTitle title="Settings" />
+            <Settings parameters={branch.parameters} loras={branch.loras} {...settingsProps} />
+          </section>
         )}
+
+        <section
+          {...section(map.find((node) => node.kind === "output")?.id)}
+          aria-label="Output settings"
+        >
+          <SectionTitle title="Output" />
+          {inputs.length > 0 && (
+            <ul className="workflow-files">
+              {inputs.map((node) => (
+                <FileRow
+                  key={node.id}
+                  kind="Start"
+                  path={node.detail[0] ?? node.label}
+                  part={partOf(node.id)}
+                />
+              ))}
+            </ul>
+          )}
+          {branch.stages.length > 0 && (
+            <Settings parameters={branch.parameters} loras={branch.loras} {...settingsProps} />
+          )}
+          <dl className="workflow-settings">
+            {[["Node", `${branch.node_id}, ${branch.class_type}`], savedAs].map(
+              ([label, value]) => (
+                <div key={label} className="workflow-settings__wide">
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ),
+            )}
+          </dl>
+        </section>
       </div>
     </div>
   );
 }
 
-const SKELETON_PROMPT_LINES = [
-  ["100%", "92%", "64%"],
-  ["100%", "48%"],
-];
-const SKELETON_SETTING_COUNT = 6;
-
-/** The details column's outline, in the body slot the loaded details fill. */
-function DetailsSkeleton() {
+/** The map's and the list's places while the workflow is read, which can take seconds. */
+function WorkflowSkeleton() {
   return (
     <div
-      className="comfy-workflow-dialog__body"
+      className="comfy-workflow-dialog__main"
       role="status"
       aria-label="Loading workflow"
       aria-busy="true"
     >
-      <div className="field comfy-workflow-dialog__details-field" aria-hidden="true">
-        <div className="field__label">
-          Details
-          <Icon icon={iconLoader2} spin className="comfy-workflow-dialog__status-icon" />
-        </div>
-        <div className="comfy-workflow-dialog__details comfy-workflow-dialog__details--skeleton">
-          <div className="comfy-workflow-dialog__selected-output">
-            <span className="comfy-workflow-dialog__skeleton-line comfy-workflow-dialog__skeleton-line--title" />
-            <span className="comfy-workflow-dialog__skeleton-line" style={{ width: "40%" }} />
-          </div>
-          {SKELETON_PROMPT_LINES.map((widths, index) => (
-            <div key={index} className="comfy-workflow-dialog__prompt">
-              <span className="comfy-workflow-dialog__skeleton-line comfy-workflow-dialog__skeleton-line--pill" />
-              {widths.map((width, line) => (
-                <span
-                  key={line}
-                  className="comfy-workflow-dialog__skeleton-line"
-                  style={{ width }}
-                />
-              ))}
-            </div>
-          ))}
-          <div className="comfy-workflow-dialog__parameters">
-            {Array.from({ length: SKELETON_SETTING_COUNT }, (_, index) => (
-              <span key={index} className="comfy-workflow-dialog__skeleton-tile" />
-            ))}
-          </div>
-          <span className="comfy-workflow-dialog__skeleton-map" />
-        </div>
+      <div className="comfy-workflow-dialog__map" />
+      <div className="comfy-workflow-dialog__sections">
+        {["100%", "92%", "64%", "100%", "48%"].map((width, index) => (
+          <span key={index} className="comfy-workflow-dialog__skeleton" style={{ width }} />
+        ))}
       </div>
     </div>
   );
 }
 
+const NO_MATCHES: ComfyMatchProperty[] = [];
+
+/** How a file was made: the workflow ComfyUI embedded in it, cut down to one output. */
 export function ComfyWorkflowDialog({
   mediaPath,
   mediaName,
@@ -542,82 +487,113 @@ export function ComfyWorkflowDialog({
 }: ComfyWorkflowDialogProps) {
   const { loading, error, data } = useComfyWorkflowPrompts(mediaPath, true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
   const branches = useMemo(() => data?.branches ?? [], [data]);
 
   // A pick belongs to one file's workflow; another file starts from its own default.
   const dataChanged = useChanged(data);
   const mediaPathChanged = useChanged(mediaPath);
-  if (dataChanged || mediaPathChanged) {
-    setSelectedId(null);
-  }
+  if (dataChanged || mediaPathChanged) setSelectedId(null);
 
-  // Something is always shown: the pick, else the filename match, else the first output.
+  // Something is always shown: the pick, else the likely output, else the first.
   const selected =
     branches.find((branch) => branch.node_id === selectedId) ??
     branches.find((branch) => branch.node_id === data?.matched_node_id) ??
     branches[0];
-
-  const name = <strong>{mediaName}</strong>;
-  const description =
-    data?.has_workflow === false ? (
-      <>{name} carries no ComfyUI workflow.</>
-    ) : data && branches.length === 0 ? (
-      <>The workflow in {name} has no output node to trace prompts from.</>
-    ) : (
-      <>Prompts and settings from the workflow embedded in {name}.</>
-    );
-  const matchLabel = likelyLabel(data?.matched_by ?? []);
+  const only = branches.length === 1;
+  const likely = selected !== undefined && selected.node_id === data?.matched_node_id;
   const generation = selected?.generation;
+
+  let message: string | null = error;
+  if (!loading && !error && !selected) {
+    message =
+      data?.has_workflow === false
+        ? "This file carries no ComfyUI workflow."
+        : "The workflow in this file has no output to trace settings from.";
+  }
 
   return (
     <Dialog
       title="ComfyUI workflow"
-      role="dialog"
-      panelClassName="comfy-workflow-dialog"
-      description={description}
+      subtitle={mediaName}
+      panelClassName={classNames(
+        "comfy-workflow-dialog",
+        branches.length > 1 && "comfy-workflow-dialog--several",
+        message !== null && "comfy-workflow-dialog--message",
+      )}
       onClose={onClose}
     >
-      {loading && <DetailsSkeleton />}
-
-      {error && <p className="comfy-workflow-dialog__status">{error}</p>}
+      {loading && <WorkflowSkeleton />}
+      {message !== null && (
+        <p className="comfy-workflow-dialog__message" role={error ? "alert" : undefined}>
+          {message}
+        </p>
+      )}
 
       {!loading && !error && selected && (
-        <div className="comfy-workflow-dialog__body">
-          {branches.length > 1 && (
-            <BranchList
-              branches={branches}
-              selectedId={selected.node_id}
-              matchedNodeId={data?.matched_node_id}
-              likelyLabel={matchLabel}
-              onSelect={setSelectedId}
-            />
-          )}
-          <BranchDetails
+        <>
+          <div className="comfy-workflow-dialog__bar">
+            <div className="comfy-workflow-dialog__output" role="group" aria-label="Output">
+              {only ? (
+                <b>{selected.label}</b>
+              ) : (
+                <>
+                  <OutputMenu
+                    branches={branches}
+                    selected={selected}
+                    matchedNodeId={data?.matched_node_id}
+                    onSelect={setSelectedId}
+                  />
+                  <span className="comfy-workflow-dialog__position">
+                    {branches.indexOf(selected) + 1} of {branches.length}
+                  </span>
+                </>
+              )}
+              <p
+                className={classNames(
+                  "comfy-workflow-dialog__statement",
+                  likely && "comfy-workflow-dialog__statement--likely",
+                )}
+              >
+                <Icon icon={likely ? iconCircleCheck : iconInfo} />
+                <span>
+                  {outputStatement(selected, {
+                    likely,
+                    only,
+                    matchedBy: data?.matched_by ?? NO_MATCHES,
+                  })}
+                </span>
+              </p>
+            </div>
+            {data?.has_editor_workflow && (
+              <CopyWorkflowButton mediaPath={mediaPath} nodeId={selected.node_id} />
+            )}
+            {onGenerate && generation && (
+              <Button
+                icon={iconWorkflow}
+                onClick={() => {
+                  // Closed first: the job sheet opens as a dialog of its own, not over this one.
+                  onClose();
+                  onGenerate({
+                    mediaPath,
+                    mediaName,
+                    nodeId: selected.node_id,
+                    generation,
+                    branch: selected,
+                  });
+                }}
+              >
+                Generate with this workflow...
+              </Button>
+            )}
+          </div>
+          <OutputView
             key={`${mediaPath}|${selected.node_id}`}
             branch={selected}
-            matchedNodeId={data?.matched_node_id}
-            likelyLabel={matchLabel}
-            onlyOutput={branches.length === 1}
+            likely={likely}
+            only={only}
             mediaPath={mediaPath}
-            canCopyWorkflow={data?.has_editor_workflow === true}
-            onGenerate={
-              onGenerate && generation
-                ? () => {
-                    // Closed first: Generate opens as a dialog of its own, not over this one.
-                    onClose();
-                    onGenerate({
-                      mediaPath,
-                      mediaName,
-                      nodeId: selected.node_id,
-                      generation,
-                      branch: selected,
-                    });
-                  }
-                : undefined
-            }
           />
-        </div>
+        </>
       )}
     </Dialog>
   );

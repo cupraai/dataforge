@@ -1,95 +1,57 @@
-import { IconButton } from "@/shared/ui/IconButton";
-import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { VISION_MODEL_QUERY_KEY } from "@/features/automation/api/visionLlm";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import { sameCardOptions } from "@/features/gallery/lib/cardOptions";
+import { useRef, useState, type ReactNode } from "react";
+import type { GalleryCardOptions } from "@/features/gallery/lib/cardOptions";
 import { formatApiError } from "@/shared/api/http";
+import { VIDEO_KEYFRAME_COUNT } from "@/shared/constants";
 import { useTabList } from "@/shared/hooks/useTabList";
-import {
-  iconFolder,
-  iconLoader2,
-  iconPalette,
-  iconPlug,
-  iconSettings,
-  iconX,
-} from "@/shared/icons";
+import { iconPlug } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { sameEditorOptions } from "@/shared/preferences/editorPreferences";
-import {
-  useUiSettings,
-  useUpdateUiSettings,
-  type UiSettings,
-} from "@/shared/preferences/uiPreferences";
-import {
-  previewThemePreference,
-  setThemePreference,
-  useThemePreference,
-} from "@/shared/theme/theme";
+import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
 import type {
   AppSettingKey,
   AppSettingsResponse,
   FolderCoverOrder,
   ProbedService,
 } from "@/shared/types";
-import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
-import { Icon } from "@/shared/ui/Icon";
-import { DialogShell } from "@/shared/ui/DialogShell";
-import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
-import { fetchAppSettings, probeService, saveAppSettings, settingsKeys } from "../api/settings";
-import {
-  buildSettingsUpdate,
-  draftFromSettings,
-  editDraftValue,
-  editedSettingKeys,
-  resetDraftValue,
-  savedText,
-  type SettingsDraft,
-} from "../lib/settingsForm";
-import { AboutSection } from "./AboutSection";
-import { ConnectionStatus, type ProbeState } from "./ConnectionStatus";
-import { EditorPreferenceSettings } from "./EditorPreferenceSettings";
-import { GalleryCardSettings } from "./GalleryCardSettings";
-import { DeleteAllJobsButton } from "./DeleteAllJobsButton";
-import { NotificationsSection } from "./NotificationsSection";
-import { RememberedDataGroup } from "./RememberedDataGroup";
-import { SettingInput } from "./SettingInput";
 import { Button } from "@/shared/ui/Button";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { DialogSelect, type DialogSelectOption } from "@/shared/ui/DialogSelect";
-import { SettingsGroup } from "./SettingsGroup";
-import { PerformanceSection } from "./PerformanceSection";
-import { SettingsPageTabs } from "./SettingsPageTabs";
-import { StorageSection } from "./StorageSection";
-import { ThemePicker } from "./ThemePicker";
+import { Dialog } from "@/shared/ui/Dialog";
+import { FieldGroup } from "@/shared/ui/Field";
+import { Icon } from "@/shared/ui/Icon";
+import { SearchInput } from "@/shared/ui/SearchInput";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { TabList } from "@/shared/ui/TabList";
+import { probeService } from "../api/settings";
+import { useAppSettings } from "../hooks/useAppSettings";
+import { savedText } from "../lib/settingsForm";
 import {
+  findSettings,
   SETTINGS_SECTIONS,
   type Group,
   type Page,
-  type PageId,
-  type Section,
-  type SectionId,
+  type SettingHit,
   type SettingsPageTarget,
 } from "../lib/settingsSections";
+import { AboutSection } from "./AboutSection";
+import { ConnectionStatus, type ProbeState } from "./ConnectionStatus";
+import { DeleteAllJobsRow } from "./DeleteAllJobsRow";
+import { EditorPreferenceSettings } from "./EditorPreferenceSettings";
+import { GalleryCardSettings } from "./GalleryCardSettings";
+import { ModelMenu } from "./ModelMenu";
+import { NotificationsSection } from "./NotificationsSection";
+import { PerformanceSection } from "./PerformanceSection";
+import { RememberedDataGroup } from "./RememberedDataGroup";
+import { SettingInput } from "./SettingInput";
+import { SettingsGroup } from "./SettingsGroup";
+import { StorageSection } from "./StorageSection";
+import { ThemePicker } from "./ThemePicker";
 
 const SECTION_IDS = SETTINGS_SECTIONS.map((entry) => entry.id);
 
-const FOLDER_COVER_OPTIONS: DialogSelectOption<FolderCoverOrder>[] = [
-  { value: "oldest", title: "Oldest created" },
-  { value: "newest", title: "Newest created" },
-  { value: "starred", title: "Starred" },
+const FOLDER_COVER_OPTIONS: { value: FolderCoverOrder; label: string }[] = [
+  { value: "oldest", label: "Oldest created" },
+  { value: "newest", label: "Newest created" },
+  { value: "starred", label: "Starred" },
 ];
-
-const keysOf = (page: Page): AppSettingKey[] => page.groups.flatMap((group) => group.rows.flat());
-
-/** Where a setting lives, so a refused value can be shown. */
-const HOME_OF = Object.fromEntries(
-  SETTINGS_SECTIONS.flatMap((entry) =>
-    entry.pages.flatMap((page) => keysOf(page).map((key) => [key, [entry.id, page.id]])),
-  ),
-) as Record<AppSettingKey, [SectionId, PageId]>;
 
 const PROBE_URL_KEY: Record<ProbedService, AppSettingKey> = {
   vision: "vision_base_url",
@@ -107,19 +69,20 @@ const PROBE_OF: Partial<Record<AppSettingKey, ProbedService>> = {
   fizgig_base_url: "fizgig",
 };
 
-interface LoadedSettings {
-  settings: AppSettingsResponse;
-  draft: SettingsDraft;
-}
+const FULL_HD_MEGAPIXELS = (1920 * 1080) / 1024 ** 2;
 
-type LoadState =
-  | { status: "loading" }
-  | { status: "failed"; message: string }
-  | ({ status: "ready" } & LoadedSettings);
-
-interface SaveError {
-  key?: AppSettingKey;
-  message: string;
+/** What the video budgets come to for a clip as long as the model ever looks at. */
+function videoBudgetNote(settings: AppSettingsResponse): string {
+  const wanted = settings.video_keyframes_per_second.value * 15 + 2;
+  const frames = Math.min(
+    Math.max(wanted, VIDEO_KEYFRAME_COUNT),
+    settings.video_max_keyframes.value,
+  );
+  const budget = settings.video_frame_max_pixels.value / 1024 ** 2;
+  return (
+    `A 15-second clip sends ${frames} frames. A 1920 × 1080 frame from a short clip is sent at ` +
+    `about ${Math.min(budget, FULL_HD_MEGAPIXELS).toFixed(2)} MP.`
+  );
 }
 
 interface SettingsDialogProps {
@@ -128,223 +91,109 @@ interface SettingsDialogProps {
   initialPage?: SettingsPageTarget;
 }
 
+/** Every setting of the app. A change acts and is saved at once; there is nothing to confirm. */
 export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
-  const queryClient = useQueryClient();
-  // Each opening waits for fresh settings; the draft keeps that response as its baseline.
-  const settingsQuery = useQuery({
-    queryKey: settingsKeys.app,
-    queryFn: ({ signal }) => fetchAppSettings(signal),
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-  });
-  const [loaded, setLoaded] = useState<LoadedSettings | null>(null);
-  if (
-    !loaded &&
-    settingsQuery.isFetchedAfterMount &&
-    !settingsQuery.isError &&
-    settingsQuery.data
-  ) {
-    setLoaded({ settings: settingsQuery.data, draft: draftFromSettings(settingsQuery.data) });
-  }
-  const state: LoadState = loaded
-    ? { status: "ready", ...loaded }
-    : settingsQuery.isError
-      ? { status: "failed", message: formatApiError(settingsQuery.error) }
-      : { status: "loading" };
-
-  const save = useMutation({
-    mutationFn: saveAppSettings,
-    onSuccess: (saved) => {
-      queryClient.setQueryData(settingsKeys.app, saved);
-      // The kept answers may describe another server or retention window now.
-      queryClient.removeQueries({ queryKey: VISION_MODEL_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["comfy-presets"] });
-      void queryClient.invalidateQueries({ queryKey: jobKeys.external });
-      void queryClient.invalidateQueries({ queryKey: jobKeys.live });
-    },
-  });
-  const savedTheme = useThemePreference();
-  const [theme, setTheme] = useState(savedTheme);
-  const {
-    galleryCards: savedCards,
-    editor: savedEditor,
-    hideHiddenFolders: savedHideHidden,
-    folderCover: savedFolderCover,
-    desktopNotifications: savedDesktop,
-    desktopNotificationLevel: savedDesktopLevel,
-  } = useUiSettings();
-  const [cards, setCards] = useState(savedCards);
-  const [hideHidden, setHideHidden] = useState(savedHideHidden);
-  const [folderCover, setFolderCover] = useState(savedFolderCover);
-  const [desktop, setDesktop] = useState(savedDesktop);
-  const [desktopLevel, setDesktopLevel] = useState(savedDesktopLevel);
-  const saving = save.isPending;
-  const [editor, setEditor] = useState(savedEditor);
-  const updateUiSettings = useUpdateUiSettings();
-  const [section, setSection] = useState<SectionId>(initialPage?.section ?? "appearance");
-  const [openPages, setOpenPages] = useState<Partial<Record<SectionId, PageId>>>(() =>
-    initialPage ? { [initialPage.section]: initialPage.page } : {},
+  const { settings, loadError, refusals, save, reset, clearRefusal } = useAppSettings();
+  const ui = useUiSettings();
+  const updateUi = useUpdateUiSettings();
+  const [target, setTarget] = useState<SettingsPageTarget>(
+    initialPage ?? { section: "appearance", page: "appearance" },
   );
-  const [error, setError] = useState<SaveError | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
+  const [query, setQuery] = useState("");
+  const [openedHit, setOpenedHit] = useState<SettingHit | null>(null);
   const [probes, setProbes] = useState<Partial<Record<ProbedService, ProbeState>>>({});
   const probeTokensRef = useRef(new Map<ProbedService, number>());
-  const tabs = useTabList(SECTION_IDS, section, setSection, "vertical");
-  const active = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0];
-  const pageOf = (entry: Section) =>
-    entry.pages.find((page) => page.id === openPages[entry.id]) ?? entry.pages[0];
-  // Every page stays mounted, so data that is costly to read waits until its page is shown.
-  const isShown = (page: Page) =>
-    SETTINGS_SECTIONS.some((entry) => entry.id === section && pageOf(entry).id === page.id);
-  const showPage = (entry: SectionId, page: PageId) =>
-    setOpenPages((current) => ({ ...current, [entry]: page }));
-
-  const themeEdited = theme !== savedTheme;
-  const cardsEdited = !sameCardOptions(cards, savedCards);
-  const hideHiddenEdited = hideHidden !== savedHideHidden;
-  const folderCoverEdited = folderCover !== savedFolderCover;
-  const editorEdited = !sameEditorOptions(editor, savedEditor);
-  const desktopEdited = desktop !== savedDesktop || desktopLevel !== savedDesktopLevel;
-  const uiUpdate: Partial<UiSettings> = {
-    ...(cardsEdited && { galleryCards: cards }),
-    ...(hideHiddenEdited && { hideHiddenFolders: hideHidden }),
-    ...(folderCoverEdited && { folderCover }),
-    ...(editorEdited && { editor }),
-    ...(desktopEdited && { desktopNotifications: desktop, desktopNotificationLevel: desktopLevel }),
-  };
-
-  useEffect(() => {
-    previewThemePreference(themeEdited ? theme : null);
-    return () => previewThemePreference(null);
-  }, [theme, themeEdited]);
-
-  const editedKeys = state.status === "ready" ? editedSettingKeys(state.settings, state.draft) : [];
-  const editedCount =
-    editedKeys.length +
-    [
-      themeEdited,
-      cardsEdited,
-      hideHiddenEdited,
-      folderCoverEdited,
-      editorEdited,
-      desktopEdited,
-    ].filter(Boolean).length;
+  /** Text typed but not saved yet, which a connection test must already use. */
+  const typedRef = useRef<Partial<Record<AppSettingKey, string>>>({});
   const [confirmingJobDelete, setConfirmingJobDelete] = useState(false);
-  const discard = useDiscardChanges({
-    unsavedChanges: editedCount > 0,
-    busy: saving,
-    onNavigationDiscard: onClose,
-  });
-  const requestClose = () => {
-    void discard.request(onClose);
-  };
-  const isPageEdited = (page: Page) => {
-    if (page.id === "appearance") return themeEdited;
-    if (page.id === "gallery") return cardsEdited || hideHiddenEdited || folderCoverEdited;
-    if (page.id === "editor") return editorEdited;
-    if (page.id === "notifications") return desktopEdited;
-    return keysOf(page).some((key) => editedKeys.includes(key));
-  };
-  const isSectionEdited = (entry: Section) => entry.pages.some(isPageEdited);
 
-  const updateDraft = (next: SettingsDraft) => {
-    setLoaded((current) => current && { ...current, draft: next });
-    setError(null);
-  };
+  const section =
+    SETTINGS_SECTIONS.find((entry) => entry.id === target.section) ?? SETTINGS_SECTIONS[0];
+  const page = section.pages.find((entry) => entry.id === target.page) ?? section.pages[0];
 
-  const editField = (key: AppSettingKey, value: string) => {
-    if (state.status !== "ready") return;
-    updateDraft(editDraftValue(state.draft, key, value));
-    const stale = PROBE_OF[key];
-    if (stale) {
-      probeTokensRef.current.set(stale, (probeTokensRef.current.get(stale) ?? 0) + 1);
-      setProbes((current) => {
-        const next = { ...current };
-        delete next[stale];
-        return next;
-      });
-    }
+  const sectionTabs = useTabList(
+    SECTION_IDS,
+    section.id,
+    (id) => {
+      const next = SETTINGS_SECTIONS.find((entry) => entry.id === id)!;
+      setTarget({ section: id, page: next.pages[0].id });
+    },
+    "vertical",
+  );
+  const pageTabs = useTabList(
+    section.pages.map((entry) => entry.id),
+    page.id,
+    (id) => setTarget({ section: section.id, page: id }),
+  );
+  const hits = query.trim() ? findSettings(query) : null;
+
+  const dropProbe = (key: AppSettingKey) => {
+    const service = PROBE_OF[key];
+    if (!service) return;
+    probeTokensRef.current.set(service, (probeTokensRef.current.get(service) ?? 0) + 1);
+    setProbes(({ [service]: _stale, ...rest }) => rest);
   };
 
   const testConnection = async (service: ProbedService) => {
-    if (state.status !== "ready") return;
-    const { draft } = state;
+    if (!settings) return;
+    const textOf = (key: AppSettingKey) => typedRef.current[key] ?? savedText(settings[key]);
     const token = (probeTokensRef.current.get(service) ?? 0) + 1;
     probeTokensRef.current.set(service, token);
     setProbes((current) => ({ ...current, [service]: { status: "testing" } }));
+    let next: ProbeState;
     try {
       const result = await probeService({
         service,
-        base_url: draft.values[PROBE_URL_KEY[service]],
-        api_key: service === "vision" ? draft.values.vision_api_key.trim() || null : null,
+        base_url: textOf(PROBE_URL_KEY[service]).trim(),
+        api_key: service === "vision" ? textOf("vision_api_key").trim() || null : null,
       });
-      if (probeTokensRef.current.get(service) !== token) return;
-      setProbes((current) => ({ ...current, [service]: { status: "done", result } }));
-    } catch (probeError) {
-      if (probeTokensRef.current.get(service) !== token) return;
-      setProbes((current) => ({
-        ...current,
-        [service]: { status: "failed", message: formatApiError(probeError) },
-      }));
+      next = { status: "done", result };
+    } catch (error) {
+      next = { status: "failed", message: formatApiError(error) };
     }
+    if (probeTokensRef.current.get(service) !== token) return;
+    setProbes((current) => ({ ...current, [service]: next }));
   };
 
-  const handleSave = async () => {
-    const built =
-      state.status === "ready" ? buildSettingsUpdate(state.settings, state.draft) : { update: {} };
-    if ("error" in built) {
-      const [home, page] = HOME_OF[built.key];
-      setError({ key: built.key, message: built.error });
-      setSection(home);
-      showPage(home, page);
-      return;
-    }
-
-    setError(null);
-    setJustSaved(false);
-    try {
-      // Each saved part becomes the baseline, so a later failure marks only what is unsaved.
-      if (Object.keys(built.update).length > 0) {
-        const saved = await save.mutateAsync(built.update);
-        setLoaded({ settings: saved, draft: draftFromSettings(saved) });
-      }
-      if (themeEdited) setThemePreference(theme);
-      if (Object.keys(uiUpdate).length > 0) updateUiSettings(uiUpdate);
-      setJustSaved(true);
-    } catch (saveError) {
-      setError({ message: formatApiError(saveError) });
-    }
-  };
-
-  const visionProbe = probes.vision;
-  const modelSuggestions =
-    visionProbe?.status === "done" && visionProbe.result.reachable ? visionProbe.result.models : [];
-
-  const renderField = (key: AppSettingKey) => {
-    if (state.status !== "ready") return null;
-    const { settings, draft } = state;
-    return (
+  const renderField = (key: AppSettingKey) =>
+    settings && (
       <SettingInput
         key={key}
         settingKey={key}
         state={settings[key]}
-        value={draft.values[key]}
-        edited={editedKeys.includes(key)}
-        pendingReset={draft.resets.has(key)}
-        invalid={error?.key === key}
-        disabled={saving}
-        suggestions={key === "vision_model" ? modelSuggestions : undefined}
-        onChange={(value) => editField(key, value)}
-        onReset={() => updateDraft(resetDraftValue(draft, settings, key))}
-        onUndoReset={() => updateDraft(editDraftValue(draft, key, savedText(settings[key])))}
+        refusal={refusals[key]}
+        beside={
+          key === "vision_model" ? (
+            <ModelMenu
+              value={settings.vision_model.value}
+              probe={probes.vision}
+              onAsk={() => void testConnection("vision")}
+              onPick={(model) => save("vision_model", model)}
+            />
+          ) : undefined
+        }
+        onEdit={(text) => {
+          typedRef.current[key] = text;
+          clearRefusal(key);
+          dropProbe(key);
+        }}
+        onSave={(text) => {
+          // The key is never read back, so a test right after saving still needs it as typed.
+          if (key !== "vision_api_key") delete typedRef.current[key];
+          save(key, text);
+        }}
+        onReset={() => {
+          delete typedRef.current[key];
+          dropProbe(key);
+          reset([key]);
+        }}
       />
     );
-  };
 
   const renderRows = (rows: AppSettingKey[][]) =>
     rows.map((row) =>
       row.length > 1 ? (
-        <div key={row.join()} className="settings-dialog__row">
+        <div key={row.join()} className="settings-dialog__row" data-columns={row.length}>
           {row.map(renderField)}
         </div>
       ) : (
@@ -352,257 +201,234 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
       ),
     );
 
-  const renderGroup = (group: Group, action?: ReactNode) => {
-    const probe = group.probe;
-    const probeState = probe ? probes[probe] : undefined;
+  const renderGroup = (group: Group, extra?: ReactNode) => {
+    const { probe, resets } = group;
     return (
       <SettingsGroup
         key={group.title}
         title={group.title}
-        icon={group.icon}
         hint={group.hint}
         action={
-          action ??
-          (probe && (
+          resets && (
             <Button
               size="xs"
+              variant="text"
+              aria-label={`Reset ${group.title}`}
+              disabled={!resets.some((key) => settings?.[key].source === "saved")}
+              onClick={() => reset(resets.filter((key) => settings?.[key].source === "saved"))}
+            >
+              Reset
+            </Button>
+          )
+        }
+      >
+        {renderRows(group.rows)}
+        {probe && (
+          <div className="settings-dialog__probe">
+            <Button
               icon={iconPlug}
-              busy={probeState?.status === "testing"}
-              disabled={saving}
+              busy={probes[probe]?.status === "testing"}
               onClick={() => void testConnection(probe)}
             >
               Test connection
             </Button>
-          ))
-        }
-      >
-        {probeState && <ConnectionStatus state={probeState} />}
-        {renderRows(group.rows)}
+            <ConnectionStatus state={probes[probe]} />
+          </div>
+        )}
+        {extra}
       </SettingsGroup>
     );
   };
 
-  const renderPage = (page: Page) => {
-    if (page.id === "appearance") {
-      return (
-        <SettingsGroup
-          title="Color scheme"
-          icon={iconPalette}
-          hint="System switches between light and dark along with your OS."
-        >
-          <ThemePicker value={theme} disabled={saving} onChange={setTheme} />
-        </SettingsGroup>
-      );
-    }
-    if (page.id === "gallery") {
-      return (
-        <>
-          <GalleryCardSettings value={cards} disabled={saving} onChange={setCards} />
-          <SettingsGroup
-            title="Folders"
-            icon={iconFolder}
-            hint="Which folders DataForge lists, and what their cards show."
-          >
-            <Checkbox
-              label="Show hidden folders"
-              hint="Folders named with a leading dot, or marked hidden by the system."
-              checked={!hideHidden}
-              disabled={saving}
-              onChange={(show) => setHideHidden(!show)}
-            />
-            <div className="settings-dialog__row">
-              <DialogSelect
-                label="Folder mosaic"
-                value={folderCover}
-                options={FOLDER_COVER_OPTIONS}
-                disabled={saving}
-                onChange={setFolderCover}
-              />
-            </div>
-          </SettingsGroup>
-        </>
-      );
-    }
-    if (page.id === "editor") {
-      return <EditorPreferenceSettings value={editor} disabled={saving} onChange={setEditor} />;
-    }
-    if (page.id === "notifications") {
-      return (
-        <NotificationsSection
-          desktop={desktop}
-          level={desktopLevel}
-          disabled={saving}
-          onDesktopChange={setDesktop}
-          onLevelChange={setDesktopLevel}
-        />
-      );
-    }
-    if (page.id === "about") {
-      return (
-        <AboutSection
-          settings={state.status === "ready" ? state.settings : null}
-          visible={section === "about"}
-        />
-      );
-    }
-    if (page.id === "performance") {
-      return <PerformanceSection visible={isShown(page)} />;
-    }
-    if (state.status === "loading") {
-      return (
-        <p className="settings-dialog__status" role="status">
-          <Icon icon={iconLoader2} spin className="settings-dialog__status-icon" />
-          Loading settings...
-        </p>
-      );
-    }
-    if (state.status === "failed") {
+  const renderServerPage = (entry: Page) => {
+    if (loadError) {
       return (
         <p className="dialog__error" role="alert">
-          {state.message}
+          {loadError}
         </p>
       );
     }
-    if (page.id === "storage") {
+    if (!settings) return null;
+    if (entry.id === "storage") {
       return (
-        <StorageSection visible={isShown(page)} disabled={saving}>
-          {renderRows(page.groups[0].rows)}
+        <StorageSection limitMb={settings.thumbnail_cache_max_mb.value}>
+          {renderRows(entry.groups[0].rows)}
         </StorageSection>
       );
     }
-    const groups = page.groups.map((group) => renderGroup(group));
-    if (page.id === "data") {
+    if (entry.id === "data") {
       return (
         <>
           {renderGroup(
-            page.groups[0],
-            <DeleteAllJobsButton
-              visible={isShown(page)}
-              disabled={saving}
+            entry.groups[0],
+            <DeleteAllJobsRow
               confirming={confirmingJobDelete}
               onConfirmingChange={setConfirmingJobDelete}
             />,
           )}
-          <RememberedDataGroup visible={isShown(page)} disabled={saving} />
+          <RememberedDataGroup />
         </>
       );
     }
-    return page.columns ? <div className="settings-dialog__columns">{groups}</div> : groups;
+    const groups = entry.groups.map((group) =>
+      renderGroup(
+        group,
+        group.title === "Video" ? (
+          <p className="settings-dialog__note">{videoBudgetNote(settings)}</p>
+        ) : undefined,
+      ),
+    );
+    return entry.columns ? <div className="settings-dialog__columns">{groups}</div> : groups;
+  };
+
+  const renderPage = (entry: Page) => {
+    switch (entry.id) {
+      case "appearance":
+        return (
+          <SettingsGroup
+            title="Color scheme"
+            hint="System follows your computer between light and dark."
+          >
+            <ThemePicker />
+          </SettingsGroup>
+        );
+      case "gallery":
+        return (
+          <>
+            <GalleryCardSettings
+              value={ui.galleryCards}
+              onChange={(galleryCards: GalleryCardOptions) => updateUi({ galleryCards })}
+            />
+            <SettingsGroup
+              title="Folders"
+              hint="Which folders are listed, and what their previews show."
+            >
+              <Checkbox
+                variant="switch"
+                label="Show hidden folders"
+                hint="Folders named with a leading dot, or marked hidden by the system."
+                checked={!ui.hideHiddenFolders}
+                onChange={(show) => updateUi({ hideHiddenFolders: !show })}
+              />
+              <FieldGroup label="Folder mosaic">
+                <SegmentedControl
+                  label="Folder mosaic"
+                  value={ui.folderCover}
+                  options={FOLDER_COVER_OPTIONS}
+                  onChange={(folderCover) => updateUi({ folderCover })}
+                />
+              </FieldGroup>
+            </SettingsGroup>
+          </>
+        );
+      case "editor":
+        return (
+          <EditorPreferenceSettings value={ui.editor} onChange={(editor) => updateUi({ editor })} />
+        );
+      case "notifications":
+        return (
+          <NotificationsSection
+            desktop={ui.desktopNotifications}
+            level={ui.desktopNotificationLevel}
+            onDesktopChange={(desktopNotifications) => updateUi({ desktopNotifications })}
+            onLevelChange={(desktopNotificationLevel) => updateUi({ desktopNotificationLevel })}
+          />
+        );
+      case "about":
+        return <AboutSection settings={settings ?? null} />;
+      case "performance":
+        return <PerformanceSection />;
+      default:
+        return renderServerPage(entry);
+    }
   };
 
   return (
-    <DialogShell
-      block="settings-dialog"
-      label="Settings"
-      onClose={requestClose}
-      busy={saving}
-      suspended={discard.confirming || confirmingJobDelete}
-      scrollLock="settings-dialog-open"
-      backdropLabel="Close settings"
+    <Dialog
+      title="Settings"
+      panelClassName="settings-dialog"
+      suspended={confirmingJobDelete}
+      onClose={onClose}
     >
-      <aside className="settings-dialog__sidebar">
-        <p className="settings-dialog__brand">
-          <Icon icon={iconSettings} className="settings-dialog__brand-icon" />
-          Settings
-        </p>
-        <nav {...tabs.tabListProps} aria-label="Settings sections" className="settings-dialog__nav">
-          {SETTINGS_SECTIONS.map((entry) => (
-            <button
-              key={entry.id}
-              {...tabs.tabProps(entry.id)}
-              className={classNames(
-                "settings-dialog__tab",
-                entry.id === section && "settings-dialog__tab--active",
-              )}
-            >
-              <span className="settings-dialog__tab-icon-wrap">
-                <Icon icon={entry.icon} className="settings-dialog__tab-icon" />
-              </span>
-              <span className="settings-dialog__tab-text">
-                <span className="settings-dialog__tab-label">{entry.label}</span>
-                <span className="settings-dialog__tab-caption">{entry.caption}</span>
-              </span>
-              {isSectionEdited(entry) && (
-                <span className="settings-dialog__tab-dot" aria-label="Unsaved" />
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="settings-dialog__shortcuts">
-          <p className="settings-dialog__shortcut">
-            <ShortcutKeys shortcut={SHORTCUTS.settings} />
-            opens settings
-          </p>
-          <p className="settings-dialog__shortcut">
-            <ShortcutKeys shortcut={SHORTCUTS.shortcuts} />
-            lists every shortcut
-          </p>
-        </div>
-      </aside>
-
-      <div className="settings-dialog__main">
-        <header className="settings-dialog__header">
-          <h2 className="settings-dialog__title">{active.label}</h2>
-          <IconButton
-            icon={iconX}
-            label="Close settings"
-            className="settings-dialog__close"
-            onClick={requestClose}
-            disabled={saving}
-            tooltip={false}
+      <div className="settings-dialog__layout">
+        <div className="settings-dialog__side">
+          <SearchInput
+            label="Find a setting"
+            placeholder="Find a setting"
+            className="settings-dialog__search"
+            value={query}
+            onChange={setQuery}
           />
-        </header>
-
-        {SETTINGS_SECTIONS.map((entry) => (
-          <div key={entry.id} {...tabs.panelProps(entry.id)} className="settings-dialog__pane">
-            {entry.pages.length > 1 ? (
-              <SettingsPageTabs
-                label={entry.label}
-                pages={entry.pages}
-                active={pageOf(entry).id}
-                isEdited={isPageEdited}
-                onSelect={(page) => showPage(entry.id, page)}
-                renderPage={renderPage}
-              />
-            ) : (
-              <div className="settings-dialog__body">{renderPage(entry.pages[0])}</div>
-            )}
-          </div>
-        ))}
-
-        <footer className="settings-dialog__footer">
-          <p
-            className={classNames(
-              "settings-dialog__footer-status",
-              (error || editedCount > 0) && "settings-dialog__footer-status--pending",
-              error && "settings-dialog__footer-status--error",
-            )}
-            role={error ? "alert" : justSaved && editedCount === 0 ? "status" : undefined}
-          >
-            {error
-              ? error.message
-              : editedCount > 0
-                ? `${editedCount} unsaved ${editedCount === 1 ? "change" : "changes"}`
-                : justSaved
-                  ? "Settings saved. They apply right away, without a restart."
-                  : "Changes apply right away, without a restart."}
-          </p>
-          <div className="settings-dialog__actions">
-            <Button disabled={saving} onClick={requestClose}>
-              Close
-            </Button>
-            <Button
-              variant="primary"
-              busy={saving}
-              disabled={editedCount === 0}
-              onClick={() => void handleSave()}
+          {hits ? (
+            <div className="settings-dialog__nav" role="group" aria-label="Settings found">
+              {hits.map((hit) => (
+                <button
+                  key={`${hit.page}-${hit.label}`}
+                  type="button"
+                  className={classNames(
+                    "settings-dialog__entry settings-dialog__entry--hit",
+                    hit === openedHit && "settings-dialog__entry--active",
+                  )}
+                  aria-current={hit === openedHit || undefined}
+                  onClick={() => {
+                    setTarget({ section: hit.section, page: hit.page });
+                    setOpenedHit(hit);
+                  }}
+                >
+                  <Icon icon={hit.icon} className="settings-dialog__entry-icon" />
+                  <span>
+                    {hit.label}
+                    <span className="settings-dialog__entry-where">{hit.where}</span>
+                  </span>
+                </button>
+              ))}
+              {hits.length === 0 && (
+                <p className="settings-dialog__none" role="status">
+                  No setting matches.
+                </p>
+              )}
+            </div>
+          ) : (
+            <nav
+              {...sectionTabs.tabListProps}
+              aria-label="Settings sections"
+              className="settings-dialog__nav"
             >
-              {saving ? "Saving..." : "Save"}
-            </Button>
+              {SETTINGS_SECTIONS.map((entry) => (
+                <button
+                  key={entry.id}
+                  {...sectionTabs.tabProps(entry.id)}
+                  className={classNames(
+                    "settings-dialog__entry",
+                    entry.id === section.id && "settings-dialog__entry--active",
+                  )}
+                >
+                  <Icon icon={entry.icon} className="settings-dialog__entry-icon" />
+                  {entry.label}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        <div {...sectionTabs.panelProps(section.id)} className="settings-dialog__main">
+          {section.pages.length > 1 && (
+            <TabList
+              tabs={pageTabs}
+              label={section.label}
+              item={(id) => ({ label: section.pages.find((entry) => entry.id === id)!.label })}
+              className="settings-dialog__tabs"
+            />
+          )}
+          <div
+            key={page.id}
+            {...(section.pages.length > 1 && pageTabs.panelProps(page.id))}
+            className="settings-dialog__page"
+          >
+            {renderPage(page)}
           </div>
-        </footer>
+        </div>
       </div>
-      {discard.promptProps && <DiscardChangesDialog {...discard.promptProps} />}
-    </DialogShell>
+    </Dialog>
   );
 }

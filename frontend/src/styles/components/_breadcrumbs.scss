@@ -1,128 +1,18 @@
-@use "../abstracts/mixins" as *;
-
 .breadcrumbs {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-
-  &__actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.125rem;
-    flex-shrink: 0;
-    margin-left: auto;
-  }
-
-  &__list {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.125rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    min-width: 0;
-  }
-
-  &__item {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-
-    // Opening a subfolder adds the last crumb; it slides in after the separator.
-    &:last-child {
-      @include motion-safe {
-        animation: crumb-enter var(--duration-moderate) var(--ease-emphasized);
-      }
-    }
-  }
-
   &__menu {
     position: relative;
     display: inline-flex;
     align-items: center;
   }
 
-  &__sep-btn {
-    @include text-btn;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    padding: 0.125rem;
-  }
-
-  &__sep {
-    @include icon-block;
-    @include icon-size(var(--icon-size-base));
-    color: var(--text-subtle);
-    user-select: none;
-    transition: transform var(--transition);
-
-    &--open {
-      transform: rotate(90deg);
-    }
-  }
-
   &__menu-panel {
     min-width: min(13rem, calc(100vw - 2rem));
-    // About ten rows, so a folder with hundreds of children stays a menu. Set here so the placement
-    // pass measures a settled panel.
+    // About ten rows, so a long list of drives stays a menu. Set here so the placement pass
+    // measures a settled panel.
     max-height: 20rem;
   }
 
   &__drive-label {
     color: var(--text-subtle);
-  }
-
-  &__menu-status {
-    margin: 0;
-    padding: 0.375rem 0.5625rem;
-    color: var(--text-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-  }
-
-  &__link,
-  &__current {
-    max-width: 14rem;
-    padding: 0.125rem 0.3125rem;
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-    @include truncate;
-  }
-
-  &__link {
-    @include text-btn;
-    font-weight: var(--font-medium);
-  }
-
-  &__current {
-    color: var(--text);
-    font-weight: var(--font-semibold);
-
-    &--not-found {
-      color: var(--danger);
-      text-decoration: line-through;
-    }
-  }
-
-  // A gallery of its own, like Starred, named in place of a folder path.
-  // Holds the row the crumbs' small action buttons give a folder, so the toolbar stays put.
-  &__view {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-height: var(--control-height-sm);
-
-    svg {
-      flex-shrink: 0;
-      color: var(--star);
-      fill: currentColor;
-    }
   }
 }

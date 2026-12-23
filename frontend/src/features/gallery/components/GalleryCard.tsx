@@ -6,12 +6,12 @@ import {
   iconAudioLines,
   iconCheck,
   iconCopyCheck,
-  iconMessageDashed,
+  iconCircleDashed,
   iconMessageSquareWarning,
   iconOctagonAlert,
   iconPencil,
   iconPlay,
-  iconColumns2,
+  iconSquareSplitHorizontal,
   iconStamp,
   iconStar,
   iconTriangleAlert,
@@ -36,7 +36,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import { formatDurationSeconds, formatMegapixels } from "@/shared/lib/format";
 import { CardBadge, type CardBadgeVariant } from "./CardBadge";
-import { hasQualityFindings, worstQualitySeverity } from "@/features/gallery/lib/quality";
+import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import { GalleryCardActions } from "./GalleryCardActions";
 import { GalleryCardMedia } from "./GalleryCardMedia";
 import { Icon } from "@/shared/ui/Icon";
@@ -66,19 +66,18 @@ function stateMarksFor(item: GalleryItem): CardMark[] {
     });
   }
   if (hasQualityFindings(item)) {
-    const error = worstQualitySeverity(item.quality_findings) === "error";
-    marks.push({
-      key: "quality",
-      icon: iconOctagonAlert,
-      label: "Quality",
-      variant: error ? "quality-error" : "quality",
-    });
+    marks.push({ key: "quality", icon: iconOctagonAlert, label: "Quality", variant: "quality" });
   }
   if (item.has_duplicate_file) {
     marks.push({ key: "duplicate", icon: iconCopyCheck, label: "Duplicate", variant: "duplicate" });
   }
   if (item.has_candidate) {
-    marks.push({ key: "candidate", icon: iconColumns2, label: "Candidate", variant: "candidate" });
+    marks.push({
+      key: "candidate",
+      icon: iconSquareSplitHorizontal,
+      label: "Candidate",
+      variant: "candidate",
+    });
   }
   if (item.has_backup) {
     marks.push({ key: "edited", icon: iconPencil, label: "Edited", variant: "edited" });
@@ -123,7 +122,7 @@ export const GalleryCard = memo(function GalleryCard({
   onSelect,
   onOpenFocus,
   displayMode = "large",
-  captionLines = displayMode === "small" ? 0 : DEFAULT_CARD_OPTIONS.largeCaptionLines,
+  captionLines = displayMode === "small" ? 0 : DEFAULT_CARD_OPTIONS.captionLines,
   showMegapixels = true,
   showAspectRatio = false,
   badges = DEFAULT_CARD_OPTIONS.badges,
@@ -136,7 +135,7 @@ export const GalleryCard = memo(function GalleryCard({
   onAction,
 }: GalleryCardProps) {
   const captionDisplay = getCardCaptionDisplay(item);
-  const statusIcon = captionDisplay?.variant === "warning" ? iconTriangleAlert : iconMessageDashed;
+  const statusIcon = captionDisplay?.variant === "warning" ? iconTriangleAlert : iconCircleDashed;
   const itemIsVideo = isVideo(item);
   const itemIsGif = isGif(item);
   const itemIsAudio = isAudio(item);
@@ -227,6 +226,7 @@ export const GalleryCard = memo(function GalleryCard({
             className={classNames(
               "card__media",
               (item.width ?? 0) > 0 && (item.height ?? 0) > 0 && "card__media--fitted",
+              itemIsAudio && "card__media--audio",
             )}
           >
             <GalleryCardMedia item={item} previewing={previewing} />

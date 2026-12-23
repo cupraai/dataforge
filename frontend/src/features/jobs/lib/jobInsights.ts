@@ -1,5 +1,5 @@
 import { formatCount, formatModifiedAt, formatRelativeTime } from "@/shared/lib/format";
-import type { Job } from "@/shared/types";
+import type { Job, JobType } from "@/shared/types";
 import { cancelledCountFromStats, failedCountFromStats, SKIPPED_STATUSES } from "./jobFileResults";
 import { isUnseenJob, jobFinishedMs } from "./jobSeen";
 import {
@@ -8,6 +8,12 @@ import {
   jobElapsedSeconds,
   parseJobTimestamp,
 } from "./jobs";
+
+function skippedCountFromStats(stats: Record<string, number> | undefined): number {
+  return Object.entries(stats ?? {})
+    .filter(([key]) => SKIPPED_STATUSES.has(key))
+    .reduce((total, [, count]) => total + (count || 0), 0);
+}
 
 export interface JobOutcomeMix {
   done: number;
@@ -36,15 +42,93 @@ export function jobOutcomeMix(job: Job): JobOutcomeMix | null {
 
   const failed = failedCountFromStats(job.stats);
   const notRun = cancelledCountFromStats(job.stats);
-  const skipped = Object.entries(job.stats ?? {})
-    .filter(([key]) => SKIPPED_STATUSES.has(key))
-    .reduce((total, [, count]) => total + (count || 0), 0);
+  const skipped = skippedCountFromStats(job.stats);
   // Some jobs count the interrupted file as processed; it is already in `notRun`.
   const reached = job.total > 0 ? Math.min(job.processed, job.total - notRun) : job.processed;
   const done = Math.max(0, reached - failed - skipped);
 
   if (done + skipped + failed + notRun === 0) return null;
   return { done, skipped, failed, notRun };
+}
+
+/** The outcome of a finished job, or a running one's so far with the rest still to come. */
+export function jobMix(job: Job): JobOutcomeMix | null {
+  if (job.status !== "running") return jobOutcomeMix(job);
+  if (job.total <= 0) return null;
+
+  const failed = failedCountFromStats(job.stats);
+  const skipped = skippedCountFromStats(job.stats);
+  const reached = Math.min(job.processed, job.total);
+  return {
+    done: Math.max(0, reached - failed - skipped),
+    skipped,
+    failed,
+    notRun: Math.max(0, job.total - Math.max(reached, failed + skipped)),
+  };
+}
+
+export type JobStateTone = "active" | "warning" | "danger" | "muted";
+
+/** The word at the end of a card's title row. */
+export function jobState(job: Job): { label: string; tone: JobStateTone } {
+  const status = job.effective_status;
+  if (status === "queued") return { label: "Queued", tone: "muted" };
+  if (status === "running") return { label: "Running", tone: "active" };
+  if (status === "cancelled") return { label: "Cancelled", tone: "muted" };
+  if (status === "failed") return { label: "Failed", tone: "danger" };
+  if (status === "interrupted") return { label: "Interrupted", tone: "danger" };
+
+  const failed = failedCountFromStats(job.stats);
+  if (failed > 0) return { label: `${formatCount(failed)} failed`, tone: "warning" };
+  if (job.warning) return { label: "Warnings", tone: "warning" };
+  return { label: "Done", tone: "muted" };
+}
+
+/** What a job did to the files it finished: the noun it counts, and the verb. */
+const DONE_WORDS: Record<JobType, readonly ["file" | "caption", string]> = {
+  auto_caption: ["file", "captioned"],
+  set_captions: ["file", "captioned"],
+  replace_captions: ["caption", "changed"],
+  edit_captions: ["caption", "rewritten"],
+  check_caption_rules: ["caption", "checked"],
+  verify_captions: ["caption", "checked"],
+  find_duplicates: ["file", "compared"],
+  check_quality: ["file", "checked"],
+  auto_adjust: ["file", "adjusted"],
+  resize: ["file", "resized"],
+  trim_video: ["file", "shortened"],
+  split_video: ["file", "split"],
+  watermark: ["file", "marked"],
+  batch_rename: ["file", "renamed"],
+  strip_metadata: ["file", "stripped"],
+  backup_captions: ["caption", "copied"],
+  restore_captions: ["caption", "restored"],
+  comfy_run: ["file", "processed"],
+  comfy_showcase: ["file", "made"],
+};
+
+/** "19 files resized, 9 skipped", or what a check found. */
+export function jobOutcomeSentence(job: Job): string {
+  const mix = jobOutcomeMix(job);
+  const [noun, verb] = DONE_WORDS[job.job_type];
+  const headline = jobHeadline(job);
+  const parts: string[] = [];
+  if (headline) parts.push(headline);
+  else if (mix && mix.done > 0) {
+    parts.push(`${plural(mix.done, noun)} ${job.generates ? "made" : verb}`);
+  }
+  if (mix) {
+    // The first count names what it counts.
+    const add = (count: number, word: string) => {
+      if (count > 0) {
+        parts.push(`${parts.length > 0 ? formatCount(count) : plural(count, "file")} ${word}`);
+      }
+    };
+    add(mix.skipped, "skipped");
+    add(mix.failed, "failed");
+    add(mix.notRun, "not run");
+  }
+  return parts.length > 0 ? parts.join(", ") : "Nothing was changed";
 }
 
 /** The one fact beyond the file mix; a clean result only for a completed scan. */
@@ -103,21 +187,21 @@ export interface JobWhen {
   title: string | null;
 }
 
-/** "Finished 5 minutes ago", or when it started while it runs. */
+/** "5 minutes ago" once finished, else when it started or was queued. */
 export function jobWhenLabel(job: Job, nowMs = Date.now()): JobWhen | null {
   const finishedMs = jobFinishedMs(job);
   const startedMs = parseJobTimestamp(job.started_at);
   const [verb, ms] =
     finishedMs !== null
-      ? ["Finished", finishedMs]
+      ? ["", finishedMs]
       : job.status === "queued" || startedMs === null
-        ? ["Queued", parseJobTimestamp(job.created_at)]
-        : ["Started", startedMs];
+        ? ["queued ", parseJobTimestamp(job.created_at)]
+        : ["started ", startedMs];
   if (ms === null) return null;
 
   const iso = new Date(ms).toISOString();
   const relative = formatRelativeTime(iso, nowMs);
-  return relative ? { label: `${verb} ${relative}`, title: formatModifiedAt(iso) } : null;
+  return relative ? { label: `${verb}${relative}`, title: formatModifiedAt(iso) } : null;
 }
 
 export type JobSectionId =

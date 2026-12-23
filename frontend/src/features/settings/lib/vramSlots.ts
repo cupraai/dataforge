@@ -1,7 +1,7 @@
 import type { GpuProcessMemory } from "@/shared/types";
 
 /** Named parts in the VRAM bar; the rest fold into "other". One per `--chart-series-*` token. */
-export const VRAM_SLOTS = 5;
+export const VRAM_SLOTS = 3;
 
 /**
  * Keeps each process on the slot (colour and place) it first got, so two processes trading

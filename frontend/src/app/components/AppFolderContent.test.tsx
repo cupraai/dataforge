@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
@@ -70,6 +70,7 @@ beforeEach(() => {
 
 describe("AppFolderContent", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -78,7 +79,9 @@ describe("AppFolderContent", () => {
 
     const section = container.querySelector<HTMLElement>(".gallery-section");
     const headings = section?.querySelector(".gallery-list-header");
-    expect(headings).toHaveTextContent(/Name.*Caption.*Dimensions.*Length.*File size.*Modified/);
+    expect(headings).toHaveTextContent(
+      /Name.*Caption.*Characters.*Dimensions.*File size.*Modified/,
+    );
     expect(section?.querySelectorAll(".gallery-list-row")).toHaveLength(homeFolder.items.length);
   });
 
@@ -88,7 +91,9 @@ describe("AppFolderContent", () => {
     expect(container.querySelector(".gallery-list-header")).toBeNull();
   });
 
-  it("renders the picture-first folder overview for folders-only directories", () => {
+  it("renders the picture-first folder overview for folders-only directories without tooltips", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onCreateFolder = vi.fn<() => void>();
     renderContent("large", {
       items: [],
@@ -100,7 +105,12 @@ describe("AppFolderContent", () => {
 
     expect(screen.getByRole("heading", { name: "2 folders" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /New folder/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
+    const vacation = screen.getByRole("button", { name: /Vacation/ });
+    expect(vacation).toBeInTheDocument();
+
+    await user.hover(vacation);
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("offers Reset filters when filters hide every file", async () => {

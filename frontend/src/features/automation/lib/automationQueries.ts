@@ -1,9 +1,5 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import {
-  fetchComfyPresets,
-  fetchComfyWorkflowMap,
-  fetchWatermarkImageInfo,
-} from "@/features/automation/api/jobs";
+import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/features/automation/api/jobs";
 import { fetchSystemSpecs } from "@/features/automation/api/system";
 import type { ComfyWorkflowMapRequest } from "@/shared/types";
 
@@ -37,12 +33,4 @@ export function comfyWorkflowMapQueryOptions(request: ComfyWorkflowMapRequest) {
 export async function refreshComfyPresets(client: QueryClient): Promise<void> {
   await client.invalidateQueries({ queryKey: comfyPresetsQueryOptions().queryKey });
   await client.invalidateQueries({ queryKey: ["comfy-workflow-map"] });
-}
-
-/** Read by the Watermark dialog, and written from the upload's response. */
-export function watermarkImageQueryOptions() {
-  return queryOptions({
-    queryKey: ["watermark-image"],
-    queryFn: ({ signal }) => fetchWatermarkImageInfo(signal),
-  });
 }

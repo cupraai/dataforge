@@ -69,6 +69,9 @@ def run_set_captions_job(
             if current is not None:
                 return FileOutcome.counted("skipped", "Existing caption present")
 
+        if not text and current is None and reference.status != CAPTION_READ_ERROR:
+            return FileOutcome.counted("skipped", "No caption to clear")
+
         try:
             save_caption_undoably(
                 target.primary,

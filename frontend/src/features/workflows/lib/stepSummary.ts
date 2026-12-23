@@ -161,7 +161,8 @@ export function stepSummary(step: WorkflowStep): string {
     case "strip_metadata":
     case "backup_captions":
     case "restore_captions":
-    case "check_caption_rules":
       return NO_STEP_SETTINGS;
+    case "check_caption_rules":
+      return "This folder's rules";
   }
 }

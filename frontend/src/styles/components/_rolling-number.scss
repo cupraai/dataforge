@@ -35,7 +35,7 @@
     clip-path: inset(0);
 
     @include motion-safe {
-      transition: --rolling-digit var(--duration-moderate) var(--ease-spring);
+      transition: --rolling-digit var(--duration-move) var(--ease);
     }
 
     // At rest the digit is plain in-flow text, which also gives the column its width and

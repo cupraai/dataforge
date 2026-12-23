@@ -31,7 +31,7 @@ import { frameDurationFor, frameIndexAt } from "@/features/gallery/lib/frameGrid
 import { useVideoPreviewPlayback } from "@/features/gallery/hooks/useVideoPreviewPlayback";
 import { useColorAdjust, type ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
 import { useMaskRegions, type MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
-import { hasUsableDuration, formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+import { hasUsableDuration } from "@/features/gallery/lib/videoFrameCapture";
 import { useEditRun } from "@/features/gallery/hooks/useEditRun";
 import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
 import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
@@ -42,6 +42,7 @@ import type {
   VideoEditSpec,
   VideoFrameRate,
 } from "@/shared/types";
+import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useStoredStore } from "@/shared/lib/storedStore";
@@ -450,7 +451,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
 
     runEdit(
       (mediaPath) => applyVideoEdit(mediaPath, spec),
-      (name) => `Edited ${name} - ${formatFrameTime(seconds)} long.`,
+      (name) => `Edited ${name} - ${formatDurationPrecise(seconds)} long.`,
       () => setSavedSpec(spec),
     );
   }, [cancelAuto, draftRef, durationRef, revert, runEdit]);

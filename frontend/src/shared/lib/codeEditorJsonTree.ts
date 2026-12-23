@@ -34,10 +34,25 @@ export function propertyName(text: string, property: JsonNode): string | null {
   }
 }
 
+/** The `"key": value` node of `key` in an object node. */
+export function findProperty(text: string, object: JsonNode, key: string): JsonNode | null {
+  return (
+    object.getChildren("Property").find((candidate) => propertyName(text, candidate) === key) ??
+    null
+  );
+}
+
 /** The value of `key` in an object node. */
 export function propertyValue(text: string, object: JsonNode, key: string): JsonNode | null {
-  const property = object
-    .getChildren("Property")
-    .find((candidate) => propertyName(text, candidate) === key);
+  const property = findProperty(text, object, key);
   return property ? (values(property)[0] ?? null) : null;
+}
+
+/** What a finished value holds; `undefined` while it does not parse. */
+export function readValue(text: string, node: JsonNode): unknown {
+  try {
+    return JSON.parse(text.slice(node.from, node.to));
+  } catch {
+    return undefined;
+  }
 }

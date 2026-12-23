@@ -9,7 +9,7 @@ import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconCheck, iconEye } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import { ariaKeyShortcuts, SHORTCUTS, type ShortcutDefinition } from "@/shared/lib/shortcuts";
 import type { CardBadgeMode, GalleryDisplayMode } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
@@ -79,7 +79,7 @@ export function GalleryDisplayMenu({
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         role="dialog"
         label="Display"

@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AutomationActions } from "@/features/automation/lib/automationActions";
 import { openFolderInExplorer } from "@/features/folder/api/folders";
-import { BreadcrumbCrumbMenu } from "@/features/folder/components/BreadcrumbCrumbMenu";
 import { BreadcrumbDriveMenu } from "@/features/folder/components/BreadcrumbDriveMenu";
 import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
 import {
@@ -31,12 +30,12 @@ import {
   iconHeart,
   iconLoader2,
   iconPanelLeft,
-  iconPencilLine,
+  iconTextCursorInput,
   iconPlay,
   iconStickyNote,
   iconStickyNotePlus,
   iconTrash2,
-  iconUpload,
+  iconImport,
   iconZap,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -63,6 +62,8 @@ interface TopBarProps {
   onSelectTab: (tab: FolderTab) => void;
   fileCount: number;
   reviewCount: number;
+  /** Findings in the whole folder, while a selection, search or filter leaves some out. */
+  reviewTotal?: number;
   onNavigate: (path: string) => void;
   onOpenQuickActions: () => void;
   automation: AutomationActions;
@@ -235,7 +236,7 @@ function FolderMenu({
         />
         {onTriggerImport && (
           <MenuItem
-            icon={iconUpload}
+            icon={iconImport}
             label="Import files"
             disabled={folderNotFound}
             onSelect={() => {
@@ -246,7 +247,7 @@ function FolderMenu({
         )}
         {onRenameFolder && (
           <MenuItem
-            icon={iconPencilLine}
+            icon={iconTextCursorInput}
             label="Rename folder"
             onSelect={() => {
               close();
@@ -264,6 +265,7 @@ function FolderMenu({
             }}
           />
         )}
+        {siblings.length > 0 && <MenuSeparator />}
         {siblings.length > 0 && (
           <MenuGroup label={folder.parent ? "Folders beside this one" : "Folders in here"}>
             {siblings.map((sibling) => (
@@ -327,11 +329,7 @@ function RunJobSplitButton({ panel }: { panel: AutomationActions }) {
           placement="bottom-end"
           className="workspace-workflows"
         >
-          <WorkflowsMenuContent
-            actions={panel.workflows}
-            scope={panel.reviewScope}
-            close={workflowsMenu.close}
-          />
+          <WorkflowsMenuContent actions={panel.workflows} close={workflowsMenu.close} />
         </Menu>
       </div>
     </div>
@@ -349,6 +347,7 @@ export function TopBar({
   onSelectTab,
   fileCount,
   reviewCount,
+  reviewTotal,
   onNavigate,
   onOpenQuickActions,
   automation,
@@ -364,13 +363,18 @@ export function TopBar({
   const tabs = useTabList(FOLDER_TABS, activeTab, onSelectTab);
 
   const onDrive = folder ? driveRootOf(folder.path) !== null || folder.path.startsWith("/") : false;
-  const ancestors = folder ? folder.breadcrumbs.slice(0, -1) : [];
-  const collapseAncestors = ancestors.length > 2;
-  const leadingAncestor = collapseAncestors ? ancestors[0] : null;
-  const collapsedAncestors = collapseAncestors ? ancestors.slice(1, -1) : [];
-  const trailingAncestors = collapseAncestors ? [ancestors[ancestors.length - 1]] : ancestors;
+  // The drive's icon stands for its root; the other parents above the last two fold away.
+  const parents = folder ? folder.breadcrumbs.slice(0, -1) : [];
+  const root = onDrive && parents.length > 1 ? parents[0] : null;
+  const ancestors = root ? parents.slice(1) : parents;
+  const shownAncestors = ancestors.length > 2 ? ancestors.slice(-1) : ancestors;
+  const collapsedAncestors = root
+    ? ancestors.length > 2
+      ? [root, ...ancestors.slice(0, -1)]
+      : []
+    : ancestors.slice(0, ancestors.length - shownAncestors.length);
 
-  const renderAncestor = (crumb: Breadcrumb, nextPath: string | undefined) => (
+  const renderAncestor = (crumb: Breadcrumb) => (
     <span key={crumb.path} className="top-bar__ancestor">
       <button
         type="button"
@@ -381,12 +385,7 @@ export function TopBar({
       >
         {crumb.name}
       </button>
-      <BreadcrumbCrumbMenu
-        folderPath={crumb.path}
-        label={crumb.name}
-        activeChildPath={nextPath}
-        onNavigate={onNavigate}
-      />
+      <Icon icon={iconChevronRight} className="top-bar__sep" />
     </span>
   );
 
@@ -409,14 +408,10 @@ export function TopBar({
       ) : folder ? (
         <nav className="top-bar__crumbs" aria-label="Folder path">
           {onDrive && <BreadcrumbDriveMenu currentFolder={folder.path} onNavigate={onNavigate} />}
-          {leadingAncestor && renderAncestor(leadingAncestor, ancestors[1]?.path)}
           {collapsedAncestors.length > 0 && (
             <CollapsedAncestorsMenu crumbs={collapsedAncestors} onNavigate={onNavigate} />
           )}
-          {trailingAncestors.map((crumb, index) => {
-            const fullIndex = collapseAncestors ? ancestors.length - 1 : index;
-            return renderAncestor(crumb, folder.breadcrumbs[fullIndex + 1]?.path);
-          })}
+          {shownAncestors.map(renderAncestor)}
           <FolderMenu
             folder={folder}
             folderNotFound={folderNotFound}
@@ -437,6 +432,7 @@ export function TopBar({
           item={(id) => ({
             label: TAB_LABELS[id],
             count: id === "files" ? fileCount : id === "review" ? reviewCount : undefined,
+            total: id === "review" ? reviewTotal : undefined,
             countTone: id === "review" ? "attn" : undefined,
           })}
         />

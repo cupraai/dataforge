@@ -1,6 +1,6 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { Button } from "@/shared/ui/Button";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { iconX } from "@/shared/icons";
 import { variantIcons, type Toast } from "./notifications";
@@ -28,7 +28,6 @@ function NotificationToast({
   onPauseAutoDismiss,
   onResumeAutoDismiss,
 }: { toast: Toast } & Omit<NotificationContainerProps, "toasts">) {
-  const [paused, setPaused] = useState(false);
   const toastRef = useRef<HTMLDivElement>(null);
 
   // The exit folds the toast's own height away, so the stack closes up instead of jumping.
@@ -41,13 +40,11 @@ function NotificationToast({
 
   const hold = () => {
     if (toast.exiting) return;
-    setPaused(true);
     onPauseAutoDismiss(toast.id);
   };
 
   const release = () => {
     if (toast.exiting) return;
-    setPaused(false);
     onResumeAutoDismiss(toast.id);
   };
 
@@ -58,20 +55,14 @@ function NotificationToast({
         "notifications__toast",
         `notifications__toast--${toast.variant}`,
         toast.exiting && "notifications__toast--exiting",
-        paused && "notifications__toast--paused",
       )}
       role={notificationRole(toast.variant)}
-      style={
-        Number.isFinite(toast.durationMs)
-          ? ({ "--toast-duration": `${toast.durationMs}ms` } as CSSProperties)
-          : undefined
-      }
       onMouseEnter={hold}
       onMouseLeave={release}
       onFocus={hold}
       onBlur={release}
       onAnimationEnd={(event) => {
-        // The countdown bar finishes on a child and bubbles; only the toast's own exit unmounts it.
+        // A child's animation bubbles here too; only the toast's own exit unmounts it.
         if (event.currentTarget !== event.target) return;
         if (!toast.exiting) return;
 
@@ -94,6 +85,7 @@ function NotificationToast({
             onDismiss(toast.id);
           }}
           size="xs"
+          variant="text"
         >
           {toast.action.label}
         </Button>
@@ -101,18 +93,12 @@ function NotificationToast({
       <IconButton
         icon={iconX}
         label="Dismiss notification"
-        className="notifications__dismiss"
         onClick={() => onDismiss(toast.id)}
         disabled={toast.exiting}
         size="xs"
         variant="ghost"
         tooltip={false}
       />
-      {!toast.exiting && Number.isFinite(toast.durationMs) && (
-        <span className="notifications__progress" aria-hidden="true">
-          <span key={toast.count} className="notifications__progress-fill" />
-        </span>
-      )}
     </div>
   );
 }

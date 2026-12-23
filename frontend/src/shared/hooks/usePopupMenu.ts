@@ -18,7 +18,8 @@ export interface PopupMenu {
   triggerProps: PopupMenuTriggerProps;
 }
 
-function useOutsidePointerDown(
+/** Runs `onOutside` for a press anywhere but in the given elements. */
+export function useOutsidePointerDown(
   refs: RefObject<HTMLElement | null>[],
   onOutside: () => void,
   enabled: boolean,
@@ -40,6 +41,16 @@ function useOutsidePointerDown(
   }, [enabled, onOutside, refsRef]);
 }
 
+const CHOSEN = '[role^="menuitem"][aria-checked="true"], [aria-current]';
+const CONTROL = "button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]";
+
+/** The entry a menu opens on: the chosen one, else the first control. */
+function entryOf(panel: HTMLElement): HTMLElement {
+  return (
+    panel.querySelector<HTMLElement>(CHOSEN) ?? panel.querySelector<HTMLElement>(CONTROL) ?? panel
+  );
+}
+
 function usePanelFocus(
   rootRef: RefObject<HTMLElement | null>,
   panelRef: RefObject<HTMLElement | null>,
@@ -50,7 +61,7 @@ function usePanelFocus(
 
     const root = rootRef.current;
     const panel = panelRef.current;
-    panel?.focus();
+    if (panel) entryOf(panel).focus();
 
     return () => {
       // A removed panel drops focus to body and a fading one still holds it; anything else is a

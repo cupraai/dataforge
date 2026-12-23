@@ -2,6 +2,7 @@ import { serverEventsTabId } from "@/shared/api/eventStream";
 import { requestJson } from "@/shared/api/http";
 import type {
   FolderChangesResponse,
+  FolderCountsResponse,
   FolderCoverOrder,
   FolderResponse,
   SubfolderStatsResponse,
@@ -41,6 +42,15 @@ export async function fetchFolderChanges(
   params.set("since", since);
   if (opened) params.set("opened", "true");
   return requestJson<FolderChangesResponse>(`/api/folders/changes?${params}`, { signal });
+}
+
+/** Counts of folders from anywhere; missing ones are absent from the answer. */
+export async function fetchFolderCounts(
+  folderPaths: readonly string[],
+  signal?: AbortSignal,
+): Promise<FolderCountsResponse> {
+  const params = new URLSearchParams(folderPaths.map((path) => ["path", path]));
+  return requestJson<FolderCountsResponse>(`/api/folders/counts?${params}`, { signal });
 }
 
 export async function fetchSubfolderStats(

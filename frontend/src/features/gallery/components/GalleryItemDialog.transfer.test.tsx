@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
+import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
@@ -100,8 +101,8 @@ describe("GalleryItemDialog", () => {
         within(dialog).getByRole("button", { name: `${mode} sunset.png to another folder` }),
       );
 
-      const picker = await screen.findByRole("dialog", { name: `${mode} to folder` });
-      await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+      const picker = await screen.findByRole("dialog", { name: `${mode} 1 file` });
+      await pickSubfolder(user, picker, "Vacation");
       await user.click(within(picker).getByRole("button", { name: `${mode} here` }));
 
       return picker;
@@ -178,7 +179,7 @@ describe("GalleryItemDialog", () => {
         within(dialog).getByRole("button", { name: "Move sunset.png to another folder" }),
       );
 
-      const picker = await screen.findByRole("dialog", { name: "Move to folder" });
+      const picker = await screen.findByRole("dialog", { name: "Move 1 file" });
       expect(within(picker).getByText("sunset.png")).toBeInTheDocument();
       expect(within(picker).queryByText(/selected file/)).not.toBeInTheDocument();
     });

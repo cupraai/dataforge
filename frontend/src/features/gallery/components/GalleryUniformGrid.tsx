@@ -9,6 +9,7 @@ import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCar
 import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
 import type { GalleryItem } from "@/shared/types";
 import { GalleryBackToTop } from "./GalleryBackToTop";
+import { hasDurations } from "@/features/gallery/lib/listRowCells";
 import { GalleryListRow } from "./GalleryListRow";
 
 interface GalleryUniformGridProps {
@@ -81,12 +82,14 @@ export function GalleryUniformGrid({
   );
 
   const virtualItems = virtualizer.getVirtualItems();
-  const visStart = virtualItems.length > 0 ? virtualItems[0].index : 0;
-  const visEnd = virtualItems.length > 0 ? virtualItems[virtualItems.length - 1].index + 1 : 0;
+  // The rows on screen; `virtualItems` also holds those drawn ahead.
+  const visStart = virtualizer.range?.startIndex ?? 0;
+  const visEnd = virtualizer.range ? virtualizer.range.endIndex + 1 : 0;
   useEffect(() => {
     onVisibleRangeChange?.([visStart, visEnd]);
   }, [onVisibleRangeChange, visEnd, visStart]);
 
+  const timed = useMemo(() => hasDurations(items), [items]);
   const rowAt = useCallback((index: number) => (items[index] ? [items[index]] : []), [items]);
   useGalleryVisiblePrefetch(scrollElement, rowAt, items.length, virtualizer);
   const { visible: backToTopVisible, scrollToTop } = useGalleryBackToTop(scrollElement);
@@ -118,6 +121,7 @@ export function GalleryUniformGrid({
                   onToggleSelect={toggleSelectedPath}
                   onExtendSelect={extendSelectionTo}
                   captionPreview={captionPreview}
+                  timed={timed}
                 />
               </div>
             );

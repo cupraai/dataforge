@@ -1,5 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { useFavoriteDragOrder } from "@/features/folder/hooks/useFavoriteDragOrder";
 import {
@@ -13,10 +13,10 @@ import {
   getRecentFoldersForPicker,
   touchRecentFolder,
 } from "@/features/folder/lib/folderPreferences";
-import { folderKeys } from "@/features/folder/lib/folderQuery";
+import { folderCountsQueryOptions, folderKeys } from "@/features/folder/lib/folderQuery";
 import { splitModels } from "@/features/gallery/lib/models";
 import { countCaptioned } from "@/features/gallery/lib/query";
-import { starredKeys } from "@/features/starred/lib/starredQuery";
+import { starredQueryOptions } from "@/features/starred/lib/starredQuery";
 import { formatApiError } from "@/shared/api/http";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import {
@@ -33,7 +33,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
-import type { FolderResponse, StarredResponse, Subfolder } from "@/shared/types";
+import type { FolderResponse, Subfolder } from "@/shared/types";
 import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
@@ -117,14 +117,19 @@ export function WorkspaceSidebar({
   // The recent list lives in storage, outside React state; bumping this re-reads it.
   const [, setRecentRevision] = useState(0);
 
-  if (!open) return null;
-
   const recent = getRecentFoldersForPicker(
     currentFolder ?? "",
     favorites.map((entry) => entry.path),
   );
-  const starredCache = queryClient.getQueryData<StarredResponse>(starredKeys.listing);
-  const starredCount = starredCache ? splitModels(starredCache.items).media.length : null;
+  const listedPaths = [...favorites.map((entry) => entry.path), ...recent];
+  const counts = useQuery({
+    ...folderCountsQueryOptions(listedPaths),
+    enabled: open && listedPaths.length > 0,
+  }).data;
+  const starred = useQuery({ ...starredQueryOptions(), enabled: open }).data;
+  const starredCount = starred ? splitModels(starred.items).media.length : null;
+
+  if (!open) return null;
 
   const closeIfOverlay = () => {
     if (overlay) onHide();
@@ -143,7 +148,8 @@ export function WorkspaceSidebar({
       const { media } = splitModels(cached.items);
       return { total: media.length, captioned: countCaptioned(media) };
     }
-    return null;
+    const counted = counts?.find((entry) => foldersMatch(entry.path, path));
+    return counted ? { total: counted.file_count, captioned: counted.captioned_count } : null;
   };
 
   const isFolderBusy = (path: string) =>
@@ -224,7 +230,14 @@ export function WorkspaceSidebar({
             closeIfOverlay();
           }}
         >
-          <Ring value={coverage} busy={busy} className="workspace-sidebar__ring" />
+          <Ring
+            value={coverage}
+            busy={busy}
+            className={classNames(
+              "workspace-sidebar__ring",
+              stats === null && !busy && "workspace-sidebar__ring--unknown",
+            )}
+          />
           <span className="workspace-sidebar__label">{name}</span>
           {stats !== null && (
             <em className="workspace-sidebar__count">{formatCount(stats.total)}</em>

@@ -158,6 +158,20 @@ class FolderFavoritesEndpointTests(unittest.TestCase):
         self.assertIn("C:\\", paths)
 
 
+class FolderTrashEndpointTests(unittest.TestCase):
+    def test_one_folder_without_a_trash_decides(self) -> None:
+        with TempMediaFolder() as kept, TempMediaFolder() as lost:
+            with mock.patch(
+                "routes.folders.trash_available", side_effect=lambda folder: folder != lost
+            ):
+                answers = [
+                    client.get("/api/folders/trash", params={"path": list(map(str, folders))})
+                    for folders in ([kept], [kept, lost])
+                ]
+
+        self.assertEqual([answer.json()["deletes_to_trash"] for answer in answers], [True, False])
+
+
 class FolderCreateEndpointTests(unittest.TestCase):
     def test_creates_subfolder_in_parent(self) -> None:
         with TempMediaFolder() as root:

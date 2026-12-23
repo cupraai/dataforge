@@ -323,7 +323,7 @@
   }
 
   &__x {
-    @include icon-size-sm;
+    @include icon-size-xs;
     opacity: 0.75;
   }
 
@@ -413,7 +413,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    min-height: 1.5rem;
+    // Fixed, so the Invert box beside a title does not push its column down.
+    height: 1.5rem;
     padding: 0 0.5rem;
 
     .filter-panel__col--wide & {

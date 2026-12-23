@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useMemo } from "react";
+import { type KeyboardEvent, type Ref, useMemo } from "react";
 import { JOB_GROUPS, jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { JOB_SHEET_META } from "@/features/automation/lib/jobSheetRegistry";
 import { classNames } from "@/shared/lib/classNames";
@@ -14,6 +14,8 @@ interface JobListProps {
   /** Restricts the list (e.g. workflow editor omits generating-only jobs). */
   allowedTypes?: ReadonlySet<JobType>;
   className?: string;
+  /** The search field, for a dialog that opens on it. */
+  searchRef?: Ref<HTMLInputElement>;
 }
 
 /** Searchable grouped job list shared by the Job sheet picker and Workflow step picker. */
@@ -24,6 +26,7 @@ export function JobList({
   onPick,
   allowedTypes,
   className,
+  searchRef,
 }: JobListProps) {
   const needle = filter.trim().toLowerCase();
 
@@ -57,6 +60,7 @@ export function JobList({
     <div className={classNames("job-list", className)} onKeyDown={handleKeyDown}>
       <div className="job-list__search">
         <SearchInput
+          ref={searchRef}
           label="Find a job"
           placeholder="Find a job"
           value={filter}

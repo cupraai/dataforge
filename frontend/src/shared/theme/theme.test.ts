@@ -27,10 +27,9 @@ function respond(theme: string) {
     theme,
     jobs_drawer_filters: { job_types: [], status: "all", folder: "all" },
     gallery_cards: {
-      small_caption_lines: 2,
-      large_caption_lines: 4,
+      caption_lines: 4,
       megapixels: true,
-      large_aspect_ratio: true,
+      aspect_ratio: true,
       list_caption_preview: false,
     },
     editor: {

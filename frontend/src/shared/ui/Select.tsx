@@ -1,5 +1,7 @@
 import { useRef, type MouseEvent, type SelectHTMLAttributes } from "react";
+import { iconChevronsUpDown } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { Icon } from "@/shared/ui/Icon";
 
 interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
   /** md in dialogs; sm in tool rows; xs in the editor inspector. */
@@ -32,6 +34,7 @@ export function Select({ size = "md", className, children, ...props }: SelectPro
       <select {...props} ref={selectRef} className="select__control">
         {children}
       </select>
+      <Icon icon={iconChevronsUpDown} className="select__arrow" />
     </div>
   );
 }

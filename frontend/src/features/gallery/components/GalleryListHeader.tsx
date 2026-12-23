@@ -1,23 +1,23 @@
-export function GalleryListHeader() {
+import { classNames } from "@/shared/lib/classNames";
+
+/** Column titles of the list; `timed` adds Duration, which only videos and audio have. */
+export function GalleryListHeader({ timed }: { timed: boolean }) {
+  const number = "gallery-list-header__cell gallery-list-header__cell--num";
   return (
-    <div className="gallery-list-header" aria-hidden="true">
+    <div
+      className={classNames("gallery-list-header", timed && "gallery-list-header--timed")}
+      aria-hidden="true"
+    >
       <span />
       <span />
       <span className="gallery-list-header__cell">Name</span>
       <span />
       <span className="gallery-list-header__cell gallery-list-header__cell--caption">Caption</span>
-      <span className="gallery-list-header__cell gallery-list-header__cell--num gallery-list-header__cell--c1">
-        Dimensions
-      </span>
-      <span className="gallery-list-header__cell gallery-list-header__cell--num gallery-list-header__cell--c2">
-        Length
-      </span>
-      <span className="gallery-list-header__cell gallery-list-header__cell--num gallery-list-header__cell--c3">
-        File size
-      </span>
-      <span className="gallery-list-header__cell gallery-list-header__cell--num gallery-list-header__cell--c4">
-        Modified
-      </span>
+      <span className={`${number} gallery-list-header__cell--characters`}>Characters</span>
+      <span className={number}>Dimensions</span>
+      {timed && <span className={number}>Duration</span>}
+      <span className={number}>File size</span>
+      <span className={`${number} gallery-list-header__cell--modified`}>Modified</span>
     </div>
   );
 }

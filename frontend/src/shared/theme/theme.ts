@@ -15,7 +15,6 @@ export type ResolvedTheme = "light" | "dark";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 
 const saved = createStoredStore(THEME_CACHE_KEY, parseThemePreference);
-let preview: ThemePreference | null = null;
 
 export function resolveTheme(value: ThemePreference): ResolvedTheme {
   if (value !== "system") return value;
@@ -24,7 +23,7 @@ export function resolveTheme(value: ThemePreference): ResolvedTheme {
 
 function applyTheme(): void {
   const root = document.documentElement;
-  const next = resolveTheme(preview ?? saved.get());
+  const next = resolveTheme(saved.get());
   if (root.dataset.theme === next) return;
   const swap = () => {
     root.dataset.theme = next;
@@ -63,12 +62,6 @@ export function setThemePreference(next: ThemePreference): void {
   updateUiSettings({ theme: next }).catch(() => {
     // The choice is already applied and cached locally.
   });
-}
-
-/** Shows a theme without saving it; `null` returns to the saved one. */
-export function previewThemePreference(next: ThemePreference | null): void {
-  preview = next;
-  applyTheme();
 }
 
 /** Follows the OS scheme and the server's copy. Mount once, under the query client. */

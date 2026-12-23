@@ -1,14 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useJobs, type ActivityTab } from "@/features/jobs/context/JobsContext";
 import { useJobHistory } from "@/features/jobs/hooks/useJobHistory";
 import { useUndoJob } from "@/features/jobs/hooks/useJobUndoNotifications";
-import {
-  EXTERNAL_TRAINER_LABELS,
-  externalJobKey,
-  groupByTrainer,
-} from "@/features/jobs/lib/externalJobs";
+import { externalJobKey } from "@/features/jobs/lib/externalJobs";
 import {
   DEFAULT_JOB_FILTERS,
   isDefaultJobFilters,
@@ -25,7 +21,6 @@ import {
   type JobFollowUp,
 } from "@/features/jobs/lib/jobFollowUps";
 import { groupJobsForDrawer } from "@/features/jobs/lib/jobInsights";
-import { isUnseenJob } from "@/features/jobs/lib/jobSeen";
 import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
 import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/features/jobs/lib/jobs";
 import { stoppedWorkflowSteps } from "@/features/jobs/lib/workflowResume";
@@ -33,7 +28,7 @@ import type { SettingsPageTarget } from "@/features/settings/lib/settingsSection
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { useTicker } from "@/shared/hooks/useTicker";
-import { iconFilterX, iconFolder, iconPlay, iconX } from "@/shared/icons";
+import { iconFilterX, iconPlay, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import { NotificationsPanel } from "@/shared/notifications/NotificationsPanel";
@@ -43,7 +38,7 @@ import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { IconButton } from "@/shared/ui/IconButton";
-import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { Select } from "@/shared/ui/Select";
 import { TabList } from "@/shared/ui/TabList";
 import { CancelJobDialog } from "./CancelJobDialog";
 import { ExternalJobCard } from "./ExternalJobCard";
@@ -75,8 +70,9 @@ interface ActivityPanelProps {
   overlay?: boolean;
 }
 
-function IdleAnvilBuddy() {
-  const { animation, bonk, perk, done } = useAnvilBuddyAnimation();
+/** The buddy asleep while nothing runs; pointing at it wakes it for a moment. */
+function IdleAnvilBuddy({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  const { animation, bonk, perk, done } = useAnvilBuddyAnimation({ asleep: true });
   return (
     <div className="activity-panel__idle">
       <AnvilBuddy
@@ -86,7 +82,8 @@ function IdleAnvilBuddy() {
         onPointerEnter={perk}
         className="activity-panel__idle-buddy"
       />
-      <p>Nothing is running.</p>
+      <p>{children}</p>
+      {action}
     </div>
   );
 }
@@ -301,10 +298,8 @@ export function ActivityPanel({
       <JobCard
         key={job.id}
         job={job}
-        isNew={isUnseenJob(job, seenAtMs)}
         marked={markedJobId === job.id}
         nowMs={nowMs}
-        isCurrentFolder={inCurrentFolder}
         queueSpot={queueSpot(job, jobs)}
         onOpenFolder={openFolder}
         onOpenItem={
@@ -387,32 +382,36 @@ export function ActivityPanel({
         <div {...tabs.panelProps("jobs")} className="activity-panel__body">
           {hasHistory && (
             <div className="activity-panel__filters" role="group" aria-label="Filter jobs">
-              <SegmentedControl
-                label="Status"
+              <Select
+                size="sm"
+                aria-label="Status"
+                className={classNames(
+                  "activity-jobs__status",
+                  filters.status !== "all" && "activity-jobs__filter--on",
+                )}
                 value={filters.status}
-                options={JOB_STATUS_FILTER_OPTIONS.map((option) => ({
-                  value: option.value,
-                  label: option.value === "all" ? "All" : option.title,
-                }))}
-                stretch
-                onChange={(status) => updateFilter({ status })}
+                onChange={(event) =>
+                  updateFilter({ status: event.target.value as JobFilters["status"] })
+                }
+              >
+                {JOB_STATUS_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.title}
+                  </option>
+                ))}
+              </Select>
+              <JobTypeFilterMenu
+                value={filters.jobTypes}
+                onChange={(jobTypes) => updateFilter({ jobTypes })}
               />
-
-              <div className="activity-panel__refine">
-                <JobTypeFilterMenu
-                  value={filters.jobTypes}
-                  onChange={(jobTypes) => updateFilter({ jobTypes })}
-                />
-                <Button
-                  icon={iconFolder}
-                  size="sm"
-                  pressed={folderFilterOn}
-                  disabled={!currentFolder}
-                  onClick={() => updateFilter({ folder: folderFilterOn ? "all" : "current" })}
-                >
-                  This folder
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                pressed={folderFilterOn}
+                disabled={!currentFolder}
+                onClick={() => updateFilter({ folder: folderFilterOn ? "all" : "current" })}
+              >
+                This folder
+              </Button>
             </div>
           )}
 
@@ -423,7 +422,9 @@ export function ActivityPanel({
               </p>
             )}
 
-            {activeJobCount === 0 && !filtering && <IdleAnvilBuddy />}
+            {activeJobCount === 0 && !filtering && (
+              <IdleAnvilBuddy>Nothing is running.</IdleAnvilBuddy>
+            )}
 
             {hasExports && (
               <section className="activity-jobs__section" aria-label="Video exports">
@@ -433,7 +434,6 @@ export function ActivityPanel({
                     <VideoExportCard
                       key={`export-${item.id}`}
                       item={item}
-                      isCurrentFolder={foldersMatch(currentFolder, item.folder)}
                       onOpenFolder={openFolder}
                       onCancel={cancelVideoExport}
                     />
@@ -487,49 +487,36 @@ export function ActivityPanel({
         <div {...tabs.panelProps("training")} className="activity-panel__body">
           <div className="activity-panel__scroll">
             {externalJobs.length === 0 ? (
-              <EmptyState
-                size="sm"
-                variant="muted"
-                buddy
-                title="No training runs"
-                description="Active runs from AI-Toolkit and Fizgig appear here."
+              <IdleAnvilBuddy
                 action={
                   onOpenSettingsPage ? (
                     <Button
                       size="sm"
                       onClick={() => {
                         closeIfOverlay();
-                        onOpenSettingsPage({ section: "integrations", page: "integrations" });
+                        onOpenSettingsPage({ section: "integrations", page: "trainers" });
                       }}
                     >
                       Configure integrations
                     </Button>
                   ) : undefined
                 }
-              />
+              >
+                No training is running.
+              </IdleAnvilBuddy>
             ) : (
-              groupByTrainer(externalJobs).map(([trainer, trainerJobs]) => (
-                <section
-                  key={trainer}
-                  className="activity-jobs__section"
-                  aria-label={`${EXTERNAL_TRAINER_LABELS[trainer]} jobs`}
-                >
-                  <JobsSectionTitle>{EXTERNAL_TRAINER_LABELS[trainer]}</JobsSectionTitle>
-                  <div className="activity-jobs__list">
-                    {trainerJobs.map((job) => (
-                      <ExternalJobCard
-                        key={externalJobKey(job)}
-                        job={job}
-                        isCurrentFolder={foldersMatch(currentFolder, job.dataset_folder)}
-                        onOpenFolder={openFolder}
-                        stopping={stoppingExternalJobKey === externalJobKey(job)}
-                        onStop={(stopped) => setStopExternalTarget(stopped)}
-                        onLightboxOpenChange={setLightboxOpen}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))
+              <div className="activity-jobs__list">
+                {externalJobs.map((job) => (
+                  <ExternalJobCard
+                    key={externalJobKey(job)}
+                    job={job}
+                    onOpenFolder={openFolder}
+                    stopping={stoppingExternalJobKey === externalJobKey(job)}
+                    onStop={(stopped) => setStopExternalTarget(stopped)}
+                    onLightboxOpenChange={setLightboxOpen}
+                  />
+                ))}
+              </div>
             )}
           </div>
         </div>

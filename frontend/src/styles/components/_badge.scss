@@ -24,7 +24,6 @@
   &--plain {
     font-weight: var(--font-medium);
     letter-spacing: normal;
-    text-transform: none;
   }
 
   // An icon is taller than the caps, so the tag centres both in a fixed height instead.
@@ -87,7 +86,7 @@
   @include tabular-nums;
 
   @include motion-safe {
-    animation: count-bump var(--duration-base) var(--ease-standard);
+    animation: count-bump var(--duration-move) var(--ease);
   }
 
   &--warning {

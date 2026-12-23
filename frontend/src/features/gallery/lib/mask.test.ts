@@ -5,7 +5,6 @@ import {
   DEFAULT_MASK_STRENGTH,
   blurRadiusPx,
   MASK_MODES,
-  describeMasks,
   maskDraftsFromSpec,
   maskExtent,
   masksEqual,
@@ -176,10 +175,5 @@ describe("labels", () => {
   it("offers every mode the wire accepts, so a panel cannot omit one", () => {
     expect(MASK_MODES.map((entry) => entry.id)).toEqual(["blur", "pixelate", "blackout"]);
     MASK_MODES.forEach((entry) => expect(entry.label).toBe(modeLabel(entry.id)));
-  });
-
-  it("counts regions in a sentence the panel can print", () => {
-    expect(describeMasks(1)).toBe("1 masked region");
-    expect(describeMasks(3)).toBe("3 masked regions");
   });
 });

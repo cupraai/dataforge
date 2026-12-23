@@ -11,7 +11,7 @@ async function openQuickAction(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function selectHomeAction(user: ReturnType<typeof userEvent.setup>, palette: HTMLElement) {
-  const action = within(palette).getByRole("option", { name: "Home Go to your home folder" });
+  const action = within(palette).getByRole("option", { name: /^Home\b/ });
   const index = within(palette).getAllByRole("option").indexOf(action);
   await user.keyboard("{ArrowDown}".repeat(index) + "{Enter}");
 }
@@ -46,8 +46,11 @@ describe("App: quick action bar", () => {
     expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
 
     await openQuickAction(user);
-    const recent = await screen.findByRole("group", { name: "Recent" });
-    const homeAction = within(recent).getByRole("option", { name: "Home Go to your home folder" });
+    // At home the action has nothing to do, so neither list offers it.
+    await screen.findByRole("group", { name: "Run a job" });
+    expect(screen.queryByRole("group", { name: "Recent" })).not.toBeInTheDocument();
+    await user.type(screen.getByRole("combobox"), "home");
+    const homeAction = screen.getByRole("option", { name: /^Home\b/ });
     expect(homeAction).toHaveAttribute("aria-disabled", "true");
     const historyLength = window.history.length;
     await user.click(homeAction);
@@ -90,6 +93,7 @@ describe("App: quick action bar", () => {
     window.history.replaceState(null, "", `/?path=${encodeURIComponent(missingPath)}`);
     renderApp();
     await screen.findByText("Folder not found");
+    expect(screen.getByRole("button", { name: /^Run job/ })).toBeDisabled();
     vi.spyOn(foldersApi, "fetchFolderRoots").mockRejectedValue(new Error("Home unavailable"));
     const historyLength = window.history.length;
 
@@ -115,10 +119,9 @@ describe("App: quick action bar", () => {
     await openQuickAction(user);
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "go to your home folder");
-    const action = within(palette).getByRole("option", { name: "Home Go to your home folder" });
+    const action = within(palette).getByRole("option", { name: /^Home\b/ });
 
     expect(action).toHaveAttribute("aria-disabled", "true");
-    await user.keyboard("{Enter}");
     await user.click(action);
     expect(roots).not.toHaveBeenCalled();
     expect(palette).toBeInTheDocument();
@@ -135,9 +138,7 @@ describe("App: quick action bar", () => {
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "vacation");
 
-    await waitFor(() => {
-      expect(within(palette).getByRole("group", { name: "Subfolders" })).toBeInTheDocument();
-    });
+    await within(palette).findByRole("option", { name: /^Vacation/ });
 
     await user.keyboard("{Enter}");
 
@@ -186,19 +187,19 @@ describe("App: quick action bar", () => {
       query: "copy selected",
       optionName: /^Copy selected files/,
       dialogRole: "dialog" as const,
-      dialogName: "Copy to folder",
+      dialogName: "Copy 1 file",
     },
     {
       query: "move selected",
       optionName: /^Move selected files/,
       dialogRole: "dialog" as const,
-      dialogName: "Move to folder",
+      dialogName: "Move 1 file",
     },
     {
       query: "delete selected",
       optionName: /^Delete selected files/,
       dialogRole: "alertdialog" as const,
-      dialogName: "Delete file?",
+      dialogName: "Delete 1 file?",
     },
   ])(
     "routes $query from the palette to $dialogName",
@@ -260,7 +261,7 @@ describe("App: quick action bar", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Quick actions" })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Exit selection mode" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear selection" })).toBeInTheDocument();
     expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("3selected");
   });
 
@@ -321,8 +322,8 @@ describe("App: quick action view and settings rows", () => {
     renderApp();
     await waitForHomeFolder();
 
-    await runFromPalette(user, "show a list");
-    expect(await paletteRow(user, "show a list", /^Show a list/)).toHaveAttribute(
+    await runFromPalette(user, "view: list");
+    expect(await paletteRow(user, "view: list", /^View: List/)).toHaveAttribute(
       "aria-disabled",
       "true",
     );

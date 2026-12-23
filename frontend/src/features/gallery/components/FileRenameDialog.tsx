@@ -23,18 +23,8 @@ export function FileRenameDialog({
   return (
     <RenameDialog
       title="Rename file"
-      description={
-        <span>
-          Renames <strong>{fileName}</strong> together with its captions and other related files.
-          {extension && (
-            <>
-              {" "}
-              The extension <strong>{extension}</strong> stays.
-            </>
-          )}
-        </span>
-      }
-      fieldLabel="File name"
+      hint="The caption and other related files are renamed too."
+      suffix={extension}
       initialName={stem}
       busy={busy}
       suspended={suspended}

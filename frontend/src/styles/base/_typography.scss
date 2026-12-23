@@ -1,3 +1,12 @@
+// Every element sets its line from the inherited `--line`, a factor in em or a length, rounded to
+// whole pixels: 13px text at 1.5 would take 19.5px and push each row below it off the pixel grid.
+// Set `--line`, never `line-height`.
+*,
+*::before,
+*::after {
+  line-height: round(var(--line), 1px);
+}
+
 html {
   font-family: var(--font-sans);
   font-size: 100%;
@@ -10,9 +19,15 @@ html {
 body {
   font-size: var(--text-base);
   font-weight: var(--font-normal);
-  line-height: var(--leading-normal);
+  --line: var(--leading-normal);
   letter-spacing: var(--tracking-normal);
   color: var(--text);
+}
+
+code,
+pre,
+samp {
+  font-family: var(--font-mono);
 }
 
 h1,
@@ -23,7 +38,7 @@ h5,
 h6 {
   margin: 0;
   font-weight: var(--font-semibold);
-  line-height: var(--leading-tight);
+  --line: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
   color: var(--text);
   // A title that wraps splits into even lines, not a full line and a stray word.
@@ -41,6 +56,5 @@ strong {
 
 button {
   font-family: inherit;
-  font-weight: var(--font-medium);
   letter-spacing: inherit;
 }

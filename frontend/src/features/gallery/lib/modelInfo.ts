@@ -1,5 +1,5 @@
 import { formatCount } from "@/shared/lib/format";
-import { modelKindStyle } from "@/features/gallery/lib/modelKind";
+import { modelKindLabel } from "@/features/gallery/lib/modelKind";
 import type { ModelInfoResponse } from "@/shared/types";
 
 const PARAMETER_UNITS = [
@@ -19,12 +19,11 @@ export function formatParameterCount(count: number): string {
   return String(count);
 }
 
-/** Short badges for the header: what the file is, what it is for, and how it is stored. */
-export function modelBadges(info: ModelInfoResponse): string[] {
-  const badges = [modelKindStyle(info.kind).label];
-  if (info.architecture) badges.push(info.architecture);
-  if (info.precision) badges.push(info.precision);
-  return badges;
+/** A LoRA in one line, e.g. "LoRA · rank 32 · Qwen-Image 2.1". */
+export function modelSummary(info: ModelInfoResponse): string {
+  return [modelKindLabel(info.kind), info.rank != null && `rank ${info.rank}`, info.architecture]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export interface ModelFact {
@@ -36,6 +35,10 @@ export interface ModelFact {
 /** The facts worth a glance, in reading order; anything the header does not record is left out. */
 export function modelFacts(info: ModelInfoResponse): ModelFact[] {
   const facts: Array<ModelFact | null> = [
+    info.title ? { label: "Title", value: info.title } : null,
+    { label: "Kind", value: modelKindLabel(info.kind) },
+    info.architecture ? { label: "Architecture", value: info.architecture } : null,
+    info.precision ? { label: "Precision", value: info.precision } : null,
     info.step != null ? { label: "Step", value: formatCount(info.step) } : null,
     info.epoch != null ? { label: "Epoch", value: formatCount(info.epoch) } : null,
     info.rank != null ? { label: "Rank", value: String(info.rank) } : null,
@@ -105,10 +108,4 @@ export function metadataAsJson(metadata: Record<string, string>): string {
     ]),
   );
   return JSON.stringify(unpacked, null, 2);
-}
-
-/** The filename without `.safetensors`: what the header shows when no title is recorded. */
-export function modelStem(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
 }

@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as foldersApi from "@/features/folder/api/folders";
@@ -52,6 +53,40 @@ describe("FolderErrorState", () => {
         exact: true,
       }),
     );
+  });
+
+  it("leads to the folder above a missing one, or home", async () => {
+    stubDrives("C", "E");
+    const user = userEvent.setup();
+    const onNavigate = vi.fn<(path: string) => void>();
+    renderWithQueryClient(
+      <FolderErrorState
+        error={{ kind: "folder-not-found" }}
+        folderPath={"E:\\Photos\\Gone"}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Open Photos" }));
+    await user.click(await screen.findByRole("button", { name: "Home folder" }));
+
+    expect(onNavigate.mock.calls).toEqual([["E:\\Photos"], ["C:\\Users\\me"]]);
+  });
+
+  it("offers only the home folder while the drive is gone", async () => {
+    stubDrives("C");
+    renderWithQueryClient(
+      <FolderErrorState
+        error={{ kind: "folder-not-found" }}
+        folderPath={"E:\\Photos\\Gone"}
+        onNavigate={vi.fn<(path: string) => void>()}
+      />,
+    );
+
+    await screen.findByText("Drive E: is not connected");
+    expect(screen.getAllByRole("button")).toEqual([
+      screen.getByRole("button", { name: "Home folder" }),
+    ]);
   });
 
   it("says the folder is missing when its drive is still there", async () => {

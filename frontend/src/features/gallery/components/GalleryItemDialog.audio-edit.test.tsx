@@ -240,6 +240,33 @@ describe("GalleryItemDialog audio editing", () => {
     await waitFor(() => expect(revertMock).toHaveBeenCalledWith(PATH));
   });
 
+  it("plays the untouched sound while Hold for original is held", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const { dialog, panel } = await openEditMode(user);
+    const audio = dialog.querySelector("audio")!;
+    const play = vi.spyOn(audio, "play").mockResolvedValue(undefined);
+    const pause = vi.spyOn(audio, "pause").mockImplementation(() => {});
+    const hold = within(panel).getByRole("button", { name: "Hold for original" });
+    expect(hold).toBeDisabled();
+
+    await user.click(within(panel).getByRole("tab", { name: "Speed" }));
+    fireEvent.change(within(panel).getByRole("slider", { name: "Speed" }), {
+      target: { value: "2" },
+    });
+    await waitFor(() => expect(audio.playbackRate).toBe(2));
+
+    pause.mockClear();
+    fireEvent.keyDown(hold, { key: " " });
+    await waitFor(() => expect(audio.playbackRate).toBe(1));
+    expect(play).toHaveBeenCalledOnce();
+    expect(pause).not.toHaveBeenCalled();
+
+    fireEvent.keyUp(hold, { key: " " });
+    await waitFor(() => expect(audio.playbackRate).toBe(2));
+    expect(pause).toHaveBeenCalled();
+  });
+
   it("plays noise reduction from the server's proxy once it is ready", async () => {
     const user = userEvent.setup();
     renderDialog();

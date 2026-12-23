@@ -22,13 +22,13 @@ Run images or videos through ComfyUI workflows such as upscaling, restoration, o
 ## Connect ComfyUI
 
 1. Start ComfyUI.
-2. Open **Settings > Integrations**.
+2. Open **Settings > Integrations > Generation**.
 3. Enter its origin in **ComfyUI URL**: the service address, not a page URL. The default is `http://127.0.0.1:9000`.
-4. Use **Test connection**, then **Save**.
+4. Use **Test connection**.
 
 | Variable | Default | Where | Effect |
 | --- | --- | --- | --- |
-| `COMFY_BASE_URL` | `http://127.0.0.1:9000` | Settings > Integrations | HTTP(S) origin of ComfyUI |
+| `COMFY_BASE_URL` | `http://127.0.0.1:9000` | Settings > Integrations > Generation | HTTP(S) origin of ComfyUI |
 | `COMFY_WORKFLOWS_DIR` | `comfy_workflows/` | env | Folder of API-format JSON presets |
 | `COMFY_IMAGE_TIMEOUT` | `900` | env | Seconds per image, per generation with an image saver, and per generative fill; below 30 uses the default |
 | `COMFY_VIDEO_TIMEOUT` | `7200` | env | Seconds per GIF or video, and per generation with any other saver; below 60 uses the default |
@@ -78,7 +78,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 - **Where the seed goes.** To the **DataForge Seed** node, or, when the preset has none, to every sampler that holds its own `seed` or `noise_seed`, edit presets included. A preset with neither repeats the same settings each time.
 - **Prompt.** An empty field runs the prompt saved in the preset.
 - **Save as caption** saves the prompt the run used as each file's `.txt` caption, or as a `.json` caption when the prompt is a JSON object. It needs a **DataForge Prompt** node.
-- **What is kept.** The file is saved exactly as ComfyUI wrote it, including its embedded workflow, so the [ComfyUI badge](#inspect-embedded-workflows) can show how it was made. It must decode before it gets a name in the folder.
+- **What is kept.** The file is saved exactly as ComfyUI wrote it, including its embedded workflow, so the [workflow view](#inspect-embedded-workflows) can show how it was made. It must decode before it gets a name in the folder.
 - **Failures.** A generation that fails is reported and the rest continue. Files a failed batch already wrote are kept.
 - **One queue.** Generations, showcases, processing, and fills share one queue, so they never run at the same time.
 - **Not a workflow step.** Generating and showcases cannot be [workflow](user-guide.md#workflows) steps, because the steps after them run on a scope fixed before their files exist.
@@ -100,7 +100,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 **Prepare.** Copy the LoRA into ComfyUI's `models/loras` folder, in any subfolder; DataForge lists what ComfyUI lists and never copies files. Any [preset](#write-a-preset) that renders one result works, with or without a source loader. The LoRAs go after its only `UNETLoader` or `CheckpointLoaderSimple`; with several, title each node whose model they patch `DataForge Model`.
 
 - **Model only.** LoRAs are added with ComfyUI's core **LoraLoaderModelOnly**, so they patch the diffusion model only, as AI-Toolkit trains them. LoRAs already in the workflow still run.
-- **Recorded.** Results embed what was added, so the [ComfyUI badge](#inspect-embedded-workflows) lists every LoRA and strength.
+- **Recorded.** Results embed what was added, so the [workflow view](#inspect-embedded-workflows) lists every LoRA and strength.
 
 **Run.** Results go to the open folder with the same [file naming](#generate-media) as generation.
 
@@ -249,7 +249,7 @@ The image editor's **Fill** tool runs Qwen-Image 2.1 with ComfyUI's native maske
 | `qwen_image_2.1_vae_bf16.safetensors` | `vae/` | Fast and Quality |
 | `qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors` | `loras/` | Fast |
 
-- **bf16 alternatives.** The bf16 diffusion model and text encoder from the same repository work too; enter their names in **Settings > Integrations > Generative fill**.
+- **bf16 alternatives.** The bf16 diffusion model and text encoder from the same repository work too; enter their names in **Settings > Integrations > Generation**.
 - **Same release.** Keep every file from the Qwen-Image 2.1 release.
 - **Turbo.** Fast adds the Turbo LoRA to the base model. It does not use the separate full Turbo checkpoint, whose fixed eight-step schedule needs a different workflow.
 - **License.** The Qwen-Image 2.1 weights are released under the [Qwen Research license](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE); check its terms before using results commercially.
@@ -267,7 +267,7 @@ Both presets run the base model in a KSampler.
 
 Both templates leave the negative prompt empty. At CFG 1 it has no effect; above 1 the sampler guides against the empty prompt, so each Quality step runs the model twice.
 
-These settings are in **Settings > Integrations > Generative fill** and in `.env`. File names are as ComfyUI lists them; a file in a subfolder may use `/` or `\`.
+These settings are in **Settings > Integrations > Generation** and in `.env`. File names are as ComfyUI lists them; a file in a subfolder may use `/` or `\`.
 
 | Variable | Default | Range | Effect |
 | --- | --- | --- | --- |
@@ -289,19 +289,19 @@ The workflow marks the selection in solid magenta on a separate reference image 
 
 ## Inspect embedded workflows
 
-Click the **ComfyUI** badge in a file's inspector to inspect its embedded prompts, models, LoRAs, settings, and saved output names. This works for PNG, MP4, MOV, and M4V, including files made outside DataForge; **Strip metadata** removes the embedded workflow.
+Choose **Show workflow** under **ComfyUI workflow** in a file's inspector to inspect its embedded prompts, models, LoRAs, settings, and saved output names. This works for PNG, MP4, MOV, and M4V, including files made outside DataForge; **Strip metadata** removes the embedded workflow.
 
 - **Copy workflow** copies the part of the workflow that leads to the selected output; paste it onto the ComfyUI canvas to load it (this replaces the open tab's graph). It needs the editor workflow ComfyUI embeds alongside the prompt, so it is unavailable for files that carry only the API format.
 - **Generate with this workflow...** opens **Run ComfyUI workflow** with the selected output and its prompt, to generate from the embedded workflow directly. A workflow that loads an image or video takes a [start file](#start-files); one with two untitled loaders cannot run.
-- **Outputs and passes.** Select an output to see only the stage that feeds it. A stage that samples more than once, such as a base pass followed by an upscale or face-detail pass, is grouped per pass; settings several passes read are listed as **Shared**, and settings read after sampling, such as the frame rate and decoding VAE, under **Output**.
-- **Skipped and bypassed.** A pass a switch routes around is marked **Skipped — switched off**, and one bypassed in the editor **Bypassed**; their settings are still listed, dimmed. Reading a bypassed node's settings needs a workflow saved by a recent ComfyUI frontend.
-- **Workflow map.** The map below the details shows the stage's passes and what feeds them, including media generated by an earlier stage and any **Spectrum** acceleration nodes (MiniMax H3 and MOSS-Image) between the LoRAs and the pass they speed up. A Spectrum node that is switched off is drawn dimmed and marked **Off**. Click a pass to jump to its settings.
-- **Likely output.** When an output's saved filename prefix matches the file's name, it is marked **Likely output** (or listed as a candidate when several outputs could match). This is only a hint: the embedded workflow cannot confirm which node wrote the file.
+- **Outputs and passes.** Select an output at the top to see only the stage that feeds it. A stage that samples more than once, such as a base pass followed by an upscale or face-detail pass, is grouped per pass; settings several passes read are listed as **Shared**, and settings read after sampling, such as the frame rate and decoding VAE, under **Output**.
+- **Skipped and bypassed.** A pass a switch routes around is marked **Skipped**, and one bypassed in the editor **Bypassed**; their settings are still listed, dimmed. Reading a bypassed node's settings needs a workflow saved by a recent ComfyUI frontend.
+- **Workflow map.** The map beside the details shows the stage's passes and what feeds them, including media generated by an earlier stage and any **Spectrum** acceleration nodes (MiniMax H3 and MOSS-Image) between the LoRAs and the pass they speed up. A Spectrum node that is switched off is drawn dimmed and marked **Off**. Pointing at a box, or at a section of the details, lights up everything that feeds it or that it feeds; clicking a box jumps to its settings.
+- **Likely made this file.** When an output's saved filename prefix matches the file's name, it is marked **Likely made this file** (or **Name matches** when several outputs could). This is only a hint: the embedded workflow cannot confirm which node wrote the file.
 
 ## Troubleshooting
 
 - **Preset missing.** Check the preset folder and the `.json` extension. Export in API format. Which dialogs list it depends on its nodes; see [Edit and generation presets](#edit-and-generation-presets).
-- **ComfyUI unavailable.** Start it, check its origin in Settings, and test the connection before saving.
+- **ComfyUI unavailable.** Start it, check its origin in Settings, and test the connection.
 - **Ambiguous workflow or refused prompt.** Title the nodes `DataForge Input` and `DataForge Output`. Prompt, seed, and custom input nodes must hold their own values, not receive them through a connection. Export again.
 - **Timeout or failed output.** Check ComfyUI's queue and history, and DataForge's per-file result. Raise `COMFY_IMAGE_TIMEOUT` or `COMFY_VIDEO_TIMEOUT` for slow renders; GIFs use the video timeout and fills the image timeout. Validating video needs FFmpeg.
 - **Fill unavailable.** The Fill tool's status line names the missing ComfyUI node or model file. Update ComfyUI or download the file, then reopen the tool.

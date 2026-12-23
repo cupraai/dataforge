@@ -40,7 +40,7 @@ describe("App: captions", () => {
     const editor = await within(view).findByRole("textbox", { name: "System prompt" });
     expect(editor).toHaveValue(`${HOME_SYSPROMPT}\n`);
     expect(editor).toBeDisabled();
-    await user.hover(within(view).getByText("..\\.sysprompt"));
+    await user.hover(within(view).getByText("Inherited from Photos"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(`${HOME_PATH}\\.sysprompt`);
 
     await user.click(within(view).getByRole("button", { name: "Customize for this folder" }));

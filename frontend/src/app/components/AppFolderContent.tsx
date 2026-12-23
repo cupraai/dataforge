@@ -7,12 +7,19 @@ import type { FolderDropZone } from "@/features/folder/hooks/useFolderFileDrop";
 import { Gallery } from "@/features/gallery/components/Gallery";
 import { GalleryFileDropOverlay } from "@/features/gallery/components/GalleryFileDropOverlay";
 import { GalleryListHeader } from "@/features/gallery/components/GalleryListHeader";
+import { hasDurations } from "@/features/gallery/lib/listRowCells";
 import { GalleryShelf } from "@/features/gallery/components/GalleryShelf";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import type { FilterEmptyState } from "@/features/gallery/lib/filters";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import type { FolderError } from "@/shared/api/http";
-import { iconComfyUi, iconPencilLine, iconStar, iconTrash2, iconUpload } from "@/shared/icons";
+import {
+  iconWorkflow,
+  iconTextCursorInput,
+  iconStar,
+  iconTrash2,
+  iconImport,
+} from "@/shared/icons";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { formatCount } from "@/shared/lib/format";
 import { useUiSettings } from "@/shared/preferences/uiPreferences";
@@ -169,7 +176,7 @@ export function AppFolderContent({
 
                   {!folderNotFound && showMediaSection && (
                     <section className="gallery-section" aria-label="Media">
-                      {showListHeader && <GalleryListHeader />}
+                      {showListHeader && <GalleryListHeader timed={hasDurations(filteredItems)} />}
 
                       {filteredItems.length > 0 ? (
                         <Gallery
@@ -192,23 +199,23 @@ export function AppFolderContent({
                       ) : showEmptyFolder ? (
                         <EmptyState
                           buddy
-                          title="Empty folder"
+                          title="This folder is empty"
                           description={emptyFolderDescription}
                           variant="muted"
                           action={
                             <>
                               {onImportFiles && (
-                                <Button icon={iconUpload} onClick={onImportFiles}>
+                                <Button variant="primary" icon={iconImport} onClick={onImportFiles}>
                                   Import files
                                 </Button>
                               )}
                               {onGenerateComfy && (
-                                <Button icon={iconComfyUi} onClick={onGenerateComfy}>
+                                <Button icon={iconWorkflow} onClick={onGenerateComfy}>
                                   Generate with ComfyUI
                                 </Button>
                               )}
                               {onRenameFolder && (
-                                <Button icon={iconPencilLine} onClick={onRenameFolder}>
+                                <Button icon={iconTextCursorInput} onClick={onRenameFolder}>
                                   Rename folder
                                 </Button>
                               )}
@@ -237,7 +244,11 @@ export function AppFolderContent({
                   )}
 
                   {error?.kind === "folder-not-found" && (
-                    <FolderErrorState error={error} folderPath={folder?.path} />
+                    <FolderErrorState
+                      error={error}
+                      folderPath={folder?.path}
+                      onNavigate={onNavigate}
+                    />
                   )}
                 </>
               )}

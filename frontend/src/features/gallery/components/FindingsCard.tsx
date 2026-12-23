@@ -4,8 +4,8 @@ import { classNames } from "@/shared/lib/classNames";
 interface FindingsCardProps {
   /** Names the region, such as "Caption findings for sunset.png". */
   label: string;
-  /** Semantic wash tone: warning (issues/quality/dupes), error (blocking quality), accent (cand). */
-  tone?: "warning" | "error" | "accent";
+  /** Amber for what needs a decision, blue for a waiting candidate. */
+  tone?: "warning" | "accent";
   summary: string;
   /** Beside the summary, such as a stale marker or preset name. */
   aside?: ReactNode;
@@ -28,11 +28,7 @@ export function FindingsCard({
 }: FindingsCardProps) {
   return (
     <section
-      className={classNames(
-        "findings-card",
-        tone === "error" && "findings-card--error",
-        tone === "accent" && "findings-card--accent",
-      )}
+      className={classNames("findings-card", tone === "accent" && "findings-card--accent")}
       aria-label={label}
     >
       <header className="findings-card__row">

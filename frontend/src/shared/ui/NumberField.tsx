@@ -19,6 +19,8 @@ interface NumberFieldProps {
   min?: number;
   max?: number;
   step?: number;
+  /** How far an arrow key or a scrub moves, where `step` would take too long. */
+  nudge?: number;
   /** Trailing unit inside the field, such as "px" or "s". */
   unit?: string;
   digits?: number;
@@ -60,6 +62,7 @@ export function NumberField({
   min = -Infinity,
   max = Infinity,
   step = 1,
+  nudge = step,
   unit,
   digits,
   id: givenId,
@@ -116,7 +119,7 @@ export function NumberField({
     event.preventDefault();
     setDraft(null);
     const multiplier = event.shiftKey ? 10 : 1;
-    commitNumber((value ?? 0) + direction * step * multiplier);
+    commitNumber((value ?? 0) + direction * nudge * multiplier);
   };
 
   const handleScrubDown = (event: PointerEvent<HTMLLabelElement>) => {
@@ -131,7 +134,7 @@ export function NumberField({
     if (!scrub) return;
     const steps = Math.round((event.clientX - scrub.x) / SCRUB_PX_PER_STEP);
     setDraft(null);
-    commitNumber(scrub.start + steps * step);
+    commitNumber(scrub.start + steps * nudge);
   };
 
   const handleScrubUp = (event: PointerEvent<HTMLLabelElement>) => {

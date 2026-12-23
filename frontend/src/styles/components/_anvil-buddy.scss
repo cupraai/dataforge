@@ -288,6 +288,23 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   &--loading &__burst > * {
     animation: anvil-buddy-loading-burst $loop-hop step-end infinite;
   }
+
+  // Sleep: the doze's closed eyes, lowered head and z's, slower and until something wakes it.
+  &--sleep &__face--open {
+    opacity: 0;
+  }
+  &--sleep &__face--closed {
+    opacity: 1;
+  }
+  &--sleep &__head {
+    animation: anvil-buddy-sleep-head $loop-sleep step-end infinite;
+  }
+  &--sleep &__dreams > * {
+    animation: anvil-buddy-sleep-dream $loop-sleep step-end infinite;
+  }
+  &--sleep &__dreams > :nth-child(2) {
+    animation-delay: calc(#{$loop-sleep} * 0.35);
+  }
 }
 
 @each $name in map.keys($one-shots) {
@@ -1209,6 +1226,37 @@ $burst-steps: (-2 -1) (0 -2) (2 -1) (2 0) (-2 0);
   68% {
     opacity: 1;
     translate: spark-step(2);
+  }
+}
+
+@keyframes anvil-buddy-sleep-head {
+  0%,
+  100% {
+    translate: 0 1px;
+  }
+  50% {
+    translate: 0 0;
+  }
+}
+
+@keyframes anvil-buddy-sleep-dream {
+  0%,
+  52%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  10% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  24% {
+    opacity: 1;
+    translate: 1px -1px;
+  }
+  38% {
+    opacity: 1;
+    translate: 2px -2px;
   }
 }
 

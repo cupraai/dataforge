@@ -1,54 +1,42 @@
-import { useState } from "react";
-import { ProgressBar } from "@/shared/ui/ProgressBar";
-import { IconButton } from "@/shared/ui/IconButton";
-import { Button } from "@/shared/ui/Button";
+import { useId, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ComfyProcessLog } from "@/features/automation/components/ComfyProcessLog";
+import { jobResultsQueryOptions } from "@/features/jobs/hooks/useJobFileResults";
+import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
+import { openableCardProps } from "@/features/jobs/lib/cardClick";
+import { failedCountFromStats, failedResultPaths } from "@/features/jobs/lib/jobFileResults";
+import type { JobFollowUp } from "@/features/jobs/lib/jobFollowUps";
 import {
-  iconBan,
-  iconCircleAlert,
-  iconFolder,
-  iconHourglass,
-  iconRotateCw,
-  iconSliders,
-  iconTrash2,
-  iconTriangleAlert,
-  iconUndo2,
-  iconWorkflow,
-} from "@/shared/icons";
-import type { Job } from "@/shared/types";
-import {
-  isActiveJobStatus,
-  jobErrorMessage,
-  jobIcon,
-  jobIsCancelled,
-  jobShowsErrorState,
-  jobShowsWarningState,
-  jobStatusTone,
-  jobTypeLabel,
-  jobWarningMessage,
-  progressPercent,
-  workflowRunLabel,
-  type QueueSpot,
-} from "@/features/jobs/lib/jobs";
-import {
-  jobHeadline,
-  jobOutcomeMix,
+  jobMix,
+  jobOutcomeSentence,
+  jobState,
   jobThroughputLabel,
   jobUnitWord,
   jobWhenLabel,
   jobWorkflow,
-  type JobOutcomeMix,
 } from "@/features/jobs/lib/jobInsights";
-import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
+import {
+  formatElapsed,
+  isActiveJobStatus,
+  jobElapsedSeconds,
+  jobErrorMessage,
+  jobIcon,
+  jobTypeLabel,
+  jobWarningMessage,
+  workflowRunLabel,
+  type QueueSpot,
+} from "@/features/jobs/lib/jobs";
 import { jobSettingsSummary } from "@/features/jobs/lib/jobSettings";
-import type { JobFollowUp } from "@/features/jobs/lib/jobFollowUps";
-import { openableCardProps } from "@/features/jobs/lib/cardClick";
+import { iconFiles, iconRotateCw, iconTrash2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
+import type { Job } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
-import { JobStatusBadge } from "./JobStatusBadge";
-import { JobFileResults } from "./JobFileResults";
-import { ComfyProcessLog } from "@/features/automation/components/ComfyProcessLog";
+import { IconButton } from "@/shared/ui/IconButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
+import { JobFileResults } from "./JobFileResults";
+import { JobStrip } from "./JobStrip";
 
 interface JobCardProps {
   onOpenItem?: (path: string) => void;
@@ -57,13 +45,10 @@ interface JobCardProps {
   onRunAgain?: () => void;
   followUps?: readonly JobFollowUp[];
   job: Job;
-  /** Finished since the drawer was last closed. */
-  isNew?: boolean;
   /** Just brought into view by a notification's Show job. */
   marked?: boolean;
   /** Shared by every card so relative times agree; defaults to render time. */
   nowMs?: number;
-  isCurrentFolder?: boolean;
   onOpenFolder?: (folderPath: string) => void;
   onCancel?: (jobId: string) => void;
   onDelete?: (jobId: string) => void;
@@ -80,45 +65,22 @@ function ordinal(value: number): string {
   return `${value}${["th", "st", "nd", "rd"][value % 10] ?? "th"}`;
 }
 
-const MIX_PARTS: ReadonlyArray<{ key: keyof JobOutcomeMix; word: string }> = [
-  { key: "done", word: "done" },
-  { key: "skipped", word: "skipped" },
-  { key: "failed", word: "failed" },
-  { key: "notRun", word: "not run" },
-];
-
-function JobOutcome({ mix }: { mix: JobOutcomeMix }) {
-  const parts = MIX_PARTS.filter(({ key }) => mix[key] > 0);
-  const summary = parts.map(({ key, word }) => `${formatCount(mix[key])} ${word}`).join(", ");
-
-  return (
-    <figure className="job-card__outcome" aria-label={`Outcome: ${summary}`}>
-      <div className="job-card__outcome-track" aria-hidden="true">
-        {parts.map(({ key }) => (
-          <span
-            key={key}
-            className={`job-card__outcome-segment job-card__outcome-segment--${key}`}
-            style={{ flexGrow: mix[key] }}
-          />
-        ))}
-      </div>
-      <figcaption className="job-card__outcome-legend" aria-hidden="true">
-        {parts.map(({ key, word }) => (
-          <span key={key} className={`job-card__outcome-item job-card__outcome-item--${key}`}>
-            <strong>{formatCount(mix[key])}</strong> {word}
-          </span>
-        ))}
-      </figcaption>
-    </figure>
-  );
+/** What the job is doing or did, in one line. */
+function summaryOf(job: Job, queueSpot: QueueSpot | null | undefined): string {
+  if (job.status === "queued") {
+    return queueSpot?.waitsFor
+      ? `Starts after ${jobTypeLabel(queueSpot.waitsFor)}`
+      : "Waiting to start";
+  }
+  if (!isActiveJobStatus(job.status)) return jobOutcomeSentence(job);
+  if (job.total <= 0) return "Preparing...";
+  return `${formatCount(job.processed)} of ${formatCount(job.total)} ${jobUnitWord(job, job.total)}`;
 }
 
 export function JobCard({
   job,
-  isNew = false,
   marked = false,
   nowMs,
-  isCurrentFolder = false,
   onOpenFolder,
   onCancel,
   onDelete,
@@ -130,40 +92,48 @@ export function JobCard({
   followUps = [],
   queueSpot,
 }: JobCardProps) {
-  const tone = jobStatusTone(job);
+  const queryClient = useQueryClient();
+  const filesId = useId();
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+
   const active = isActiveJobStatus(job.status);
-  const showError = jobShowsErrorState(job);
-  const showWarning = jobShowsWarningState(job);
-  const showCancelled = jobIsCancelled(job);
-  const errorMessage = jobErrorMessage(job);
-  const warningMessage = jobWarningMessage(job);
+  const running = job.status === "running";
   const folderLabel = job.folder_name || job.folder;
   const label = jobTypeLabel(job);
   const timeLabel = useJobTimeLabel(job);
+  const state = jobState(job);
+  const mix = jobMix(job);
+  const failedCount = active ? 0 : failedCountFromStats(job.stats);
   const when = jobWhenLabel(job, nowMs);
-  const workflow = jobWorkflow(job);
-  const runLabel = workflowRunLabel(job);
-  const settingsSummary = jobSettingsSummary(job);
-  const mix = active ? null : jobOutcomeMix(job);
-  const throughput = jobThroughputLabel(job);
-  const headline = jobHeadline(job);
-  const percent = progressPercent(job);
-  const countLabel =
-    job.total > 0
-      ? `${formatCount(job.processed)} of ${formatCount(job.total)} ${jobUnitWord(job, job.total)}`
-      : null;
-  const [undoing, setUndoing] = useState(false);
+  const elapsed = jobElapsedSeconds(job);
+  const source = [workflowRunLabel(job), jobWorkflow(job)].filter(Boolean).join(" · ");
+  const settings = jobSettingsSummary(job);
+  const problem = jobErrorMessage(job) ?? jobWarningMessage(job);
   const canUndo = !active && job.undoable && onUndo !== undefined;
-  const hasFollowUps = !active && followUps.length > 0;
   const openFolder = onOpenFolder ? () => onOpenFolder(job.folder) : undefined;
+
+  const filesToggle = {
+    "aria-expanded": filesOpen,
+    "aria-controls": filesId,
+    onClick: () => setFilesOpen((open) => !open),
+  };
+  const filesLabel = filesOpen ? "Hide files" : "Show files";
+
+  const retryFailed = async () => {
+    try {
+      const results = await queryClient.query(jobResultsQueryOptions(job));
+      onRetryFailed?.(failedResultPaths(results));
+    } catch {
+      // The open list says that the results are gone.
+      setFilesOpen(true);
+    }
+  };
 
   return (
     <article
       className={classNames(
         "job-card",
-        `job-card--${tone}`,
-        isCurrentFolder && "job-card--current",
-        isNew && "job-card--new",
         marked && "job-card--marked",
         openFolder && "job-card--openable",
       )}
@@ -172,187 +142,142 @@ export function JobCard({
       {...openableCardProps(openFolder)}
     >
       <div className="job-card__header">
-        <span className="job-card__type-icon" aria-hidden="true">
-          <Icon icon={jobIcon(job)} />
+        <Icon icon={jobIcon(job)} className="job-card__icon" />
+        <Tooltip content={settings ?? undefined}>
+          <h4 className="job-card__title">{label}</h4>
+        </Tooltip>
+        <span className={classNames("job-card__state", `job-card__state--${state.tone}`)}>
+          {running ? timeLabel : state.label}
         </span>
+      </div>
 
-        <div className="job-card__heading">
-          <div className="job-card__title-row">
-            <h4 className="job-card__title">{label}</h4>
-            {isNew && <span className="job-card__new">New</span>}
-          </div>
-          <div className="job-card__subtitle">
-            <span className="job-card__folder">
-              <Icon icon={iconFolder} className="job-card__folder-icon" />
-              <Tooltip content={folderLabel} whenTruncated>
-                <span className="job-card__folder-name">{folderLabel}</span>
-              </Tooltip>
-            </span>
+      {mix && (running || mix.failed > 0) && (
+        <JobStrip
+          mix={mix}
+          live={running}
+          label={running ? `Progress for ${folderLabel}` : `Files of ${label}`}
+        />
+      )}
+
+      <div className="job-card__meta">
+        <div className="job-card__copy">
+          <p className="job-card__summary">
+            {summaryOf(job, queueSpot)}
+            {running && job.current_name && (
+              <span className="job-card__current">{job.current_name}</span>
+            )}
+          </p>
+          <p className="job-card__facts">
+            <span className="job-card__folder">{folderLabel}</span>
             {when && (
               <Tooltip content={when.title ?? undefined}>
-                <span className="job-card__when">{when.label}</span>
+                <span className="job-card__fact">{when.label}</span>
               </Tooltip>
             )}
-          </div>
-          {runLabel && (
-            <p className="job-card__workflow-run">
-              <Icon icon={iconWorkflow} />
-              {runLabel}
-            </p>
-          )}
-          {settingsSummary && (
-            <p className="job-card__settings">
-              <Icon icon={iconSliders} />
-              <Tooltip content={settingsSummary} whenTruncated>
-                <span className="job-card__settings-text">{settingsSummary}</span>
+            {elapsed !== null && (
+              <Tooltip content={jobThroughputLabel(job) ?? undefined}>
+                <span className="job-card__fact">took {formatElapsed(elapsed)}</span>
               </Tooltip>
-            </p>
+            )}
+            {queueSpot && (
+              <span className="job-card__fact">
+                {queueSpot.position === 1 ? "next up" : `${ordinal(queueSpot.position)} in line`}
+              </span>
+            )}
+          </p>
+          {source && (
+            <Tooltip content={source} whenTruncated>
+              <p className="job-card__source">{source}</p>
+            </Tooltip>
           )}
         </div>
 
-        <div className="job-card__header-actions">
-          <JobStatusBadge job={job} />
+        {active && onCancel && (
+          <Button
+            size="xs"
+            busy={cancelling}
+            aria-label={`${running ? "Cancel" : "Remove"} job for ${folderLabel}`}
+            onClick={() => onCancel(job.id)}
+          >
+            {running ? "Cancel" : "Remove"}
+          </Button>
+        )}
+        {!active && failedCount === 0 && (
+          <IconButton
+            icon={iconFiles}
+            label={filesLabel}
+            size="xs"
+            variant="ghost"
+            {...filesToggle}
+          />
+        )}
+        {!active && onRunAgain && (
+          <IconButton
+            icon={iconRotateCw}
+            label={`Run ${label} again`}
+            tooltip="Run again with these settings"
+            size="xs"
+            variant="ghost"
+            onClick={onRunAgain}
+          />
+        )}
+        {!active && onDelete && (
+          <IconButton
+            icon={iconTrash2}
+            label={`Delete job for ${folderLabel}`}
+            tooltip="Delete job"
+            size="xs"
+            variant="ghost"
+            onClick={() => onDelete(job.id)}
+          />
+        )}
+      </div>
 
-          {active && onCancel && (
-            <IconButton
-              icon={iconBan}
-              label={`Cancel job for ${folderLabel}`}
-              tooltip={cancelling ? "Cancelling job..." : "Cancel job"}
-              size="xs"
-              tone="warning"
-              busy={cancelling}
-              onClick={() => onCancel(job.id)}
-            />
-          )}
+      {problem && (
+        <p className="job-card__problem" role={jobErrorMessage(job) ? "alert" : "status"}>
+          {problem}
+        </p>
+      )}
 
+      {!active && (followUps.length > 0 || canUndo || failedCount > 0) && (
+        <div className="job-card__footer">
+          {followUps.map((followUp) => (
+            <Button key={followUp.label} size="xs" onClick={followUp.onClick}>
+              {followUp.label}
+            </Button>
+          ))}
           {canUndo && (
-            <IconButton
-              icon={iconUndo2}
-              label={`Undo job for ${folderLabel}`}
-              tooltip="Restore the captions this job replaced"
+            <Button
               size="xs"
               busy={undoing}
+              aria-label={`Undo job for ${folderLabel}`}
               onClick={() => {
                 setUndoing(true);
                 void onUndo(job.id).finally(() => setUndoing(false));
               }}
-            />
-          )}
-
-          {!active && onRunAgain && (
-            <IconButton
-              icon={iconRotateCw}
-              label={`Run ${label} again`}
-              tooltip="Run again with these settings"
-              size="xs"
-              onClick={onRunAgain}
-            />
-          )}
-
-          {!active && onDelete && (
-            <IconButton
-              icon={iconTrash2}
-              label={`Delete job for ${folderLabel}`}
-              tooltip="Delete job"
-              onClick={() => onDelete(job.id)}
-              size="xs"
-              tone="danger"
-            />
-          )}
-        </div>
-      </div>
-
-      {workflow && (
-        <p className="job-card__workflow">
-          <span className="job-card__workflow-kind">Workflow</span>
-          <Tooltip content={workflow} whenTruncated>
-            <span className="job-card__workflow-name">{workflow}</span>
-          </Tooltip>
-        </p>
-      )}
-
-      {job.status === "queued" && (
-        <p className="job-card__waiting">
-          <Icon icon={iconHourglass} className="job-card__waiting-icon" />
-          <span className="job-card__waiting-text">
-            {queueSpot?.waitsFor ? (
-              <>
-                Starts after <strong>{jobTypeLabel(queueSpot.waitsFor)}</strong>
-              </>
-            ) : (
-              "Waiting to start"
-            )}
-          </span>
-          {queueSpot && (
-            <span className="job-card__waiting-spot">
-              {queueSpot.position === 1 ? "Next up" : `${ordinal(queueSpot.position)} in line`}
-            </span>
-          )}
-        </p>
-      )}
-
-      {active && job.status !== "queued" && (
-        <div className="job-card__live">
-          <div className="job-card__live-row">
-            <span className="job-card__count">{countLabel ?? "Preparing..."}</span>
-            {timeLabel && <span className="job-card__remaining">{timeLabel}</span>}
-            {job.total > 0 && <span className="job-card__percent">{percent}%</span>}
-          </div>
-          <ProgressBar
-            className="job-card__progress"
-            value={percent}
-            label={`Progress for ${folderLabel}`}
-            tone={
-              showError ? "error" : showCancelled ? "cancelled" : showWarning ? "warning" : null
-            }
-          />
-          {job.current_name && <p className="job-card__current">{job.current_name}</p>}
-        </div>
-      )}
-
-      {!active && mix && <JobOutcome mix={mix} />}
-
-      {!active && (
-        <ul className="job-card__facts">
-          {!mix && countLabel && <li className="job-card__count">{countLabel}</li>}
-          {headline && <li className="job-card__headline">{headline}</li>}
-          {timeLabel && <li className="job-card__remaining">{timeLabel}</li>}
-          {throughput && <li>{throughput}</li>}
-        </ul>
-      )}
-
-      {warningMessage && (
-        <div className="job-card__warning" role="status">
-          <Icon icon={iconTriangleAlert} className="job-card__warning-icon" />
-          <span>{warningMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="job-card__error" role="alert">
-          <Icon icon={iconCircleAlert} className="job-card__error-icon" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      {hasFollowUps && (
-        <div className="job-card__follow-ups">
-          {followUps.map((followUp) => (
-            <Button
-              icon={followUp.icon}
-              key={followUp.label}
-              onClick={followUp.onClick}
-              variant="primary"
-              size="xs"
             >
-              {followUp.label}
+              Undo
             </Button>
-          ))}
+          )}
+          {failedCount > 0 && onRetryFailed && (
+            <Button size="xs" onClick={() => void retryFailed()}>
+              Retry failed
+            </Button>
+          )}
+          {failedCount > 0 && (
+            <Button size="xs" variant="text" {...filesToggle}>
+              {filesLabel}
+            </Button>
+          )}
         </div>
       )}
 
       <ComfyProcessLog job={job} />
-      <JobFileResults job={job} onOpenItem={onOpenItem} onRetryFailed={onRetryFailed} />
+      {!active && (
+        <div id={filesId} hidden={!filesOpen}>
+          {filesOpen && <JobFileResults job={job} onOpenItem={onOpenItem} />}
+        </div>
+      )}
     </article>
   );
 }

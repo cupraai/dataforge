@@ -1,9 +1,13 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { fetchFolderChanges, fetchSubfolderStats } from "@/features/folder/api/folderContents";
+import { keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
+import {
+  fetchFolderChanges,
+  fetchFolderCounts,
+  fetchSubfolderStats,
+} from "@/features/folder/api/folderContents";
 import {
   fetchFolderChildren,
-  fetchFolderReviewCounts,
   fetchFolderRoots,
+  fetchFolderTrash,
 } from "@/features/folder/api/folders";
 import { applyFolderDelta } from "@/features/folder/lib/applyFolderDelta";
 import { folderKey } from "@/features/folder/lib/folderPath";
@@ -20,6 +24,8 @@ import type {
 
 /** A listing this young is shown as is; older ones are revalidated when shown again. */
 export const FOLDER_STALE_MS = 5_000;
+/** Counting reads every folder in the sidebar, so moving between folders does not repeat it. */
+const COUNTS_STALE_MS = 30_000;
 /** Listings can be megabytes, so only this many folders stay cached once left. */
 export const MAX_INACTIVE_FOLDERS = 10;
 
@@ -32,8 +38,9 @@ export const folderKeys = {
   folder: (path: string | undefined) =>
     ["folder", path === undefined ? DEFAULT_FOLDER : folderKey(path)] as const,
   roots: ["folder-roots"] as const,
+  trash: (paths: readonly string[]) => ["folder-trash", ...paths.map(folderKey)] as const,
   children: (path: string) => ["folder-children", folderKey(path)] as const,
-  reviewCounts: (path: string) => ["folder-review-counts", folderKey(path)] as const,
+  counts: (paths: readonly string[]) => ["folder-counts", ...paths.map(folderKey)] as const,
   stats: (path: string, fingerprint: string, cover: FolderCoverOrder) =>
     ["folder-stats", folderKey(path), fingerprint, cover] as const,
   /** The listing fingerprint whose subfolder counts are held over and must be read again. */
@@ -195,6 +202,35 @@ function mergeSubfolderStats(
   return changed ? { ...folder, subfolders } : folder;
 }
 
+/** Counts of the folders listed in the sidebar, which are not open and so not watched. */
+export function folderCountsQueryOptions(paths: readonly string[]) {
+  return queryOptions({
+    queryKey: folderKeys.counts(paths),
+    queryFn: async ({ signal }) => (await fetchFolderCounts(paths, signal)).folders,
+    staleTime: COUNTS_STALE_MS,
+    // A folder added to the list must not empty the numbers beside it.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The request names every folder in its address; more of them hardly add another drive. */
+const MAX_TRASH_FOLDERS = 40;
+
+/** Whether deletes from these folders can be undone, which is up to their drives. */
+export function folderTrashQueryOptions(paths: readonly string[]) {
+  const folders = [...new Map(paths.map((path) => [folderKey(path), path])).values()].slice(
+    0,
+    MAX_TRASH_FOLDERS,
+  );
+  return queryOptions({
+    queryKey: folderKeys.trash(folders),
+    queryFn: async ({ signal }) => (await fetchFolderTrash(folders, signal)).deletes_to_trash,
+    enabled: folders.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
 /** Subfolder counts keyed by fingerprint, so a newer listing asks again; always stale. */
 export function subfolderStatsQueryOptions(
   path: string,
@@ -223,21 +259,11 @@ function sortChildren(children: FolderChild[]): FolderChild[] {
   return [...children].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 }
 
-/** A folder's child folders by name, as the breadcrumb menu and the transfer tree list them. */
+/** A folder's child folders by name, as the folder menu and the transfer tree list them. */
 export function folderChildrenQueryOptions(path: string) {
   return queryOptions({
     queryKey: folderKeys.children(path),
     queryFn: async ({ signal }) => sortChildren((await fetchFolderChildren(path, signal)).children),
-  });
-}
-
-/** The Review menu's queues for a whole folder, for its card's hover bubble. */
-export function folderReviewCountsQueryOptions(path: string) {
-  return queryOptions({
-    queryKey: folderKeys.reviewCounts(path),
-    queryFn: ({ signal }) => fetchFolderReviewCounts(path, signal),
-    // A folder that cannot be counted just says so in the bubble.
-    retry: false,
   });
 }
 

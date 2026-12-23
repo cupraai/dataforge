@@ -13,8 +13,8 @@ import {
 } from "@/features/gallery/api/duplicates";
 import { deleteMedia } from "@/features/gallery/api/media";
 import { dismissQualityFindings } from "@/features/gallery/api/quality";
+import { DeleteFilesDialog } from "@/features/gallery/components/DeleteFilesDialog";
 import { ComfyWorkflowDialog } from "@/features/gallery/components/ComfyWorkflowDialog";
-import { ScopeNote } from "@/features/gallery/components/ScopeNote";
 import { useCandidateDetails } from "@/features/gallery/hooks/useCandidateDetails";
 import { useComfyWorkflowFlag } from "@/features/gallery/hooks/useComfyWorkflowFlag";
 import { useDeleteLeftoversNotice } from "@/features/gallery/hooks/useDeleteLeftoversNotice";
@@ -38,17 +38,16 @@ import { hasQualityFindings, qualitySummary } from "@/features/gallery/lib/quali
 import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
 import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
 import { formatApiError, isApiErrorCode, isFolderNotFoundError } from "@/shared/api/http";
-import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/shared/lib/captionSidecar";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import {
   iconAudioLines,
-  iconBadgeCheck,
+  iconOctagonAlert,
   iconCheck,
   iconCopyCheck,
   iconLoader2,
-  iconMessageWarning,
-  iconSquareExclamationPoint,
+  iconMessageSquareWarning,
+  iconSquareSplitHorizontal,
   type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -101,7 +100,7 @@ const QUEUE_META: Record<ReviewQueueId, QueueMeta> = {
     id: "issues",
     label: "Caption issues",
     emptyTitle: "No caption issues",
-    icon: iconMessageWarning,
+    icon: iconMessageSquareWarning,
     startJobType: "verify_captions",
     startJobLabel: "Verify captions...",
   },
@@ -117,7 +116,7 @@ const QUEUE_META: Record<ReviewQueueId, QueueMeta> = {
     id: "quality",
     label: "Quality",
     emptyTitle: "No quality findings",
-    icon: iconBadgeCheck,
+    icon: iconOctagonAlert,
     startJobType: "check_quality",
     startJobLabel: "Check quality...",
   },
@@ -125,7 +124,7 @@ const QUEUE_META: Record<ReviewQueueId, QueueMeta> = {
     id: "candidates",
     label: "Candidates",
     emptyTitle: "No pending candidates",
-    icon: iconSquareExclamationPoint,
+    icon: iconSquareSplitHorizontal,
     startJobType: "comfy_run",
     startJobLabel: "Run ComfyUI workflow...",
   },
@@ -177,6 +176,10 @@ interface FolderReviewViewProps {
   onConsumeFocusPath?: () => void;
   onSelectQueue: (queue: ReviewQueueId) => void;
   scope?: ReviewScope;
+  /** Findings in the whole folder, while the scope leaves some of its files out. */
+  folderCount?: number;
+  /** Drops the selection, search and filters that narrow the scope. */
+  onShowAll?: () => void;
   counts: Record<ReviewQueueId, number>;
   onCaptionSaved: (path: string, update: CaptionSaveResponse) => void;
   onItemsDeleted: (paths: string[]) => void | Promise<void>;
@@ -205,6 +208,8 @@ export function FolderReviewView({
   onConsumeFocusPath,
   onSelectQueue,
   scope,
+  folderCount = 0,
+  onShowAll,
   counts,
   onCaptionSaved,
   onItemsDeleted,
@@ -943,6 +948,8 @@ export function FolderReviewView({
 
   // Session progress strip ticks.
   const doneCount = doneByQueue[activeQueue];
+  const openCount = REVIEW_QUEUES.reduce((sum, id) => sum + queueCounts[id], 0);
+  const hiddenCount = scope && scope.kind !== "folder" ? Math.max(0, folderCount - openCount) : 0;
   const trackItems = useMemo(
     () => Array.from({ length: doneCount + activeLength }, (_, idx) => idx),
     [activeLength, doneCount],
@@ -1073,7 +1080,15 @@ export function FolderReviewView({
 
         {scope && scope.kind !== "folder" && (
           <div className="folder-review__scope">
-            <ScopeNote scope={scope} />
+            <span>
+              {scope.kind === "selected" ? "Selected files" : "Files in view"}:{" "}
+              {formatCount(openCount)} of {formatCount(folderCount)}
+            </span>
+            {onShowAll && (
+              <button type="button" className="folder-review__show-all" onClick={onShowAll}>
+                Show all
+              </button>
+            )}
           </div>
         )}
 
@@ -1122,20 +1137,12 @@ export function FolderReviewView({
             {activeQueue === "candidates" &&
               candidateEntries.map((entry, idx) => {
                 const thumbItem = entry.source ?? entry.candidate;
-                const dims =
-                  entry.candidate.width && entry.candidate.height
-                    ? `${formatCount(entry.candidate.width)} × ${formatCount(entry.candidate.height)}`
-                    : "Pending candidate";
                 return (
                   <QueueListButton
                     key={entry.path}
                     item={thumbItem}
                     title={entry.name}
-                    subtitle={
-                      idx === clampedIndex && candidateDetails?.preset
-                        ? candidateDetails.preset
-                        : dims
-                    }
+                    subtitle={entry.source?.candidate_preset ?? "Pending candidate"}
                     active={idx === clampedIndex}
                     disabled={busy}
                     onClick={() => goTo(idx)}
@@ -1175,23 +1182,37 @@ export function FolderReviewView({
         ) : !hasActiveItem ? (
           <EmptyState
             buddy
-            title={doneCount > 0 ? "Queue cleared" : meta.emptyTitle}
+            title={
+              doneCount > 0
+                ? "Queue cleared"
+                : `${meta.emptyTitle}${scope && scope.kind !== "folder" ? " in these files" : ""}`
+            }
             description={
               doneCount > 0
                 ? `${pluralize(doneCount, "decision")} made in this session.`
-                : activeQueue === "duplicates" && (duplicatesQuery.data?.stale.length ?? 0) > 0
-                  ? `${pluralize(duplicatesQuery.data!.stale.length, "duplicate finding")} had no partner left to compare. Re-run Find duplicates to rebuild.`
-                  : "Run a check to fill this queue."
+                : hiddenCount > 0
+                  ? `${pluralize(hiddenCount, "more finding")} in the rest of the folder.`
+                  : activeQueue === "duplicates" && (duplicatesQuery.data?.stale.length ?? 0) > 0
+                    ? `${pluralize(duplicatesQuery.data!.stale.length, "duplicate finding")} had no partner left to compare. Re-run Find duplicates to rebuild.`
+                    : "Run a check to fill this queue."
             }
             action={
               <div className="folder-review__empty-actions">
-                <Button onClick={() => onRequestJob(meta.startJobType)}>
-                  {meta.startJobLabel}
-                </Button>
-                {nextNonEmpty && (
-                  <Button variant="primary" onClick={() => selectQueueGuarded(nextNonEmpty)}>
-                    Next queue
+                {hiddenCount > 0 && onShowAll ? (
+                  <Button variant="primary" onClick={onShowAll}>
+                    Show all {formatCount(folderCount)}
                   </Button>
+                ) : (
+                  <>
+                    <Button onClick={() => onRequestJob(meta.startJobType)}>
+                      {meta.startJobLabel}
+                    </Button>
+                    {nextNonEmpty && (
+                      <Button variant="primary" onClick={() => selectQueueGuarded(nextNonEmpty)}>
+                        Next queue
+                      </Button>
+                    )}
+                  </>
                 )}
               </div>
             }
@@ -1353,19 +1374,9 @@ export function FolderReviewView({
       )}
 
       {confirm?.kind === "quality-delete" && (
-        <ConfirmDialog
-          title="Delete file?"
-          description={
-            <span>
-              This will delete <strong>{confirm.item.name}</strong>, any matching caption sidecars (
-              {CAPTION_SIDECAR_EXTENSION_LIST}) in this folder, and the stored original if the file
-              has been edited.
-              <br />
-              Files are moved to the {trashName()}.
-            </span>
-          }
-          confirmLabel="Delete"
-          confirmVariant="danger"
+        <DeleteFilesDialog
+          paths={[confirm.item.path]}
+          fileName={confirm.item.name}
           busy={busy}
           onConfirm={() => void executeDeleteQuality(confirm.item)}
           onCancel={() => {

@@ -129,18 +129,23 @@ def resolve_caption_file_name(
     return None
 
 
-def load_backup_caption(media_path: Path) -> str | None:
-    """``None`` when the backup has none."""
+def backup_caption_path(media_path: Path) -> Path | None:
     backup_dir = media_path.parent / CAPTION_BACKUP_DIR_NAME
     name = resolve_caption_file_name(
         media_path.stem,
         lambda candidate: (backup_dir / candidate).is_file(),
         prefer=caption_path_for(media_path).suffix,
     )
-    if name is None:
+    return None if name is None else backup_dir / name
+
+
+def load_backup_caption(media_path: Path) -> str | None:
+    """``None`` when the backup has none."""
+    path = backup_caption_path(media_path)
+    if path is None:
         return None
 
-    backup = read_caption_file(backup_dir / name)
+    backup = read_caption_file(path)
     if backup.status == "unreadable":
         return None
     return backup.text or ""

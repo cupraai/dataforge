@@ -9,7 +9,7 @@ import {
   outputTime,
   trimForLength,
 } from "@/features/gallery/lib/videoEdit";
-import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+import { formatDurationPrecise } from "@/shared/lib/format";
 import {
   AUDIO_EQ_MAX_DB,
   AUDIO_HIGH_CUT_MAX_HZ,
@@ -231,7 +231,7 @@ export function AudioEditPanel({
         onClick={edit.togglePlay}
       />
       <span className="editor__time">
-        {edit.ready ? formatFrameTime(outputTime(edit.playheadTime, draft.speed)) : "--"}
+        {edit.ready ? formatDurationPrecise(outputTime(edit.playheadTime, draft.speed)) : "--"}
       </span>
     </>
   );
@@ -260,12 +260,15 @@ export function AudioEditPanel({
       canRedo={edit.canRedo}
       onUndo={edit.undoDraft}
       onRedo={edit.redoDraft}
+      comparing={edit.comparing}
+      compareDisabled={!Object.values(modified).some(Boolean)}
+      onCompareChange={edit.setComparing}
       output={
         edit.ready ? (
           <>
             <OutputSummary
-              from={formatFrameTime(edit.duration)}
-              to={formatFrameTime(edit.outputSeconds)}
+              from={formatDurationPrecise(edit.duration)}
+              to={formatDurationPrecise(edit.outputSeconds)}
             />
             {previewNote && <OutputNote>{previewNote}</OutputNote>}
           </>
@@ -298,7 +301,6 @@ export function AudioEditPanel({
               label="Start"
               name="Trim start time"
               unit="s"
-              size="sm"
               min={0}
               max={Math.max(0, draft.trimEnd - MIN_TRIM_SECONDS)}
               step={0.01}
@@ -311,7 +313,6 @@ export function AudioEditPanel({
               label="End"
               name="Trim end time"
               unit="s"
-              size="sm"
               min={draft.trimStart + MIN_TRIM_SECONDS}
               max={edit.ready ? edit.duration : 0}
               step={0.01}
@@ -323,10 +324,10 @@ export function AudioEditPanel({
           </div>
 
           <div className="editor-row">
-            <Button size="sm" disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
+            <Button disabled={locked} onClick={edit.setTrimStartAtPlayhead}>
               Start here
             </Button>
-            <Button size="sm" disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
+            <Button disabled={locked} onClick={edit.setTrimEndAtPlayhead}>
               End here
             </Button>
           </div>
@@ -384,7 +385,6 @@ export function AudioEditPanel({
           >
             <SegmentedControl
               label="Curve"
-              size="sm"
               stretch
               value={draft.fadeCurve}
               options={FADE_CURVES}
@@ -411,7 +411,6 @@ export function AudioEditPanel({
           <EditorField label="Level" hint={levelHint}>
             <SegmentedControl
               label="Level"
-              size="sm"
               stretch
               value={draft.level}
               options={AUDIO_LEVELS.map((level) => ({

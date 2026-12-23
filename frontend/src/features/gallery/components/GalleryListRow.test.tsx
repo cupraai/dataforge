@@ -84,19 +84,20 @@ describe("GalleryListRow", () => {
     expect(fireEvent.dragStart(screen.getByRole("button", { name: /^View / }))).toBe(false);
   });
 
-  it("shows dimensions, caption length, file size, and short modified date", () => {
+  it("shows characters, dimensions, file size and the modified date", () => {
     const { container } = render(
       <GalleryListRow item={captionedItem} onSelect={vi.fn<(path: string) => void>()} />,
     );
 
-    expect(container.querySelector(".gallery-list-row__meta-item--c1")?.textContent).toBe(
-      "1920 × 1080",
+    const cells = [...container.querySelectorAll(".gallery-list-row__meta-item")].map(
+      (cell) => cell.textContent,
     );
-    expect(container.querySelector(".gallery-list-row__meta-item--c2")?.textContent).toBe(
+    expect(cells.slice(0, 3)).toEqual([
       String(captionedItem.description!.length),
-    );
-    expect(container.querySelector(".gallery-list-row__meta-item--c3")?.textContent).toBe("2.4 MB");
-    expect(container.querySelector(".gallery-list-row__meta-item--c4")?.textContent).not.toBe("");
+      "1920 × 1080",
+      "2.4 MB",
+    ]);
+    expect(cells[3]).not.toBe("");
   });
 
   it("keeps all four numeric columns even when a file lacks metadata", () => {
@@ -116,10 +117,10 @@ describe("GalleryListRow", () => {
 
     const cells = [...container.querySelectorAll(".gallery-list-row__meta-item")];
     expect(cells).toHaveLength(4);
-    expect(cells.map((cell) => cell.textContent)).toEqual(["", "–", "", ""]);
+    expect(cells.map((cell) => cell.textContent)).toEqual(["–", "–", "", ""]);
   });
 
-  it("falls back to duration when dimensions are absent (such as audio)", () => {
+  it("shows the duration in the column a folder with video or audio gets", () => {
     const { container } = render(
       <GalleryListRow
         item={{
@@ -129,11 +130,13 @@ describe("GalleryListRow", () => {
           height: null,
           duration: 5.4,
         }}
+        timed
         onSelect={vi.fn<(path: string) => void>()}
       />,
     );
 
-    expect(container.querySelector(".gallery-list-row__meta-item--c1")?.textContent).toBe("5 s");
+    const cells = [...container.querySelectorAll(".gallery-list-row__meta-item")];
+    expect(cells.map((cell) => cell.textContent).slice(1, 3)).toEqual(["–", "5.4 s"]);
   });
 
   it("keeps the marker column for an item with no markers", () => {

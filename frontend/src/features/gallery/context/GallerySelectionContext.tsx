@@ -9,8 +9,6 @@ export interface GallerySelectionValue {
   selectedPaths: ReadonlySet<string>;
   visibleSelectedPaths: ReadonlySet<string>;
   visibleSelectedCount: number;
-  enterSelectionMode: () => void;
-  exitSelectionMode: () => void;
   toggleSelectedPath: (path: string) => void;
   extendSelectionTo: (path: string) => void;
   clearSelectedPaths: () => void;
@@ -38,8 +36,6 @@ export function GallerySelectionProvider({
     selectedPaths,
     visibleSelectedPaths,
     visibleSelectedCount,
-    enterSelectionMode,
-    exitSelectionMode,
     toggleSelectedPath,
     extendSelectionTo,
     clearSelectedPaths,
@@ -61,8 +57,6 @@ export function GallerySelectionProvider({
       selectedPaths,
       visibleSelectedPaths,
       visibleSelectedCount,
-      enterSelectionMode,
-      exitSelectionMode,
       toggleSelectedPath,
       extendSelectionTo,
       clearSelectedPaths,
@@ -82,8 +76,6 @@ export function GallerySelectionProvider({
       selectedPaths,
       visibleSelectedPaths,
       visibleSelectedCount,
-      enterSelectionMode,
-      exitSelectionMode,
       toggleSelectedPath,
       extendSelectionTo,
       clearSelectedPaths,

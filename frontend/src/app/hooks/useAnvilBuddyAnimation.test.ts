@@ -149,4 +149,19 @@ describe("useAnvilBuddyAnimation", () => {
     act(() => result.current.perk());
     expect(result.current.animation).toBe("bonk");
   });
+
+  it("sleeps while told to, and wakes only for a pointer", () => {
+    const { result } = renderHook(() => useAnvilBuddyAnimation({ asleep: true }));
+    expect(result.current.animation).toBe("sleep");
+
+    act(() => {
+      vi.advanceTimersByTime(ANVIL_BUDDY_IDLE_MAX_MS * 2);
+    });
+    expect(result.current.animation).toBe("sleep");
+
+    act(() => result.current.perk());
+    expect(result.current.animation).toBe("perk");
+    act(() => result.current.done());
+    expect(result.current.animation).toBe("sleep");
+  });
 });

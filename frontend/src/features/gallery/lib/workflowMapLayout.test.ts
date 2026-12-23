@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ComfyMapNode } from "@/shared/types";
-import { layoutWorkflowMap, splitLabel } from "./workflowMapLayout";
+import { layoutWorkflowMap as layoutAt, splitLabel } from "./workflowMapLayout";
 
 function box(
   id: string,
@@ -73,6 +73,9 @@ const SEMANTIC_MAP: ComfyMapNode[] = [
   box("out", "output", []),
 ];
 
+/** The map as wide as the dialog shows it, unless a test asks for another width. */
+const layoutWorkflowMap = (map: ComfyMapNode[], width = 680) => layoutAt(map, width);
+
 describe("layoutWorkflowMap", () => {
   const layout = layoutWorkflowMap(MAP);
   const placed = (id: string) => layout.nodes.find((node) => node.node.id === id)!;
@@ -101,7 +104,7 @@ describe("layoutWorkflowMap", () => {
       box("out", "output", []),
     ]);
     const placedAt = (id: string) => patched.nodes.find((node) => node.node.id === id)!;
-    const rowBelow = (id: string) => placedAt(id).y + placedAt(id).height + 36;
+    const rowBelow = (id: string) => placedAt(id).y + placedAt(id).height + 26;
 
     expect(placedAt("lora").y).toBe(rowBelow("model"));
     expect(placedAt("spectrum").y).toBe(rowBelow("lora"));
@@ -112,7 +115,7 @@ describe("layoutWorkflowMap", () => {
   it("stacks each model directly above its LoRAs rather than above the next model", () => {
     const grouped = layoutWorkflowMap(SEMANTIC_MAP);
     const box = (id: string) => grouped.nodes.find((node) => node.node.id === id)!;
-    const rowBelow = (id: string) => box(id).y + box(id).height + 36;
+    const rowBelow = (id: string) => box(id).y + box(id).height + 26;
 
     expect(box("lora-a").y).toBe(rowBelow("model-a"));
     expect(box("lora-b").y).toBe(rowBelow("model-b"));
@@ -186,13 +189,13 @@ describe("layoutWorkflowMap", () => {
     ];
     const boxWidth = (layout: ReturnType<typeof layoutWorkflowMap>) =>
       layout.nodes.find((node) => node.node.id === "a")!.width;
-    const narrow = layoutWorkflowMap(row);
+    const narrow = layoutWorkflowMap(row, 480);
     const wide = layoutWorkflowMap(row, 960);
 
     expect(wide.width).toBe(960);
     expect(boxWidth(wide)).toBeGreaterThan(boxWidth(narrow) * 1.5);
     expect(Math.max(...wide.nodes.map((node) => node.x + node.width))).toBeLessThanOrEqual(960);
-    expect(layoutWorkflowMap(row, 200).width).toBe(narrow.width);
+    expect(layoutWorkflowMap(row, 100).width).toBe(240);
   });
 
   it("groups independent preparations with their consumer despite the source listing order", () => {
@@ -275,6 +278,16 @@ describe("layoutWorkflowMap", () => {
     }
     expect(x("lora-a")).toBeLessThan(x("positive"));
     expect(x("positive")).toBeLessThan(x("image"));
+  });
+
+  it("takes two columns in a narrow panel, so the names stay readable", () => {
+    const slim = layoutWorkflowMap(SEMANTIC_MAP, 300);
+    const x = (id: string) => slim.nodes.find((node) => node.node.id === id)!.x;
+
+    expect(x("vae")).toBe(x("model-a"));
+    expect(x("image")).toBe(x("model-a"));
+    expect(x("positive")).toBeGreaterThan(x("model-a"));
+    expect(Math.min(...slim.nodes.map((node) => node.width))).toBeGreaterThanOrEqual(120);
   });
 
   it("uses more height to keep crowded preparations readable and wires clear of boxes", () => {

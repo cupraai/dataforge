@@ -23,18 +23,6 @@ export const WORKFLOW_STEP_GROUPS = JOB_GROUPS.map((group) => ({
   types: group.types.filter(isWorkflowJobType),
 })).filter((group) => group.types.length > 0);
 
-/** Steps with nothing to set are added as they are, without opening a dialog. */
-const SETTINGLESS: ReadonlySet<WorkflowJobType> = new Set<WorkflowJobType>([
-  "strip_metadata",
-  "check_caption_rules",
-  "restore_captions",
-  "backup_captions",
-]);
-
-export function stepHasSettings(type: WorkflowJobType): boolean {
-  return !SETTINGLESS.has(type);
-}
-
 /** A dialog's start body, minus the paths a run supplies, as the step it configures. */
 export function stepFromBody(
   type: WorkflowJobType,

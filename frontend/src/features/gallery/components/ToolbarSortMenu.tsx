@@ -53,7 +53,6 @@ export function ToolbarSortMenu({
             <MenuItem
               key={field.label}
               kind="radio"
-              icon={field.icon}
               label={field.label}
               checked={field === current}
               onSelect={() => {
@@ -67,7 +66,6 @@ export function ToolbarSortMenu({
             <MenuItem
               key={order.value}
               kind="radio"
-              icon={sortDirectionIcon(order.value)}
               label={order.label}
               checked={order.value === value}
               onSelect={() => onChange(order.value)}

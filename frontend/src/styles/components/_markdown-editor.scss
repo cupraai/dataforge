@@ -1,0 +1,41 @@
+@use "../abstracts/mixins" as *;
+
+// A Markdown text under its formatting buttons.
+.markdown-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  &__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: calc(var(--control-height-xs) + 0.625rem);
+    // The first icon stands over the text, not its button's edge.
+    padding: 0 1rem 0 1.3125rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__group {
+    display: flex;
+    flex: none;
+    gap: 0.125rem;
+
+    & + &::before {
+      content: "";
+      align-self: center;
+      width: 1px;
+      height: 1rem;
+      margin: 0 0.4375rem 0 0.5625rem;
+      background: var(--border);
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { reviewScopeFor, reviewScopeNote, reviewScopeSuffix } from "./reviewScope";
+import { reviewScopeFor, reviewScopeSuffix } from "./reviewScope";
 
 describe("reviewScope", () => {
   it("follows the job rule: selection, then search and filters, then the folder", () => {
@@ -12,7 +12,5 @@ describe("reviewScope", () => {
     expect(reviewScopeSuffix({ kind: "matching", fileCount: 5 })).toBe(" in 5 matching files");
     expect(reviewScopeSuffix({ kind: "selected", fileCount: 1 })).toBe(" in 1 selected file");
     expect(reviewScopeSuffix({ kind: "folder", fileCount: 9 })).toBe("");
-    expect(reviewScopeNote({ kind: "matching", fileCount: 5 })).toBe("5 matching files");
-    expect(reviewScopeNote({ kind: "selected", fileCount: 1 })).toBe("1 selected file");
   });
 });

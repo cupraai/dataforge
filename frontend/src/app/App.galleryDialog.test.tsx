@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as captionsApi from "@/features/gallery/api/captions";
 import * as imageEditApi from "@/features/gallery/api/imageEdit";
+import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { stubImageElement } from "@/test/imageElement";
 import { installMockBackend } from "@/test/mockBackend";
@@ -130,8 +131,8 @@ describe("App: gallery item dialog", () => {
       within(dialog).getByRole("button", { name: "Move sunset.png to another folder" }),
     );
 
-    const picker = await screen.findByRole("dialog", { name: "Move to folder" });
-    await user.click(await within(picker).findByRole("button", { name: "Vacation" }));
+    const picker = await screen.findByRole("dialog", { name: "Move 1 file" });
+    await pickSubfolder(user, picker, "Vacation");
     await user.click(within(picker).getByRole("button", { name: "Move here" }));
 
     await screen.findByRole("complementary", { name: "Viewing waves.mp4" });
@@ -148,7 +149,7 @@ describe("App: gallery item dialog", () => {
 
     const rename = await screen.findByRole("dialog", { name: "Rename file" });
     expect(within(rename).getByText(".png")).toBeVisible();
-    const input = within(rename).getByLabelText("File name");
+    const input = within(rename).getByLabelText("Name");
     expect(input).toHaveValue("sunset");
     await user.clear(input);
     await user.type(input, "dusk");
@@ -183,7 +184,7 @@ describe("App: gallery item dialog", () => {
     await user.click(within(dialog).getByRole("button", { name: "Rename sunset.png" }));
 
     const rename = await screen.findByRole("dialog", { name: "Rename file" });
-    const input = within(rename).getByLabelText("File name");
+    const input = within(rename).getByLabelText("Name");
     await user.clear(input);
     await user.type(input, "dusk");
     await user.click(within(rename).getByRole("button", { name: "Rename" }));
@@ -313,7 +314,12 @@ describe("App: gallery item dialog", () => {
       folderByPath: { undefined: twoIssueFolder, [HOME_PATH]: twoIssueFolder },
     });
     renderApp();
-    expect(await screen.findByRole("tab", { name: /^Review 2/ })).toBeInTheDocument();
+    const tab = await screen.findByRole("tab", { name: /^Review 2/ });
+    // Nothing is left out while every file is selected.
+    await user.keyboard("{Control>}a{/Control}");
+    await screen.findByRole("button", { name: "Delete selected files" });
+    expect(tab).toHaveTextContent(/^Review ?2$/);
+    await user.keyboard("{Escape}");
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
@@ -322,9 +328,13 @@ describe("App: gallery item dialog", () => {
 
     await user.click(await screen.findByRole("tab", { name: /^Review 1/ }));
     const review = await screen.findByRole("region", { name: "Review queues" });
-    expect(within(review).getByText("1 matching file")).toBeInTheDocument();
+    expect(within(review).getByText("Files in view: 1 of 2")).toBeInTheDocument();
     expect(within(review).getByRole("heading", { name: "beach.jpg" })).toBeInTheDocument();
     expect(within(review).getByText("1 of 1")).toBeInTheDocument();
+
+    await user.click(within(review).getByRole("button", { name: "Show all" }));
+    expect(await within(review).findByText("1 of 2")).toBeInTheDocument();
+    expect(within(review).queryByText(/^Files in view/)).not.toBeInTheDocument();
   });
 
   it("reviews the open file's candidate in Review, then returns to that file", async () => {
@@ -366,7 +376,7 @@ describe("App: gallery item dialog", () => {
     await user.click(within(dialog).getByRole("button", { name: "Rename sunset.png" }));
 
     const rename = await screen.findByRole("dialog", { name: "Rename file" });
-    const input = within(rename).getByLabelText("File name");
+    const input = within(rename).getByLabelText("Name");
     await user.clear(input);
     await user.type(input, "dusk");
     await user.click(within(rename).getByRole("button", { name: "Rename" }));

@@ -13,7 +13,7 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatDurationSeconds } from "@/shared/lib/format";
+import { formatClockDuration } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 
 interface FillStatus {
@@ -94,7 +94,7 @@ export function FillStatusBar({ fill }: { fill: ImageFillControls }) {
       <span className="editor-fill-notice__body">{status.message}</span>
       {busy && elapsed > 0 && (
         <span className="editor-fill-notice__elapsed" aria-hidden="true">
-          {formatDurationSeconds(elapsed)}
+          {formatClockDuration(elapsed)}
         </span>
       )}
     </div>

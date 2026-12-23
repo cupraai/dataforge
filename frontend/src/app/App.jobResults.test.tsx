@@ -85,8 +85,7 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
-    await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
+    await user.click(await screen.findByRole("button", { name: "Retry failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
     expect(dialog).toHaveTextContent("Retrying 1 file in Photos");
@@ -126,8 +125,8 @@ describe("App: job results", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     const activity = await screen.findByRole("complementary", { name: "Activity" });
-    const status = await within(activity).findByRole("radiogroup", { name: "Status" });
-    await user.click(within(status).getByRole("radio", { name: "Cancelled" }));
+    const status = await within(activity).findByRole("combobox", { name: "Status" });
+    await user.selectOptions(status, "Cancelled");
     await user.click(within(activity).getByRole("tab", { name: /^Notifications/ }));
     await user.click(await within(activity).findByRole("button", { name: "Show job" }));
 
@@ -135,8 +134,7 @@ describe("App: job results", () => {
       name: "Set captions job for Photos",
     });
     await waitFor(() => expect(card).toHaveClass("job-card--marked"));
-    const reopened = within(activity).getByRole("radiogroup", { name: "Status" });
-    expect(within(reopened).getByRole("radio", { name: "All" })).toBeChecked();
+    expect(within(activity).getByRole("combobox", { name: "Status" })).toHaveValue("all");
   });
 
   it("estimates a run from past runs of the job", async () => {
@@ -160,7 +158,6 @@ describe("App: job results", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
     const card = await screen.findByRole("article", { name: "Set captions job for Photos" });
-    expect(card).toHaveTextContent('"A quiet lake at dawn." · replaces existing captions');
     await user.click(within(card).getByRole("button", { name: "Run Set captions again" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set captions" });
@@ -179,9 +176,8 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
-    const drawerJobs = screen.getByRole("region", { name: "DataForge jobs" });
-    await user.click(await within(drawerJobs).findByRole("button", { name: "Retry 1 failed" }));
+    const drawerJobs = await screen.findByRole("region", { name: "DataForge jobs" });
+    await user.click(await within(drawerJobs).findByRole("button", { name: "Retry failed" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Auto-caption" });
     expect(dialog).toHaveTextContent("Retrying 1 file in Photos");
@@ -193,7 +189,7 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
+    await user.click(await screen.findByRole("button", { name: "Show files" }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 
     await waitFor(() => {
@@ -207,7 +203,7 @@ describe("App: job results", () => {
     renderApp();
 
     await user.click(await screen.findByRole("button", { name: /^Activity/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
+    await user.click(await screen.findByRole("button", { name: "Show files" }));
     await user.click(await screen.findByRole("button", { name: "gone.png" }));
 
     expect(await screen.findByText("gone.png is no longer in this folder.")).toBeInTheDocument();
@@ -231,7 +227,7 @@ describe("App: job results", () => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
     await user.click(screen.getByRole("button", { name: /^Activity/ }));
-    await user.click(await screen.findByRole("button", { name: /^Per-file results/ }));
+    await user.click(await screen.findByRole("button", { name: "Show files" }));
     await user.click(await screen.findByRole("button", { name: "beach.jpg" }));
 
     expect(

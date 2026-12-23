@@ -3,7 +3,9 @@ import { job } from "@/test/fixtures";
 import {
   groupJobsForDrawer,
   jobHeadline,
+  jobMix,
   jobOutcomeMix,
+  jobOutcomeSentence,
   jobThroughputLabel,
   jobWhenLabel,
   jobWorkflow,
@@ -117,6 +119,55 @@ describe("jobHeadline", () => {
   });
 });
 
+describe("jobOutcomeSentence", () => {
+  it("names what the job counts, then what it left out", () => {
+    const run = { job_type: "resize" as const, total: 10, processed: 10 };
+    expect(jobOutcomeSentence(finished({ ...run, stats: { success: 7, unchanged: 3 } }))).toBe(
+      "7 files resized, 3 skipped",
+    );
+    expect(jobOutcomeSentence(finished({ ...run, stats: { unchanged: 10 } }))).toBe(
+      "10 files skipped",
+    );
+    expect(
+      jobOutcomeSentence(
+        finished({ job_type: "backup_captions", total: 1, processed: 1, stats: { success: 1 } }),
+      ),
+    ).toBe("1 caption copied");
+  });
+
+  it("leads with what a check found", () => {
+    expect(
+      jobOutcomeSentence(
+        finished({
+          job_type: "verify_captions",
+          total: 6,
+          processed: 6,
+          stats: { success: 5, issues_found: 4, api_error: 1 },
+        }),
+      ),
+    ).toBe("4 captions flagged, 1 failed");
+  });
+
+  it("says so when a job stopped before its first file", () => {
+    expect(jobOutcomeSentence(finished({ status: "failed", total: 10, processed: 0 }))).toBe(
+      "Nothing was changed",
+    );
+  });
+});
+
+describe("jobMix", () => {
+  it("counts a running job's files so far, with the rest to come", () => {
+    const running = job({
+      status: "running",
+      total: 10,
+      processed: 4,
+      stats: { success: 2, skipped: 1, write_error: 1 },
+    });
+    expect(jobMix(running)).toEqual({ done: 2, skipped: 1, failed: 1, notRun: 6 });
+    expect(jobMix(job({ status: "queued", total: 10 }))).toBeNull();
+  });
+});
+
 describe("jobThroughputLabel", () => {
   it("divides the wall clock by the files processed", () => {
     expect(jobThroughputLabel(finished({ processed: 40 }))).toBe("2.5 s/file");
@@ -151,12 +202,12 @@ describe("jobWhenLabel", () => {
   const now = Date.parse("2026-03-10T10:05:00.000Z");
 
   it("says when a finished job finished, and when a running one started", () => {
-    expect(jobWhenLabel(finished(), now)?.label).toBe("Finished 3 minutes ago");
+    expect(jobWhenLabel(finished(), now)?.label).toBe("3 minutes ago");
     expect(
       jobWhenLabel(job({ status: "running", started_at: "2026-03-10T10:04:30.000Z" }), now)?.label,
-    ).toBe("Started just now");
+    ).toBe("started just now");
     expect(jobWhenLabel(job({ created_at: "2026-03-10T09:05:00.000Z" }), now)?.label).toBe(
-      "Queued 1 hour ago",
+      "queued 1 hour ago",
     );
   });
 });

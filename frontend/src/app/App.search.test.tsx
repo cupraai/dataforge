@@ -201,7 +201,7 @@ describe("App: search and filters", () => {
       expect(screen.getByRole("button", { name: "View lake.png" })).toBeInTheDocument();
     });
     expect(screen.queryByRole("toolbar", { name: "Selection" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Exit selection mode" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear selection" })).not.toBeInTheDocument();
   });
 
   it("shows empty-folder state when a folder has subfolders but no media files", async () => {
@@ -228,11 +228,11 @@ describe("App: search and filters", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Empty folder")).toBeInTheDocument();
+      expect(screen.getByText("This folder is empty")).toBeInTheDocument();
     });
 
     expect(screen.queryByRole("button", { name: /Vacation/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("No matches")).not.toBeInTheDocument();
+    expect(screen.queryByText("No files match")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Media" })).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -258,7 +258,7 @@ describe("App: search and filters", () => {
     renderApp();
 
     await user.click(await screen.findByRole("tab", { name: "Statistics" }));
-    const chart = await screen.findByRole("group", { name: "Video duration" });
+    const chart = await screen.findByRole("group", { name: "Duration" });
     const bar = within(chart).getByRole("button", { name: /^2–4 s:/ });
     bar.focus();
     await user.keyboard("{Enter}");

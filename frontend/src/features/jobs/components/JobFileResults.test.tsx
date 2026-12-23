@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
@@ -68,66 +68,20 @@ afterEach(() => {
 });
 
 describe("JobFileResults", () => {
-  it("shows nothing while the job is still running", () => {
-    const { container } = renderWithQueryClient(
-      <JobFileResults job={{ ...finishedJob, status: "running" }} />,
-    );
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("names the failure count without fetching the list", () => {
+  it("lists the files by outcome, failures first, with the reason", async () => {
     renderWithQueryClient(<JobFileResults job={finishedJob} />);
 
-    expect(screen.getByRole("button", { name: /1 failed/ })).toBeInTheDocument();
-    expect(fetchResults).not.toHaveBeenCalled();
-  });
-
-  it("fetches the list only when expanded, failures first", async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(<JobFileResults job={finishedJob} />);
-
-    await user.click(screen.getByRole("button", { name: /1 failed/ }));
-
-    await waitFor(() =>
-      expect(fetchResults).toHaveBeenCalledWith("job-1", expect.any(AbortSignal)),
-    );
     const rows = await screen.findAllByRole("listitem");
     expect(rows.map((row) => row.querySelector(".job-file-results__name")?.textContent)).toEqual([
       "broken.png",
       "done.png",
       "skipped.png",
     ]);
+    expect(screen.getByRole("heading", { name: "1 failed" })).toBeInTheDocument();
     expect(within(rows[0]).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(rows[0]).getByText("Write error")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Permission denied")).toBeInTheDocument();
-  });
-
-  it("retries only the files that failed", async () => {
-    const user = userEvent.setup();
-    const onRetryFailed = vi.fn<(paths: string[]) => void>();
-    renderWithQueryClient(<JobFileResults job={finishedJob} onRetryFailed={onRetryFailed} />);
-
-    await user.click(screen.getByRole("button", { name: /1 failed/ }));
-    await user.click(await screen.findByRole("button", { name: "Retry 1 failed" }));
-
-    expect(onRetryFailed).toHaveBeenCalledWith(["C:\\Photos\\broken.png"]);
-  });
-
-  it("offers no retry when nothing failed", async () => {
-    const user = userEvent.setup();
-    fetchResults.mockResolvedValue([results[0]]);
-    renderWithQueryClient(
-      <JobFileResults
-        job={{ ...finishedJob, stats: { total: 1, success: 1 } }}
-        onRetryFailed={vi.fn<(paths: string[]) => void>()}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: /Per-file results/ }));
-
-    expect(await screen.findByText("Completed")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
+    // The heading already says that the file is done.
+    expect(rows[1]).toHaveTextContent(/^done\.png$/);
   });
 
   it("opens a file from its row", async () => {
@@ -135,47 +89,36 @@ describe("JobFileResults", () => {
     const onOpenItem = vi.fn<(path: string) => void>();
     renderWithQueryClient(<JobFileResults job={finishedJob} onOpenItem={onOpenItem} />);
 
-    await user.click(screen.getByRole("button", { name: /1 failed/ }));
     await user.click(await screen.findByRole("button", { name: "broken.png" }));
 
     expect(onOpenItem).toHaveBeenCalledWith("C:\\Photos\\broken.png");
   });
 
   it("counts every file a cancel left unrun, not just the interrupted one", async () => {
-    const user = userEvent.setup();
     const done = Array.from({ length: 11 }, (_, index) =>
       makeResult(`done-${index}.png`, "success"),
     );
     fetchResults.mockResolvedValue([...done, makeResult("interrupted.png", "cancelled")]);
     renderWithQueryClient(<JobFileResults job={cancelledJob} />);
 
-    await user.click(screen.getByRole("button", { name: /Per-file results/ }));
-
-    const group = await screen.findByText("Not run", { selector: "p" });
-    expect(within(group).getByText("189")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "189 not run" })).toBeInTheDocument();
     expect(screen.getByText("interrupted.png")).toBeInTheDocument();
     expect(screen.getByText("188 more never started.")).toBeInTheDocument();
   });
 
   it("names the unrun files when the cancel landed between them", async () => {
-    const user = userEvent.setup();
     fetchResults.mockResolvedValue([]);
     renderWithQueryClient(
       <JobFileResults job={{ ...cancelledJob, stats: { total: 189, cancelled: 189 } }} />,
     );
-
-    await user.click(screen.getByRole("button", { name: /Per-file results/ }));
 
     expect(await screen.findByText("189 files never started.")).toBeInTheDocument();
     expect(screen.queryByText(/recorded no per-file results/)).not.toBeInTheDocument();
   });
 
   it("says so when a job's results are gone", async () => {
-    const user = userEvent.setup();
     fetchResults.mockRejectedValue(new Error("Job not found"));
     renderWithQueryClient(<JobFileResults job={finishedJob} />);
-
-    await user.click(screen.getByRole("button", { name: /1 failed/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer stored");
   });

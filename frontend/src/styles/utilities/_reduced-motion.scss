@@ -12,13 +12,8 @@
     animation: none;
   }
 
-  // Nothing left to animate, and a frozen full bar would read as a stuck progress indicator.
-  .notifications__progress {
-    display: none;
-  }
-
   // The anvil buddy holds still, but its root still ends on time so a play clears. Loading keeps a
-  // spark pulsing in place: a busy signal must not vanish.
+  // spark pulsing in place, as a busy signal must not vanish, and sleep keeps one z.
   .anvil-buddy {
     animation-duration: $duration-skip;
   }
@@ -30,6 +25,10 @@
   .anvil-buddy .anvil-buddy__blush,
   .anvil-buddy .anvil-buddy__effect > :nth-child(n) {
     animation: none;
+  }
+
+  .anvil-buddy--sleep .anvil-buddy__dreams > :nth-child(1) {
+    opacity: 1;
   }
 
   .anvil-buddy--loading .anvil-buddy__twinkle > :nth-child(2) {
@@ -49,18 +48,8 @@
     animation: none;
   }
 
-  .card--skeleton,
   .tooltip__bubble:not([data-state="closed"]) {
     animation: none;
-  }
-
-  // Hover still raises the shadow and border; the card just stays put.
-  .card-cell:hover > .card,
-  .card-cell:hover > .card .card__img,
-  .card-cell:hover > .card .card__video-preview,
-  .card-cell:hover > .card-actions,
-  .folder-card:hover:not(:disabled) {
-    transform: none;
   }
 
   // Color and shape still mark these states; only the motion goes.

@@ -1,4 +1,3 @@
-import type { NotifyOptions } from "@/shared/notifications/notifications";
 import type { GalleryItem } from "@/shared/types";
 
 export function isDuplicateItem(item: GalleryItem): boolean {
@@ -67,35 +66,4 @@ export function chooseKeeper(members: GalleryItem[]): KeeperChoice | null {
     return { path: best.path, reason: "caption" };
   }
   return { path: best.path, reason: "name" };
-}
-
-export const KEEPER_REASON_LABEL: Record<KeeperReason, string> = {
-  resolution: "Highest resolution",
-  size: "Largest file",
-  caption: "Only one with a caption",
-  name: "First by name",
-};
-
-export function duplicateOpenOutcome(staleCount: number, groupCount: number): NotifyOptions | null {
-  if (groupCount > 0) return null;
-
-  if (staleCount > 0) {
-    const one = staleCount === 1;
-    const findings = `${staleCount} duplicate ${one ? "finding has" : "findings have"}`;
-    return {
-      variant: "warning",
-      message: `${findings} no partner left to compare. Re-run find duplicates to rebuild ${
-        one ? "it" : "them"
-      }.`,
-    };
-  }
-
-  return { variant: "warning", message: "No duplicate groups left in this folder." };
-}
-
-/** Columns that keep the rows balanced: four files make a 2x2 grid rather than a row of four. */
-export function duplicateGridColumns(memberCount: number): number {
-  if (memberCount <= 2 || memberCount === 4) return 2;
-  if (memberCount <= 6) return 3;
-  return 4;
 }

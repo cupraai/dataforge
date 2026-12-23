@@ -14,6 +14,7 @@ import {
   iconCheck,
   iconFileText,
   iconFolder,
+  iconGitBranch,
   iconListChecks,
   iconLoader2,
   iconLock,
@@ -22,25 +23,18 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import {
-  INSTRUCTION_ORIGIN_LABELS,
-  INSTRUCTION_STATUS_LABELS,
-} from "@/shared/lib/instructionFileState";
+import { INSTRUCTION_STATUS_LABELS } from "@/shared/lib/instructionFileState";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
-import type {
-  GalleryItem,
-  InstructionFileResponse,
-  InstructionFileState,
-  JobType,
-} from "@/shared/types";
-import { Badge, type BadgeTone } from "@/shared/ui/Badge";
+import type { GalleryItem, InstructionFileResponse, JobType } from "@/shared/types";
+import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
 import { CodeMirrorEditor } from "@/shared/ui/CodeMirrorEditor";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
+import { MarkdownEditor } from "@/shared/ui/MarkdownEditor";
 import { TabList } from "@/shared/ui/TabList";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { Tooltip } from "@/shared/ui/Tooltip";
@@ -80,12 +74,6 @@ const DOCUMENTS: Record<InstructionKind, InstructionDocument> = {
 const KINDS: readonly InstructionKind[] = ["sysprompt", "caption_rules"];
 const SAVE_ORDER: readonly InstructionKind[] = ["caption_rules", "sysprompt"];
 const NO_DRAFTS: Record<InstructionKind, string | null> = { sysprompt: null, caption_rules: null };
-
-const ORIGIN_TONES: Record<InstructionFileState["origin"], BadgeTone> = {
-  local: "accent",
-  inherited: "neutral",
-  missing: "placeholder",
-};
 
 function lineCount(text: string): number {
   return text.length === 0 ? 0 : text.replace(/\n$/, "").split("\n").length;
@@ -284,6 +272,9 @@ export function FolderInstructionsView({
     const sourceError = !localDraft && source.message !== null;
     const empty = preview && source.status === "missing";
     const editorProps = {
+      ref: (instance: ReactCodeMirrorRef | null) => {
+        editorRefs.current[kind] = instance;
+      },
       id: `folder-instructions-${kind}-editor`,
       className: classNames("folder-instructions__editor", errors[kind] && "code-editor--error"),
       value: visibleText,
@@ -351,7 +342,6 @@ export function FolderInstructionsView({
       </div>
     );
 
-    const tone = localDraft ? "warning" : ORIGIN_TONES[source.origin];
     const showBanner =
       !empty &&
       (source.origin === "inherited" ||
@@ -367,15 +357,21 @@ export function FolderInstructionsView({
           <div className="folder-instructions__banner" role="group" aria-label="Instruction source">
             <div className="folder-instructions__banner-main">
               <div className="folder-instructions__banner-head">
-                <Badge tone={tone}>
-                  {localDraft ? "Local draft" : INSTRUCTION_ORIGIN_LABELS[source.origin]}
-                </Badge>
+                <Icon icon={iconGitBranch} className="folder-instructions__banner-icon" />
                 <Tooltip content={source.source_path ?? undefined}>
-                  <span className="folder-instructions__banner-path">
+                  <strong className="folder-instructions__banner-title">
                     {localDraft
-                      ? details.filename
-                      : (source.relative_path ?? `No ${details.filename} found`)}
-                  </span>
+                      ? "Draft for this folder"
+                      : source.origin === "inherited"
+                        ? `Inherited from ${
+                            file.parent_folder
+                              ? folderLeafName(file.parent_folder)
+                              : "a parent folder"
+                          }`
+                        : source.origin === "local"
+                          ? `This folder's own ${details.filename}`
+                          : `No ${details.filename} found`}
+                  </strong>
                 </Tooltip>
                 {source.status !== "ready" && source.status !== "missing" && !localDraft && (
                   <Badge tone="danger">{INSTRUCTION_STATUS_LABELS[source.status]}</Badge>
@@ -430,15 +426,10 @@ export function FolderInstructionsView({
             </pre>
             {actions}
           </EmptyState>
+        ) : kind === "sysprompt" ? (
+          <MarkdownEditor {...editorProps} />
         ) : (
-          <CodeMirrorEditor
-            ref={(instance) => {
-              editorRefs.current[kind] = instance;
-            }}
-            {...editorProps}
-            quiet
-            language={kind === "sysprompt" ? "markdown" : "yaml"}
-          />
+          <CodeMirrorEditor {...editorProps} language="yaml" />
         )}
       </>
     );

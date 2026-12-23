@@ -2,7 +2,7 @@ import type { KeeperChoice } from "@/features/gallery/lib/duplicates";
 import { isVideo } from "@/features/gallery/lib/itemKind";
 import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
 import { classNames } from "@/shared/lib/classNames";
-import { formatCount, formatFileSize } from "@/shared/lib/format";
+import { formatDimensions, formatFileSize } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { DUPLICATE_SUGGESTION_TAG, formatWordCount } from "./reviewHelpers";
@@ -77,7 +77,7 @@ export function DuplicateCompareStage({
                 <dt>Dimensions</dt>
                 <dd>
                   {member.width && member.height
-                    ? `${formatCount(member.width)} × ${formatCount(member.height)}`
+                    ? formatDimensions(member.width, member.height)
                     : "Unknown"}
                 </dd>
               </div>

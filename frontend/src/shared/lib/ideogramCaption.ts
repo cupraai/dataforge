@@ -20,9 +20,11 @@ export const STYLE_KEYS = [
 ];
 export const LAYOUT_KEYS = ["background", "elements"];
 export const ELEMENT_KEYS = ["type", "bbox", "text", "desc", "color_palette"];
-const MAX_IMAGE_PALETTE = 16;
-const MAX_ELEMENT_PALETTE = 5;
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const ELEMENT_TYPES = ["obj", "text"];
+export const MEDIUMS = ["photograph", "illustration", "3d_render", "painting", "graphic_design"];
+export const MAX_IMAGE_PALETTE = 16;
+export const MAX_ELEMENT_PALETTE = 5;
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 /** Ideogram 4.5 and 4.6 read this much of a prompt; past it the end is lost. */
 const PROMPT_CHAR_LIMIT = 10_000;
 
@@ -303,6 +305,19 @@ function gridValue(value: unknown): number | null {
     : null;
 }
 
+/** A written `bbox` as an upright box on the grid, or `null` when it is no box. */
+export function boxBounds(bbox: unknown): IdeogramBoxBounds | null {
+  if (!Array.isArray(bbox) || bbox.length !== 4) return null;
+  const [y1, x1, y2, x2] = bbox.map(gridValue);
+  if (y1 === null || x1 === null || y2 === null || x2 === null) return null;
+  return {
+    top: Math.min(y1, y2),
+    left: Math.min(x1, x2),
+    bottom: Math.max(y1, y2),
+    right: Math.max(x1, x2),
+  };
+}
+
 /**
  * The boxed elements of an Ideogram caption; a bbox is [y_min, x_min, y_max, x_max]. `null` while
  * the JSON does not parse, as when a key is half typed, so a viewer can keep the last boxes up.
@@ -320,17 +335,13 @@ export function ideogramBoxes(text: string): IdeogramBox[] | null {
 
   const boxes: IdeogramBox[] = [];
   elements.forEach((element: unknown, index) => {
-    if (!isObject(element) || !Array.isArray(element.bbox) || element.bbox.length !== 4) return;
-    const [y1, x1, y2, x2] = element.bbox.map(gridValue);
-    if (y1 === null || x1 === null || y2 === null || x2 === null) return;
+    const bounds = isObject(element) ? boxBounds(element.bbox) : null;
+    if (!isObject(element) || !bounds) return;
     const desc =
       typeof element.desc === "string" && element.desc.trim() ? element.desc.trim() : undefined;
     boxes.push({
       index,
-      top: Math.min(y1, y2),
-      left: Math.min(x1, x2),
-      bottom: Math.max(y1, y2),
-      right: Math.max(x1, x2),
+      ...bounds,
       ...(desc ? { desc } : {}),
     });
   });
@@ -448,7 +459,8 @@ function findArrayItemRange(
   return null;
 }
 
-function clampGridCoords(bounds: IdeogramBoxBounds): [number, number, number, number] {
+/** Bounds as a `bbox` is written: whole numbers on the grid, at least one apart. */
+export function gridCoords(bounds: IdeogramBoxBounds): [number, number, number, number] {
   const clampInt = (n: number) => Math.min(1000, Math.max(0, Math.round(n)));
   const yMin = clampInt(Math.min(bounds.top, bounds.bottom));
   const xMin = clampInt(Math.min(bounds.left, bounds.right));
@@ -475,7 +487,7 @@ export function updateIdeogramBox(
   const target = layout.elements[elementIndex];
   if (!isObject(target) || !("bbox" in target)) return null;
 
-  const coords = clampGridCoords(bounds);
+  const coords = gridCoords(bounds);
   const replacement = `[${coords.join(", ")}]`;
 
   const rootStart = text.indexOf("{");

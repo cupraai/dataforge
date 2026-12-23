@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
 import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
 
 export interface SizeMapPoint {
   width: number;
@@ -29,7 +30,7 @@ const ONE_MEGAPIXEL = 1024 * 1024;
 const GRID_STOPS = [1024, 2048, 3072] as const;
 
 function pluralFiles(count: number): string {
-  return count === 1 ? "1 file" : `${count.toLocaleString()} files`;
+  return count === 1 ? "1 file" : `${formatCount(count)} files`;
 }
 
 /** Scatter plot of image dimensions over a dashed 1 MP training threshold curve. */

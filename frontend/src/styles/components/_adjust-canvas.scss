@@ -5,7 +5,6 @@
 .adjust-canvas {
   position: absolute;
   display: block;
-  border-radius: var(--radius-sm);
 
   &[hidden] {
     display: none;

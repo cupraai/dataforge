@@ -27,7 +27,7 @@ interface StripProps<T> {
   items: readonly T[];
   /** Maps each item to its tick height, semantic tone, and optional hover preview metadata. */
   tick: (item: T, index: number) => StripTick;
-  /** Inclusive-start, exclusive-end index range currently in view (e.g. gallery viewport). */
+  /** Start and exclusive end of what is in view; unmarked while that is everything. */
   windowRange?: readonly [number, number];
   /** Index of the currently focused or inspected item. */
   activeIndex?: number | null;
@@ -69,6 +69,8 @@ const TONE_PRIORITY: Record<StripTone, number> = {
 };
 
 const TIP_WIDTH_PX = 160;
+/** Ticks never stand further apart, so a few files stay a short row instead of spreading out. */
+const MAX_PITCH_PX = 16;
 
 interface HoverState {
   left: number;
@@ -138,7 +140,7 @@ export function Strip<T>({
     const slot = width / bins;
     const tickWidth = solid
       ? Math.max(1.5, slot - (slot > 5 ? 2 : 0.8))
-      : clamp(slot * 0.56, 1.5, 6);
+      : clamp(slot * 0.56, 1.5, 8);
     const base = solid ? height : height - 1;
     const style = getComputedStyle(document.documentElement);
     const colorCache: Partial<Record<StripTone, string>> = {};
@@ -245,10 +247,14 @@ export function Strip<T>({
     onSeek(clamp(next, 0, count - 1));
   };
 
+  const size = {
+    height: `${height}px`,
+    maxWidth: count > 0 && !solid ? `${count * MAX_PITCH_PX}px` : undefined,
+  };
   const currentValue = Math.min((activeIndex ?? from) + 1, safeCount);
   const content = (
     <>
-      {to > from && (
+      {to > from && to - from < count && (
         <span
           className="strip__window"
           aria-hidden="true"
@@ -284,7 +290,7 @@ export function Strip<T>({
       <div
         ref={containerRef}
         className={classNames("strip strip--interactive", className)}
-        style={{ height: `${height}px` }}
+        style={size}
         role="slider"
         tabIndex={0}
         aria-label={label}
@@ -307,7 +313,7 @@ export function Strip<T>({
     <div
       ref={containerRef}
       className={classNames("strip", count === 0 && "strip--empty", className)}
-      style={{ height: `${height}px` }}
+      style={size}
       role="img"
       aria-label={label}
       onPointerMove={handlePointerMove}

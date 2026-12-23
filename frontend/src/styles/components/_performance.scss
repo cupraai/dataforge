@@ -1,35 +1,34 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-// Settings > About > Performance: live tiles over four fact groups, sized to fit the settings
-// body at a 1024x768 window without scrolling.
+// Settings > About > Performance: live tiles over four groups of facts, sized to fit the settings
+// page at a 1024x768 window without scrolling.
 .performance {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
+  display: grid;
+  gap: 1.375rem;
+  padding: 1.125rem 0 0.25rem;
   container: performance / inline-size;
+  @include tabular-nums;
 
   &__tiles {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.625rem;
+    gap: 0.5rem;
 
-    @container performance (width < 38rem) {
+    @container performance (width < 34rem) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  // The tone the tile's figure, sparkline and newest point share.
+  // The tone the tile's figure and sparkline share.
   &__tile {
-    --tile-tone: var(--accent);
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
+    --tile-tone: var(--text-muted);
+    display: grid;
+    gap: 0.1875rem;
     min-width: 0;
-    padding: 0.625rem 0.75rem 0.5rem;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    padding: 0.625rem 0.75rem 0.5625rem;
+    border-radius: var(--radius);
+    background: var(--surface-hover);
 
     &--warning {
       --tile-tone: var(--warning);
@@ -43,29 +42,29 @@
   &__tile-head {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4375rem;
     min-width: 0;
   }
 
   &__tile-icon {
-    @include device-icon-chip;
+    flex: none;
+    color: var(--text-muted);
+    @include icon-size(var(--icon-size-base));
   }
 
   &__tile-label {
     @include truncate;
-    flex: 1 1 auto;
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    color: var(--text);
+    flex: 1;
+    color: var(--text-muted);
+    font-weight: var(--font-label);
   }
 
   &__figure {
     flex: none;
+    color: var(--text);
     font-size: var(--text-lg);
     font-weight: var(--font-semibold);
-    line-height: 1;
-    color: var(--text);
-    @include tabular-nums;
+    --line: 1.5rem;
 
     .performance__tile--warning &,
     .performance__tile--danger & {
@@ -73,148 +72,148 @@
     }
 
     &--unavailable {
+      color: var(--text-subtle);
       font-size: var(--text-xs);
       font-weight: var(--font-normal);
-      color: var(--text-subtle);
     }
   }
 
   // Level with or without readings, so the four sparklines line up.
   &__readings {
     display: flex;
-    align-items: center;
     gap: 0.625rem;
     min-width: 0;
-    min-height: 1rem;
+    height: 1.125rem;
     overflow: hidden;
-    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    white-space: nowrap;
   }
 
-  @include device-readings(0.75rem);
+  &__reading--warning {
+    color: var(--warning);
+  }
+
+  &__reading--danger {
+    color: var(--danger);
+  }
+
+  &__sr-label {
+    @include visually-hidden;
+  }
+
+  &__total {
+    color: var(--text-subtle);
+  }
 
   // A fixed 0-100% scale: the line's height is the load, not its share of the minute's peak.
   &__spark {
-    position: relative;
-    height: 1.75rem;
-    margin-inline-end: 0.1875rem;
-    border-bottom: 1px solid var(--border);
+    height: 1.875rem;
+    margin-top: 0.3125rem;
+    border-bottom: 1px solid var(--border-strong);
 
     svg {
-      position: absolute;
-      inset: 0;
+      display: block;
       width: 100%;
       height: 100%;
       overflow: visible;
     }
   }
 
-  &__spark-stop {
-    stop-color: var(--tile-tone);
-    stop-opacity: 0.24;
-
-    &--end {
-      stop-opacity: 0;
-    }
+  &__spark-area {
+    fill: var(--tile-tone);
+    fill-opacity: 0.13;
   }
 
   &__spark-line {
     fill: none;
-    stroke: color-mix(in oklab, var(--tile-tone) 70%, var(--text-subtle));
+    stroke: var(--tile-tone);
     stroke-width: 1.5;
     stroke-linejoin: round;
-    stroke-linecap: round;
     vector-effect: non-scaling-stroke;
-  }
-
-  // The newest reading, ringed in the tile's surface so it stands off the line.
-  &__spark-dot {
-    position: absolute;
-    top: var(--spark-y);
-    right: 0;
-    width: 0.375rem;
-    height: 0.375rem;
-    background: var(--tile-tone);
-    border-radius: var(--radius-pill);
-    box-shadow: 0 0 0 2px var(--bg-elevated);
-    translate: 50% -50%;
   }
 
   &__groups {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-    gap: 0.875rem;
+    gap: 1.5rem 2.25rem;
 
     @container performance (width < 34rem) {
       grid-template-columns: minmax(0, 1fr);
     }
   }
 
+  &__group-title {
+    margin: 0 0 0.3125rem;
+    color: var(--text);
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+  }
+
+  &__part {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.5rem 0 0.4375rem;
+    color: var(--text-subtle);
+
+    span {
+      font-size: var(--text-xs);
+    }
+  }
+
   &__empty {
     margin: 0;
-    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
 
   // One bar per thread, filled from the bottom.
   &__cores {
     display: flex;
-    align-items: stretch;
     gap: 2px;
-    height: 0.875rem;
-    margin-top: 0.0625rem;
+    height: 2.125rem;
   }
 
   &__core {
-    position: relative;
-    flex: 1 1 0;
+    --core-tone: var(--text-muted);
+    flex: 1;
     min-width: 2px;
-    max-width: 0.5rem;
-    overflow: hidden;
-    background: var(--border);
-    border-radius: 1px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to top,
+      var(--core-tone) calc(var(--load, 0) * 100%),
+      var(--surface-hover) 0
+    );
 
-    &::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: var(--accent);
-      transform: scaleY(var(--load, 0));
-      transform-origin: bottom;
-      transition: transform var(--duration-slow) var(--ease-standard);
+    &--warning {
+      --core-tone: var(--warning);
     }
 
-    &--warning::after {
-      background: var(--warning);
-    }
-
-    &--danger::after {
-      background: var(--danger);
+    &--danger {
+      --core-tone: var(--danger);
     }
   }
 
   &__disk {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
+    gap: 0.75rem;
     min-width: 0;
   }
 
   &__disk-bar {
     position: relative;
-    flex: 1 1 3rem;
+    flex: 1;
     min-width: 2.5rem;
     height: 0.3125rem;
     overflow: hidden;
-    background: var(--border);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-xs);
+    background: var(--fill-2);
   }
 
   &__disk-fill {
     position: absolute;
     inset: 0;
-    background: var(--accent);
-    border-radius: inherit;
+    background: var(--text-muted);
     transform: scaleX(var(--used, 0));
     transform-origin: left;
 
@@ -227,89 +226,67 @@
     }
   }
 
-  &__disk-text {
+  // VRAM by app: one bar for the whole card, parts in their slot order, free space as the track.
+  &__vram-bar {
+    display: flex;
+    gap: 2px;
+    height: 0.75rem;
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    background: var(--fill-2);
+  }
+
+  &__vram-part {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  // The colour a part and its legend entry share; free space takes the track's.
+  &__vram-swatch {
+    background: var(--fill-3);
+
+    @for $slot from 1 through 3 {
+      &--#{$slot} {
+        background: var(--chart-series-#{$slot});
+      }
+    }
+
+    &--other {
+      background: var(--text-subtle);
+    }
+  }
+
+  &__vram-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1875rem 0.875rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-width: 0;
+    }
+
+    b {
+      color: var(--text);
+      font-weight: var(--font-medium);
+    }
+
+    .performance__vram-swatch {
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 2px;
+    }
+  }
+
+  &__vram-name {
     @include truncate;
-    flex: 0 1 auto;
-    @include tabular-nums;
   }
-}
-
-// VRAM by app: one bar for the whole card, parts in their slot order, free space as the track.
-.performance__vram {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-width: 0;
-}
-
-.performance__vram-bar {
-  display: flex;
-  flex: 1 1 3rem;
-  gap: 2px;
-  min-width: 2.5rem;
-  height: 0.5rem;
-  overflow: hidden;
-  background: var(--border);
-  border-radius: var(--radius-pill);
-}
-
-.performance__vram-part {
-  flex: 0 0 auto;
-  min-width: 0;
-  height: 100%;
-}
-
-// The colour a part and its legend entry share; free space takes the track's.
-.performance__vram-swatch {
-  background: var(--border);
-
-  @for $slot from 1 through 5 {
-    &--#{$slot} {
-      background: var(--chart-series-#{$slot});
-    }
-  }
-
-  &--other {
-    background: var(--chart-other);
-  }
-}
-
-.performance__vram-free {
-  flex: none;
-  color: var(--text-subtle);
-  @include tabular-nums;
-}
-
-.performance__vram-legend {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.25rem 0.5rem;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-
-  li {
-    display: contents;
-  }
-
-  .performance__vram-swatch {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 2px;
-
-    &:not([class*="--"]) {
-      background: color-mix(in srgb, var(--on-ink) 28%, transparent);
-    }
-  }
-
-  > li > :last-child {
-    text-align: right;
-    @include tabular-nums;
-  }
-}
-
-.performance__vram-name {
-  @include truncate;
 }

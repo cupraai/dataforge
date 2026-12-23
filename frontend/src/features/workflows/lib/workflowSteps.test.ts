@@ -117,6 +117,7 @@ describe("stepSummary", () => {
       }),
     ).toBe("Clears the trim");
     expect(stepSummary(emptyStep("strip_metadata"))).toBe("No settings");
+    expect(stepSummary(emptyStep("check_caption_rules"))).toBe("This folder's rules");
     expect(
       stepSummary({
         on_failed_files: "stop",

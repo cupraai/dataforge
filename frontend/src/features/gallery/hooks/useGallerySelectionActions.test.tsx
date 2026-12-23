@@ -178,7 +178,6 @@ describe("useGallerySelectionActions", () => {
 
     act(() => result.current.openDeleteConfirmFor(CARD));
     expect(result.current.overlay.deleteConfirmOpen).toBe(true);
-    expect(result.current.overlay.deletesSelection).toBe(false);
     expect([...result.current.overlay.deletePaths]).toEqual([CARD]);
 
     await act(() => result.current.overlay.onConfirmDelete());
@@ -194,7 +193,6 @@ describe("useGallerySelectionActions", () => {
     act(() => result.current.overlay.onCancelDelete());
     act(() => result.current.openDeleteConfirm());
 
-    expect(result.current.overlay.deletesSelection).toBe(true);
     expect([...result.current.overlay.deletePaths]).toEqual(SELECTED);
   });
 });

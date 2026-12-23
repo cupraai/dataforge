@@ -2,14 +2,34 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Container
 from pathlib import Path
 
+from caption_cache import cached_by_stat
 from constants import COMFY_CANDIDATE_SIDECAR_SUFFIX, COMFY_CANDIDATE_SUFFIXES, STAGING_DIR_NAME
 
 
+def candidate_sidecar_name(candidate_name: str) -> str:
+    return f"{candidate_name}{COMFY_CANDIDATE_SIDECAR_SUFFIX}"
+
+
 def candidate_sidecar_path(candidate: Path) -> Path:
-    return candidate.with_name(f"{candidate.name}{COMFY_CANDIDATE_SIDECAR_SUFFIX}")
+    return candidate.with_name(candidate_sidecar_name(candidate.name))
+
+
+def candidate_preset_from_sidecar(sidecar_path: Path, mtime_ns: int, size: int) -> str | None:
+    """For a record the caller has already stat'ed; ``None`` when it cannot be read."""
+
+    def load() -> str | None:
+        try:
+            record = json.loads(sidecar_path.read_bytes())
+        except ValueError:
+            return None
+        preset = record.get("preset") if isinstance(record, dict) else None
+        return preset if isinstance(preset, str) else None
+
+    return cached_by_stat("candidate", sidecar_path, mtime_ns, size, load, lambda: None)
 
 
 def candidate_name_for(

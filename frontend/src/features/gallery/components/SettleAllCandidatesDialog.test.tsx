@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderWithProviders } from "@/test/renderWithProviders";
 import {
   SettleAllCandidatesDialog,
   type SettleAllCandidatesDialogProps,
@@ -10,6 +12,7 @@ import {
 function renderDialog(overrides: Partial<SettleAllCandidatesDialogProps> = {}) {
   const props: SettleAllCandidatesDialogProps = {
     action: "accept",
+    folderPath: "C:\\Photos",
     scope: {
       itemCount: 12,
       folderLabel: "Photos",
@@ -23,7 +26,8 @@ function renderDialog(overrides: Partial<SettleAllCandidatesDialogProps> = {}) {
     onCancel: vi.fn<() => void>(),
     ...overrides,
   };
-  return { ...render(<SettleAllCandidatesDialog {...props} />), props };
+  installMockBackend();
+  return { ...renderWithProviders(<SettleAllCandidatesDialog {...props} />), props };
 }
 
 describe("SettleAllCandidatesDialog", () => {
@@ -71,11 +75,11 @@ describe("SettleAllCandidatesDialog", () => {
     expect(dialog).toHaveTextContent("All 12 files in Photos");
     expect(dialog).toHaveTextContent("3 of them have a staged candidate.");
     expect(dialog).toHaveTextContent("keeps the files they were made from");
-    expect(dialog).toHaveTextContent("Candidates are moved to the Trash.");
+    expect(await screen.findByText(/Candidates are moved to the Trash\./)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     const deleteButton = screen.getByRole("button", { name: "Delete" });
-    expect(deleteButton).toHaveClass("button--danger");
+    expect(deleteButton).toHaveClass("button--danger-solid");
     await user.click(deleteButton);
     expect(props.onConfirm).toHaveBeenCalledTimes(1);
     unmount();

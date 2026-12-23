@@ -16,9 +16,9 @@
     border-radius: var(--radius-xs);
     background: transparent;
     color: var(--text-muted);
-    font: inherit;
+    @include inherit-font;
     font-weight: var(--font-medium);
-    line-height: 1;
+    --line: 1em;
     white-space: nowrap;
     cursor: pointer;
     transition: color var(--transition);
@@ -63,8 +63,8 @@
 
     @include motion-safe {
       transition:
-        translate var(--duration-base) var(--ease-standard),
-        width var(--duration-base) var(--ease-standard);
+        translate var(--duration-move) var(--ease),
+        width var(--duration-move) var(--ease);
     }
   }
 
@@ -108,6 +108,16 @@
       color: var(--warning);
       font-weight: var(--font-semibold);
     }
+  }
+
+  // As wide as the total, so the next tab does not move with every file that is selected.
+  &__part {
+    display: inline-block;
+    text-align: right;
+  }
+
+  &__total {
+    font-weight: var(--font-normal);
   }
 
   &__dot {

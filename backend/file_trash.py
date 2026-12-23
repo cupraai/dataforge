@@ -12,6 +12,8 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from windows_drives import drive_kind
+
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
@@ -351,11 +353,18 @@ def _trash_disabled() -> bool:
     return bool(os.environ.get(TRASH_DISABLED_ENV))
 
 
+def _has_recycle_bin(location: Path) -> bool:
+    """Only fixed drives do; anywhere else the shell deletes for good without a word."""
+    return drive_kind(location.resolve(strict=False).anchor) == "fixed"
+
+
 def _send_to_trash(path: Path) -> bool:
     """``False`` where nothing took it, so the caller deletes it for good."""
     if _trash_disabled():
         return False
     if sys.platform == "win32":
+        if not _has_recycle_bin(path):
+            return False
         _send_to_recycle_bin(path)
         return True
     if sys.platform == "darwin":
@@ -386,7 +395,9 @@ def trash_available(folder: Path) -> bool:
     """Whether deleting in ``folder`` can be undone."""
     if _trash_disabled():
         return False
-    if sys.platform in ("win32", "darwin"):
+    if sys.platform == "win32":
+        return _has_recycle_bin(folder)
+    if sys.platform == "darwin":
         return True
     if sys.platform.startswith("linux"):
         try:

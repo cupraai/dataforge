@@ -87,6 +87,7 @@ export function ComfyPromptField({
       {(control) => (
         <CaptionEditor
           id={control.id}
+          className={json ? undefined : "code-editor--prose"}
           aria-label="Prompt"
           aria-describedby={
             [hintId, control["aria-describedby"]].filter(Boolean).join(" ") || undefined

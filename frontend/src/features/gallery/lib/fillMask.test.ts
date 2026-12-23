@@ -3,7 +3,6 @@ import type { Orientation } from "./crop";
 import {
   brushRadiusPx,
   clientPointToFraction,
-  describeFills,
   fractionToSource,
   hasPaint,
   type FillStroke,
@@ -121,10 +120,5 @@ describe("brush", () => {
     expect(hasPaint([])).toBe(false);
     expect(hasPaint([erase])).toBe(false);
     expect(hasPaint([erase, paint])).toBe(true);
-  });
-
-  it("counts fills for the output line", () => {
-    expect(describeFills(1)).toBe("1 fill");
-    expect(describeFills(3)).toBe("3 fills");
   });
 });

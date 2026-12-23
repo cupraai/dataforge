@@ -22,9 +22,13 @@ function entersNewline(target: EventTarget | null): boolean {
 
 export interface DialogProps {
   title: string;
+  /** Beside the title, such as the file the dialog is about. */
+  subtitle?: string;
   /** Drawn before the title, such as the icon of the job the dialog starts. */
   icon?: AppIcon;
   scope?: DialogScopeInfo;
+  /** Above the description, such as pictures of the files it is about. */
+  lead?: ReactNode;
   description?: ReactNode;
   role?: "alertdialog" | "dialog";
   panelClassName?: string;
@@ -42,8 +46,10 @@ export interface DialogProps {
 
 export function Dialog({
   title,
+  subtitle,
   icon,
   scope,
+  lead,
   description,
   role = "dialog",
   panelClassName,
@@ -109,9 +115,11 @@ export function Dialog({
             {icon && <Icon icon={icon} className="dialog__title-icon" />}
             {title}
           </h2>
+          {subtitle && <span className="dialog__subtitle">{subtitle}</span>}
           <IconButton
             icon={iconX}
             label="Close"
+            variant="ghost"
             tooltip={false}
             onClick={onClose}
             disabled={busy}
@@ -119,6 +127,8 @@ export function Dialog({
         </header>
 
         {scope && <DialogScope {...scope} />}
+
+        {lead}
 
         {description && (
           <p id={descriptionId} className="dialog__description">
@@ -171,7 +181,8 @@ export function DialogActions({
         {cancelLabel}
       </Button>
       <Button
-        variant={confirmVariant}
+        // Solid, so what deletes never looks like the quiet button beside it.
+        variant={confirmVariant === "danger" ? "danger-solid" : confirmVariant}
         busy={busy}
         disabled={confirmDisabled}
         busyLabel={busyLabel}

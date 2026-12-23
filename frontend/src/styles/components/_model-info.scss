@@ -1,89 +1,19 @@
-@use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-// The model at a glance, on the dialog's stage. Sized by its content and centred, so a tall
-// stage frames it and a short one scrolls it rather than cutting it.
-.model-overview {
-  @include app-scrollbar;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: 100%;
-  max-width: 44rem;
-  max-height: 100%;
-  margin: auto;
-  overflow-y: auto;
-
-  &__hero {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    min-width: 0;
-  }
-
-  // The model card's tile, grown.
-  &__tile {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 4.5rem;
-    height: 4.5rem;
-    border-radius: var(--radius);
-    background: color-mix(in srgb, var(--model-tone) 16%, transparent);
-    color: var(--model-tone);
-  }
-
-  &__tile-icon {
-    @include icon-size($icon-size-xl);
+// A model file in the inspector: what to do with it, its trigger words, what its header records.
+.model-info {
+  &__section {
+    display: grid;
+    gap: 0.375rem;
   }
 
   &__heading {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-width: 0;
-  }
-
-  &__title {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--font-semibold);
-    line-height: var(--leading-snug);
-    overflow-wrap: anywhere;
-    @include line-clamp(2);
-  }
-
-  &__badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  // The first badge says what the file is, so it carries the tile's hue.
-  &__kind {
-    border-color: color-mix(in srgb, var(--model-tone) 40%, transparent);
-    background: color-mix(in srgb, var(--model-tone) 16%, transparent);
-    color: var(--model-tone);
-  }
-
-  &__error {
-    margin: 0;
-    color: var(--danger);
     font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
   }
 
-  &__section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  &__label {
-    @include dialog-meta-label;
+  &__showcase {
+    justify-self: start;
   }
 
   &__triggers {
@@ -93,233 +23,50 @@
     margin: 0;
     padding: 0;
     list-style: none;
+
+    > li {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .button {
+      max-width: 100%;
+    }
   }
 
-  // A trigger word is what gets typed into a prompt, so clicking one copies it; set as code.
   &__trigger {
-    max-width: 100%;
-    font-family: var(--font-mono);
-  }
-
-  &__trigger-text {
-    min-width: 0;
     @include truncate;
   }
 
-  // Label over value, as many columns as fit: three in the inspector, more on a wide stage.
-  &__facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-    gap: 0.875rem 1rem;
-    margin: 0;
-    padding: 0.875rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-card);
+  &__metadata {
+    margin-bottom: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
   }
 
-  &__fact {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
+  &__json {
+    text-align: left;
 
-    dt {
-      @include dialog-meta-label;
+    summary {
+      cursor: pointer;
     }
 
-    dd {
-      margin: 0;
-      @include dialog-meta-value;
-      @include truncate;
-    }
-  }
-
-  &__skeleton {
-    display: block;
-    width: 60%;
-    height: 0.625rem;
-    border-radius: var(--radius-sm);
-
-    & + & {
-      width: 40%;
-      height: 0.875rem;
-    }
-  }
-
-  @container item-stage (max-width: 30rem) {
-    gap: 0.75rem;
-
-    &__hero {
-      gap: 0.75rem;
-    }
-
-    &__tile {
-      width: 3.25rem;
-      height: 3.25rem;
-    }
-
-    &__tile-icon {
-      @include icon-size($icon-size-lg);
-    }
-
-    &__title {
-      font-size: var(--text-md);
-    }
-
-    &__facts {
-      gap: 0.625rem 0.75rem;
-      padding: 0.625rem 0.75rem;
-    }
-  }
-
-  @container item-stage (min-width: 40rem) {
-    &__tile {
-      width: 5.5rem;
-      height: 5.5rem;
-    }
-
-    &__title {
-      font-size: var(--text-lg);
-    }
-  }
-}
-
-// Not a media box: in the inspector the stage takes the overview's height, so the metadata below
-// gets the rest. A window too narrow for the inspector falls back to the dialog's reserved stage.
-.gallery-item-dialog__stage:has(> .model-overview) {
-  align-items: stretch;
-}
-
-.gallery-item-dialog--inline .gallery-item-dialog__stage:has(> .model-overview) {
-  flex: 0 0 auto;
-  height: auto;
-  max-height: 50%;
-  padding: 0.875rem 0.75rem;
-}
-
-// Stands where the caption editor would. The list is the one region that scrolls: it fills the
-// footer where the footer flexes, and stops at a fixed height where it does not.
-.model-metadata {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
-  padding: 0.875rem 1.5rem;
-
-  .gallery-item-dialog--inline & {
-    padding: 0;
-  }
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
-  &__heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-  }
-
-  &__count {
-    @include count-pill-muted;
-  }
-
-  &__list {
-    @include app-scrollbar;
-    flex: 1;
-    min-height: 6rem;
-    max-height: 14rem;
-    overflow: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-
-    // Sized by the panel, never by the metadata: a long list scrolls instead of setting the
-    // footer's floor and pushing the panel past the window.
-    .gallery-item-dialog--inline & {
-      max-height: none;
-      contain: size;
+    pre {
+      @include app-scrollbar;
+      max-height: 16rem;
+      margin: 0.375rem 0 0;
+      overflow: auto;
+      font-family: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
   }
 
   &__empty {
-    margin: 0;
-    padding: 0.625rem 0.75rem;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    color: var(--text-subtle);
   }
 
-  &__entries {
-    margin: 0;
-  }
-
-  // The value drops under its key once the two no longer fit side by side.
-  &__entry {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.125rem 0.75rem;
-    padding: 0.4375rem 0.75rem;
-
-    & + & {
-      border-top: 1px solid var(--border);
-    }
-
-    dt {
-      flex: 0 0 10rem;
-      max-width: 100%;
-      overflow: hidden;
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      line-height: var(--leading-normal);
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    dd {
-      flex: 1 1 12rem;
-      min-width: 0;
-      margin: 0;
-      font-size: var(--text-xs);
-      line-height: var(--leading-normal);
-    }
-  }
-
-  &__value {
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-  }
-
-  // A JSON value stays one line until opened, so a long config does not bury the keys after it.
-  &__json {
-    summary {
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      cursor: pointer;
-      @include truncate;
-
-      &:hover {
-        color: var(--text);
-      }
-    }
-
-    pre {
-      margin: 0.375rem 0 0;
-      padding: 0.5rem 0.625rem;
-      border-radius: var(--radius-sm);
-      background: var(--bg-media);
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
+  &__error {
+    color: var(--danger);
   }
 }

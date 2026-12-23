@@ -11,7 +11,7 @@
   // The anvil buddy looks around, hops from side to side, and blinks. Eyes are matched by Lucide's
   // path data, so a redrawn icon drops that part's motion instead of moving the wrong stroke.
   &--running &__icon {
-    color: var(--accent);
+    color: var(--accent-ink);
     // Its feet, so a squash lands it on the ground instead of shrinking it in place.
     transform-origin: 50% 88%;
     animation: job-anvil-buddy-hop $loop-scan ease-in-out infinite;
@@ -49,8 +49,9 @@
 }
 
 .activity-jobs {
+  &__status,
   &__type {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
   }
 
@@ -68,13 +69,19 @@
     min-width: min(14rem, calc(100vw - 2rem));
   }
 
-  &__error {
-    @include inline-alert(danger);
-    margin: 0 0 0.75rem;
+  // A filter in force, on a select and on a menu button alike.
+  &__filter--on {
+    @include fade-bg(var(--accent-soft));
+    color: var(--accent-ink);
+
+    .select__control {
+      color: inherit;
+    }
   }
 
-  &__load-more {
-    align-self: center;
+  &__error {
+    margin: 0.75rem 0 0;
+    color: var(--danger);
   }
 
   &__more {
@@ -86,644 +93,206 @@
   }
 
   &__more-count {
-    font-size: var(--text-xs);
     color: var(--text-subtle);
+    font-size: var(--text-xs);
     @include tabular-nums;
-  }
-
-  &__section + &__section,
-  &__section + &__local {
-    margin-top: 1.25rem;
   }
 
   &__section-title {
     display: flex;
     align-items: center;
     gap: 0.4375rem;
-    margin: 0 0 0.5rem;
-    font-size: var(--text-2xs);
-    font-weight: var(--font-semibold);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
-    color: var(--text-subtle);
+    margin: 0;
+    padding: 1rem 0 0.25rem;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--font-label);
   }
 
   &__section--new &__section-title {
-    color: var(--accent);
+    color: var(--accent-ink);
   }
 
   &__section-count {
-    @include count-pill-muted($height: 1rem);
-    padding-inline: 0.375rem;
-    letter-spacing: normal;
-  }
-
-  &__section--new &__section-count {
-    @include count-pill($height: 1rem);
-    padding-inline: 0.375rem;
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
+    color: var(--text-subtle);
+    font-weight: var(--font-normal);
+    @include tabular-nums;
   }
 }
 
+// A row of the Activity panel: a job, an export or a training run. It spans the panel, so the
+// ground under the pointer does too.
 .job-card {
-  --job-tone: var(--border);
   position: relative;
-  padding: 0.75rem 0.875rem 0.875rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  @include fade-bg(var(--bg-elevated));
-  overflow: hidden;
-  transition:
-    --fade-bg var(--transition),
-    border-color var(--transition),
-    scale var(--duration-instant) var(--ease-standard);
-
-  // The tone rail: status reads at a glance down the list without tinting every card.
-  &::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 0.1875rem;
-    background: var(--job-tone);
-  }
-
-  &--active {
-    --job-tone: var(--accent);
-  }
-
-  &--success {
-    --job-tone: var(--success);
-  }
-
-  &--danger {
-    --job-tone: var(--danger);
-    --job-hover-border: var(--danger);
-    border-color: var(--danger-border);
-  }
-
-  &--warning {
-    --job-tone: var(--warning);
-    --job-hover-border: var(--warning);
-    border-color: var(--warning-border);
-  }
-
-  &--muted {
-    --job-tone: var(--text-subtle);
-  }
-
-  // Waiting, not working: a dashed outline and rail, and nothing that moves.
-  &--queued {
-    --job-tone: var(--accent-border);
-    border-style: dashed;
-    @include fade-bg(var(--bg-card));
-
-    &::before {
-      background: repeating-linear-gradient(
-        to bottom,
-        var(--accent) 0 0.375rem,
-        transparent 0.375rem 0.75rem
-      );
-      opacity: 0.6;
-    }
-  }
-
-  &--new {
-    box-shadow: 0 0 0 1px var(--accent-border);
-  }
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4375rem;
+  margin-inline: -1rem;
+  padding: 0.8125rem 1rem 0.6875rem;
+  border-bottom: 1px solid var(--border);
+  @include fade-bg(transparent);
 
   // The card a notification's Show job opened on.
   &--marked {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    @include fade-bg(var(--accent-soft));
   }
 
-  &__header {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    min-width: 0;
-  }
+  // A click anywhere opens the folder it names, unless it lands on a control.
+  &--openable {
+    cursor: pointer;
+    @include focus-ring-overlay(after);
 
-  &__type-icon {
-    @include flex-center;
-    flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--job-tone) 14%, transparent);
-    color: var(--job-tone);
-  }
+    @media (hover: hover) {
+      &:hover:not(:has(:is(button, .job-file-results, .comfy-process-log):hover)) {
+        @include fade-bg(var(--surface-hover));
 
-  &--muted &__type-icon {
-    background: var(--surface-hover);
-  }
-
-  &--queued &__type-icon {
-    border: 1px dashed var(--accent-border);
-    background: transparent;
-    color: var(--text-muted);
-  }
-
-  &__waiting {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0.75rem 0 0;
-    padding: 0.5rem 0.625rem;
-    border-radius: var(--radius-sm);
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-
-    strong {
-      color: var(--text);
-      font-weight: var(--font-medium);
+        .job-card__folder {
+          color: var(--text);
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
+      }
     }
   }
 
-  &__waiting-icon {
-    @include icon-size-sm;
-    flex-shrink: 0;
-    color: var(--accent);
-  }
-
-  &__waiting-text {
-    flex: 1;
-    min-width: 0;
-    @include truncate;
-  }
-
-  &__waiting-spot {
-    flex-shrink: 0;
-    color: var(--accent);
-    font-weight: var(--font-semibold);
-    @include tabular-nums;
-  }
-
-  &__heading {
-    flex: 1;
-    min-width: 0;
-  }
-
-  &__title-row {
+  &__header,
+  &__meta,
+  &__footer {
     display: flex;
     align-items: center;
-    gap: 0.4375rem;
+    gap: 0.5rem;
     min-width: 0;
+  }
+
+  &__meta {
+    gap: 0.125rem;
+  }
+
+  &__footer {
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  &__footer--spread {
+    margin-top: 0.25rem;
+  }
+
+  &__stop {
+    margin-left: auto;
+  }
+
+  &__icon {
+    flex: none;
+    color: var(--text-subtle);
+    @include icon-size(var(--icon-size-base));
   }
 
   &__title {
     @include truncate;
+    min-width: 0;
     margin: 0;
+    color: var(--text);
     font-size: var(--text-sm);
     font-weight: var(--font-semibold);
-    line-height: var(--leading-snug);
-    color: var(--text);
   }
 
-  &__new {
-    @include count-pill($height: 1rem);
-    flex-shrink: 0;
-    padding-inline: 0.4375rem;
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps);
-  }
-
-  &__subtitle {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    margin-top: 0.125rem;
-    font-size: var(--text-xs);
-    color: var(--text-subtle);
-  }
-
-  &__folder {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-width: 0;
-    color: var(--text-muted);
-    transition: color var(--transition);
-
-    &-icon {
-      flex-shrink: 0;
-      @include icon-size-sm;
-    }
-
-    &-name {
-      @include truncate;
-    }
-  }
-
-  &--current &__folder {
-    color: var(--accent);
-  }
-
-  @media (hover: hover) {
-    &--openable:hover &__folder {
-      color: var(--accent);
-    }
-  }
-
-  &__workflow-run {
-    display: flex;
-    align-items: center;
-    gap: 0.3125rem;
-    margin: 0.1875rem 0 0;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-
-    svg {
-      flex: none;
-      width: 0.75rem;
-      height: 0.75rem;
-    }
-  }
-
-  &__settings {
-    display: flex;
-    align-items: center;
-    gap: 0.3125rem;
-    min-width: 0;
-    margin: 0.1875rem 0 0;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-
-    svg {
-      flex: none;
-      width: 0.75rem;
-      height: 0.75rem;
-    }
-
-    &-text {
-      @include truncate;
-    }
-  }
-
-  &__when {
-    flex-shrink: 0;
-    white-space: nowrap;
-
-    &::before {
-      content: "·";
-      margin-right: 0.375rem;
-    }
-  }
-
-  &__header-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    flex-shrink: 0;
-  }
-
-  // Waiting, not working: the accent outline without its fill.
-  &__badge--queued {
-    background: transparent;
-  }
-
-  // Lines up under the title, past the type icon, so it reads as part of the heading.
-  &__workflow {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    margin: 0.5rem 0 0 2.625rem;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
-
-  &__workflow-kind {
-    flex-shrink: 0;
-    color: var(--text-subtle);
-  }
-
-  &__workflow-name {
-    @include truncate;
-    color: var(--text);
-    font-weight: var(--font-medium);
-  }
-
-  &__live {
-    margin-top: 0.75rem;
-  }
-
-  &__live-row {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    @include tabular-nums;
-  }
-
-  &__count {
-    color: var(--text);
-    font-weight: var(--font-medium);
-  }
-
-  &__remaining {
-    color: var(--text-subtle);
-    white-space: nowrap;
-  }
-
-  &__percent {
+  &__state {
+    flex: none;
     margin-left: auto;
-    color: var(--text);
-    font-weight: var(--font-semibold);
-  }
-
-  &__progress {
-    margin-top: 0.375rem;
-    // The default track matches the card, so a run that has barely started shows no bar.
-    background: var(--border);
-  }
-
-  &__current {
-    @include truncate;
-    margin: 0.375rem 0 0;
-    font-size: var(--text-2xs);
     color: var(--text-subtle);
-  }
-
-  &__outcome {
-    margin: 0.75rem 0 0;
-  }
-
-  &__outcome-track {
-    display: flex;
-    gap: 0.125rem;
-    height: 0.375rem;
-  }
-
-  &__outcome-segment {
-    flex-basis: 0;
-    min-width: 0.1875rem;
-
-    &:first-child {
-      border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-    }
-
-    &:last-child {
-      border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-    }
-
-    &:only-child {
-      border-radius: var(--radius-pill);
-    }
-
-    &--done {
-      background: var(--success);
-    }
-
-    &--skipped {
-      background: var(--text-subtle);
-    }
-
-    // Most of a cancelled run's bar is this segment, so it stays grey but visibly fainter.
-    &--notRun {
-      background: var(--text-subtle);
-      opacity: 0.4;
-    }
-
-    &--failed {
-      background: var(--danger);
-    }
-  }
-
-  &__outcome-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.875rem;
-    margin-top: 0.4375rem;
     font-size: var(--text-xs);
-    color: var(--text-muted);
     @include tabular-nums;
 
-    strong {
-      color: var(--text);
-      font-weight: var(--font-semibold);
-    }
-  }
-
-  &__outcome-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-
-    &::before {
-      content: "";
-      width: 0.4375rem;
-      height: 0.4375rem;
-      border-radius: var(--radius-pill);
-      background: var(--text-subtle);
+    &--active {
+      color: var(--accent-ink);
     }
 
-    &--done::before {
-      background: var(--success);
+    &--warning {
+      color: var(--warning);
     }
 
-    &--failed::before {
-      background: var(--danger);
-    }
-
-    &--notRun::before {
-      opacity: 0.4;
-    }
-
-    &--failed strong {
+    &--danger {
       color: var(--danger);
     }
   }
 
+  &__copy {
+    display: grid;
+    flex: 1;
+    gap: 0.0625rem;
+    min-width: 0;
+  }
+
+  &__summary,
+  &__facts,
+  &__source {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  &__summary {
+    display: flex;
+    gap: 0.5rem;
+    color: var(--text-muted);
+    @include tabular-nums;
+  }
+
+  &__current {
+    @include truncate;
+    flex: 1;
+    min-width: 0;
+    color: var(--text-subtle);
+  }
+
   &__facts {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 0;
-    margin: 0.5rem 0 0;
-    padding: 0;
-    list-style: none;
-    font-size: var(--text-xs);
     color: var(--text-subtle);
     @include tabular-nums;
+  }
 
-    &:empty {
-      display: none;
-    }
+  &__folder {
+    @include truncate;
+    min-width: 3rem;
+  }
 
-    li + li::before {
+  &__fact {
+    flex: none;
+
+    &::before {
       content: "·";
-      margin: 0 0.4375rem;
+      margin-inline: 0.25rem;
     }
-  }
-
-  &__headline {
-    color: var(--text);
-    font-weight: var(--font-medium);
-  }
-
-  &__warning {
-    @include inline-alert(warning);
-    margin: 0.625rem 0 0;
-  }
-
-  &__error {
-    @include inline-alert(danger);
-    margin: 0.625rem 0 0;
-  }
-
-  &__follow-ups {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4375rem;
-    margin-top: 0.75rem;
-  }
-
-  // A queued run keeps the plain queued look shared with internal jobs.
-  &--external:not(.job-card--queued) {
-    --job-tone: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
-    // Over --fade-bg, so the hover fill still shows through below the wash.
-    background: linear-gradient(180deg, var(--accent-soft), transparent 55%), var(--fade-bg);
-  }
-
-  // A click anywhere opens the card's folder; pressing a control inside it leaves the card still.
-  &--openable {
-    cursor: pointer;
-    @include press-feedback(0.99, "&:active:not(:has(:is(button, a[href], [tabindex]):active))");
-    // Above the tone rail, which would cover the left edge of an inset outline.
-    @include focus-ring-overlay(after, $border: 1px);
-
-    @media (hover: hover) {
-      &:hover {
-        border-color: var(--job-hover-border, var(--accent-border));
-        @include fade-bg(color-mix(in srgb, var(--accent) 4%, var(--bg-card)));
-      }
-    }
-  }
-
-  &__folder--static {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    flex: 1;
-    min-width: 0;
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    text-align: left;
-  }
-
-  &--external &__folder {
-    flex: 1;
-    gap: 0.375rem;
-    height: 1.5rem;
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-
-    &:hover {
-      color: var(--accent);
-    }
-  }
-
-  &--external &__folder-icon {
-    @include icon-size(var(--icon-size-base));
-    color: var(--text-subtle);
-  }
-
-  &__meta {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin-top: 0.375rem;
-    min-width: 0;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
-
-  &__meta-count {
-    flex-shrink: 0;
-    @include tabular-nums;
-  }
-
-  &__meta &__remaining {
-    flex-shrink: 0;
-    margin-left: auto;
-  }
-
-  // Step, epoch and loss as small labelled figures; the row clips rather than wraps.
-  &__stats {
-    display: flex;
-    align-items: baseline;
-    gap: 0.875rem;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-  }
-
-  &__stat {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.3125rem;
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  &__stat-label {
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    font-weight: var(--font-semibold);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
-  }
-
-  &__stat-value {
-    margin: 0;
-    color: var(--text);
-    font-weight: var(--font-semibold);
-    @include tabular-nums;
-  }
-
-  &__stat-total {
-    color: var(--text-subtle);
-    font-weight: var(--font-normal);
   }
 
   &__source {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin-top: 0.375rem;
-    font-size: var(--text-2xs);
+    @include truncate;
     color: var(--text-subtle);
-
-    &-separator {
-      color: var(--text-muted);
-      margin: 0 -0.375rem;
-      transform: translateY(0);
-    }
   }
-}
 
-// The first cards rise in one after another as the panel opens; a card added later rises alone.
-.activity-jobs__list > * {
-  @include motion-safe {
-    animation: content-enter var(--duration-moderate) var(--ease-emphasized) backwards;
+  &__problem {
+    margin: 0;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-hover);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
 
-    @for $i from 2 through 6 {
-      &:nth-child(#{$i}) {
-        animation-delay: calc(#{$i - 1} * 2 * var(--stagger-step));
-      }
-    }
+  // The heading over a training run's loss and samples.
+  &__part {
+    display: flex;
+    justify-content: space-between;
+    margin: 0.5rem 0 0;
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-label);
+  }
+
+  &__part-value {
+    color: var(--text-muted);
+    font-weight: var(--font-normal);
+    @include tabular-nums;
   }
 }

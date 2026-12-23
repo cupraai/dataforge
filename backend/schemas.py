@@ -94,7 +94,16 @@ type WatermarkSizeName = Literal["small", "medium", "large"]
 type WatermarkOpacity = Literal[25, 50, 75, 100]
 #: ``tiled`` repeats the mark over the whole frame, each row shifted along from the one above.
 type WatermarkPosition = Literal[
-    "top_left", "top_right", "center", "bottom_left", "bottom_right", "tiled"
+    "top_left",
+    "top_center",
+    "top_right",
+    "center_left",
+    "center",
+    "center_right",
+    "bottom_left",
+    "bottom_center",
+    "bottom_right",
+    "tiled",
 ]
 
 #: Which sampler input a workflow's text reached; anything not named negative counts as positive.
@@ -242,19 +251,21 @@ class SubfolderStats(BaseModel):
     cover: list[FolderCoverItem] = Field(default_factory=list)
 
 
-class FolderReviewCountsResponse(BaseModel):
-    """Fetched per folder on demand, so listing a folder never pays for its children's staging."""
-
-    path: str
-    issue_count: int
-    quality_count: int
-    duplicate_group_count: int
-    candidate_count: int
-
-
 class SubfolderStatsResponse(BaseModel):
     folder: str
     subfolders: list[SubfolderStats]
+
+
+class FolderCounts(BaseModel):
+    path: str
+    file_count: int
+    captioned_count: int
+
+
+class FolderCountsResponse(BaseModel):
+    """Counts of folders from anywhere, in the order asked; unreadable ones are left out."""
+
+    folders: list[FolderCounts]
 
 
 class ModelInfoResponse(BaseModel):
@@ -310,6 +321,8 @@ class GalleryItem(BaseModel):
     has_candidate: bool = False
     #: The staged filename, which differs from this item's whenever the source is not a PNG.
     candidate_name: str | None = None
+    #: The ComfyUI preset that made it; ``None`` without a readable record.
+    candidate_preset: str | None = None
     #: The Watermark job wrote a same-named copy into the ``watermarked`` child directory.
     has_watermarked_copy: bool = False
     caption_status: CaptionStatus
@@ -430,14 +443,15 @@ class SidecarDeleteResponse(BaseModel):
     deletes_to_trash: bool
 
 
+class FolderTrashResponse(BaseModel):
+    #: False as soon as one of the folders asked about is on a drive without a trash.
+    deletes_to_trash: bool
+
+
 class FolderDeleteResponse(BaseModel):
     path: str
     parent: str
     deletes_to_trash: bool
-
-
-class FolderFingerprintResponse(BaseModel):
-    fingerprint: str
 
 
 class FolderChangesResponse(BaseModel):
@@ -637,8 +651,6 @@ class JobsDialogFilters(BaseModel):
 
 
 # 0 hides the caption and its status pill.
-type SmallCardCaptionLines = Literal[0, 1, 2, 4]
-type LargeCardCaptionLines = Literal[0, 2, 4, 6]
 #: Badges over card media: icon and label, icon only, or none.
 type CardBadgeMode = Literal["full", "compact", "hidden"]
 
@@ -662,14 +674,13 @@ type GalleryCardAction = Literal[
 
 
 class GalleryCardSettings(BaseModel):
-    small_caption_lines: SmallCardCaptionLines = 2
-    large_caption_lines: LargeCardCaptionLines = 4
-    #: Shown beside the file name on small and large cards.
+    #: 0 leaves the caption off the cards.
+    caption_lines: int = Field(3, ge=0, le=8)
+    #: Shown beside the file name.
     megapixels: bool = True
-    #: Large cards only; shown beside the megapixels.
-    large_aspect_ratio: bool = True
-    list_caption_preview: bool = False
-    badges: CardBadgeMode = "full"
+    aspect_ratio: bool = False
+    list_caption_preview: bool = True
+    badges: CardBadgeMode = "compact"
     #: Empty leaves a card without its actions bar, except Open while selecting.
     card_actions: list[GalleryCardAction] = Field(
         default_factory=lambda: list[GalleryCardAction](DEFAULT_GALLERY_CARD_ACTIONS)
@@ -700,7 +711,7 @@ type SpellcheckLanguage = Literal[
 
 class EditorSettings(BaseModel):
     line_wrap: bool = True
-    line_numbers: bool = True
+    line_numbers: bool = False
     #: Caption editor only.
     caption_spellcheck: bool = True
     caption_spellcheck_language: SpellcheckLanguage = "en-US"
@@ -720,7 +731,7 @@ class UiSettingsResponse(BaseModel):
     editor: EditorSettings = Field(default_factory=EditorSettings)
     #: Leaves dot folders and folders the system marks hidden out of every folder list.
     hide_hidden_folders: bool = False
-    folder_cover: FolderCoverOrder = "oldest"
+    folder_cover: FolderCoverOrder = "newest"
     #: Off until the user allows them: browsers only ask for notification permission on a click.
     desktop_notifications: bool = False
     desktop_notification_level: DesktopNotificationLevel = "all"
@@ -1046,6 +1057,8 @@ class CaptionSaveResponse(BaseModel):
 class CaptionBackupResponse(BaseModel):
     exists: bool
     description: str | None = None
+    #: When the backup was made.
+    created_at: str | None = None
 
 
 class InstructionFileState(BaseModel):

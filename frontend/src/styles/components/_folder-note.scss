@@ -24,6 +24,10 @@
     font-size: var(--text-sm);
     text-align: left;
 
+    @media (pointer: coarse) {
+      min-height: 2.25rem;
+    }
+
     &:hover {
       @include fade-bg(var(--surface-hover));
       color: var(--text);

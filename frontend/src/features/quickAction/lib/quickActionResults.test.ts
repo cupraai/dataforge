@@ -1,29 +1,14 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { iconFolder } from "@/shared/icons";
-import type { QuickActionItem, QuickActionSection } from "../types";
-import { MAX_RECENT_ACTIONS } from "./quickActionHistory";
+import type { QuickActionItem } from "../types";
 import {
+  browseGroups,
+  MAX_RECENT_ROWS,
   MAX_RESULT_ROWS,
-  MAX_ROWS_PER_SECTION,
-  flattenGroups,
   orderQuickActionItems,
   rankQuickActionItems,
-  recentActionsGroup,
   resolveRecentActions,
 } from "./quickActionResults";
-
-function sections(overrides: Partial<Record<QuickActionSection, QuickActionItem[]>> = {}) {
-  return {
-    run: [],
-    commands: [],
-    filters: [],
-    subfolders: [],
-    recentFolders: [],
-    favorites: [],
-    jobs: [],
-    ...overrides,
-  };
-}
 
 function item(
   id: string,
@@ -32,7 +17,7 @@ function item(
 ): QuickActionItem {
   return {
     id,
-    section: "commands",
+    section: "app",
     label,
     icon: iconFolder,
     run: vi.fn<() => void>(),
@@ -40,8 +25,10 @@ function item(
   };
 }
 
+const idsOf = (items: readonly QuickActionItem[]) => items.map((entry) => entry.id);
+
 describe("rankQuickActionItems", () => {
-  it("returns nothing for a blank query, leaving the recent list to the caller", () => {
+  it("returns nothing for a blank query, leaving the full list to the caller", () => {
     expect(rankQuickActionItems([item("a", "Watermark")], "   ")).toEqual([]);
   });
 
@@ -53,40 +40,32 @@ describe("rankQuickActionItems", () => {
       item("prefix", "Watermark"),
     ];
 
-    const [group] = rankQuickActionItems(items, "water");
-
-    expect(group.items.map((entry) => entry.id)).toEqual(["prefix", "word", "substring", "detail"]);
+    expect(idsOf(rankQuickActionItems(items, "water"))).toEqual([
+      "prefix",
+      "word",
+      "substring",
+      "detail",
+    ]);
   });
 
-  it("matches hidden keywords", () => {
-    const items = [item("rename", "Rename", { keywords: "batch_rename" })];
-
-    expect(flattenGroups(rankQuickActionItems(items, "batch_rename"))).toHaveLength(1);
-  });
-
-  it("splits label words on path separators, so a path segment matches", () => {
-    const items = [item("folder", "C:\\Data\\shots-2026", { section: "subfolders" })];
-
-    expect(flattenGroups(rankQuickActionItems(items, "shots"))).toHaveLength(1);
+  it("matches hidden keywords, path segments, and any case", () => {
+    expect(
+      rankQuickActionItems([item("a", "Rename", { keywords: "batch_rename" })], "batch_rename"),
+    ).toHaveLength(1);
+    expect(rankQuickActionItems([item("a", "C:\\Data\\shots-2026")], "SHOTS")).toHaveLength(1);
   });
 
   it("matches a query that spells the starts of successive words", () => {
     const items = [item("caption", "Auto-caption"), item("size", "Sort by File size (largest)")];
 
-    expect(flattenGroups(rankQuickActionItems(items, "acap")).map((entry) => entry.id)).toEqual([
-      "caption",
-    ]);
-    expect(flattenGroups(rankQuickActionItems(items, "sbfs")).map((entry) => entry.id)).toEqual([
-      "size",
-    ]);
+    expect(idsOf(rankQuickActionItems(items, "acap"))).toEqual(["caption"]);
+    expect(idsOf(rankQuickActionItems(items, "sbfs"))).toEqual(["size"]);
   });
 
   it("ranks a word-start match below a keyword match", () => {
     const items = [item("fuzzy", "Auto-caption"), item("keyword", "Zebra", { keywords: "acap" })];
 
-    const [group] = rankQuickActionItems(items, "acap");
-
-    expect(group.items.map((entry) => entry.id)).toEqual(["keyword", "fuzzy"]);
+    expect(idsOf(rankQuickActionItems(items, "acap"))).toEqual(["keyword", "fuzzy"]);
   });
 
   it("does not match letters scattered through the middle of words", () => {
@@ -95,266 +74,105 @@ describe("rankQuickActionItems", () => {
     );
   });
 
-  it("drops items that match nothing", () => {
-    expect(rankQuickActionItems([item("a", "Watermark")], "zzz")).toEqual([]);
-  });
-
-  it("falls back to the declared section order when sections match equally well", () => {
+  it("puts equal matches in section order, and a better match above them all", () => {
     const items = [
-      item("cmd", "alpha", { section: "commands" }),
+      item("folder", "alpha", { section: "goTo" }),
+      item("app", "alpha", { section: "app" }),
       item("run", "alpha", { section: "run" }),
-      item("sub", "alpha", { section: "subfolders" }),
+      item("exact", "alph", { section: "settings" }),
     ];
 
-    expect(rankQuickActionItems(items, "alpha").map((group) => group.id)).toEqual([
-      "run",
-      "commands",
-      "subfolders",
-    ]);
+    expect(idsOf(rankQuickActionItems(items, "alph"))).toEqual(["exact", "run", "folder", "app"]);
   });
 
-  it("floats the section holding the better match above an earlier-declared one", () => {
-    // Only the job is an exact match, and folders come first, so a tie would bury it.
-    const items = [
-      item("folder:watermarked", "watermarked", { section: "subfolders" }),
-      item("run:watermark", "Watermark", { section: "run" }),
-    ];
-
-    const groups = rankQuickActionItems(items, "watermark");
-
-    expect(groups.map((group) => group.id)).toEqual(["run", "subfolders"]);
-    expect(flattenGroups(groups)[0].id).toBe("run:watermark");
-  });
-
-  it("puts an exact label match above a longer name that merely starts with the query", () => {
-    const items = [
-      item("longer", "Watermarked files", { section: "run" }),
-      item("exact", "Watermark", { section: "run" }),
-    ];
-
-    const [group] = rankQuickActionItems(items, "WATERMARK");
-    expect(group.items.map((entry) => entry.id)).toEqual(["exact", "longer"]);
-  });
-
-  it(`caps the whole list at ${MAX_RESULT_ROWS} rows, not each section`, () => {
-    // Across two sections: a per-section cap would allow double the limit.
-    const items = Array.from({ length: MAX_RESULT_ROWS + 5 }, (_, index) =>
-      item(`sub-${index}`, `alpha ${index}`, { section: "subfolders" }),
-    ).concat(
-      Array.from({ length: MAX_RESULT_ROWS + 5 }, (_, index) =>
-        item(`cmd-${index}`, `alpha ${index}`, { section: "commands" }),
-      ),
+  it(`spends its ${MAX_RESULT_ROWS} rows on the best matches, wherever they sit`, () => {
+    const filler = Array.from({ length: MAX_RESULT_ROWS + 5 }, (_, index) =>
+      item(`sub-${index}`, `shots ${index} watermarking`, { section: "run" }),
     );
+    const exact = item("run:watermark", "Watermark", { section: "settings" });
 
-    const groups = rankQuickActionItems(items, "alpha");
-    expect(flattenGroups(groups)).toHaveLength(MAX_RESULT_ROWS);
-  });
-
-  it("spends the cap on the best matches, wherever they sit", () => {
-    // Eight weak matches in an early section must not crowd out the exact one.
-    const filler = Array.from({ length: MAX_RESULT_ROWS }, (_, index) =>
-      item(`sub-${index}`, `shots ${index} watermarking`, { section: "subfolders" }),
-    );
-    const exact = item("run:watermark", "Watermark", { section: "run" });
-
-    const rows = flattenGroups(rankQuickActionItems([...filler, exact], "watermark"));
+    const rows = rankQuickActionItems([...filler, exact], "watermark");
 
     expect(rows).toHaveLength(MAX_RESULT_ROWS);
     expect(rows[0].id).toBe("run:watermark");
-  });
-
-  it("hands other sections a turn instead of letting one fill the list", () => {
-    // The real case: a folder's job history matched the query eight times over and took every row.
-    const items = [
-      ...Array.from({ length: 8 }, (_, index) =>
-        item(`job-${index}`, "gts_dataset", { section: "jobs" }),
-      ),
-      ...Array.from({ length: 3 }, (_, index) =>
-        item(`sub-${index}`, `gts_v${index}`, { section: "subfolders" }),
-      ),
-      item("cmd", "gts sweep", { section: "commands" }),
-    ];
-
-    const groups = rankQuickActionItems(items, "gts");
-
-    expect(groups.map((group) => group.id)).toEqual(["commands", "subfolders", "jobs"]);
-    expect(groups.find((group) => group.id === "subfolders")?.items).toHaveLength(3);
-    expect(flattenGroups(groups)).toHaveLength(MAX_RESULT_ROWS);
-  });
-
-  it("holds a section to its quota while another still has matches waiting", () => {
-    const items = [
-      ...Array.from({ length: 8 }, (_, index) =>
-        item(`job-${index}`, `alpha ${index}`, { section: "jobs" }),
-      ),
-      ...Array.from({ length: 5 }, (_, index) =>
-        item(`sub-${index}`, `alpha ${index}`, { section: "subfolders" }),
-      ),
-    ];
-
-    const groups = rankQuickActionItems(items, "alpha");
-
-    // The leftover rows go to the earlier-declared section, not to the one already at its quota.
-    expect(groups.find((group) => group.id === "jobs")?.items).toHaveLength(MAX_ROWS_PER_SECTION);
-    expect(groups.find((group) => group.id === "subfolders")?.items).toHaveLength(5);
-  });
-
-  it("spends the leftover rows on one section when nothing else matches", () => {
-    const items = Array.from({ length: MAX_RESULT_ROWS + 4 }, (_, index) =>
-      item(`job-${index}`, `alpha ${index}`, { section: "jobs" }),
-    );
-
-    expect(flattenGroups(rankQuickActionItems(items, "alpha"))).toHaveLength(MAX_RESULT_ROWS);
-  });
-
-  it("is case-insensitive", () => {
-    expect(flattenGroups(rankQuickActionItems([item("a", "Watermark")], "WATER"))).toHaveLength(1);
   });
 });
 
 describe("resolveRecentActions", () => {
   const never = () => null;
+  const rename = item("run:batch_rename", "Rename");
+  const watermark = item("run:watermark", "Watermark");
 
-  it("resolves ids against live items, most recent first", () => {
-    const watermark = item("run:watermark", "Watermark");
-    const rename = item("run:batch_rename", "Rename");
-
+  it("repeats the last used rows under ids of their own, most recent first", () => {
     const resolved = resolveRecentActions(
-      ["run:batch_rename", "run:watermark"],
+      ["run:batch_rename", "RUN:watermark"],
       [watermark, rename],
       never,
-      [],
     );
 
-    expect(resolved.map((entry) => entry.id)).toEqual(["run:batch_rename", "run:watermark"]);
-  });
-
-  it("skips an id nothing can resolve", () => {
-    const watermark = item("run:watermark", "Watermark");
-
-    const resolved = resolveRecentActions(
-      ["job:deleted-job", "run:watermark"],
-      [watermark],
-      never,
-      [],
-    );
-
-    expect(resolved.map((entry) => entry.id)).toEqual(["run:watermark"]);
-  });
-
-  it("synthesizes a folder that has dropped out of every live list", () => {
-    const synthesized = item("folder:C:\\Old", "Old", { section: "recentFolders" });
-
-    const resolved = resolveRecentActions(
-      ["folder:C:\\Old"],
-      [],
-      (id) => (id === "folder:C:\\Old" ? synthesized : null),
-      [],
-    );
-
-    expect(resolved).toEqual([synthesized]);
-  });
-
-  it("tops up a short history without repeating an already-listed row", () => {
-    const watermark = item("run:watermark", "Watermark");
-    const shots = item("folder:C:\\Shots", "Shots", { section: "subfolders" });
-    const takes = item("folder:C:\\Takes", "Takes", { section: "subfolders" });
-
-    const resolved = resolveRecentActions(["run:watermark"], [watermark, shots, takes], never, [
-      watermark,
-      shots,
-      takes,
-    ]);
-
-    expect(resolved.map((entry) => entry.id)).toEqual([
-      "run:watermark",
-      "folder:C:\\Shots",
-      "folder:C:\\Takes",
+    expect(resolved.map(({ id, repeats }) => [id, repeats])).toEqual([
+      ["recent:run:batch_rename", "run:batch_rename"],
+      ["recent:run:watermark", "run:watermark"],
     ]);
   });
 
-  it(`caps the list at ${MAX_RECENT_ACTIONS} even when the top-up is long`, () => {
-    const topUp = Array.from({ length: MAX_RECENT_ACTIONS + 6 }, (_, index) =>
-      item(`folder:C:\\F${index}`, `F${index}`, { section: "subfolders" }),
+  it("skips what is gone or cannot run now", () => {
+    const off = item("cmd:off", "Off", { disabled: true });
+
+    expect(resolveRecentActions(["job:deleted", "cmd:off"], [off], never)).toEqual([]);
+  });
+
+  it("brings back a folder that has dropped out of every live list", () => {
+    const old = item("folder:C:\\Old", "Old", { section: "goTo" });
+
+    const [first] = resolveRecentActions(["folder:C:\\Old"], [], () => old);
+
+    expect(first).toMatchObject({ label: "Old", repeats: "folder:C:\\Old" });
+  });
+
+  it("stays short, so the jobs under it are in sight", () => {
+    const items = Array.from({ length: 8 }, (_, index) => item(`a${index}`, `A${index}`));
+
+    expect(resolveRecentActions(idsOf(items), items, never)).toHaveLength(MAX_RECENT_ROWS);
+  });
+});
+
+describe("browseGroups", () => {
+  it("lists everything that can run now, by section, with blocked jobs in their place", () => {
+    const groups = browseGroups(
+      [item("recent:cmd:new", "New folder", { repeats: "cmd:new" })],
+      [
+        item("run:auto", "Auto-caption", { section: "run" }),
+        item("run:lint", "Lint captions", { section: "run", disabled: true }),
+        item("cmd:new", "New folder"),
+        item("cmd:paste", "Paste", { disabled: true }),
+        item("job:1", "Photos", { section: "goTo", searchOnly: true }),
+      ],
     );
 
-    expect(resolveRecentActions([], [], never, topUp)).toHaveLength(MAX_RECENT_ACTIONS);
-  });
-
-  it("shows the recent list at the same ceiling a search result gets", () => {
-    expect(MAX_RECENT_ACTIONS).toBe(MAX_RESULT_ROWS);
-  });
-
-  it("matches ids case-insensitively", () => {
-    const shots = item("folder:C:\\Shots", "Shots", { section: "subfolders" });
-
-    const resolved = resolveRecentActions(["folder:c:\\shots"], [shots], never, []);
-    expect(resolved).toEqual([shots]);
+    expect(groups.map((group) => [group.label, idsOf(group.items)])).toEqual([
+      ["Recent", ["recent:cmd:new"]],
+      ["Run a job", ["run:auto", "run:lint"]],
+      ["App", ["cmd:new"]],
+    ]);
   });
 });
 
 describe("orderQuickActionItems", () => {
-  it("emits sections in their declared order, not the order they were passed", () => {
-    const ordered = orderQuickActionItems(
-      sections({
-        jobs: [item("job:1", "A job", { section: "jobs" })],
-        filters: [item("filter:reset", "Reset all filters", { section: "filters" })],
-        run: [item("run:watermark", "Watermark", { section: "run" })],
-        subfolders: [item("folder:C:\\Shots", "Shots", { section: "subfolders" })],
-      }),
-    );
-
-    expect(ordered.map((entry) => entry.id)).toEqual([
-      "run:watermark",
-      "filter:reset",
-      "folder:C:\\Shots",
-      "job:1",
+  it("sorts by section and keeps each section's own order", () => {
+    const ordered = orderQuickActionItems([
+      item("folder:b", "B", { section: "goTo" }),
+      item("folder:a", "A", { section: "goTo" }),
+      item("run:watermark", "Watermark", { section: "run" }),
     ]);
+
+    expect(idsOf(ordered)).toEqual(["run:watermark", "folder:b", "folder:a"]);
   });
 
-  it("drops a folder that is both a subfolder and a recent, keeping the earlier section", () => {
-    // Same path, so both builders mint the same id.
-    const asSubfolder = item("folder:C:\\Shots", "Shots", { section: "subfolders" });
-    const asRecent = item("folder:C:\\Shots", "Shots", { section: "recentFolders" });
+  it("keeps the first of two rows for one folder, whatever the case of its path", () => {
+    const first = item("folder:C:\\Shots", "Shots", { section: "goTo" });
+    const again = item("folder:c:\\shots", "shots", { section: "goTo" });
 
-    const ordered = orderQuickActionItems(
-      sections({ subfolders: [asSubfolder], recentFolders: [asRecent] }),
-    );
-
-    expect(ordered).toEqual([asSubfolder]);
-  });
-
-  it("folds case when deduping, so path casing cannot smuggle a duplicate through", () => {
-    const ordered = orderQuickActionItems(
-      sections({
-        subfolders: [item("folder:C:\\Shots", "Shots", { section: "subfolders" })],
-        recentFolders: [item("folder:c:\\shots", "shots", { section: "recentFolders" })],
-      }),
-    );
-
-    expect(ordered).toHaveLength(1);
-  });
-
-  it("leaves distinct folders that merely share a name alone", () => {
-    const ordered = orderQuickActionItems(
-      sections({
-        subfolders: [item("folder:C:\\A\\out", "out", { section: "subfolders" })],
-        recentFolders: [item("folder:C:\\B\\out", "out", { section: "recentFolders" })],
-      }),
-    );
-
-    expect(ordered).toHaveLength(2);
-  });
-});
-
-describe("recentActionsGroup", () => {
-  it("emits nothing when there is nothing to show", () => {
-    expect(recentActionsGroup([])).toEqual([]);
-  });
-
-  it("wraps the rows in a single Recent group", () => {
-    const groups = recentActionsGroup([item("a", "Watermark")]);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].label).toBe("Recent");
+    expect(orderQuickActionItems([first, again])).toEqual([first]);
   });
 });

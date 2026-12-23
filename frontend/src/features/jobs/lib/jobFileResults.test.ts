@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type { JobFileResult } from "@/shared/types";
 import {
   cancelledCountFromStats,
-  countFailedResults,
   failedResultPaths,
   groupResultsForDisplay,
   isFailedResult,
@@ -150,6 +149,5 @@ describe("jobFileResults", () => {
     ];
 
     expect(failedResultPaths(results)).toEqual(["C:\\Photos\\broken.png"]);
-    expect(countFailedResults(results)).toBe(1);
   });
 });

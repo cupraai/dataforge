@@ -1,5 +1,8 @@
 export interface KeyChord {
-  /** A `KeyboardEvent.key` value; `"Arrows"` stands for all four arrow keys in listings. */
+  /**
+   * A `KeyboardEvent.key` value. In listings `"Arrows"` stands for all four arrow keys and
+   * `"Tools"` for the editor's numbered tools.
+   */
   key: string;
   /** Ctrl, or Cmd on macOS. */
   mod?: boolean;
@@ -7,17 +10,15 @@ export interface KeyChord {
   shift?: boolean;
 }
 
-export const SHORTCUT_GROUPS = [
-  { id: "global", label: "Global" },
-  { id: "folders", label: "Folders" },
-  { id: "selection", label: "Gallery & selection" },
-  { id: "viewer", label: "Item viewer" },
-  { id: "review", label: "Review queues" },
-  { id: "editors", label: "Editors" },
-  { id: "videoEditor", label: "Video editor" },
-] as const;
-
-export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number]["id"];
+/** Where a shortcut works. */
+export type ShortcutGroup =
+  | "global"
+  | "folders"
+  | "selection"
+  | "viewer"
+  | "review"
+  | "editors"
+  | "videoEditor";
 
 export interface ShortcutDefinition {
   group: ShortcutGroup;
@@ -28,16 +29,16 @@ export interface ShortcutDefinition {
 export const SHORTCUTS = {
   commandPalette: {
     group: "global",
-    label: "Open Quick actions",
+    label: "Quick actions",
     chords: [{ key: "p", mod: true }],
   },
   search: {
     group: "global",
-    label: "Search the gallery",
+    label: "Search",
     chords: [{ key: "f", mod: true }, { key: "/" }],
   },
-  settings: { group: "global", label: "Open settings", chords: [{ key: ",", mod: true }] },
-  shortcuts: { group: "global", label: "Show keyboard shortcuts", chords: [{ key: "?" }] },
+  settings: { group: "global", label: "Settings", chords: [{ key: ",", mod: true }] },
+  shortcuts: { group: "global", label: "Keyboard shortcuts", chords: [{ key: "?" }] },
   confirm: { group: "global", label: "Confirm a dialog", chords: [{ key: "Enter" }] },
   runJob: {
     group: "global",
@@ -58,12 +59,12 @@ export const SHORTCUTS = {
 
   parentFolder: {
     group: "folders",
-    label: "Go to the parent folder",
+    label: "Parent folder",
     chords: [{ key: "ArrowUp", alt: true }],
   },
   homeFolder: {
     group: "folders",
-    label: "Go to the home folder",
+    label: "Home folder",
     chords: [{ key: "Home", alt: true }],
   },
   newFolder: { group: "folders", label: "New folder", chords: [{ key: "n", alt: true }] },
@@ -75,7 +76,7 @@ export const SHORTCUTS = {
 
   selectAll: {
     group: "selection",
-    label: "Select every file in view",
+    label: "Select every file shown",
     chords: [{ key: "a", mod: true }],
   },
   deleteSelection: {
@@ -85,115 +86,115 @@ export const SHORTCUTS = {
   },
   clearSelection: {
     group: "selection",
-    label: "Clear the selection, then leave selection mode",
+    label: "Clear the selection",
     chords: [{ key: "Escape" }],
   },
   displayLarge: {
     group: "selection",
-    label: "Show large cards",
+    label: "Cards",
     chords: [{ key: "1", mod: true }],
   },
   displaySmall: {
     group: "selection",
-    label: "Show small cards",
+    label: "Pictures only",
     chords: [{ key: "2", mod: true }],
   },
-  displayList: { group: "selection", label: "Show a list", chords: [{ key: "3", mod: true }] },
+  displayList: { group: "selection", label: "List", chords: [{ key: "3", mod: true }] },
   badgesFull: {
     group: "selection",
-    label: "Show full card badges",
+    label: "Labels on pictures",
     chords: [{ key: "1", mod: true, shift: true }],
   },
   badgesCompact: {
     group: "selection",
-    label: "Show compact card badges",
+    label: "Symbols by the name",
     chords: [{ key: "2", mod: true, shift: true }],
   },
   badgesHidden: {
     group: "selection",
-    label: "Hide card badges",
+    label: "No badges",
     chords: [{ key: "3", mod: true, shift: true }],
   },
 
-  previousItem: { group: "viewer", label: "Previous item", chords: [{ key: "ArrowLeft" }] },
-  nextItem: { group: "viewer", label: "Next item", chords: [{ key: "ArrowRight" }] },
-  firstItem: { group: "viewer", label: "First item", chords: [{ key: "Home" }] },
-  lastItem: { group: "viewer", label: "Last item", chords: [{ key: "End" }] },
+  previousItem: { group: "viewer", label: "Previous file", chords: [{ key: "ArrowLeft" }] },
+  nextItem: { group: "viewer", label: "Next file", chords: [{ key: "ArrowRight" }] },
+  firstItem: { group: "viewer", label: "First file", chords: [{ key: "Home" }] },
+  lastItem: { group: "viewer", label: "Last file", chords: [{ key: "End" }] },
   zoomIn: { group: "viewer", label: "Zoom in", chords: [{ key: "+" }, { key: "=" }] },
   zoomOut: { group: "viewer", label: "Zoom out", chords: [{ key: "-" }] },
   zoomActualSize: { group: "viewer", label: "Zoom to 100%", chords: [{ key: "1" }] },
-  zoomFit: { group: "viewer", label: "Fit the image", chords: [{ key: "0" }] },
+  zoomFit: { group: "viewer", label: "Fit", chords: [{ key: "0" }] },
   saveAndNext: {
     group: "viewer",
-    label: "Save the caption and go to the next item",
+    label: "Save and go to the next",
     chords: [{ key: "Enter", mod: true }],
   },
   deleteItem: {
     group: "viewer",
-    label: "Delete the item",
+    label: "Delete",
     chords: [{ key: "Delete" }, { key: "Backspace" }],
   },
   saveAndNextUncaptioned: {
     group: "viewer",
-    label: "Save the caption and go to the next uncaptioned item",
+    label: "Save and go to the next without caption",
     chords: [{ key: "Enter", mod: true, shift: true }],
   },
   nextUncaptioned: {
     group: "viewer",
-    label: "Next or previous uncaptioned item",
+    label: "Next or previous without caption",
     chords: [{ key: "u" }, { key: "u", shift: true }],
   },
   nextIssue: {
     group: "viewer",
-    label: "Next or previous item with an issue",
+    label: "Next or previous with an issue",
     chords: [{ key: "i" }, { key: "i", shift: true }],
   },
   moveItem: {
     group: "viewer",
-    label: "Move the item to another folder",
+    label: "Move",
     chords: [{ key: "m" }],
   },
   toggleSelectItem: {
     group: "viewer",
-    label: "Select or deselect the item",
+    label: "Select",
     chords: [{ key: "x" }],
   },
-  editItem: { group: "viewer", label: "Inspector: edit the file", chords: [{ key: "e" }] },
-  renameItem: { group: "viewer", label: "Inspector: rename the file", chords: [{ key: "F2" }] },
+  editItem: { group: "viewer", label: "Edit", chords: [{ key: "e" }] },
+  renameItem: { group: "viewer", label: "Rename", chords: [{ key: "F2" }] },
   captureFrame: {
     group: "viewer",
-    label: "Inspector: save a frame from the video, GIF, or animated WebP",
+    label: "Save a frame as JPG",
     chords: [{ key: "c" }],
   },
   toggleFocusView: {
     group: "viewer",
-    label: "Inspector: expand or minimize the media view",
+    label: "Expand or dock",
     chords: [{ key: "f" }],
   },
   starItem: {
     group: "viewer",
-    label: "Inspector: star or unstar the file",
+    label: "Star",
     chords: [{ key: "s" }],
   },
   markResolved: {
     group: "viewer",
-    label: "Mark the caption issue resolved",
+    label: "Resolve findings",
     chords: [{ key: "r" }],
   },
 
   pickKeeper: {
     group: "review",
-    label: "Duplicates: keep the file with that number",
+    label: "Keep the file with that number",
     chords: [{ key: "Digits" }],
   },
   resolveOrAccept: {
     group: "review",
-    label: "Resolve the issue, accept the candidate or keep the file",
+    label: "Resolve, keep or accept",
     chords: [{ key: "Enter", mod: true }],
   },
   rejectCandidate: {
     group: "review",
-    label: "Reject the candidate",
+    label: "Reject",
     chords: [{ key: "Backspace", mod: true }],
   },
   reviewPreviousNext: {
@@ -209,40 +210,40 @@ export const SHORTCUTS = {
 
   findInEditor: {
     group: "editors",
-    label: "Find in a text editor",
+    label: "Find in the text you are in",
     chords: [{ key: "f", mod: true }],
   },
   captionComplete: {
     group: "editors",
-    label: "Show caption completions",
+    label: "Suggest words, or keys in JSON",
     chords: [{ key: " ", mod: true }],
   },
   nudgeHandle: {
     group: "editors",
-    label: "Nudge a crop, mask or trim handle, or a Color ruler",
+    label: "Move a crop, mask or trim handle",
     chords: [{ key: "Arrows" }],
   },
   nudgeHandleCoarse: {
     group: "editors",
-    label: "Nudge it in bigger steps",
+    label: "Move it in bigger steps",
     chords: [{ key: "Arrows", shift: true }],
   },
   handleRangeEnds: {
     group: "editors",
-    label: "Move a trim handle or Color ruler to its start or end",
+    label: "Trim handle to its start or end",
     chords: [{ key: "Home" }, { key: "End" }],
   },
   workflowReorderStep: {
     group: "editors",
-    label: "Workflow editor: move the focused step",
+    label: "Move the focused step",
     chords: [
       { key: "ArrowUp", alt: true },
       { key: "ArrowDown", alt: true },
     ],
   },
-  removeMask: { group: "editors", label: "Remove the focused mask", chords: [{ key: "Delete" }] },
-  fillBrush: { group: "editors", label: "Fill: paint the selection", chords: [{ key: "b" }] },
-  fillEraser: { group: "editors", label: "Fill: erase the selection", chords: [{ key: "e" }] },
+  removeMask: { group: "editors", label: "Remove the mask", chords: [{ key: "Delete" }] },
+  fillBrush: { group: "editors", label: "Fill: paint", chords: [{ key: "b" }] },
+  fillEraser: { group: "editors", label: "Fill: erase", chords: [{ key: "e" }] },
   fillBrushSize: {
     group: "editors",
     label: "Fill: smaller or bigger brush",
@@ -250,12 +251,12 @@ export const SHORTCUTS = {
   },
   editUndo: {
     group: "editors",
-    label: "Undo an edit before it is applied",
+    label: "Undo an edit",
     chords: [{ key: "z", mod: true }],
   },
   editRedo: {
     group: "editors",
-    label: "Redo an edit",
+    label: "Redo",
     chords: [
       { key: "z", mod: true, shift: true },
       { key: "y", mod: true },
@@ -268,7 +269,7 @@ export const SHORTCUTS = {
   },
   applyEdit: {
     group: "editors",
-    label: "Apply the edit",
+    label: "Apply",
     chords: [{ key: "Enter", mod: true }],
   },
 
@@ -458,7 +459,6 @@ const MAC_KEY_LABELS: Record<string, string> = {
   Enter: "↩",
 };
 
-const ARROW_KEYS = ["↑", "↓", "←", "→"];
 const DIGIT_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 export function isApplePlatform(): boolean {
@@ -524,8 +524,9 @@ export function formatChord(chord: KeyChord, apple = isApplePlatform()): string[
   if (chord.alt) parts.push(apple ? "⌥" : "Alt");
   if (chord.shift) parts.push(apple ? "⇧" : "Shift");
 
-  if (chord.key === "Arrows") return [...parts, ...ARROW_KEYS];
+  if (chord.key === "Arrows") return [...parts, "Arrows"];
   if (chord.key === "Digits") return [...parts, "1–9"];
+  if (chord.key === "Tools") return [...parts, "1–7"];
 
   const label =
     (apple ? MAC_KEY_LABELS[chord.key] : undefined) ??
@@ -535,7 +536,10 @@ export function formatChord(chord: KeyChord, apple = isApplePlatform()): string[
 }
 
 /** Plain text for tooltips and titles, e.g. `Ctrl+P`. */
-export function formatShortcut(shortcut: ShortcutDefinition, apple = isApplePlatform()): string {
+export function formatShortcut(
+  shortcut: Pick<ShortcutDefinition, "chords">,
+  apple = isApplePlatform(),
+): string {
   return shortcut.chords
     .map((chord) => formatChord(chord, apple).join(apple ? "" : "+"))
     .join(" / ");

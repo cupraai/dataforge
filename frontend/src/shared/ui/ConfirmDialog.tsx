@@ -6,6 +6,8 @@ import type { AppIcon } from "@/shared/icons";
 
 interface ConfirmDialogProps {
   title: string;
+  subtitle?: string;
+  lead?: ReactNode;
   icon?: AppIcon;
   /** What the confirmed action will run on; see `Dialog`. */
   scope?: DialogScopeInfo;
@@ -20,6 +22,8 @@ interface ConfirmDialogProps {
 
 export function ConfirmDialog({
   title,
+  subtitle,
+  lead,
   icon,
   scope,
   description,
@@ -34,6 +38,8 @@ export function ConfirmDialog({
     <GuardedDialog
       role="alertdialog"
       title={title}
+      subtitle={subtitle}
+      lead={lead}
       icon={icon}
       scope={scope}
       description={description}

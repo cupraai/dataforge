@@ -130,7 +130,3 @@ export function pixelBlockPx(mask: MaskDraft, source: Size): number {
 export function modeLabel(mode: MaskMode): string {
   return MASK_MODES.find((entry) => entry.id === mode)?.label ?? "Blur";
 }
-
-export function describeMasks(count: number): string {
-  return count === 1 ? "1 masked region" : `${count} masked regions`;
-}

@@ -6,15 +6,12 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from automation.backup_captions import run_backup_captions_job
-from captions import issue_file_path
-from constants import LAST_FOLDER_KEY, STAGING_DIR_NAME
+from constants import LAST_FOLDER_KEY
 from db import get_preference, set_preference
 from duplicates import DuplicateFinding, save_duplicate_finding
-from folder_fingerprint import compute_folder_fingerprint
 from media_listing import clear_folder_summary_cache_for_tests
-from quality_findings import save_quality_findings
 from routes._test_client import client
-from schemas import QualityFinding, SubfolderStatsResponse
+from schemas import SubfolderStatsResponse
 from testing_fixtures import (
     TempMediaFolder,
     write_caption_rules,
@@ -203,6 +200,25 @@ class FolderContentsEndpointTests(unittest.TestCase):
                         response.json(), {"detail": "Folder not found", "code": "folder_not_found"}
                     )
 
+    def test_counts_folders_from_anywhere_and_leaves_out_missing_ones(self) -> None:
+        with TempMediaFolder() as root, TempMediaFolder() as other:
+            captioned = write_media(root, "alpha.png")
+            captioned.with_suffix(".txt").write_text("A caption.", encoding="utf-8")
+            write_media(root, "beta.png")
+            write_media(other, "gamma.png")
+            asked = [str(root), str(root / "gone"), str(other)]
+
+            response = client.get("/api/folders/counts", params={"path": asked})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["folders"],
+            [
+                {"path": str(root), "file_count": 2, "captioned_count": 1},
+                {"path": str(other), "file_count": 1, "captioned_count": 0},
+            ],
+        )
+
     def test_an_unreadable_folder_is_an_error_not_an_empty_listing(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
@@ -288,65 +304,6 @@ class FolderContentsEndpointTests(unittest.TestCase):
                 "/api/folders/subfolder-stats", params={"path": str(root), "cover": "random"}
             )
             self.assertEqual(refused.status_code, 422)
-
-
-class FolderReviewCountsEndpointTests(unittest.TestCase):
-    def test_counts_every_review_queue(self) -> None:
-        with TempMediaFolder() as root:
-            flagged = write_media(root, "flagged.png")
-            issue_file_path(flagged).write_text('{"correct": false}', encoding="utf-8")
-            twin = write_media(root, "twin.png")
-            for member in (flagged, twin):
-                save_duplicate_finding(
-                    member, DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
-                )
-            soft = write_media(root, "soft.png")
-            stat = soft.stat()
-            save_quality_findings(
-                soft,
-                [QualityFinding(check="soft", severity="warning", message="Soft.")],
-                size=stat.st_size,
-                mtime_ns=stat.st_mtime_ns,
-            )
-            # Findings for an earlier version of the file are not counted.
-            edited = write_media(root, "edited.png")
-            save_quality_findings(
-                edited,
-                [QualityFinding(check="soft", severity="warning", message="Soft.")],
-                size=edited.stat().st_size + 1,
-                mtime_ns=edited.stat().st_mtime_ns,
-            )
-            write_media(root, "photo.jpg")
-            (root / STAGING_DIR_NAME).mkdir()
-            # An unpaired staged file is not counted.
-            write_media(root / STAGING_DIR_NAME, "photo.png")
-            write_media(root / STAGING_DIR_NAME, "orphan.png")
-
-            response = client.get(f"/api/folders/review-counts?path={quote(str(root))}")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json(),
-            {
-                "path": str(root),
-                "issue_count": 1,
-                "quality_count": 1,
-                "duplicate_group_count": 1,
-                "candidate_count": 1,
-            },
-        )
-
-
-class FolderFingerprintEndpointTests(unittest.TestCase):
-    def test_returns_current_signature(self) -> None:
-        with TempMediaFolder() as root:
-            write_media(root, "alpha.png")
-            expected = compute_folder_fingerprint(root)
-
-            response = client.get(f"/api/folders/fingerprint?path={quote(str(root))}")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["fingerprint"], expected)
 
 
 if __name__ == "__main__":

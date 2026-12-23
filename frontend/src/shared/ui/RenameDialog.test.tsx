@@ -10,15 +10,15 @@ function renderDialog(props: Partial<Parameters<typeof RenameDialog>[0]> = {}) {
   render(
     <RenameDialog
       title="Rename file"
-      description="Renames the file."
-      fieldLabel="File name"
+      hint="The caption is renamed too."
+      suffix=".png"
       initialName="sunset"
       onConfirm={onConfirm}
       onCancel={onCancel}
       {...props}
     />,
   );
-  return { onConfirm, onCancel, input: screen.getByLabelText("File name") };
+  return { onConfirm, onCancel, input: screen.getByRole("textbox", { name: "Name" }) };
 }
 
 describe("RenameDialog", () => {
@@ -87,6 +87,13 @@ describe("RenameDialog", () => {
     await user.clear(input);
     await user.type(input, "dusk{Enter}");
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith("dusk");
+  });
+
+  it("shows the ending that stays in the field and what else changes under it", () => {
+    const { input } = renderDialog();
+
+    expect(screen.getByText(".png")).toBeVisible();
+    expect(input).toHaveAccessibleDescription("The caption is renamed too.");
   });
 
   it("shows the reason the backend refused the name", () => {

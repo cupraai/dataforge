@@ -8,7 +8,6 @@
   --bg-card: #212121;
   --bg-pop: #252525;
   --bg-media: #101010;
-  --bg-sticky: #1b1b1b;
   --border: rgb(255 255 255 / 0.085);
   --border-strong: rgb(255 255 255 / 0.17);
   --text: #f1f1f1;
@@ -24,6 +23,12 @@
   --accent-soft: rgb(63 140 255 / 0.16);
   --accent-border: rgb(63 140 255 / 0.5);
   --accent-hover: rgb(63 140 255 / 0.16);
+  // Parts that belong to the pointed one, and selected text in an editor.
+  --accent-part: rgb(63 140 255 / 0.07);
+  --accent-sel: rgb(63 140 255 / 0.34);
+  // A search match in a text, and the one the arrows are at.
+  --hit: rgb(238 176 58 / 0.24);
+  --hit-on: rgb(238 176 58 / 0.42);
   --on-accent: #ffffff;
   --ok: #4fc48a;
   --success: #67d09b;
@@ -46,7 +51,6 @@
   --bg-soft: rgb(255 255 255 / 0.065);
   // Translucent, so one keycap reads on every surface it lands on.
   --kbd-bg: rgb(255 255 255 / 0.065);
-  --shimmer-mid: rgb(255 255 255 / 0.065);
   --caption-input-bg: #111111;
   --caption-saved: #67d09b;
   --caption-error: #ff8a7e;
@@ -77,6 +81,11 @@
   --bbox-7: #22b8cf;
   --bbox-8: #f783ac;
   --bbox-tag-text: #141414;
+  --bbox-edge: rgb(0 0 0 / 0.4);
+  --bbox-edge-inner: rgb(0 0 0 / 0.25);
+
+  // The edge of a swatch, whatever color it shows.
+  --swatch-edge: rgb(128 128 128 / 0.55);
   --media-accent: #86b6ff;
   --media-success: #67d09b;
   --media-danger: #ff8a7e;
@@ -96,50 +105,18 @@
   --marker: #ff9f43;
 
   // Miniature windows in the theme picker show each scheme whatever the active one is.
-  --sketch-light-canvas: #fcfcfc;
-  --sketch-light-window: #ffffff;
-  --sketch-light-chrome: #f4f4f4;
-  --sketch-light-line: #d4d4d4;
-  --sketch-light-accent: #1a66e8;
-  --sketch-dark-canvas: #101010;
-  --sketch-dark-window: #151515;
-  --sketch-dark-chrome: #1b1b1b;
-  --sketch-dark-line: #2e2e2e;
-  --sketch-dark-accent: #3f8cff;
-
-  // Monokai Pro, shared by the SCSS chrome and the CodeMirror highlight styles.
-  --code-text: #d6d6dd;
-  --code-bright: #fcfcfa;
-  --code-muted: #939293;
-  --code-yellow: #ffd866;
-  --code-orange: #fc9867;
-  --code-pink: #ff6188;
-  --code-green: #a9dc76;
-  --code-cyan: #78dce8;
-  --code-purple: #ab9df2;
-  --code-gutter-border: rgba(255, 255, 255, 0.06);
-  --code-selection: rgba(120, 220, 232, 0.26);
-  --code-selection-match: rgba(171, 157, 242, 0.28);
-  --code-search-match: rgba(255, 216, 102, 0.32);
-  --code-search-match-outline: rgba(255, 216, 102, 0.55);
-  --code-search-match-selected: rgba(255, 97, 136, 0.42);
-  --code-search-match-selected-outline: rgba(255, 97, 136, 0.8);
+  --sketch-light-window: #f6f6f6;
+  --sketch-light-chrome: #e4e4e4;
+  --sketch-light-line: #d2d2d2;
+  --sketch-dark-window: #191919;
+  --sketch-dark-chrome: #2a2a2a;
+  --sketch-dark-line: #3b3b3b;
+  --sketch-both: rgb(128 128 128 / 0.42);
 
   // Categorical slots, in order, for parts told apart by name (VRAM by program).
   --chart-series-1: #9887ef;
   --chart-series-2: #00a888;
   --chart-series-3: #e76624;
-  --chart-series-4: #c98500;
-  --chart-series-5: #d55181;
-  --chart-other: #94a3b8;
-
-  // One hue per box kind in the ComfyUI workflow map; passes and the output use the accent.
-  --map-model: #c4b5fd;
-  --map-clip: #fde047;
-  --map-vae: #fca5a5;
-  --map-input: #7dd3fc;
-  --map-prompt: #86efac;
-  --map-negative: #fdba74;
 
   // The pixel-art anvil buddy looks the same in both themes, like public/favicon.svg, which repeats
   // these values. The bands run from the accent at the top to the success mint at the feet.
@@ -166,8 +143,6 @@
   --radius-lg: #{$radius-lg};
   --radius-pill: #{$radius-pill};
   // Shadows for floating layers: 3 menus/popovers/toasts, 4 dialogs/overlays.
-  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
-  --elevation-2: 0 2px 8px rgb(0 0 0 / 0.35);
   --elevation-3: 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 30px rgb(0 0 0 / 0.5);
   --elevation-4: 0 0 0 1px rgb(255 255 255 / 0.1), 0 28px 80px rgb(0 0 0 / 0.6);
   // One ring for keyboard focus; a component retunes it with `--focus-ring-color`.
@@ -183,25 +158,16 @@
   --progress-height: #{$progress-height};
 
   --disabled-opacity: #{$disabled-opacity};
-  --icon-muted: #{$icon-muted-opacity};
-  --icon-muted-strong: #{$icon-muted-strong-opacity};
 
   --icon-size-sm: #{$icon-size-sm};
   --icon-size-base: #{$icon-size-base};
   --icon-size-lg: #{$icon-size-lg};
   --icon-size-xl: #{$icon-size-xl};
 
-  --duration-instant: #{$duration-instant};
-  --duration-fast: #{$duration-fast};
-  --duration-base: #{$duration-base};
-  --duration-moderate: #{$duration-moderate};
-  --duration-slow: #{$duration-slow};
-  --ease-standard: #{$ease-standard};
-  --ease-emphasized: #{$ease-emphasized};
-  --ease-exit: #{$ease-exit};
-  --ease-spring: #{$ease-spring};
-  --stagger-step: #{$stagger-step};
-  --transition: var(--duration-fast) var(--ease-standard);
+  --duration-quick: #{$duration-quick};
+  --duration-move: #{$duration-move};
+  --ease: #{$ease};
+  --transition: var(--duration-quick) var(--ease);
 
   --space-1: #{$space-1};
 
@@ -231,7 +197,6 @@
 
   --tracking-tight: #{$tracking-tight};
   --tracking-normal: #{$tracking-normal};
-  --tracking-caps: #{$tracking-caps};
 }
 
 :root {
@@ -251,10 +216,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --duration-instant: #{$duration-skip};
-    --duration-fast: #{$duration-skip};
-    --duration-base: #{$duration-skip};
-    --duration-moderate: #{$duration-skip};
-    --duration-slow: #{$duration-skip};
+    --duration-quick: #{$duration-skip};
+    --duration-move: #{$duration-skip};
   }
 }

@@ -4,7 +4,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { usePopupMenu } from "./usePopupMenu";
 
-function MenuFixture({ controlled = false }: { controlled?: boolean }) {
+function MenuFixture({
+  controlled = false,
+  chosen,
+}: {
+  controlled?: boolean;
+  /** A second entry, checked. */
+  chosen?: string;
+}) {
   const [externalOpen, onOpenChange] = useState(false);
   const { open, close, menuId, rootRef, panelRef, triggerProps } = usePopupMenu(
     controlled ? { open: externalOpen, onOpenChange } : undefined,
@@ -28,6 +35,11 @@ function MenuFixture({ controlled = false }: { controlled?: boolean }) {
         <button type="button" role="menuitem" onClick={close}>
           Pick
         </button>
+        {chosen && (
+          <button type="button" role="menuitemradio" aria-checked>
+            {chosen}
+          </button>
+        )}
       </AnchoredLayer>
       <button type="button">Elsewhere</button>
     </div>
@@ -40,7 +52,7 @@ describe("usePopupMenu", () => {
   it("dismisses a controlled menu and restores its trigger focus", () => {
     render(<MenuFixture controlled />);
     fireEvent.click(trigger());
-    expect(screen.getByRole("menu")).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Pick" })).toHaveFocus();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(trigger()).toHaveFocus();
@@ -113,14 +125,20 @@ describe("usePopupMenu", () => {
   });
 
   // Portalled panel is not next to its trigger in tab order; focus must hand off.
-  it("moves focus into the panel and hands it back on close", () => {
+  it("moves focus to the first entry and hands it back on close", () => {
     render(<MenuFixture />);
 
     fireEvent.click(trigger());
-    expect(screen.getByRole("menu")).toHaveFocus();
+    expect(screen.getByRole("menuitem", { name: "Pick" })).toHaveFocus();
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(trigger()).toHaveFocus();
+  });
+
+  it("opens on the chosen entry", () => {
+    render(<MenuFixture chosen="Newest first" />);
+    fireEvent.click(trigger());
+    expect(screen.getByRole("menuitemradio", { name: "Newest first" })).toHaveFocus();
   });
 
   it("leaves focus alone when the user has already moved it elsewhere", () => {

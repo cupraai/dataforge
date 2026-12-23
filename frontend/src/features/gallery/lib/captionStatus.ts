@@ -21,21 +21,10 @@ const CARD_STATUS_MESSAGES: Partial<Record<CaptionStatus, CaptionStatusDisplay>>
     variant: "warning",
   },
   none: {
-    message: "No caption file found",
+    message: "No caption",
     variant: "muted",
   },
 };
-
-function galleryItemStatusMessage(item: GalleryItem, mediaLabel: string): string {
-  switch (resolveCaptionStatus(item)) {
-    case "empty":
-      return `Caption file exists but has no description text for this ${mediaLabel}.`;
-    case "unreadable":
-      return unreadableCaptionMessage(item.caption_read_error ?? "access", mediaLabel);
-    default:
-      return `No caption available for this ${mediaLabel}.`;
-  }
-}
 
 /** Why the caption is not shown; never presented as an empty caption to type over. */
 function unreadableCaptionMessage(reason: CaptionReadError, mediaLabel: string): string {
@@ -49,32 +38,11 @@ export function getCardCaptionDisplay(item: GalleryItem): CaptionStatusDisplay |
   return CARD_STATUS_MESSAGES[resolveCaptionStatus(item)] ?? null;
 }
 
-const ROW_STATUS_MESSAGES: Record<CaptionStatus, CaptionStatusDisplay> = {
-  text: { message: "Captioned", variant: "success" },
-  empty: { message: "Empty", variant: "warning" },
-  unreadable: { message: "Unreadable", variant: "warning" },
-  none: { message: "No caption", variant: "muted" },
-};
-
-export function getRowCaptionDisplay(item: GalleryItem): CaptionStatusDisplay {
-  return ROW_STATUS_MESSAGES[resolveCaptionStatus(item)];
-}
-
-export function getGalleryItemCaptionDisplay(
-  item: GalleryItem,
-  mediaLabel: string,
-): CaptionStatusDisplay {
-  if (item.description) {
-    return { message: item.description, variant: "success" };
-  }
-
-  const status = resolveCaptionStatus(item);
-  if (status === "text") {
-    return { message: item.description ?? "", variant: "success" };
-  }
-
-  const variant = status === "empty" || status === "unreadable" ? "warning" : "muted";
-  return { message: galleryItemStatusMessage(item, mediaLabel), variant };
+/** What an empty caption field says: an invitation, or why the caption cannot be shown. */
+export function captionPlaceholder(item: GalleryItem, mediaLabel: string): string {
+  return resolveCaptionStatus(item) === "unreadable"
+    ? unreadableCaptionMessage(item.caption_read_error ?? "access", mediaLabel)
+    : "Describe this file...";
 }
 
 export function getCardModifierClass(item: GalleryItem): string {

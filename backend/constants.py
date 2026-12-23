@@ -214,6 +214,15 @@ CAPTION_CLAIM_WAIT_SECONDS = 2.0
 
 # Absent from SKIP_DIR_NAMES: the user browses these.
 WATERMARK_DIR_NAME = "watermarked"
+#: Text height as a share of the frame's.
+WATERMARK_TEXT_SCALES = {"small": 0.030, "medium": 0.045, "large": 0.065}
+#: Of the frame's shorter side, so wide and tall logos are equally prominent.
+WATERMARK_IMAGE_SCALES = {"small": 0.10, "medium": 0.15, "large": 0.22}
+#: Space to the frame's edges, as a share of its height.
+WATERMARK_MARGIN_SCALE = 0.02
+
+# The fewest frames a video sends to the vision model, however short it is.
+VIDEO_KEYFRAME_COUNT = 8
 
 # The review queue pairs candidates with sources by name.
 STAGING_DIR_NAME = "staging"
@@ -467,7 +476,7 @@ DEFAULT_GALLERY_SORT: Final = "date-desc"
 STARRED_VIEW_KEY: Final = "@starred"
 DEFAULT_STARRED_SORT: Final = "starred-desc"
 
-DEFAULT_GALLERY_CARD_ACTIONS: Final = ("star", "open", "copy_caption", "delete")
+DEFAULT_GALLERY_CARD_ACTIONS: Final = ("star", "edit", "copy_caption", "move_file", "delete")
 
 # Blended over the manual grade in the LUT.
 STYLE_PRESETS: dict[str, dict[str, float]] = {
@@ -574,6 +583,10 @@ SHARED_CONSTANTS: dict[str, object] = {
     "MAX_RESIZE_MEGAPIXELS": MAX_RESIZE_MEGAPIXELS,
     "MAX_RESIZE_MULTIPLE": MAX_RESIZE_MULTIPLE,
     "CLIPS_DIR_NAME": CLIPS_DIR_NAME,
+    "WATERMARK_TEXT_SCALES": WATERMARK_TEXT_SCALES,
+    "WATERMARK_IMAGE_SCALES": WATERMARK_IMAGE_SCALES,
+    "WATERMARK_MARGIN_SCALE": WATERMARK_MARGIN_SCALE,
+    "VIDEO_KEYFRAME_COUNT": VIDEO_KEYFRAME_COUNT,
     "VIDEO_FRAME_RATES": list(VIDEO_FRAME_RATES),
     "MIN_SPLIT_CLIP_SECONDS": MIN_SPLIT_CLIP_SECONDS,
     "MAX_SPLIT_CLIP_SECONDS": MAX_SPLIT_CLIP_SECONDS,

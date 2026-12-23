@@ -4,13 +4,15 @@ import { isAudio } from "@/features/gallery/lib/itemKind";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
 import { iconAudioLines, iconCheck } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
+import { captionLength } from "@/features/gallery/lib/captionLength";
 import { classNames } from "@/shared/lib/classNames";
 import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import {
   formatCount,
+  formatDimensions,
   formatDurationSeconds,
   formatFileSize,
-  formatModifiedAt,
+  formatShortDate,
 } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 import { MiddleTruncate } from "@/shared/ui/MiddleTruncate";
@@ -28,19 +30,12 @@ interface GalleryListRowProps {
   onExtendSelect?: (path: string) => void;
   /** Shows the caption text in the Caption column. Defaults to true in the list table. */
   captionPreview?: boolean;
+  /** Adds the Duration column, for a list with videos or audio. */
+  timed?: boolean;
 }
 
-function dimensionsLabel(item: GalleryItem): string {
-  if (item.width && item.height) return `${item.width} × ${item.height}`;
-  return formatDurationSeconds(item.duration);
-}
-
-function shortModified(value: string | null | undefined): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return formatModifiedAt(value) ?? "";
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
+/** A fact this file does not have; an empty cell would read as not loaded yet. */
+const NO_VALUE = "–";
 
 export const GalleryListRow = memo(function GalleryListRow({
   inspected = false,
@@ -52,14 +47,16 @@ export const GalleryListRow = memo(function GalleryListRow({
   onToggleSelect,
   onExtendSelect,
   captionPreview = true,
+  timed = false,
 }: GalleryListRowProps) {
   const markers = rowMarkers(item);
   const itemIsAudio = isAudio(item);
   const preview = item.description ? captionPreviewText(item.description) : "";
-  const captionLen = preview ? formatCount(preview.length) : "–";
-  const dimensions = dimensionsLabel(item);
+  const captionLen = item.description ? formatCount(captionLength(item)) : NO_VALUE;
+  const dimensions =
+    item.width && item.height ? formatDimensions(item.width, item.height) : NO_VALUE;
   const size = item.size ? formatFileSize(item.size) : "";
-  const modified = shortModified(item.modified_at);
+  const modified = formatShortDate(item.modified_at);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const intent = selectionIntentFor(event, selectionMode);
@@ -107,7 +104,11 @@ export const GalleryListRow = memo(function GalleryListRow({
       <button
         data-inspected={inspected || undefined}
         type="button"
-        className={classNames("gallery-list-row", selected && "gallery-list-row--selected")}
+        className={classNames(
+          "gallery-list-row",
+          timed && "gallery-list-row--timed",
+          selected && "gallery-list-row--selected",
+        )}
         onClick={handleClick}
         onDoubleClick={() => {
           if (!selectionMode) onOpenFocus?.(item.path);
@@ -146,14 +147,17 @@ export const GalleryListRow = memo(function GalleryListRow({
         >
           {preview ? (captionPreview ? preview : "Captioned") : "No caption"}
         </span>
-        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c1">
-          {dimensions}
-        </span>
-        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c2">
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--characters">
           {captionLen}
         </span>
-        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c3">{size}</span>
-        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--c4">
+        <span className="gallery-list-row__meta-item">{dimensions}</span>
+        {timed && (
+          <span className="gallery-list-row__meta-item">
+            {formatDurationSeconds(item.duration) || NO_VALUE}
+          </span>
+        )}
+        <span className="gallery-list-row__meta-item">{size}</span>
+        <span className="gallery-list-row__meta-item gallery-list-row__meta-item--modified">
           {modified}
         </span>
       </button>

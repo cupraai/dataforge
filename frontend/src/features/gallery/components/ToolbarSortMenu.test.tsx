@@ -53,9 +53,9 @@ describe("ToolbarSortMenu", () => {
     const menu = await openMenu(user);
     const items = within(menu).getAllByRole("menuitemradio");
 
-    await user.keyboard("{ArrowDown}");
-    expect(items[0]).toHaveFocus();
-    await user.keyboard("{ArrowUp}");
+    // Opens on the field in use, "Date modified".
+    expect(items[1]).toHaveFocus();
+    await user.keyboard("{Home}{ArrowUp}");
     expect(items.at(-1)).toHaveFocus();
     await user.keyboard("{Home}{ArrowDown}");
     expect(items[1]).toHaveFocus();

@@ -2,13 +2,51 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { useCallback, useRef, type CSSProperties, type PointerEvent, type RefObject } from "react";
 import { iconPause, iconPlay, iconVolume2, iconVolumeX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+import { formatDurationPrecise } from "@/shared/lib/format";
 import { outputTime, trackPercent } from "@/features/gallery/lib/videoEdit";
+import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
+import { useElementWidth } from "@/shared/hooks/useElementWidth";
 import { AudioWaveform } from "./AudioWaveform";
 
 const COARSE_STEP_SECONDS = 1;
 
 type Handle = "start" | "end";
+
+export interface TrimFramesSource {
+  path: string;
+  /** Changes with the file, so an edited clip's frames are drawn anew. */
+  version: string;
+  /** Width over height of one frame. */
+  aspect: number;
+}
+
+const FRAMES_HEIGHT = 50;
+const MIN_FRAMES = 4;
+const MAX_FRAMES = 16;
+
+/** The clip as a strip of pictures, as many as fit the track in their own shape. */
+function TrimFrames({
+  source,
+  duration,
+  trackRef,
+}: {
+  source: TrimFramesSource;
+  duration: number;
+  trackRef: RefObject<HTMLDivElement | null>;
+}) {
+  const width = useElementWidth(trackRef);
+  if (width === 0) return null;
+  const fitting = Math.round(width / (FRAMES_HEIGHT * source.aspect));
+  const count = Math.min(MAX_FRAMES, Math.max(MIN_FRAMES, fitting));
+  return (
+    <img
+      src={filmstripUrl(source.path, 0, duration, count, FRAMES_HEIGHT, source.version, true)}
+      alt=""
+      draggable={false}
+      className="video-edit-timeline__frames"
+    />
+  );
+}
 
 interface VideoEditTimelineProps {
   duration: number;
@@ -33,6 +71,8 @@ interface VideoEditTimelineProps {
   onToggleMuted?: () => void;
   /** Drawn behind the trim band; the sound's own picture of what a trim keeps. */
   waveformUrl?: string;
+  /** The untouched clip, whose frames are drawn behind the trim band. */
+  frames?: TrimFramesSource;
   /** Output seconds, drawn as ramps at the ends of the kept band. */
   fadeIn?: number;
   fadeOut?: number;
@@ -60,6 +100,7 @@ export function VideoEditTimeline({
   onTogglePlay,
   onToggleMuted,
   waveformUrl,
+  frames,
   fadeIn = 0,
   fadeOut = 0,
   hideControls = false,
@@ -191,6 +232,7 @@ export function VideoEditTimeline({
         {waveformUrl && (
           <AudioWaveform src={waveformUrl} className="video-edit-timeline__waveform" />
         )}
+        {frames && ready && <TrimFrames source={frames} duration={duration} trackRef={trackRef} />}
         {fadeIn > 0 && <div className="video-edit-timeline__fade video-edit-timeline__fade--in" />}
         {fadeOut > 0 && (
           <div className="video-edit-timeline__fade video-edit-timeline__fade--out" />
@@ -207,7 +249,7 @@ export function VideoEditTimeline({
           aria-valuemin={0}
           aria-valuemax={ready ? outputTime(duration, speed) : 0}
           aria-valuenow={outputTime(trimStart, speed)}
-          aria-valuetext={formatFrameTime(outputTime(trimStart, speed))}
+          aria-valuetext={formatDurationPrecise(outputTime(trimStart, speed))}
           disabled={locked}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove("start")}
@@ -221,7 +263,7 @@ export function VideoEditTimeline({
           aria-valuemin={0}
           aria-valuemax={ready ? outputTime(duration, speed) : 0}
           aria-valuenow={outputTime(trimEnd, speed)}
-          aria-valuetext={formatFrameTime(outputTime(trimEnd, speed))}
+          aria-valuetext={formatDurationPrecise(outputTime(trimEnd, speed))}
           disabled={locked}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove("end")}
@@ -229,15 +271,18 @@ export function VideoEditTimeline({
         />
       </div>
 
-      <span className="video-edit-timeline__times">
-        <span className="video-edit-timeline__span">
-          {formatFrameTime(outputTime(trimStart, speed))} -{" "}
-          {formatFrameTime(outputTime(trimEnd, speed))}
+      {/* The bar takes the whole width; its times stand in the settings and the footer. */}
+      {variant !== "bar" && (
+        <span className="video-edit-timeline__times">
+          <span className="video-edit-timeline__span">
+            {formatDurationPrecise(outputTime(trimStart, speed))} -{" "}
+            {formatDurationPrecise(outputTime(trimEnd, speed))}
+          </span>
+          <span className="video-edit-timeline__total">
+            of {ready ? formatDurationPrecise(outputTime(duration, speed)) : "--"}
+          </span>
         </span>
-        <span className="video-edit-timeline__total">
-          of {ready ? formatFrameTime(outputTime(duration, speed)) : "--"}
-        </span>
-      </span>
+      )}
     </div>
   );
 }

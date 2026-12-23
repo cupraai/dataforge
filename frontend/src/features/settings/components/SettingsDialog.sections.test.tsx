@@ -16,8 +16,7 @@ beforeEach(() => {
 async function openSection(section: string) {
   const user = userEvent.setup();
   renderWithProviders(<SettingsDialog onClose={vi.fn<() => void>()} />);
-  await screen.findByRole("textbox", { name: "Server URL", hidden: true });
-  await user.click(screen.getByRole("tab", { name: new RegExp(`^${section}`) }));
+  await user.click(screen.getByRole("tab", { name: section }));
   return user;
 }
 
@@ -26,13 +25,13 @@ const groupNamed = (name: string) => screen.getByRole("region", { name });
 describe("SettingsDialog sections", () => {
   it("tests the typed address and key, then offers the reported models", async () => {
     const user = await openSection("Vision model");
-    const connection = groupNamed("Connection");
+    const connection = await screen.findByRole("region", { name: "Connection" });
 
-    await user.type(within(connection).getByLabelText("API key"), "sk-typed");
+    await user.type(await within(connection).findByLabelText("API key"), "sk-typed");
     await user.click(within(connection).getByRole("button", { name: "Test connection" }));
 
     expect(await within(connection).findByRole("status")).toHaveTextContent(
-      "Reachable, 2 models: gemma4, qwen38",
+      "Connected. 2 models available.",
     );
     const [[, init]] = backend.requestsTo("/api/settings/probe", "POST");
     expect(JSON.parse(init?.body as string)).toEqual({
@@ -40,21 +39,22 @@ describe("SettingsDialog sections", () => {
       base_url: "http://127.0.0.1:8888/v1",
       api_key: "sk-typed",
     });
-    const model = within(connection).getByRole("combobox", { name: "Model" });
-    const options = [...(model as HTMLInputElement).list!.options].map((option) => option.value);
-    expect(options).toEqual(["gemma4", "qwen38"]);
+    await user.click(within(connection).getByRole("button", { name: "Models on the server" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "qwen38" }));
+    expect(within(connection).getByRole("textbox", { name: "Model" })).toHaveValue("qwen38");
   });
 
   it("drops a test result once its address changes", async () => {
     const user = await openSection("Integrations");
-    const comfy = groupNamed("ComfyUI");
+    const comfy = await screen.findByRole("region", { name: "ComfyUI" });
 
     await user.click(within(comfy).getByRole("button", { name: "Test connection" }));
-    expect(await within(comfy).findByRole("status")).toHaveTextContent("Reachable");
+    expect(await within(comfy).findByRole("status")).toHaveTextContent("Connected.");
 
     await user.type(within(comfy).getByRole("textbox", { name: "ComfyUI URL" }), "0");
 
     expect(within(comfy).queryByRole("status")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
   });
 
   it("never shows a saved key, and says whether one is set", async () => {
@@ -64,46 +64,33 @@ describe("SettingsDialog sections", () => {
     });
     await openSection("Vision model");
 
-    const key = screen.getByLabelText("API key");
+    const key = await screen.findByLabelText("API key");
     expect(key).toHaveValue("");
     expect(key).toHaveAttribute("type", "password");
     expect(key).toHaveAttribute("placeholder", "Saved key is hidden");
-    expect(key).toHaveAccessibleDescription("Saved Overrides the default");
-  });
-
-  it("puts the two sampling profiles side by side, as numbers within their range", async () => {
-    const user = await openSection("Vision model");
-    await user.click(screen.getByRole("tab", { name: "Sampling" }));
-
-    const thinking = within(groupNamed("Thinking")).getByRole("spinbutton", {
-      name: "Temperature",
-    });
-    expect(thinking).toHaveValue(1);
-    expect(thinking).toHaveAttribute("min", "0");
-    expect(thinking).toHaveAttribute("max", "2");
-    expect(thinking).toHaveAttribute("step", "0.05");
-    expect(
-      within(groupNamed("Thinking off")).getByRole("spinbutton", { name: "Temperature" }),
-    ).toHaveValue(0.7);
+    expect(key).toHaveAccessibleDescription("Saved");
   });
 
   it("clears each kind of remembered data and says so", async () => {
     touchRecentFolder("C:\\Photos\\Lakes");
     const user = await openSection("Data");
-    const remembered = groupNamed("Remembered data");
-    const row = (label: string) => within(remembered).getByText(label).closest("li")!;
+    const remembered = await screen.findByRole("region", { name: "Remembered data" });
+    const row = (label: string) =>
+      within(remembered).getByText(label).closest<HTMLElement>(".settings-line")!;
 
     await within(remembered).findByText("3 folders");
     expect(within(row("Recent folders")).getByText("1 folder")).toBeInTheDocument();
 
-    await user.click(within(row("Recent folders")).getByRole("button", { name: "Clear" }));
-    await user.click(within(row("Job options per folder")).getByRole("button", { name: "Clear" }));
+    await user.click(within(row("Recent folders")).getByRole("button", { name: /^Clear/ }));
+    await user.click(within(row("Job options per folder")).getByRole("button", { name: /^Clear/ }));
 
     expect(await screen.findByText("Job options per folder cleared.")).toBeInTheDocument();
-    expect(within(row("Recent folders")).getByText("0 folders")).toBeInTheDocument();
-    expect(within(row("Job options per folder")).getByText("0 folders")).toBeInTheDocument();
+    expect(within(row("Recent folders")).getByText("Nothing remembered")).toBeInTheDocument();
     expect(
-      within(row("Display, sort and filters per folder")).getByText("2 folders"),
+      within(row("Job options per folder")).getByText("Nothing remembered"),
+    ).toBeInTheDocument();
+    expect(
+      within(row("View, sort and filters per folder")).getByText("2 folders"),
     ).toBeInTheDocument();
     expect(localStorage.getItem("gallery-recent-folders")).toBe("[]");
   });
@@ -113,9 +100,12 @@ describe("SettingsDialog sections", () => {
       jobs: [job({ id: "done", status: "completed" }), job({ id: "busy", status: "running" })],
     });
     const user = await openSection("Data");
-    const deleteAll = within(groupNamed("History")).getByRole("button", {
-      name: "Delete all jobs",
-    });
+    const deleteAll = within(await screen.findByRole("region", { name: "Keep history" })).getByRole(
+      "button",
+      {
+        name: "Delete all jobs",
+      },
+    );
 
     await waitFor(() => expect(deleteAll).toBeEnabled());
     await user.click(deleteAll);
@@ -142,10 +132,9 @@ describe("SettingsDialog sections", () => {
     expect(within(tiles).getByRole("group", { name: "VRAM" })).toHaveTextContent("4 / 10 GB");
     expect(within(groupNamed("Processor")).getByText("Base clock")).toBeInTheDocument();
     expect(within(groupNamed("Graphics")).getByText("580.12 · PCIe 4.0 ×16")).toBeInTheDocument();
-    expect(within(groupNamed("Storage")).getByRole("meter", { name: "C: used" })).toHaveAttribute(
-      "aria-valuenow",
-      "60",
-    );
+    expect(
+      within(groupNamed("Storage and network")).getByRole("meter", { name: "C: used" }),
+    ).toHaveAttribute("aria-valuenow", "60");
   });
 
   it("describes the installation and copies diagnostics without the key", async () => {

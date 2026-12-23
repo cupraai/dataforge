@@ -15,8 +15,8 @@ import {
   iconFlipVertical,
   iconLoader2,
   iconPlus,
-  iconRotateCcw,
-  iconRotateCw,
+  iconRotateLeft,
+  iconRotateRight,
   iconX,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -295,7 +295,6 @@ export function CropAndSizeTools({
             label="W"
             name="Crop width"
             unit="px"
-            size="sm"
             min={step}
             max={Math.max(step, quarterTurn ? source.height : source.width)}
             step={step}
@@ -307,7 +306,6 @@ export function CropAndSizeTools({
             label="H"
             name="Crop height"
             unit="px"
-            size="sm"
             min={step}
             max={Math.max(step, quarterTurn ? source.width : source.height)}
             step={step}
@@ -323,20 +321,18 @@ export function CropAndSizeTools({
           <span className="editor-field__label">Rotate and flip</span>
           <div className="editor-turns" role="group" aria-label="Rotate and flip">
             <IconButton
-              icon={iconRotateCcw}
+              icon={iconRotateLeft}
               label="Rotate left"
               tooltip="Rotate left"
               variant="ghost"
-              size="sm"
               disabled={disabled}
               onClick={orientationControls.onRotateLeft}
             />
             <IconButton
-              icon={iconRotateCw}
+              icon={iconRotateRight}
               label="Rotate right"
               tooltip="Rotate right"
               variant="ghost"
-              size="sm"
               disabled={disabled}
               onClick={orientationControls.onRotateRight}
             />
@@ -345,7 +341,6 @@ export function CropAndSizeTools({
               label="Flip horizontal"
               tooltip="Flip horizontally"
               variant="ghost"
-              size="sm"
               pressed={orientationControls.mirrorHActive}
               disabled={disabled}
               onClick={orientationControls.onFlipH}
@@ -355,7 +350,6 @@ export function CropAndSizeTools({
               label="Flip vertical"
               tooltip="Flip vertically"
               variant="ghost"
-              size="sm"
               pressed={orientationControls.mirrorVActive}
               disabled={disabled}
               onClick={orientationControls.onFlipV}
@@ -369,7 +363,6 @@ export function CropAndSizeTools({
       <EditorField label="Saved size">
         <SegmentedControl
           label="Saved size"
-          size="sm"
           stretch
           value={activeMode}
           options={
@@ -434,7 +427,6 @@ export function CropAndSizeTools({
           <EditorField label="Multiple of (px)">
             <SegmentedControl
               label="Multiple of"
-              size="sm"
               stretch
               value={fit.multiple}
               options={MP_GRID_OPTIONS}
@@ -451,7 +443,6 @@ export function CropAndSizeTools({
             label="W"
             name="Output width"
             unit="px"
-            size="sm"
             min={step}
             max={8192}
             step={step}
@@ -463,7 +454,6 @@ export function CropAndSizeTools({
             label="H"
             name="Output height"
             unit="px"
-            size="sm"
             min={step}
             max={8192}
             step={step}
@@ -504,7 +494,6 @@ export function SpeedControls({
         label="Rate"
         name="Exact speed"
         unit="×"
-        size="sm"
         min={MIN_SPEED}
         max={MAX_SPEED}
         step={SPEED_STEP}
@@ -551,7 +540,6 @@ export function MaskTools({
       <div className="editor-row">
         <Button
           icon={iconPlus}
-          size="sm"
           disabled={disabled || masks.maskLimitReached}
           onClick={() => masks.addMask()}
         >
@@ -559,7 +547,6 @@ export function MaskTools({
         </Button>
         <Button
           variant="text"
-          size="sm"
           disabled={disabled || regions.length === 0}
           onClick={masks.clearMasks}
         >
@@ -648,9 +635,7 @@ export function ApplyProgress({ label, render }: { label: string; render?: Rende
         <Icon icon={iconLoader2} spin />
         {percent === null ? label : `${percent}%`}
       </span>
-      <Button onClick={render.onCancel} size="sm">
-        Cancel
-      </Button>
+      <Button onClick={render.onCancel}>Cancel</Button>
     </div>
   );
 }

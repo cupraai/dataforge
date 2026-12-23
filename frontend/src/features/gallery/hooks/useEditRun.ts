@@ -2,6 +2,8 @@ import { useCallback, useRef, useState, type RefObject } from "react";
 import { formatApiError } from "@/shared/api/http";
 import { useOptionalServerEvent } from "@/shared/events/serverEvents";
 import { useNotify } from "@/shared/notifications/notifications";
+import { checkMediaQuality } from "@/features/gallery/api/quality";
+import { hasQualityFindings, qualityCheckLabel } from "@/features/gallery/lib/quality";
 import { replacedExternallyMessage } from "@/features/gallery/lib/mediaActionMessages";
 import type { GalleryItem } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
@@ -69,6 +71,26 @@ export function useEditRun(options: EditRunOptions): EditRun {
     );
   });
 
+  // An edit drops the findings of the file it changes, whether or not it solved them. Not part of
+  // the run: a video's check takes a while, and the editor is free meanwhile.
+  const recheckQuality = useCallback(
+    async (path: string, name: string, onEdited: EditRunOptions["onEdited"]) => {
+      try {
+        const { item: checked } = await checkMediaQuality(path);
+        if (!hasQualityFindings(checked)) return;
+        const labels = checked.quality_findings.map(qualityCheckLabel).join(", ");
+        notify({ variant: "warning", message: `${name} still has a quality finding: ${labels}.` });
+        await onEdited?.();
+      } catch (error) {
+        notify({
+          variant: "danger",
+          message: `Could not check the quality of ${name} again: ${formatApiError(error)}`,
+        });
+      }
+    },
+    [notify],
+  );
+
   const run = useCallback<EditRun["run"]>(
     (request, describe, settle) => {
       const { item: currentItem, ready, beforeRun, onEdited } = optionsRef.current;
@@ -93,6 +115,7 @@ export function useEditRun(options: EditRunOptions): EditRun {
           }
           await onEdited?.();
           if (mountedRef.current) settle();
+          if (hasQualityFindings(currentItem)) void recheckQuality(mediaPath, name, onEdited);
         } catch (error) {
           // Unguarded by mountedRef: the store outlives this dialog, so a finish after close reports.
           notify({
@@ -108,7 +131,7 @@ export function useEditRun(options: EditRunOptions): EditRun {
         }
       })();
     },
-    [mountedRef, notify, optionsRef],
+    [mountedRef, notify, optionsRef, recheckQuality],
   );
 
   return { applying, progress, hasBackup, setHasBackup, applyingRef, mountedRef, run };

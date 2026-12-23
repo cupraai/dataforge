@@ -22,7 +22,7 @@ import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatBytes, formatBytesValue, formatCount } from "@/shared/lib/format";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { SystemSpecs } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
@@ -397,7 +397,7 @@ export function StatusBar({
               anchorRef={sysMenu.rootRef}
               floatingRef={sysMenu.panelRef}
               open={sysMenu.open}
-              exitDuration={DURATION_INSTANT_MS}
+              exitDuration={DURATION_QUICK_MS}
               placement="top-end"
               id={sysMenu.menuId}
               role="group"

@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Subfolder } from "@/shared/types";
-import {
-  FOLDER_CLAMP_LIMIT,
-  FOLDER_CLAMP_MIN_HIDDEN,
-  clampFolders,
-  folderCardLabel,
-  folderFindings,
-  hasFolderFindings,
-} from "./folderCards";
+import { folderCardLabel, folderFindings } from "./folderCards";
 
 function makeFolder(overrides: Partial<Subfolder> = {}): Subfolder {
   return {
@@ -21,12 +14,6 @@ function makeFolder(overrides: Partial<Subfolder> = {}): Subfolder {
     cover: [],
     ...overrides,
   };
-}
-
-function makeFolders(count: number, overrides: (index: number) => Partial<Subfolder> = () => ({})) {
-  return Array.from({ length: count }, (_unused, index) =>
-    makeFolder({ name: `Album ${index}`, path: `C:\\Photos\\${index}`, ...overrides(index) }),
-  );
 }
 
 describe("folderFindings", () => {
@@ -46,7 +33,6 @@ describe("folderFindings", () => {
     const pending = makeFolder({ issue_count: null, duplicate_count: null });
 
     expect(folderFindings(pending)).toEqual([]);
-    expect(hasFolderFindings(pending)).toBe(false);
   });
 });
 
@@ -56,66 +42,5 @@ describe("folderCardLabel", () => {
     expect(folderCardLabel(makeFolder({ name: "Needs review", issue_count: 3 }))).toBe(
       "Needs review (3 caption issues)",
     );
-  });
-});
-
-describe("clampFolders", () => {
-  // Enough hidden to clear the floor, so the clamp engages whatever the constants are tuned to.
-  const HIDDEN = FOLDER_CLAMP_MIN_HIDDEN + 3;
-
-  it("leaves a list at the limit alone", () => {
-    const clamp = clampFolders(makeFolders(FOLDER_CLAMP_LIMIT));
-
-    expect(clamp.visible).toHaveLength(FOLDER_CLAMP_LIMIT);
-    expect(clamp.hidden).toBe(0);
-  });
-
-  it("leaves a short tail alone rather than hiding it behind a button", () => {
-    const total = FOLDER_CLAMP_LIMIT + FOLDER_CLAMP_MIN_HIDDEN - 1;
-
-    const clamp = clampFolders(makeFolders(total));
-
-    expect(clamp.visible).toHaveLength(total);
-    expect(clamp.hidden).toBe(0);
-  });
-
-  it("clamps once the tail is worth hiding", () => {
-    const clamp = clampFolders(makeFolders(FOLDER_CLAMP_LIMIT + HIDDEN));
-
-    expect(clamp.visible).toHaveLength(FOLDER_CLAMP_LIMIT);
-    expect(clamp.visible[0]?.name).toBe("Album 0");
-    expect(clamp.hidden).toBe(HIDDEN);
-  });
-
-  it("counts only the flagged folders it actually hid", () => {
-    const flagged = [0, FOLDER_CLAMP_LIMIT, FOLDER_CLAMP_LIMIT + 1];
-    const folders = makeFolders(FOLDER_CLAMP_LIMIT + HIDDEN, (index) =>
-      flagged.includes(index) ? { issue_count: 1 } : {},
-    );
-
-    expect(clampFolders(folders).hiddenFlagged).toBe(2);
-  });
-
-  it("does not count duplicates as needing review", () => {
-    const folders = makeFolders(FOLDER_CLAMP_LIMIT + HIDDEN, (index) =>
-      index === FOLDER_CLAMP_LIMIT ? { duplicate_count: 5 } : {},
-    );
-
-    expect(clampFolders(folders).hiddenFlagged).toBe(0);
-  });
-
-  it("flags nothing while the counts are still pending", () => {
-    const folders = makeFolders(FOLDER_CLAMP_LIMIT + HIDDEN, () => ({
-      issue_count: null,
-      duplicate_count: null,
-    }));
-
-    expect(clampFolders(folders).hiddenFlagged).toBe(0);
-  });
-
-  it("copies the list rather than handing back the caller's array", () => {
-    const folders = makeFolders(3);
-
-    expect(clampFolders(folders).visible).not.toBe(folders);
   });
 });

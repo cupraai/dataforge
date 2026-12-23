@@ -19,19 +19,6 @@ export function externalJobKey(job: Pick<ExternalJob, "provider" | "id">): strin
   return `${job.provider}:${job.id}`;
 }
 
-/** Jobs per trainer, in the order the server lists the trainers. */
-export function groupByTrainer(
-  jobs: readonly ExternalJob[],
-): Array<[ExternalTrainer, ExternalJob[]]> {
-  const groups = new Map<ExternalTrainer, ExternalJob[]>();
-  for (const job of jobs) {
-    const group = groups.get(job.provider);
-    if (group) group.push(job);
-    else groups.set(job.provider, [job]);
-  }
-  return [...groups];
-}
-
 export function externalJobProgressPercent(job: ExternalJob): number {
   if (!job.total_steps || job.total_steps <= 0) return 0;
   return Math.min(100, (job.step / job.total_steps) * 100);

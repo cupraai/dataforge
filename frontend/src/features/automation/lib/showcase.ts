@@ -1,5 +1,10 @@
 import { captionPreviewText } from "@/shared/lib/ideogramCaption";
-import type { ComfyLora, ComfyShowcaseItem } from "@/shared/types";
+import type {
+  ComfyLora,
+  ComfyPresetSummary,
+  ComfyShowcaseItem,
+  ComfyShowcaseJobSettings,
+} from "@/shared/types";
 
 /** The backend's ``LABEL_EXCERPT_LENGTH``: a label falls back to the prompt cut to this. */
 const LABEL_EXCERPT_LENGTH = 40;
@@ -43,32 +48,31 @@ export function loraLabel(name: string, compared: readonly string[]): string {
   return lora.stem;
 }
 
-export interface ShowcaseTotals {
-  items: number;
-  loras: number;
-  generations: number;
-}
+/** What a saved set holds: everything but the LoRA showcased and the output. */
+export type ShowcaseContent = Pick<ComfyShowcaseJobSettings, "preset" | "items">;
 
-export function showcaseTotals(
-  items: ReadonlyArray<Pick<ComfyShowcaseItem, "enabled">>,
-  loras: number,
-): ShowcaseTotals {
-  const enabled = items.filter((item) => item.enabled).length;
-  return { items: enabled, loras, generations: enabled * loras };
+/**
+ * What to start with: an item keeps what another preset asked for, in case that one is chosen
+ * again, but only the chosen preset's own inputs may be sent.
+ */
+export function showcaseBody(
+  draft: ComfyShowcaseJobSettings,
+  preset: ComfyPresetSummary | null,
+): ComfyShowcaseJobSettings {
+  const known = new Set(preset?.inputs.map((input) => input.name));
+  return {
+    ...draft,
+    name_prefix: draft.name_prefix.trim(),
+    items: draft.items.map((item) => ({
+      ...item,
+      label: item.label.trim(),
+      prompt_text: preset?.accepts_prompt === false ? "" : item.prompt_text.trim(),
+      inputs: Object.fromEntries(Object.entries(item.inputs).filter(([name]) => known.has(name))),
+      source_path: preset?.source_kind ? item.source_path : null,
+    })),
+  };
 }
 
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
-/** How the sheet comes out, which the job lays out by itself. */
-export function sheetLayoutText({ items, loras }: ShowcaseTotals): string {
-  if (loras <= 1) return `${plural(items, "item")} in a grid`;
-  return `${plural(items, "item")} down, ${loras} LoRAs across`;
-}
-
-/** "8 items × 3 LoRAs = 24 generations", or just the items when one LoRA is shown. */
-export function showcaseTotalsText({ items, loras, generations }: ShowcaseTotals): string {
-  if (loras <= 1) return plural(items, "item");
-  return `${plural(items, "item")} × ${loras} LoRAs = ${plural(generations, "generation")}`;
 }

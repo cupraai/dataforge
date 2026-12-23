@@ -106,15 +106,15 @@ describe("formatDayLabel", () => {
 });
 
 describe("formatDurationSeconds", () => {
-  it("keeps short clips in whole seconds", () => {
-    expect(formatDurationSeconds(5.4)).toBe("5 s");
-    expect(formatDurationSeconds(10)).toBe("10 s");
-    expect(formatDurationSeconds(59.4)).toBe("59 s");
+  it("gives short clips one decimal", () => {
+    expect(formatDurationSeconds(1.625)).toBe("1.6 s");
+    expect(formatDurationSeconds(10)).toBe("10.0 s");
+    expect(formatDurationSeconds(59.4)).toBe("59.4 s");
   });
 
   it("switches to minutes and seconds from one minute", () => {
-    // Rounds first, so 59.6 s reads as a minute rather than "60 s".
-    expect(formatDurationSeconds(59.6)).toBe("1:00");
+    // Rounds first, so 59.96 s reads as a minute rather than "60.0 s".
+    expect(formatDurationSeconds(59.96)).toBe("1:00");
     expect(formatDurationSeconds(75)).toBe("1:15");
     expect(formatDurationSeconds(605)).toBe("10:05");
   });

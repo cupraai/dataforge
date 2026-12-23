@@ -10,8 +10,6 @@
 @use "utilities/icons";
 @use "utilities/animations";
 @use "utilities/text";
-@use "utilities/skeleton";
-@use "utilities/sticky";
 @use "layout/app";
 // Shared controls first, so feature partials can adjust their layout.
 @use "components/button";
@@ -51,6 +49,8 @@
 @use "components/empty-state";
 @use "components/error-boundary";
 @use "components/folder-grid";
+@use "components/find-bar";
+@use "components/markdown-editor";
 @use "components/folder-note";
 @use "components/gallery";
 @use "components/gallery-drop";
@@ -59,11 +59,11 @@
 @use "components/adjust-tools";
 @use "components/gallery-item-dialog";
 @use "components/model-info";
-@use "components/model-grid";
 @use "components/edit-panel";
 @use "components/image-edit-stage";
 @use "components/job-file-results";
 @use "components/job-sheet";
+@use "components/json-caption";
 @use "components/kbd";
 @use "components/job-card";
 @use "components/mask-overlay";
@@ -72,13 +72,13 @@
 @use "components/dialog-panel";
 @use "components/notifications";
 @use "components/quick-action";
-@use "components/sections";
 @use "components/settings-dialog";
 @use "components/performance";
 @use "components/saved-menu";
 @use "components/search-select";
 @use "components/showcase";
 @use "components/start-file-picker";
+@use "components/workflow-map";
 @use "components/workflows";
 @use "components/top-bar";
 @use "components/status-bar";

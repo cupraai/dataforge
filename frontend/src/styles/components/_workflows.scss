@@ -5,8 +5,8 @@
 .dialog__panel.wf-dialog {
   display: flex;
   flex-direction: column;
-  width: min(67.5rem, 100%);
-  max-width: 67.5rem;
+  width: min(70rem, 100%);
+  max-width: 70rem;
   height: min(43.75rem, 100%);
   max-height: calc(100vh - 3rem);
   padding: 0;
@@ -31,7 +31,7 @@
     font-size: var(--text-md);
     font-weight: var(--font-semibold);
     font-stretch: var(--width-wide);
-    line-height: var(--leading-tight);
+    --line: var(--leading-tight);
   }
 
   &__body {
@@ -69,7 +69,6 @@
 .wf-list {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
   min-width: 0;
   min-height: 0;
   padding: 0.75rem 0.5rem;
@@ -78,42 +77,18 @@
   @include app-scrollbar;
 
   &__item {
-    display: flex;
+    @include nav-item("&--active");
     flex: none;
-    align-items: center;
-    gap: 0.5625rem;
-    width: 100%;
-    height: var(--control-height);
-    padding: 0 0.5625rem;
-    border: 0;
-    border-radius: var(--radius-sm);
-    @include fade-bg(transparent);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-    transition: color var(--transition);
-
-    &:hover:not(:disabled) {
-      @include fade-bg(var(--surface-hover));
-      color: var(--text);
-    }
 
     &:disabled {
       opacity: var(--disabled-opacity);
       cursor: default;
     }
-
-    &--active {
-      @include fade-bg(var(--fill-2));
-      color: var(--text);
-      font-weight: var(--font-medium);
-    }
   }
 
   &__icon {
     flex: none;
-    @include icon-size-sm;
+    @include icon-size(var(--icon-size-base));
     color: var(--text-subtle);
   }
 
@@ -149,6 +124,10 @@
 
   > .button {
     justify-self: start;
+  }
+
+  .field {
+    margin-top: 0;
   }
 
   &__list {
@@ -201,7 +180,7 @@
 
   &__icon {
     flex: none;
-    @include icon-size-sm;
+    @include icon-size(var(--icon-size-base));
     color: var(--text-subtle);
   }
 
@@ -219,7 +198,7 @@
     small {
       color: var(--text-subtle);
       font-size: var(--text-xs);
-      line-height: 1rem;
+      --line: 1rem;
       @include truncate;
     }
   }
@@ -290,7 +269,7 @@
     font-size: var(--text-md);
     font-weight: var(--font-semibold);
     font-stretch: var(--width-wide);
-    line-height: 1.5rem;
+    --line: 1.5rem;
   }
 
   &__desc {
@@ -302,6 +281,11 @@
   &__form {
     display: grid;
     gap: 1rem;
+
+    // The grid spaces the fields; their own margin would double it.
+    .field {
+      margin-top: 0;
+    }
   }
 }
 
@@ -342,7 +326,7 @@
 
   &__icon {
     flex: none;
-    @include icon-size-sm;
+    @include icon-size(var(--icon-size-base));
     color: var(--text-subtle);
   }
 
@@ -360,9 +344,16 @@
     small {
       color: var(--text-subtle);
       font-size: var(--text-xs);
-      line-height: 1rem;
+      --line: 1rem;
       @include truncate;
     }
+  }
+
+  &__count {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    @include tabular-nums;
   }
 }
 
@@ -413,158 +404,10 @@
   }
 }
 
-// Toolbar menu: each saved workflow runs on click, with its steps as a chain of job icons.
+// The menu beside Run job: each workflow by name, with its steps under it.
 .workspace-workflows {
-  gap: 0;
-  width: min(25rem, calc(100vw - 2rem));
-  padding: 0;
-  overflow: hidden;
-
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.625rem 0.625rem 0.5rem 0.875rem;
-  }
-
-  &__heading {
-    @include section-label;
-    gap: 0.375rem;
-  }
-
-  &__count {
-    padding: 0.0625rem 0.375rem;
-    border-radius: var(--radius-pill);
-    background: var(--surface-hover);
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    @include tabular-nums;
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    max-height: min(24rem, 60vh);
-    padding: 0 0.5rem 0.5rem;
-    overflow-y: auto;
-    @include app-scrollbar;
-  }
-
-  &__row {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    @include fade-bg(var(--bg-elevated));
-
-    &:hover,
-    &:focus-within {
-      border-color: var(--accent-border);
-    }
-
-    &--starting {
-      border-color: var(--accent-border);
-      @include fade-bg(var(--accent-soft));
-    }
-  }
-
-  &__run {
-    @include control-interactive;
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-    padding: 0.625rem;
-    border: 0;
-    border-radius: var(--radius-md);
-    @include fade-bg(transparent);
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-
-    &:hover:not(:disabled) {
-      @include fade-bg(var(--accent-soft));
-    }
-
-    &:disabled {
-      cursor: default;
-    }
-  }
-
-  &__icon {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-
-    svg {
-      width: 1.125rem;
-      height: 1.125rem;
-    }
-  }
-
-  &__text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.375rem;
-    min-width: 0;
-  }
-
-  &__name {
-    @include truncate;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-  }
-
-  // Small glyphs take the small stroke, as everywhere else, so each job stays legible.
-  &__chain {
-    --icon-stroke: #{$icon-stroke-sm};
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.1875rem;
-    color: var(--text-muted);
-
-    svg {
-      width: 0.8125rem;
-      height: 0.8125rem;
-    }
-  }
-
-  &__chain &__then {
-    width: 0.625rem;
-    height: 0.625rem;
-    color: var(--text-subtle);
-  }
-
-  &__steps {
-    margin-left: 0.375rem;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-  }
-
-  // The scope on the left, New workflow on the right.
-  &__footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
-    border-top: 1px solid var(--border);
-    background: var(--bg-card);
-  }
-
-  &__new {
-    flex-shrink: 0;
-  }
+  max-width: min(23.75rem, calc(100vw - 2rem));
+  max-height: min(30rem, 70vh);
+  overflow-y: auto;
+  @include app-scrollbar;
 }

@@ -44,10 +44,19 @@ class TokenCheckTests(unittest.TestCase):
             "$map-node-font-size: 0.65625rem;",
             "font-size: inherit;",
             "font-size: 100%;",
+            "font-size: calc(var(--wm-size) * 100cqh);",
             "// font-size: 10px;",
         ):
             with self.subTest(line=line):
                 self.assertEqual(self._problems(line), [])
+
+    def test_lines_are_set_through_the_property(self) -> None:
+        self.assertEqual(len(self._problems("line-height: 1.4;")), 1)
+        self.assertEqual(len(self._problems("  line-height: var(--leading-snug);")), 1)
+        self.assertEqual(self._problems("--line: var(--leading-snug);"), [])
+        self.assertEqual(self._problems("// not line-height: 1"), [])
+        rounding = "line-height: round(var(--line), 1px);"
+        self.assertEqual(self.check.problems_in("styles/base/_typography.scss", rounding), [])
 
     def test_literal_radii_fail(self) -> None:
         for line in (

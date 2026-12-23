@@ -25,6 +25,7 @@ import {
   type AutomationSettings,
 } from "@/features/automation/preferences/automationPreferences";
 import { fitScale, fittedSize } from "@/shared/lib/sizeFit";
+import { formatCount } from "@/shared/lib/format";
 import { DESCRIPTION_KEY } from "@/shared/lib/ideogramCaption";
 import { optionalThumbnailUrl } from "@/features/gallery/api/media";
 import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
@@ -37,6 +38,7 @@ import type {
   CheckQualityJobSettings,
   ComfyPresetSummary,
   ComfyRunMode,
+  ComfyShowcaseItem,
   ComfyShowcaseJobSettings,
   DuplicateThreshold,
   EditCaptionsRunSettings,
@@ -76,8 +78,12 @@ export interface JobOutcomePlan {
   legend: OutcomeLegendEntry[];
   /** Number of files acted on (or generated when `makes > 0`). */
   actionCount: number;
-  /** Positive when the job creates new files instead of reading the scope. */
+  /** The job makes new files instead of reading the scope. */
+  generates?: boolean;
+  /** How many of them. */
   makes: number;
+  /** What the start button says, where "Run on N files" would be wrong. */
+  verb?: string;
   /** Subset of `items` that will be acted on, used for live samples. */
   activeItems: GalleryItem[];
   loading?: boolean;
@@ -392,11 +398,15 @@ export function createInitialJobDrafts(
     comfy_run: comfyDraftFromSaved(settings.comfy_run, undefined, folderItems),
     comfy_showcase: {
       ...settings.comfy_showcase,
-      items: settings.comfy_showcase.items.map((item) => ({
-        ...item,
-        loras: item.loras.map((lora) => ({ ...lora })),
-        inputs: { ...item.inputs },
-      })),
+      // The form never shows an empty list, so the first item has to be in the draft too.
+      items:
+        settings.comfy_showcase.items.length > 0
+          ? settings.comfy_showcase.items.map((item) => ({
+              ...item,
+              loras: item.loras.map((lora) => ({ ...lora })),
+              inputs: { ...item.inputs },
+            }))
+          : [createBlankShowcaseItem()],
       subject_loras: [...settings.comfy_showcase.subject_loras],
     },
   };
@@ -592,6 +602,19 @@ export function validatePrefix(prefix: string): string | null {
   return null;
 }
 
+export function createBlankShowcaseItem(): ComfyShowcaseItem {
+  return {
+    label: "",
+    enabled: true,
+    prompt_text: "",
+    subject_strength: 1,
+    loras: [],
+    seed: null,
+    inputs: {},
+    source_path: null,
+  };
+}
+
 export function validateJobDraft(
   jobType: JobType,
   drafts: JobDraftMap,
@@ -606,8 +629,10 @@ export function validateJobDraft(
       }
       return null;
     }
-    case "set_captions":
-      return null;
+    case "set_captions": {
+      const v = drafts.set_captions;
+      return !v.caption.trim() && !v.overwrite ? "Enter the caption text." : null;
+    }
     case "replace_captions": {
       const v = drafts.replace_captions;
       if (v.mode === "replace") {
@@ -810,6 +835,7 @@ export function validateJobDraft(
         return `Cannot run LoRA showcase inside a ${STAGING_DIR_NAME} folder.`;
       }
       if (!ctx.editingStep && !ctx.comfyReady) return "ComfyUI is not reachable.";
+      if (ctx.comfyPresetMissing) return "Choose an available preset.";
       if (!v.preset) return "Choose a preset.";
       if (v.subject_loras.length === 0) return "Choose at least one LoRA.";
       const enabledCount = v.items.filter((item) => item.enabled).length;
@@ -826,18 +852,36 @@ export function validateJobDraft(
 
 /* ---------- Per-file outcome plans (Strip + Legend + Active sample subset) ---------- */
 
+interface PlanEntry {
+  key: string;
+  tone: LegendTone;
+  label: string;
+  acts?: boolean;
+  /** Left out of the legend while no file is in it. */
+  rare?: boolean;
+}
+
+const AUDIO: PlanEntry = { key: "audio", tone: "dim", label: "Skip, audio", rare: true };
+const UNSUPPORTED: PlanEntry = {
+  key: "unsupported",
+  tone: "dim",
+  label: "Skip, format not supported",
+  rare: true,
+};
+
+/** Sorts each file into one of `entries`; audio, which no job takes, is set apart beforehand. */
 function buildPlan(
   items: readonly GalleryItem[],
-  entries: Array<{ key: string; tone: LegendTone; label: string; acts?: boolean }>,
+  outcomes: readonly PlanEntry[],
   classify: (item: GalleryItem) => string,
-  note?: string,
 ): JobOutcomePlan {
+  const entries = [...outcomes, AUDIO];
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   const counts = new Map<string, number>(entries.map((entry) => [entry.key, 0]));
   const keys: string[] = [];
   const activeItems: GalleryItem[] = [];
   for (const item of items) {
-    const key = classify(item);
+    const key = isAudioOrModel(item) ? AUDIO.key : classify(item);
     keys.push(key);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (byKey.get(key)?.acts) activeItems.push(item);
@@ -847,83 +891,66 @@ function buildPlan(
       const entry = byKey.get(keys[index]) ?? entries[entries.length - 1];
       return makeTick(item, entry.tone, entry.label, Boolean(entry.acts));
     },
-    legend: entries.map((entry) => ({
-      key: entry.key,
-      tone: entry.tone,
-      label: entry.label,
-      count: counts.get(entry.key) ?? 0,
-    })),
+    legend: legendOf(entries, Object.fromEntries(counts)),
     actionCount: activeItems.length,
     makes: 0,
     activeItems,
-    note,
   };
 }
+
+function legendOf(
+  entries: readonly PlanEntry[],
+  counts: Readonly<Record<string, number>>,
+): OutcomeLegendEntry[] {
+  return entries
+    .map(({ key, tone, label, rare }) => ({ key, tone, label, rare, count: counts[key] ?? 0 }))
+    .filter(({ rare, count }) => count > 0 || !rare)
+    .map(({ rare: _rare, ...entry }) => entry);
+}
+
+const audioCount = (items: readonly GalleryItem[]) => items.filter(isAudioOrModel).length;
 
 export function planAutoCaption(
   items: readonly GalleryItem[],
   preview: AutoCaptionPreviewResponse | undefined,
   captionFormat: AutoCaptionJobSettings["caption_format"],
 ): JobOutcomePlan {
+  const entries: PlanEntry[] = [
+    { key: "from_scratch", tone: "run", label: "Write a caption", acts: true },
+    { key: "draft", tone: "attn", label: "Expand a short draft", acts: true },
+    {
+      key: "keep",
+      tone: "dim",
+      label: captionFormat === "ideogram" ? "Keep, complete" : "Keep, long enough",
+    },
+    UNSUPPORTED,
+  ];
   if (preview && Object.keys(preview.outcomes).length > 0) {
-    const byPath = preview.outcomes;
-    const plan = buildPlan(
-      items,
-      [
-        { key: "from_scratch", tone: "run", label: "Write a caption", acts: true },
-        { key: "draft", tone: "attn", label: "Expand a short draft", acts: true },
-        {
-          key: "keep",
-          tone: "dim",
-          label: captionFormat === "ideogram" ? "Keep, complete" : "Keep, long enough",
-        },
-        { key: "skip", tone: "dim", label: "Skip, not supported" },
-      ],
-      (item) => {
-        const outcome = byPath[item.path];
-        if (outcome === "from_scratch") return "from_scratch";
-        if (outcome === "draft") return "draft";
-        if (outcome === "long_enough" || outcome === "complete") return "keep";
-        return "skip";
-      },
-    );
-    // Counts reflect backend same-stem deduplication (`preview.from_scratch`, `preview.drafts`, etc.).
-    const keepCount = preview.long_enough + preview.complete;
-    const skipCount = preview.videos + preview.unreadable;
+    const plan = buildPlan(items, entries, (item) => {
+      const outcome = preview.outcomes[item.path];
+      if (outcome === "from_scratch" || outcome === "draft") return outcome;
+      return outcome === "long_enough" || outcome === "complete" ? "keep" : UNSUPPORTED.key;
+    });
     return {
       ...plan,
-      legend: [
-        { key: "from_scratch", tone: "run", label: "Write a caption", count: preview.from_scratch },
-        { key: "draft", tone: "attn", label: "Expand a short draft", count: preview.drafts },
-        {
-          key: "keep",
-          tone: "dim",
-          label: captionFormat === "ideogram" ? "Keep, complete" : "Keep, long enough",
-          count: keepCount,
-        },
-        { key: "skip", tone: "dim", label: "Skip, not supported", count: skipCount },
-      ],
+      // The server counts files that share a caption once.
+      legend: legendOf([...entries, AUDIO], {
+        from_scratch: preview.from_scratch,
+        draft: preview.drafts,
+        keep: preview.long_enough + preview.complete,
+        [UNSUPPORTED.key]: preview.videos + preview.unreadable,
+        [AUDIO.key]: audioCount(items),
+      }),
       actionCount: preview.from_scratch + preview.drafts,
     };
   }
 
-  // Fallback before preview returns: quick client approximation while loading.
-  const plan = buildPlan(
-    items,
-    [
-      { key: "from_scratch", tone: "run", label: "Write a caption", acts: true },
-      { key: "draft", tone: "attn", label: "Expand a short draft", acts: true },
-      { key: "keep", tone: "dim", label: "Keep, long enough" },
-      { key: "skip", tone: "dim", label: "Skip, not supported" },
-    ],
-    (item) => {
-      if (isAudioOrModel(item)) return "skip";
-      if (captionFormat === "ideogram" && item.media_type === "video") return "skip";
-      if (item.caption_status === "unreadable") return "skip";
-      if (!item.has_description) return "from_scratch";
-      return "keep";
-    },
-  );
+  // Until the server has answered.
+  const plan = buildPlan(items, entries, (item) => {
+    if (captionFormat === "ideogram" && item.media_type === "video") return UNSUPPORTED.key;
+    if (item.caption_status === "unreadable") return UNSUPPORTED.key;
+    return item.has_description ? "keep" : "from_scratch";
+  });
   return { ...plan, loading: true };
 }
 
@@ -933,14 +960,15 @@ export function planSetCaptions(
 ): JobOutcomePlan {
   const seenStems = new Set<string>();
   const uniqueActionStems = new Set<string>();
+  // An empty text over existing captions takes them away.
+  const clearing = !draft.caption.trim() && Boolean(draft.overwrite);
 
   const classify = (item: GalleryItem): string => {
-    if (isAudioOrModel(item)) return "skip";
     if (item.caption_status === "unreadable") return draft.overwrite ? "over" : "keep";
     const text = item.description ?? "";
     const ideogramText = ideogramDescriptionText(text);
     const effective = ideogramText !== null ? ideogramText : text.trim();
-    if (!effective) return "write";
+    if (!effective) return clearing ? "keep" : "write";
     return draft.overwrite ? "over" : "keep";
   };
 
@@ -955,19 +983,25 @@ export function planSetCaptions(
 
   const plan = buildPlan(
     items,
-    [
-      { key: "write", tone: "run", label: "Write", acts: true },
-      { key: "over", tone: "attn", label: "Overwrite", acts: true },
-      { key: "keep", tone: "dim", label: "Keep the existing caption" },
-    ],
-    (item) => {
-      const kind = classify(item);
-      return kind === "skip" ? "keep" : kind;
-    },
+    clearing
+      ? [
+          { key: "over", tone: "attn", label: "Clear the caption", acts: true },
+          { key: "keep", tone: "dim", label: "Has no caption" },
+        ]
+      : [
+          { key: "write", tone: "run", label: "Write", acts: true },
+          { key: "over", tone: "attn", label: "Overwrite", acts: true },
+          { key: "keep", tone: "dim", label: "Keep the existing caption" },
+        ],
+    classify,
   );
+  const count = uniqueActionStems.size;
   return {
     ...plan,
-    actionCount: uniqueActionStems.size,
+    actionCount: count,
+    ...(clearing && {
+      verb: `Clear ${formatCount(count)} ${count === 1 ? "caption" : "captions"}`,
+    }),
   };
 }
 
@@ -977,91 +1011,45 @@ export function planReplaceCaptions(
   loading: boolean,
 ): JobOutcomePlan {
   const matchedSet = new Set(preview?.matched_paths ?? []);
-  const plan = buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: "Caption changes", acts: true },
-      { key: "keep", tone: "dim", label: "No match" },
-    ],
-    (item) => (matchedSet.has(item.path) ? "write" : "keep"),
-  );
-  if (!preview || preview.error) {
-    return {
-      ...plan,
-      legend: [
-        { key: "write", tone: "run", label: "Caption changes", count: 0 },
-        { key: "keep", tone: "dim", label: "No match", count: items.length },
-      ],
-      actionCount: 0,
-      loading,
-    };
-  }
+  const entries: PlanEntry[] = [
+    { key: "write", tone: "run", label: "Caption changes", acts: true },
+    { key: "keep", tone: "dim", label: "No match" },
+  ];
+  const plan = buildPlan(items, entries, (item) => (matchedSet.has(item.path) ? "write" : "keep"));
+  const audio = audioCount(items);
+  const found = preview && !preview.error ? preview : { matched: 0, total: items.length - audio };
   return {
     ...plan,
-    legend: [
-      { key: "write", tone: "run", label: "Caption changes", count: preview.matched },
-      {
-        key: "keep",
-        tone: "dim",
-        label: "No match",
-        count: Math.max(0, preview.total - preview.matched),
-      },
-    ],
-    actionCount: preview.matched,
+    legend: legendOf([...entries, AUDIO], {
+      write: found.matched,
+      keep: Math.max(0, found.total - found.matched),
+      [AUDIO.key]: audio,
+    }),
+    actionCount: found.matched,
     loading,
   };
 }
 
-export function planEditCaptions(items: readonly GalleryItem[]): JobOutcomePlan {
+/** For the jobs that read the caption a file already has. */
+function planCaptioned(
+  items: readonly GalleryItem[],
+  verb: "Rewrite" | "Check" | "Verify",
+): JobOutcomePlan {
   return buildPlan(
     items,
     [
-      { key: "write", tone: "run", label: "Rewrite", acts: true },
+      { key: "write", tone: "run", label: verb, acts: true },
       { key: "keep", tone: "dim", label: "Skip, no caption" },
     ],
-    (item) =>
-      !isAudioOrModel(item) && item.has_description && item.caption_status !== "unreadable"
-        ? "write"
-        : "keep",
-  );
-}
-
-export function planCheckCaptionRules(items: readonly GalleryItem[]): JobOutcomePlan {
-  return buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: "Check", acts: true },
-      { key: "keep", tone: "dim", label: "Skip, no caption" },
-    ],
-    (item) =>
-      !isAudioOrModel(item) && item.has_description && item.caption_status !== "unreadable"
-        ? "write"
-        : "keep",
-  );
-}
-
-export function planVerifyCaptions(items: readonly GalleryItem[]): JobOutcomePlan {
-  return buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: "Verify", acts: true },
-      { key: "keep", tone: "dim", label: "Skip, nothing to compare" },
-    ],
-    (item) =>
-      !isAudioOrModel(item) && item.has_description && item.caption_status !== "unreadable"
-        ? "write"
-        : "keep",
+    (item) => (item.has_description && item.caption_status !== "unreadable" ? "write" : "keep"),
   );
 }
 
 export function planFindDuplicates(items: readonly GalleryItem[]): JobOutcomePlan {
   return buildPlan(
     items,
-    [
-      { key: "write", tone: "run", label: "Compare", acts: true },
-      { key: "keep", tone: "dim", label: "Skip, no picture" },
-    ],
-    (item) => (!isAudioOrModel(item) ? "write" : "keep"),
+    [{ key: "write", tone: "run", label: "Compare", acts: true }],
+    () => "write",
   );
 }
 
@@ -1075,10 +1063,8 @@ export function planCheckQuality(
       { key: "write", tone: "run", label: "Large enough", acts: true },
       { key: "small", tone: "attn", label: "Below the training size", acts: true },
       { key: "length", tone: "attn", label: "Clip too short or too long", acts: true },
-      { key: "skip", tone: "dim", label: "Skip, no picture" },
     ],
     (item) => {
-      if (isAudioOrModel(item)) return "skip";
       const isVideo = item.media_type === "video";
       if (!isVideo && !hasAnyExtension(item.name, TRAINER_IMAGE_EXTENSIONS)) return "small";
       if (item.width && item.height) {
@@ -1111,11 +1097,11 @@ export function planAutoAdjust(
         label: draft.reset_adjustments ? "Reset" : "Adjust",
         acts: true,
       },
-      { key: "keep", tone: "dim", label: "Nothing to reset" },
-      { key: "skip", tone: "dim", label: "Skip, no picture" },
+      { key: "keep", tone: "dim", label: "Nothing to reset", rare: true },
+      UNSUPPORTED,
     ],
     (item) => {
-      if (!hasAnyExtension(item.name, EDITABLE_EXTENSIONS)) return "skip";
+      if (!hasAnyExtension(item.name, EDITABLE_EXTENSIONS)) return UNSUPPORTED.key;
       if (draft.reset_adjustments && !item.has_backup) return "keep";
       return "write";
     },
@@ -1144,20 +1130,20 @@ export function planResize(
       ? [
           { key: "shrink", tone: "run", label: "Reset to original", acts: true },
           { key: "keep", tone: "dim", label: "Not resized" },
-          { key: "skip", tone: "dim", label: "Skip, no picture" },
+          UNSUPPORTED,
         ]
       : [
           { key: "shrink", tone: "run", label: "Shrink", acts: true },
           { key: "grow", tone: "attn", label: "Enlarge", acts: true },
           { key: "grid", tone: "dim", label: "Only trim to the grid", acts: true },
           { key: "fits", tone: "dim", label: "Already fits" },
-          { key: "skip", tone: "dim", label: "Skip, no picture" },
+          UNSUPPORTED,
         ],
     (item) => {
       const isVideo = hasAnyExtension(item.name, VIDEO_EDIT_EXTENSIONS);
-      if (!isVideo && !hasAnyExtension(item.name, IMAGE_EDIT_EXTENSIONS)) return "skip";
+      if (!isVideo && !hasAnyExtension(item.name, IMAGE_EDIT_EXTENSIONS)) return UNSUPPORTED.key;
       if (draft.reset_size) return item.has_backup ? "shrink" : "keep";
-      if (!validFit || !item.width || !item.height) return "skip";
+      if (!validFit || !item.width || !item.height) return UNSUPPORTED.key;
       if (item.has_backup) editedCount += 1;
       const size = { width: item.width, height: item.height };
       const target = fittedSize(size, fit, isVideo);
@@ -1170,9 +1156,12 @@ export function planResize(
       }
       return "grid";
     },
-    editedCount > 0 && !draft.reset_size ? "Edited files may differ." : undefined,
   );
-  return plan;
+  return {
+    ...plan,
+    // An edited file is resized from its original, whose size the listing does not know.
+    note: editedCount > 0 && !draft.reset_size ? "Edited files may differ." : undefined,
+  };
 }
 
 export function planTrimVideo(
@@ -1214,11 +1203,8 @@ export function planSplitVideo(items: readonly GalleryItem[]): JobOutcomePlan {
 export function planWatermark(items: readonly GalleryItem[]): JobOutcomePlan {
   return buildPlan(
     items,
-    [
-      { key: "write", tone: "run", label: "Mark a copy", acts: true },
-      { key: "skip", tone: "dim", label: "Skip, no picture" },
-    ],
-    (item) => (hasAnyExtension(item.name, WATERMARK_EXTENSIONS) ? "write" : "skip"),
+    [{ key: "write", tone: "run", label: "Mark a copy", acts: true }, UNSUPPORTED],
+    (item) => (hasAnyExtension(item.name, WATERMARK_EXTENSIONS) ? "write" : UNSUPPORTED.key),
   );
 }
 
@@ -1246,9 +1232,9 @@ export function planBackupCaptions(items: readonly GalleryItem[]): JobOutcomePla
     items,
     [
       { key: "write", tone: "run", label: "Copy", acts: true },
-      { key: "skip", tone: "dim", label: "No caption" },
+      { key: "skip", tone: "dim", label: "Skip, no caption" },
     ],
-    (item) => (!isAudioOrModel(item) && item.has_caption_file ? "write" : "skip"),
+    (item) => (item.has_caption_file ? "write" : "skip"),
   );
 }
 
@@ -1259,36 +1245,30 @@ export function planRestoreCaptions(
 ): JobOutcomePlan {
   const differingPaths = new Set(preview?.samples.map((sample) => sample.path) ?? []);
   const unchangedPaths = new Set(preview?.unchanged_paths ?? []);
-  const plan = buildPlan(
-    items,
-    [
-      { key: "write", tone: "run", label: "Restore", acts: true },
-      { key: "keep", tone: "dim", label: "Same as the backup" },
-      { key: "skip", tone: "dim", label: "Not in the backup" },
-    ],
-    (item) => {
-      if (differingPaths.has(item.path)) return "write";
-      if (unchangedPaths.has(item.path)) return "keep";
-      return "skip";
-    },
-    preview && preview.orphaned > 0
-      ? `${preview.orphaned} ${preview.orphaned === 1 ? "backup has" : "backups have"} no media and will be skipped.`
-      : undefined,
-  );
+  const entries: PlanEntry[] = [
+    { key: "write", tone: "run", label: "Restore", acts: true },
+    { key: "keep", tone: "dim", label: "Same as the backup" },
+    { key: "skip", tone: "dim", label: "Not in the backup" },
+  ];
+  const plan = buildPlan(items, entries, (item) => {
+    if (differingPaths.has(item.path)) return "write";
+    return unchangedPaths.has(item.path) ? "keep" : "skip";
+  });
   if (!preview) return { ...plan, loading };
   const restoreCount = preview.changed + preview.missing;
+  const audio = audioCount(items);
   return {
     ...plan,
-    legend: [
-      { key: "write", tone: "run", label: "Restore", count: restoreCount },
-      { key: "keep", tone: "dim", label: "Same as the backup", count: preview.unchanged },
-      {
-        key: "skip",
-        tone: "dim",
-        label: "Not in the backup",
-        count: Math.max(0, items.length - restoreCount - preview.unchanged),
-      },
-    ],
+    legend: legendOf([...entries, AUDIO], {
+      write: restoreCount,
+      keep: preview.unchanged,
+      skip: Math.max(0, items.length - audio - restoreCount - preview.unchanged),
+      [AUDIO.key]: audio,
+    }),
+    note:
+      preview.orphaned > 0
+        ? `${preview.orphaned} ${preview.orphaned === 1 ? "backup has" : "backups have"} no media and will be skipped.`
+        : undefined,
     actionCount: restoreCount,
     loading,
   };
@@ -1303,6 +1283,7 @@ export function planComfyRun(
   if (generating) {
     const count = Number.isInteger(draft.count) && draft.count > 0 ? draft.count : 0;
     return {
+      generates: true,
       tick: (item) => makeTick(item, "dim", "Not used by this run", false),
       legend: [],
       actionCount: count,
@@ -1319,7 +1300,6 @@ export function planComfyRun(
       { key: "skip", tone: "dim", label: "Skip, the preset cannot load it" },
     ],
     (item) => {
-      if (isAudioOrModel(item)) return "skip";
       const accepts =
         sourceKind === "video"
           ? item.media_type === "video" || item.media_type === "gif"
@@ -1335,10 +1315,75 @@ export function planComfyShowcase(draft: ComfyShowcaseJobSettings): JobOutcomePl
   const enabled = draft.items.filter((item) => item.enabled).length;
   const makes = draft.subject_loras.length * enabled;
   return {
+    generates: true,
     tick: (item) => makeTick(item, "dim", "Not used by this job", false),
     legend: [],
     actionCount: makes,
     makes,
     activeItems: [],
   };
+}
+
+/** What the server and ComfyUI add to a plan; each job reads only its own. */
+export interface JobPlanSources {
+  autoCaption?: AutoCaptionPreviewResponse;
+  replace?: ReplaceCaptionsPreviewResponse;
+  restore?: RestoreCaptionsPreviewResponse;
+  loading?: boolean;
+  comfyPreset?: ComfyPresetSummary | null;
+  comfyGenerates?: boolean;
+}
+
+/** What a job does to each file, with the settings in `drafts`. */
+export function planJob(
+  jobType: JobType,
+  items: readonly GalleryItem[],
+  drafts: JobDraftMap,
+  { autoCaption, replace, restore, loading = false, ...comfy }: JobPlanSources,
+): JobOutcomePlan {
+  switch (jobType) {
+    case "auto_caption":
+      return planAutoCaption(items, autoCaption, drafts.auto_caption.caption_format);
+    case "set_captions":
+      return planSetCaptions(items, drafts.set_captions);
+    case "replace_captions":
+      return planReplaceCaptions(items, replace, loading);
+    case "edit_captions":
+      return planCaptioned(items, "Rewrite");
+    case "check_caption_rules":
+      return planCaptioned(items, "Check");
+    case "verify_captions":
+      return planCaptioned(items, "Verify");
+    case "find_duplicates":
+      return planFindDuplicates(items);
+    case "check_quality":
+      return planCheckQuality(items, drafts.check_quality);
+    case "auto_adjust":
+      return planAutoAdjust(items, drafts.auto_adjust);
+    case "resize":
+      return planResize(items, drafts.resize);
+    case "trim_video":
+      return planTrimVideo(items, drafts.trim_video);
+    case "split_video":
+      return planSplitVideo(items);
+    case "watermark":
+      return planWatermark(items);
+    case "batch_rename":
+      return planBatchRename(items);
+    case "strip_metadata":
+      return planStripMetadata(items);
+    case "backup_captions":
+      return planBackupCaptions(items);
+    case "restore_captions":
+      return planRestoreCaptions(items, restore, loading);
+    case "comfy_run":
+      return planComfyRun(
+        items,
+        drafts.comfy_run,
+        comfy.comfyPreset ?? null,
+        comfy.comfyGenerates ?? false,
+      );
+    case "comfy_showcase":
+      return planComfyShowcase(drafts.comfy_showcase);
+  }
 }

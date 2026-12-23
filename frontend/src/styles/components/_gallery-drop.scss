@@ -42,7 +42,7 @@
   &__icon {
     @include icon-size(var(--icon-size-xl));
     display: inline;
-    color: var(--accent);
+    color: var(--accent-ink);
     margin-bottom: 0.75rem;
   }
 
@@ -56,7 +56,7 @@
   &__description {
     margin: 0;
     font-size: var(--text-sm);
-    line-height: var(--leading-relaxed);
+    --line: var(--leading-relaxed);
     color: var(--text-muted);
   }
 

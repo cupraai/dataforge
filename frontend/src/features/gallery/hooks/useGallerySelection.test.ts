@@ -3,11 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { useGallerySelection } from "./useGallerySelection";
 
 describe("useGallerySelection", () => {
-  it("enters selection mode and tracks selected paths", () => {
+  it("selects while anything is selected", () => {
     const { result } = renderHook(() => useGallerySelection());
 
     act(() => {
-      result.current.enterSelectionMode();
       result.current.toggleSelectedPath("/photos/a.png");
       result.current.toggleSelectedPath("/photos/b.png");
     });
@@ -16,30 +15,26 @@ describe("useGallerySelection", () => {
     expect(result.current.selectedPathsList).toEqual(["/photos/a.png", "/photos/b.png"]);
   });
 
-  it("clears selection and exits mode when leaving selection mode", () => {
+  it("stops selecting when the selection is cleared", () => {
     const { result } = renderHook(() => useGallerySelection());
 
     act(() => {
-      result.current.enterSelectionMode();
       result.current.toggleSelectedPath("/photos/a.png");
-      result.current.exitSelectionMode();
+      result.current.clearSelectedPaths();
     });
 
     expect(result.current.selectionMode).toBe(false);
     expect(result.current.selectedPathsList).toEqual([]);
   });
 
-  it("does not carry a selection back into a re-entered selection mode", () => {
+  // A click on a file selects it while this is on, and opens it otherwise.
+  it("stops selecting once the last file is deselected", () => {
     const { result } = renderHook(() => useGallerySelection());
 
-    act(() => {
-      result.current.enterSelectionMode();
-      result.current.toggleSelectedPath("/photos/a.png");
-      result.current.exitSelectionMode();
-      result.current.enterSelectionMode();
-    });
-
-    expect(result.current.selectedPathsList).toEqual([]);
+    act(() => result.current.toggleSelectedPath("/photos/a.png"));
+    expect(result.current.selectionMode).toBe(true);
+    act(() => result.current.toggleSelectedPath("/photos/a.png"));
+    expect(result.current.selectionMode).toBe(false);
   });
 
   it("adds to the selection rather than replacing it when selecting all", () => {
@@ -47,7 +42,6 @@ describe("useGallerySelection", () => {
 
     // "All" gets only visible paths, so a replace would drop off-screen selections.
     act(() => {
-      result.current.enterSelectionMode();
       result.current.selectAllPaths(["/photos/a.png"]);
       result.current.selectAllPaths(["/photos/b.png"]);
     });
@@ -59,7 +53,6 @@ describe("useGallerySelection", () => {
     const { result } = renderHook(() => useGallerySelection());
 
     act(() => {
-      result.current.enterSelectionMode();
       result.current.selectAllPaths(["/photos/a.png", "/photos/hidden.png"]);
       result.current.invertSelectedPaths(["/photos/a.png", "/photos/b.png"]);
     });
@@ -71,7 +64,6 @@ describe("useGallerySelection", () => {
     const { result } = renderHook(() => useGallerySelection());
 
     act(() => {
-      result.current.enterSelectionMode();
       result.current.toggleSelectedPath("/photos/a.png");
       result.current.toggleSelectedPath("/photos/b.png");
       result.current.removeSelectedPaths(["/photos/a.png"]);
@@ -84,7 +76,6 @@ describe("useGallerySelection", () => {
     const { result } = renderHook(() => useGallerySelection());
 
     act(() => {
-      result.current.enterSelectionMode();
       result.current.toggleSelectedPath("/photos/a.png");
       result.current.clearSelection();
     });

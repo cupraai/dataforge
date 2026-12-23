@@ -220,7 +220,7 @@ describe("useSubfolderStats", () => {
 
     const { view, client } = renderWithFolder(makeFolder([makeSubfolder()]));
     await waitFor(() => expect(view.result.current?.subfolders[0].file_count).toBe(3));
-    expect(fetchStats).toHaveBeenLastCalledWith(FOLDER, "oldest", expect.anything());
+    expect(fetchStats).toHaveBeenLastCalledWith(FOLDER, "newest", expect.anything());
 
     act(() => {
       client.setQueryData<UiSettings>(uiSettingsQueryOptions().queryKey, (settings) =>

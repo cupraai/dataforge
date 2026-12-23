@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchCaption } from "@/features/gallery/api/captions";
 import type { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
-import { getGalleryItemCaptionDisplay } from "@/features/gallery/lib/captionStatus";
+import { captionPlaceholder } from "@/features/gallery/lib/captionStatus";
 import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
 import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
 import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
@@ -11,25 +12,27 @@ import {
   iconCaptions,
   iconCheck,
   iconCircleAlert,
-  iconCircleCheck,
   iconCopy,
   iconFileDiff,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatCount } from "@/shared/lib/format";
+import { captionPictureOf } from "@/features/gallery/lib/captionPicture";
+import { diffCaptionWords } from "@/shared/lib/captionWordDiff";
+import { captionNotePosition } from "@/shared/lib/codeEditorIdeogramParts";
+import { formatCount, formatShortDate } from "@/shared/lib/format";
 import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
 import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { useEditorOptions } from "@/shared/preferences/editorPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { CaptionEditor } from "@/shared/ui/CaptionEditor";
-import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
+import { CaptionDiffKey, CaptionDiffView, CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
+import { JsonCaptionEditor } from "./JsonCaptionEditor";
 
 const NEXT_UNCAPTIONED_FORWARD_SHORTCUT = {
   ...SHORTCUTS.nextUncaptioned,
@@ -65,6 +68,8 @@ interface GalleryItemCaptionProps {
   leaving: boolean;
   autoFocus: boolean;
   backupCaption: string | null;
+  /** When that backup was made. */
+  backupCreatedAt?: string | null;
   showingBackupDiff: boolean;
   onToggleComparison: () => void;
   onLeaveComparison: () => void;
@@ -73,8 +78,11 @@ interface GalleryItemCaptionProps {
   onSaveAndNext?: () => void;
   onNextUncaptioned?: () => void;
   canPage?: boolean;
-  /** The Ideogram element the caption's cursor is in, for the image's boxes. */
+  /** The Ideogram element chosen in the caption or on the picture, and the one pointed at. */
+  activeElement?: number | null;
+  hotElement?: number | null;
   onActiveElementChange?: (index: number | null) => void;
+  onHotElementChange?: (index: number | null) => void;
   leaveFailure: LeaveFailure | null;
 }
 
@@ -89,6 +97,7 @@ export function GalleryItemCaption({
   leaving,
   autoFocus,
   backupCaption,
+  backupCreatedAt,
   showingBackupDiff,
   onToggleComparison,
   onLeaveComparison,
@@ -97,7 +106,10 @@ export function GalleryItemCaption({
   onSaveAndNext,
   onNextUncaptioned,
   canPage = true,
+  activeElement,
+  hotElement,
   onActiveElementChange,
+  onHotElementChange,
   leaveFailure,
 }: GalleryItemCaptionProps) {
   const { caption, saveState, conflict } = editor;
@@ -130,15 +142,42 @@ export function GalleryItemCaption({
     [hasFindings, issueFixes, ruleFindings],
   );
   const { copyState, copyLabel, copyText } = useCopyFeedback();
-  const captionDisplay = getGalleryItemCaptionDisplay(item, mediaLabelFor(item));
-  const placeholder =
-    captionDisplay.variant === "success" ? "Describe this file..." : captionDisplay.message;
-  const canRestoreBackup = backupCaption !== null && backupCaption.trim() !== caption.trim();
+  const backupText = backupCaption?.trim() ?? "";
+  const canRestoreBackup = backupCaption !== null && backupText !== caption.trim();
+  const backupSegments = useMemo(
+    () => (showingBackupDiff ? diffCaptionWords(caption.trim(), backupText) : []),
+    [backupText, caption, showingBackupDiff],
+  );
+  const backupDate = formatShortDate(backupCreatedAt);
   const json = isJsonCaption(caption, item.caption_extension);
   const ideogram = json && editsAsIdeogram(caption);
   const jsonNote = json ? jsonCaptionNote(caption) : null;
-  const { showIdeogramBoxes } = useEditorOptions();
   const words = useMemo(() => countWords(caption), [caption]);
+
+  const picture = useMemo(() => captionPictureOf(item), [item]);
+  const editorRef = useRef<ReactCodeMirrorRef>(null);
+  const showNotePlace = () => {
+    const view = editorRef.current?.view;
+    if (!view) return;
+    view.focus();
+    view.dispatch({
+      selection: { anchor: Math.min(captionNotePosition(caption), view.state.doc.length) },
+      scrollIntoView: true,
+    });
+  };
+  const editorProps = {
+    id: "gallery-item-caption",
+    value: caption,
+    placeholder: captionPlaceholder(item, mediaLabelFor(item)),
+    saveState: conflict ? ("error" as const) : saveState,
+    searchQuery,
+    searchRegex,
+    "aria-label": `Caption for ${item.name}`,
+    "aria-invalid": saveState === "error" || conflict,
+    onChange: editor.handleCaptionChange,
+    editable: !leaving && !editor.captionLocked,
+    autoFocus,
+  };
 
   return (
     <section className="gallery-item-dialog__caption-editor" aria-label="Caption">
@@ -165,7 +204,13 @@ export function GalleryItemCaption({
                   ? `Back to editing the caption for ${item.name}`
                   : `Compare the caption for ${item.name} with its backup`
               }
-              tooltip={showingBackupDiff ? "Back to editing" : "Compare with backup"}
+              tooltip={
+                showingBackupDiff
+                  ? "Back to editing"
+                  : backupDate
+                    ? `Compare with the backup of ${backupDate}`
+                    : "Compare with backup"
+              }
               onClick={onToggleComparison}
             />
           )}
@@ -208,32 +253,28 @@ export function GalleryItemCaption({
             saveState === "saved" && "gallery-item-dialog__caption-box--saved",
           )}
         >
-          <CaptionEditor
-            // Fresh editor per item: CodeMirror maps selection through a document swap.
-            key={item.path}
-            id="gallery-item-caption"
-            className={classNames(
-              "gallery-item-dialog__caption-cm",
-              json && "gallery-item-dialog__caption-cm--json",
-            )}
-            completions={completions}
-            value={caption}
-            placeholder={placeholder}
-            variant={captionDisplay.variant}
-            saveState={conflict ? "error" : saveState}
-            searchQuery={searchQuery}
-            searchRegex={searchRegex}
-            highlightTerms={flaggedPhrases}
-            aria-label={`Caption for ${item.name}`}
-            aria-invalid={saveState === "error" || conflict}
-            json={json}
-            // The viewer draws boxes over still images only.
-            boxMarkers={item.media_type === "image" && showIdeogramBoxes}
-            onActiveElementChange={onActiveElementChange}
-            onChange={editor.handleCaptionChange}
-            editable={!leaving && !editor.captionLocked}
-            autoFocus={autoFocus}
-          />
+          {json ? (
+            <JsonCaptionEditor
+              {...editorProps}
+              // Fresh editor per item: CodeMirror maps selection through a document swap.
+              key={item.path}
+              ref={editorRef}
+              className="gallery-item-dialog__caption-cm gallery-item-dialog__caption-cm--json"
+              picture={picture}
+              activeElement={activeElement}
+              hotElement={hotElement}
+              onActiveElementChange={onActiveElementChange}
+              onHotElementChange={onHotElementChange}
+            />
+          ) : (
+            <CaptionEditor
+              {...editorProps}
+              key={item.path}
+              className="gallery-item-dialog__caption-cm"
+              completions={completions}
+              highlightTerms={flaggedPhrases}
+            />
+          )}
 
           <div
             className={classNames(
@@ -241,10 +282,16 @@ export function GalleryItemCaption({
               jsonNoteExpanded && jsonNote && "gallery-item-dialog__caption-foot--long",
             )}
           >
-            {saveState === "idle" && !editor.hasUnsavedChanges && caption.trim().length > 0 ? (
-              <span className="gallery-item-dialog__caption-saved" aria-hidden="true">
-                <Icon icon={iconCheck} className="gallery-item-dialog__caption-saved-icon" />
-                Saved
+            {saveState === "idle" && !editor.hasUnsavedChanges ? (
+              <span className="gallery-item-dialog__caption-saved">
+                {caption.trim().length > 0 ? (
+                  <>
+                    <Icon icon={iconCheck} className="gallery-item-dialog__caption-saved-icon" />
+                    Saved
+                  </>
+                ) : (
+                  "No caption"
+                )}
               </span>
             ) : (
               <CaptionSaveStatus
@@ -256,17 +303,27 @@ export function GalleryItemCaption({
               />
             )}
             {jsonNote !== null && !showingBackupDiff ? (
-              <Tooltip content={jsonNote} disabled={jsonNoteExpanded} whenTruncated>
-                <button
-                  type="button"
-                  className="gallery-item-dialog__json-error"
-                  aria-expanded={jsonNoteExpanded}
-                  onClick={() => setJsonNoteExpanded((current) => !current)}
+              <>
+                <Tooltip content={jsonNote} disabled={jsonNoteExpanded} whenTruncated>
+                  <button
+                    type="button"
+                    className="gallery-item-dialog__json-error"
+                    aria-expanded={jsonNoteExpanded}
+                    onClick={() => setJsonNoteExpanded((current) => !current)}
+                  >
+                    <Icon icon={iconCircleAlert} className="gallery-item-dialog__json-error-icon" />
+                    <span className="gallery-item-dialog__json-error-text">{jsonNote}</span>
+                  </button>
+                </Tooltip>
+                <Button
+                  variant="text"
+                  size="xs"
+                  className="gallery-item-dialog__json-show"
+                  onClick={showNotePlace}
                 >
-                  <Icon icon={iconCircleAlert} className="gallery-item-dialog__json-error-icon" />
-                  <span className="gallery-item-dialog__json-error-text">{jsonNote}</span>
-                </button>
-              </Tooltip>
+                  Show
+                </Button>
+              </>
             ) : (
               <div className="gallery-item-dialog__caption-counts">
                 <span>
@@ -286,23 +343,25 @@ export function GalleryItemCaption({
             tabIndex={0}
           >
             <div className="gallery-item-dialog__caption-compare-body">
-              {backupCaption === null ? null : canRestoreBackup ? (
-                <CaptionWordDiff
-                  before={caption.trim()}
-                  after={backupCaption.trim()}
-                  legend={{ removed: "This caption", added: "Backup" }}
-                  addedVerb="restored"
+              {backupCaption !== null && (
+                <CaptionDiffView
+                  segments={backupSegments}
                   json={json || isJsonCaption(backupCaption, null)}
                 />
-              ) : (
-                <p className="gallery-item-dialog__caption-compare-note">
-                  <Icon icon={iconCircleCheck} className="gallery-item-dialog__caption-same-icon" />
-                  <span>Matches the backup.</span>
-                </p>
               )}
             </div>
-            <div className="gallery-item-dialog__caption-compare-foot">
-              <span className="gallery-item-dialog__caption-compare-grow" aria-hidden="true" />
+            <div className="gallery-item-dialog__caption-foot gallery-item-dialog__caption-foot--compare">
+              {canRestoreBackup ? (
+                <CaptionDiffKey
+                  removed="This caption"
+                  added={backupDate ? `Backup, ${backupDate}` : "Backup"}
+                />
+              ) : (
+                <span className="gallery-item-dialog__caption-saved">
+                  <Icon icon={iconCheck} className="gallery-item-dialog__caption-saved-icon" />
+                  Same as the backup
+                </span>
+              )}
               <Button
                 variant="text"
                 size="xs"

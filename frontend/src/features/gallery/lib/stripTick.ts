@@ -1,19 +1,17 @@
 import { optionalThumbnailUrl } from "@/features/gallery/api/media";
+import { captionLength } from "@/features/gallery/lib/captionLength";
 import { isAudio } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings, worstQualitySeverity } from "@/features/gallery/lib/quality";
+import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
 import { formatCount } from "@/shared/lib/format";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import type { GalleryItem } from "@/shared/types";
 import type { StripTick, StripTone } from "@/shared/ui/Strip";
 
 const STRIP_THUMB_WIDTH = 160;
 const FULL_CAPTION_CHARS = 420;
+const MIN_HEIGHT = 0.22;
 
 export function galleryItemStripTone(item: GalleryItem): StripTone {
-  if (hasQualityFindings(item) && worstQualitySeverity(item.quality_findings) === "error") {
-    return "bad";
-  }
   if (item.has_issue_file || hasQualityFindings(item) || item.has_duplicate_file) {
     return "attn";
   }
@@ -29,8 +27,7 @@ export function galleryItemStripTone(item: GalleryItem): StripTone {
 function stripDetail(item: GalleryItem): string {
   const parts: string[] = [];
   if (item.description) {
-    const chars = captionPreviewText(item.description).length;
-    parts.push(`${formatCount(chars)} chars`);
+    parts.push(`${formatCount(captionLength(item))} characters`);
   } else {
     parts.push(item.caption_status === "empty" ? "Empty caption" : "No caption");
   }
@@ -44,8 +41,10 @@ function stripDetail(item: GalleryItem): string {
 /** Maps a gallery file to a folder strip tick: height is caption length, color is state. */
 export function galleryItemToStripTick(item: GalleryItem): StripTick {
   const tone = galleryItemStripTone(item);
-  const length = item.description ? captionPreviewText(item.description).length : 0;
-  const height = length > 0 ? Math.min(1, Math.max(0.18, length / FULL_CAPTION_CHARS)) : 0;
+  const length = captionLength(item);
+  // The root spreads the many short captions apart, where a plain share would press them flat.
+  const height =
+    length > 0 ? Math.min(1, Math.max(MIN_HEIGHT, Math.sqrt(length / FULL_CAPTION_CHARS))) : 0;
 
   return {
     height,

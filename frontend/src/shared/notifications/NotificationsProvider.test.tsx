@@ -201,7 +201,6 @@ describe("NotificationsProvider", () => {
     });
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByRole("status")).not.toHaveClass("notifications__toast--exiting");
-    expect(screen.getByRole("status")).toHaveClass("notifications__toast--paused");
 
     act(() => {
       fireEvent.mouseLeave(toast);

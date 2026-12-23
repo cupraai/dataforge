@@ -1,10 +1,10 @@
 import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
 import { json } from "@codemirror/lang-json";
-import { markdown } from "@codemirror/lang-markdown";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yaml } from "@codemirror/lang-yaml";
 import { foldGutter } from "@codemirror/language";
 import { search } from "@codemirror/search";
-import type { Extension } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import CodeMirror from "@uiw/react-codemirror";
@@ -13,10 +13,12 @@ import {
   useCallback,
   useMemo,
   useRef,
+  useState,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { classNames } from "@/shared/lib/classNames";
 import { closeCodeEditorSearchPanel } from "@/shared/lib/codeEditorSearch";
 import { useEditorOptions } from "@/shared/preferences/editorPreferences";
@@ -25,9 +27,10 @@ import {
   type CodeEditorLanguage,
 } from "@/shared/lib/codeEditorTheme";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
+import { CodeEditorFindBar } from "@/shared/ui/CodeEditorFindBar";
 
 const CODE_MIRROR_BASIC_SETUP = {
-  lineNumbers: true,
+  lineNumbers: false,
   foldGutter: false,
   highlightActiveLine: false,
   highlightActiveLineGutter: false,
@@ -48,7 +51,7 @@ const bracketFolding = foldGutter({
 });
 
 function languageExtension(language: CodeEditorLanguage): Extension {
-  if (language === "markdown") return markdown();
+  if (language === "markdown") return markdown({ base: markdownLanguage });
   if (language === "yaml") return yaml();
   if (language === "json") return json();
   return [];
@@ -80,8 +83,6 @@ export interface CodeMirrorEditorProps {
   focusable?: boolean;
   /** Focus the editor once it exists, with the cursor at the end of the text. */
   autoFocus?: boolean;
-  /** Quiet highlighting (headings and keys only), for full-page instruction files. */
-  quiet?: boolean;
   /** Extra extensions merged after the built-in language/search setup. */
   extensions?: Extension[];
   /** Defaults to on, in English, for Markdown and plain text. */
@@ -105,7 +106,6 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       editable = true,
       focusable = true,
       autoFocus = false,
-      quiet = false,
       extensions: extraExtensions,
       spellcheck = language === "markdown" || language === "plaintext",
       spellcheckLanguage = "en",
@@ -142,6 +142,29 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
     );
 
     const onBlurRef = useLatestRef(onBlur);
+
+    // CodeMirror opens and closes the bar and keeps its place below the text; React draws it.
+    const [find, setFind] = useState<{
+      host: HTMLElement;
+      view: EditorView;
+      state: EditorState;
+    } | null>(null);
+    const findBar = useMemo(
+      () =>
+        search({
+          literal: true,
+          createPanel: (view) => {
+            const host = document.createElement("div");
+            return {
+              dom: host,
+              mount: () => setFind({ host, view, state: view.state }),
+              update: ({ state }) => setFind((open) => open && { ...open, state }),
+              destroy: () => setFind(null),
+            };
+          },
+        }),
+      [],
+    );
 
     // First Escape dismisses a completion list or the find panel; host dialogs must not see it.
     const handleKeyDownCapture = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
@@ -191,8 +214,8 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       const viewExtensions: Extension[] = [
         languageExtension(language),
         brackets ? bracketFolding : [],
-        getCodeEditorHighlightExtension(language, quiet),
-        search(),
+        getCodeEditorHighlightExtension(language),
+        findBar,
         lineWrap ? EditorView.lineWrapping : [],
         EditorView.contentAttributes.of(attrs),
         EditorView.domEventHandlers({
@@ -215,11 +238,11 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
       ariaLabel,
       brackets,
       extraExtensions,
+      findBar,
       focusable,
       id,
       language,
       lineWrap,
-      quiet,
       spellcheck,
       spellcheckLanguage,
     ]);
@@ -253,6 +276,11 @@ export const CodeMirrorEditor = forwardRef<ReactCodeMirrorRef, CodeMirrorEditorP
           basicSetup={basicSetup}
           onChange={handleChange}
         />
+        {find &&
+          createPortal(
+            <CodeEditorFindBar view={find.view} state={find.state} editable={editable} />,
+            find.host,
+          )}
       </div>
     );
   },

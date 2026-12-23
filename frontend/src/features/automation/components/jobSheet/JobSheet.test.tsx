@@ -70,6 +70,8 @@ describe("JobSheet", () => {
     const dialog = screen.getByRole("dialog", { name: "Run a job" });
     const search = within(dialog).getByRole("searchbox", { name: "Find a job" });
 
+    expect(search).toHaveFocus();
+
     await user.type(search, "watermark");
     expect(within(dialog).getByRole("option", { name: "Watermark" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "Resize" })).toBeNull();
@@ -81,6 +83,67 @@ describe("JobSheet", () => {
     await user.clear(search);
     await user.click(within(dialog).getByRole("option", { name: "Rename" }));
     expect(within(dialog).getByRole("heading", { level: 3, name: "Rename" })).toBeInTheDocument();
+  });
+
+  it("opens on the job that ran last", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const first = renderSheet({ initialJob: "strip_metadata" });
+    await user.click(screen.getByRole("button", { name: /^Run on/ }));
+    await waitFor(() => expect(first.onStartJob).toHaveBeenCalledOnce());
+    first.unmount();
+
+    renderSheet({ initialJob: null });
+    expect(screen.getByRole("option", { name: "Strip metadata" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("never empties captions without being told to", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderSheet({ initialJob: "set_captions" });
+
+    expect(screen.getByText("Enter the caption text.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Run on/ })).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: /Overwrite existing captions/ }));
+    expect(screen.getByRole("button", { name: "Clear 1 caption" })).toBeEnabled();
+  });
+
+  it("counts audio, shows it as skipped and never sends it", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const voice = mediaItem("voice.wav", FOLDER, { media_type: "audio" });
+    const { onStartJob } = renderSheet({
+      initialJob: "batch_rename",
+      folderItems: [SUNSET, BEACH, WAVES, voice],
+      viewItems: [SUNSET, voice],
+      selectedItems: [],
+    });
+
+    expect(screen.getByRole("radio", { name: /Whole folder/ })).toHaveAccessibleName(/4/);
+    await user.click(screen.getByRole("radio", { name: /In view/ }));
+    expect(screen.getByText("Skip, audio")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name stem"), "ridge");
+    await user.click(screen.getByRole("button", { name: /^Run on|^Rename/ }));
+    await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
+    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path]);
+  });
+
+  it("starts a LoRA showcase with its first item already counted", () => {
+    installMockBackend();
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.comfy_showcase = {
+      ...settings.comfy_showcase,
+      preset: "Portrait",
+      subject_loras: ["subject.safetensors"],
+    };
+    renderSheet({ initialJob: "comfy_showcase", settings });
+
+    expect(screen.getByRole("button", { name: "Make 1 file" })).toBeInTheDocument();
+    expect(screen.queryByText("Turn on at least one item.")).not.toBeInTheDocument();
   });
 
   it("opens focused with All jobs button and destructive action for Rename", async () => {

@@ -17,7 +17,7 @@ export function JobOutcome({ items, plan, sample }: JobOutcomeProps) {
     <section className="job-outcome" aria-label="What will happen">
       <h4 className="job-outcome__title">What will happen</h4>
 
-      {plan.makes > 0 ? (
+      {plan.generates ? (
         <p className="job-outcome__big">
           {formatCount(plan.makes)}
           <span className="job-outcome__big-label">

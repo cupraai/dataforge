@@ -14,6 +14,12 @@
     }
   }
 
+  // Box (1rem) and gap, so the hint starts under the words.
+  &--check:has(> .checkbox) > &__hint {
+    margin-top: 0;
+    padding-left: calc(1rem + 0.5625rem);
+  }
+
   // A group of controls under one legend; the browser's fieldset frame is not wanted.
   &--group {
     min-inline-size: 0;
@@ -45,7 +51,7 @@
     margin: 0.375rem 0 0;
     font-size: var(--text-xs);
     color: var(--text-subtle);
-    line-height: 1.0625rem;
+    --line: 1.0625rem;
 
     code {
       font-family: var(--font-mono);
@@ -108,7 +114,7 @@
     border: 0;
     background: transparent;
     color: inherit;
-    font: inherit;
+    @include inherit-font;
     text-align: inherit;
   }
 
@@ -135,7 +141,7 @@
     height: auto;
     min-height: 4.5rem;
     padding: 0.5rem 0.625rem;
-    line-height: 1.25rem;
+    --line: 1.25rem;
     resize: vertical;
   }
 

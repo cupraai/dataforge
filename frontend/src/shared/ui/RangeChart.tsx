@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { classNames } from "@/shared/lib/classNames";
+import { formatCount } from "@/shared/lib/format";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
 export type ChartRange = readonly [number, number | null];
@@ -23,7 +24,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function pluralFiles(count: number): string {
-  return count === 1 ? "1 file" : `${count.toLocaleString()} files`;
+  return count === 1 ? "1 file" : `${formatCount(count)} files`;
 }
 
 /**

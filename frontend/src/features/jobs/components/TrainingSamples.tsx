@@ -14,18 +14,12 @@ function withPath(paths: ReadonlySet<string>, path: string): ReadonlySet<string>
 
 interface TrainingSamplesProps {
   round: TrainingSampleRound;
-  /** Small thumbnails for the narrow job cards in the drawer. */
-  compact?: boolean;
   /** Lets a focus-trapping host stand down while the lightbox is up. */
   onLightboxOpenChange?: (open: boolean) => void;
 }
 
 /** The sample images a trainer rendered at its latest sampled step or epoch. */
-export function TrainingSamples({
-  round,
-  compact = false,
-  onLightboxOpenChange,
-}: TrainingSamplesProps) {
+export function TrainingSamples({ round, onLightboxOpenChange }: TrainingSamplesProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [loadedPaths, setLoadedPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [missingPaths, setMissingPaths] = useState<ReadonlySet<string>>(() => new Set());
@@ -67,42 +61,36 @@ export function TrainingSamples({
   const at = sampleRoundLabel(round);
 
   return (
-    <div className={classNames("training-samples", compact && "training-samples--compact")}>
-      <div className="training-samples__header">
-        <p className="training-samples__label">{at ? `Samples ${at}` : "Samples"}</p>
-        <span className="training-samples__count">{availableSamples.length}</span>
-      </div>
-
-      <div className="training-samples__panel">
-        <ul className="training-samples__list" data-scroll-lock-allow>
-          {availableSamples.map((sample, index) => (
-            <li key={sample.path} className="training-samples__item">
-              <Tooltip content={sample.prompt}>
-                <button
-                  type="button"
-                  className="training-samples__button"
-                  onClick={() => setOpen(index)}
-                  aria-label={`View training sample ${index + 1} of ${availableSamples.length}`}
-                >
-                  <img
-                    className={classNames(
-                      "training-samples__image",
-                      loadedPaths.has(sample.path) && "training-samples__image--ready",
-                    )}
-                    src={optionalThumbnailUrl(sample.path, SAMPLE_THUMBNAIL_WIDTH, sample.name)}
-                    alt={sample.prompt}
-                    loading="lazy"
-                    decoding="async"
-                    draggable={false}
-                    onLoad={() => setLoadedPaths((paths) => withPath(paths, sample.path))}
-                    onError={() => setMissingPaths((paths) => withPath(paths, sample.path))}
-                  />
-                </button>
-              </Tooltip>
-            </li>
-          ))}
-        </ul>
-      </div>
+    <div className="training-samples">
+      <h5 className="training-samples__label">{at ? `Samples ${at}` : "Samples"}</h5>
+      <ul className="training-samples__list" data-scroll-lock-allow>
+        {availableSamples.map((sample, index) => (
+          <li key={sample.path} className="training-samples__item">
+            <Tooltip content={sample.prompt}>
+              <button
+                type="button"
+                className="training-samples__button"
+                onClick={() => setOpen(index)}
+                aria-label={`View training sample ${index + 1} of ${availableSamples.length}`}
+              >
+                <img
+                  className={classNames(
+                    "training-samples__image",
+                    loadedPaths.has(sample.path) && "training-samples__image--ready",
+                  )}
+                  src={optionalThumbnailUrl(sample.path, SAMPLE_THUMBNAIL_WIDTH, sample.name)}
+                  alt={sample.prompt}
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  onLoad={() => setLoadedPaths((paths) => withPath(paths, sample.path))}
+                  onError={() => setMissingPaths((paths) => withPath(paths, sample.path))}
+                />
+              </button>
+            </Tooltip>
+          </li>
+        ))}
+      </ul>
 
       {activeIndex !== null && (
         <TrainingSampleDialog

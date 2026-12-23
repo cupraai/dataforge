@@ -1,189 +1,46 @@
-import { EmptyState } from "@/shared/ui/EmptyState";
-import { Button } from "@/shared/ui/Button";
-import { Fragment } from "react";
-import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
+import { jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import type { WorkflowActions } from "@/features/workflows/hooks/useWorkflowHost";
-import { COLLAPSIBLE_LABEL_CLASS, useToolbarCompact } from "@/features/gallery/lib/toolbarCompact";
-import { ToolbarMenuChevron } from "@/features/gallery/components/ToolbarMenuChevron";
-import { ScopeNote } from "@/features/gallery/components/ScopeNote";
-import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
-import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
-import {
-  iconChevronRight,
-  iconLoader2,
-  iconPlus,
-  iconSettings,
-  iconWorkflow,
-} from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
-import type { Workflow } from "@/shared/types";
-import { Menu } from "@/shared/ui/Menu";
-import { Icon } from "@/shared/ui/Icon";
-import { Tooltip } from "@/shared/ui/Tooltip";
+import { iconLoader2, iconWorkflow } from "@/shared/icons";
+import { MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 
-interface WorkflowsMenuProps {
+interface WorkflowsMenuContentProps {
   actions: WorkflowActions;
-  /** The files a run covers, named under the list. */
-  scope?: ReviewScope;
+  close: () => void;
 }
 
-export function WorkflowsMenuContent({
-  actions,
-  scope,
-  close,
-}: WorkflowsMenuProps & { close: () => void }) {
+/** The menu beside Run job: runs a saved workflow on the current scope, or edits them. */
+export function WorkflowsMenuContent({ actions, close }: WorkflowsMenuContentProps) {
   const { workflows, startingWorkflow } = actions;
-  const edit = (name: string | null) => {
-    close();
-    actions.onEditWorkflows(name);
-  };
-
-  if (workflows.length === 0) {
-    return (
-      <EmptyState
-        size="sm"
-        icon={iconWorkflow}
-        title="No workflows yet"
-        description="Chain jobs with their own settings, such as Resize, Auto-caption and Lint captions, then run them on a folder in one click."
-        action={
-          <Button
-            icon={iconPlus}
-            role="menuitem"
-            onClick={() => edit(null)}
-            variant="primary"
-            size="xs"
-          >
-            Create a workflow
-          </Button>
-        }
-      />
-    );
-  }
 
   return (
     <>
-      <div className="workspace-workflows__header" role="none">
-        <span className="workspace-workflows__heading">
-          Run a workflow
-          <span className="workspace-workflows__count">{workflows.length}</span>
-        </span>
-        <Button
-          icon={iconSettings}
-          role="menuitem"
-          onClick={() => edit(workflows[0].name)}
-          size="xs"
-        >
-          Manage
-        </Button>
-      </div>
-      <div className="workspace-workflows__list" role="none">
-        {workflows.map((workflow) => (
-          <WorkflowRow
-            key={workflow.name}
-            workflow={workflow}
-            starting={startingWorkflow === workflow.name}
-            disabled={startingWorkflow !== null}
-            onRun={() => {
-              close();
-              actions.onRunWorkflow(workflow.name);
-            }}
-          />
-        ))}
-      </div>
-      <div className="workspace-workflows__footer" role="none">
-        <ScopeNote scope={scope} />
-        <Button
-          icon={iconPlus}
-          role="menuitem"
-          className="workspace-workflows__new"
-          onClick={() => edit(null)}
-          size="sm"
-        >
-          New workflow
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/** The toolbar's Workflows button: run a saved workflow on the current scope, or edit them. */
-export function WorkflowsMenu({ actions, scope }: WorkflowsMenuProps) {
-  const menu = usePopupMenu();
-  const { close, rootRef, triggerProps } = menu;
-  const compact = useToolbarCompact();
-  const { startingWorkflow } = actions;
-
-  return (
-    <>
-      <div ref={rootRef}>
-        <Tooltip content="Workflows" disabled={!compact}>
-          {/* Not `busy`, which disables: the menu still opens while a run starts. */}
-          <Button aria-busy={startingWorkflow ? true : undefined} {...triggerProps}>
-            <Icon
-              icon={startingWorkflow ? iconLoader2 : iconWorkflow}
-              spin={Boolean(startingWorkflow)}
-              className="button__icon"
+      <MenuGroup label={workflows.length > 0 ? "Run a workflow" : "No workflows yet"}>
+        {workflows.map((workflow) => {
+          const steps = workflow.steps.map((step) => jobTypeLabelFor(step.job_type)).join(", ");
+          const starting = startingWorkflow === workflow.name;
+          return (
+            <MenuItem
+              key={workflow.name}
+              icon={starting ? iconLoader2 : iconWorkflow}
+              label={workflow.name}
+              description={steps}
+              disabled={startingWorkflow !== null}
+              onSelect={() => {
+                close();
+                actions.onRunWorkflow(workflow.name);
+              }}
             />
-            <span className={COLLAPSIBLE_LABEL_CLASS}>Workflows</span>
-            <ToolbarMenuChevron />
-          </Button>
-        </Tooltip>
-      </div>
-      <Menu menu={menu} label="Workflows" placement="bottom-start" className="workspace-workflows">
-        <WorkflowsMenuContent actions={actions} scope={scope} close={close} />
-      </Menu>
+          );
+        })}
+      </MenuGroup>
+      <MenuSeparator />
+      <MenuItem
+        label="Manage workflows..."
+        onSelect={() => {
+          close();
+          actions.onEditWorkflows(workflows[0]?.name ?? null);
+        }}
+      />
     </>
-  );
-}
-
-interface WorkflowRowProps {
-  workflow: Workflow;
-  starting: boolean;
-  disabled: boolean;
-  onRun: () => void;
-}
-
-/** Runs the workflow on click, after its confirmation. */
-function WorkflowRow({ workflow, starting, disabled, onRun }: WorkflowRowProps) {
-  const steps = workflow.steps.length;
-  const chain = workflow.steps.map((step) => jobTypeLabelFor(step.job_type)).join(", then ");
-  return (
-    <div
-      className={classNames(
-        "workspace-workflows__row",
-        starting && "workspace-workflows__row--starting",
-      )}
-      role="none"
-    >
-      <button
-        type="button"
-        role="menuitem"
-        className="workspace-workflows__run"
-        disabled={disabled}
-        aria-label={`Run ${workflow.name}: ${chain}`}
-        onClick={onRun}
-      >
-        <span className="workspace-workflows__icon">
-          <Icon icon={starting ? iconLoader2 : iconWorkflow} spin={starting} />
-        </span>
-        <span className="workspace-workflows__text">
-          <span className="workspace-workflows__name">{workflow.name}</span>
-          <span className="workspace-workflows__chain" aria-hidden="true">
-            {workflow.steps.map((step, index) => (
-              // Steps have no identity of their own; their order is what the row shows.
-              <Fragment key={`${index}-${step.job_type}`}>
-                {index > 0 && (
-                  <Icon icon={iconChevronRight} className="workspace-workflows__then" />
-                )}
-                <Icon icon={jobTypeIconFor(step.job_type)} />
-              </Fragment>
-            ))}
-            <span className="workspace-workflows__steps">
-              {steps === 1 ? "1 step" : `${steps} steps`}
-            </span>
-          </span>
-        </span>
-      </button>
-    </div>
   );
 }

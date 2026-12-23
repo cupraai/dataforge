@@ -179,6 +179,7 @@ export function filmstripUrl(
   count: number,
   height: number,
   version: string,
+  original = false,
 ): string {
   const params = new URLSearchParams({
     path,
@@ -188,6 +189,7 @@ export function filmstripUrl(
     height: String(height),
     v: version,
   });
+  if (original) params.set("original", "1");
   return `${BASE}/filmstrip?${params}`;
 }
 

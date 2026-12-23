@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
@@ -53,10 +53,9 @@ describe("JobCard", () => {
   it("shows progress for a running job", () => {
     renderWithQueryClient(<JobCard job={runningJob} />);
 
-    expect(screen.getByRole("progressbar", { name: "Progress for Photos" })).toHaveAttribute(
-      "aria-valuenow",
-      "30",
-    );
+    const progress = screen.getByRole("progressbar", { name: "Progress for Photos" });
+    expect(progress).toHaveAttribute("aria-valuenow", "3");
+    expect(progress).toHaveAttribute("aria-valuemax", "10");
   });
 
   it("shows a queued job waiting, with what it waits for, instead of progress", () => {
@@ -74,6 +73,87 @@ describe("JobCard", () => {
     expect(screen.getByText("2nd in line")).toBeInTheDocument();
   });
 
+  it("draws one part per file and tells what a finished run did in a sentence", () => {
+    const mixed: Job = {
+      ...runningJob,
+      status: "completed",
+      effective_status: "completed",
+      processed: 10,
+      stats: { success: 6, skipped_long: 2, api_error: 2 },
+      started_at: "2026-01-01T00:00:00Z",
+      finished_at: "2026-01-01T00:00:25Z",
+    };
+
+    renderWithQueryClient(<JobCard job={mixed} nowMs={Date.parse("2026-01-01T00:05:25Z")} />);
+
+    expect(screen.getByText("6 files captioned, 2 skipped, 2 failed")).toBeInTheDocument();
+    expect(screen.getByText("2 failed")).toHaveClass("job-card__state--warning");
+    expect(screen.getByRole("img", { name: "Files of Auto-caption" })).toBeInTheDocument();
+    expect(screen.getByText("5 minutes ago")).toBeInTheDocument();
+    expect(screen.getByText("took 25s")).toBeInTheDocument();
+    expect(fetchResults).not.toHaveBeenCalled();
+  });
+
+  it("offers the files of a run without failures behind one small button", async () => {
+    const user = userEvent.setup();
+    const clean: Job = {
+      ...runningJob,
+      status: "completed",
+      effective_status: "completed",
+      processed: 10,
+      stats: { success: 10 },
+    };
+    renderWithQueryClient(<JobCard job={clean} />);
+
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry failed" })).not.toBeInTheDocument();
+    const show = screen.getByRole("button", { name: "Show files" });
+    await user.click(show);
+
+    expect(screen.getByRole("button", { name: "Hide files" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(fetchResults).toHaveBeenCalled();
+  });
+
+  it("retries only the files that failed, without opening the list", async () => {
+    const user = userEvent.setup();
+    const onRetryFailed = vi.fn<(paths: string[]) => void>();
+    fetchResults.mockResolvedValue([
+      { path: "C:\\Photos\\done.png", name: "done.png", status: "success", shared_with: [] },
+      { path: "C:\\Photos\\bad.png", name: "bad.png", status: "write_error", shared_with: [] },
+    ]);
+    const failed: Job = {
+      ...runningJob,
+      status: "completed",
+      effective_status: "completed",
+      stats: { success: 1, write_error: 1 },
+    };
+    renderWithQueryClient(<JobCard job={failed} onRetryFailed={onRetryFailed} />);
+
+    await user.click(screen.getByRole("button", { name: "Retry failed" }));
+
+    await waitFor(() => expect(onRetryFailed).toHaveBeenCalledWith(["C:\\Photos\\bad.png"]));
+    expect(screen.getByRole("button", { name: "Show files" })).toBeInTheDocument();
+  });
+
+  it("opens the list when a retry finds the results gone", async () => {
+    const user = userEvent.setup();
+    fetchResults.mockRejectedValue(new Error("Job not found"));
+    const failed: Job = {
+      ...runningJob,
+      status: "completed",
+      effective_status: "completed",
+      stats: { write_error: 1 },
+    };
+    renderWithQueryClient(<JobCard job={failed} onRetryFailed={vi.fn<() => void>()} />);
+
+    await user.click(screen.getByRole("button", { name: "Retry failed" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("no longer stored");
+  });
+
   it.each(["completed", "failed", "cancelled", "interrupted"] as const)(
     "hides progress when a running job becomes %s",
     (status) => {
@@ -83,7 +163,7 @@ describe("JobCard", () => {
       rerender(<JobCard job={{ ...runningJob, status }} />);
 
       expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-      expect(screen.getByRole("figure", { name: "Outcome: 3 done" })).toBeInTheDocument();
+      expect(screen.getByText("3 files captioned")).toBeInTheDocument();
     },
   );
 
@@ -126,7 +206,6 @@ describe("JobCard", () => {
     const comfy: Job = { ...runningJob, job_type: "comfy_run", workflow: "upscale_2x" };
     renderWithQueryClient(<JobCard job={comfy} />);
 
-    expect(screen.getByText("Workflow")).toBeInTheDocument();
     expect(screen.getByText("upscale_2x")).toBeInTheDocument();
   });
 
@@ -167,43 +246,6 @@ describe("JobCard", () => {
 
     expect(screen.getByText("3 of 10 files")).toBeInTheDocument();
     expect(screen.getByText("lake.png")).toBeInTheDocument();
-  });
-
-  it("breaks a finished run down by outcome without fetching its results", () => {
-    const mixed: Job = {
-      ...runningJob,
-      status: "completed",
-      effective_status: "completed",
-      processed: 10,
-      stats: { success: 6, skipped_long: 2, api_error: 2 },
-      started_at: "2026-01-01T00:00:00Z",
-      finished_at: "2026-01-01T00:00:25Z",
-    };
-
-    renderWithQueryClient(<JobCard job={mixed} />);
-
-    expect(
-      screen.getByRole("figure", { name: "Outcome: 6 done, 2 skipped, 2 failed" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Took 25s")).toBeInTheDocument();
-    expect(screen.getByText("2.5 s/file")).toBeInTheDocument();
-    expect(fetchResults).not.toHaveBeenCalled();
-  });
-
-  it("says when it finished and flags a run nobody has seen yet", () => {
-    const finished: Job = {
-      ...runningJob,
-      status: "completed",
-      effective_status: "completed",
-      finished_at: "2026-01-01T00:10:00Z",
-    };
-
-    renderWithQueryClient(
-      <JobCard job={finished} isNew nowMs={Date.parse("2026-01-01T00:15:00Z")} />,
-    );
-
-    expect(screen.getByText("New")).toBeInTheDocument();
-    expect(screen.getByText("Finished 5 minutes ago")).toBeInTheDocument();
   });
 
   it("offers the follow-ups it was given once the job has finished", async () => {

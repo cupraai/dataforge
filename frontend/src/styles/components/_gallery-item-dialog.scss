@@ -27,7 +27,7 @@
       white-space: nowrap;
       font-size: var(--text-xs);
       font-weight: var(--font-normal);
-      line-height: 1.25;
+      --line: 1.25em;
       color: var(--text-subtle);
       @include tabular-nums;
     }
@@ -130,6 +130,25 @@
     }
   }
 
+  // A model has no picture; its tile stands in front of the name.
+  &__title--model {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: center;
+  }
+
+  &__model-tile {
+    display: grid;
+    grid-row: 1 / 3;
+    place-items: center;
+    width: 3.25rem;
+    height: 2.375rem;
+    border-radius: var(--radius-xs);
+    background: var(--fill-2);
+    color: var(--text-muted);
+  }
+
   &__heading {
     margin: 0;
     font-size: inherit;
@@ -148,9 +167,13 @@
     color: var(--text);
     font-size: var(--text-md);
     font-weight: var(--font-semibold);
-    line-height: 1.4375rem;
+    --line: 1.4375rem;
     text-align: left;
     overflow-wrap: anywhere;
+
+    @media (pointer: coarse) {
+      min-height: 2.25rem;
+    }
 
     &:hover:not(:disabled) {
       @include fade-bg(var(--surface-hover));
@@ -537,6 +560,8 @@
     height: 100%;
     min-height: 0;
     max-height: 100%;
+    border-radius: 0;
+    background: none;
   }
 
   &__stage &__video {
@@ -544,6 +569,19 @@
     min-height: 0;
     min-width: 0;
     max-height: 100%;
+    border-radius: 0;
+  }
+
+  // Exactly as large as its picture, so the player's controls keep to it.
+  &__stage--focus &__video-backdrop {
+    container-type: size;
+  }
+
+  &__stage--focus &__video {
+    place-self: center;
+    width: min(100cqw, 100cqh * var(--video-aspect, 1.7778));
+    height: auto;
+    aspect-ratio: var(--video-aspect, 1.7778);
   }
 
   // Caption section inside the inspector body.
@@ -631,13 +669,13 @@
     .cm-scroller {
       font-family: var(--font-sans);
       font-size: var(--text-base);
-      line-height: 1.3125rem;
+      --line: 1.3125rem;
     }
 
     &--json .cm-scroller {
       font-family: var(--font-mono);
       font-size: var(--text-xs);
-      line-height: 1.25rem;
+      --line: 1.25rem;
     }
 
     .cm-content {
@@ -645,7 +683,16 @@
     }
 
     .cm-gutters {
+      padding-left: 0.25rem;
       border-right: 0;
+    }
+
+    .cm-gutters + .cm-content {
+      padding-inline: 0;
+    }
+
+    .cm-gutters + .cm-content .cm-line {
+      padding: 0 0.75rem 0 0.25rem;
     }
 
     .cm-issue-phrase {
@@ -679,11 +726,16 @@
     color: var(--text-subtle);
     @include tabular-nums;
 
+    &--compare {
+      flex: none;
+      padding-right: 0.125rem;
+    }
+
     &--long {
       height: auto;
       align-items: flex-start;
       padding-block: 0.3125rem;
-      line-height: 1.125rem;
+      --line: 1.125rem;
     }
   }
 
@@ -721,6 +773,12 @@
     @include icon-size-sm;
   }
 
+  // Flush with the box's edge, like Restore in the comparison.
+  &__json-show {
+    flex: none;
+    margin-right: -0.5625rem;
+  }
+
   &__json-error-text {
     @include truncate;
 
@@ -748,19 +806,6 @@
     @include app-scrollbar;
   }
 
-  &__caption-compare-foot {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    height: 1.75rem;
-    padding: 0 0.125rem 0 0.75rem;
-    flex: none;
-  }
-
-  &__caption-compare-grow {
-    flex: 1 1 0;
-  }
-
   &__caption-compare-note {
     display: inline-flex;
     align-items: center;
@@ -768,11 +813,6 @@
     margin: 0;
     color: var(--text-muted);
     font-size: var(--text-sm);
-  }
-
-  &__caption-same-icon {
-    @include icon-size(0.875rem);
-    color: var(--success);
   }
 
   &__caption-conflict {

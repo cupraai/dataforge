@@ -6,6 +6,7 @@ import {
   fetchImageEditState,
   revertImageEdit,
 } from "@/features/gallery/api/imageEdit";
+import * as qualityApi from "@/features/gallery/api/quality";
 import { useImageEdit, type UseImageEditOptions } from "./useImageEdit";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
@@ -21,6 +22,11 @@ vi.mock("@/features/gallery/api/imageEdit", () => ({
   fetchImageAutoAdjust: vi.fn<typeof fetchImageAutoAdjust>(),
   applyImageEdit: vi.fn<typeof applyImageEdit>(),
   revertImageEdit: vi.fn<typeof revertImageEdit>(),
+}));
+
+vi.mock("@/features/gallery/api/quality", async (importOriginal) => ({
+  ...(await importOriginal<typeof qualityApi>()),
+  checkMediaQuality: vi.fn<typeof qualityApi.checkMediaQuality>(),
 }));
 
 const fetchStateMock = vi.mocked(fetchImageEditState);
@@ -108,6 +114,40 @@ beforeEach(() => {
 });
 
 describe("useImageEdit", () => {
+  describe("checking the quality again", () => {
+    const checkMock = vi.mocked(qualityApi.checkMediaQuality);
+    const finding = { check: "low_resolution", severity: "error", message: "Too small." } as const;
+
+    beforeEach(() => {
+      checkMock.mockReset().mockResolvedValue({ item: makeItem("sunset.png") });
+    });
+
+    async function applyTurn(item: GalleryItem) {
+      const view = await renderReady({ item });
+      act(() => view.result.current.setEffect({ preset: "noir", strength: 1 }));
+      act(() => view.result.current.apply());
+      await waitFor(() => expect(view.onEdited).toHaveBeenCalled());
+      return view;
+    }
+
+    it("tells when an edit of a flagged file did not solve its finding", async () => {
+      const flagged = makeItem("sunset.png", { quality_findings: [finding] });
+      checkMock.mockResolvedValue({ item: flagged });
+
+      const { onEdited } = await applyTurn(flagged);
+
+      expect(await screen.findByText(/sunset\.png still has a quality finding/)).toBeVisible();
+      expect(checkMock).toHaveBeenCalledExactlyOnceWith(PHOTO);
+      // Once for the edit, and again for the finding the check wrote.
+      await waitFor(() => expect(onEdited).toHaveBeenCalledTimes(2));
+    });
+
+    it("leaves a file without findings alone", async () => {
+      await applyTurn(makeItem("sunset.png"));
+      expect(checkMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe("readiness", () => {
     it("is not ready until the image reports a size", async () => {
       const { result } = renderEdit();

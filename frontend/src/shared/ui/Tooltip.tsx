@@ -15,7 +15,7 @@ import {
 } from "react";
 import type { AnchoredSide } from "@/shared/lib/anchoredPosition";
 import { classNames } from "@/shared/lib/classNames";
-import { DURATION_FAST_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import { ariaKeyShortcuts, type ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { ShortcutHint } from "@/shared/ui/ShortcutKeys";
@@ -23,7 +23,7 @@ import { ShortcutHint } from "@/shared/ui/ShortcutKeys";
 /** Gap kept between a bubble and the window edge. Tighter than a menu's, by design. */
 const VIEWPORT_GUTTER = 8;
 /** Matches the bubble's fade in `_tooltip.scss`; it stays mounted until that ends. */
-const FADE_MS = DURATION_FAST_MS;
+const FADE_MS = DURATION_QUICK_MS;
 /** Sweeping along a toolbar: a bubble closed this recently lets the next one skip its delay. */
 const WARM_MS = 300;
 

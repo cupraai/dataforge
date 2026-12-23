@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { cleanFindings, issueGroups } from "@/features/gallery/lib/issues";
+import { cleanFindings, issueGroups, splitFlaggedPhrase } from "@/features/gallery/lib/issues";
 import { iconBrain, iconSpellCheck2 } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { GalleryItem } from "@/shared/types";
@@ -16,6 +16,18 @@ interface CaptionFindingsProps {
   onMarkResolved: () => void;
   /** Opens the issue resolver on this file. */
   onReview?: () => void;
+}
+
+/** A finding with the wording it is about in bold. */
+function FindingText({ text }: { text: string }) {
+  const [before, phrase, after] = splitFlaggedPhrase(text);
+  return (
+    <span>
+      {before}
+      {phrase && <b>{phrase}</b>}
+      {after}
+    </span>
+  );
 }
 
 /** The open file's caption findings, so a review pass needs no extra dialog. */
@@ -84,7 +96,7 @@ export function CaptionFindings({
             return group.entries.map((entry) => (
               <li key={`${group.label}:${entry}`} className="findings-card__entry">
                 <Icon icon={icon} className="findings-card__entry-icon" />
-                <span>{entry}</span>
+                <FindingText text={entry} />
               </li>
             ));
           })}

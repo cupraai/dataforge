@@ -53,6 +53,14 @@ export function issueGroups(
 // The prompt asks for straight quotes; a model can still answer with typographic ones.
 const FIRST_QUOTED_SPAN = /["“”„‟]([^"“”„‟]+)["“”„‟]/;
 
+/** The text before, in and after its first quoted span, quotes included. */
+export function splitFlaggedPhrase(text: string): [string, string, string] {
+  const match = FIRST_QUOTED_SPAN.exec(text);
+  if (!match) return [text, "", ""];
+  const end = match.index + match[0].length;
+  return [text.slice(0, match.index), match[0], text.slice(end)];
+}
+
 /** Only the first quoted span: `Replace "x" with "y"` quotes the replacement second. */
 export function flaggedCaptionPhrases(fixes: readonly string[]): string[] {
   const phrases: string[] = [];

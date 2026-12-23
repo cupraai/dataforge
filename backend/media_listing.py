@@ -5,7 +5,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
-from candidate_pairing import candidate_name_for
+from candidate_pairing import (
+    candidate_name_for,
+    candidate_preset_from_sidecar,
+    candidate_sidecar_name,
+)
 from captions import (
     NO_CAPTION_FILE,
     IssueSummary,
@@ -308,6 +312,9 @@ def _build_media_item(
 
     info = media_info(media.path, media_type, media.mtime_ns, media.size)
     candidate_name = candidate_name_for(media.name, scan.candidates, scan.files)
+    candidate_record = (
+        scan.candidates.get(candidate_sidecar_name(candidate_name)) if candidate_name else None
+    )
 
     return {
         "name": media.name,
@@ -325,6 +332,13 @@ def _build_media_item(
         "quality_findings": quality_findings,
         "has_candidate": candidate_name is not None,
         "candidate_name": candidate_name,
+        "candidate_preset": (
+            None
+            if candidate_record is None
+            else candidate_preset_from_sidecar(
+                candidate_record.path, candidate_record.mtime_ns, candidate_record.size
+            )
+        ),
         "has_watermarked_copy": media.name in scan.watermarked,
         "caption_status": caption.status,
         "caption_revision": caption.revision,

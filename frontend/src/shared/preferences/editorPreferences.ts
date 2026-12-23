@@ -36,7 +36,7 @@ export const SPELLCHECK_LANGUAGES = [
 
 export const DEFAULT_EDITOR_OPTIONS: EditorOptions = {
   lineWrap: true,
-  lineNumbers: true,
+  lineNumbers: false,
   captionSpellcheck: true,
   captionSpellcheckLanguage: "en-US",
   captionSuggestions: true,
@@ -104,10 +104,6 @@ export function editorOptionsToWire(options: EditorOptions): EditorSettings {
     caption_suggestions: options.captionSuggestions,
     show_ideogram_boxes: options.showIdeogramBoxes,
   };
-}
-
-export function sameEditorOptions(a: EditorOptions, b: EditorOptions): boolean {
-  return (Object.keys(a) as (keyof EditorOptions)[]).every((key) => a[key] === b[key]);
 }
 
 /** Without the root provider, as in isolated tests, the defaults apply. */

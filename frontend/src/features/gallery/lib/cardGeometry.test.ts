@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  CARD_BORDER_PX,
   LARGE_CARD_BODY_PX,
   galleryColumnWidth,
-  largeCardBodyHeight,
   largeCardBox,
   largeCardCaptionBodyHeight,
   largeCardHeight,
@@ -13,9 +11,6 @@ import { HOME_PATH } from "@/test/fixtures";
 import type { GalleryItem } from "@/shared/types";
 
 const CAPTION_LINES = 4;
-
-const captioned = (overrides: Partial<GalleryItem> = {}) =>
-  makeItem({ description: "Golden hour", has_description: true, ...overrides });
 
 function makeItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
   return {
@@ -63,48 +58,11 @@ describe("galleryColumnWidth", () => {
 });
 
 describe("largeCardBodyHeight", () => {
-  it("reserves lines proportional to caption length up to the configured cap", () => {
-    const shortCaption = captioned({ description: "Golden hour" });
-    const longCaption = captioned({ description: "A ".repeat(140) });
-
-    expect(largeCardBodyHeight(shortCaption, 4)).toBe(largeCardCaptionBodyHeight(1));
-    expect(largeCardBodyHeight(longCaption, 4)).toBe(largeCardCaptionBodyHeight(4));
-  });
-
   it("grows by the same step for every two caption lines", () => {
     const step = largeCardCaptionBodyHeight(4) - largeCardCaptionBodyHeight(2);
 
     expect(step).toBeGreaterThan(0);
     expect(largeCardCaptionBodyHeight(6) - largeCardCaptionBodyHeight(4)).toBeCloseTo(step);
-  });
-
-  it("reserves the title alone when the caption is hidden", () => {
-    expect(largeCardBodyHeight(captioned(), 0)).toBe(LARGE_CARD_BODY_PX.title);
-  });
-
-  it("reserves no status pill when the caption is hidden", () => {
-    expect(largeCardBodyHeight(makeItem({ caption_status: "none" }), 0)).toBe(
-      LARGE_CARD_BODY_PX.title,
-    );
-    expect(largeCardBodyHeight(makeItem({ caption_status: "empty" }), 0)).toBe(
-      LARGE_CARD_BODY_PX.title,
-    );
-  });
-
-  it("reserves the status pill when the card shows one instead", () => {
-    expect(largeCardBodyHeight(makeItem({ caption_status: "none" }), 4)).toBe(
-      LARGE_CARD_BODY_PX.titleAndPill,
-    );
-    expect(largeCardBodyHeight(makeItem({ caption_status: "empty" }), 4)).toBe(
-      LARGE_CARD_BODY_PX.titleAndPill,
-    );
-  });
-
-  it("reserves the title alone when the card renders nothing under it", () => {
-    // `text` with no description resolves to no pill, so the body is the title.
-    expect(largeCardBodyHeight(makeItem({ caption_status: "text" }), 4)).toBe(
-      LARGE_CARD_BODY_PX.title,
-    );
   });
 });
 
@@ -112,9 +70,9 @@ describe("largeCardBox", () => {
   it("measures the media inside the card's borders, not across them", () => {
     const box = largeCardBox(makeItem({ width: 1000, height: 1000 }), 300, CAPTION_LINES);
 
-    expect(box.media).toBeCloseTo(300 - 2 * CARD_BORDER_PX);
+    expect(box.media).toBeCloseTo(300);
     expect(box.body).toBe(LARGE_CARD_BODY_PX.titleAndPill);
-    expect(box.total).toBeCloseTo(2 * CARD_BORDER_PX + box.media + box.body);
+    expect(box.total).toBeCloseTo(box.media + box.body);
   });
 
   it("makes portraits taller and landscapes shorter at the same column width", () => {
@@ -129,6 +87,6 @@ describe("largeCardBox", () => {
   it("keeps a dimensionless file at the 4:3 fallback the card also draws", () => {
     const box = largeCardBox(makeItem({ width: null, height: null }), 300, CAPTION_LINES);
 
-    expect(box.media).toBeCloseTo((300 - 2 * CARD_BORDER_PX) / (4 / 3));
+    expect(box.media).toBeCloseTo(300 / (4 / 3));
   });
 });

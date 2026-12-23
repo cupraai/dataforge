@@ -172,7 +172,7 @@ describe("VideoEditPanel", () => {
 
       expect(screen.getByText("1920 × 1080")).toBeInTheDocument();
       expect(screen.getByText("960 × 540")).toBeInTheDocument();
-      expect(screen.getByText(/0:04.000/)).toBeInTheDocument();
+      expect(screen.getByText("4.00 s")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "1 mask" })).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Remove 1 mask" }));

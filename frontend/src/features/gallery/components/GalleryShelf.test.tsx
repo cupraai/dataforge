@@ -48,24 +48,12 @@ describe("GalleryShelf", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders folder, video project, and model tooltips on the standard tooltip bubble", async () => {
+  it("renders folder, video project, and model cards without tooltips", async () => {
     vi.mocked(videoProjectApi.listVideoProjects).mockResolvedValue({ projects: [PROJECT] });
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>(async () => {
-        return new Response(
-          JSON.stringify({
-            path: FOLDER.path,
-            issue_count: 1,
-            quality_count: 0,
-            duplicate_group_count: 0,
-            candidate_count: 0,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }),
+      vi.fn<typeof fetch>(async () => new Response("{}", { status: 404 })),
     );
-
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
@@ -89,11 +77,7 @@ describe("GalleryShelf", () => {
     const folderButton = screen.getByRole("button", { name: /Portraits/ });
     await user.hover(folderButton);
     await act(() => vi.advanceTimersByTimeAsync(450));
-    const folderTip = screen.getByRole("tooltip");
-    expect(folderTip).toHaveClass("tooltip__bubble");
-    expect(folderTip).toHaveTextContent("Portraits");
-    expect(folderTip).toHaveTextContent("10 / 12 captioned");
-    expect(folderTip).toHaveTextContent("1 caption issue");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     await user.unhover(folderButton);
 
     const projectButton = await screen.findByRole("button", {
@@ -101,10 +85,7 @@ describe("GalleryShelf", () => {
     });
     await user.hover(projectButton);
     await act(() => vi.advanceTimersByTimeAsync(450));
-    const projectTip = screen.getByRole("tooltip");
-    expect(projectTip).toHaveClass("tooltip__bubble");
-    expect(projectTip).toHaveTextContent("Studio Reel");
-    expect(projectTip).toHaveTextContent("Edited");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     await user.unhover(projectButton);
 
     const modelButton = screen.getByRole("button", {
@@ -112,9 +93,6 @@ describe("GalleryShelf", () => {
     });
     await user.hover(modelButton);
     await act(() => vi.advanceTimersByTimeAsync(450));
-    const modelTip = screen.getByRole("tooltip");
-    expect(modelTip).toHaveClass("tooltip__bubble");
-    expect(modelTip).toHaveTextContent("LoRA");
-    expect(modelTip).toHaveTextContent("portrait_lora.safetensors");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

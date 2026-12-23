@@ -40,20 +40,19 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         self.assertEqual(
             body["gallery_cards"],
             {
-                "small_caption_lines": 2,
-                "large_caption_lines": 4,
+                "caption_lines": 3,
                 "megapixels": True,
-                "large_aspect_ratio": True,
-                "list_caption_preview": False,
-                "badges": "full",
-                "card_actions": ["star", "open", "copy_caption", "delete"],
+                "aspect_ratio": False,
+                "list_caption_preview": True,
+                "badges": "compact",
+                "card_actions": ["star", "edit", "copy_caption", "move_file", "delete"],
             },
         )
         self.assertEqual(
             body["editor"],
             {
                 "line_wrap": True,
-                "line_numbers": True,
+                "line_numbers": False,
                 "caption_spellcheck": True,
                 "caption_spellcheck_language": "en-US",
                 "caption_suggestions": True,
@@ -75,17 +74,16 @@ class UiPreferencesEndpointTests(unittest.TestCase):
                 "folder": "current",
             },
             "gallery_cards": {
-                "small_caption_lines": 0,
-                "large_caption_lines": 6,
+                "caption_lines": 0,
                 "megapixels": False,
-                "large_aspect_ratio": False,
-                "list_caption_preview": True,
+                "aspect_ratio": True,
+                "list_caption_preview": False,
                 "badges": "hidden",
                 "card_actions": ["open", "rename_file"],
             },
             "editor": {
                 "line_wrap": False,
-                "line_numbers": False,
+                "line_numbers": True,
                 "caption_spellcheck": False,
                 "caption_spellcheck_language": "de",
                 "caption_suggestions": False,
@@ -104,7 +102,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         client.put("/api/preferences/ui", json={"editor": {"line_wrap": False}})
         body = client.get("/api/preferences/ui").json()
         self.assertFalse(body["editor"]["line_wrap"])
-        self.assertEqual(body["gallery_cards"]["small_caption_lines"], 2)
+        self.assertEqual(body["gallery_cards"]["caption_lines"], 3)
 
         client.put("/api/preferences/ui", json={"gallery_cards": {"card_actions": []}})
         self.assertEqual(
@@ -118,7 +116,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         client.put("/api/preferences/ui", json={"gallery_cards": {"megapixels": False}})
         self.assertEqual(
             client.get("/api/preferences/ui").json()["gallery_cards"]["card_actions"],
-            ["star", "open", "copy_caption", "delete"],
+            ["star", "edit", "copy_caption", "move_file", "delete"],
         )
 
     def test_rejects_invalid_values(self) -> None:
@@ -128,7 +126,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             ("theme", {"theme": "sepia"}),
             ("card action", {"gallery_cards": {"card_actions": ["launch"]}}),
             ("spellcheck language", {"editor": {"caption_spellcheck_language": "xx"}}),
-            ("caption line count", {"gallery_cards": {"large_caption_lines": 3}}),
+            ("caption line count", {"gallery_cards": {"caption_lines": 9}}),
         )
         for label, payload in cases:
             with self.subTest(label):

@@ -27,13 +27,9 @@ describe("PerformanceSection", () => {
   /** Moves the page's polling clock on; real time keeps passing for the rest. */
   const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-  it("reads nothing until the page is shown, then reads every second", async () => {
+  it("reads every second while it is open", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { rerender } = renderWithQueryClient(<PerformanceSection visible={false} />);
-    await elapse(3_000);
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    rerender(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
     await screen.findByRole("region", { name: "Live usage" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -43,17 +39,18 @@ describe("PerformanceSection", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const cpu = await screen.findByRole("group", { name: "CPU" });
     await vi.waitFor(() => expect(cpu).toHaveTextContent("80%"));
-    // Two readings draw a line, and the newest one is marked at the right edge.
+    // Two readings draw a line, the newest at the right edge.
     expect(cpu.querySelector(".performance__spark-line")).toHaveAttribute("points", "58,80 59,20");
     expect(cpu).toHaveClass("performance__tile--warning");
   });
 
   it("shows each thread's load and names the busiest", async () => {
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
 
     const strip = await screen.findByRole("img", { name: "Busiest thread 95%, average 39%" });
-    expect(strip.children).toHaveLength(4);
-    expect(strip.children[3]).toHaveClass("performance__core--danger");
+    const threads = strip.querySelectorAll(".performance__core");
+    expect(threads).toHaveLength(4);
+    expect(threads[3]).toHaveClass("performance__core--danger");
   });
 
   it("splits VRAM by app, naming each part and what the named ones leave", async () => {
@@ -68,7 +65,7 @@ describe("PerformanceSection", () => {
         ],
       }),
     );
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
 
     const bar = await screen.findByRole("img", { name: /^VRAM by app/ });
     expect(bar).toHaveAccessibleName(
@@ -78,18 +75,18 @@ describe("PerformanceSection", () => {
     expect(parts.map((part) => part.style.flexBasis)).toEqual(["30%", "20%", "10%"]);
     expect(parts.at(-1)).toHaveClass("performance__vram-swatch--other");
 
-    const user = userEvent.setup();
-    await user.hover(parts[0]);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "ComfyUI · python3.0 GB · 30% of VRAM",
-    );
+    // The legend names every part, with what is still free.
+    const legend = bar.parentElement!.querySelector(".performance__vram-legend")!;
+    expect([...legend.children].map((item) => item.textContent)).toEqual([
+      "ComfyUI3.0",
+      "llama-server2.0",
+      "Other1.0",
+      "Free4.0",
+    ]);
 
-    // From the keyboard, the bar itself lists every part.
-    await user.unhover(parts[0]);
-    await user.tab();
-    expect(bar).toHaveFocus();
+    await userEvent.setup().hover(parts[0]);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "ComfyUI3.0 GBllama-server2.0 GBOther1.0 GBFree4.0 GB",
+      "ComfyUI · python · 3.0 GB, 30% of VRAM",
     );
   });
 
@@ -106,7 +103,7 @@ describe("PerformanceSection", () => {
       });
     fetchMock.mockResolvedValue(reading(3, 1));
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
     const slotOf = async () => {
       const bar = await screen.findByRole("img", { name: /^VRAM by app/ });
       return [...bar.querySelectorAll(".performance__vram-part")].map((part) =>
@@ -128,7 +125,7 @@ describe("PerformanceSection", () => {
 
   it("says when this system cannot split VRAM by app", async () => {
     fetchMock.mockResolvedValue(systemPerformance({ gpu_processes: null }));
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
 
     expect(await screen.findByText("Unavailable on this system")).toBeInTheDocument();
   });
@@ -137,7 +134,7 @@ describe("PerformanceSection", () => {
     fetchMock.mockResolvedValue(
       systemPerformance({ gpu_available: false, gpu_name: null, gpu_load_percent: null }),
     );
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
 
     const tiles = await screen.findByRole("region", { name: "Live usage" });
     expect(within(tiles).getByRole("group", { name: "GPU" })).toHaveTextContent("No GPU");
@@ -149,7 +146,7 @@ describe("PerformanceSection", () => {
     fetchMock.mockResolvedValue(
       systemPerformance({ os_name: "Ubuntu 24.04 LTS", cpu_clock_is_live: true }),
     );
-    renderWithQueryClient(<PerformanceSection visible />);
+    renderWithQueryClient(<PerformanceSection />);
 
     expect(await screen.findByText("Clock")).toBeInTheDocument();
     expect(screen.getByText("3.60 GHz")).toBeInTheDocument();

@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  JOB_GROUPS,
-  JOB_TYPE_META,
-  JOB_START_CONFIRM,
-  JOB_TYPES,
-  isConfirmableJobType,
-  jobStartBlock,
-  jobStepDescriptionFor,
-  type JobStartContext,
-} from "./jobMeta";
+import { JOB_GROUPS, JOB_TYPES, jobStartBlock, type JobStartContext } from "./jobMeta";
 
 const ready: JobStartContext = {
   hasFolder: true,
@@ -46,25 +37,6 @@ describe("jobStartBlock scope", () => {
   });
 });
 
-describe("JOB_START_CONFIRM", () => {
-  it("gives every confirm-started job its dialog copy", () => {
-    const confirmable = JOB_TYPES.filter(isConfirmableJobType);
-    expect(confirmable).toContain("strip_metadata");
-
-    // Restoring lists the captions it would change, so both backup jobs open a dialog instead.
-    expect(confirmable).not.toContain("backup_captions");
-    expect(confirmable).not.toContain("restore_captions");
-
-    // `confirm` is optional, so a confirm job could reach the dialog empty.
-    for (const type of confirmable) {
-      const copy = JOB_START_CONFIRM[type];
-      expect(copy?.title).toBeTruthy();
-      expect(copy?.confirmLabel).toBeTruthy();
-      expect(copy?.description()).toBeTruthy();
-    }
-  });
-});
-
 describe("JOB_GROUPS", () => {
   it("lists every job once in menu order", () => {
     const grouped = JOB_GROUPS.flatMap((group) => group.types);
@@ -78,8 +50,8 @@ describe("JOB_GROUPS", () => {
     const byId = Object.fromEntries(JOB_GROUPS.map((group) => [group.id, group.types]));
 
     expect(byId.captions).toEqual([
-      "set_captions",
       "auto_caption",
+      "set_captions",
       "replace_captions",
       "edit_captions",
     ]);
@@ -98,14 +70,5 @@ describe("JOB_GROUPS", () => {
       "restore_captions",
     ]);
     expect(byId.integrations).toEqual(["comfy_run", "comfy_showcase"]);
-  });
-});
-
-describe("jobStepDescriptionFor", () => {
-  it("leaves out new files for ComfyUI, since a step only edits", () => {
-    expect(jobStepDescriptionFor("comfy_run")).toBe(
-      "Edit files for review with a ComfyUI workflow.",
-    );
-    expect(jobStepDescriptionFor("resize")).toBe(JOB_TYPE_META.resize.menuDescription);
   });
 });

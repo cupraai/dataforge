@@ -14,8 +14,6 @@ import { useNotify } from "@/shared/notifications/notifications";
 interface UseGallerySelectionActionsOptions {
   /** Without one, as in the Starred gallery, the picker starts at the first file's folder. */
   currentFolder: string | undefined;
-  /** Names the scope in the dialogs; the folder's name by default. */
-  scopeLabel?: string;
   visibleSelectedPaths: ReadonlySet<string>;
   visibleSelectedCount: number;
   onDeleted: (paths: string[]) => void | Promise<void>;
@@ -25,7 +23,6 @@ interface UseGallerySelectionActionsOptions {
 
 export function useGallerySelectionActions({
   currentFolder,
-  scopeLabel,
   visibleSelectedPaths,
   visibleSelectedCount,
   onDeleted,
@@ -147,7 +144,6 @@ export function useGallerySelectionActions({
       startTransferFor,
       overlay: {
         currentFolder: transferOrigin,
-        scopeLabel,
         selectedCount: visibleSelectedCount,
         transferPath: transferTarget,
         transferPicker,
@@ -155,7 +151,6 @@ export function useGallerySelectionActions({
         transferring,
         deleteConfirmOpen,
         deletePaths,
-        deletesSelection: deleteTarget === null,
         deleting,
         onCloseTransferPicker: transfer.closeTransferPicker,
         onSelectDestination: transfer.selectDestination,
@@ -172,7 +167,6 @@ export function useGallerySelectionActions({
       confirmDelete,
       deleteConfirmOpen,
       deletePaths,
-      deleteTarget,
       deleting,
       notifyCopyCaptionFailed,
       openDeleteConfirm,
@@ -184,7 +178,6 @@ export function useGallerySelectionActions({
       transfer.closeTransferPicker,
       transfer.confirmOverwrite,
       transfer.selectDestination,
-      scopeLabel,
       transferOrigin,
       transferPicker,
       transferTarget,

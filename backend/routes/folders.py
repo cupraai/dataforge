@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query
 
+from file_trash import trash_available
 from filesystem import (
     FolderExplorerError,
     create_subfolder,
@@ -7,6 +8,7 @@ from filesystem import (
     get_home_folder,
     list_child_folders,
     list_folder_roots,
+    normalize_user_path,
     open_folder_in_file_manager,
     rename_empty_folder,
 )
@@ -26,6 +28,7 @@ from schemas import (
     FolderFavoritesResponse,
     FolderOpenResponse,
     FolderRootsResponse,
+    FolderTrashResponse,
     RenameResponse,
 )
 
@@ -36,6 +39,15 @@ router = APIRouter()
 def folder_roots() -> FolderRootsResponse:
     home = get_home_folder()
     return FolderRootsResponse(home=str(home), roots=list_folder_roots())
+
+
+@router.get("/folders/trash", response_model=FolderTrashResponse)
+def folder_trash(
+    path: list[str] = Query(..., description="Folders files are deleted from", max_length=100),
+) -> FolderTrashResponse:
+    """Whether what is deleted there can be brought back."""
+    folders = [normalize_user_path(folder) for folder in path]
+    return FolderTrashResponse(deletes_to_trash=all(map(trash_available, folders)))
 
 
 @router.get("/folders/children", response_model=FolderChildrenResponse)

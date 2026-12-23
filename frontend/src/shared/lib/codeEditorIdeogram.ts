@@ -4,17 +4,7 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { syntaxTree } from "@codemirror/language";
-import { RangeSetBuilder, type Extension } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  WidgetType,
-  type DecorationSet,
-  type ViewUpdate,
-} from "@codemirror/view";
-import { ideogramElementRanges } from "@/shared/lib/codeEditorIdeogramMarkers";
+import type { Extension } from "@codemirror/state";
 import {
   completeTree,
   propertyName,
@@ -25,79 +15,18 @@ import {
   CAPTION_KEYS,
   DESCRIPTION_KEY,
   ELEMENT_KEYS,
+  ELEMENT_TYPES,
   INSTRUCTION_KEY,
   INSTRUCTION_KEYS,
   INSTRUCTION_LIST_KEYS,
   INSTRUCTION_LISTS,
   LAYOUT_KEY,
   LAYOUT_KEYS,
+  MEDIUMS,
   STYLE_KEY,
   STYLE_KEYS,
 } from "@/shared/lib/ideogramCaption";
 
-const HEX_STRING = /^"#[0-9a-fA-F]{6}"$/;
-
-class ColorSwatch extends WidgetType {
-  constructor(readonly color: string) {
-    super();
-  }
-
-  override eq(other: ColorSwatch): boolean {
-    return other.color === this.color;
-  }
-
-  override toDOM(): HTMLElement {
-    const swatch = document.createElement("span");
-    swatch.className = "cm-color-swatch";
-    // The caption's own colour, as Ideogram reads it.
-    swatch.style.setProperty("--swatch-color", this.color);
-    swatch.setAttribute("aria-hidden", "true");
-    return swatch;
-  }
-}
-
-function colorSwatches(view: EditorView): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  const tree = syntaxTree(view.state);
-  for (const { from, to } of view.visibleRanges) {
-    tree.iterate({
-      from,
-      to,
-      enter(node) {
-        if (node.name !== "String") return;
-        const text = view.state.sliceDoc(node.from, node.to);
-        if (!HEX_STRING.test(text)) return;
-        const swatch = new ColorSwatch(text.slice(1, -1));
-        builder.add(node.from, node.from, Decoration.widget({ widget: swatch, side: -1 }));
-      },
-    });
-  }
-  return builder.finish();
-}
-
-/** A small square of each `#RRGGBB` colour in the caption, before its string. */
-const ideogramColorSwatches = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-
-    constructor(view: EditorView) {
-      this.decorations = colorSwatches(view);
-    }
-
-    update(update: ViewUpdate) {
-      if (
-        update.docChanged ||
-        update.viewportChanged ||
-        syntaxTree(update.startState) !== syntaxTree(update.state)
-      ) {
-        this.decorations = colorSwatches(update.view);
-      }
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
-
-const MEDIUMS = ["photograph", "illustration", "3d_render", "painting", "graphic_design"];
 /** Paths as {@link container} spells them: the keys leading to an object, `[]` for a list item. */
 const ELEMENT_PATH = `${LAYOUT_KEY}/elements/[]`;
 const entryPath = (list: string) => `${INSTRUCTION_KEY}/${list}/[]`;
@@ -121,7 +50,7 @@ function rootKeys(present: Set<string>): readonly string[] {
 
 const VALUES_BY_KEY: Record<string, { path: string; values: readonly string[] }[]> = {
   type: [
-    { path: ELEMENT_PATH, values: ["obj", "text"] },
+    { path: ELEMENT_PATH, values: ELEMENT_TYPES },
     ...INSTRUCTION_LIST_KEYS.map((list) => ({
       path: entryPath(list),
       values: INSTRUCTION_LISTS[list].types,
@@ -269,37 +198,3 @@ export const ideogramCompletion: Extension = autocompletion({
   closeOnBlur: true,
   icons: false,
 });
-
-/** Which element the cursor is in, by its place in `elements`; `null` outside one or unfocused. */
-export function activeIdeogramElement(
-  ranges: readonly { from: number; to: number }[],
-  pos: number,
-): number | null {
-  const index = ranges.findIndex((range) => pos > range.from && pos < range.to);
-  return index < 0 ? null : index;
-}
-
-/**
- * Tells the latest `onChange` which element the cursor is in while the editor has focus; a
- * ref, so one listener lasts the editor's life.
- */
-export function ideogramActiveElement(onChange: {
-  readonly current: ((index: number | null) => void) | undefined;
-}): Extension {
-  let last: number | null = null;
-  return EditorView.updateListener.of((update) => {
-    if (!update.docChanged && !update.selectionSet && !update.focusChanged) return;
-    const { state } = update;
-    let next: number | null = null;
-    if (update.view.hasFocus) {
-      const ranges = ideogramElementRanges(completeTree(state), state.doc.toString());
-      next = activeIdeogramElement(ranges, state.selection.main.head);
-    }
-    if (next === last) return;
-    last = next;
-    onChange.current?.(next);
-  });
-}
-
-/** Swatches and completion for an Ideogram caption. */
-export const ideogramEditing: Extension = [ideogramColorSwatches, ideogramCompletion];

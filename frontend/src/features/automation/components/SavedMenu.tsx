@@ -4,7 +4,7 @@ import { formatApiError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconBookmark, iconBookmarkPlus, iconChevronDown, iconTrash2 } from "@/shared/icons";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Button } from "@/shared/ui/Button";
 import { TextInput } from "@/shared/ui/Field";
@@ -167,12 +167,12 @@ export function SavedMenu<Response, Entry extends { name: string }>({
        -- catches Escape from the trigger and panel */
     <div ref={rootRef} className="saved-menu" onKeyDown={handleKeyDown}>
       <Button
-        icon={iconBookmark}
+        variant="text"
         iconEnd={iconChevronDown}
         disabled={disabled}
         {...triggerProps}
         aria-haspopup="dialog"
-        size="xs"
+        size="sm"
       >
         {triggerLabel}
       </Button>
@@ -181,7 +181,7 @@ export function SavedMenu<Response, Entry extends { name: string }>({
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         className="saved-menu__panel"
         placement={placement}

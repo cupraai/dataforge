@@ -16,8 +16,8 @@ describe("CreateFolderDialog", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("Folder name"), "  Landscapes  ");
-    await user.click(screen.getByRole("button", { name: "Create folder" }));
+    await user.type(screen.getByLabelText("Name"), "  Landscapes  ");
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(onConfirm).toHaveBeenCalledWith("Landscapes");
   });
@@ -46,12 +46,12 @@ describe("CreateFolderDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Create folder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
 
-    await user.type(screen.getByLabelText("Folder name"), "Landscapes");
+    await user.type(screen.getByLabelText("Name"), "Landscapes");
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Create folder" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
     });
   });
 });

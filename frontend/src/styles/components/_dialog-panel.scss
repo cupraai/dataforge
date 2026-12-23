@@ -28,18 +28,18 @@
 
 .dialog-panel {
   &--enter {
-    animation: dialog-panel-enter var(--duration-moderate) var(--ease-emphasized);
+    animation: dialog-panel-enter var(--duration-move) var(--ease);
   }
 
   // `both` holds the end frame so the panel cannot flash back before unmount on `animationend`.
   &--exit {
-    animation: dialog-panel-exit var(--duration-fast) var(--ease-exit) both;
+    animation: dialog-panel-exit var(--duration-quick) var(--ease) both;
   }
 }
 
 // Two classes: each `__backdrop` rule sets the entrance, and several load after this file.
 .dialog-backdrop.dialog-backdrop--exit {
-  animation: dialog-backdrop-exit var(--duration-fast) var(--ease-exit) both;
+  animation: dialog-backdrop-exit var(--duration-quick) var(--ease) both;
 }
 
 // A closed dialog's inert copy (`dialogExitGhost.ts`), playing the exit over whatever follows. A

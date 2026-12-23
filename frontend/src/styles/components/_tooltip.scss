@@ -14,7 +14,7 @@
     color: var(--on-ink);
     font-size: var(--text-xs);
     font-weight: var(--font-normal);
-    line-height: 1rem;
+    --line: 1rem;
     text-align: center;
     white-space: normal;
     // File names joined by `_` hold no break opportunity and would run past the bubble.
@@ -22,7 +22,7 @@
     pointer-events: none;
     // Animation, not transition: the bubble mounts on show, so nothing precedes it. No fill mode on
     // the way in: a tab that never runs the animation must still show the tooltip.
-    animation: tooltip-in var(--duration-fast) var(--ease-standard);
+    animation: tooltip-in var(--duration-quick) var(--ease);
 
     .kbd {
       border-color: transparent;

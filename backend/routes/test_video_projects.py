@@ -131,6 +131,21 @@ class ProjectEndpointTests(unittest.TestCase):
             self.assertEqual(drawn.call_args_list[0].args[1], sound)
             self.assertEqual(drawn.call_args_list[1].args[1], backup_path_for(sound))
 
+    def test_the_filmstrip_of_an_edited_clip_can_show_its_original(self) -> None:
+        """The video edit trims against the original."""
+        with TempMediaFolder() as root:
+            clip = write_video(root, "clip.mp4")
+            write_video(root, "before.mp4").replace(backup_path_for(clip))
+            query = f"path={quote(str(clip))}&end=1&count=2&height=32"
+
+            with patch("routes.video_projects.filmstrip", return_value=clip) as drawn:
+                client.get(f"/api/video-projects/filmstrip?{query}")
+                client.get(f"/api/video-projects/filmstrip?{query}&original=1")
+
+            self.assertEqual(
+                [call.args[1] for call in drawn.call_args_list], [clip, backup_path_for(clip)]
+            )
+
 
 class TitleEndpointTests(unittest.TestCase):
     def test_a_title_renders_as_a_canvas_sized_png(self) -> None:

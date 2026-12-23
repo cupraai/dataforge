@@ -2,23 +2,19 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { closeCodeEditorSearchPanel } from "./codeEditorSearch";
 
 describe("closeCodeEditorSearchPanel", () => {
-  it("returns false when no search panel is open", () => {
+  it("returns false when no find bar is open", () => {
     const root = document.createElement("div");
     expect(closeCodeEditorSearchPanel(root)).toBe(false);
     expect(closeCodeEditorSearchPanel(null)).toBe(false);
   });
 
-  it("clicks the search panel close control and returns true", () => {
+  it("closes an open find bar", () => {
     const root = document.createElement("div");
-    root.innerHTML = `
-      <div class="cm-panel cm-search">
-        <button name="close" type="button">×</button>
-      </div>
-    `;
-    const closeButton = root.querySelector("button") as HTMLButtonElement;
-    const click = vi.spyOn(closeButton, "click");
+    root.innerHTML = '<div role="search"><button type="button" data-find-close></button></div>';
+    const close = vi.fn<() => void>();
+    root.querySelector("button")!.addEventListener("click", close);
 
     expect(closeCodeEditorSearchPanel(root)).toBe(true);
-    expect(click).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   });
 });

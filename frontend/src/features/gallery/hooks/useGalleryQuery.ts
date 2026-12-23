@@ -303,6 +303,7 @@ export function useGalleryQuery(
         imageCount: countMediaType(items, "image"),
         videoCount: countMediaType(items, "video"),
         audioCount: countMediaType(items, "audio"),
+        totalCount: items.length,
       }),
     [
       filterMatchedItems.length,

@@ -69,13 +69,12 @@ $remove-size: 1.125rem;
     padding: 0.1875rem 0.4375rem;
     border-radius: var(--radius-sm);
     background: var(--bg-elevated);
-    box-shadow: var(--elevation-2);
     color: var(--text);
     font-size: var(--text-2xs);
     font-weight: var(--font-semibold);
     letter-spacing: 0.02em;
-    // Stated, not inherited: a host that collapses line-height leaves the background around padding.
-    line-height: normal;
+    // Stated, not inherited: a host with a collapsed line leaves the background around padding.
+    --line: var(--leading-tight);
     white-space: nowrap;
     pointer-events: none;
     // Screen-aligns the readout, then insets it past the corner handle.
@@ -96,12 +95,11 @@ $remove-size: 1.125rem;
     border: 0;
     border-radius: 50%;
     background: var(--bg-elevated);
-    box-shadow: var(--elevation-2);
     color: var(--text-muted);
     transform: var(--mask-remove-transform, none)
       translate(calc(-100% - #{$chip-inset}), $chip-inset);
     transform-origin: 0 0;
-    @include icon-scope-sm;
+    @include icon-scope-xs;
     --icon-size: 0.625rem;
     cursor: pointer;
 

@@ -2,10 +2,10 @@ import type { AutomationActions } from "@/features/automation/lib/automationActi
 import { reviewScopeSuffix } from "@/features/gallery/lib/reviewScope";
 import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
 import {
-  iconBadgeCheck,
+  iconOctagonAlert,
   iconCopyCheck,
-  iconMessageWarning,
-  iconSquareExclamationPoint,
+  iconMessageSquareWarning,
+  iconSquareSplitHorizontal,
   type AppIcon,
 } from "@/shared/icons";
 import type { Job } from "@/shared/types";
@@ -56,7 +56,7 @@ export function jobReviewFollowUps(
   if (issueCount > 0 && actions.onResolveIssues && ISSUE_JOB_TYPES.has(job.job_type)) {
     followUps.push({
       label: `Review ${plural(issueCount, "issue")}${within}`,
-      icon: iconMessageWarning,
+      icon: iconMessageSquareWarning,
       onClick: actions.onResolveIssues,
     });
   }
@@ -74,7 +74,7 @@ export function jobReviewFollowUps(
   if (qualityCount > 0 && actions.onReviewQuality && job.job_type === "check_quality") {
     followUps.push({
       label: `Review ${plural(qualityCount, "flagged file")}${within}`,
-      icon: iconBadgeCheck,
+      icon: iconOctagonAlert,
       onClick: actions.onReviewQuality,
     });
   }
@@ -86,7 +86,7 @@ export function jobReviewFollowUps(
   ) {
     followUps.push({
       label: `Review ${plural(candidateCount, "candidate")}${within}`,
-      icon: iconSquareExclamationPoint,
+      icon: iconSquareSplitHorizontal,
       onClick: actions.onReviewCandidates,
     });
   }

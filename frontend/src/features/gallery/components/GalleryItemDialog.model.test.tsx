@@ -57,7 +57,7 @@ const INFO: ModelInfoResponse = {
   software: "ai-toolkit 0.7.0",
 };
 
-function renderDialog(item: GalleryItem) {
+function renderDialog(item: GalleryItem, onShowcaseModel?: () => void) {
   return renderWithProviders(
     <GalleryItemDialog
       items={[item]}
@@ -68,6 +68,8 @@ function renderDialog(item: GalleryItem) {
       onCaptionSaved={vi.fn<(path: string, update: CaptionSaveResponse) => void>()}
       currentFolder={HOME_PATH}
       hasCaptionBackup
+      onShowcaseModel={onShowcaseModel}
+      onFocusViewChange={vi.fn<(focus: boolean) => void>()}
     />,
   );
 }
@@ -85,23 +87,19 @@ describe("GalleryItemDialog for a model file", () => {
 
     renderDialog(modelItem());
 
-    const dialog = await screen.findByRole("dialog", {
+    const dialog = await screen.findByRole("complementary", {
       name: "Viewing subject_000001500.safetensors",
     });
-    const facts = await within(dialog).findByRole("group", {
-      name: "Model details for subject_000001500.safetensors",
+    const trigger = await within(dialog).findByRole("button", {
+      name: "Copy the trigger word ohwx",
     });
-    expect(within(facts).getByText("subject_lora")).toBeInTheDocument();
-    const badges = within(within(facts).getByRole("list", { name: "Model type" })).getAllByRole(
-      "listitem",
-    );
-    expect(badges.map((badge) => badge.textContent)).toEqual(["LoRA", "qwen_image", "BF16"]);
+    expect(trigger).toBeInTheDocument();
+    const facts = within(dialog).getByLabelText("Model details");
+    expect(within(facts).getByText("Kind").nextSibling).toHaveTextContent("LoRA");
+    expect(within(facts).getByText("Architecture").nextSibling).toHaveTextContent("qwen_image");
     expect(within(facts).getByText("Rank").nextSibling).toHaveTextContent("16");
     expect(within(facts).getByText("Step").nextSibling).toHaveTextContent("1,500");
     expect(within(facts).getByText("Parameters").nextSibling).toHaveTextContent("18.9M");
-    expect(
-      within(facts).getByRole("button", { name: "Copy the trigger word ohwx" }),
-    ).toBeInTheDocument();
 
     // A JSON value stays one line until opened.
     const metadata = within(dialog).getByRole("region", {
@@ -144,16 +142,27 @@ describe("GalleryItemDialog for a model file", () => {
     });
   });
 
-  it("draws the listed kind before the header is read", async () => {
+  it("names the listed kind before the header is read", async () => {
     fetchModelInfoMock.mockReturnValue(new Promise(() => {}));
 
     renderDialog(modelItem({ model_kind: "text_encoder" }));
 
-    const facts = await screen.findByRole("group", {
-      name: "Model details for subject_000001500.safetensors",
-    });
-    // The workflow map's CLIP hue.
-    expect(facts).toHaveClass("model-tone--clip");
+    expect(await screen.findByText(/^Text encoder · /)).toBeInTheDocument();
+  });
+
+  it("offers a showcase for a LoRA only", async () => {
+    const user = userEvent.setup();
+    const onShowcase = vi.fn<() => void>();
+    fetchModelInfoMock.mockReturnValue(new Promise(() => {}));
+
+    const { unmount } = renderDialog(modelItem({ model_kind: "lora" }), onShowcase);
+    await user.click(await screen.findByRole("button", { name: "Showcase..." }));
+    expect(onShowcase).toHaveBeenCalledOnce();
+    unmount();
+
+    renderDialog(modelItem({ model_kind: "vae" }), onShowcase);
+    expect(await screen.findByText(/^VAE · /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Showcase..." })).not.toBeInTheDocument();
   });
 
   it("says why when the header cannot be read", async () => {

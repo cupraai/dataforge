@@ -8,7 +8,6 @@ const SCROLL_LOCK_CLASSES = [
   "dialog-open",
   "training-sample-dialog-open",
   "quick-action-open",
-  "settings-dialog-open",
   "video-editor-open",
 ] as const;
 

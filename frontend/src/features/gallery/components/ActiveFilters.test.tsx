@@ -113,7 +113,7 @@ describe("ActiveFilters", () => {
     );
 
     expect(screen.getByRole("button", { name: /^Remove caption length range:/ })).toHaveTextContent(
-      "< 256 chars",
+      "< 256 characters",
     );
   });
 });

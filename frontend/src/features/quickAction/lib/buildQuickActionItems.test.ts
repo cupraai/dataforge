@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { folderLeafName } from "@/features/folder/lib/folderPath";
 import {
-  iconFilter,
+  iconListFilter,
   iconFilterX,
-  iconPencilLine,
-  iconSquareExclamationPoint,
+  iconTextCursorInput,
+  iconSquareSplitHorizontal,
   iconTrash2,
 } from "@/shared/icons";
 import type { ExternalJob, Job, SidecarKind, Workflow } from "@/shared/types";
 import { externalJob as makeExternalJob } from "@/test/fixtures";
-import type { QuickActionItem, QuickActionSection } from "../types";
+import type { QuickActionItem } from "../types";
 import {
   buildSettleAllCandidatesItems,
   buildAppCommandItems,
@@ -35,7 +35,7 @@ import {
   type SelectionCommandOptions,
   type SidecarSweepOptions,
 } from "./buildQuickActionItems";
-import { flattenGroups, orderQuickActionItems, rankQuickActionItems } from "./quickActionResults";
+import { orderQuickActionItems, rankQuickActionItems } from "./quickActionResults";
 import {
   SORT_OPTIONS,
   type FileFilter,
@@ -49,21 +49,8 @@ import {
 } from "@/features/settings/lib/settingsSections";
 import type { GalleryDisplayMode, ThemePreference } from "@/shared/types";
 
-function sections(overrides: Partial<Record<QuickActionSection, QuickActionItem[]>> = {}) {
-  return {
-    run: [],
-    commands: [],
-    filters: [],
-    subfolders: [],
-    recentFolders: [],
-    favorites: [],
-    jobs: [],
-    ...overrides,
-  };
-}
-
 function idsFor(items: QuickActionItem[], query: string) {
-  return flattenGroups(rankQuickActionItems(items, query)).map((item) => item.id);
+  return rankQuickActionItems(items, query).map((item) => item.id);
 }
 
 function navigationItems(
@@ -176,7 +163,7 @@ describe("buildFolderCommandItems", () => {
     const items = buildFolderCommandItems({ ...options, onRenameFolder });
     expect(idsFor(items, "relabel")).toEqual(["cmd:rename-folder"]);
     const row = items.find((item) => item.id === "cmd:rename-folder");
-    expect(row?.icon).toBe(iconPencilLine);
+    expect(row?.icon).toBe(iconTextCursorInput);
     row?.run();
     expect(onRenameFolder).toHaveBeenCalledOnce();
   });
@@ -256,9 +243,9 @@ describe("buildViewCommandItems", () => {
     const display = items.filter((item) => item.id.startsWith("cmd:display:"));
 
     expect(display.map((item) => [item.label, Boolean(item.disabled)])).toEqual([
-      ["Show large cards", true],
-      ["Show small cards", false],
-      ["Show a list", false],
+      ["View: Cards", true],
+      ["View: Pictures only", false],
+      ["View: List", false],
     ]);
     display[2].run();
     expect(onDisplayModeChange).toHaveBeenCalledWith("list");
@@ -551,15 +538,15 @@ describe("buildSettleAllCandidatesItems", () => {
 
     expect(accept).toMatchObject({
       id: "cmd:accept-all-candidates",
-      section: "commands",
+      section: "review",
       label: "Accept all staged candidates",
       detail: "4 candidates waiting",
-      icon: iconSquareExclamationPoint,
+      icon: iconSquareSplitHorizontal,
       disabled: false,
     });
     expect(remove).toMatchObject({
       id: "cmd:delete-all-candidates",
-      section: "commands",
+      section: "review",
       label: "Delete all staged candidates",
       detail: "4 candidates waiting",
       icon: iconTrash2,
@@ -755,17 +742,17 @@ describe("buildFilterItems", () => {
     ]);
 
     const byId = new Map(rows.map((item) => [item.id, item]));
-    expect(byId.get("filter:mediaType:video")?.label).toBe("Videos and GIFs");
-    expect(byId.get("filter:caption:uncaptioned")?.label).toBe("Missing caption");
-    expect(byId.get("filter:file:candidates")?.label).toBe("ComfyUI candidates");
-    expect(byId.get("filter:file:not-watermarked")?.label).toBe("Files not watermarked");
+    expect(byId.get("filter:mediaType:video")?.label).toBe("Filter: Videos and GIFs");
+    expect(byId.get("filter:caption:uncaptioned")?.label).toBe("Filter: Missing caption");
+    expect(byId.get("filter:file:candidates")?.label).toBe("Filter: ComfyUI candidates");
+    expect(byId.get("filter:file:not-watermarked")?.label).toBe("Filter: Files not watermarked");
     expect(byId.get("filter:mediaType:image")?.detail).toBe("Media type · 6 files");
     expect(byId.get("filter:caption:issue")?.detail).toBe("Caption status · 1 file");
     expect(byId.get("filter:file:duplicates")).toMatchObject({
       detail: "Files · 0 files",
       disabled: false,
     });
-    expect(rows.slice(0, -1).every((item) => item.icon === iconFilter)).toBe(true);
+    expect(rows.slice(0, -1).every((item) => item.icon === iconListFilter)).toBe(true);
     expect(rows.at(-1)?.icon).toBe(iconFilterX);
 
     byId.get("filter:mediaType:video")?.run();
@@ -1003,15 +990,15 @@ describe("buildJobItems", () => {
       quickActionJobFolderId(folder),
       quickActionJobFolderId(folder),
     ]);
-    expect(orderQuickActionItems(sections({ jobs: items }))).toHaveLength(1);
+    expect(orderQuickActionItems(items)).toHaveLength(1);
   });
 
   it("keeps the newest run's outcome on the row that survives", () => {
     const items = buildJobItems([job("j1", folder), job("j2", folder)], [], vi.fn());
-    const [surviving] = orderQuickActionItems(sections({ jobs: items }));
+    const [surviving] = orderQuickActionItems(items);
 
     expect(surviving.label).toBe("gts_dataset");
-    expect(surviving.detail).toBe("Auto-caption · Completed");
+    expect(surviving.end).toBe("Auto-caption · Done");
   });
 
   it("keeps its job row alongside a folder row so job status and trainer stay searchable", () => {
@@ -1022,9 +1009,9 @@ describe("buildJobItems", () => {
     );
     const jobs = buildJobItems([job("j1", folder)], [], onNavigate);
 
-    const ordered = orderQuickActionItems(sections({ subfolders, jobs }));
+    const ordered = orderQuickActionItems([...subfolders, ...jobs]);
 
-    expect(ordered.map((item) => item.section)).toEqual(["subfolders", "jobs"]);
+    expect(ordered.map((item) => item.searchOnly ?? false)).toEqual([false, true]);
     expect(idsFor(ordered, "auto-caption")).toEqual([quickActionJobFolderId(folder)]);
   });
 
@@ -1039,21 +1026,21 @@ describe("buildJobItems", () => {
 
   it("lets a live training run stand for the folder over a finished local job", () => {
     const items = buildJobItems([job("j1", folder)], [externalJob("ostris-1", folder)], vi.fn());
-    const [surviving] = orderQuickActionItems(sections({ jobs: items }));
+    const [surviving] = orderQuickActionItems(items);
 
-    expect(surviving.detail).toBe("AI-Toolkit · Running");
+    expect(surviving.end).toBe("AI-Toolkit · Running");
   });
 
   it("matches its folder name, and nothing the row does not show", () => {
     const nested = "C:\\Data\\ml\\gts_dataset";
     const items = buildJobItems([job("j1", nested)], [externalJob("ostris-1", nested)], vi.fn());
-    const rows = orderQuickActionItems(sections({ jobs: items }));
+    const rows = orderQuickActionItems(items);
 
     expect(items.every((item) => item.keywords === undefined)).toBe(true);
     // "ml" and the ostris run name sit in the path and the job record, never on the row.
     expect(rankQuickActionItems(rows, "ml")).toEqual([]);
     expect(rankQuickActionItems(rows, "run-ostris-1")).toEqual([]);
-    expect(flattenGroups(rankQuickActionItems(rows, "gts"))).toHaveLength(1);
+    expect(rankQuickActionItems(rows, "gts")).toHaveLength(1);
   });
 
   it("keeps selection commands available in the Starred gallery when folder is null", () => {

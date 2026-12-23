@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CreationTimelineChart } from "@/features/gallery/components/CreationTimelineChart";
 import {
   computeDatasetStats,
@@ -11,7 +11,8 @@ import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { isVideo } from "@/features/gallery/lib/itemKind";
 import { hasQualityFindings } from "@/features/gallery/lib/quality";
 import { rangeValue, type GalleryRange, type RangeAxis } from "@/features/gallery/lib/query";
-import { galleryItemThumbnailPreviewUrl } from "@/features/gallery/lib/thumbnail";
+import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
+import { useDraftThreshold } from "@/features/settings/hooks/useDraftThreshold";
 import { formatCount } from "@/shared/lib/format";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import type { GalleryItem } from "@/shared/types";
@@ -20,7 +21,7 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { RangeChart, type ChartRange } from "@/shared/ui/RangeChart";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { SizeMap, type SizeMapBucket } from "@/shared/ui/SizeMap";
-import { Strip, type StripTick } from "@/shared/ui/Strip";
+import { Strip } from "@/shared/ui/Strip";
 
 const CREATION_GROUPING_KEY = "stats-creation-grouping";
 const CREATION_GROUPING_OPTIONS = [
@@ -33,7 +34,6 @@ const CAPTION_LEN_BINS_SHORT = [0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 40
 const CAPTION_LEN_BINS_MEDIUM = [0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800] as const;
 const CAPTION_LEN_BINS_LONG = [0, 120, 240, 360, 480, 600, 720, 840, 960, 1080, 1200] as const;
 const DURATION_BINS = [0, 1, 2, 4, 7, 10, 15, 30, 60] as const;
-const DRAFT_THRESHOLD = 160;
 const ONE_MP_THRESHOLD = 943_718;
 
 function captionLengthBins(maxLength: number): readonly number[] {
@@ -87,6 +87,7 @@ export function FolderStatisticsView({
     [items, creationGrouping, creationPeriod],
   );
 
+  const draftThreshold = useDraftThreshold();
   const derived = useMemo(() => {
     const captionLengths: number[] = [];
     const durations: number[] = [];
@@ -99,7 +100,9 @@ export function FolderStatisticsView({
       const len = rangeValue(item, "caption_length");
       if (len != null && item.description) {
         captionLengths.push(len);
-        if (len <= DRAFT_THRESHOLD) shortDrafts += 1;
+        // No job takes audio, so its caption is never expanded as a draft.
+        const expandable = item.media_type !== "audio";
+        if (expandable && draftThreshold !== null && len <= draftThreshold) shortDrafts += 1;
       }
       if (
         isResolvableIssueItem(item) ||
@@ -120,28 +123,7 @@ export function FolderStatisticsView({
     }
 
     return { captionLengths, durations, dimensions, shortDrafts, withFindings, belowOneMp };
-  }, [items]);
-
-  const mapTick = useCallback((item: GalleryItem): StripTick => {
-    const len = item.description ? item.description.length : 0;
-    const attn = isResolvableIssueItem(item) || hasQualityFindings(item) || isDuplicateItem(item);
-    const cand = isCandidateItem(item);
-    const tone = attn ? "attn" : cand ? "cand" : len > 0 ? "ok" : "none";
-    const detail = attn
-      ? "Has findings"
-      : cand
-        ? "Pending candidate"
-        : len > 0
-          ? `${formatCount(len)} characters`
-          : "No caption";
-    return {
-      height: len > 0 ? Math.min(1, Math.max(0.16, len / 400)) : 0,
-      tone,
-      name: item.name,
-      detail,
-      thumbnailUrl: galleryItemThumbnailPreviewUrl(item),
-    };
-  }, []);
+  }, [draftThreshold, items]);
 
   if (stats.total === 0) {
     return (
@@ -155,15 +137,17 @@ export function FolderStatisticsView({
     );
   }
 
-  const percent = Math.floor((stats.findings.captioned / stats.total) * 100);
-  const fullCaptions = Math.max(0, stats.findings.captioned - derived.shortDrafts);
+  const percent = Math.floor((stats.captioned / stats.total) * 100);
+  // Left empty until the limit is known, so no wrong split shows first.
+  const shortDrafts = draftThreshold === null ? null : derived.shortDrafts;
+  const fullCaptions = shortDrafts === null ? null : Math.max(0, stats.captioned - shortDrafts);
   const topWordPeak = stats.topWords[0]?.count ?? 1;
   const aspectRows: BarListRow[] = stats.aspectRatios
     .filter((bucket) => bucket.count > 0)
     .sort((a, b) => b.count - a.count)
     .slice(0, 8)
     .map((bucket) => ({ id: bucket.label, label: bucket.label, count: bucket.count }));
-  const formatRows: BarListRow[] = stats.mediaTypes.byExtension.map((bucket) => ({
+  const formatRows: BarListRow[] = stats.formats.map((bucket) => ({
     id: bucket.label,
     label: formatName(bucket.label),
     count: bucket.count,
@@ -183,7 +167,7 @@ export function FolderStatisticsView({
           <div className="folder-stats__hero">
             <h2 className="folder-stats__figure">{percent}%</h2>
             <p>
-              captioned: {formatCount(stats.findings.captioned)} of {formatCount(stats.total)}{" "}
+              captioned: {formatCount(stats.captioned)} of {formatCount(stats.total)}{" "}
               {stats.total === 1 ? "file" : "files"}
             </p>
           </div>
@@ -191,21 +175,21 @@ export function FolderStatisticsView({
           <ul className="folder-stats__legend">
             <li className="folder-stats__legend-item folder-stats__legend-item--tick">
               <i aria-hidden="true" />
-              <strong>{formatCount(fullCaptions)}</strong>
+              <strong>{fullCaptions !== null && formatCount(fullCaptions)}</strong>
               <span>Full captions</span>
             </li>
             <li className="folder-stats__legend-item folder-stats__legend-item--tick">
               <i aria-hidden="true" />
-              <strong>{formatCount(derived.shortDrafts)}</strong>
+              <strong>{shortDrafts !== null && formatCount(shortDrafts)}</strong>
               <span>Short drafts</span>
             </li>
             <li className="folder-stats__legend-item folder-stats__legend-item--dim">
               <i aria-hidden="true" />
-              <strong>{formatCount(stats.findings.missingCaption)}</strong>
+              <strong>{formatCount(stats.total - stats.captioned)}</strong>
               <button
                 type="button"
                 className="folder-stats__link"
-                disabled={stats.findings.missingCaption === 0}
+                disabled={stats.captioned === stats.total}
                 onClick={onShowUncaptioned}
               >
                 Without a caption
@@ -233,7 +217,7 @@ export function FolderStatisticsView({
           </header>
           <Strip
             items={items}
-            tick={mapTick}
+            tick={galleryItemToStripTick}
             height={72}
             label="Caption length and state of every file"
             onSeek={(index) => {
@@ -257,7 +241,7 @@ export function FolderStatisticsView({
               height={150}
               bins={captionLengthBins(stats.captionLength.max)}
               values={derived.captionLengths}
-              unit=" chars"
+              unit=" characters"
               value={null}
               onChange={(range) => {
                 if (range) onFilterRange("caption_length", toGalleryRange(range));
@@ -282,11 +266,11 @@ export function FolderStatisticsView({
         {derived.durations.length > 0 && (
           <section className="folder-stats__section">
             <header>
-              <h3>Video duration</h3>
+              <h3>Duration</h3>
               <p>Drag across the bars to filter clips by length.</p>
             </header>
             <RangeChart
-              label="Video duration"
+              label="Duration"
               height={140}
               bins={DURATION_BINS}
               values={derived.durations}

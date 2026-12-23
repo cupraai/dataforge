@@ -67,7 +67,7 @@ describe("CaptionEditor", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("checks spelling in the chosen language, with numbered, wrapped lines by default", () => {
+  it("checks spelling in the chosen language, with wrapped lines and no numbers by default", () => {
     const { container } = renderWithOptions(
       <CaptionEditor value="A red fox" onChange={vi.fn<(value: string) => void>()} />,
       { captionSpellcheckLanguage: "de" },
@@ -76,18 +76,26 @@ describe("CaptionEditor", () => {
     expect(content(container)).toHaveAttribute("spellcheck", "true");
     expect(content(container)).toHaveAttribute("lang", "de");
     expect(content(container)).toHaveClass("cm-lineWrapping");
+    expect(container.querySelector(".cm-gutters")).toBeNull();
+  });
+
+  it("numbers the lines when asked", () => {
+    const { container } = renderWithOptions(
+      <CaptionEditor value="A red fox" onChange={vi.fn<(value: string) => void>()} />,
+      { lineNumbers: true },
+    );
+
     expect(container.querySelector(".cm-lineNumbers")).toBeInTheDocument();
   });
 
-  it("turns spelling, line numbers, and wrapping off when asked", () => {
+  it("turns spelling and wrapping off when asked", () => {
     const { container } = renderWithOptions(
       <CaptionEditor value="A red fox" onChange={vi.fn<(value: string) => void>()} />,
-      { captionSpellcheck: false, lineNumbers: false, lineWrap: false },
+      { captionSpellcheck: false, lineWrap: false },
     );
 
     expect(content(container)).toHaveAttribute("spellcheck", "false");
     expect(content(container)).not.toHaveClass("cm-lineWrapping");
-    expect(container.querySelector(".cm-lineNumbers")).toBeNull();
   });
 
   it("leaves other editors' spelling alone", () => {

@@ -1,35 +1,18 @@
 import { useId } from "react";
+import { setThemePreference, useThemePreference } from "@/shared/theme/theme";
 import { classNames } from "@/shared/lib/classNames";
 import type { ThemePreference } from "@/shared/types";
 
-const OPTIONS: ReadonlyArray<{ value: ThemePreference; title: string; description: string }> = [
-  { value: "system", title: "System", description: "Match the OS" },
-  { value: "light", title: "Light", description: "Always light" },
-  { value: "dark", title: "Dark", description: "Always dark" },
+const OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
 ];
 
-function WindowSketch() {
-  return (
-    <span className="theme-option__window">
-      <span className="theme-option__bar" />
-      <span className="theme-option__side" />
-      <span className="theme-option__lines">
-        <span className="theme-option__line theme-option__line--accent" />
-        <span className="theme-option__line" />
-        <span className="theme-option__line theme-option__line--short" />
-      </span>
-    </span>
-  );
-}
-
-interface ThemePickerProps {
-  value: ThemePreference;
-  disabled: boolean;
-  onChange: (value: ThemePreference) => void;
-}
-
-export function ThemePicker({ value, disabled, onChange }: ThemePickerProps) {
+/** The color schemes as tiles, each with a small sketch of the app in it. */
+export function ThemePicker() {
   const name = useId();
+  const value = useThemePreference();
 
   return (
     <div className="theme-picker" role="radiogroup" aria-label="Color scheme">
@@ -44,30 +27,17 @@ export function ThemePicker({ value, disabled, onChange }: ThemePickerProps) {
             className="theme-option__input"
             value={option.value}
             checked={value === option.value}
-            disabled={disabled}
-            onChange={() => onChange(option.value)}
+            onChange={() => setThemePreference(option.value)}
           />
           <span
-            className={`theme-option__preview theme-option__preview--${option.value}`}
+            className={`theme-option__sketch theme-option__sketch--${option.value}`}
             aria-hidden="true"
           >
-            {option.value === "system" ? (
-              <>
-                <span className="theme-option__half theme-option__half--light">
-                  <WindowSketch />
-                </span>
-                <span className="theme-option__half theme-option__half--dark">
-                  <WindowSketch />
-                </span>
-              </>
-            ) : (
-              <WindowSketch />
-            )}
+            <i />
+            <i />
+            <i />
           </span>
-          <span className="theme-option__caption">
-            <span className="theme-option__title">{option.title}</span>
-            <span className="theme-option__description">{option.description}</span>
-          </span>
+          {option.label}
         </label>
       ))}
     </div>

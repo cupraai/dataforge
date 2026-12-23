@@ -1,72 +1,36 @@
-import {
-  iconFolder,
-  iconImage,
-  iconKeyboard,
-  iconLayoutGrid,
-  iconListChecks,
-  iconPencil,
-  type AppIcon,
-} from "@/shared/icons";
-import {
-  SHORTCUT_GROUPS,
-  SHORTCUTS,
-  type ShortcutDefinition,
-  type ShortcutGroup,
-} from "@/shared/lib/shortcuts";
+import { useId } from "react";
+import { SHORTCUT_LIST, type ShortcutListGroup } from "@/features/shortcuts/lib/shortcutList";
 import { Dialog } from "@/shared/ui/Dialog";
-import { Icon } from "@/shared/ui/Icon";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 
-const SHORTCUT_LIST: readonly ShortcutDefinition[] = Object.values(SHORTCUTS);
-
-// Ordered to balance the columns; the video editor lists its keys in its inspector.
-const LISTED_GROUPS: readonly { id: ShortcutGroup; icon: AppIcon }[] = [
-  { id: "global", icon: iconKeyboard },
-  { id: "folders", icon: iconFolder },
-  { id: "review", icon: iconListChecks },
-  { id: "selection", icon: iconLayoutGrid },
-  { id: "editors", icon: iconPencil },
-  { id: "viewer", icon: iconImage },
-];
-
-const GROUP_LABELS = Object.fromEntries(
-  SHORTCUT_GROUPS.map((group) => [group.id, group.label]),
-) as Record<ShortcutGroup, string>;
-
-interface ShortcutsDialogProps {
-  onClose: () => void;
+function Group({ title, rows }: ShortcutListGroup) {
+  const titleId = useId();
+  return (
+    <section className="shortcuts-dialog__group" aria-labelledby={titleId}>
+      <h3 id={titleId} className="shortcuts-dialog__title">
+        {title}
+      </h3>
+      <dl className="shortcuts-dialog__list">
+        {rows.map((row) => (
+          <div key={row.label} className="shortcuts-dialog__row">
+            <dt>{row.label}</dt>
+            <dd>
+              <ShortcutKeys shortcut={row} announce />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
 }
 
-export function ShortcutsDialog({ onClose }: ShortcutsDialogProps) {
+/** Every key of the app, by the place it works in. */
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Dialog
-      title="Keyboard shortcuts"
-      role="dialog"
-      panelClassName="shortcuts-dialog"
-      onClose={onClose}
-    >
+    <Dialog title="Keyboard shortcuts" panelClassName="shortcuts-dialog" onClose={onClose}>
       <div className="shortcuts-dialog__groups">
-        {LISTED_GROUPS.map((group) => (
-          <section
-            key={group.id}
-            className="shortcuts-dialog__group"
-            aria-label={GROUP_LABELS[group.id]}
-          >
-            <h3 className="shortcuts-dialog__group-label">
-              <Icon icon={group.icon} className="shortcuts-dialog__group-icon" />
-              {GROUP_LABELS[group.id]}
-            </h3>
-            <dl className="shortcuts-dialog__list">
-              {SHORTCUT_LIST.filter((shortcut) => shortcut.group === group.id).map((shortcut) => (
-                <div key={shortcut.label} className="shortcuts-dialog__row">
-                  <dt className="shortcuts-dialog__label">{shortcut.label}</dt>
-                  <dd className="shortcuts-dialog__keys">
-                    <ShortcutKeys shortcut={shortcut} announce />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+        {SHORTCUT_LIST.map((group) => (
+          <Group key={group.title} {...group} />
         ))}
       </div>
     </Dialog>

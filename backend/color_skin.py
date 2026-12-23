@@ -32,6 +32,9 @@ def _detector():
         import cv2
         import cv2.data
 
+        # detectMultiScale probes OpenCL even on CPU arrays; initializing an OpenCL ICD on a
+        # worker thread can deadlock Windows process exit during DLL teardown.
+        cv2.ocl.setUseOpenCL(False)
         path = cv2.data.haarcascades + "haarcascade_frontalface_alt2.xml"
         _local.cascade = cv2.CascadeClassifier(path)
         _local.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -42,8 +45,8 @@ def face_boxes(rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
     """``(x, y, width, height)`` of each face in an ``(h, w, 3)`` sRGB frame in 0..1."""
     import cv2
 
-    grey = cv2.cvtColor(np.round(rgb * 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
     cascade, clahe = _detector()
+    grey = cv2.cvtColor(np.round(rgb * 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
     side = max(16, round(FACE_MIN_SIDE * min(grey.shape)))
     found = cascade.detectMultiScale(
         clahe.apply(grey), FACE_SCALE_STEP, FACE_NEIGHBOURS, minSize=(side, side)

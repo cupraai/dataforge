@@ -31,7 +31,8 @@ Environment variables cover startup options and supply defaults for Settings; se
 | **Vision model > Server** | Connection and limits |
 | **Vision model > Sampling** | Separate profiles for thinking and for thinking off |
 | **Vision model > Media input** | Image and video budgets |
-| **Integrations** | ComfyUI URL, [generative fill](comfyui.md#generative-fill) model files, Quality steps, and Quality CFG, AI-Toolkit URL, and Fizgig URL |
+| **Integrations > Generation** | ComfyUI URL; [generative fill](comfyui.md#generative-fill) model files, Quality steps, and Quality CFG |
+| **Integrations > Training** | AI-Toolkit URL and Fizgig URL |
 | **Data > History** | Job and notification retention; **Delete all jobs**; **Clear** for recent folders, recent quick actions, per-folder job options, and per-folder display, sort, and filters |
 | **Data > Storage** | Thumbnail-cache size and limit; **Clear cache** |
 | **About > About** | Version, runtimes, GPU, and storage/config paths; **Copy diagnostics** |
@@ -42,9 +43,10 @@ Environment variables cover startup options and supply defaults for Settings; se
 
 **Saving and resetting**
 
-- **Save** applies edited fields without a restart.
-- **Value source.** Each field shows whether its value is saved, comes from the environment, or is the default. **Reset**, then **Save**, removes a saved value.
-- **Clear** actions apply immediately, even if you then cancel. They clear app history and cache, never dataset media or captions.
+- **Every change applies at once**, without a restart; a text field saves on `Enter` or when you leave it, and `Escape` takes back what you typed. A value DataForge refuses stays in the field with the reason.
+- **Value source.** Each field says whether its value is **Saved**, comes from **.env** (or the environment), or is the **Default**. The arrow beside **Saved** removes the saved value; groups of sliders share one **Reset**.
+- **Search** at the top left finds a setting by its name.
+- **Clear** actions remove app history and cache, never dataset media or captions.
 - **Running jobs.** A running AI job keeps the connection it started with. Finish or cancel it before retuning.
 
 ## Connect a vision model
@@ -54,7 +56,7 @@ Auto-caption and Verify captions need an OpenAI-compatible chat-completions serv
 1. Open **Settings > Vision model > Server**.
 2. Enter the API URL, including `/v1`, and a key if the server requires one. The default URL is `http://127.0.0.1:8888/v1`.
 3. Select **Test connection**. It tests the entered address and key and lists the model ids the server reports.
-4. Choose the server's model id, then **Save**. The default `Qwen/Qwen4-35B-A3B` is only an id, not a model download.
+4. Choose the server's model id. The default `Qwen/Qwen4-35B-A3B` is only an id, not a model download.
 5. Try **Auto-caption**, **Edit captions**, or **Verify captions** on a few files. Auto-caption also needs a [system prompt](user-guide.md#folder-instructions).
 
 - **Test connection** only checks the server's model list; it does not prove that image or audio input works.
@@ -291,7 +293,7 @@ For a setting that also appears in **Settings**, the first of these wins:
 
 - **Two `.env` files** are never merged.
 - **Restart.** Environment changes need a restart.
-- **Environment over saved.** To let an environment value win over a saved one, choose **Reset**, then **Save**, in Settings.
+- **Environment over saved.** To let an environment value win over a saved one, reset it in Settings.
 - **Validation.** Settings validates values before saving. A blank, malformed, or out-of-range environment value for a Settings field falls back to the default. An invalid path or bind address in an environment-only setting can stop the server from starting.
 - **Paths.** Default paths are relative to the project. A relative override resolves against the server's working directory, normally `backend/`, so prefer absolute paths.
 

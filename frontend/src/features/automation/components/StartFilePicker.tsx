@@ -8,7 +8,7 @@ import { useSearchPopup } from "@/shared/hooks/useSearchPopup";
 import { iconCheck, iconChevronDown, iconImage, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatDurationSeconds } from "@/shared/lib/format";
-import { DURATION_INSTANT_MS } from "@/shared/lib/motion";
+import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { ComfySourceKind, GalleryItem } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Icon } from "@/shared/ui/Icon";
@@ -267,7 +267,7 @@ export function StartFilePicker({ kind, value, items, disabled, onChange }: Star
         anchorRef={rootRef}
         floatingRef={panelRef}
         open={open}
-        exitDuration={DURATION_INSTANT_MS}
+        exitDuration={DURATION_QUICK_MS}
         id={menuId}
         className="start-file-picker__panel"
         role="dialog"

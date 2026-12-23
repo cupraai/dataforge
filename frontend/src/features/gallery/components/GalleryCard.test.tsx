@@ -123,7 +123,12 @@ describe("GalleryCard", () => {
       quality_findings: [],
     };
     const { container } = render(
-      <GalleryCard item={item} onSelect={vi.fn<(path: string) => void>()} captionLines={0} />,
+      <GalleryCard
+        badges="full"
+        item={item}
+        onSelect={vi.fn<(path: string) => void>()}
+        captionLines={0}
+      />,
     );
 
     const media = container.querySelector(".card__media");
@@ -178,7 +183,7 @@ describe("GalleryCard", () => {
   it("falls back to the caption status when there is no caption", () => {
     render(<GalleryCard item={uncaptionedItem} onSelect={vi.fn<(path: string) => void>()} />);
 
-    expect(screen.getByText("No caption file found")).toBeInTheDocument();
+    expect(screen.getByText("No caption")).toBeInTheDocument();
   });
 
   it("carries the display mode as a modifier so small cards can tighten", () => {
@@ -220,6 +225,7 @@ describe("GalleryCard", () => {
   it("pins state badges over the thumbnail in full badge mode", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...uncaptionedItem, has_issue_file: true }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -233,6 +239,7 @@ describe("GalleryCard", () => {
   it("badges a file that has a candidate", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, has_candidate: true }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -246,6 +253,7 @@ describe("GalleryCard", () => {
   it("badges a file with a watermarked copy in the state marks", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, has_backup: true, has_watermarked_copy: true }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -259,6 +267,7 @@ describe("GalleryCard", () => {
   it("orders issue before candidate in the state marks", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, has_issue_file: true, has_candidate: true }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -278,6 +287,7 @@ describe("GalleryCard", () => {
   ])("shows a lone %s mark on the picture", (variant, flags) => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, ...flags }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -288,12 +298,11 @@ describe("GalleryCard", () => {
     expect(marks?.firstElementChild).toHaveClass(`card__badge--${variant}`);
   });
 
-  it.each([
-    ["warning", "card__badge--quality"],
-    ["error", "card__badge--quality-error"],
-  ] as const)("badges a %s quality finding in the state marks", (severity, badgeClass) => {
+  // Amber for both: red stays with what failed or cannot be undone.
+  it.each(["warning", "error"] as const)("badges a %s quality finding alike", (severity) => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{
           ...captionedItem,
           quality_findings: [{ check: "noise", severity, message: "Noisy." }],
@@ -304,12 +313,13 @@ describe("GalleryCard", () => {
 
     const marks = container.querySelector(".card__marks--on-pic");
     expect(marks?.children).toHaveLength(1);
-    expect(marks?.firstElementChild).toHaveClass(badgeClass);
+    expect(marks?.firstElementChild).toHaveClass("card__badge--quality");
   });
 
   it("places the duplicate mark after caption issues", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, has_issue_file: true, has_duplicate_file: true }}
         onSelect={vi.fn<(path: string) => void>()}
       />,
@@ -355,7 +365,7 @@ describe("GalleryCard", () => {
       />,
     );
 
-    expect(container.querySelector(".card__tag")).toHaveTextContent("12 s");
+    expect(container.querySelector(".card__tag")).toHaveTextContent("12.4 s");
 
     rerender(
       <GalleryCard
@@ -431,6 +441,7 @@ describe("GalleryCard", () => {
   it("labels badges on small cards unless they are compact", () => {
     const { container } = render(
       <GalleryCard
+        badges="full"
         item={{ ...captionedItem, has_candidate: true }}
         onSelect={vi.fn<(path: string) => void>()}
         displayMode="small"
@@ -732,7 +743,7 @@ describe("GalleryCard", () => {
 
     it("opens with the card's own path and hands its other actions the card's item", async () => {
       const user = userEvent.setup();
-      const { onSelect, onAction } = renderWithActions(captionedItem);
+      const { onSelect, onAction } = renderWithActions(captionedItem, false, ["open", "delete"]);
 
       await user.click(screen.getByRole("button", { name: "Open" }));
       await user.click(screen.getByRole("button", { name: "Delete" }));
@@ -785,7 +796,7 @@ describe("GalleryCard", () => {
 
     it("is one tab stop, with arrows moving between its buttons", async () => {
       const user = userEvent.setup();
-      renderWithActions(captionedItem);
+      renderWithActions(captionedItem, false, ["star", "open", "delete"]);
 
       await user.tab();
       expect(screen.getByRole("button", { name: "View sunset.png" })).toHaveFocus();
@@ -844,7 +855,7 @@ describe("GalleryCard star", () => {
   });
 
   it("badges a starred file in the card's state marks, whatever the bar holds", () => {
-    renderStarCard(starredItem, { cardActions: [] });
+    renderStarCard(starredItem, { cardActions: [], badges: "full" });
 
     const badge = starBadge();
     expect(badge?.closest(".card__marks--on-pic")).not.toBeNull();

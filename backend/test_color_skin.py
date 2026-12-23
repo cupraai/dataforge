@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
@@ -53,6 +56,32 @@ class SkinMapTests(unittest.TestCase):
             thread.join()
 
         self.assertIsNot(detectors[0], detectors[1])
+
+    def test_worker_thread_detection_disables_opencl_and_exits_cleanly(self) -> None:
+        backend_dir = Path(__file__).resolve().parent
+        script = "\n".join(
+            [
+                "import threading, cv2, numpy as np",
+                "from color_skin import skin_map",
+                "seen = []",
+                "def run():",
+                "    skin_map(np.full((64, 64, 3), 0.5))",
+                "    seen.append(cv2.ocl.useOpenCL())",
+                "t = threading.Thread(target=run, daemon=True)",
+                "t.start()",
+                "t.join()",
+                "assert seen == [False], f'Expected OpenCL disabled on worker thread, got {seen}'",
+            ]
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=backend_dir,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
 
 
 if __name__ == "__main__":

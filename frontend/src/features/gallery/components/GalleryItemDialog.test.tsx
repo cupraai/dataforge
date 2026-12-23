@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH, homeFolder } from "@/test/fixtures";
@@ -255,7 +255,7 @@ describe("GalleryItemDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await user.click(within(dialog).getByRole("button", { name: "Delete sunset.png" }));
 
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => {
@@ -283,7 +283,7 @@ describe("GalleryItemDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await user.click(within(dialog).getByRole("button", { name: "Delete sunset.png" }));
 
-    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete file?" });
+    const confirmDialog = await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
     await user.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -533,7 +533,7 @@ describe("GalleryItemDialog", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
     await user.click(within(dialog).getByRole("button", { name: "Delete sunset.png" }));
-    await screen.findByRole("alertdialog", { name: "Delete file?" });
+    await screen.findByRole("alertdialog", { name: "Delete 1 file?" });
 
     await user.keyboard("{ArrowRight}");
     await user.keyboard("{ArrowLeft}");
@@ -804,8 +804,50 @@ describe("GalleryItemDialog", () => {
 
       await user.keyboard("{Delete}");
 
-      expect(await screen.findByRole("alertdialog", { name: "Delete file?" })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("alertdialog", { name: "Delete 1 file?" }),
+      ).toBeInTheDocument();
       expect(deleteMediaMock).not.toHaveBeenCalled();
+    });
+
+    it("asks before deleting although the focus stayed on the gallery's card", async () => {
+      const user = userEvent.setup();
+      renderKeyboardDialog({ focusView: false, onFocusViewChange: vi.fn<() => void>() });
+      await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      await user.keyboard("{Delete}");
+
+      expect(
+        await screen.findByRole("alertdialog", { name: "Delete 1 file?" }),
+      ).toBeInTheDocument();
+    });
+
+    it("leaves Delete to a selection in the gallery", async () => {
+      const user = userEvent.setup();
+      renderKeyboardDialog({
+        focusView: false,
+        onFocusViewChange: vi.fn<() => void>(),
+        selecting: true,
+      });
+      await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      await user.keyboard("{Delete}");
+
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("steps back from Focus to the docked inspector on Escape", async () => {
+      const user = userEvent.setup();
+      const onFocusViewChange = vi.fn<(focus: boolean) => void>();
+      const props = renderKeyboardDialog({ focusView: true, onFocusViewChange });
+      await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+
+      await user.keyboard("{Escape}");
+
+      expect(onFocusViewChange).toHaveBeenCalledExactlyOnceWith(false);
+      expect(props.onClose).not.toHaveBeenCalled();
     });
 
     it("leaves Delete and Backspace to the caption editor", async () => {
@@ -1103,7 +1145,7 @@ describe("GalleryItemDialog", () => {
         ],
       });
 
-    it("shows the file's quality findings above the caption, in the tone of the worst", async () => {
+    it("shows the file's quality findings above the caption, with only a problem's symbol in red", async () => {
       renderWithProviders(
         <GalleryItemDialog
           items={[noisy()]}
@@ -1116,9 +1158,16 @@ describe("GalleryItemDialog", () => {
       );
 
       const card = await screen.findByRole("region", { name: "Quality findings for sunset.png" });
-      expect(card).toHaveClass("findings-card--error");
-      expect(within(card).getByText(/Too dark to train\./)).toBeInTheDocument();
-      expect(within(card).getByText(/Noisy\./)).toBeInTheDocument();
+      expect(
+        within(card)
+          .getByText(/Too dark to train\./)
+          .closest("li"),
+      ).toHaveClass("findings-card__entry--bad");
+      expect(
+        within(card)
+          .getByText(/Noisy\./)
+          .closest("li"),
+      ).not.toHaveClass("findings-card__entry--bad");
     });
 
     it("keeps the file, clearing its findings, and opens the review from the card", async () => {
@@ -1248,8 +1297,10 @@ describe("GalleryItemDialog", () => {
         name: "Caption compared with its backup for sunset.png",
       });
       expect(region).toHaveTextContent("Golden hour over the calm lake");
-      expect(region.querySelector("ins")?.textContent?.trim()).toBe("calm");
-      expect(region.querySelector("del")).toBeNull();
+      const text = region.querySelector("p.caption-diff");
+      expect(text?.querySelector("ins")?.textContent?.trim()).toBe("calm");
+      expect(text?.querySelector("del")).toBeNull();
+      expect(region).toHaveTextContent("This captionBackup");
       expect(region.querySelector("p.caption-diff")).not.toHaveClass("caption-diff--json");
     });
 
@@ -1261,7 +1312,7 @@ describe("GalleryItemDialog", () => {
 
       expect(
         within(dialog).getByRole("region", { name: /compared with its backup/ }),
-      ).toHaveTextContent("Matches the backup.");
+      ).toHaveTextContent("Same as the backup");
       expect(
         within(dialog).getByRole("button", {
           name: "Restore the backed up caption for sunset.png",

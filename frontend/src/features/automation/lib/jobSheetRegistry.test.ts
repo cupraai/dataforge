@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  createBlankShowcaseItem,
   createInitialJobDrafts,
   formatRenameTarget,
   planAutoAdjust,
   planAutoCaption,
   planBackupCaptions,
   planBatchRename,
-  planCheckCaptionRules,
   planCheckQuality,
   planComfyRun,
   planComfyShowcase,
-  planEditCaptions,
   planFindDuplicates,
+  planJob,
   planReplaceCaptions,
   planResize,
   planRestoreCaptions,
@@ -19,15 +19,15 @@ import {
   planSplitVideo,
   planStripMetadata,
   planTrimVideo,
-  planVerifyCaptions,
   planWatermark,
   renamePreviewOrder,
   validateJobDraft,
   type JobValidationContext,
 } from "@/features/automation/lib/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import { JOB_TYPES } from "@/features/jobs/lib/jobMeta";
 import { mediaItem } from "@/test/fixtures";
-import type { ComfyPresetSummary, GalleryItem } from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, JobType } from "@/shared/types";
 
 const FOLDER = "C:\\Photos";
 
@@ -99,7 +99,8 @@ describe("createInitialJobDrafts", () => {
     expect(drafts.resize.frame_rate).toBeNull();
     expect(drafts.split_video.mode).toBe("scenes");
     expect(drafts.trim_video.max_seconds).toBe(5);
-    expect(drafts.comfy_showcase.items).toEqual([]);
+    // The form shows a first item, so the draft holds it too.
+    expect(drafts.comfy_showcase.items).toEqual([createBlankShowcaseItem()]);
   });
 });
 
@@ -307,6 +308,15 @@ describe("outcome planners", () => {
       overwrite: false,
     });
     expect(setPlan.actionCount).toBe(2);
+    expect(setPlan.verb).toBeUndefined();
+
+    const clearPlan = planSetCaptions([imgUncaptioned, sameStem, imgCaptioned, imgSmall], {
+      caption: " ",
+      caption_format: "text",
+      overwrite: true,
+    });
+    expect(clearPlan.actionCount).toBe(1);
+    expect(clearPlan.verb).toBe("Clear 1 caption");
 
     const replacePlan = planReplaceCaptions(
       [imgCaptioned, imgUncaptioned],
@@ -320,9 +330,44 @@ describe("outcome planners", () => {
       false,
     );
     expect(replacePlan.actionCount).toBe(1);
-    expect(planEditCaptions(all).actionCount).toBe(2);
-    expect(planCheckCaptionRules(all).actionCount).toBe(2);
-    expect(planVerifyCaptions(all).actionCount).toBe(2);
+    const drafts = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
+    for (const job of ["edit_captions", "check_caption_rules", "verify_captions"] as const) {
+      expect(planJob(job, all, drafts, {}).actionCount).toBe(2);
+    }
+  });
+
+  it("sets audio apart in every job, whatever its caption", () => {
+    const drafts = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
+    const captioned = { has_description: true, has_caption_file: true, description: "A voice." };
+    const files = [
+      item("a.jpg", captioned),
+      item("b.jpg", { has_description: false, has_caption_file: false }),
+      item("voice.wav", { ...captioned, media_type: "audio" }),
+    ];
+    const legendOf = (job: JobType, items: GalleryItem[]) =>
+      Object.fromEntries(
+        planJob(job, items, drafts, {}).legend.map(({ label, count }) => [label, count]),
+      );
+
+    const jobs = JOB_TYPES.filter((type) => type !== "comfy_showcase");
+    expect(jobs.filter((job) => legendOf(job, files)["Skip, audio"] !== 1)).toEqual([]);
+    // No empty row in a folder without audio.
+    const still = files.slice(0, 2);
+    expect(jobs.filter((job) => "Skip, audio" in legendOf(job, still))).toEqual([]);
+    for (const job of ["edit_captions", "check_caption_rules", "verify_captions"] as const) {
+      expect(legendOf(job, files)["Skip, no caption"]).toBe(1);
+    }
+    expect(legendOf("backup_captions", files)["Skip, no caption"]).toBe(1);
+  });
+
+  it("warns that a resize may differ for files that are already edited", () => {
+    const { resize } = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
+    const size = { width: 4000, height: 3000 };
+
+    expect(planResize([item("a.jpg", size)], resize).note).toBeUndefined();
+    expect(planResize([item("a.jpg", { ...size, has_backup: true })], resize).note).toBe(
+      "Edited files may differ.",
+    );
   });
 
   it("plans check, media, file, and ComfyUI jobs accurately", () => {
@@ -357,7 +402,9 @@ describe("outcome planners", () => {
     ).toBe(0);
     expect(planSplitVideo(all).actionCount).toBe(1);
     expect(planWatermark(all).actionCount).toBe(5);
-    expect(planBatchRename(all).actionCount).toBe(6);
+    // Audio is counted, and shown as skipped.
+    expect(planBatchRename(all).actionCount).toBe(5);
+    expect(planBatchRename(all).legend.find((e) => e.key === "audio")?.count).toBe(1);
     expect(planStripMetadata(all).actionCount).toBe(4);
     expect(planBackupCaptions(all).actionCount).toBe(2);
 

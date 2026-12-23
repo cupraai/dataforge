@@ -1,3 +1,4 @@
+import { captionLength } from "@/features/gallery/lib/captionLength";
 import { aspectRatioLabel } from "./aspectRatio";
 import { isResolvableIssueItem } from "./issues";
 import { isDuplicateItem } from "./duplicates";
@@ -54,7 +55,7 @@ export const RANGE_AXES: readonly RangeAxis[] = ["megapixels", "duration", "capt
 const RANGE_UNITS: Record<RangeAxis, string> = {
   megapixels: "MP",
   duration: "s",
-  caption_length: "chars",
+  caption_length: "characters",
 };
 
 const ITEM_FILTER_VALUES = new Set<ItemFilter>(["all", "captioned", "issue", "uncaptioned"]);
@@ -163,10 +164,6 @@ function createdTimestamp(item: GalleryItem): number {
 
 function fileSize(item: GalleryItem): number {
   return item.size ?? 0;
-}
-
-function captionLength(item: GalleryItem): number {
-  return item.description?.length ?? 0;
 }
 
 function totalMegapixels(item: GalleryItem): number {
@@ -357,7 +354,7 @@ export function applyMediaTypeFilter(items: GalleryItem[], filter: MediaTypeFilt
 /** Measured as Statistics measures it; `null` when the file has none. */
 export function rangeValue(item: GalleryItem, axis: RangeAxis): number | null {
   if (axis === "caption_length") {
-    return item.caption_status === "text" && item.description ? item.description.length : null;
+    return item.caption_status === "text" && item.description ? captionLength(item) : null;
   }
   if (axis === "duration") return isVideo(item) ? durationSeconds(item.duration) : null;
   if (isAudio(item)) return null;
@@ -426,7 +423,7 @@ function formatBound(value: number): string {
   return String(Number(value.toFixed(2)));
 }
 
-/** "1 – 2 MP", "≥ 4 s", "< 256 chars": the Statistics label style, with the unit. */
+/** "1 – 2 MP", "≥ 4 s", "< 256 characters": the Statistics label style, with the unit. */
 export function formatRange(axis: RangeAxis, range: GalleryRange): string {
   const unit = RANGE_UNITS[axis];
   if (range.min != null && range.max != null) {

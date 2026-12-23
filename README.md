@@ -8,7 +8,7 @@
 [![Node](https://img.shields.io/badge/node-26_LTS-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](docs/getting-started.md#requirements)
 
-![DataForge gallery showing a saved video project, caption coverage, review queues, and sample image, video, and audio cards.](docs/gallery.png)
+![DataForge showing a folder of sample images, videos, and audio with their captions, and one image open in the inspector with a caption issue.](docs/gallery.png)
 
 Browse, caption, review, and edit datasets for LoRA training and fine-tuning. Open any folder: captions are plain `.txt` (or JSON `.json`) files beside the media, so there is no library to import into.
 
@@ -32,7 +32,7 @@ The app opens at `http://localhost:18081`. Open [`sample_media/`](sample_media/)
 - **Video editor.** Cut videos, stills, sound, and titles together on a multi-track timeline and export an MP4. See the [Video editor guide](docs/video-editor.md).
 - **Automate.** Queue jobs in a folder, or save a chain of jobs as a [workflow](docs/user-guide.md#workflows).
 - **ComfyUI.** **Run ComfyUI workflow** edits files into candidates you review before accepting, or makes new files in the folder. **LoRA showcase** renders a trained LoRA across several prompts and can compare saves on one sheet.
-- **Train.** Follow and stop Ostris AI-Toolkit or Fizgig training runs from the jobs drawer, with their samples and loss.
+- **Train.** Follow and stop Ostris AI-Toolkit or Fizgig training runs from **Activity**, with their samples and loss.
 
 AI is optional. Browsing, manual captioning, editing, and most bulk tools work without a model. Install and run the services you want separately, then connect them in **Settings**:
 
@@ -40,8 +40,8 @@ AI is optional. Browsing, manual captioning, editing, and most bulk tools work w
 | --- | --- | --- | --- |
 | OpenAI-compatible vision server | `http://127.0.0.1:8888/v1` | Auto-caption, Verify captions, Edit captions | [Configuration](docs/configuration.md#connect-a-vision-model) |
 | ComfyUI | `http://127.0.0.1:9000` | Run ComfyUI workflow, LoRA showcases, generative fill | [ComfyUI](docs/comfyui.md) |
-| AI-Toolkit | `http://127.0.0.1:8675` | Following its training runs in the jobs drawer | [AI-Toolkit](docs/ai-toolkit.md) |
-| Fizgig | `http://127.0.0.1:8081` | Following its training runs in the jobs drawer | [Fizgig](docs/fizgig.md) |
+| AI-Toolkit | `http://127.0.0.1:8675` | Following its training runs in Activity | [AI-Toolkit](docs/ai-toolkit.md) |
+| Fizgig | `http://127.0.0.1:8081` | Following its training runs in Activity | [Fizgig](docs/fizgig.md) |
 
 <a id="your-data-stays-local"></a>
 

@@ -49,7 +49,7 @@
     margin: 0.5rem 0 0;
     font-size: var(--text-md);
     font-weight: var(--font-semibold);
-    line-height: var(--leading-snug);
+    --line: var(--leading-snug);
     color: var(--text);
   }
 
@@ -58,7 +58,7 @@
     margin: 0 auto;
     font-size: var(--text-sm);
     font-weight: var(--font-normal);
-    line-height: var(--leading-normal);
+    --line: var(--leading-normal);
     color: var(--text-muted);
   }
 

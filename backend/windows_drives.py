@@ -145,6 +145,11 @@ class _Win32DriveApi:
         return buffer.value if status == _NO_ERROR and buffer.value else None
 
 
+def drive_kind(root: str) -> DriveKind | None:
+    """For a drive root or a share, such as ``C:\\`` or ``\\\\server\\share\\``."""
+    return _DRIVE_KINDS.get(_Win32DriveApi().drive_type(root))
+
+
 def list_windows_drives(api: DriveApi | None = None) -> list[Drive]:
     """Removable and optical drives only with media; network drives only while connected."""
     api = api or _Win32DriveApi()

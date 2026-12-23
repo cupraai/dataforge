@@ -109,7 +109,7 @@ export function EffectTools({
         min={0}
         max={100}
         step={1}
-        origin={0}
+        origin={100}
         value={strength}
         display={`${strength}%`}
         disabled={disabled || !effect}

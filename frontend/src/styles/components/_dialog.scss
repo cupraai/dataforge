@@ -17,7 +17,7 @@
     margin: 0;
     // xs, not prose: the tallest dialogs have no height to spare.
     font-size: var(--text-xs);
-    line-height: var(--leading-snug);
+    --line: var(--leading-snug);
     color: var(--text-muted);
 
     strong {
@@ -30,7 +30,7 @@
     @include icon-block;
     @include icon-size(0.8125rem, $icon-stroke-sm);
     flex-shrink: 0;
-    color: var(--accent);
+    color: var(--accent-ink);
   }
 }
 
@@ -44,7 +44,7 @@
   &__note {
     margin: var(--space-1) 0 0;
     font-size: var(--text-xs);
-    line-height: var(--leading-snug);
+    --line: var(--leading-snug);
     color: var(--text-subtle);
   }
 }
@@ -64,7 +64,7 @@
     // Must not run off the viewport; dialogs that bound themselves override this below.
     max-height: min(88vh, 44rem);
     overflow-y: auto;
-    padding: var(--panel-padding);
+    padding: 0 var(--panel-padding) 1.125rem;
     @include dialog-panel-surface;
   }
 
@@ -73,20 +73,32 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin-bottom: 0.75rem;
+    // The button's own ground, seen on hover, keeps the panel's edge distance.
+    margin-right: -0.5rem;
+    padding: 0.75rem 0 0.875rem;
   }
 
   &__title {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 0.5rem;
+    max-width: 100%;
     margin: 0;
     font-size: var(--text-md);
     font-weight: var(--font-semibold);
     font-stretch: var(--width-wide);
-    line-height: var(--leading-snug);
+    --line: var(--leading-snug);
     letter-spacing: var(--tracking-tight);
     color: var(--text);
+  }
+
+  &__subtitle {
+    @include truncate;
+    flex: 1;
+    min-width: 0;
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
   }
 
   &__title-icon {
@@ -95,13 +107,25 @@
     color: var(--text-muted);
   }
 
+  // Parts of a form that need no fields around them.
+  &__stack {
+    display: grid;
+    gap: 0.875rem;
+    min-height: 0;
+  }
+
   &__description {
     margin: 0;
     font-size: var(--text-sm);
-    line-height: var(--leading-relaxed);
-    color: var(--text-muted);
+    --line: var(--leading-relaxed);
+    color: var(--text);
     // File names joined by `_` hold no break opportunity and would run past the panel.
     overflow-wrap: anywhere;
+  }
+
+  // The header already keeps its distance.
+  &__header + .field {
+    margin-top: 0;
   }
 
   .dialog-scope {
@@ -114,12 +138,8 @@
     justify-content: flex-end;
     gap: 0.5rem;
     min-height: calc(var(--control-height) + 1.6875rem);
-    margin-top: 1.125rem;
-    margin-left: calc(-1 * var(--panel-padding));
-    margin-right: calc(-1 * var(--panel-padding));
-    padding-top: 0.75rem;
-    padding-left: var(--panel-padding);
-    padding-right: var(--panel-padding);
+    margin: 1.125rem calc(-1 * var(--panel-padding)) -1.125rem;
+    padding: 0.75rem var(--panel-padding);
     border-top: 1px solid var(--border);
   }
 
@@ -136,11 +156,6 @@
 
   &__error {
     @include alert-banner;
-    margin: 0.75rem 0 0;
-  }
-
-  &__warning {
-    @include inline-alert(warning);
     margin: 0.75rem 0 0;
   }
 
@@ -199,7 +214,7 @@
     gap: 0.0625rem;
     min-width: 0;
     font-size: var(--text-sm);
-    line-height: 1.1875rem;
+    --line: 1.1875rem;
   }
 
   &__option-title {
@@ -208,7 +223,7 @@
 
   &__option-desc {
     font-size: var(--text-xs);
-    line-height: 1.0625rem;
+    --line: 1.0625rem;
     color: var(--text-subtle);
   }
 
@@ -218,170 +233,140 @@
 }
 
 // Standard width for forms and secondary dialogs.
-.dialog__panel:is(
-  .create-folder-dialog,
-  .folder-note-dialog,
-  .rename-dialog,
-  .transfer-media-dialog,
-  .video-export-dialog,
-  .video-settings-dialog,
-  .video-versions-dialog
-) {
+.dialog__panel:is(.video-export-dialog, .video-settings-dialog, .video-versions-dialog) {
   width: min($dialog-width-md, 100%);
 }
 
-.dialog__panel:is(.comfy-workflow-dialog, .shortcuts-dialog) {
-  width: min($dialog-width-lg, 100%);
-}
-
-.dialog__panel.transfer-media-dialog {
+// One level of folders: the way up on top, then the folder itself and those in it.
+.folder-picker {
   display: flex;
   flex-direction: column;
-  max-height: min(85vh, 720px);
-  overflow: hidden;
-}
+  min-height: 0;
+  max-height: min(20rem, 45vh);
+  border-radius: var(--radius);
+  background: var(--bg-media);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--text-sm);
 
-.transfer-media-dialog {
-  &__destination {
-    @include truncate-path-start;
-    @include form-input(2.75rem);
+  &__trail {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
     align-items: center;
-    min-width: 0;
-    color: var(--text);
-    cursor: default;
-    pointer-events: none;
-
-    &--placeholder {
-      color: var(--text-placeholder);
-    }
+    padding: 0.4375rem 0.5625rem 0.125rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
   }
 
-  &__tree-field {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    // Only this pair carries min-height: 0; every other field keeps its content height.
-    min-height: 0;
-  }
-
-  &__tree {
-    @include app-scrollbar;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 8rem;
-    max-height: 24rem;
-    margin-top: 0.75rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 0.375rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    scrollbar-gutter: stable;
-  }
-
-  &__tree-status {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4375rem;
-    min-height: 8rem;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  &__tree-status-icon {
-    @include icon-size(var(--icon-size-base));
-  }
-
-  &__tree-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  &__tree-item {
-    --tree-depth: 0;
-    // The row draws it: the item also wraps its nested children.
-    @include focus-ring-none;
-  }
-
-  &__tree-row {
-    display: flex;
-    align-items: stretch;
-    min-width: 0;
-    margin-left: calc(var(--tree-depth) * 0.875rem);
-    border-radius: var(--radius-sm);
-  }
-
-  &__tree-item--selected &__tree-row {
-    background: var(--accent-soft);
-  }
-
-  &__tree-item:focus-visible > &__tree-row {
-    @include focus-ring-within("&");
-  }
-
-  &__tree-item--disabled &__tree-select {
-    opacity: var(--disabled-opacity);
-    cursor: not-allowed;
-  }
-
-  &__tree-toggle {
-    align-self: center;
-  }
-
-  // Holds a leaf's name in line with its siblings', where they have a chevron.
-  &__tree-spacer {
-    flex-shrink: 0;
-    width: var(--control-height-xs);
-  }
-
-  &__tree-select {
-    @include control-interactive;
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    padding: 0.375rem 0.4375rem 0.375rem 0.125rem;
-    border: none;
-    border-radius: var(--radius-sm);
+  &__crumb {
+    @include truncate;
+    max-width: 12rem;
+    padding: 0.125rem 0.25rem;
+    border: 0;
+    border-radius: var(--radius-xs);
     @include fade-bg(transparent);
-    color: var(--text);
-    text-align: left;
-    font-weight: var(--font-normal);
-    @include focus-ring-none;
+    @include inherit-font;
+    color: inherit;
+    cursor: pointer;
+
+    & + &::before {
+      content: "\203a";
+      margin-right: 0.375rem;
+      color: var(--text-subtle);
+    }
 
     &:hover:not(:disabled) {
+      color: var(--text);
       @include fade-bg(var(--surface-hover));
     }
 
-    .transfer-media-dialog__tree-item--selected & {
-      @include fade-bg(transparent);
+    &:disabled {
+      cursor: default;
     }
   }
 
-  &__tree-folder-icon {
-    flex-shrink: 0;
-    @include icon-size(var(--icon-size-base));
-    color: var(--accent);
-    opacity: var(--icon-muted-strong);
+  &__list {
+    @include app-scrollbar;
+    min-height: 0;
+    padding: 0.125rem 0.375rem 0.375rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  &__tree-name {
+  &__line {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  &__row {
+    @include nav-item("&--picked");
+    flex: 1;
     min-width: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-    @include truncate;
+
+    &:disabled {
+      opacity: var(--disabled-opacity);
+      cursor: default;
+    }
   }
 
-  &__tree-badge {
-    margin-left: auto;
+  &__icon {
+    flex: none;
+    @include icon-size(var(--icon-size-base));
+  }
+
+  &__name {
+    @include truncate;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__count {
+    flex: none;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    @include tabular-nums;
+  }
+
+  &__new {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.375rem;
+    padding: 0.25rem 0.1875rem;
+
+    .field__hint {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+  }
+
+  &__note {
+    margin: 0;
+    padding: 0.5rem 0.5625rem;
+    color: var(--text-muted);
+  }
+}
+
+// A look at the files about to go, up to four across.
+.delete-files {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+  margin-bottom: 0.875rem;
+
+  &__picture {
+    @include flex-center;
+    aspect-ratio: 1.35;
+    border-radius: var(--radius-sm);
+    background: var(--surface-hover);
+    color: var(--text-subtle);
+    overflow: hidden;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
   }
 }
 
@@ -407,7 +392,7 @@
     flex-shrink: 0;
     height: 12rem;
     border-radius: var(--radius-sm);
-    @include skeleton-shimmer;
+    background: var(--surface-hover);
   }
 
   &__message {
@@ -421,91 +406,53 @@
   }
 }
 
-// Fixed content, so it is laid out to fit; the group grid scrolls only on a phone-sized window.
+// Three plain columns. Columns, not a grid: groups differ in length, and grid rows would wait for
+// the tallest.
 .dialog__panel.shortcuts-dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: min(92vh, 48rem);
-  overflow: hidden;
+  width: min(70rem, 100%);
+  max-height: min(53.75rem, 100%);
 }
 
 .shortcuts-dialog {
-  // Columns, not a grid: groups differ in length, and grid rows would wait for the tallest.
   &__groups {
-    @include app-scrollbar;
-    flex: 1;
-    min-height: 0;
-    margin-top: 0.75rem;
-    overflow-y: auto;
-    columns: 17rem 3;
-    column-gap: 0.875rem;
+    columns: 3 15.625rem;
+    column-gap: 2.25rem;
+    font-size: var(--text-sm);
   }
 
   &__group {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin-bottom: 0.875rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-card);
+    padding-bottom: 1.125rem;
     break-inside: avoid;
   }
 
-  &__group-label {
-    display: flex;
-    align-items: center;
-    gap: 0.4375rem;
+  &__title {
     margin: 0;
-    padding: 0.5rem 0.875rem;
-    border-bottom: 1px solid var(--border);
+    padding: 0.25rem 0;
     font-size: var(--text-sm);
     font-weight: var(--font-semibold);
-    line-height: var(--leading-snug);
-    color: var(--text);
-  }
-
-  &__group-icon {
-    @include icon-size(var(--icon-size-base));
-    color: var(--accent);
   }
 
   &__list {
-    display: flex;
-    flex-direction: column;
     margin: 0;
-    padding: 0.125rem 0;
   }
 
   &__row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 0.3125rem 0.875rem;
-
-    & + & {
-      border-top: 1px solid var(--border);
-    }
-  }
-
-  &__label {
-    min-width: 0;
-    color: var(--text);
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-  }
-
-  &__keys {
-    // Flex, not block: a block would sit the chips on a text baseline, below the label's centre.
-    display: flex;
-    flex-shrink: 0;
-    margin: 0;
+    gap: 0.75rem;
+    min-height: 1.8125rem;
+    border-top: 1px solid var(--border);
     color: var(--text-muted);
+  }
 
-    // A step up from inline hints: here the keys are the content.
-    .shortcut-keys {
-      font-size: var(--text-xs);
+  dd {
+    flex: none;
+    margin: 0;
+
+    // The keys are the content here, on a phone too.
+    .kbd {
+      display: inline-flex;
     }
   }
 }
@@ -526,7 +473,7 @@
     flex: none;
     width: 0.5rem;
     height: 0.5rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-xs);
     background: var(--status-dot);
     // A hard-edged ring, not a blur, so the colour reads at a glance.
     box-shadow: 0 0 0 3px var(--status-glow);
@@ -551,7 +498,8 @@
 // Holds the thinking choices' place, at their height, while the vision server is asked.
 .thinking-choice__loading {
   height: var(--control-height);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
+  background: var(--surface-hover);
 }
 
 // What a JSON prompt's reader would get wrong, on one line under the prompt.
@@ -564,7 +512,7 @@
 }
 
 .comfy-prompt-field__note-icon {
-  @include icon-size-sm;
+  @include icon-size(var(--icon-size-base));
   flex-shrink: 0;
 }
 

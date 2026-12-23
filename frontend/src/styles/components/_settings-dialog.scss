@@ -1,160 +1,82 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-// Registered so it interpolates. The tile and its glyph both follow it, so an interrupted
-// switch cannot pull them apart.
-@property --settings-tab-fill {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
+// Fixed size, so switching pages never resizes the panel.
+.dialog__panel.settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(61.25rem, 100%);
+  height: min(41.25rem, 100%);
+  max-height: calc(100vh - 3rem);
+  padding: 0;
+  overflow: hidden;
+
+  > .dialog__header {
+    flex: none;
+    margin: 0;
+    padding: 0.75rem 0.75rem 0.75rem var(--panel-padding);
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .settings-dialog {
-  @include dialog-shell($z-index-dialog);
+  font-size: var(--text-sm);
 
-  &__backdrop {
-    @include dialog-backdrop;
-  }
-
-  // Fixed size, so switching sections never resizes the panel. `clip`, not `hidden`: a hidden
-  // panel is still a scroll container, which focusing a control can scroll out of view.
-  &__panel {
-    position: relative;
+  &__layout {
     display: grid;
-    grid-template-columns: 14.5rem minmax(0, 1fr);
-    width: min($dialog-width-lg, 100%);
-    height: min(90vh, 42rem);
-    overflow: clip;
-    @include dialog-panel-surface;
+    flex: 1;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    min-height: 0;
   }
 
-  &__sidebar {
+  &__side {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
-    min-height: 0;
-    padding: 1.125rem 0.75rem 0.875rem;
-    border-right: 1px solid var(--border);
-    background: var(--bg-elevated);
-  }
-
-  &__brand {
-    display: flex;
-    align-items: center;
     gap: 0.5rem;
-    margin: 0;
-    padding: 0 0.5rem;
-    font-size: var(--text-md);
-    font-weight: var(--font-semibold);
-    color: var(--text);
+    min-height: 0;
+    padding: 0.75rem 0.625rem;
+    border-right: 1px solid var(--border);
   }
 
-  &__brand-icon {
-    @include icon-size(1.125rem);
-    color: var(--accent);
+  &__search {
+    flex: none;
   }
 
   &__nav {
+    @include app-scrollbar;
     display: flex;
-    flex: 1;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 1px;
+    min-height: 0;
+    overflow-y: auto;
   }
 
-  &__tab {
-    @include control-interactive;
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0.5rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    color: var(--text-muted);
-    font: inherit;
-    text-align: left;
+  &__entry {
+    @include nav-item("&--active");
+    flex: none;
 
-    &:hover {
-      @include fade-bg(var(--surface-hover));
-      color: var(--text);
-    }
-
-    &--active,
-    &--active:hover {
-      @include fade-bg(var(--accent-soft));
-      border-color: var(--accent-border);
-      color: var(--text);
+    &--hit {
+      height: auto;
+      min-height: var(--control-height);
+      padding-block: 0.3125rem;
     }
   }
 
-  &__tab-dot {
-    @include unsaved-dot;
-  }
-
-  &__tab-icon-wrap {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border: 1px solid
-      color-mix(in srgb, var(--accent) calc(var(--settings-tab-fill) * 100%), var(--border));
-    border-radius: var(--radius-sm);
-    background: color-mix(
-      in srgb,
-      var(--accent) calc(var(--settings-tab-fill) * 100%),
-      var(--bg-elevated)
-    );
-    transition: --settings-tab-fill var(--transition);
-  }
-
-  &__tab--active &__tab-icon-wrap {
-    --settings-tab-fill: 1;
-  }
-
-  &__tab-icon {
+  &__entry-icon {
+    flex: none;
     @include icon-size(var(--icon-size-base));
-    // Glyph and tile swap light for dark and would match mid-fade, so the glyph flips at half.
-    stroke: color-mix(
-      in srgb,
-      var(--bg) calc(round(var(--settings-tab-fill)) * 100%),
-      currentColor
-    );
   }
 
-  &__tab-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.0625rem;
-    min-width: 0;
-  }
-
-  &__tab-label {
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    line-height: var(--leading-snug);
-  }
-
-  &__tab-caption {
-    @include truncate;
-    font-size: var(--text-2xs);
+  &__entry-where {
+    display: block;
     color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: 0.9375rem;
   }
 
-  &__shortcuts {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  &__shortcut {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
+  &__none {
     margin: 0;
-    padding: 0 0.5rem;
-    font-size: var(--text-2xs);
+    padding: 0.625rem 0.5625rem;
     color: var(--text-subtle);
   }
 
@@ -165,310 +87,221 @@
     min-height: 0;
   }
 
-  &__header {
-    display: flex;
-    flex-shrink: 0;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1.25rem 1.5rem 0.875rem;
-  }
-
-  &__title {
-    min-width: 0;
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: var(--font-semibold);
-    line-height: var(--leading-tight);
-    letter-spacing: var(--tracking-tight);
-    color: var(--text);
-  }
-
-  &__close {
-    margin: -0.25rem -0.5rem 0 0;
-  }
-
-  &__pane {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-
-    &[hidden] {
-      display: none;
-    }
-  }
-
-  // Tabs sit inset by their own padding, so their text lines up with the title above.
-  &__pages {
-    display: flex;
-    flex-shrink: 0;
-    gap: 0.25rem;
-    padding: 0 calc(1.5rem - 0.625rem);
+  &__tabs {
+    flex: none;
+    height: 2.5rem;
+    padding: 0 0.875rem;
     border-bottom: 1px solid var(--border);
   }
 
-  &__pages ~ &__body {
-    padding-top: 1rem;
-  }
-
-  // Last-resort fallback for short viewports; every section fits the panel at its own size.
-  &__body {
+  &__page {
     @include app-scrollbar;
-    display: flex;
     flex: 1;
-    flex-direction: column;
-    gap: 0.875rem;
     min-height: 0;
+    padding: 0.375rem 1.5rem 1.625rem;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.25rem 1.5rem 1.25rem;
-
-    &[hidden] {
-      display: none;
-    }
   }
 
   // Columns may shrink below their content, so a long label truncates instead of scrolling.
   &__row {
     display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    gap: 0.875rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+
+    &[data-columns="3"] {
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    }
   }
 
   &__columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    gap: 0.875rem;
+    gap: 0 2.25rem;
+
+    // A line belongs only between stacked groups.
+    .settings-group + .settings-group {
+      border-top: 0;
+    }
   }
 
-  &__status {
+  &__probe {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--text-muted);
-  }
-
-  &__status-icon {
-    @include icon-size(var(--icon-size-base));
-  }
-
-  &__footer {
-    @include dialog-chrome-footer(space-between);
-    padding: 0.75rem 1.5rem;
-    background: var(--bg-card);
-  }
-
-  &__footer-status {
-    @include truncate;
+    gap: 0.75rem;
     min-width: 0;
+  }
+
+  &__note {
     margin: 0;
-    font-size: var(--text-xs);
-    color: var(--text-subtle);
-
-    &--pending {
-      font-weight: var(--font-medium);
-      color: var(--warning);
-    }
-
-    &--error {
-      color: var(--danger);
-    }
-  }
-
-  &__actions {
-    display: flex;
-    flex-shrink: 0;
-    gap: 0.625rem;
-  }
-
-  @media (max-width: 44rem) {
-    &__panel {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-
-    &__sidebar {
-      padding: 0.75rem;
-      border-right: none;
-      border-bottom: 1px solid var(--border);
-    }
-
-    &__nav {
-      flex-direction: row;
-      overflow-x: auto;
-    }
-
-    &__tab-caption,
-    &__shortcuts {
-      display: none;
-    }
+    padding: 0.625rem 0.75rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-hover);
+    color: var(--text-muted);
   }
 }
 
 .settings-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-card);
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.125rem 0;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
 
   &__header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-  }
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.5rem;
 
-  &__heading {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1875rem;
-    min-width: 0;
+    > .button {
+      margin-left: auto;
+    }
   }
 
   &__title {
-    display: flex;
-    align-items: center;
-    gap: 0.4375rem;
     margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
     color: var(--text);
-  }
-
-  &__icon {
-    @include icon-size(var(--icon-size-base));
-    color: var(--accent);
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
   }
 
   &__hint {
+    width: 100%;
     margin: 0;
-    font-size: var(--text-xs);
-    line-height: var(--leading-snug);
-    color: var(--text-muted);
-  }
-
-  &__action {
-    flex-shrink: 0;
-    white-space: nowrap;
+    color: var(--text-subtle);
   }
 
   &__body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.875rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
 
-    // Dialog fields space themselves for a dialog's flow layout; the gap spaces them here.
+    // The grid spaces the fields; their own margin would double it.
     .field {
       margin-top: 0;
     }
+
+    .segmented {
+      justify-self: start;
+    }
   }
 
-  // Related checkboxes read as one list rather than separate fields.
+  // Related choices read as one list in two columns.
   &__checks {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-
-    &--columns {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
   }
 }
 
-.setting-field {
+// One line: what it is on the left, its control on the right.
+.settings-line {
   display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2rem;
 
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+  > .select {
+    width: auto;
   }
 
-  // The shared field label; the row beside the badge spaces it, not its own margin.
-  &__label {
-    @include truncate;
-    margin-bottom: 0;
-  }
-
-  &__label-unit {
-    @include visually-hidden;
-  }
-
-  &__input {
-    @include tabular-nums;
-
-    &--number {
-      text-align: right;
-    }
-  }
-
-  // Shown as the badge's tooltip; kept in the tree as the input's description.
   &__detail {
-    @include visually-hidden;
+    display: block;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    --line: 1rem;
+    @include tabular-nums;
   }
 }
 
-.settings-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.625rem;
-  margin: 0;
+.setting-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
 
-  &__tile {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    padding: 0.625rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
+  &--saved {
+    // Beside a one-line label, so the button must not make the row taller.
+    margin-block: -0.25rem;
+    color: var(--accent-ink);
+  }
+}
 
-    dt {
-      font-size: var(--text-2xs);
-      font-weight: var(--font-semibold);
-      letter-spacing: var(--tracking-caps);
-      text-transform: uppercase;
-      color: var(--text-subtle);
-    }
+.setting-combo {
+  display: flex;
+  gap: 0.25rem;
 
-    dd {
-      @include tabular-nums;
-      margin: 0;
-      font-size: var(--text-md);
-      font-weight: var(--font-semibold);
-      color: var(--text);
-    }
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.settings-meter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  color: var(--text-muted);
+  @include tabular-nums;
+
+  &__value {
+    color: var(--text);
+  }
+
+  &__track {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(
+      to right,
+      var(--text-muted) calc(var(--used, 0) * 100%),
+      var(--fill-2) 0
+    );
   }
 }
 
 .settings-facts {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.5rem 1rem;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0 0.75rem;
   margin: 0;
-  font-size: var(--text-xs);
+
+  dt,
+  dd {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 1.5625rem;
+  }
 
   dt {
-    color: var(--text-muted);
+    color: var(--text-subtle);
   }
 
   dd {
+    display: block;
+    align-content: center;
     @include truncate;
     margin: 0;
     color: var(--text);
+  }
+
+  &--paths {
+    grid-template-columns: 7rem minmax(0, 1fr);
+
+    dd {
+      @include truncate-path-start;
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+    }
   }
 
   &__warning {
@@ -479,242 +312,146 @@
 .connection-status {
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.375rem;
   min-width: 0;
   margin: 0;
-  padding: 0.4375rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  overflow-wrap: anywhere;
 
-  &__icon {
+  svg {
+    flex: none;
     @include icon-size(var(--icon-size-base));
-    flex-shrink: 0;
-  }
-
-  &__text {
-    @include truncate;
-    min-width: 0;
   }
 
   &--ok {
-    border-color: var(--success-border);
-    background: var(--success-soft);
     color: var(--success);
   }
 
   &--bad {
-    border-color: var(--danger-border);
-    background: var(--danger-soft);
     color: var(--danger);
   }
-}
-
-.remembered-data {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  &__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.3125rem 0;
-
-    & + & {
-      border-top: 1px solid var(--border);
-    }
-  }
-
-  &__text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.0625rem;
-    min-width: 0;
-  }
-
-  &__label {
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-    color: var(--text);
-  }
-
-  &__count {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
-}
-
-.settings-paths {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  margin: 0;
-  font-size: var(--text-xs);
-
-  dt {
-    color: var(--text-muted);
-  }
-
-  dd {
-    @include truncate-path-start;
-    margin: 0;
-    font-family: var(--font-mono);
-    color: var(--text);
-  }
-}
-
-@mixin sketch-scheme($scheme) {
-  --sketch-canvas: var(--sketch-#{$scheme}-canvas);
-  --sketch-window: var(--sketch-#{$scheme}-window);
-  --sketch-chrome: var(--sketch-#{$scheme}-chrome);
-  --sketch-line: var(--sketch-#{$scheme}-line);
-  --sketch-accent: var(--sketch-#{$scheme}-accent);
 }
 
 .theme-picker {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 0.375rem;
 }
 
-// Anchors the visually hidden radio, like `.dialog__checkbox`.
+// Anchors the visually hidden radio.
 .theme-option {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  display: grid;
+  gap: 0.4375rem;
+  padding: 0.5625rem 0.6875rem;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--border);
+  @include fade-bg(transparent);
+  font-weight: var(--font-label);
   cursor: pointer;
-  transition:
-    border-color var(--transition),
-    box-shadow var(--transition);
 
   &:hover {
-    border-color: var(--border-strong);
+    @include fade-bg(var(--surface-hover));
   }
 
   &--selected,
   &--selected:hover {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+    @include fade-bg(var(--accent-soft));
   }
 
   @include focus-ring-within("&:has(&__input:focus-visible)");
-
-  &:has(&__input:disabled) {
-    @include disabled-state;
-  }
 
   &__input {
     @include visually-hidden;
   }
 
-  &__preview {
-    position: relative;
-    display: block;
-    height: 5.5rem;
-    overflow: hidden;
+  // The app in three blocks: sidebar, top bar and content.
+  &__sketch {
+    display: grid;
+    grid-template: 1fr 1fr / 26% 1fr;
+    gap: 4px;
+    height: 3.625rem;
+    padding: 0.4375rem;
     border-radius: var(--radius-sm);
-    background: var(--sketch-canvas);
+    background: var(--sketch-dark-window);
 
-    &--light {
-      @include sketch-scheme(light);
+    i {
+      border-radius: 2px;
+      background: var(--sketch-dark-line);
+
+      &:first-child {
+        grid-row: 1 / 3;
+        background: var(--sketch-dark-chrome);
+      }
     }
 
-    &--dark {
-      @include sketch-scheme(dark);
+    &--light {
+      box-shadow: inset 0 0 0 1px var(--sketch-light-chrome);
+      background: var(--sketch-light-window);
+
+      i {
+        background: var(--sketch-light-line);
+
+        &:first-child {
+          background: var(--sketch-light-chrome);
+        }
+      }
     }
 
     &--system {
-      background: none;
+      background: linear-gradient(
+        115deg,
+        var(--sketch-light-window) 50%,
+        var(--sketch-dark-window) 50.3%
+      );
+
+      i,
+      i:first-child {
+        background: var(--sketch-both);
+      }
     }
   }
+}
 
-  // Only one layer may reach each outer edge: two antialiased layers there leave a pale fringe.
-  // The light half runs a pixel past the diagonal so the seam has no gap.
-  &__half {
-    position: absolute;
-    inset: 0;
-    background: var(--sketch-canvas);
+@media (max-width: 719px) {
+  .dialog__panel.settings-dialog {
+    height: calc(100dvh - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
 
-    &--light {
-      @include sketch-scheme(light);
-      clip-path: polygon(0 0, calc(100% + 1px) 0, 0 calc(100% + 1px));
+  .settings-dialog {
+    &__layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
     }
 
-    &--dark {
-      @include sketch-scheme(dark);
-      clip-path: polygon(100% 0, 100% 100%, 0 100%);
-    }
-  }
-
-  &__window {
-    position: absolute;
-    inset: 0.75rem 0 0 0.875rem;
-    display: grid;
-    grid-template-columns: 1.75rem 1fr;
-    grid-template-rows: 0.625rem 1fr;
-    overflow: hidden;
-    border-radius: var(--radius-sm) 0 0 0;
-    background: var(--sketch-window);
-  }
-
-  &__bar {
-    grid-column: 1 / -1;
-    background: var(--sketch-chrome);
-  }
-
-  &__side {
-    background: var(--sketch-chrome);
-    opacity: 0.6;
-  }
-
-  &__lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3125rem;
-    padding: 0.5rem;
-  }
-
-  &__line {
-    height: 0.3125rem;
-    border-radius: var(--radius-pill);
-    background: var(--sketch-line);
-
-    &--accent {
-      width: 45%;
-      background: var(--sketch-accent);
+    &__side {
+      padding: 0.5rem 0.625rem;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
     }
 
-    &--short {
-      width: 65%;
+    &__search {
+      display: none;
     }
-  }
 
-  &__caption {
-    display: flex;
-    flex-direction: column;
-    gap: 0.0625rem;
-    padding: 0 0.25rem 0.125rem;
-  }
+    &__nav {
+      flex-direction: row;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
 
-  &__title {
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    color: var(--text);
-  }
+    &__entry {
+      width: auto;
+    }
 
-  &__description {
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
+    &__page {
+      padding: 0 1rem 1.25rem;
+    }
+
+    &__columns,
+    &__row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }

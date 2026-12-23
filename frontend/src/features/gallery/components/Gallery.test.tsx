@@ -7,7 +7,6 @@ import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { galleryLayoutFor } from "@/features/gallery/lib/layout";
 import {
-  CARD_BORDER_PX,
   galleryColumnCount,
   galleryColumnWidth,
   largeCardHeight,
@@ -68,7 +67,7 @@ const videoItem: GalleryItem = {
   media_type: "video",
 };
 
-const CAPTION_LINES = DEFAULT_CARD_OPTIONS.largeCaptionLines;
+const CAPTION_LINES = DEFAULT_CARD_OPTIONS.captionLines;
 
 const LARGE_ITEMS: GalleryItem[] = [
   { ...imageItem, name: "alpha.png", path: `${HOME_PATH}\\alpha.png`, width: 1600, height: 900 },
@@ -191,7 +190,7 @@ function expectMasonryGeometry(
 
     const media = Number.parseFloat(cell.style.getPropertyValue("--card-media-h"));
     const body = Number.parseFloat(cell.style.getPropertyValue("--card-body-h"));
-    expect(2 * CARD_BORDER_PX + media + body).toBeCloseTo(height);
+    expect(media + body).toBeCloseTo(height);
 
     laneTops[lane] = laneTops[lane] + height + layout.gapY;
   });
@@ -361,7 +360,7 @@ describe("Gallery", () => {
   });
 
   it("packs large cards without the caption when its lines are off", () => {
-    const cardOptions = { ...DEFAULT_CARD_OPTIONS, largeCaptionLines: 0 as const };
+    const cardOptions = { ...DEFAULT_CARD_OPTIONS, captionLines: 0 as const };
     const { container } = render(
       withGallerySelection(
         <main className="main">

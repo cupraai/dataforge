@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { DURATION_MODERATE_MS, EASE_EMPHASIZED, prefersReducedMotion } from "@/shared/lib/motion";
+import { DURATION_MOVE_MS, EASE, prefersReducedMotion } from "@/shared/lib/motion";
 
 /** How far the new item travels in, toward where it came from. */
 const TRAVEL_REM = 1.25;
@@ -39,7 +39,7 @@ export function useStagePaging(
           { opacity: 0, transform: `translateX(${direction * TRAVEL_REM}rem)` },
           { opacity: 1, transform: "none" },
         ],
-        { duration: DURATION_MODERATE_MS, easing: EASE_EMPHASIZED },
+        { duration: DURATION_MOVE_MS, easing: EASE },
       );
     }
   }, [stageRef, path, index, count, enabled]);

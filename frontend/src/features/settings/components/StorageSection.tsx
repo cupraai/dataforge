@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatApiError } from "@/shared/api/http";
-import { iconHardDrive, iconTrash2 } from "@/shared/icons";
+import { iconTrash2 } from "@/shared/icons";
 import { formatCount, formatFileSize } from "@/shared/lib/format";
 import type { ThumbnailCacheStats } from "@/shared/types";
 import { fetchThumbnailCacheStats, settingsKeys } from "../api/settings";
@@ -10,20 +10,18 @@ import { Button } from "@/shared/ui/Button";
 import { SettingsGroup } from "./SettingsGroup";
 
 interface StorageSectionProps {
-  /** Measuring walks the whole cache, so it waits until the section is first shown. */
-  visible: boolean;
-  disabled: boolean;
+  /** 0 means no limit. */
+  limitMb: number;
   children: ReactNode;
 }
 
-export function StorageSection({ visible, disabled, children }: StorageSectionProps) {
+export function StorageSection({ limitMb, children }: StorageSectionProps) {
   const queryClient = useQueryClient();
   const { clearing, clear } = useClearThumbnailCache();
 
   const statsQuery = useQuery({
     queryKey: settingsKeys.thumbnailCache,
     queryFn: ({ signal }) => fetchThumbnailCacheStats(signal),
-    enabled: visible,
   });
 
   const handleClear = async () => {
@@ -35,19 +33,18 @@ export function StorageSection({ visible, disabled, children }: StorageSectionPr
   };
 
   const stats = statsQuery.data ?? null;
-  const measuring = stats ? null : "Measuring...";
+  const usedMb = stats ? stats.size_bytes / 1024 ** 2 : 0;
 
   return (
     <SettingsGroup
       title="Thumbnail cache"
-      icon={iconHardDrive}
-      hint="Gallery previews, recreated as you browse. Past the limit, the least recently used go first; 0 means no limit."
+      hint="Gallery previews, recreated as you browse. Past the limit the least recently used go first. 0 means no limit."
       action={
         <Button
           size="xs"
           icon={iconTrash2}
           busy={clearing}
-          disabled={disabled || !stats || stats.file_count === 0}
+          disabled={!stats || stats.file_count === 0}
           onClick={() => void handleClear()}
         >
           Clear cache
@@ -59,16 +56,23 @@ export function StorageSection({ visible, disabled, children }: StorageSectionPr
           {formatApiError(statsQuery.error)}
         </p>
       ) : (
-        <dl className="settings-stats" role="status">
-          <div className="settings-stats__tile">
-            <dt>Thumbnails</dt>
-            <dd>{stats ? formatCount(stats.file_count) : measuring}</dd>
-          </div>
-          <div className="settings-stats__tile">
-            <dt>On disk</dt>
-            <dd>{stats ? formatFileSize(stats.size_bytes) : measuring}</dd>
-          </div>
-        </dl>
+        <div className="settings-meter" role="status">
+          <span>
+            {stats
+              ? `${formatCount(stats.file_count)} ${stats.file_count === 1 ? "thumbnail" : "thumbnails"}`
+              : "Measuring..."}
+          </span>
+          {stats && (
+            <span className="settings-meter__value">
+              {formatFileSize(stats.size_bytes)} of{" "}
+              {limitMb > 0 ? `${formatCount(limitMb)} MB` : "no limit"}
+            </span>
+          )}
+          <span
+            className="settings-meter__track"
+            style={{ "--used": limitMb > 0 ? Math.min(1, usedMb / limitMb) : 0 } as CSSProperties}
+          />
+        </div>
       )}
       {children}
     </SettingsGroup>

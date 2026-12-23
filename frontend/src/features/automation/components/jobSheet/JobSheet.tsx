@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  fetchWatermarkImageInfo,
-  previewAutoCaption,
-  previewCaptionReplacements,
-  previewCaptionRestore,
-  uploadWatermarkImage,
-} from "@/features/automation/api/jobs";
+import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/features/automation/api/jobs";
 import { comfyLorasQueryOptions } from "@/features/automation/api/showcase";
 import {
   VISION_MODEL_QUERY_KEY,
@@ -36,46 +30,36 @@ import { JobServiceLine } from "@/features/automation/components/jobSheet/JobShe
 import type { ServiceState } from "@/features/automation/components/ServiceStatus";
 import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
 import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+import {
+  autoCaptionPreviewOptions,
+  replacePreviewOptions,
+  restorePreviewOptions,
+} from "@/features/automation/lib/jobPreviews";
 import { parseInput } from "@/features/automation/lib/comfyInputs";
 import {
   JOB_SHEET_META,
   comfyDraftFromSaved,
   createInitialJobDrafts,
-  planAutoAdjust,
-  planAutoCaption,
-  planBackupCaptions,
-  planBatchRename,
-  planCheckCaptionRules,
-  planCheckQuality,
-  planComfyRun,
-  planComfyShowcase,
-  planEditCaptions,
-  planFindDuplicates,
-  planReplaceCaptions,
-  planResize,
-  planRestoreCaptions,
-  planSetCaptions,
-  planSplitVideo,
-  planStripMetadata,
-  planTrimVideo,
-  planVerifyCaptions,
-  planWatermark,
+  planJob,
   undoKindNote,
   validateJobDraft,
   type JobDraftMap,
   type JobOutcomePlan,
 } from "@/features/automation/lib/jobSheetRegistry";
+import { showcaseBody } from "@/features/automation/lib/showcase";
 import { SERVICE_POLL_MS } from "@/features/automation/lib/servicePoll";
 import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/features/automation/lib/thinking";
 import type { AutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { folderKey, folderLeafName } from "@/features/folder/lib/folderPath";
+import { folderLeafName } from "@/features/folder/lib/folderPath";
 import { type JobEstimator } from "@/features/jobs/lib/jobEstimate";
 import { jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
 import { formatDuration } from "@/features/jobs/lib/jobs";
 import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
 import { instructionApplies, type InstructionKind } from "@/shared/api/folderInstructions";
+import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
 import { formatApiError } from "@/shared/api/http";
+import { readStored, writeStored } from "@/shared/lib/storage";
 import type { JobStartBody } from "@/shared/api/jobStartBodies";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
@@ -84,7 +68,13 @@ import { iconFolder, iconInfo, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS, matchesShortcut } from "@/shared/lib/shortcuts";
-import type { ComfyInputValue, ComfyLora, GalleryItem, JobType } from "@/shared/types";
+import type {
+  ComfyInputValue,
+  ComfyLora,
+  GalleryItem,
+  JobType,
+  ReplaceCaptionsPreviewRequest,
+} from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
@@ -94,7 +84,12 @@ import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedContr
 
 type ScopeChoice = "selected" | "view" | "folder";
 
-let lastUsedJobType: JobType = "auto_caption";
+const LAST_JOB_KEY = "last-job";
+
+function lastUsedJob(): JobType {
+  const stored = readStored(LAST_JOB_KEY) as JobType | null;
+  return stored !== null && Object.hasOwn(JOB_SHEET_META, stored) ? stored : "auto_caption";
+}
 
 const WATERMARK_IMAGE_INFO_KEY = ["watermark-image-info"] as const;
 
@@ -164,9 +159,10 @@ export function JobSheet({
 }: JobSheetProps) {
   const titleId = useId();
   const queryClient = useQueryClient();
+  const jobSearchRef = useRef<HTMLInputElement>(null);
 
   const [picking, setPicking] = useState(initialJob === null);
-  const [activeJob, setActiveJob] = useState<JobType>(initialJob ?? lastUsedJobType);
+  const [activeJob, setActiveJob] = useState<JobType>(() => initialJob ?? lastUsedJob());
   const [filter, setFilter] = useState("");
   const [scope, setScope] = useState<ScopeChoice>(() => {
     if (selectedItems.length > 0) return "selected";
@@ -259,7 +255,7 @@ export function JobSheet({
   const activePaths = useMemo<string[] | undefined>(() => {
     if (pinnedPaths) return [...pinnedPaths];
     if (effectiveScope === "folder") return undefined;
-    return activeItems.map((item) => item.path);
+    return jobEligibleItems(activeItems).map((item) => item.path);
   }, [activeItems, effectiveScope, pinnedPaths]);
 
   /* ---------- Service queries (only enabled for jobs that need them) ---------- */
@@ -350,11 +346,6 @@ export function JobSheet({
     "";
   const selectedComfyRunPreset =
     allComfyPresets.find((preset) => preset.name === effectiveComfyRunPresetName) ?? null;
-  const comfyPresetMissing =
-    !embedded &&
-    Boolean(drafts.comfy_run.preset) &&
-    presetsQuery.data !== undefined &&
-    selectedComfyRunPreset === null;
   const comfyRunGenerating = Boolean(
     embedded || selectedComfyRunPreset?.generates === true || drafts.comfy_run.mode === "generate",
   );
@@ -363,6 +354,15 @@ export function JobSheet({
     drafts.comfy_showcase.preset ||
     allComfyPresets.find((preset) => preset.accepts_loras !== false)?.name ||
     "";
+  const selectedShowcasePreset =
+    allComfyPresets.find((preset) => preset.name === effectiveShowcasePresetName) ?? null;
+
+  // A remembered preset whose file is gone; nothing else runs in its place.
+  const comfyPresetMissing =
+    presetsQuery.data !== undefined &&
+    (activeJob === "comfy_showcase"
+      ? Boolean(drafts.comfy_showcase.preset) && selectedShowcasePreset === null
+      : !embedded && Boolean(drafts.comfy_run.preset) && selectedComfyRunPreset === null);
 
   const resolvedDrafts = useMemo<JobDraftMap>(
     () => ({
@@ -405,19 +405,11 @@ export function JobSheet({
   /* ---------- Backend preview queries (Auto-caption, Replace, Restore/Backup) ---------- */
 
   const autoCaptionPreviewQuery = useQuery({
-    queryKey: [
-      "job-sheet-auto-caption-preview",
-      folderKey(folderPath),
-      activePaths ?? "all",
+    ...autoCaptionPreviewOptions(
+      folderPath,
+      activePaths,
       resolvedDrafts.auto_caption.caption_format,
-    ],
-    queryFn: ({ signal }) =>
-      previewAutoCaption(
-        folderPath,
-        activePaths,
-        resolvedDrafts.auto_caption.caption_format,
-        signal,
-      ),
+    ),
     enabled: activeJob === "auto_caption" && activeItems.length > 0,
     placeholderData: keepPreviousData,
   });
@@ -427,127 +419,60 @@ export function JobSheet({
     replaceDraft.mode === "replace"
       ? Boolean(replaceDraft.search)
       : Boolean(replaceDraft.replacement.trim());
-  const debouncedReplaceKey = useDebouncedValue(
+  // Settled as text: the draft's fields are new objects on every render.
+  const debouncedReplaceBody = useDebouncedValue(
     JSON.stringify({
       mode: replaceDraft.mode,
       search: replaceDraft.search,
       replacement: replaceDraft.replacement,
       use_regex: replaceDraft.use_regex,
       case_sensitive: replaceDraft.case_sensitive,
-      paths: activePaths ?? null,
-    }),
+      paths: activePaths,
+    } satisfies ReplaceCaptionsPreviewRequest),
     250,
   );
   const replacePreviewQuery = useQuery({
-    queryKey: ["job-sheet-replace-preview", folderKey(folderPath), debouncedReplaceKey],
-    queryFn: ({ signal }) => {
-      const parsed = JSON.parse(debouncedReplaceKey) as {
-        mode: JobDraftMap["replace_captions"]["mode"];
-        search: string;
-        replacement: string;
-        use_regex: boolean;
-        case_sensitive: boolean;
-        paths: string[] | null;
-      };
-      return previewCaptionReplacements(
-        folderPath,
-        {
-          paths: parsed.paths ?? undefined,
-          mode: parsed.mode,
-          search: parsed.search,
-          replacement: parsed.replacement,
-          use_regex: parsed.use_regex,
-          case_sensitive: parsed.case_sensitive,
-        },
-        signal,
-      );
-    },
+    ...replacePreviewOptions(
+      folderPath,
+      JSON.parse(debouncedReplaceBody) as ReplaceCaptionsPreviewRequest,
+    ),
     enabled: activeJob === "replace_captions" && activeItems.length > 0 && replaceHasQuery,
     placeholderData: keepPreviousData,
   });
 
   const restorePreviewPaths = activeJob === "restore_captions" ? activePaths : undefined;
   const restorePreviewQuery = useQuery({
-    queryKey: ["job-sheet-restore-preview", folderKey(folderPath), restorePreviewPaths ?? "all"],
-    queryFn: ({ signal }) => previewCaptionRestore(folderPath, restorePreviewPaths, signal),
+    ...restorePreviewOptions(folderPath, restorePreviewPaths),
     enabled:
       hasCaptionBackup && (activeJob === "restore_captions" || activeJob === "backup_captions"),
-    retry: false,
   });
 
   /* ---------- Outcome plan + Live sample ---------- */
 
-  const plan = useMemo<JobOutcomePlan>(() => {
-    switch (activeJob) {
-      case "auto_caption":
-        return planAutoCaption(
-          activeItems,
-          autoCaptionPreviewQuery.data,
-          resolvedDrafts.auto_caption.caption_format,
-        );
-      case "set_captions":
-        return planSetCaptions(activeItems, resolvedDrafts.set_captions);
-      case "replace_captions":
-        return planReplaceCaptions(
-          activeItems,
-          replaceHasQuery ? replacePreviewQuery.data : undefined,
-          replacePreviewQuery.isFetching,
-        );
-      case "edit_captions":
-        return planEditCaptions(activeItems);
-      case "check_caption_rules":
-        return planCheckCaptionRules(activeItems);
-      case "verify_captions":
-        return planVerifyCaptions(activeItems);
-      case "find_duplicates":
-        return planFindDuplicates(activeItems);
-      case "check_quality":
-        return planCheckQuality(activeItems, resolvedDrafts.check_quality);
-      case "auto_adjust":
-        return planAutoAdjust(activeItems, resolvedDrafts.auto_adjust);
-      case "resize":
-        return planResize(activeItems, resolvedDrafts.resize);
-      case "trim_video":
-        return planTrimVideo(activeItems, resolvedDrafts.trim_video);
-      case "split_video":
-        return planSplitVideo(activeItems);
-      case "watermark":
-        return planWatermark(activeItems);
-      case "batch_rename":
-        return planBatchRename(activeItems);
-      case "strip_metadata":
-        return planStripMetadata(activeItems);
-      case "backup_captions":
-        return planBackupCaptions(activeItems);
-      case "restore_captions":
-        return planRestoreCaptions(
-          activeItems,
-          restorePreviewQuery.data,
-          restorePreviewQuery.isFetching,
-        );
-      case "comfy_run":
-        return planComfyRun(
-          activeItems,
-          resolvedDrafts.comfy_run,
-          selectedComfyRunPreset,
-          comfyRunGenerating,
-        );
-      case "comfy_showcase":
-        return planComfyShowcase(resolvedDrafts.comfy_showcase);
-    }
-  }, [
-    activeItems,
-    activeJob,
-    autoCaptionPreviewQuery.data,
-    comfyRunGenerating,
-    replaceHasQuery,
-    replacePreviewQuery.data,
-    replacePreviewQuery.isFetching,
-    resolvedDrafts,
-    restorePreviewQuery.data,
-    restorePreviewQuery.isFetching,
-    selectedComfyRunPreset,
-  ]);
+  const plan = useMemo<JobOutcomePlan>(
+    () =>
+      planJob(activeJob, activeItems, resolvedDrafts, {
+        autoCaption: autoCaptionPreviewQuery.data,
+        replace: replaceHasQuery ? replacePreviewQuery.data : undefined,
+        restore: restorePreviewQuery.data,
+        loading: replacePreviewQuery.isFetching || restorePreviewQuery.isFetching,
+        comfyPreset: selectedComfyRunPreset,
+        comfyGenerates: comfyRunGenerating,
+      }),
+    [
+      activeItems,
+      activeJob,
+      autoCaptionPreviewQuery.data,
+      comfyRunGenerating,
+      replaceHasQuery,
+      replacePreviewQuery.data,
+      replacePreviewQuery.isFetching,
+      resolvedDrafts,
+      restorePreviewQuery.data,
+      restorePreviewQuery.isFetching,
+      selectedComfyRunPreset,
+    ],
+  );
 
   /* ---------- Validation, time estimate & submit ---------- */
 
@@ -805,14 +730,13 @@ export function JobSheet({
         break;
       }
       case "comfy_showcase": {
-        const v = resolvedDrafts.comfy_showcase;
         paths = undefined;
-        body = { ...v, name_prefix: v.name_prefix.trim() };
+        body = showcaseBody(resolvedDrafts.comfy_showcase, selectedShowcasePreset);
         break;
       }
     }
 
-    lastUsedJobType = activeJob;
+    writeStored(LAST_JOB_KEY, activeJob);
     const accepted = await onStartJob(activeJob, body, paths);
     if (accepted) onClose();
   }, [
@@ -827,6 +751,7 @@ export function JobSheet({
     queryClient,
     resolvedDrafts,
     selectedComfyRunPreset,
+    selectedShowcasePreset,
     settings.resize,
     settings.split_video,
     settings.trim_video,
@@ -926,11 +851,11 @@ export function JobSheet({
 
   const primaryLabel = queuedAfter
     ? "Add to queue"
-    : plan.makes > 0
+    : plan.generates
       ? `Make ${pluralFiles(plan.makes)}`
       : allowRestoreOnError
         ? "Restore captions"
-        : `Run on ${pluralFiles(plan.actionCount)}`;
+        : (plan.verb ?? `Run on ${pluralFiles(plan.actionCount)}`);
 
   const dirty = useMemo(() => {
     if (activeJob === "watermark" && pickedPng !== null) return true;
@@ -963,6 +888,7 @@ export function JobSheet({
         suspended={discard.confirming}
         scrollLock="dialog-open"
         backdropLabel="Close job sheet"
+        initialFocusRef={picking ? jobSearchRef : undefined}
         onKeyDown={(event) => {
           if (event.defaultPrevented || event.nativeEvent.isComposing) return;
           if (!matchesShortcut(event.nativeEvent, SHORTCUTS.runJob)) return;
@@ -984,6 +910,7 @@ export function JobSheet({
             <IconButton
               icon={iconX}
               label="Close"
+              variant="ghost"
               tooltip={false}
               disabled={busy}
               onClick={requestClose}
@@ -994,6 +921,7 @@ export function JobSheet({
         <div className="job-sheet__body">
           {picking && (
             <JobList
+              searchRef={jobSearchRef}
               value={activeJob}
               filter={filter}
               onFilterChange={setFilter}

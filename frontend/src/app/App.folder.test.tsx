@@ -236,7 +236,7 @@ describe("App: folder navigation", () => {
 
     await user.click(await screen.findByRole("button", { name: "Rename folder" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename folder" });
-    const input = within(dialog).getByLabelText("Folder name");
+    const input = within(dialog).getByLabelText("Name");
     expect(input).toHaveValue("Empty");
     await user.clear(input);
     await user.type(input, "Archive");
@@ -260,12 +260,26 @@ describe("App: folder navigation", () => {
 
     await user.click(await screen.findByRole("button", { name: "Rename folder" }));
     const dialog = await screen.findByRole("dialog", { name: "Rename folder" });
-    const input = within(dialog).getByLabelText("Folder name");
+    const input = within(dialog).getByLabelText("Name");
     await user.clear(input);
     await user.type(input, "vacation");
     await user.click(within(dialog).getByRole("button", { name: "Rename" }));
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Folder already exists");
     expect(new URLSearchParams(window.location.search).get("path")).toBe(EMPTY_PATH);
+  });
+
+  it("navigates via ancestor breadcrumbs without a child-folder separator menu", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", `/?path=${encodeURIComponent(VACATION_PATH)}`);
+    installMockBackend();
+    renderApp();
+
+    await screen.findByRole("button", { name: "View lake.png" });
+    const nav = screen.getByRole("navigation", { name: "Folder path" });
+    expect(within(nav).queryByRole("button", { name: /^Subfolders of / })).not.toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("button", { name: "Photos" }));
+    expect(await screen.findByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
   });
 });
