@@ -81,13 +81,11 @@ export function useGallerySession({
 
   const { displayMode, setDisplayMode, ...folderQueryChoices } = useGalleryView(viewKey);
   const query = useGalleryQuery(items, folderQueryChoices, viewKey);
-  const { searchQuery, searchRegex, searchNames, sort } = query;
+  const { searchQuery, searchRegex, sort } = query;
   const modelNames = useMemo(() => models.map((model) => model.name), [models]);
   const trimmedSearch = searchQuery.trim();
   const modelRegex = useRegexSearch(
-    searchRegex && searchNames && trimmedSearch && !searchRegexError(trimmedSearch)
-      ? trimmedSearch
-      : null,
+    searchRegex && trimmedSearch && !searchRegexError(trimmedSearch) ? trimmedSearch : null,
     modelNames,
   );
   const modelMatches = modelRegex.status === "idle" ? null : modelRegex.matches;
@@ -96,11 +94,10 @@ export function useGallerySession({
       processModels(models, {
         searchQuery,
         searchRegex,
-        searchNames,
         regexMatches: modelMatches,
         sort,
       }),
-    [models, searchQuery, searchRegex, searchNames, modelMatches, sort],
+    [models, searchQuery, searchRegex, modelMatches, sort],
   );
   const dialogImages = useMemo(() => [...items, ...models], [items, models]);
   const dialogFilteredItems = useMemo(

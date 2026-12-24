@@ -46,7 +46,7 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import {} from "@/shared/lib/jsonCaption";
+import { captionPreviewText } from "@/shared/lib/ideogramCaption";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import type {
   CaptionBackupCompareSample,
@@ -291,7 +291,8 @@ export function AutoCaptionSample({ activeItems }: { activeItems: readonly Galle
       )}
       {draftItem?.description && (
         <p className="job-sample-note">
-          Drafts are used as a starting point: &ldquo;{draftItem.description.trim()}&rdquo;
+          Drafts are used as a starting point: &ldquo;
+          {captionPreviewText(draftItem.description).trim()}&rdquo;
         </p>
       )}
     </>

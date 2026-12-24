@@ -152,6 +152,11 @@ export function formatDurationPrecise(seconds: number | null | undefined): strin
   return formatLength(seconds, 2);
 }
 
+/** A point in a file, whose start is a time like any other; a length of zero is an unknown one. */
+export function formatTimePosition(seconds: number): string {
+  return formatDurationPrecise(seconds) || "0.00 s";
+}
+
 export function formatBytes(bytes: number): string {
   return `${formatBytesValue(bytes)} GB`;
 }

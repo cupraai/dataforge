@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { HOME_PATH, job } from "@/test/fixtures";
+import { HOME_PATH, homeFolder, job, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 import type { Workflow } from "@/shared/types";
@@ -73,6 +73,57 @@ describe("App: workflows", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Prep" })).not.toBeInTheDocument();
     });
+  });
+
+  it("counts an edited file's resize from its original", async () => {
+    const user = userEvent.setup();
+    const path = `${HOME_PATH}\\sunset.png`;
+    const edited = {
+      ...homeFolder,
+      items: [mediaItem("sunset.png", HOME_PATH, { width: 960, height: 544, has_backup: true })],
+    };
+    installMockBackend({
+      workflows: [prep],
+      folderByPath: { undefined: edited, [HOME_PATH]: edited },
+      resizeSources: { [path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
+    });
+    renderApp();
+    await screen.findByRole("button", { name: "View sunset.png" });
+
+    await user.click(screen.getByRole("button", { name: "Workflows" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Prep/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Prep" });
+
+    const [resize] = within(within(dialog).getByRole("list", { name: "Steps" })).getAllByRole(
+      "listitem",
+    );
+    await waitFor(() => expect(resize).toHaveTextContent(/1 file$/));
+  });
+
+  it("names the thinking the loaded model will use before a run", async () => {
+    const user = userEvent.setup();
+    const settings = {
+      thinking: "max" as const,
+      preserve_thinking: true,
+      caption_audio: false,
+      caption_format: "text" as const,
+    };
+    installMockBackend({
+      workflows: [
+        {
+          name: "Captions",
+          steps: [{ on_failed_files: "stop", job_type: "auto_caption", settings }],
+        },
+      ],
+      thinkingChoices: ["off", "on"],
+    });
+    renderApp();
+    await waitForHomeFolder();
+
+    await user.click(screen.getByRole("button", { name: "Workflows" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Captions/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Captions" });
+    expect(await within(dialog).findByText("Thinking on")).toBeInTheDocument();
   });
 
   it("runs on the selection fixed when the run was asked for", async () => {

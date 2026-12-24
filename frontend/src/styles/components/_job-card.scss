@@ -253,7 +253,7 @@
 
   &__folder {
     @include truncate;
-    min-width: 3rem;
+    min-width: 2ch;
   }
 
   &__fact {

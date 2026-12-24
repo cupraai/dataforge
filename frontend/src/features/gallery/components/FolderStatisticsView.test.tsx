@@ -25,6 +25,7 @@ function renderStatistics(items: GalleryItem[]) {
       onOpenReview={vi.fn<() => void>()}
       onSearchWord={vi.fn<(word: string) => void>()}
       onFilterRange={vi.fn<() => void>()}
+      onFilterSize={vi.fn<() => void>()}
       onFilterAspect={vi.fn<(label: string) => void>()}
       onFilterExtension={vi.fn<(extension: string) => void>()}
     />,

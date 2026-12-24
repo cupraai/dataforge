@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH } from "@/test/fixtures";
-import { installMockBackend } from "@/test/mockBackend";
+import { installMockBackend, type MockBackendOptions } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
 import type { Workflow } from "@/shared/types";
 import { WorkflowEditorDialog } from "./WorkflowEditorDialog";
@@ -44,8 +44,9 @@ function renderEditor(
   workflows: Workflow[] = [],
   initialName: string | null = null,
   scope: Partial<typeof stepDialogs & { getJobPaths: () => string[] }> = {},
+  options: MockBackendOptions = {},
 ) {
-  const backend = installMockBackend({ workflows });
+  const backend = installMockBackend({ ...options, workflows });
   const onClose = vi.fn<() => void>();
   const onRun = vi.fn<(name: string) => void>();
   const result = renderWithQueryClient(
@@ -159,6 +160,34 @@ describe("WorkflowEditorDialog", () => {
     expect(JSON.parse(init?.body as string).workflow.steps).toMatchObject([
       { job_type: "auto_caption", settings: { caption_audio: true } },
     ]);
+  });
+
+  it("names a step's thinking on its card as its form shows it", async () => {
+    const user = userEvent.setup();
+    const captions: Workflow = {
+      name: "Captions",
+      steps: [
+        prep.steps[0],
+        {
+          on_failed_files: "stop",
+          job_type: "auto_caption",
+          settings: {
+            thinking: "max",
+            preserve_thinking: true,
+            caption_audio: false,
+            caption_format: "text",
+          },
+        },
+      ],
+    };
+    renderEditor([captions], "Captions", {}, { thinkingChoices: ["off", "on"] });
+
+    // The card is right before its step is opened.
+    await waitFor(() => expect(stepCards()[1]).toHaveTextContent("Thinking on"));
+
+    await user.click(within(stepCards()[1]).getByRole("button", { name: /^Auto-caption/ }));
+    const thinking = await screen.findByRole("radiogroup", { name: "Thinking" });
+    expect(within(thinking).getByRole("radio", { name: "On" })).toBeChecked();
   });
 
   it("reorders with Alt+Arrow keys and removes steps", async () => {

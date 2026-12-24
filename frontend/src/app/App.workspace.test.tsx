@@ -203,7 +203,7 @@ describe("App workspace", () => {
     const { requestsTo } = installMockBackend();
     renderApp();
     const search = await screen.findByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     await user.type(search, "sunset.png");
     await waitFor(() =>
@@ -230,7 +230,7 @@ describe("App workspace", () => {
     installMockBackend();
     renderApp();
     const search = await screen.findByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     await user.type(search, "sunset.png");
     await waitFor(() =>
@@ -269,7 +269,7 @@ describe("App workspace", () => {
     await user.keyboard("{Control>}f{/Control}");
 
     const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     expect(search).toHaveFocus();
 

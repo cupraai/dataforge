@@ -7,6 +7,7 @@ import {
   isAdjustIdentity,
 } from "@/features/gallery/lib/colorAdjust";
 import { isIdentityCrop } from "@/features/gallery/lib/crop";
+import { steppedFrameTime } from "@/features/gallery/lib/frameGrid";
 import {
   MIN_TRIM_SECONDS,
   TRAINER_FRAME_PRESETS,
@@ -14,7 +15,6 @@ import {
   evenTrunc,
   formatVolume,
   hasTrimLength,
-  outputTime,
   scaleForTargetHeight,
   scaleForTargetWidth,
   secondsForFrameCount,
@@ -59,6 +59,7 @@ import {
   OutputSummary,
   SpeedControls,
 } from "./EditPanelParts";
+import { EditorPlaybackTime } from "./EditorPlaybackTime";
 import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
 import { EffectTools } from "./EffectTools";
 import { VideoEditTimeline, type TrimFramesSource } from "./VideoEditTimeline";
@@ -156,12 +157,10 @@ export function VideoEditPanel({
   );
 
   const stepFrame = (direction: -1 | 1) => {
+    // Read before the pause: `playheadTime` still stands where playback started.
+    const now = edit.activeMediaRef.current?.currentTime ?? edit.playheadTime;
     if (edit.playing) edit.togglePlay();
-    const target = Math.min(
-      edit.duration,
-      Math.max(0, edit.playheadTime + direction * edit.frameDuration),
-    );
-    edit.seekTo(target);
+    edit.seekTo(steppedFrameTime(now, direction, edit.frameDuration, edit.duration));
   };
 
   const chips = useMemo<EditorChangeChip<ToolId>[]>(() => {
@@ -315,9 +314,17 @@ export function VideoEditPanel({
         variant="ghost"
         onClick={edit.toggleMuted}
       />
-      <span className="editor__time">
-        {edit.ready ? formatDurationPrecise(outputTime(edit.playheadTime, edit.draft.speed)) : "--"}
-      </span>
+      {edit.ready ? (
+        <EditorPlaybackTime
+          mediaRef={edit.activeMediaRef}
+          playing={edit.playing}
+          playheadTime={edit.playheadTime}
+          speed={edit.draft.speed}
+          frameDuration={edit.frameDuration}
+        />
+      ) : (
+        <span className="editor__time">--</span>
+      )}
     </>
   );
 

@@ -170,6 +170,24 @@ describe("stepSummary", () => {
     ).toBe("Every 4 s · at least 1 s");
   });
 
+  it("names the thinking the loaded model will use, as the step's form does", () => {
+    const step: WorkflowStep = {
+      on_failed_files: "stop",
+      job_type: "auto_caption",
+      settings: {
+        thinking: "max",
+        preserve_thinking: true,
+        caption_audio: false,
+        caption_format: "text",
+      },
+    };
+
+    expect(stepSummary(step, ["off", "on"])).toBe("Thinking on");
+    expect(stepSummary(step, ["off", "low", "max"])).toBe("Thinking max");
+    // Until the vision server has answered, the step's own choice stands.
+    expect(stepSummary(step)).toBe("Thinking max");
+  });
+
   it("says when a watermark step tiles a mark", () => {
     const settings: WatermarkJobSettings = {
       text_enabled: false,

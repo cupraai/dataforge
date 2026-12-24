@@ -1,10 +1,12 @@
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWatermarkImageInfo } from "@/features/automation/api/jobs";
-import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/features/automation/api/visionLlm";
 import { JobFormSwitch } from "@/features/automation/components/jobSheet/JobFormSwitch";
 import { JobList } from "@/features/automation/components/jobSheet/JobList";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+import {
+  comfyPresetsQueryOptions,
+  visionModelQueryOptions,
+} from "@/features/automation/lib/automationQueries";
 import { parseInput } from "@/features/automation/lib/comfyInputs";
 import {
   JOB_SHEET_META,
@@ -20,6 +22,7 @@ import {
   saveWorkflow,
   WORKFLOWS_QUERY_KEY,
 } from "@/features/workflows/api/workflows";
+import { useThinkingChoices } from "@/features/workflows/hooks/useThinkingChoices";
 import { stepSummary } from "@/features/workflows/lib/stepSummary";
 import {
   WORKFLOW_STEP_GROUPS,
@@ -204,14 +207,8 @@ export function WorkflowEditorDialog({
   const needsComfy = activeStep?.job_type === "comfy_run" || addingStep;
   const needsWatermark = activeStep?.job_type === "watermark";
 
-  const visionQuery = useQuery({
-    queryKey: VISION_MODEL_QUERY_KEY,
-    queryFn: fetchVisionLlmInfo,
-    enabled: needsVision,
-    staleTime: Infinity,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
+  const visionQuery = useQuery({ ...visionModelQueryOptions(), enabled: needsVision });
+  const thinkingChoices = useThinkingChoices(draft.steps);
 
   const presetsQuery = useQuery({
     ...comfyPresetsQueryOptions(),
@@ -561,7 +558,7 @@ export function WorkflowEditorDialog({
                       <Icon icon={jobTypeIconFor(step.job_type)} className="wf-steps__icon" />
                       <span className="wf-steps__copy">
                         <b>{label}</b>
-                        <small>{stepSummary(step)}</small>
+                        <small>{stepSummary(step, thinkingChoices)}</small>
                       </span>
                     </button>
 

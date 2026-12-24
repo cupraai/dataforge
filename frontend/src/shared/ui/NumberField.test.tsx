@@ -36,6 +36,40 @@ describe("NumberField", () => {
     expect(onChange).toHaveBeenLastCalledWith(104);
   });
 
+  it("hands typed text over as it stands when the caller checks it", async () => {
+    const user = userEvent.setup();
+    const onCommitText = vi.fn<(text: string) => void>();
+    const onChange = vi.fn<(value: number | null) => void>();
+
+    render(
+      <NumberField
+        above
+        label="Tokens"
+        value={-5}
+        text="-5"
+        min={1}
+        error="Tokens needs a whole number of at least 1."
+        onChange={onChange}
+        onCommitText={onCommitText}
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "Tokens" });
+    expect(input).toHaveValue("-5");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    // The reason is about the old text, so it goes while a new one is typed.
+    await user.clear(input);
+    await user.type(input, "1.5x");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.tab();
+    expect(onCommitText.mock.calls).toEqual([["1.5x"]]);
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Keys and scrubbing still stay in range.
+    await user.type(input, "{ArrowUp}");
+    expect(onChange).toHaveBeenLastCalledWith(1);
+  });
+
   it("commits null when cleared and restores value on Escape", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn<(value: number | null) => void>();

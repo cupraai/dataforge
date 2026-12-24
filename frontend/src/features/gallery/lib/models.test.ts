@@ -5,7 +5,6 @@ import { processModels, splitModels, type ModelQuery } from "./models";
 const NO_QUERY: ModelQuery = {
   searchQuery: "",
   searchRegex: false,
-  searchNames: true,
   sort: "name-asc",
 };
 
@@ -57,9 +56,5 @@ describe("processModels", () => {
       "subject_b.safetensors",
     ]);
     expect(names({ searchQuery: "^style", searchRegex: true })).toEqual(["Style.safetensors"]);
-  });
-
-  it("is left whole by a search over captions only", () => {
-    expect(names({ searchQuery: "subject", searchNames: false })).toHaveLength(3);
   });
 });

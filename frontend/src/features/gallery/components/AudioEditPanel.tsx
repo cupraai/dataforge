@@ -6,7 +6,6 @@ import {
   TRIM_LENGTH_PRESETS,
   formatVolume,
   hasTrimLength,
-  outputTime,
   trimForLength,
 } from "@/features/gallery/lib/videoEdit";
 import { formatDurationPrecise } from "@/shared/lib/format";
@@ -49,6 +48,7 @@ import {
   OutputSummary,
   SpeedControls,
 } from "./EditPanelParts";
+import { EditorPlaybackTime } from "./EditorPlaybackTime";
 import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
 import { VideoEditTimeline } from "./VideoEditTimeline";
 
@@ -230,9 +230,16 @@ export function AudioEditPanel({
         disabled={locked}
         onClick={edit.togglePlay}
       />
-      <span className="editor__time">
-        {edit.ready ? formatDurationPrecise(outputTime(edit.playheadTime, draft.speed)) : "--"}
-      </span>
+      {edit.ready ? (
+        <EditorPlaybackTime
+          mediaRef={edit.activeMediaRef}
+          playing={edit.playing}
+          playheadTime={edit.playheadTime}
+          speed={draft.speed}
+        />
+      ) : (
+        <span className="editor__time">--</span>
+      )}
     </>
   );
 

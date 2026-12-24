@@ -42,6 +42,35 @@ function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** What a check itself reports to have found, by the stat that counts it. */
+const FOUND_STATS: Readonly<Record<string, string>> = {
+  verify_captions: "issues_found",
+  check_caption_rules: "issues_found",
+  find_duplicates: "group",
+  check_quality: "flagged",
+  comfy_run: "success",
+};
+
+/**
+ * The counts for a job that has just finished: its end is known before the listing that shows
+ * what it found, so the job's own number stands in until then.
+ */
+export function withFoundCounts(
+  job: Job,
+  actions: Partial<CurrentJobActions>,
+): Partial<CurrentJobActions> {
+  const stat = job.stats[FOUND_STATS[job.job_type] ?? ""];
+  const found = typeof stat === "number" ? stat : 0;
+  const atLeast = (count: number | undefined) => Math.max(count ?? 0, found);
+  return {
+    ...actions,
+    issueCount: atLeast(actions.issueCount),
+    duplicateGroupCount: atLeast(actions.duplicateGroupCount),
+    qualityCount: atLeast(actions.qualityCount),
+    candidateCount: atLeast(actions.candidateCount),
+  };
+}
+
 /** The folder's review queues, offered on the job that filled them: its latest run. */
 export function jobReviewFollowUps(
   job: Job,

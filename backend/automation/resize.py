@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from automation.edit_spec_job import (
@@ -11,13 +12,22 @@ from automation.edit_spec_job import (
     save_video_spec,
 )
 from automation.job_runner import ProgressCallback
+from caption_cache import cached_by_stat
 from constants import VIDEO_EDIT_EXTENSIONS
-from edit_sidecars import original_path_for
+from edit_sidecars import has_backup, original_path_for
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import ShouldCancel
 from image_edit import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
 from image_io import AnimatedImageError, load_image_for_edit
-from schemas import ImageEditSpec, ResizeMode, SizeFit, VideoEditSpec, VideoFrameRate
+from media_dimensions import media_dimensions
+from schemas import (
+    ImageEditSpec,
+    ResizeMode,
+    ResizeSource,
+    SizeFit,
+    VideoEditSpec,
+    VideoFrameRate,
+)
 from size_fit import fit_scale, fitted_size
 from video_edit import cropped_frame_size, probe_source, read_edit_spec
 
@@ -32,6 +42,58 @@ class TooSmallToResizeError(Exception):
 
 def validate_resize_folder(folder: Path, selected_paths: list[Path] | None = None) -> None:
     edit_job_files(folder, selected_paths)
+
+
+def _is_video(media: Path) -> bool:
+    return media.suffix.lower() in VIDEO_EDIT_EXTENSIONS
+
+
+def _original_size(media: Path) -> tuple[int, int] | None:
+    """As the job reads it, without decoding a picture."""
+    original = original_path_for(media)
+    try:
+        stat = original.stat()
+    except OSError:
+        return None
+    if not _is_video(media):
+        return media_dimensions(original, "image", stat.st_mtime_ns, stat.st_size)
+    return cached_by_stat(
+        "resize-source",
+        original,
+        stat.st_mtime_ns,
+        stat.st_size,
+        lambda: probe_source(original).size,
+        lambda: None,
+    )
+
+
+def _resize_source(media: Path) -> ResizeSource:
+    size = _original_size(media)
+    spec: ImageEditSpec | VideoEditSpec
+    if _is_video(media):
+        spec = read_edit_spec(media) or VideoEditSpec()
+        frame = cropped_frame_size(size, spec) if size else None
+        frame_rate = spec.frame_rate
+    else:
+        spec = read_image_edit_spec(media) or ImageEditSpec()
+        frame = fit_input_size(size, spec) if size else None
+        frame_rate = None
+    width, height = frame or (None, None)
+    return ResizeSource(
+        width=width, height=height, fit=spec.fit, scale=spec.scale, frame_rate=frame_rate
+    )
+
+
+def preview_resize(
+    folder: Path, selected_paths: list[Path] | None = None
+) -> dict[str, ResizeSource]:
+    """What each edited file is resized from; the rest are resized as they are listed."""
+    media_files = edit_job_files(folder, selected_paths)
+    with ThreadPoolExecutor(max_workers=min(16, len(media_files))) as pool:
+        backed_up = pool.map(has_backup, media_files)
+        edited = [media for media, kept in zip(media_files, backed_up, strict=True) if kept]
+        sources = pool.map(_resize_source, edited)
+        return {str(media): source for media, source in zip(edited, sources, strict=True)}
 
 
 def _scaled_by(spec: ImageEditSpec | VideoEditSpec, frame: tuple[int, int]) -> bool:
@@ -120,7 +182,7 @@ def resize_file(
     should_cancel: ShouldCancel | None = None,
 ) -> str:
     """Returns ``image`` or ``video``; images ignore ``frame_rate``."""
-    if media.suffix.lower() in VIDEO_EDIT_EXTENSIONS:
+    if _is_video(media):
         resize_video(
             media,
             fit,

@@ -20,7 +20,6 @@ import { Toolbar } from "./Toolbar";
 const defaultProps = {
   searchQuery: "",
   searchRegex: false,
-  searchNames: true,
   sort: "name-asc" as SortOption,
   filter: "all" as ItemFilter,
   filterCounts: {
@@ -61,7 +60,6 @@ const defaultProps = {
   onPictureSizeChange: vi.fn<(value: number) => void>(),
   onSearchQueryChange: vi.fn<(value: string) => void>(),
   onSearchRegexChange: vi.fn<(value: boolean) => void>(),
-  onSearchNamesChange: vi.fn<(value: boolean) => void>(),
   onSortChange: vi.fn<(value: SortOption) => void>(),
   onFilterChange: vi.fn<(value: ItemFilter) => void>(),
   onMediaTypeFilterChange: vi.fn<(value: MediaTypeFilter) => void>(),
@@ -101,7 +99,7 @@ describe("Toolbar", () => {
     renderToolbar();
 
     const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     expect(search).not.toHaveFocus();
 
@@ -117,7 +115,7 @@ describe("Toolbar", () => {
     await user.keyboard("/");
 
     const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     expect(search).toHaveFocus();
     expect(defaultProps.onSearchQueryChange).not.toHaveBeenCalled();
@@ -144,7 +142,7 @@ describe("Toolbar", () => {
     renderToolbar({ searchQuery: "sunset" });
 
     const search = screen.getByRole<HTMLInputElement>("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
 
     await user.keyboard("{Control>}f{/Control}");
@@ -158,7 +156,7 @@ describe("Toolbar", () => {
     const user = userEvent.setup();
     render(<SearchHarness />);
     const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
 
     await user.click(search);
@@ -176,21 +174,15 @@ describe("Toolbar", () => {
     expect(search).not.toHaveFocus();
   });
 
-  it("toggles matching names in search", async () => {
-    const user = userEvent.setup();
-    renderToolbar({ searchQuery: "sun", searchNames: true });
+  it("omits the old file and folder names toggle button", () => {
+    renderToolbar({ searchQuery: "sun" });
 
-    const namesToggle = screen.getByRole("button", { name: "Match file and folder names" });
-    const regexToggle = screen.getByRole("button", { name: "Toggle regular expression search" });
-
-    expect(namesToggle).toHaveAttribute("aria-pressed", "true");
     expect(
-      namesToggle.compareDocumentPosition(regexToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-
-    await user.click(namesToggle);
-
-    expect(defaultProps.onSearchNamesChange).toHaveBeenCalledWith(false);
+      screen.queryByRole("button", { name: "Match file and folder names" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Toggle regular expression search" }),
+    ).toBeInTheDocument();
   });
 
   it("toggles regular expression search without taking focus from the field", async () => {
@@ -207,7 +199,7 @@ describe("Toolbar", () => {
   it("flags an invalid regular expression on the field and says what is wrong", async () => {
     const { rerender } = renderToolbar({ searchQuery: "[", searchRegex: true });
     const search = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
 
     expect(search).toHaveAttribute("aria-invalid", "true");
@@ -227,12 +219,6 @@ describe("Toolbar", () => {
       "menu",
     );
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-  });
-
-  it("labels the search box for captions only when names are excluded", () => {
-    renderToolbar({ searchNames: false });
-
-    expect(screen.getByRole("searchbox", { name: "Search captions" })).toBeInTheDocument();
   });
 
   it("opens the three-column filter panel with media type, caption, files, and range charts", async () => {
@@ -408,7 +394,7 @@ describe("Toolbar", () => {
       renderToolbar();
 
       const search = screen.getByRole("searchbox", {
-        name: "Search files and folders by name or caption",
+        name: "Search captions and file names",
       });
 
       await user.keyboard("{Control>}f{/Control}");

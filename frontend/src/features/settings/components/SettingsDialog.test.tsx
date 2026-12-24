@@ -117,6 +117,41 @@ describe("SettingsDialog", () => {
     expect(saves()).toEqual([]);
   });
 
+  it("keeps a number out of range in its field with the reason, and saves nothing", async () => {
+    const { user } = openOn(SERVER);
+    const tokens = await screen.findByRole("textbox", { name: "Max tokens" });
+
+    await user.clear(tokens);
+    await user.type(tokens, "-5");
+    await user.tab();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Max tokens needs a whole number of at least 1.",
+    );
+    expect(tokens).toHaveValue("-5");
+    expect(tokens).toBeInvalid();
+    expect(saves()).toEqual([]);
+
+    await user.clear(tokens);
+    await user.type(tokens, "4096{Enter}");
+    await waitFor(() => expect(saves()).toEqual([{ vision_max_tokens: 4096 }]));
+    expect(tokens).toHaveValue("4096");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("refuses text that is no whole number instead of rounding or dropping it", async () => {
+    const { user } = openOn(SERVER);
+    const tokens = await screen.findByRole("textbox", { name: "Max tokens" });
+
+    for (const text of ["10.7", "many"]) {
+      await user.clear(tokens);
+      await user.type(tokens, `${text}{Enter}`);
+      expect(await screen.findByRole("alert")).toHaveTextContent(/needs a whole number/);
+      expect(tokens).toHaveValue(text);
+    }
+    expect(saves()).toEqual([]);
+  });
+
   it("resets one saved value from its row, and leaves the others alone", async () => {
     await backend.fetchMock.getMockImplementation()!("/api/settings", {
       method: "PUT",

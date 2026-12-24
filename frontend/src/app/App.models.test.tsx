@@ -120,7 +120,7 @@ describe("model files", () => {
     });
 
     await user.type(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
+      screen.getByRole("searchbox", { name: "Search captions and file names" }),
       "subject",
     );
     await waitFor(() => {

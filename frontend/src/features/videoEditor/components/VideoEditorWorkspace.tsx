@@ -851,7 +851,17 @@ function EditorSession({
       enterAnimation="none"
       suspended={dialogOpen}
     >
-      <div className="video-editor__frame" style={gridStyle}>
+      <div
+        className="video-editor__frame"
+        style={gridStyle}
+        // Clips and lanes keep the browser from moving the focus, which would leave the editor's
+        // keys in the field typed in last.
+        onPointerDownCapture={(event) => {
+          const field = event.currentTarget.ownerDocument.activeElement;
+          if (!isTextEntryTarget(field) || !(field instanceof HTMLElement)) return;
+          if (event.target instanceof Node && !field.contains(event.target)) field.blur();
+        }}
+      >
         <EditorTopBar
           state={state}
           latestExport={latestExport}

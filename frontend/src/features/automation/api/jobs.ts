@@ -14,6 +14,7 @@ import type {
   EditCaptionsPreviewResponse,
   ReplaceCaptionsPreviewRequest,
   ReplaceCaptionsPreviewResponse,
+  ResizePreviewResponse,
   RestoreCaptionsPreviewResponse,
   WatermarkImageInfo,
 } from "@/shared/types";
@@ -53,6 +54,20 @@ export async function previewCaptionRestore(
   const params = new URLSearchParams({ path: folderPath });
   return postJson<RestoreCaptionsPreviewResponse>(
     `/api/automation/restore-captions/preview?${params}`,
+    { paths },
+    { signal },
+  );
+}
+
+/** What Resize starts from for the files in scope that are already edited. */
+export async function previewResize(
+  folderPath: string,
+  paths: string[] | undefined,
+  signal?: AbortSignal,
+): Promise<ResizePreviewResponse> {
+  const params = new URLSearchParams({ path: folderPath });
+  return postJson<ResizePreviewResponse>(
+    `/api/automation/resize/preview?${params}`,
     { paths },
     { signal },
   );

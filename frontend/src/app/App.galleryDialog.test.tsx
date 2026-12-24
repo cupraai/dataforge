@@ -322,7 +322,7 @@ describe("App: gallery item dialog", () => {
     await user.keyboard("{Escape}");
 
     await user.type(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
+      screen.getByRole("searchbox", { name: "Search captions and file names" }),
       "beach",
     );
 
@@ -407,6 +407,49 @@ describe("App: gallery item dialog", () => {
     expect(captionSave).toBeLessThan(
       requests.findIndex(([method, url]) => method === "POST" && url === renameUrl),
     );
+  });
+
+  it("goes back to the same finding in Review when the editor opened from it is closed", async () => {
+    const user = userEvent.setup();
+    const quality = (message: string) => ({
+      quality_findings: [{ check: "dark" as const, severity: "warning" as const, message }],
+    });
+    const flaggedFolder: FolderResponse = {
+      ...homeFolder,
+      items: [
+        mediaItem("first.png", HOME_PATH, quality("The first is dark.")),
+        mediaItem("second.png", HOME_PATH, quality("The second is dark.")),
+      ],
+    };
+    installMockBackend({
+      folderByPath: { undefined: flaggedFolder, [HOME_PATH]: flaggedFolder },
+    });
+    vi.spyOn(imageEditApi, "fetchImageEditState").mockImplementation(async (path) => ({
+      path,
+      has_backup: false,
+      spec: null,
+    }));
+    renderApp();
+
+    await user.click(await screen.findByRole("tab", { name: /^Review/ }));
+    await screen.findByText("The first is dark.");
+    // The tab bar owns the arrow keys while it has the focus.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await user.keyboard("{ArrowRight}");
+    await screen.findByText("The second is dark.");
+
+    await user.keyboard("e");
+    const editor = await screen.findByRole("dialog", { name: "Viewing second.png" });
+    await user.click(within(editor).getByRole("button", { name: "Close" }));
+
+    expect(await screen.findByText("The second is dark.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/review");
+
+    // The trip leaves no entry of its own behind.
+    act(() => window.history.back());
+    expect(await screen.findByRole("button", { name: "View first.png" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: /^Viewing/ })).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
   });
 
   it("asks once when browser Back would lose an unapplied image edit", async () => {

@@ -87,6 +87,7 @@ from automation.replace_captions import (
 )
 from automation.resize import run_resize_job, validate_resize_folder
 from automation.selection import resolve_selected_media
+from automation.served_model import observe_thinking
 from automation.set_captions import run_set_captions_job, validate_set_captions_folder
 from automation.showcase_plan import plan_showcase
 from automation.split_video import run_split_video_job, validate_split_video_folder
@@ -222,6 +223,8 @@ class Job:
     settings: dict[str, object] | None = None
     #: A workflow step's requested paths, for resuming its run; ``None`` is the whole folder.
     paths: list[str] | None = None
+    #: What the model was sent, which can differ from the choice in ``settings``.
+    thinking: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> Job:
@@ -250,6 +253,7 @@ class Job:
             generates=data.get("generates") is True,
             settings=_stored_settings(data),
             paths=_stored_paths(data),
+            thinking=_stored_text(data, "thinking"),
         )
 
     def to_summary_dict(self) -> dict[str, object]:
@@ -274,6 +278,7 @@ class Job:
             "workflow_run": self.workflow_run,
             "generates": self.generates,
             "settings": self.settings,
+            "thinking": self.thinking,
         }
 
     def to_dict(self) -> dict[str, object]:
@@ -1165,7 +1170,11 @@ class JobManager:
         job_id, cancel_event = run.job_id, run.cancel_event
         # Waits as ``queued``; the folder queue behind it waits too.
         slot = self.compute_slots.held(cancel_event) if run.spec.local_compute else nullcontext()
-        with slot, journal_caption_writes(partial(self._journal_caption_write, job_id)):
+        with (
+            slot,
+            journal_caption_writes(partial(self._journal_caption_write, job_id)),
+            observe_thinking(partial(self._record_thinking, job_id)),
+        ):
             if not self._begin_job(job_id, cancel_event):
                 return
 
@@ -1242,6 +1251,14 @@ class JobManager:
             self._save_snapshot(job_id, snapshot)
 
         return not cancel_event.is_set()
+
+    def _record_thinking(self, job_id: str, thinking: str) -> None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return
+            job.thinking = thinking
+            self._save_snapshot(job_id, job.to_dict())
 
     def _progress_callback(self, job_id: str) -> ProgressCallback:
         def on_progress(

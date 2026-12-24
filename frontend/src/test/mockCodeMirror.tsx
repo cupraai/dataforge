@@ -70,6 +70,10 @@ export const MockCodeMirror = forwardRef<HTMLTextAreaElement, MockCodeMirrorProp
         aria-invalid={ariaInvalid || undefined}
         disabled={editable === false}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          // The real editor claims Mod-Enter, so hosts see it with its default prevented.
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.preventDefault();
+        }}
         onBlur={onBlur}
       />
     );

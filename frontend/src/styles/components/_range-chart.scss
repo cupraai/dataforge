@@ -45,12 +45,27 @@
   }
 
   &__axis {
-    display: flex;
-    justify-content: space-between;
-    padding-top: 0.25rem;
+    position: relative;
+    // Its labels stand under the edges of their bins, out of the flow.
+    height: calc(1lh + 0.25rem);
     border-top: 1px solid var(--border-strong);
     color: var(--text-subtle);
     font-size: var(--text-2xs);
     @include tabular-nums;
+
+    > span {
+      position: absolute;
+      top: 0.25rem;
+      transform: translateX(-50%);
+      white-space: nowrap;
+
+      &:first-child {
+        transform: none;
+      }
+
+      &:last-child {
+        transform: translateX(-100%);
+      }
+    }
   }
 }

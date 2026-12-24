@@ -447,7 +447,7 @@ export function FolderInstructionsView({
 
   return (
     <div className="folder-instructions" role="region" aria-label="Folder instructions">
-      <div className="folder-instructions__main">
+      <main className="folder-instructions__main">
         <div className="folder-instructions__top">
           <TabList
             tabs={tabs}
@@ -532,7 +532,7 @@ export function FolderInstructionsView({
             )}
           </span>
         </div>
-      </div>
+      </main>
 
       <aside className="folder-instructions__side" aria-label="Instruction details">
         <section>

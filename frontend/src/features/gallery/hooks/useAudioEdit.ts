@@ -57,6 +57,8 @@ export interface AudioEdit {
   duration: number;
   hasBackup: boolean;
   dirty: boolean;
+  /** The element whose clock the playhead shows. */
+  activeMediaRef: RefObject<HTMLAudioElement | null>;
   playing: boolean;
   playheadTime: number;
   playheadRef: RefObject<HTMLDivElement | null>;
@@ -185,7 +187,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     frameDuration: AUDIO_TRIM_STEP,
     getRange,
   });
-  const { playing, playheadTime, playheadRef, seekTo } = playback;
+  const { activeMediaRef, playing, playheadTime, playheadRef, seekTo } = playback;
 
   useEffect(() => {
     return () => {
@@ -597,6 +599,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     duration,
     hasBackup,
     dirty,
+    activeMediaRef,
     playing,
     playheadTime,
     playheadRef,

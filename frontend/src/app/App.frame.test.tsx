@@ -162,6 +162,26 @@ describe("App: frame, tab routes, status bar, and activity", () => {
     ).toBeInTheDocument();
   });
 
+  it("counts job results in the Activity badge, not what the user just did", async () => {
+    const entry = { variant: "success" as const, count: 1, created_at: "2026-01-01T00:00:00Z" };
+    installMockBackend({
+      notifications: [
+        { ...entry, id: "own", message: "Deleted sunset.png.", source: "client" },
+        {
+          ...entry,
+          id: "own-error",
+          message: "Could not copy the folder path.",
+          source: "client",
+          variant: "danger",
+        },
+        { ...entry, id: "job", message: "Auto-caption completed.", source: "job", job_id: "job-1" },
+      ],
+    });
+    renderApp();
+
+    expect(await screen.findByRole("button", { name: "Activity (1 new)" })).toBeInTheDocument();
+  });
+
   it("keeps Ctrl+Z undo working after deleting a file with the new frame mounted", async () => {
     const user = userEvent.setup();
     installMockBackend({ recycleOnDelete: true });

@@ -1,11 +1,23 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/features/automation/api/jobs";
 import { fetchSystemSpecs } from "@/features/automation/api/system";
+import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/features/automation/api/visionLlm";
 import type { ComfyWorkflowMapRequest } from "@/shared/types";
 
 /** Reads shared by more than one reader, kept with their keys so the readers cannot drift. */
 export function systemSpecsQueryOptions() {
   return queryOptions({ queryKey: ["system-specs"], queryFn: fetchSystemSpecs });
+}
+
+/** The loaded vision model; a server that did not answer is asked again by the next reader. */
+export function visionModelQueryOptions() {
+  return queryOptions({
+    queryKey: VISION_MODEL_QUERY_KEY,
+    queryFn: fetchVisionLlmInfo,
+    staleTime: (query) => (query.state.data?.reachable === false ? 0 : Infinity),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 }
 
 export function comfyPresetsQueryOptions() {

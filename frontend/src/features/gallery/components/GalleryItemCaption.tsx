@@ -325,12 +325,15 @@ export function GalleryItemCaption({
                 </Button>
               </>
             ) : (
-              <div className="gallery-item-dialog__caption-counts">
-                <span>
-                  {formatCount(words)} {words === 1 ? "word" : "words"}
-                </span>
-                <TokenEstimate text={caption} className="gallery-item-dialog__caption-tokens" />
-              </div>
+              // Its two buttons take the room of the counts.
+              saveState !== "conflict" && (
+                <div className="gallery-item-dialog__caption-counts">
+                  <span>
+                    {formatCount(words)} {words === 1 ? "word" : "words"}
+                  </span>
+                  <TokenEstimate text={caption} className="gallery-item-dialog__caption-tokens" />
+                </div>
+              )
             )}
           </div>
         </div>

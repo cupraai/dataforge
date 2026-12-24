@@ -3,6 +3,7 @@ import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query
 import {
   autoCaptionPreviewOptions,
   replacePreviewOptions,
+  resizePreviewOptions,
   restorePreviewOptions,
 } from "@/features/automation/lib/jobPreviews";
 import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
@@ -68,7 +69,14 @@ export function useStepCounts(
     enabled: steps.some((step) => step.job_type === "restore_captions"),
   });
 
+  const hasEditedFiles = Boolean(scope?.items.some((item) => item.has_backup));
+  const resize = useQuery({
+    ...resizePreviewOptions(folder, paths),
+    enabled: hasEditedFiles && steps.some((step) => step.job_type === "resize"),
+  });
+
   const restoreData = restore.data;
+  const resizeData = resize.data;
 
   return useMemo(() => {
     if (!scope) return [];
@@ -79,11 +87,13 @@ export function useStepCounts(
         autoCaption: step.job_type === "auto_caption" ? autoCaptionData[autoIndex++] : undefined,
         replace: step.job_type === "replace_captions" ? replaceData[replaceIndex++] : undefined,
         restore: restoreData,
+        resize: resizeData,
       };
       const waiting =
         (step.job_type === "auto_caption" && !preview.autoCaption) ||
         (step.job_type === "replace_captions" && !preview.replace) ||
         (step.job_type === "restore_captions" && !preview.restore) ||
+        (step.job_type === "resize" && hasEditedFiles && !preview.resize) ||
         (step.job_type === "comfy_run" && !presets);
       if (waiting) return undefined;
       const drafts = createInitialJobDrafts(emptyAutomationSettings(folder), undefined, {
@@ -97,5 +107,15 @@ export function useStepCounts(
       return planJob(step.job_type, scope.items, drafts, { ...preview, comfyPreset: preset })
         .actionCount;
     });
-  }, [autoCaptionData, folder, presets, replaceData, restoreData, scope, steps]);
+  }, [
+    autoCaptionData,
+    folder,
+    hasEditedFiles,
+    presets,
+    replaceData,
+    resizeData,
+    restoreData,
+    scope,
+    steps,
+  ]);
 }

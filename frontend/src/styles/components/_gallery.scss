@@ -457,6 +457,11 @@
     @include icon-size-xs;
   }
 
+  // They wrap above the length instead of covering it.
+  &__tag ~ &__marks--on-pic {
+    max-width: calc(100% - 5rem);
+  }
+
   // State marks: bottom-right dark scrim pills on picture, or quiet inline symbols beside name.
   &__marks {
     display: inline-flex;

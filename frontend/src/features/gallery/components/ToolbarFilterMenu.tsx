@@ -18,6 +18,7 @@ import {
   type FileFilter,
   type GalleryRange,
   type GalleryRanges,
+  type GallerySize,
   type ItemFilter,
   type MediaTypeFilter,
   type RangeAxis,
@@ -25,7 +26,7 @@ import {
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconListFilter, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatCount } from "@/shared/lib/format";
+import { formatCount, formatDimensions } from "@/shared/lib/format";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { GalleryItem } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
@@ -75,6 +76,7 @@ interface ToolbarFilterMenuProps extends RangeControls {
   mediaTypeFilterCounts: Record<MediaTypeFilter, number>;
   fileFilter: FileFilter;
   fileFilterCounts: Record<FileFilter, number>;
+  sizeFilter?: GallerySize | null;
   aspectFilter?: string | null;
   extensionFilter?: string | null;
   filteredCount?: number;
@@ -152,6 +154,7 @@ export function ToolbarFilterMenu({
   mediaTypeFilterCounts,
   fileFilter,
   fileFilterCounts,
+  sizeFilter = null,
   aspectFilter = null,
   extensionFilter = null,
   filteredCount,
@@ -190,6 +193,7 @@ export function ToolbarFilterMenu({
   if (fileFilter !== "all") {
     activeLabels.push(fileFilterLabel(fileFilter));
   }
+  if (sizeFilter) activeLabels.push(formatDimensions(sizeFilter.width, sizeFilter.height));
   if (aspectFilter) activeLabels.push(`Aspect ${aspectFilter}`);
   if (extensionFilter) activeLabels.push(extensionFilter.replace(/^\./, "").toUpperCase());
   for (const axis of RANGE_AXES) {

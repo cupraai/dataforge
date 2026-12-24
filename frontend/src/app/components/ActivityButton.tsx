@@ -23,19 +23,19 @@ function describeActivity(
 
 /**
  * Top bar Activity toggle: anvil buddy line icon that animates while a job or training run is
- * active, with a single count badge covering unread notifications and unseen finished jobs.
+ * active, with a single count badge covering unread job outcomes and unseen finished jobs.
  */
 export function ActivityButton() {
   const { activeCount, drawerOpen, toggleDrawer, unseenCount, unseenFailed, unseenWarning } =
     useJobs();
-  const { history, unreadCount } = useNotificationHistory();
+  const { unreadResults } = useNotificationHistory();
 
   const running = activeCount > 0;
-  const unreadVariants = new Set(history.filter((entry) => !entry.read_at).map((e) => e.variant));
+  const unreadVariants = new Set(unreadResults.map((entry) => entry.variant));
   const urgent = unseenFailed || unreadVariants.has("danger");
   const warning = !urgent && (unseenWarning || unreadVariants.has("warning"));
   // Jobs emit notifications too, so take the larger count instead of double-counting finished jobs.
-  const badgeCount = Math.max(unreadCount, unseenCount);
+  const badgeCount = Math.max(unreadResults.length, unseenCount);
   const label = describeActivity(running, badgeCount, urgent, warning);
   const tooltip =
     badgeCount > 0

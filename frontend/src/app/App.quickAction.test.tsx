@@ -386,8 +386,8 @@ describe("App: quick action view and settings rows", () => {
 
     await runFromPalette(user, "qwxz");
 
-    expect(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
-    ).toHaveValue("qwxz");
+    expect(screen.getByRole("searchbox", { name: "Search captions and file names" })).toHaveValue(
+      "qwxz",
+    );
   });
 });

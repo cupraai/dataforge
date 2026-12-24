@@ -27,7 +27,7 @@ import {
 import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import { JOB_TYPES } from "@/features/jobs/lib/jobMeta";
 import { mediaItem } from "@/test/fixtures";
-import type { ComfyPresetSummary, GalleryItem, JobType } from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, JobType, ResizeSource } from "@/shared/types";
 
 const FOLDER = "C:\\Photos";
 
@@ -368,6 +368,59 @@ describe("outcome planners", () => {
     expect(planResize([item("a.jpg", { ...size, has_backup: true })], resize).note).toBe(
       "Edited files may differ.",
     );
+  });
+
+  describe("resizing files that are already edited", () => {
+    const { resize } = createInitialJobDrafts(emptyAutomationSettings(FOLDER));
+    const draft = { ...resize, megapixels: 1, multiple: 16, mode: "larger" as const };
+    // Listed as an earlier run left it; the original is larger.
+    const shrunk = item("a.jpg", { width: 512, height: 512, has_backup: true });
+    const source = (options: Partial<ResizeSource>) => ({
+      [shrunk.path]: { width: 4096, height: 4096, fit: null, scale: 1, ...options },
+    });
+    const outcomeOf = (sources: Record<string, ResizeSource>, change: Partial<typeof draft> = {}) =>
+      planResize([shrunk], { ...draft, ...change }, sources)
+        .legend.filter(({ count }) => count > 0)
+        .map(({ key }) => key);
+
+    it("counts from the original, not from the size an earlier run left", () => {
+      const plan = planResize(
+        [shrunk],
+        draft,
+        source({ fit: { megapixels: 0.25, multiple: 16, mode: "larger" } }),
+      );
+      expect(plan.actionCount).toBe(1);
+      expect(plan.note).toBeUndefined();
+    });
+
+    it("leaves a file that already has this fit", () => {
+      expect(outcomeOf(source({ fit: { megapixels: 1, multiple: 16, mode: "larger" } }))).toEqual([
+        "fits",
+      ]);
+    });
+
+    it("leaves a file an earlier run resized when the new choice skips it", () => {
+      expect(outcomeOf(source({ scale: 0.5 }), { megapixels: 20 })).toEqual(["fits"]);
+    });
+
+    it("resets only files that were resized, not every edited file", () => {
+      expect(outcomeOf(source({}), { reset_size: true })).toEqual(["keep"]);
+      expect(outcomeOf(source({ scale: 0.5 }), { reset_size: true })).toEqual(["shrink"]);
+    });
+
+    it("changes only the frame rate of a video that has this fit at another rate", () => {
+      const clip = item("clip.mp4", { media_type: "video", has_backup: true });
+      const fit = { megapixels: 1, multiple: 16, mode: "larger" as const };
+      const stored = { [clip.path]: { width: 1920, height: 1080, fit, scale: 1, frame_rate: 24 } };
+      const count = (frame_rate: 16 | 24) =>
+        planResize([clip], { ...draft, frame_rate }, stored as Record<string, ResizeSource>)
+          .actionCount;
+      expect([count(16), count(24)]).toEqual([1, 0]);
+    });
+
+    it("takes a file the preview does not name as it is listed", () => {
+      expect(outcomeOf({})).toEqual(["fits"]);
+    });
   });
 
   it("plans check, media, file, and ComfyUI jobs accurately", () => {

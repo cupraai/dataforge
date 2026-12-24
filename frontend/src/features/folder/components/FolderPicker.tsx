@@ -180,7 +180,12 @@ export function FolderPicker({
     () => (location === null ? [] : folders.slice(0, MAX_COUNTED_FOLDERS).map(({ path }) => path)),
     [folders, location],
   );
-  const counts = useQuery({ ...folderCountsQueryOptions(counted), enabled: counted.length > 0 });
+  // Read on every opening: the last copy or move may have changed them.
+  const counts = useQuery({
+    ...folderCountsQueryOptions(counted),
+    enabled: counted.length > 0,
+    refetchOnMount: "always",
+  });
   const countOf = useMemo(
     () => new Map(counts.data?.map((entry) => [folderKey(entry.path), entry.file_count])),
     [counts.data],

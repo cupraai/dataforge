@@ -2,11 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/features/automation/api/jobs";
 import { comfyLorasQueryOptions } from "@/features/automation/api/showcase";
-import {
-  VISION_MODEL_QUERY_KEY,
-  fetchVisionLlmInfo,
-  visionModelLabel,
-} from "@/features/automation/api/visionLlm";
+import { visionModelLabel } from "@/features/automation/api/visionLlm";
 import {
   AutoCaptionSample,
   BatchRenameSample,
@@ -29,16 +25,21 @@ import { JobOutcome } from "@/features/automation/components/jobSheet/JobOutcome
 import { JobServiceLine } from "@/features/automation/components/jobSheet/JobSheetPrimitives";
 import type { ServiceState } from "@/features/automation/components/ServiceStatus";
 import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+import {
+  comfyPresetsQueryOptions,
+  visionModelQueryOptions,
+} from "@/features/automation/lib/automationQueries";
 import {
   autoCaptionPreviewOptions,
   replacePreviewOptions,
+  resizePreviewOptions,
   restorePreviewOptions,
 } from "@/features/automation/lib/jobPreviews";
 import { parseInput } from "@/features/automation/lib/comfyInputs";
 import {
   JOB_SHEET_META,
   comfyDraftFromSaved,
+  comfyPresetLoads,
   createInitialJobDrafts,
   planJob,
   undoKindNote,
@@ -261,13 +262,9 @@ export function JobSheet({
   /* ---------- Service queries (only enabled for jobs that need them) ---------- */
 
   const visionQuery = useQuery({
-    queryKey: VISION_MODEL_QUERY_KEY,
-    queryFn: fetchVisionLlmInfo,
+    ...visionModelQueryOptions(),
     enabled: needsVision,
-    staleTime: (query) => (query.state.data?.reachable === false ? 0 : Infinity),
-    retry: false,
     refetchInterval: needsVision ? SERVICE_POLL_MS : false,
-    refetchOnWindowFocus: false,
   });
 
   const visionUnreachable = visionQuery.data?.reachable === false;
@@ -447,6 +444,11 @@ export function JobSheet({
       hasCaptionBackup && (activeJob === "restore_captions" || activeJob === "backup_captions"),
   });
 
+  const resizePreviewQuery = useQuery({
+    ...resizePreviewOptions(folderPath, activePaths),
+    enabled: activeJob === "resize" && activeItems.some((item) => item.has_backup),
+  });
+
   /* ---------- Outcome plan + Live sample ---------- */
 
   const plan = useMemo<JobOutcomePlan>(
@@ -455,6 +457,7 @@ export function JobSheet({
         autoCaption: autoCaptionPreviewQuery.data,
         replace: replaceHasQuery ? replacePreviewQuery.data : undefined,
         restore: restorePreviewQuery.data,
+        resize: resizePreviewQuery.data,
         loading: replacePreviewQuery.isFetching || restorePreviewQuery.isFetching,
         comfyPreset: selectedComfyRunPreset,
         comfyGenerates: comfyRunGenerating,
@@ -467,6 +470,7 @@ export function JobSheet({
       replaceHasQuery,
       replacePreviewQuery.data,
       replacePreviewQuery.isFetching,
+      resizePreviewQuery.data,
       resolvedDrafts,
       restorePreviewQuery.data,
       restorePreviewQuery.isFetching,
@@ -713,7 +717,15 @@ export function JobSheet({
         }
         const parsedSeed =
           v.seed.trim() && /^\d+$/.test(v.seed.trim()) ? Number(v.seed.trim()) : null;
-        if (comfyRunGenerating) paths = undefined;
+        if (comfyRunGenerating) {
+          paths = undefined;
+        } else {
+          const eligible = jobEligibleItems(activeItems);
+          const loadable = eligible.filter((item) =>
+            comfyPresetLoads(selectedComfyRunPreset, item),
+          );
+          if (loadable.length < eligible.length) paths = loadable.map((item) => item.path);
+        }
         body = {
           preset: embedded ? "" : v.preset,
           ...(embedded && { source: { path: embedded.mediaPath, node_id: embedded.nodeId } }),
@@ -740,6 +752,7 @@ export function JobSheet({
     const accepted = await onStartJob(activeJob, body, paths);
     if (accepted) onClose();
   }, [
+    activeItems,
     activeJob,
     activePaths,
     canSubmit,
@@ -784,7 +797,13 @@ export function JobSheet({
       />
     );
   } else if (activeJob === "resize" && plan.actionCount > 0) {
-    sample = <ResizeSample activeItems={plan.activeItems} value={resolvedDrafts.resize} />;
+    sample = (
+      <ResizeSample
+        activeItems={plan.activeItems}
+        value={resolvedDrafts.resize}
+        sources={resizePreviewQuery.data?.sources}
+      />
+    );
   } else if (activeJob === "trim_video" && plan.actionCount > 0) {
     sample = <TrimVideoSample activeItems={plan.activeItems} value={resolvedDrafts.trim_video} />;
   } else if (activeJob === "watermark" && plan.actionCount > 0) {
@@ -992,7 +1011,7 @@ export function JobSheet({
                 onPatchDraft={patchDraft}
                 folderPath={folderPath}
                 folderItems={folderItems}
-                scopeItemCount={activeItems.length}
+                scopeItemCount={jobEligibleItems(activeItems).length}
                 visionInfo={visionInfo}
                 visionReady={visionReady}
                 syspromptReady={syspromptReady}

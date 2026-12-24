@@ -2,7 +2,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { useCallback, useRef, type CSSProperties, type PointerEvent, type RefObject } from "react";
 import { iconPause, iconPlay, iconVolume2, iconVolumeX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { formatDurationPrecise } from "@/shared/lib/format";
+import { formatDurationPrecise, formatTimePosition } from "@/shared/lib/format";
 import { outputTime, trackPercent } from "@/features/gallery/lib/videoEdit";
 import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
@@ -249,7 +249,7 @@ export function VideoEditTimeline({
           aria-valuemin={0}
           aria-valuemax={ready ? outputTime(duration, speed) : 0}
           aria-valuenow={outputTime(trimStart, speed)}
-          aria-valuetext={formatDurationPrecise(outputTime(trimStart, speed))}
+          aria-valuetext={formatTimePosition(outputTime(trimStart, speed))}
           disabled={locked}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove("start")}
@@ -275,7 +275,7 @@ export function VideoEditTimeline({
       {variant !== "bar" && (
         <span className="video-edit-timeline__times">
           <span className="video-edit-timeline__span">
-            {formatDurationPrecise(outputTime(trimStart, speed))} -{" "}
+            {formatTimePosition(outputTime(trimStart, speed))} -{" "}
             {formatDurationPrecise(outputTime(trimEnd, speed))}
           </span>
           <span className="video-edit-timeline__total">

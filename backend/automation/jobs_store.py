@@ -39,6 +39,7 @@ _JOB_SCHEMA: tuple[tuple[str, str], ...] = (
     ("settings_json", "TEXT"),
     # A workflow step's file paths, so a stopped run can resume on its scope.
     ("paths_json", "TEXT"),
+    ("thinking", "TEXT"),
 )
 
 _JOB_COLUMN_NAMES = tuple(name for name, _ in _JOB_SCHEMA)

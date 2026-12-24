@@ -10,12 +10,14 @@ import {
   type ComponentProps,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { AppFolderContent } from "@/app/components/AppFolderContent";
 import { AppOverlays } from "@/app/components/AppOverlays";
 import { StatusBar } from "@/app/components/StatusBar";
 import { TopBar } from "@/app/components/TopBar";
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { useAppWorkspace } from "@/app/hooks/useAppWorkspace";
+import { useReviewEditReturn } from "@/app/hooks/useReviewEditReturn";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
 import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
@@ -103,7 +105,6 @@ export function AppContent() {
     error,
     folderNotFound,
     subfolders,
-    filteredSubfolders,
     items,
     orderedItems,
     reviewItems,
@@ -111,6 +112,7 @@ export function AppContent() {
     reviewScope,
     reviewCounts,
     reviewFocusPath,
+    focusReviewOn,
     consumeReviewFocusPath,
     resolveGalleryItemIssue,
     reviewGalleryItemCandidate,
@@ -270,23 +272,17 @@ export function AppContent() {
   const inspectorDocked = showInspector && !gallery.focusView && !gallery.editExpanded;
   const activityOverlay = narrowActivity || activeTab === "review" || showInspector;
 
-  const openStatsItem = useCallback(
-    (path: string) => {
-      void selectTab("files").then(() => {
-        openGalleryItem(path);
-      });
-    },
-    [openGalleryItem, selectTab],
-  );
-
-  const handleEditReviewItem = useCallback(
-    (item: GalleryItem) => {
-      void selectTab("files").then(() => {
-        openGalleryItem(item.path, "edit");
-      });
-    },
-    [openGalleryItem, selectTab],
-  );
+  const router = useRouter();
+  const handleEditReviewItem = useReviewEditReturn({
+    tab: activeTab,
+    editing: gallery.editExpanded,
+    items,
+    selectTab,
+    openGalleryItem,
+    closeGalleryItem: gallery.closeGalleryItem,
+    focusReviewOn,
+    goBack: () => router.history.back(),
+  });
 
   const reviewSuspended =
     quickAction.open ||
@@ -333,6 +329,19 @@ export function AppContent() {
     query.resetFilters();
     if (query.hasActiveSearch) query.setSearchQuery("");
   }, [query]);
+
+  // Statistics cover the whole folder, so a pick shows its own files, not those of a filter in use.
+  const showStatsPick = (applyPick: () => void) => {
+    handleResetAllFilters();
+    applyPick();
+    void selectTab("files");
+  };
+  const openStatsItem = (path: string) => {
+    if (!folder) return;
+    if (!query.filteredItems.some((item) => item.path === path)) handleResetAllFilters();
+    void selectTab("files");
+    setPendingOpen({ path, folder: folder.path });
+  };
 
   const showAllForReview = useCallback(() => {
     clearSelectedPaths();
@@ -433,7 +442,6 @@ export function AppContent() {
                             <Toolbar
                               searchQuery={query.searchQuery}
                               searchRegex={query.searchRegex}
-                              searchNames={query.searchNames}
                               sort={query.sort}
                               defaultSort={starredView ? DEFAULT_STARRED_SORT : undefined}
                               filter={query.filter}
@@ -442,6 +450,7 @@ export function AppContent() {
                               mediaTypeFilterCounts={query.mediaTypeFilterCounts}
                               fileFilter={query.fileFilter}
                               fileFilterCounts={query.fileFilterCounts}
+                              sizeFilter={query.sizeFilter}
                               aspectFilter={query.aspectFilter}
                               extensionFilter={query.extensionFilter}
                               filteredCount={query.filteredItems.length}
@@ -455,11 +464,11 @@ export function AppContent() {
                               onPictureSizeChange={setPictureSize}
                               onSearchQueryChange={query.setSearchQuery}
                               onSearchRegexChange={query.setSearchRegex}
-                              onSearchNamesChange={query.setSearchNames}
                               onSortChange={query.setSort}
                               onFilterChange={query.setFilter}
                               onMediaTypeFilterChange={query.setMediaTypeFilter}
                               onFileFilterChange={query.setFileFilter}
+                              onSizeFilterChange={query.setSizeFilter}
                               onAspectFilterChange={query.setAspectFilter}
                               onExtensionFilterChange={query.setExtensionFilter}
                               onRangeChange={query.setRange}
@@ -496,7 +505,6 @@ export function AppContent() {
                             starred={starredView}
                             unavailableStarredCount={unavailableStarredCount}
                             subfolders={subfolders}
-                            filteredSubfolders={filteredSubfolders}
                             onNavigate={navigateTo}
                             onCreateFolder={
                               folder && !folderNotFound && !createFolder.busy
@@ -564,28 +572,21 @@ export function AppContent() {
                       <FolderStatisticsView
                         items={orderedItems}
                         onOpenItem={openStatsItem}
-                        onShowUncaptioned={() => {
-                          query.setFilter("uncaptioned");
-                          void selectTab("files");
-                        }}
+                        onShowUncaptioned={() =>
+                          showStatsPick(() => query.setFilter("uncaptioned"))
+                        }
                         onOpenReview={() => void selectTab("review")}
-                        onSearchWord={(word) => {
-                          query.setSearchNames(false);
-                          query.setSearchQuery(word);
-                          void selectTab("files");
-                        }}
-                        onFilterRange={(axis, range) => {
-                          query.setRange(axis, range);
-                          void selectTab("files");
-                        }}
-                        onFilterAspect={(label) => {
-                          query.setAspectFilter(label);
-                          void selectTab("files");
-                        }}
-                        onFilterExtension={(extension) => {
-                          query.setExtensionFilter(extension);
-                          void selectTab("files");
-                        }}
+                        onSearchWord={(word) => showStatsPick(() => query.setSearchQuery(word))}
+                        onFilterRange={(axis, range) =>
+                          showStatsPick(() => query.setRange(axis, range))
+                        }
+                        onFilterSize={(size) => showStatsPick(() => query.setSizeFilter(size))}
+                        onFilterAspect={(label) =>
+                          showStatsPick(() => query.setAspectFilter(label))
+                        }
+                        onFilterExtension={(extension) =>
+                          showStatsPick(() => query.setExtensionFilter(extension))
+                        }
                       />
                     </Suspense>
                   )}

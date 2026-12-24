@@ -14,8 +14,10 @@ import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras
 import { parseInput } from "@/features/automation/lib/comfyInputs";
 import {
   hasAnyExtension,
+  resizeFrame,
   type ComfyRunSheetDraft,
   type JobDraftMap,
+  type ResizeSources,
   createBlankShowcaseItem,
 } from "@/features/automation/lib/jobSheetRegistry";
 import { describeLora, loraLabel } from "@/features/automation/lib/showcase";
@@ -318,32 +320,37 @@ export function ResizeForm({
 export function ResizeSample({
   activeItems,
   value,
+  sources,
 }: {
   activeItems: readonly GalleryItem[];
   value: JobDraftMap["resize"];
+  sources?: ResizeSources;
 }) {
   if (value.reset_size) return null;
   const fit = { megapixels: value.megapixels, multiple: value.multiple, mode: value.mode };
   const rows = activeItems
-    .filter((item) => item.width && item.height)
+    .flatMap((item) => {
+      const frame = resizeFrame(item, sources);
+      return frame ? [{ item, frame }] : [];
+    })
     .slice(0, 6)
-    .map((item) => {
+    .map(({ item, frame }) => {
       const isVideo = hasAnyExtension(item.name, VIDEO_EDIT_EXTENSIONS);
-      const target = fittedSize({ width: item.width!, height: item.height! }, fit, isVideo);
+      const target = fittedSize(frame, fit, isVideo) ?? frame;
       return {
         key: item.path,
         before: (
           <>
             <span>{item.name}</span>
             <span className="job-ba__sub">
-              {item.width} × {item.height}
+              {`${frame.width} × ${frame.height}${sources?.[item.path] ? ", original" : ""}`}
             </span>
           </>
         ),
-        after: target ? `${target.width} × ${target.height}` : `${item.width} × ${item.height}`,
+        after: `${target.width} × ${target.height}`,
       };
     });
-  return <JobBeforeAfterTable rows={rows} />;
+  return <JobBeforeAfterTable rows={rows} headers={["From", "To"]} />;
 }
 
 /* ---------- 15. Trim to length ---------- */
@@ -1265,6 +1272,7 @@ export function ComfyShowcaseForm({
 
   const { items } = value;
   const enabledCount = items.filter((item) => item.enabled).length;
+  const sheetColumns = Math.max(1, value.subject_loras.length);
 
   const updateItems = (next: ComfyShowcaseItem[]) => onChange({ items: next });
   const editItem = (index: number, patch: Partial<ComfyShowcaseItem>) => {
@@ -1518,6 +1526,7 @@ export function ComfyShowcaseForm({
                         <span className="field__label">More LoRAs</span>
                         <SearchSelect
                           label="Add a LoRA"
+                          searchLabel="Search LoRAs"
                           options={loras.options}
                           selected={excludedLoras}
                           emptyText={loras.note ?? "No LoRAs found"}
@@ -1665,7 +1674,7 @@ export function ComfyShowcaseForm({
 
       <Checkbox
         label="Make a showcase sheet"
-        hint={`${formatCount(Math.max(1, value.subject_loras.length))} ${value.subject_loras.length === 1 ? "column" : "columns"}, ${formatCount(enabledCount)} ${enabledCount === 1 ? "row" : "rows"}, with labels.`}
+        hint={`${formatCount(sheetColumns)} ${sheetColumns === 1 ? "column" : "columns"}, ${formatCount(enabledCount)} ${enabledCount === 1 ? "row" : "rows"}, with labels.`}
         checked={value.make_sheet}
         disabled={disabled}
         onChange={(make_sheet) => onChange({ make_sheet })}

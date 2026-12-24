@@ -1,4 +1,5 @@
 @use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
 
 .error-boundary {
   display: flex;
@@ -10,9 +11,7 @@
 
   .empty-state {
     width: min($dialog-width-md, 100%);
-    background: var(--bg-elevated);
-    border-style: solid;
-    box-shadow: var(--elevation-4);
+    @include dialog-panel-surface;
   }
 
   &__detail {

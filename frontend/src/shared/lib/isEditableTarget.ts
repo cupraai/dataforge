@@ -10,10 +10,16 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "submit",
 ]);
 
-// The keys a focused radio or checkbox acts on itself: moving the choice, or toggling.
-const CHOICE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
+const ARROW_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 
-/** A radio or checkbox keeps only the keys it acts on, so letter shortcuts still work. */
+// The keys a focused radio or checkbox acts on itself: moving the choice, or toggling.
+const CHOICE_KEYS = new Set([...ARROW_KEYS, " "]);
+const SLIDER_KEYS = new Set([...ARROW_KEYS, "Home", "End", "PageUp", "PageDown"]);
+
+/**
+ * A radio, checkbox or slider keeps only the keys it acts on, so shortcuts still work after one
+ * was clicked.
+ */
 export function isEditableTarget({ target, key }: Pick<KeyboardEvent, "target" | "key">): boolean {
   if (
     target instanceof HTMLInputElement &&
@@ -21,14 +27,18 @@ export function isEditableTarget({ target, key }: Pick<KeyboardEvent, "target" |
   ) {
     return CHOICE_KEYS.has(key);
   }
+  if (
+    (target instanceof HTMLInputElement && target.type === "range") ||
+    (target instanceof HTMLElement && target.closest('[role="slider"]') != null)
+  ) {
+    return SLIDER_KEYS.has(key);
+  }
   return (
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLInputElement ||
     target instanceof HTMLSelectElement ||
     (target instanceof HTMLElement &&
-      (target.isContentEditable ||
-        target.closest(".cm-content") != null ||
-        target.closest('[role="slider"]') != null))
+      (target.isContentEditable || target.closest(".cm-content") != null))
   );
 }
 

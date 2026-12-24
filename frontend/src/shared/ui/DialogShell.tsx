@@ -101,7 +101,11 @@ export function DialogShell({
   const dismissible = !busy && !suspended && !closing;
   const initialFocus = useLatestRef(initialFocusRef);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
-  const wasSuspendedRef = useRef(suspended);
+  // What a suspended or busy dialog holds back drops the focus: it is inert, or disabled.
+  const blocked = suspended || busy;
+  const wasBlockedRef = useRef(blocked);
+  /** From showing the dialog until this component closes it. */
+  const wantedOpenRef = useRef(false);
   // A shell that animates its own exit (`onExited`), or never fades in, plays no exit copy.
   const fadesOut = useLatestRef(enterAnimation === "fade-lift" && !onExited);
 
@@ -125,6 +129,7 @@ export function DialogShell({
       }
       const opener = document.activeElement;
       dialog.showModal();
+      wantedOpenRef.current = true;
       unregister = registerModalDialog(dialog);
       if (fadesOut.current) aimAtOpener(dialog, opener);
       (initialFocus.current?.current ?? dialog).focus({ preventScroll: true });
@@ -133,6 +138,7 @@ export function DialogShell({
     return () => {
       active = false;
       const playExit = exitAllowed.current ? snapshotDialogExit(dialog) : null;
+      wantedOpenRef.current = false;
       dialog.close();
       unregister?.();
       // StrictMode's rehearsal unmount keeps the node and opens again; only a real removal plays.
@@ -145,8 +151,8 @@ export function DialogShell({
   }, [fadesOut, initialFocus, parentDialog]);
 
   useLayoutEffect(() => {
-    const resumed = wasSuspendedRef.current && !suspended;
-    wasSuspendedRef.current = suspended;
+    const resumed = wasBlockedRef.current && !blocked;
+    wasBlockedRef.current = blocked;
     if (!resumed) return;
     let active = true;
     // Native close runs before React removes the parent's inert attribute during the commit.
@@ -159,7 +165,7 @@ export function DialogShell({
     return () => {
       active = false;
     };
-  }, [suspended]);
+  }, [blocked]);
 
   const exitedRef = useLatestRef(onExited);
   useEffect(() => {
@@ -182,6 +188,8 @@ export function DialogShell({
       aria-describedby={describedById}
       aria-hidden={suspended || undefined}
       inert={suspended}
+      // A page may refuse Chrome's `cancel` once per click or key; the next Escape closes anyway.
+      closedby={dismissible && escape !== "none" ? "closerequest" : "none"}
       style={style}
       onFocusCapture={(event) => {
         if (event.currentTarget.contains(event.target)) lastFocusedRef.current = event.target;
@@ -191,6 +199,14 @@ export function DialogShell({
         event.preventDefault();
         event.stopPropagation();
         if (dismissible && escape !== "none") onClose();
+      }}
+      onClose={(event) => {
+        // Closed by the browser although `onClose` kept it, say for a caption that did not save.
+        const dialog = event.currentTarget;
+        if (event.target !== dialog || dialog.open || !wantedOpenRef.current) return;
+        const previous = lastFocusedRef.current;
+        dialog.showModal();
+        (previous?.isConnected ? previous : dialog).focus({ preventScroll: true });
       }}
       onKeyDown={(event) => {
         if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;

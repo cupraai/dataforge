@@ -11,6 +11,7 @@ import {
   applyItemFilter,
   applyMediaTypeFilter,
   applyRanges,
+  applySizeFilter,
   countCaptioned,
   countFileFilters,
   countIssues,
@@ -22,6 +23,7 @@ import {
   type FileFilter,
   type GalleryRange,
   type GalleryRanges,
+  type GallerySize,
   type ItemFilter,
   type MediaTypeFilter,
   type RangeAxis,
@@ -50,12 +52,13 @@ export function useGalleryQuery(
 ) {
   const [searchQuery, setSearchQueryState] = useState(() => readGallerySessionQuery().searchQuery);
   const [searchRegex, setSearchRegexState] = useState(() => readGallerySessionQuery().searchRegex);
-  const [searchNames, setSearchNamesState] = useState(() => readGallerySessionQuery().searchNames);
+  const [sizeFilter, setSizeFilter] = useState<GallerySize | null>(null);
   const [aspectFilter, setAspectFilter] = useState<string | null>(null);
   const [extensionFilter, setExtensionFilter] = useState<string | null>(null);
   const [scopedViewKey, setScopedViewKey] = useState(viewKey);
   if (scopedViewKey !== viewKey) {
     setScopedViewKey(viewKey);
+    setSizeFilter(null);
     setAspectFilter(null);
     setExtensionFilter(null);
   }
@@ -94,6 +97,7 @@ export function useGalleryQuery(
 
   // Search is deliberately untouched: it has its own clear button and its own intent.
   const resetFilters = useCallback(() => {
+    setSizeFilter(null);
     setAspectFilter(null);
     setExtensionFilter(null);
     setFilters(NO_GALLERY_FILTERS);
@@ -107,11 +111,6 @@ export function useGalleryQuery(
   const setSearchRegex = useCallback((value: boolean) => {
     setSearchRegexState(value);
     cacheGallerySessionQuery({ searchRegex: value });
-  }, []);
-
-  const setSearchNames = useCallback((value: boolean) => {
-    setSearchNamesState(value);
-    cacheGallerySessionQuery({ searchNames: value });
   }, []);
 
   // Regex matching runs in a worker under a time budget; every filter below reads its answer.
@@ -130,14 +129,20 @@ export function useGalleryQuery(
       ? filterQuery
       : "";
 
-  // Ranges, aspect ratio, and extension narrow every axis below, menu counts included.
-  const rangedItems = useMemo(
-    () =>
+  // What only Statistics picks: an exact size, an aspect ratio or a file extension.
+  const applyPicks = useCallback(
+    (candidates: GalleryItem[]) =>
       applyExtensionFilter(
-        applyAspectRatioFilter(applyRanges(items, ranges), aspectFilter),
+        applyAspectRatioFilter(applySizeFilter(candidates, sizeFilter), aspectFilter),
         extensionFilter,
       ),
-    [items, ranges, aspectFilter, extensionFilter],
+    [sizeFilter, aspectFilter, extensionFilter],
+  );
+
+  // Ranges and Statistics picks narrow every axis below, menu counts included.
+  const rangedItems = useMemo(
+    () => applyPicks(applyRanges(items, ranges)),
+    [applyPicks, items, ranges],
   );
 
   const mediaTypeFilteredItems = useMemo(
@@ -168,7 +173,6 @@ export function useGalleryQuery(
         fileFilter,
         searchQuery: filterQuery,
         searchRegex,
-        searchNames,
         regexMatches,
         sort,
       }),
@@ -179,51 +183,42 @@ export function useGalleryQuery(
       fileFilter,
       filterQuery,
       searchRegex,
-      searchNames,
       regexMatches,
       sort,
     ],
   );
 
   const hasActiveSearch = searchQuery.trim().length > 0;
-  const rangesActive = hasActiveRanges(ranges);
-  const hasActiveFilters =
-    filter !== "all" ||
-    mediaTypeFilter !== "all" ||
-    fileFilter !== "all" ||
-    rangesActive ||
+  const rangesOrPicksActive =
+    hasActiveRanges(ranges) ||
+    sizeFilter !== null ||
     aspectFilter !== null ||
     extensionFilter !== null;
+  const hasActiveFilters =
+    filter !== "all" || mediaTypeFilter !== "all" || fileFilter !== "all" || rangesOrPicksActive;
 
   /** What every filter but the ranges keeps; read on demand, as only the range dialog needs it. */
   const rangeBaseItems = useCallback(
     () =>
       filterBySearch(
-        applyExtensionFilter(
-          applyAspectRatioFilter(
-            applyFileFilter(
-              applyItemFilter(applyMediaTypeFilter(items, mediaTypeFilter), filter),
-              fileFilter,
-            ),
-            aspectFilter,
+        applyPicks(
+          applyFileFilter(
+            applyItemFilter(applyMediaTypeFilter(items, mediaTypeFilter), filter),
+            fileFilter,
           ),
-          extensionFilter,
         ),
         filterQuery,
         searchRegex,
-        searchNames,
         regexMatches,
       ),
     [
+      applyPicks,
       items,
       mediaTypeFilter,
       filter,
       fileFilter,
-      aspectFilter,
-      extensionFilter,
       filterQuery,
       searchRegex,
-      searchNames,
       regexMatches,
     ],
   );
@@ -237,10 +232,9 @@ export function useGalleryQuery(
         applyFileFilter(mediaTypeFilteredItems, fileFilter),
         filterQuery,
         searchRegex,
-        searchNames,
         regexMatches,
       ),
-    [mediaTypeFilteredItems, fileFilter, filterQuery, searchRegex, searchNames, regexMatches],
+    [mediaTypeFilteredItems, fileFilter, filterQuery, searchRegex, regexMatches],
   );
 
   const mediaTypeFilterCountItems = useMemo(
@@ -249,16 +243,15 @@ export function useGalleryQuery(
         applyFileFilter(captionScopedItems, fileFilter),
         filterQuery,
         searchRegex,
-        searchNames,
         regexMatches,
       ),
-    [captionScopedItems, fileFilter, filterQuery, searchRegex, searchNames, regexMatches],
+    [captionScopedItems, fileFilter, filterQuery, searchRegex, regexMatches],
   );
 
   // Files-option counts: this axis off, the others on, so each number is what it leaves.
   const fileFilterCountItems = useMemo(
-    () => filterBySearch(captionFilteredItems, filterQuery, searchRegex, searchNames, regexMatches),
-    [captionFilteredItems, filterQuery, searchRegex, searchNames, regexMatches],
+    () => filterBySearch(captionFilteredItems, filterQuery, searchRegex, regexMatches),
+    [captionFilteredItems, filterQuery, searchRegex, regexMatches],
   );
 
   const filterCounts = useMemo(() => {
@@ -299,7 +292,7 @@ export function useGalleryQuery(
         searchError: searchRegex ? searchRegexError(filterQuery) : null,
         searchTooSlow: regexSearch.status === "too-expensive",
         hasFilterMatches: filterMatchedItems.length > 0,
-        hasRanges: rangesActive || aspectFilter !== null || extensionFilter !== null,
+        hasRanges: rangesOrPicksActive,
         imageCount: countMediaType(items, "image"),
         videoCount: countMediaType(items, "video"),
         audioCount: countMediaType(items, "audio"),
@@ -314,9 +307,7 @@ export function useGalleryQuery(
       filterQuery,
       searchRegex,
       regexSearch.status,
-      rangesActive,
-      aspectFilter,
-      extensionFilter,
+      rangesOrPicksActive,
     ],
   );
 
@@ -327,6 +318,8 @@ export function useGalleryQuery(
     setMediaTypeFilter,
     fileFilter,
     setFileFilter,
+    sizeFilter,
+    setSizeFilter,
     aspectFilter,
     setAspectFilter,
     extensionFilter,
@@ -338,11 +331,9 @@ export function useGalleryQuery(
     resetFilters,
     searchQuery,
     searchRegex,
-    searchNames,
     highlightQuery,
     setSearchQuery,
     setSearchRegex,
-    setSearchNames,
     sort,
     setSort,
     filteredItems,

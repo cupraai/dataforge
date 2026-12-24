@@ -32,7 +32,16 @@ const onRetryFailed = vi.fn<(job: Job, paths: string[]) => void>();
 const onResolveIssues = vi.fn<() => void>();
 
 /** Seeds the live jobs cache the way the jobs push would, then shows each record's action. */
-function Harness({ jobs, actions = {} }: { jobs: Job[]; actions?: Partial<CurrentJobActions> }) {
+function Harness({
+  jobs,
+  actions = {},
+  arriving,
+}: {
+  jobs: Job[];
+  actions?: Partial<CurrentJobActions>;
+  /** As a toast asks, before the page has caught up. */
+  arriving?: boolean;
+}) {
   const queryClient = useQueryClient();
   useState(() =>
     queryClient.setQueryData<LiveJobs>(jobKeys.live, { jobs, revision: 1, removed: {} }),
@@ -49,7 +58,7 @@ function Harness({ jobs, actions = {} }: { jobs: Job[]; actions?: Partial<Curren
   return (
     <>
       {[...jobs.map((entry) => entry.id), "unknown"].map((id) => {
-        const action = actionFor(outcome(id));
+        const action = actionFor(outcome(id), arriving);
         return action ? (
           <button key={id} type="button" onClick={action.run}>
             {`${action.label} (${id})`}
@@ -111,6 +120,38 @@ describe("useJobOutcomeNotificationActions", () => {
     await user.click(await screen.findByRole("button", { name: "Review 3 issues (check)" }));
 
     expect(onResolveIssues).toHaveBeenCalled();
+  });
+
+  it("counts what the job found while the page is still behind, and the listing after that", async () => {
+    installMockBackend();
+    const check = job({
+      id: "check",
+      job_type: "check_quality",
+      status: "completed",
+      stats: { success: 12, flagged: 8 },
+    });
+    const onReviewQuality = vi.fn<() => void>();
+    // Neither the job nor any finding has been rendered yet.
+    const toast = renderWithProviders(
+      <Harness arriving jobs={[check]} actions={{ qualityCount: 0, onReviewQuality }} />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Review 8 flagged files (check)" }),
+    ).toBeInTheDocument();
+    toast.unmount();
+
+    const history = renderWithProviders(
+      <Harness jobs={[check]} actions={{ job: check, qualityCount: 2, onReviewQuality }} />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Review 2 flagged files (check)" }),
+    ).toBeInTheDocument();
+    history.unmount();
+
+    renderWithProviders(
+      <Harness jobs={[check]} actions={{ job: check, qualityCount: 0, onReviewQuality }} />,
+    );
+    expect(await screen.findByRole("button", { name: "Show job (check)" })).toBeInTheDocument();
   });
 
   it("shows the job's card otherwise, and keeps Undo first", async () => {

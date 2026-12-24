@@ -33,7 +33,6 @@ function renderContent(
             loading={false}
             folder={homeFolder}
             subfolders={subfolders}
-            filteredSubfolders={subfolders}
             onNavigate={vi.fn<(path: string) => void>()}
             onCreateFolder={options.onCreateFolder}
             onResetFilters={options.onResetFilters}

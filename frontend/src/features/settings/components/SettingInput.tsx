@@ -160,9 +160,11 @@ function NumberSetting({
   onReset,
 }: SettingInputProps & { state: NumberState }) {
   const field = SETTING_FIELDS[settingKey];
-  const [value, change] = useDeferredSave<number | null>(state.value, (next) =>
-    next === null ? onReset() : onSave(String(next)),
+  // Text rather than a number, so a refused entry stays as it was typed.
+  const [text, change] = useDeferredSave(refusal?.text ?? savedText(state), (next) =>
+    next ? onSave(next) : onReset(),
   );
+  const typed = Number(text);
 
   return (
     <NumberField
@@ -175,9 +177,11 @@ function NumberSetting({
       nudge={field.step}
       unit={field.unit}
       placeholder={String(state.fallback)}
-      error={refusal?.message}
-      value={value}
-      onChange={change}
+      error={text === refusal?.text ? refusal.message : undefined}
+      value={Number.isFinite(typed) ? typed : state.value}
+      text={text}
+      onChange={(next) => change(next === null ? "" : String(next))}
+      onCommitText={change}
     />
   );
 }

@@ -1478,6 +1478,28 @@ class ResizeStartRequest(JobSelectionRequest, ResizeRunSettings):
     pass
 
 
+class ResizePreviewRequest(JobSelectionRequest):
+    pass
+
+
+class ResizeSource(BaseModel):
+    """What an edited file is resized from: its original, once cropped and turned."""
+
+    #: ``None`` when the original could not be read.
+    width: int | None = None
+    height: int | None = None
+    #: The sizing the edit already stores, which a new fit replaces.
+    fit: SizeFit | None = None
+    scale: float = 1.0
+    frame_rate: VideoFrameRate | None = None
+
+
+class ResizePreviewResponse(BaseModel):
+    """Edited files by absolute path; every other file is resized as it is listed."""
+
+    sources: dict[str, ResizeSource] = Field(default_factory=dict)
+
+
 class ComfyPresetSettings(BaseModel):
     """What the dialog remembers for one workflow preset."""
 
@@ -1992,6 +2014,9 @@ class JobResponse(BaseModel):
     #: The start request without its paths, or the workflow step's settings; ``None`` for jobs
     #: started before settings were kept. Typed by ``job_type``.
     settings: dict[str, Any] | None = None
+    #: The thinking the model was sent; ``None`` until it was asked, and for jobs without a model.
+    #: Can differ from the choice in ``settings``, which the model may not offer.
+    thinking: Thinking | None = None
     #: Nothing failed or stopped, so the folder's next queued job may start.
     finished_cleanly: bool = False
 

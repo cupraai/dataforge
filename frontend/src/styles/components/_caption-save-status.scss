@@ -7,7 +7,7 @@
   gap: 0.375rem;
   // Reserved even when idle, so switching states never nudges the editor above it.
   min-height: 1.125rem;
-  margin: 0.4375rem 0 0;
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
   --line: var(--leading-tight);

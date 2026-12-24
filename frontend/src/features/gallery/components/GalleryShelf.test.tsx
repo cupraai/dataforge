@@ -63,7 +63,6 @@ describe("GalleryShelf", () => {
           folderPath="C:\dataset"
           fingerprint="fp-1"
           subfolders={[FOLDER]}
-          filteredSubfolders={[FOLDER]}
           models={[MODEL]}
           filteredModels={[MODEL]}
           searchQuery=""

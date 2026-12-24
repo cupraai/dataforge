@@ -109,28 +109,6 @@
       border-radius: var(--radius-xs);
       @include focus-ring-none;
     }
-
-    // Names match is on by default; keep it subtle when on and hidden at rest unless switched off.
-    &-names[aria-pressed="true"],
-    &-names[aria-pressed="true"]:hover:not(:disabled) {
-      @include fade-bg(transparent);
-      color: var(--text-subtle);
-    }
-
-    &-names[aria-pressed="true"]:hover:not(:disabled) {
-      @include fade-bg(var(--surface-hover));
-      color: var(--text);
-    }
-
-    &:not(:hover, :focus-within, .toolbar__search--captions-only) &-names {
-      width: 0;
-      min-width: 0;
-      margin-left: -0.4375rem;
-      padding: 0;
-      overflow: hidden;
-      opacity: 0;
-      pointer-events: none;
-    }
   }
 
   &__filter-menu,
@@ -423,6 +401,10 @@
 
     .filter-panel__heading {
       padding: 0;
+    }
+
+    .filter-panel__invert {
+      margin-top: 0;
     }
   }
 

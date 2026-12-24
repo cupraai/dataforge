@@ -123,7 +123,7 @@ export function ActivityPanel({
   } = useJobs();
   const {
     history: notificationHistory,
-    unreadCount,
+    unreadResults,
     setPanelOpen,
     markAllRead,
     clearHistory,
@@ -367,7 +367,7 @@ export function ActivityPanel({
                   ? activeJobCount
                   : id === "training"
                     ? externalJobs.length
-                    : unreadCount,
+                    : unreadResults.length,
             })}
           />
           <IconButton

@@ -143,11 +143,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   );
 
   const actionFor = useCallback(
-    (record: NotificationRecord) => {
+    (record: NotificationRecord, arriving = false) => {
       const undoId = undoByRecord.get(record.id);
       if (undoId !== undefined) return { label: "Undo", run: () => void takeUndo(undoId) };
       for (const provider of providers.values()) {
-        const action = provider(record);
+        const action = provider(record, arriving);
         if (action) return action;
       }
       return undefined;
@@ -261,7 +261,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     // A client toast already showed in the tab that raised it, and is not this tab's business.
     if (event.notification.source === "job") {
       const { id, count, message, variant } = event.notification;
-      pushToast(message, variant, actionFor(event.notification));
+      pushToast(message, variant, actionFor(event.notification, true));
       // Every tab hears it; the notifier alone mirrors it, and only when no tab is focused.
       const desktop = desktopRef.current;
       if (desktopWants(desktop, variant) && desktop.notifier && !document.hasFocus()) {
@@ -292,7 +292,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, [setHistory]);
 
-  const unreadCount = useMemo(() => history.filter((entry) => !entry.read_at).length, [history]);
+  const unreadResults = useMemo(
+    () => history.filter((entry) => entry.source === "job" && !entry.read_at),
+    [history],
+  );
 
   const actionsValue = useMemo(
     () => ({
@@ -308,7 +311,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     () => ({
       ...actionsValue,
       history,
-      unreadCount,
+      unreadResults,
       panelOpen,
       setPanelOpen,
       markAllRead,
@@ -319,7 +322,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     [
       actionsValue,
       history,
-      unreadCount,
+      unreadResults,
       panelOpen,
       markAllRead,
       clearHistory,

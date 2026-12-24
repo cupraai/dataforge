@@ -214,6 +214,55 @@ describe("DialogShell", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("stays open however often Escape is pressed when it does not close on it", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderShell({ escape: "none" });
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+
+    await user.keyboard("{Escape}{Escape}{Escape}");
+
+    expect(dialog.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("opens again when the browser closes it although the close was refused", async () => {
+    mountTrigger();
+    const user = userEvent.setup();
+    const { onClose } = renderShell();
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+    await user.click(screen.getByRole("button", { name: "Inside" }));
+
+    await user.keyboard("{Escape}{Escape}");
+
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(dialog.open).toBe(true);
+    expect(screen.getByRole("button", { name: "Inside" })).toHaveFocus();
+  });
+
+  it("returns focus to the field a failed submit had disabled", async () => {
+    function Form({ busy }: { busy: boolean }) {
+      return (
+        <DialogShell
+          block="test-dialog"
+          label="Test dialog"
+          onClose={vi.fn<() => void>()}
+          busy={busy}
+        >
+          <input aria-label="Name" disabled={busy} />
+        </DialogShell>
+      );
+    }
+    const { rerender } = render(<Form busy={false} />);
+    screen.getByLabelText("Name").focus();
+
+    rerender(<Form busy />);
+    // A browser moves the focus out of a control that becomes disabled; jsdom keeps it there.
+    screen.getByLabelText("Name").blur();
+    rerender(<Form busy={false} />);
+
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+  });
+
   it("closes on Escape and on a backdrop click", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn<() => void>();

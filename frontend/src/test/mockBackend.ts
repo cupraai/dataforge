@@ -14,10 +14,12 @@ import type {
   DuplicateGroup,
   ExternalJob,
   NotificationRecord,
+  ResizeSource,
   RestoreCaptionsPreviewResponse,
   StarFailure,
   StarState,
   StarUpdateRequest,
+  Thinking,
   VideoProjectSummary,
   Workflow,
 } from "@/shared/types";
@@ -49,6 +51,10 @@ export interface MockBackendOptions {
   folderByPath?: Record<string, FolderResponse | undefined>;
   /** Backed-up caption text keyed by media path; anything absent has no backup. */
   captionBackups?: Record<string, string>;
+  /** What the resize preview answers, keyed by media path; empty unless a test edits files. */
+  resizeSources?: Record<string, ResizeSource>;
+  /** What the loaded model's chat template offers; unknown unless a test needs a model. */
+  thinkingChoices?: Thinking[];
   /** Job records the jobs endpoints serve; empty unless a test needs history. */
   jobs?: Job[];
   /** External training runs served by /api/external/jobs; empty unless a test needs them. */
@@ -797,7 +803,7 @@ export function installMockBackend(options: MockBackendOptions = {}) {
         model: "qwen38",
         base_url: "http://127.0.0.1:8888/v1",
         served_model: null,
-        thinking_choices: null,
+        thinking_choices: options.thinkingChoices ?? null,
         detail: null,
         reachable: true,
       });
@@ -1414,6 +1420,10 @@ export function installMockBackend(options: MockBackendOptions = {}) {
     if (url.pathname === "/api/automation/backup-captions" && method === "POST") {
       const folderPath = normalizeFolderKey(url.searchParams.get("path")) ?? homeFolder.path;
       return jsonResponse(createMockJob(folderPath, "backup_captions"));
+    }
+
+    if (url.pathname === "/api/automation/resize/preview" && method === "POST") {
+      return jsonResponse({ sources: options.resizeSources ?? {} });
     }
 
     if (url.pathname === "/api/automation/restore-captions/preview" && method === "POST") {

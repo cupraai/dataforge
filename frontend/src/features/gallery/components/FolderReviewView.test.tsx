@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -75,9 +75,14 @@ function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = 
   const onRequestJob = props.onRequestJob ?? vi.fn<(jobType: JobType) => void>();
   const onItemsDeleted = props.onItemsDeleted ?? vi.fn<(paths: string[]) => void>();
   const onRefreshFolder = props.onRefreshFolder ?? vi.fn<() => void>();
+  /** Stands in for a changed folder listing. */
+  const listing = { replace: (_items: GalleryItem[]) => {} };
 
   function Harness() {
     const [items, setItems] = useState<GalleryItem[]>(() => [...(props.items ?? [])]);
+    useEffect(() => {
+      listing.replace = setItems;
+    }, []);
     const [activeQueue, setActiveQueue] = useState<ReviewQueueId | undefined>(props.queue);
     const counts: Record<ReviewQueueId, number> = {
       issues: items.filter((item) => item.has_issue_file).length,
@@ -140,6 +145,7 @@ function renderReview(props: Partial<ComponentProps<typeof FolderReviewView>> = 
     onRequestJob,
     onItemsDeleted,
     onRefreshFolder,
+    listing,
   };
 }
 
@@ -332,6 +338,36 @@ describe("FolderReviewView", () => {
       ];
     }
 
+    it("drops a group that a new scan no longer finds", async () => {
+      stubWorkflowCheck();
+      const [first, second] = makeDuplicateGroups();
+      const found = (groups: DuplicateGroup[]) => ({
+        folder: HOME_PATH,
+        groups,
+        stale: [],
+        deletes_to_trash: true,
+      });
+      const fetchSpy = vi
+        .spyOn(duplicatesApi, "fetchDuplicateGroups")
+        .mockResolvedValue(found([first, second]));
+      const items = [...first.members, ...second.members];
+      const { listing } = renderReview({ items, queue: "duplicates" });
+      expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+
+      fetchSpy.mockResolvedValue(found([first]));
+      act(() =>
+        listing.replace(
+          items.map((item) =>
+            item.duplicate_group === "g2"
+              ? { ...item, duplicate_group: null, has_duplicate_file: false }
+              : item,
+          ),
+        ),
+      );
+
+      expect(await screen.findByText("1 of 1")).toBeInTheDocument();
+    });
+
     it("sorts largest-first, picks keeper with digit keys, shows Same caption or diff, and resolves with Ctrl+Enter", async () => {
       stubWorkflowCheck();
       const user = userEvent.setup();
@@ -475,7 +511,7 @@ describe("FolderReviewView", () => {
 
       // Pressing E triggers Fix in the editor.
       await user.keyboard("e");
-      expect(onEditItem).toHaveBeenCalledWith(first);
+      expect(onEditItem).toHaveBeenCalledWith(first, second);
 
       // Rapid Ctrl+Enter only dismisses the first file.
       fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
@@ -626,6 +662,43 @@ describe("FolderReviewView", () => {
       // Ctrl+Backspace rejects the second candidate.
       await user.keyboard("{Control>}{Backspace}{/Control}");
       await waitFor(() => expect(rejectSpy).toHaveBeenCalledWith(sourceB.path));
+    });
+
+    it("moves on after a result in another format, and shows a later result for the same file", async () => {
+      stubWorkflowCheck();
+      const user = userEvent.setup();
+      const { sourceA, sourceB } = setupCandidates();
+      const fetchSpy = vi.mocked(folderApi.fetchFolder);
+      const staged = await folderApi.fetchFolder("staging");
+      const [candA, candB] = staged.items;
+      const source = { ...sourceA, name: "lake_009.webp", path: `${HOME_PATH}\\lake_009.webp` };
+      // Accepting a PNG over a WebP renames the file, so its path is no longer in the listing.
+      const accepted = { ...sourceA, has_candidate: false, candidate_name: null };
+      vi.spyOn(candidatesApi, "acceptCandidate").mockResolvedValue({
+        path: accepted.path,
+        accepted: true,
+        size: 4_800_000,
+        modified_at: new Date().toISOString(),
+      });
+      const { listing } = renderReview({
+        items: [source, sourceB],
+        queue: "candidates",
+        onRefreshFolder: () => {
+          fetchSpy.mockResolvedValue({ ...staged, items: [candB] });
+          listing.replace([accepted, sourceB]);
+        },
+      });
+      expect(await screen.findByRole("heading", { name: "lake_009.webp" })).toBeInTheDocument();
+
+      await user.keyboard("{Control>}{Enter}{/Control}");
+
+      expect(await screen.findByRole("heading", { name: "inlet_008.jpg" })).toBeInTheDocument();
+      expect(screen.getByText("1 of 1")).toBeInTheDocument();
+      expect(screen.queryByText("Original file missing")).not.toBeInTheDocument();
+
+      fetchSpy.mockResolvedValue({ ...staged, items: [candA, candB] });
+      act(() => listing.replace([sourceA, sourceB]));
+      expect(await screen.findByText(/ of 2$/)).toBeInTheDocument();
     });
 
     it("warns and asks for confirmation before accepting a candidate over an edited file", async () => {

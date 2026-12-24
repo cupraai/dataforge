@@ -15,6 +15,15 @@
   max-width: calc(100vw - 1.5rem);
   pointer-events: none;
 
+  // Clear of the bars that stand in the same place, whose buttons a toast would cover.
+  :root:has(.selection-bar, .gallery-item-dialog--editor) & {
+    bottom: calc(var(--control-height) + 4rem);
+  }
+
+  :root:has(.decision-bar) & {
+    bottom: calc(var(--control-height) + 5rem);
+  }
+
   &__toast {
     position: relative;
     overflow: hidden;

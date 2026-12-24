@@ -16,6 +16,10 @@ interface NumberFieldProps {
   /** `null` when the field is empty. */
   value: number | null;
   onChange: (value: number | null) => void;
+  /** Takes typed text as it stands, for a caller that answers a bad value with `error`. */
+  onCommitText?: (text: string) => void;
+  /** Shown in place of the formatted `value`, such as a text the caller refused. */
+  text?: string;
   min?: number;
   max?: number;
   step?: number;
@@ -59,6 +63,8 @@ export function NumberField({
   name,
   value,
   onChange,
+  onCommitText,
+  text,
   min = -Infinity,
   max = Infinity,
   step = 1,
@@ -70,7 +76,7 @@ export function NumberField({
   width,
   above = false,
   hint,
-  error,
+  error: givenError,
   labelEnd,
   placeholder = "Any",
   disabled = false,
@@ -83,7 +89,9 @@ export function NumberField({
   const scrubStartRef = useRef<{ x: number; start: number } | null>(null);
 
   const dp = decimalsFor(step, digits);
-  const formatted = value === null ? "" : value.toFixed(dp);
+  const formatted = text ?? (value === null ? "" : value.toFixed(dp));
+  // The reason is about the committed text, not about the one being typed.
+  const error = draft === null ? givenError : undefined;
   const note = error ?? hint;
 
   const commitNumber = (raw: number) => {
@@ -96,6 +104,10 @@ export function NumberField({
     if (draft === null) return;
     const trimmed = draft.trim();
     setDraft(null);
+    if (onCommitText) {
+      onCommitText(trimmed);
+      return;
+    }
     if (trimmed === "") {
       onChange(null);
       return;

@@ -10,13 +10,14 @@ import {
   type FileFilter,
   type GalleryRange,
   type GalleryRanges,
+  type GallerySize,
   type ItemFilter,
   type MediaTypeFilter,
   type RangeAxis,
   type SortOption,
 } from "@/features/gallery/lib/query";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
-import { iconAsterisk, iconFile, iconImage, iconSearch, iconX } from "@/shared/icons";
+import { iconAsterisk, iconImage, iconSearch, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
@@ -33,7 +34,6 @@ import { ToolbarSortMenu } from "./ToolbarSortMenu";
 interface ToolbarProps {
   searchQuery: string;
   searchRegex: boolean;
-  searchNames: boolean;
   sort: SortOption;
   defaultSort?: SortOption;
   filter: ItemFilter;
@@ -42,6 +42,7 @@ interface ToolbarProps {
   mediaTypeFilterCounts: Record<MediaTypeFilter, number>;
   fileFilter: FileFilter;
   fileFilterCounts: Record<FileFilter, number>;
+  sizeFilter?: GallerySize | null;
   aspectFilter?: string | null;
   extensionFilter?: string | null;
   filteredCount?: number;
@@ -53,11 +54,11 @@ interface ToolbarProps {
   onPictureSizeChange?: (value: number) => void;
   onSearchQueryChange: (value: string) => void;
   onSearchRegexChange: (value: boolean) => void;
-  onSearchNamesChange: (value: boolean) => void;
   onSortChange: (value: SortOption) => void;
   onFilterChange: (value: ItemFilter) => void;
   onMediaTypeFilterChange: (value: MediaTypeFilter) => void;
   onFileFilterChange: (value: FileFilter) => void;
+  onSizeFilterChange?: (value: GallerySize | null) => void;
   onAspectFilterChange?: (value: string | null) => void;
   onExtensionFilterChange?: (value: string | null) => void;
   onRangeChange?: (axis: RangeAxis, range: GalleryRange | null) => void;
@@ -67,24 +68,16 @@ interface ToolbarProps {
   trailing?: ReactNode;
 }
 
-function searchLabel(names: boolean): string {
-  return names ? "Search files and folders by name or caption" : "Search captions";
-}
-
 function ToolbarSearch({
   value,
   regex,
-  names,
   onQueryChange,
   onRegexChange,
-  onNamesChange,
 }: {
   value: string;
   regex: boolean;
-  names: boolean;
   onQueryChange: (value: string) => void;
   onRegexChange: (value: boolean) => void;
-  onNamesChange: (value: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
@@ -120,7 +113,6 @@ function ToolbarSearch({
         className={classNames(
           "toolbar__search",
           regex && "toolbar__search--mono",
-          !names && "toolbar__search--captions-only",
           hasValue && "toolbar__search--filtering",
           errorText && "toolbar__search--invalid",
         )}
@@ -138,8 +130,8 @@ function ToolbarSearch({
             if (value) onQueryChange("");
             else event.currentTarget.blur();
           }}
-          placeholder={names ? "Search names and captions" : "Search captions"}
-          aria-label={searchLabel(names)}
+          placeholder="Search names and captions"
+          aria-label="Search captions and file names"
           aria-keyshortcuts={ariaKeyShortcuts(SHORTCUTS.search)}
           aria-invalid={errorText ? true : undefined}
           aria-describedby={errorText ? errorId : undefined}
@@ -160,19 +152,6 @@ function ToolbarSearch({
             <Icon icon={iconX} className="toolbar__search-clear-icon" />
           </button>
         )}
-        <IconButton
-          icon={iconFile}
-          label="Match file and folder names"
-          size="2xs"
-          variant="ghost"
-          className={classNames(
-            "toolbar__search-button toolbar__search-names",
-            !names && "toolbar__search-names--off",
-          )}
-          pressed={names}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onNamesChange(!names)}
-        />
         <IconButton
           icon={iconAsterisk}
           label="Toggle regular expression search"
@@ -253,7 +232,6 @@ function ViewSegmented({
 export function Toolbar({
   searchQuery,
   searchRegex,
-  searchNames,
   sort,
   defaultSort,
   filter,
@@ -262,6 +240,7 @@ export function Toolbar({
   mediaTypeFilterCounts,
   fileFilter,
   fileFilterCounts,
+  sizeFilter = null,
   aspectFilter = null,
   extensionFilter = null,
   filteredCount,
@@ -273,11 +252,11 @@ export function Toolbar({
   onPictureSizeChange,
   onSearchQueryChange,
   onSearchRegexChange,
-  onSearchNamesChange,
   onSortChange,
   onFilterChange,
   onMediaTypeFilterChange,
   onFileFilterChange,
+  onSizeFilterChange,
   onAspectFilterChange,
   onExtensionFilterChange,
   onRangeChange,
@@ -304,6 +283,7 @@ export function Toolbar({
     onMediaTypeFilterChange("all");
     onFilterChange("all");
     onFileFilterChange("all");
+    onSizeFilterChange?.(null);
     onAspectFilterChange?.(null);
     onExtensionFilterChange?.(null);
     rangeControls.onRangesChange({});
@@ -314,10 +294,8 @@ export function Toolbar({
       <ToolbarSearch
         value={searchQuery}
         regex={searchRegex}
-        names={searchNames}
         onQueryChange={onSearchQueryChange}
         onRegexChange={onSearchRegexChange}
-        onNamesChange={onSearchNamesChange}
       />
 
       <ToolbarFilterMenu
@@ -328,6 +306,7 @@ export function Toolbar({
         mediaTypeFilterCounts={mediaTypeFilterCounts}
         fileFilter={fileFilter}
         fileFilterCounts={fileFilterCounts}
+        sizeFilter={sizeFilter}
         aspectFilter={aspectFilter}
         extensionFilter={extensionFilter}
         filteredCount={filteredCount}
@@ -343,12 +322,14 @@ export function Toolbar({
         filter={filter}
         mediaTypeFilter={mediaTypeFilter}
         fileFilter={fileFilter}
+        sizeFilter={sizeFilter}
         aspectFilter={aspectFilter}
         extensionFilter={extensionFilter}
         ranges={rangeControls.ranges}
         onFilterChange={onFilterChange}
         onMediaTypeFilterChange={onMediaTypeFilterChange}
         onFileFilterChange={onFileFilterChange}
+        onSizeFilterChange={onSizeFilterChange}
         onAspectFilterChange={onAspectFilterChange}
         onExtensionFilterChange={onExtensionFilterChange}
         onRangeChange={handleRangeChange}

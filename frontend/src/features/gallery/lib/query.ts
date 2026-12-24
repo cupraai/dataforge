@@ -18,7 +18,6 @@ import type {
   GalleryRange as WireGalleryRange,
   GalleryRanges as WireGalleryRanges,
   GallerySort,
-  Subfolder,
 } from "@/shared/types";
 
 export type SortOption = GallerySort;
@@ -259,26 +258,24 @@ function regexMatcher(query: string, regexMatches?: ReadonlySet<string> | null):
 function matchesSearchQuery(
   query: string,
   matcher: TextMatcher | null,
-  matchNames: boolean,
   name: string,
   description?: string | null,
 ): boolean {
   if (matcher) {
-    if (matchNames && matcher(name)) return true;
+    if (matcher(name)) return true;
     return description != null && matcher(description);
   }
 
   const needle = query.toLowerCase();
-  if (matchNames && name.toLowerCase().includes(needle)) return true;
+  if (name.toLowerCase().includes(needle)) return true;
   return description?.toLowerCase().includes(needle) ?? false;
 }
 
-/** Without matchNames only captions are searched; `regexMatches` keeps patterns off this thread. */
+/** Matches captions and file names; `regexMatches` keeps regex patterns off this thread. */
 export function filterBySearch(
   items: GalleryItem[],
   query: string,
   regex: boolean,
-  matchNames: boolean,
   regexMatches?: ReadonlySet<string> | null,
 ): GalleryItem[] {
   const trimmed = query.trim();
@@ -286,23 +283,7 @@ export function filterBySearch(
 
   const matcher = regex ? regexMatcher(trimmed, regexMatches) : null;
 
-  return items.filter((item) =>
-    matchesSearchQuery(trimmed, matcher, matchNames, item.name, item.description),
-  );
-}
-
-export function filterSubfoldersBySearch(
-  folders: Subfolder[],
-  query: string,
-  regex: boolean,
-  regexMatches?: ReadonlySet<string> | null,
-): Subfolder[] {
-  const trimmed = query.trim();
-  if (!trimmed) return folders;
-
-  const matcher = regex ? regexMatcher(trimmed, regexMatches) : null;
-
-  return folders.filter((folder) => matchesSearchQuery(trimmed, matcher, true, folder.name));
+  return items.filter((item) => matchesSearchQuery(trimmed, matcher, item.name, item.description));
 }
 
 export function applyItemFilter(items: GalleryItem[], filter: ItemFilter): GalleryItem[] {
@@ -455,6 +436,17 @@ export function applyAspectRatioFilter(
   );
 }
 
+/** The exact pixel size of one dot in the Statistics size map. */
+export interface GallerySize {
+  width: number;
+  height: number;
+}
+
+export function applySizeFilter(items: GalleryItem[], size: GallerySize | null): GalleryItem[] {
+  if (!size) return items;
+  return items.filter((item) => item.width === size.width && item.height === size.height);
+}
+
 export function applyExtensionFilter(
   items: GalleryItem[],
   extension: string | null,
@@ -475,7 +467,6 @@ export function processGalleryItems(
     extensionFilter?: string | null;
     searchQuery: string;
     searchRegex: boolean;
-    searchNames: boolean;
     regexMatches?: ReadonlySet<string> | null;
     sort: SortOption;
   },
@@ -497,7 +488,6 @@ export function processGalleryItems(
       ),
       options.searchQuery,
       options.searchRegex,
-      options.searchNames,
       options.regexMatches,
     ),
     options.sort,

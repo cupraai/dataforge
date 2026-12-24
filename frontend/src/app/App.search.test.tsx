@@ -1,12 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
 
 describe("App: search and filters", () => {
-  it("filters gallery items with the search box", async () => {
+  it("filters gallery items by file name and caption while leaving subfolders unfiltered", async () => {
     const user = userEvent.setup();
     installMockBackend();
     renderApp();
@@ -15,86 +15,40 @@ describe("App: search and filters", () => {
       expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
     });
 
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
-      "sunset",
-    );
+    const search = screen.getByRole("searchbox", { name: "Search captions and file names" });
+    expect(
+      screen.queryByRole("button", { name: "Match file and folder names" }),
+    ).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
-    });
-  });
-
-  it("filters subfolders with the search box", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
-      "vac",
-    );
-
-    await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /^Empty/ })).not.toBeInTheDocument();
-    });
-
-    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
-
-    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("0 of 3 files");
-  });
-
-  it("keeps the folder section landmark when a search matches no folder", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    await user.type(
-      screen.getByRole("searchbox", { name: "Search files and folders by name or caption" }),
-      "sunset",
-    );
-
-    await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /Vacation/ })).not.toBeInTheDocument();
-    });
-
-    expect(screen.getByRole("region", { name: "Subfolders" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
-    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("1 of 3 files");
-  });
-
-  it("searches captions only and leaves subfolders unfiltered when name matching is off", async () => {
-    const user = userEvent.setup();
-    installMockBackend();
-    renderApp();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
-    });
-
-    await user.keyboard("{Control>}f{/Control}");
-    await user.click(screen.getByRole("button", { name: "Match file and folder names" }));
-
-    await user.type(screen.getByRole("searchbox", { name: "Search captions" }), "golden");
+    await user.type(search, "sunset");
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
-
     expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Empty/ })).toBeInTheDocument();
     expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("1 of 3 files");
+
+    await user.clear(search);
+    await user.type(search, "golden");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Empty/ })).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "vac");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Empty/ })).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo", { name: "Status" })).toHaveTextContent("0 of 3 files");
   });
 
   it("remembers each folder's filters", async () => {
@@ -166,7 +120,7 @@ describe("App: search and filters", () => {
     expect(screen.getByRole("toolbar", { name: "Selection" })).toHaveTextContent("2selected");
 
     const searchbox = screen.getByRole("searchbox", {
-      name: "Search files and folders by name or caption",
+      name: "Search captions and file names",
     });
     await user.type(searchbox, "sunset");
 
@@ -231,7 +185,7 @@ describe("App: search and filters", () => {
       expect(screen.getByText("This folder is empty")).toBeInTheDocument();
     });
 
-    expect(screen.queryByRole("button", { name: /Vacation/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Vacation/ })).toBeInTheDocument();
     expect(screen.queryByText("No files match")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Media" })).toBeInTheDocument();
     expect(
@@ -278,6 +232,40 @@ describe("App: search and filters", () => {
     );
   });
 
+  it("shows only the files of the exact size picked in the size map", async () => {
+    // The map draws its dots only once it has a width.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 800, height: 600 }),
+    );
+    const user = userEvent.setup();
+    const sizes = {
+      ...homeFolder,
+      items: [
+        mediaItem("square.png", HOME_PATH, { width: 1024, height: 1024 }),
+        mediaItem("wide.png", HOME_PATH, { width: 1280, height: 832 }),
+        mediaItem("tall.png", HOME_PATH, { width: 832, height: 1280 }),
+      ],
+    };
+    installMockBackend({ folderByPath: { undefined: sizes, [HOME_PATH]: sizes } });
+    renderApp();
+
+    await user.click(await screen.findByRole("tab", { name: "Statistics" }));
+    const dot = await screen.findByRole("button", { name: "1280 × 832, 1 file" });
+    dot.focus();
+    await user.keyboard("{Enter}");
+
+    // All three are about 1.05 MP; only one has this shape.
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(await screen.findByRole("button", { name: "View wide.png" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View square.png" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View tall.png" })).not.toBeInTheDocument();
+
+    const chip = screen.getByRole("button", { name: "Remove size filter: 1280 × 832" });
+    expect(chip).toHaveTextContent("1280 × 832");
+    await user.click(chip);
+    expect(await screen.findByRole("button", { name: "View square.png" })).toBeInTheDocument();
+  });
+
   it("searches captions for a word picked from the Statistics tab", async () => {
     const user = userEvent.setup();
     installMockBackend();
@@ -297,5 +285,72 @@ describe("App: search and filters", () => {
       expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+  });
+
+  it("searches file names again once the word from Statistics is replaced", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+
+    await user.click(await screen.findByRole("tab", { name: "Statistics" }));
+    const stats = await screen.findByRole("region", { name: "Dataset statistics" });
+    await user.click(within(stats).getByRole("button", { name: /^golden/ }));
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+
+    const search = screen.getByRole("searchbox");
+    await user.clear(search);
+    await user.type(search, "beach");
+
+    expect(await screen.findByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
+  });
+
+  it("drops the filters and search in use when a statistic is picked", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+
+    await user.type(await screen.findByRole("searchbox"), "sunset");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("tab", { name: "Statistics" }));
+    const stats = await screen.findByRole("region", { name: "Dataset statistics" });
+    await user.click(within(stats).getByRole("button", { name: /^JPG/ }));
+    expect(await screen.findByRole("button", { name: "View beach.jpg" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+
+    // The next pick replaces this one instead of narrowing it to nothing.
+    await user.click(screen.getByRole("tab", { name: "Statistics" }));
+    await user.click(
+      within(await screen.findByRole("region", { name: "Dataset statistics" })).getByRole(
+        "button",
+        { name: /^PNG/ },
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "View sunset.png" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View beach.jpg" })).not.toBeInTheDocument();
+  });
+
+  it("opens a file from the Statistics strip that the current search hides", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    renderApp();
+
+    await user.type(await screen.findByRole("searchbox"), "beach");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "View sunset.png" })).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("tab", { name: "Statistics" }));
+    const strip = await screen.findByRole("slider", {
+      name: "Caption length and state of every file",
+    });
+    strip.focus();
+    await user.keyboard("{End}");
+
+    const inspector = await screen.findByRole("complementary", { name: /^Viewing / });
+    expect(inspector).not.toHaveAccessibleName("Viewing beach.jpg");
+    expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 });

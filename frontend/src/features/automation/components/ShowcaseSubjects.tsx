@@ -47,6 +47,7 @@ export function ShowcaseSubjects({
         ))}
         <SearchSelect
           label="LoRAs"
+          searchLabel="Search LoRAs"
           options={loras.options}
           selected={subjects}
           onPick={(name) => {

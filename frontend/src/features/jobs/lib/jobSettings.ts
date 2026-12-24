@@ -21,7 +21,8 @@ function jobAsStep(job: Job): WorkflowStep | null {
 export function jobSettingsSummary(job: Job): string | null {
   const step = jobAsStep(job);
   if (!step) return null;
-  const summary = stepSummary(step);
+  // The model may not have offered the thinking asked for; the job says what it was sent.
+  const summary = stepSummary(step, job.thinking ? [job.thinking] : []);
   return summary === NO_STEP_SETTINGS ? null : summary;
 }
 

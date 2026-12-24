@@ -3,7 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
 import { failedCountFromStats, failedResultPaths } from "@/features/jobs/lib/jobFileResults";
-import { jobReviewFollowUps, type CurrentJobActions } from "@/features/jobs/lib/jobFollowUps";
+import {
+  jobReviewFollowUps,
+  withFoundCounts,
+  type CurrentJobActions,
+} from "@/features/jobs/lib/jobFollowUps";
 import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
 import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
@@ -37,17 +41,25 @@ export function useJobOutcomeNotificationActions(options: JobOutcomeNotification
 
   // Read from the cache, not a render: the outcome's event can land before a re-render.
   const actionFor = useCallback(
-    (record: NotificationRecord): ToastAction | undefined => {
+    (record: NotificationRecord, arriving = false): ToastAction | undefined => {
       const { currentFolder, actions, showJob } = optionsRef.current;
       const jobId = record.job_id;
       if (!jobId) return undefined;
       const showCard = { label: "Show job", run: () => showJob(jobId) };
-      const job = queryClient
-        .getQueryData<LiveJobs>(jobKeys.live)
-        ?.jobs.find((entry) => entry.id === jobId);
+      const jobs = queryClient.getQueryData<LiveJobs>(jobKeys.live)?.jobs ?? [];
+      const job = jobs.find((entry) => entry.id === jobId);
       if (!job || isActiveJobStatus(job.status)) return showCard;
 
-      const [review] = jobReviewFollowUps(job, actions);
+      // A toast comes before the render and the listing that know the job and what it found.
+      const isLatest =
+        foldersMatch(job.folder, currentFolder) &&
+        !jobs.some(
+          (entry) => foldersMatch(entry.folder, currentFolder) && entry.created_at > job.created_at,
+        );
+      const [review] = jobReviewFollowUps(
+        job,
+        arriving && isLatest ? withFoundCounts(job, { ...actions, job }) : actions,
+      );
       if (review) return { label: review.label, run: review.onClick };
       const failed = failedCountFromStats(job.stats);
       if (

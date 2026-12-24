@@ -42,12 +42,7 @@ import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candida
 import { countResolvableIssues, isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { useQuickActionHost } from "@/features/quickAction/hooks/useQuickActionHost";
 import { useSettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
-import {
-  filterSubfoldersBySearch,
-  searchRegexError,
-  sortGalleryItems,
-} from "@/features/gallery/lib/query";
-import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
+import { sortGalleryItems } from "@/features/gallery/lib/query";
 import { reviewScopeFor } from "@/features/gallery/lib/reviewScope";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useOpenState } from "@/shared/hooks/useOpenState";
@@ -219,26 +214,6 @@ export function useAppWorkspace() {
     [gallery.query.filteredItems, gallery.visibleSelectedPaths],
   );
   const stars = useStarActions({ starredView, selectedItems });
-
-  const { searchQuery, searchRegex, searchNames } = gallery.query;
-  const subfolderNames = useMemo(() => subfolders.map((subfolder) => subfolder.name), [subfolders]);
-  const trimmedSearch = searchQuery.trim();
-  const subfolderRegex = useRegexSearch(
-    searchRegex && searchNames && trimmedSearch && !searchRegexError(trimmedSearch)
-      ? trimmedSearch
-      : null,
-    subfolderNames,
-  );
-  const subfolderMatches = subfolderRegex.status === "idle" ? null : subfolderRegex.matches;
-
-  // Caption-only search cannot match folders; leave the subfolder list unfiltered.
-  const filteredSubfolders = useMemo(
-    () =>
-      searchNames
-        ? filterSubfoldersBySearch(subfolders, searchQuery, searchRegex, subfolderMatches)
-        : subfolders,
-    [subfolders, searchQuery, searchRegex, searchNames, subfolderMatches],
-  );
 
   const selectionActions = useGallerySelectionActions({
     currentFolder: folder?.path,
@@ -586,7 +561,6 @@ export function useAppWorkspace() {
     error,
     folderNotFound,
     subfolders,
-    filteredSubfolders,
     items,
     orderedItems,
     reviewItems,
@@ -594,6 +568,7 @@ export function useAppWorkspace() {
     reviewScope,
     reviewCounts,
     reviewFocusPath,
+    focusReviewOn: setReviewFocusPath,
     consumeReviewFocusPath,
     resolveGalleryItemIssue,
     reviewGalleryItemCandidate,

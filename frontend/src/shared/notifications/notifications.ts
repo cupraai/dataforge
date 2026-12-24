@@ -32,8 +32,14 @@ export interface NotifyOptions {
   undo?: () => Promise<boolean>;
 }
 
-/** The follow-up for a server notification, such as opening the file an export wrote. */
-export type NotificationActionFor = (record: NotificationRecord) => ToastAction | undefined;
+/**
+ * The follow-up for a server notification, such as opening the file an export wrote.
+ * `arriving` for a toast: what the notification reports may not have reached the page yet.
+ */
+export type NotificationActionFor = (
+  record: NotificationRecord,
+  arriving?: boolean,
+) => ToastAction | undefined;
 
 /** Matches the toast exit in `_notifications.scss`. */
 export const NOTIFICATION_EXIT_MS = DURATION_MOVE_MS;
@@ -66,7 +72,8 @@ export interface NotificationsActionsContextValue {
 
 export interface NotificationsContextValue extends NotificationsActionsContextValue {
   history: NotificationRecord[];
-  unreadCount: number;
+  /** Job and export outcomes not looked at yet; what the user did in the app is no news. */
+  unreadResults: NotificationRecord[];
   panelOpen: boolean;
   setPanelOpen: (open: boolean) => void;
   markAllRead: () => void;
@@ -108,7 +115,7 @@ export function useUndoLast() {
 export function useNotificationHistory() {
   const {
     history,
-    unreadCount,
+    unreadResults,
     panelOpen,
     setPanelOpen,
     markAllRead,
@@ -118,7 +125,7 @@ export function useNotificationHistory() {
   } = useNotifications();
   return {
     history,
-    unreadCount,
+    unreadResults,
     panelOpen,
     setPanelOpen,
     markAllRead,

@@ -180,6 +180,15 @@ describe("computeDatasetStats", () => {
     expect(stats.topWords.map((entry) => entry.word)).not.toContain("the");
   });
 
+  it("counts a word once per caption, however often the caption repeats it", () => {
+    const stats = computeDatasetStats([
+      captioned("one.png", "Water beside water under water"),
+      captioned("two.png", "calm water"),
+    ]);
+
+    expect(stats.topWords[0]).toEqual({ word: "water", count: 2 });
+  });
+
   it("ranks file endings by how often they appear", () => {
     const stats = computeDatasetStats([
       mediaItem("one.png", HOME_PATH),

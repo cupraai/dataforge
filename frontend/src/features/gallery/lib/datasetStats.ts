@@ -79,11 +79,12 @@ function countFormats(media: readonly GalleryItem[]): StatBucket[] {
     .map(([label, count]) => ({ label, count }));
 }
 
+/** How many captions use each word. */
 function countWords(captions: string[]): WordCount[] {
   const counts = new Map<string, number>();
 
   for (const caption of captions) {
-    for (const word of tokenizeCaptionWords(caption)) {
+    for (const word of new Set(tokenizeCaptionWords(caption))) {
       counts.set(word, (counts.get(word) ?? 0) + 1);
     }
   }

@@ -16,16 +16,18 @@ export function splitModels(items: readonly GalleryItem[]): {
 export interface ModelQuery {
   searchQuery: string;
   searchRegex: boolean;
-  searchNames: boolean;
   /** Names a regex search matched, worked out in a worker; `null` tests the pattern here. */
   regexMatches?: ReadonlySet<string> | null;
   sort: SortOption;
 }
 
-/** Models match by name only; caption-only search leaves them; filters do not apply. */
+/** Models match by file name; filters do not apply. */
 export function processModels(models: readonly GalleryItem[], query: ModelQuery): GalleryItem[] {
-  const searched = query.searchNames
-    ? filterBySearch([...models], query.searchQuery, query.searchRegex, true, query.regexMatches)
-    : [...models];
+  const searched = filterBySearch(
+    [...models],
+    query.searchQuery,
+    query.searchRegex,
+    query.regexMatches,
+  );
   return sortGalleryItems(searched, query.sort);
 }

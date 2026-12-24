@@ -10,7 +10,12 @@ import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
 import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
 import { isVideo } from "@/features/gallery/lib/itemKind";
 import { hasQualityFindings } from "@/features/gallery/lib/quality";
-import { rangeValue, type GalleryRange, type RangeAxis } from "@/features/gallery/lib/query";
+import {
+  rangeValue,
+  type GalleryRange,
+  type GallerySize,
+  type RangeAxis,
+} from "@/features/gallery/lib/query";
 import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
 import { useDraftThreshold } from "@/features/settings/hooks/useDraftThreshold";
 import { formatCount } from "@/shared/lib/format";
@@ -20,7 +25,7 @@ import { BarList, type BarListRow } from "@/shared/ui/BarList";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { RangeChart, type ChartRange } from "@/shared/ui/RangeChart";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
-import { SizeMap, type SizeMapBucket } from "@/shared/ui/SizeMap";
+import { SizeMap } from "@/shared/ui/SizeMap";
 import { Strip } from "@/shared/ui/Strip";
 
 const CREATION_GROUPING_KEY = "stats-creation-grouping";
@@ -49,6 +54,7 @@ interface FolderStatisticsViewProps {
   onOpenReview: () => void;
   onSearchWord: (word: string) => void;
   onFilterRange: (axis: RangeAxis, range: GalleryRange) => void;
+  onFilterSize: (size: GallerySize) => void;
   onFilterAspect: (label: string) => void;
   onFilterExtension: (extension: string) => void;
 }
@@ -68,6 +74,7 @@ export function FolderStatisticsView({
   onOpenReview,
   onSearchWord,
   onFilterRange,
+  onFilterSize,
   onFilterAspect,
   onFilterExtension,
 }: FolderStatisticsViewProps) {
@@ -153,15 +160,8 @@ export function FolderStatisticsView({
     count: bucket.count,
   }));
 
-  const handlePickSize = (bucket: SizeMapBucket) => {
-    const mp = (bucket.width * bucket.height) / 1_000_000;
-    const lo = Math.max(0, Math.floor(mp * 10) / 10);
-    const hi = Math.ceil((mp + 0.05) * 10) / 10;
-    onFilterRange("megapixels", { min: lo, max: hi });
-  };
-
   return (
-    <div className="folder-stats__scroll">
+    <main className="folder-stats__scroll">
       <div className="folder-stats" role="region" aria-label="Dataset statistics">
         <section className="folder-stats__lead">
           <div className="folder-stats__hero">
@@ -259,7 +259,11 @@ export function FolderStatisticsView({
                 below the 1 MP training size
               </p>
             </header>
-            <SizeMap items={derived.dimensions} height={190} onPick={handlePickSize} />
+            <SizeMap
+              items={derived.dimensions}
+              height={190}
+              onPick={({ width, height }) => onFilterSize({ width, height })}
+            />
           </section>
         )}
 
@@ -388,6 +392,6 @@ export function FolderStatisticsView({
           )}
         </section>
       </div>
-    </div>
+    </main>
   );
 }

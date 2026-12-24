@@ -19,6 +19,22 @@ export function frameIndexAt(time: number, fd: number): number {
   return Math.floor(time / fd);
 }
 
+/** When the frame at a moment starts: a seek rests in the middle of its frame. */
+export function frameStartTime(time: number, fd: number): number {
+  return fd > 0 ? frameIndexAt(time, fd) * fd : time;
+}
+
+/** Where to seek for the frame before or after the one at `time`: its middle. */
+export function steppedFrameTime(
+  time: number,
+  direction: -1 | 1,
+  fd: number,
+  duration: number,
+): number {
+  const last = Math.max(0, Math.ceil(duration / fd - 1e-3) - 1);
+  return (Math.min(last, Math.max(0, frameIndexAt(time, fd) + direction)) + 0.5) * fd;
+}
+
 export function snapToFrame(time: number, fd: number): number {
   if (!Number.isFinite(time)) return 0;
   return Math.round(time / fd) * fd;

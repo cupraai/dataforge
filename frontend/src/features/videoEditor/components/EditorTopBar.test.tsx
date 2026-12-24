@@ -64,6 +64,17 @@ describe("EditorTopBar export status", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(/will distort/);
   });
 
+  it("shows the whole message when the window is too narrow for it", async () => {
+    const user = userEvent.setup();
+    renderBar(finished);
+
+    const message = screen.getByText("Exported trip-edited.mp4");
+    Object.defineProperty(message, "scrollWidth", { configurable: true, value: 180 });
+    Object.defineProperty(message, "clientWidth", { configurable: true, value: 60 });
+    await user.hover(message);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Exported trip-edited.mp4");
+  });
+
   it("says nothing about a level it could not measure", () => {
     renderBar(finished);
 

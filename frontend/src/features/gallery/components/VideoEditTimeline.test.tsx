@@ -182,6 +182,12 @@ describe("VideoEditTimeline", () => {
     renderTimeline();
 
     expect(screen.getByText("2.00 s - 8.00 s")).toBeInTheDocument();
+  });
+
+  it("names a start at zero", () => {
+    renderTimeline({ trimStart: 0 });
+    expect(screen.getByText("0.00 s - 8.00 s")).toBeInTheDocument();
+    expect(startHandle()).toHaveAttribute("aria-valuetext", "0.00 s");
     expect(screen.getByText("of 12.00 s")).toBeInTheDocument();
   });
 

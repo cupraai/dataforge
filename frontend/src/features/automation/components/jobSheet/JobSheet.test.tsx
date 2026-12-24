@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
+import * as automationQueries from "@/features/automation/lib/automationQueries";
+import { AutoCaptionSample } from "@/features/automation/components/jobSheet/JobFormsGroupA";
 import { JobSheet, type JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
 import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
@@ -132,6 +134,64 @@ describe("JobSheet", () => {
     expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path]);
   });
 
+  it("sends ComfyUI only the files the preset can load, as the preview says", async () => {
+    const user = userEvent.setup();
+    installMockBackend();
+    const queryOptions = automationQueries.comfyPresetsQueryOptions();
+    vi.spyOn(automationQueries, "comfyPresetsQueryOptions").mockReturnValue({
+      ...queryOptions,
+      queryFn: async () => ({
+        base_url: "http://comfy.test",
+        presets: [{ name: "Upscale", inputs: [], source_kind: "image", generates: false }],
+        available: true,
+        error: null,
+      }),
+    });
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.comfy_run = { ...settings.comfy_run, preset: "Upscale" };
+    const { onStartJob } = renderSheet({
+      initialJob: "comfy_run",
+      selectedItems: [],
+      viewItems: [SUNSET, BEACH, WAVES],
+      settings,
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Run on 2 files" }));
+
+    await waitFor(() => expect(onStartJob).toHaveBeenCalledOnce());
+    expect(onStartJob.mock.calls[0][2]).toEqual([SUNSET.path, BEACH.path]);
+  });
+
+  it("leaves skipped audio out of the example names", () => {
+    installMockBackend();
+    const voice = mediaItem("voice.wav", FOLDER, { media_type: "audio" });
+    const items = [SUNSET, BEACH, WAVES, voice];
+    renderSheet({
+      initialJob: "batch_rename",
+      folderItems: items,
+      viewItems: items,
+      selectedItems: [],
+    });
+
+    expect(screen.getByText(/^Example:/)).toHaveTextContent("mountain_001.png to mountain_003.png");
+  });
+
+  it("quotes the description of a JSON draft, not its JSON", () => {
+    const description = JSON.stringify({ high_level_description: "A lake at dawn." });
+    renderWithQueryClient(
+      <AutoCaptionSample activeItems={[{ ...SUNSET, has_description: true, description }]} />,
+    );
+
+    expect(screen.getByText(/^Drafts are used/)).toHaveTextContent("“A lake at dawn.”");
+  });
+
+  it("names a sheet with one column in the singular before a LoRA is chosen", () => {
+    installMockBackend();
+    renderSheet({ initialJob: "comfy_showcase" });
+
+    expect(screen.getByText(/with labels\.$/)).toHaveTextContent("1 column, 1 row, with labels.");
+  });
+
   it("starts a LoRA showcase with its first item already counted", () => {
     installMockBackend();
     const settings = emptyAutomationSettings(FOLDER);
@@ -233,9 +293,31 @@ describe("JobSheet", () => {
     expect(within(dialog).getByLabelText("Text after each caption")).toBeInTheDocument();
   });
 
+  it("previews an edited file from its original size", async () => {
+    installMockBackend({
+      resizeSources: { [SUNSET.path]: { width: 3840, height: 2160, fit: null, scale: 0.25 } },
+    });
+    const settings = emptyAutomationSettings(FOLDER);
+    settings.resize = { megapixels: 1, multiple: 16, mode: "larger", frame_rate: null };
+    renderSheet({
+      initialJob: "resize",
+      settings,
+      // An earlier run left it small, so its listed size alone would need nothing.
+      selectedItems: [{ ...SUNSET, width: 960, height: 544, has_backup: true }],
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "Resize" });
+    expect(await within(dialog).findByRole("button", { name: "Run on 1 file" })).toBeEnabled();
+    expect(within(dialog).getByText("3840 × 2160, original")).toBeInTheDocument();
+    expect(within(dialog).getByRole("columnheader", { name: "From" })).toBeInTheDocument();
+    expect(within(dialog).queryByText("Edited files may differ.")).not.toBeInTheDocument();
+  });
+
   it("preserves remembered resize settings when Reset size to the original is checked", async () => {
     const user = userEvent.setup();
-    installMockBackend();
+    installMockBackend({
+      resizeSources: { [SUNSET.path]: { width: 3840, height: 2160, fit: null, scale: 0.5 } },
+    });
     const settings = emptyAutomationSettings(FOLDER);
     settings.resize = { megapixels: 1.5, multiple: 16, mode: "both", frame_rate: 24 };
     const { onStartJob } = renderSheet({

@@ -56,7 +56,7 @@ function ShelfFolderItem({
     fileCount === null
       ? "\u00a0"
       : fileCount === 0
-        ? "Empty"
+        ? "No media"
         : `${formatCount(fileCount)} ${fileCount === 1 ? "file" : "files"}`;
 
   return (
@@ -190,7 +190,6 @@ interface GalleryShelfProps {
   folderPath?: string;
   fingerprint?: string;
   subfolders: Subfolder[];
-  filteredSubfolders: Subfolder[];
   models: GalleryItem[];
   filteredModels: GalleryItem[];
   searchQuery: string;
@@ -204,7 +203,6 @@ export function GalleryShelf({
   folderPath,
   fingerprint,
   subfolders,
-  filteredSubfolders,
   models,
   filteredModels,
   searchQuery,
@@ -228,13 +226,13 @@ export function GalleryShelf({
   const hasModels = models.length > 0;
   if (!hasSubfolders && !hasProjects && !hasModels) return null;
 
-  const visibleCount = filteredSubfolders.length + filteredProjects.length + filteredModels.length;
+  const visibleCount = subfolders.length + filteredProjects.length + filteredModels.length;
 
   return (
     <div className={classNames("gallery-shelf", visibleCount === 0 && "gallery-shelf--empty")}>
       {hasSubfolders && (
         <section className="gallery-shelf__group" aria-label="Subfolders">
-          {filteredSubfolders.map((subfolder) => (
+          {subfolders.map((subfolder) => (
             <ShelfFolderItem key={subfolder.path} folder={subfolder} onOpen={onOpenFolder} />
           ))}
         </section>

@@ -19,7 +19,9 @@ from automation.jobs import JOB_SPECS, job_manager
 from automation.watermark import watermark_image_path
 from automation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
 from comfy_settings import get_comfy_workflows_dir
+from image_edit import apply_image_edit
 from routes._test_client import client
+from schemas import ImageEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     forget_preferences,
@@ -27,6 +29,7 @@ from testing_fixtures import (
     reset_job_manager,
     stub_served_model,
     wait_for_job,
+    write_image,
     write_media,
     write_sysprompt,
     write_txt_caption,
@@ -422,6 +425,32 @@ class RestoreCaptionsPreviewEndpointTests(unittest.TestCase):
             response = _post("restore-captions/preview", root)
 
         self.assertEqual(response.status_code, 400)
+
+
+class ResizePreviewEndpointTests(unittest.TestCase):
+    def test_reports_the_original_size_of_edited_files_only(self) -> None:
+        with TempMediaFolder() as root:
+            write_image(root, "plain.png")
+            media = write_image(root, "shot.png", width=400, height=300)
+            apply_image_edit(media, ImageEditSpec(scale=0.5))
+
+            response = _post("resize/preview", root)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "sources": {
+                    str(media): {
+                        "width": 400,
+                        "height": 300,
+                        "fit": None,
+                        "scale": 0.5,
+                        "frame_rate": None,
+                    }
+                }
+            },
+        )
 
 
 class EditCaptionsPreviewEndpointTests(unittest.TestCase):

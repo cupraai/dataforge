@@ -51,7 +51,7 @@ function OverviewCard({ folder, onOpen }: { folder: Subfolder; onOpen: (path: st
     fileCount === null
       ? "\u00a0"
       : fileCount === 0
-        ? "Empty"
+        ? "No media"
         : `${Math.floor(coverage * 100)}% captioned`;
 
   return (

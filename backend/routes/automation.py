@@ -12,6 +12,7 @@ from automation.comfy_generate import load_generation
 from automation.edit_captions import preview_caption_edits
 from automation.jobs import JobType, job_manager
 from automation.replace_captions import preview_caption_replacements
+from automation.resize import preview_resize
 from automation.selection import resolve_selected_media
 from automation.watermark import (
     read_watermark_image_info,
@@ -66,6 +67,8 @@ from schemas import (
     ReplaceCaptionsPreviewRequest,
     ReplaceCaptionsPreviewResponse,
     ReplaceCaptionsStartRequest,
+    ResizePreviewRequest,
+    ResizePreviewResponse,
     ResizeStartRequest,
     RestoreCaptionsPreviewRequest,
     RestoreCaptionsPreviewResponse,
@@ -225,6 +228,19 @@ def start_resize_job(
     path: str = FOLDER_QUERY, body: ResizeStartRequest = ResizeStartRequest()
 ) -> JobResponse:
     return _start_job("resize", path, body)
+
+
+@router.post("/automation/resize/preview", response_model=ResizePreviewResponse)
+def preview_resize_job(
+    path: str = FOLDER_QUERY, body: ResizePreviewRequest = ResizePreviewRequest()
+) -> ResizePreviewResponse:
+    """POST, so a large selection fits in the body."""
+    folder = resolve_folder(path)
+    try:
+        selected_paths = resolve_selected_media(folder, body.paths)
+        return ResizePreviewResponse(sources=preview_resize(folder, selected_paths))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/automation/split-video", response_model=JobResponse)

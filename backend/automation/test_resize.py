@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from automation.resize import run_resize_job, validate_resize_folder
+from automation.resize import preview_resize, run_resize_job, validate_resize_folder
 from edit_sidecars import backup_path_for, edit_spec_path
 from ffmpeg_run import FfmpegCancelled
 from image_edit import apply_image_edit, read_image_edit_spec, revert_image_edit
-from schemas import EditCropRect, ImageEditSpec, SizeFit, VideoEditSpec
+from schemas import EditCropRect, ImageEditSpec, ResizeSource, SizeFit, VideoEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
@@ -238,8 +238,64 @@ class ResetTests(unittest.TestCase):
             self.assertFalse(edit_spec_path(media).exists())
 
 
+class PreviewTests(unittest.TestCase):
+    def test_an_edited_image_starts_from_its_cropped_and_turned_original(self) -> None:
+        with TempMediaFolder() as root:
+            write_image(root, "plain.png", width=400, height=150)
+            media = write_image(root, "shot.png", width=400, height=300)
+            crop = EditCropRect(x=0, y=0, width=0.5, height=1)
+            apply_image_edit(media, ImageEditSpec(crop=crop, rotate=90))
+            run_resize_job(root, megapixels=0.02, multiple=8, selected_paths=[media])
+
+            sources = preview_resize(root)
+
+            fit = SizeFit(megapixels=0.02, multiple=8)
+            self.assertEqual(sources, {str(media): ResizeSource(width=300, height=200, fit=fit)})
+
+    def test_only_the_selection_is_read(self) -> None:
+        with TempMediaFolder() as root:
+            chosen = write_image(root, "chosen.png", width=400, height=300)
+            other = write_image(root, "other.png", width=400, height=300)
+            for media in (chosen, other):
+                apply_image_edit(media, ImageEditSpec(scale=0.5))
+
+            sources = preview_resize(root, selected_paths=[chosen])
+
+            self.assertEqual(sources, {str(chosen): ResizeSource(width=400, height=300, scale=0.5)})
+
+    def test_a_file_replaced_outside_dataforge_starts_from_itself(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "shot.png", width=400, height=300)
+            apply_image_edit(media, ImageEditSpec(scale=0.5))
+            write_image(root, "shot.png", width=640, height=480)
+
+            self.assertEqual(preview_resize(root), {})
+
+    def test_an_unreadable_original_has_no_size(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "shot.png", width=400, height=300)
+            apply_image_edit(media, ImageEditSpec(scale=0.5))
+            backup_path_for(media).write_bytes(b"not a picture")
+
+            [source] = preview_resize(root).values()
+
+            self.assertEqual((source.width, source.height, source.scale), (None, None, 0.5))
+
+
 @patch("automation.resize.probe_source", return_value=SourceProbe(size=(3840, 2160)))
 class VideoTests(unittest.TestCase):
+    def test_the_preview_reads_the_cropped_frame_and_the_stored_rate(self, _probe) -> None:
+        with TempMediaFolder() as root:
+            media = write_mp4_video(root)
+            write_edit_backup(media)
+            crop = EditCropRect(x=0, y=0, width=0.5, height=1)
+            write_edit_spec(media, VideoEditSpec(crop=crop, scale=0.5, frame_rate=16))
+
+            self.assertEqual(
+                preview_resize(root),
+                {str(media): ResizeSource(width=1920, height=2160, scale=0.5, frame_rate=16)},
+            )
+
     def test_stores_the_fit_and_renders_with_the_probe(self, probe) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root)

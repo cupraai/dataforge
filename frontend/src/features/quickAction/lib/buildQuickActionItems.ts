@@ -220,6 +220,9 @@ export function buildRunJobItems({
   workflows = [],
   onRunWorkflow,
 }: RunJobOptions): QuickActionItem[] {
+  // Rows that cannot run would push the ones that can out of view.
+  if (!startContext.hasFolder) return [];
+
   const workflowItems = workflows.map<QuickActionItem>((workflow) => ({
     id: quickActionRunWorkflowId(workflow.name),
     section: "workflows",

@@ -123,14 +123,13 @@ export function RangeChart({
   };
 
   const axisStops = useMemo(() => {
-    if (bins.length === 0) return [];
-    const last = bins.length - 1;
-    return [0, Math.round(binCount / 3), Math.round((2 * binCount) / 3), binCount].map(
-      (index, i) => ({
-        key: i,
-        text: `${formatValue(bins[Math.min(index, last)])}${index === binCount ? unit : ""}`,
-      }),
-    );
+    if (binCount === 0) return [];
+    const edges = [0, Math.round(binCount / 3), Math.round((2 * binCount) / 3), binCount];
+    return [...new Set(edges)].map((index) => ({
+      index,
+      left: `${(index / binCount) * 100}%`,
+      text: `${formatValue(bins[index])}${index === binCount ? unit : ""}`,
+    }));
   }, [bins, binCount, formatValue, unit]);
 
   return (
@@ -194,7 +193,9 @@ export function RangeChart({
       </div>
       <div className="range-chart__axis" aria-hidden="true">
         {axisStops.map((stop) => (
-          <span key={stop.key}>{stop.text}</span>
+          <span key={stop.index} style={{ left: stop.left }}>
+            {stop.text}
+          </span>
         ))}
       </div>
     </div>

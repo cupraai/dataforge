@@ -55,7 +55,7 @@ DataForge uploads one file at a time and stages the workflow's output with a `.c
 - **Existing candidates** are skipped unless overwrite is on.
 - **Collisions.** Outputs that would [collide](#how-results-pair-with-sources) with another source's candidate are refused, even with overwrite on.
 - **Validation.** A result must decode before it is staged, and again before it is accepted, so a bad output never replaces a source or an earlier candidate. Validating video needs FFmpeg.
-- **Unsupported files.** The workflow decides which inputs it supports. An unsupported or failed file is reported, and processing continues.
+- **Unsupported files.** Files the preset cannot load, such as videos for a preset that loads an image, are left out; a [workflow](user-guide.md#workflows) step tries them and reports them. A file that fails is reported, and processing continues.
 - **Cancel** removes the queued prompt or interrupts the running one; results already staged remain.
 
 ## Generate media

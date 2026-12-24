@@ -3,6 +3,7 @@ import {
   previewAutoCaption,
   previewCaptionReplacements,
   previewCaptionRestore,
+  previewResize,
 } from "@/features/automation/api/jobs";
 import { folderKey } from "@/features/folder/lib/folderPath";
 import type { CaptionFormat, ReplaceCaptionsPreviewRequest } from "@/shared/types";
@@ -23,6 +24,13 @@ export function replacePreviewOptions(folder: string, body: ReplaceCaptionsPrevi
   return queryOptions({
     queryKey: ["replace-captions-preview", folderKey(folder), body],
     queryFn: ({ signal }) => previewCaptionReplacements(folder, body, signal),
+  });
+}
+
+export function resizePreviewOptions(folder: string, paths: string[] | undefined) {
+  return queryOptions({
+    queryKey: ["resize-preview", folderKey(folder), paths ?? "all"],
+    queryFn: ({ signal }) => previewResize(folder, paths, signal),
   });
 }
 

@@ -35,7 +35,6 @@ type AppFolderContentProps = {
   loading: boolean;
   folder: FolderResponse | null;
   subfolders: Subfolder[];
-  filteredSubfolders: Subfolder[];
   onNavigate: (path: string) => void;
   onCreateFolder?: () => void;
   /** Set only while the open folder has no media and no subfolders. */
@@ -73,7 +72,6 @@ export function AppFolderContent({
   loading,
   folder,
   subfolders,
-  filteredSubfolders,
   onNavigate,
   onCreateFolder,
   onRenameFolder,
@@ -139,7 +137,7 @@ export function AppFolderContent({
             <div ref={contentRef} className="gallery-drop-zone__content">
               {showFolderOverview && folder && !folderNotFound ? (
                 <FolderOverview
-                  folders={filteredSubfolders}
+                  folders={subfolders}
                   onOpen={onNavigate}
                   onCreateFolder={onCreateFolder}
                 />
@@ -162,7 +160,6 @@ export function AppFolderContent({
                           folderPath={folder?.path}
                           fingerprint={folder?.fingerprint}
                           subfolders={subfolders}
-                          filteredSubfolders={filteredSubfolders}
                           models={models}
                           filteredModels={filteredModels}
                           searchQuery={searchQuery}

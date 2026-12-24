@@ -215,6 +215,26 @@ describe("VideoEditorWorkspace", () => {
     expect(clips()).toHaveLength(2);
   });
 
+  it("gives the keys back to the timeline when a clip is clicked while a field has focus", async () => {
+    // jsdom has no pointer capture.
+    Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>();
+    const user = userEvent.setup();
+    renderEditor();
+    await seekTo(30, "00:00:01:00");
+    const time = screen.getByRole("textbox", { name: "Playhead time" });
+    await user.clear(time);
+    await user.type(time, "2s");
+
+    await user.click(clips()[0]);
+
+    expect(time).not.toHaveFocus();
+    expect(time).toHaveValue("00:00:02:00");
+    await user.keyboard("{Control>}b{/Control}");
+    expect(
+      screen.getAllByRole("button", { name: /^clip\.mp4, 00:00:00:00 to 00:00:02:00/ }),
+    ).toHaveLength(2);
+  });
+
   it("saves pending edits before going back to the gallery", async () => {
     const user = userEvent.setup();
     const onExit = renderEditor();

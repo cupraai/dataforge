@@ -9,27 +9,25 @@ describe("gallery session preferences", () => {
   });
 
   it("reads and writes the search under the session key", () => {
-    cacheGallerySessionQuery({ searchQuery: "sunset", searchRegex: true, searchNames: false });
+    cacheGallerySessionQuery({ searchQuery: "sunset", searchRegex: true });
 
     expect(window.sessionStorage.getItem(SESSION_QUERY_CACHE_KEY)).toBe(
-      JSON.stringify({ searchQuery: "sunset", searchRegex: true, searchNames: false }),
+      JSON.stringify({ searchQuery: "sunset", searchRegex: true }),
     );
     expect(readGallerySessionQuery()).toEqual({
       searchQuery: "sunset",
       searchRegex: true,
-      searchNames: false,
     });
   });
 
   it("merges partial updates with the current session query", () => {
-    cacheGallerySessionQuery({ searchQuery: "lake", searchRegex: true, searchNames: false });
+    cacheGallerySessionQuery({ searchQuery: "lake", searchRegex: true });
 
     cacheGallerySessionQuery({ searchQuery: "mountain" });
 
     expect(readGallerySessionQuery()).toEqual({
       searchQuery: "mountain",
       searchRegex: true,
-      searchNames: false,
     });
   });
 
@@ -39,29 +37,30 @@ describe("gallery session preferences", () => {
     expect(readGallerySessionQuery()).toEqual({
       searchQuery: "",
       searchRegex: false,
-      searchNames: true,
     });
   });
 
   it("falls back when stored values have the wrong type", () => {
     window.sessionStorage.setItem(
       SESSION_QUERY_CACHE_KEY,
-      JSON.stringify({ searchQuery: 42, searchRegex: "", searchNames: "yes" }),
+      JSON.stringify({ searchQuery: 42, searchRegex: "" }),
     );
 
     expect(readGallerySessionQuery()).toEqual({
       searchQuery: "",
       searchRegex: false,
-      searchNames: true,
     });
   });
 
-  it("defaults searchNames to true when the stored key is missing", () => {
+  it("ignores legacy stored keys", () => {
     window.sessionStorage.setItem(
       SESSION_QUERY_CACHE_KEY,
-      JSON.stringify({ searchQuery: "", searchRegex: false }),
+      JSON.stringify({ searchQuery: "sun", searchRegex: false, searchNames: false }),
     );
 
-    expect(readGallerySessionQuery().searchNames).toBe(true);
+    expect(readGallerySessionQuery()).toEqual({
+      searchQuery: "sun",
+      searchRegex: false,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { THINKING_LABELS } from "@/features/automation/lib/thinking";
+import { THINKING_LABELS, supportedThinking } from "@/features/automation/lib/thinking";
 import { SYSPROMPT_FILENAME } from "@/shared/constants";
 import type {
   ResizeMode,
@@ -20,8 +20,8 @@ function quoted(text: string): string {
   return `"${short}"`;
 }
 
-function thinking(choice: Thinking): string {
-  return `Thinking ${THINKING_LABELS[choice].toLowerCase()}`;
+function thinking(choice: Thinking, offered: readonly Thinking[]): string {
+  return `Thinking ${THINKING_LABELS[supportedThinking(choice, offered)].toLowerCase()}`;
 }
 
 function syspromptPlacement(placement: SyspromptPlacement): string | null {
@@ -52,14 +52,17 @@ function watermarkMark(label: string, position: WatermarkPosition): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** One line saying what a step will do with its settings, for step cards and the run dialog. */
-export function stepSummary(step: WorkflowStep): string {
+/**
+ * One line saying what a step will do with its settings, for step cards and the run dialog.
+ * Given the loaded model's thinking choices, it names the one the step gets from them.
+ */
+export function stepSummary(step: WorkflowStep, thinkingChoices: readonly Thinking[] = []): string {
   switch (step.job_type) {
     case "auto_caption": {
       const s = step.settings;
       return join([
         s.caption_format === "ideogram" && "Ideogram 4",
-        thinking(s.thinking),
+        thinking(s.thinking, thinkingChoices),
         // An Ideogram 4 run never sends audio.
         s.caption_audio && s.caption_format === "text" && "with audio",
       ]);
@@ -97,7 +100,7 @@ export function stepSummary(step: WorkflowStep): string {
     case "verify_captions": {
       const s = step.settings;
       return join([
-        thinking(s.thinking),
+        thinking(s.thinking, thinkingChoices),
         s.instruction && quoted(s.instruction),
         syspromptPlacement(s.sysprompt_placement),
       ]);
@@ -105,7 +108,7 @@ export function stepSummary(step: WorkflowStep): string {
     case "edit_captions": {
       const s = step.settings;
       return join([
-        thinking(s.thinking),
+        thinking(s.thinking, thinkingChoices),
         s.instruction ? quoted(s.instruction) : "No instruction",
         s.vision && "sends media",
         syspromptPlacement(s.sysprompt_placement),

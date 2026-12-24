@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { VideoEditPanel } from "./VideoEditPanel";
@@ -269,11 +269,66 @@ describe("VideoEditPanel", () => {
       const edit = makeEdit({ playheadTime: 1, frameDuration: 1 / 24 });
       renderPanel(edit, { stage: <div data-testid="video-stage" /> });
 
+      // To the middle of a frame, where a seek cannot land on its neighbour.
       await user.click(screen.getByRole("button", { name: "Next frame" }));
-      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(1 + 1 / 24, 5);
+      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(25.5 / 24, 5);
 
       await user.click(screen.getByRole("button", { name: "Previous frame" }));
-      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(1 - 1 / 24, 5);
+      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(23.5 / 24, 5);
+    });
+
+    it("steps from the frame on screen, not from where playback started", async () => {
+      const user = userEvent.setup();
+      const video = document.createElement("video");
+      video.currentTime = 5;
+      const edit = makeEdit({
+        playheadTime: 1,
+        frameDuration: 1 / 24,
+        playing: true,
+        activeMediaRef: { current: video },
+      });
+      renderPanel(edit, { stage: <div data-testid="video-stage" /> });
+
+      await user.click(screen.getByRole("button", { name: "Next frame" }));
+
+      expect(edit.togglePlay).toHaveBeenCalledOnce();
+      expect(vi.mocked(edit.seekTo).mock.lastCall?.[0]).toBeCloseTo(121.5 / 24, 5);
+    });
+
+    it("counts the time along while the clip plays", async () => {
+      const video = document.createElement("video");
+      const edit = makeEdit({
+        frameDuration: 1 / 24,
+        playing: true,
+        activeMediaRef: { current: video },
+      });
+      const { container } = render(
+        <VideoEditPanel
+          edit={edit}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+          stage={<div />}
+        />,
+      );
+      const time = container.querySelector(".editor__time");
+      expect(time).toHaveTextContent("0.00 s");
+
+      video.currentTime = 2.5;
+
+      await waitFor(() => expect(time).toHaveTextContent("2.50 s"));
+    });
+
+    it("reads the first frame as the start although the playhead rests inside it", () => {
+      const edit = makeEdit({ playheadTime: 1 / 48, frameDuration: 1 / 24 });
+      const { container } = render(
+        <VideoEditPanel
+          edit={edit}
+          busy={false}
+          onRevertRequested={vi.fn<() => void>()}
+          stage={<div />}
+        />,
+      );
+      expect(container.querySelector(".editor__time")).toHaveTextContent("0.00 s");
     });
   });
 

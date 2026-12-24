@@ -1,4 +1,5 @@
 import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
+import { useThinkingChoices } from "@/features/workflows/hooks/useThinkingChoices";
 import { stepSummary } from "@/features/workflows/lib/stepSummary";
 import { formatCount } from "@/shared/lib/format";
 import type { Workflow } from "@/shared/types";
@@ -34,6 +35,7 @@ export function WorkflowRunDialog({
   onConfirm,
   onCancel,
 }: WorkflowRunDialogProps) {
+  const thinkingChoices = useThinkingChoices(workflow.steps);
   const countLabel = `${formatCount(scope.itemCount)} ${scope.itemCount === 1 ? "file" : "files"}`;
   return (
     <Dialog
@@ -80,7 +82,7 @@ export function WorkflowRunDialog({
               <span className="wf-plan__copy">
                 <b>{jobTypeLabelFor(step.job_type)}</b>
                 <small>
-                  {stepSummary(step)}
+                  {stepSummary(step, thinkingChoices)}
                   {step.on_failed_files === "continue" &&
                     index < workflow.steps.length - 1 &&
                     " · continues past failed files"}

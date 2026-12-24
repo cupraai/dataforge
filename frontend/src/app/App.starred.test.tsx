@@ -59,6 +59,20 @@ describe("App: starred files", () => {
     expect(document.title).toBe("Starred — DataForge");
   });
 
+  it("offers no jobs in Quick actions, which need a folder", async () => {
+    const user = userEvent.setup();
+    installStarredBackend();
+    window.history.replaceState(null, "", "/starred");
+    renderApp();
+    await screen.findByRole("button", { name: "View lake.png" });
+
+    await user.keyboard("{Control>}p{/Control}");
+
+    const palette = await screen.findByRole("dialog", { name: "Quick actions" });
+    expect(within(palette).getAllByRole("option")[0]).toHaveTextContent("Home");
+    expect(within(palette).queryByRole("option", { name: /Auto-caption/ })).not.toBeInTheDocument();
+  });
+
   it("opens a starred file in its own folder", async () => {
     const user = userEvent.setup();
     installStarredBackend();

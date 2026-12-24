@@ -61,7 +61,13 @@ import {
   queueStepFor,
   SHORTCUTS,
 } from "@/shared/lib/shortcuts";
-import type { CaptionSaveResponse, DuplicateGroup, GalleryItem, JobType } from "@/shared/types";
+import type {
+  CaptionSaveResponse,
+  DuplicateGroup,
+  DuplicateGroupsResponse,
+  GalleryItem,
+  JobType,
+} from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DecisionBar } from "@/shared/ui/DecisionBar";
@@ -184,7 +190,8 @@ interface FolderReviewViewProps {
   onCaptionSaved: (path: string, update: CaptionSaveResponse) => void;
   onItemsDeleted: (paths: string[]) => void | Promise<void>;
   onRefreshFolder: () => void | Promise<void>;
-  onEditItem: (item: GalleryItem) => void;
+  /** `next` is the finding to go on with once this one is settled. */
+  onEditItem: (item: GalleryItem, next?: GalleryItem) => void;
   onRequestJob: (jobType: JobType) => void;
   onGenerateFromWorkflow?: (workflow: EmbeddedGenerateWorkflow) => void;
   transitionRef?: RefObject<WorkspaceTransition | null>;
@@ -258,19 +265,11 @@ export function FolderReviewView({
     path: string;
   } | null>(null);
 
-  // Optimistic local removals keep rapid decisions snappy before folder reload completes.
+  // Leaves the queue at once; the listing that follows says whether it is still flagged.
   const [settledQualityPaths, setSettledQualityPaths] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [settledDuplicateIds, setSettledDuplicateIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const [partialDuplicateMembers, setPartialDuplicateMembers] = useState<
-    ReadonlyMap<string, ReadonlySet<string>>
-  >(() => new Map());
-  const [settledCandidatePaths, setSettledCandidatePaths] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  if (useChanged(items) && settledQualityPaths.size > 0) setSettledQualityPaths(new Set());
 
   // Synchronous race guards: rapid Ctrl+Enter / Ctrl+Backspace presses never apply to the next file.
   const inFlightRef = useRef(false);
@@ -284,14 +283,10 @@ export function FolderReviewView({
     setComfyWorkflowTarget(null);
     setKeeperSelection(null);
     setSettledQualityPaths(new Set());
-    setSettledDuplicateIds(new Set());
-    setPartialDuplicateMembers(new Map());
-    setSettledCandidatePaths(new Set());
   }
 
   useEffect(() => {
     inFlightRef.current = false;
-    settledKeysRef.current = new Set();
   }, [folderPath]);
 
   // Fetch duplicate groups when Duplicates queue is active.
@@ -326,6 +321,21 @@ export function FolderReviewView({
     retry: false,
   });
 
+  // The listing is what tells of a job, an undo or another window changing these queues.
+  const listedRef = useRef({ folderPath, allItems });
+  useEffect(() => {
+    const listed = listedRef.current;
+    listedRef.current = { folderPath, allItems };
+    if (listed.folderPath !== folderPath || listed.allItems === allItems) return;
+    void queryClient.invalidateQueries({ queryKey: duplicatesQueryKey });
+    void queryClient.invalidateQueries({ queryKey: candidatesQueryKey });
+  }, [allItems, candidatesQueryKey, duplicatesQueryKey, folderPath, queryClient]);
+
+  // A decision counts once for the lists it was made on; a file flagged anew can be decided anew.
+  useEffect(() => {
+    settledKeysRef.current = new Set();
+  }, [folderPath, items, duplicatesQuery.data, candidatesQuery.data]);
+
   const issueItems = useMemo(() => items.filter(isResolvableIssueItem), [items]);
   const qualityItems = useMemo(
     () => items.filter((item) => hasQualityFindings(item) && !settledQualityPaths.has(item.path)),
@@ -336,17 +346,12 @@ export function FolderReviewView({
     const raw = duplicatesQuery.data?.groups ?? [];
     const filtered: DuplicateGroup[] = [];
     for (const group of raw) {
-      if (settledDuplicateIds.has(group.group)) continue;
-      const removed = partialDuplicateMembers.get(group.group);
-      const members = removed
-        ? group.members.filter((member) => !removed.has(member.path))
-        : group.members;
-      if (members.length === 0 || (removed && members.length < 2)) continue;
-      if (reviewPaths && !members.some((member) => reviewPaths.has(member.path))) continue;
-      filtered.push(removed ? { ...group, members } : group);
+      if (group.members.length === 0) continue;
+      if (reviewPaths && !group.members.some((member) => reviewPaths.has(member.path))) continue;
+      filtered.push(group);
     }
     return filtered;
-  }, [duplicatesQuery.data?.groups, partialDuplicateMembers, reviewPaths, settledDuplicateIds]);
+  }, [duplicatesQuery.data?.groups, reviewPaths]);
 
   const deletesToTrash = duplicatesQuery.data?.deletes_to_trash ?? false;
 
@@ -354,10 +359,9 @@ export function FolderReviewView({
     const staged = candidatesQuery.data ?? [];
     if (staged.length === 0) return [];
     return buildCandidateReviewQueue(folderPath, allItems, staged).filter(
-      (entry) =>
-        !settledCandidatePaths.has(entry.path) && (!reviewPaths || reviewPaths.has(entry.path)),
+      (entry) => !reviewPaths || reviewPaths.has(entry.path),
     );
-  }, [allItems, candidatesQuery.data, folderPath, reviewPaths, settledCandidatePaths]);
+  }, [allItems, candidatesQuery.data, folderPath, reviewPaths]);
 
   const activeQueueLoading =
     loading ||
@@ -624,14 +628,32 @@ export function FolderReviewView({
 
   // --- Action 2: Duplicates ---
   const handleDuplicatesRestored = useCallback(async () => {
-    setSettledDuplicateIds(new Set());
-    setPartialDuplicateMembers(new Map());
-    for (const key of Array.from(settledKeysRef.current)) {
-      if (key.startsWith("dupe:")) settledKeysRef.current.delete(key);
-    }
     await onRefreshFolder();
     await queryClient.invalidateQueries({ queryKey: duplicatesQueryKey });
   }, [duplicatesQueryKey, onRefreshFolder, queryClient]);
+
+  /** Takes a decided group, or the members already deleted from it, out of the queue. */
+  const dropDuplicates = useCallback(
+    async (groupId: string, paths?: readonly string[]) => {
+      // An answer still on its way would bring them back.
+      await queryClient.cancelQueries({ queryKey: duplicatesQueryKey });
+      queryClient.setQueryData<DuplicateGroupsResponse>(
+        duplicatesQueryKey,
+        (current) =>
+          current && {
+            ...current,
+            groups: current.groups.flatMap((group) => {
+              if (group.group !== groupId) return [group];
+              const members = paths
+                ? group.members.filter((member) => !paths.includes(member.path))
+                : [];
+              return members.length > 1 ? [{ ...group, members }] : [];
+            }),
+          },
+      );
+    },
+    [duplicatesQueryKey, queryClient],
+  );
 
   const executeResolveDuplicate = useCallback(
     async (group: DuplicateGroup, keepPath: string, discardMembers: GalleryItem[]) => {
@@ -657,13 +679,7 @@ export function FolderReviewView({
         const removedPaths = result.deletes.map((entry) => entry.path);
         if (result.failed.length > 0) {
           if (removedPaths.length > 0) {
-            setPartialDuplicateMembers((current) => {
-              const next = new Map(current);
-              const existing = new Set(next.get(group.group) ?? []);
-              for (const path of removedPaths) existing.add(path);
-              next.set(group.group, existing);
-              return next;
-            });
+            await dropDuplicates(group.group, removedPaths);
             await onItemsDeleted(removedPaths);
           }
           setActionError(`Could not delete ${result.failed.join(", ")}.`);
@@ -671,7 +687,7 @@ export function FolderReviewView({
         }
 
         settledKeysRef.current.add(settleKey);
-        setSettledDuplicateIds((current) => new Set(current).add(group.group));
+        await dropDuplicates(group.group);
         markDone("duplicates");
         await onItemsDeleted(discardMembers.map((member) => member.path));
       } catch (caught) {
@@ -681,7 +697,14 @@ export function FolderReviewView({
         setPending(null);
       }
     },
-    [handleDuplicatesRestored, markDone, notifyDeleteLeftovers, notifyDeleteUndo, onItemsDeleted],
+    [
+      dropDuplicates,
+      handleDuplicatesRestored,
+      markDone,
+      notifyDeleteLeftovers,
+      notifyDeleteUndo,
+      onItemsDeleted,
+    ],
   );
 
   const requestResolveDuplicate = useCallback(() => {
@@ -722,7 +745,7 @@ export function FolderReviewView({
         return;
       }
       settledKeysRef.current.add(settleKey);
-      setSettledDuplicateIds((current) => new Set(current).add(group.group));
+      await dropDuplicates(group.group);
       markDone("duplicates");
       await onRefreshFolder();
     } catch (caught) {
@@ -731,7 +754,7 @@ export function FolderReviewView({
       inFlightRef.current = false;
       setPending(null);
     }
-  }, [activeDuplicateGroup, markDone, onRefreshFolder]);
+  }, [activeDuplicateGroup, dropDuplicates, markDone, onRefreshFolder]);
 
   // --- Action 3: Quality ---
   const handleKeepQuality = useCallback(async () => {
@@ -761,6 +784,14 @@ export function FolderReviewView({
       setPending(null);
     }
   }, [activeQualityItem, markDone, onRefreshFolder]);
+
+  const editQualityItem = useCallback(
+    (item: GalleryItem) => {
+      const at = qualityItems.indexOf(item);
+      onEditItem(item, qualityItems[at + 1] ?? qualityItems[at - 1]);
+    },
+    [onEditItem, qualityItems],
+  );
 
   const requestDeleteQuality = useCallback(() => {
     if (!activeQualityItem || inFlightRef.current) return;
@@ -824,7 +855,11 @@ export function FolderReviewView({
           await rejectCandidate(entry.path);
         }
         settledKeysRef.current.add(settleKey);
-        setSettledCandidatePaths((current) => new Set(current).add(entry.path));
+        // By its staged path: a result in another format renames the source it is paired by.
+        await queryClient.cancelQueries({ queryKey: candidatesQueryKey });
+        queryClient.setQueryData<GalleryItem[]>(candidatesQueryKey, (staged) =>
+          staged?.filter((item) => item.path !== entry.candidate.path),
+        );
         markDone("candidates");
         await onRefreshFolder();
       } catch (caught) {
@@ -834,7 +869,7 @@ export function FolderReviewView({
         setPending(null);
       }
     },
-    [keepMetadata, markDone, onRefreshFolder],
+    [candidatesQueryKey, keepMetadata, markDone, onRefreshFolder, queryClient],
   );
 
   const requestAcceptCandidate = useCallback(() => {
@@ -857,9 +892,8 @@ export function FolderReviewView({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (anyOverlayOpen || activeLength === 0 || inFlightRef.current || busy) return;
-      if (event.defaultPrevented) return;
 
-      // Primary action (Ctrl+Enter) works inside the Caption editor too; repeat is ignored.
+      // First: the caption editor, where this gets pressed, has already prevented the default.
       if (matchesShortcut(event, SHORTCUTS.resolveOrAccept)) {
         event.preventDefault();
         if (event.repeat) return;
@@ -875,6 +909,8 @@ export function FolderReviewView({
         }
         return;
       }
+
+      if (event.defaultPrevented) return;
 
       if (activeQueue === "candidates" && matchesShortcut(event, SHORTCUTS.rejectCandidate)) {
         event.preventDefault();
@@ -908,7 +944,7 @@ export function FolderReviewView({
       ) {
         event.preventDefault();
         if (event.repeat) return;
-        onEditItem(activeQualityItem);
+        editQualityItem(activeQualityItem);
         return;
       }
 
@@ -940,7 +976,7 @@ export function FolderReviewView({
     handleKeepQuality,
     handleRejectCandidate,
     handleResolveIssue,
-    onEditItem,
+    editQualityItem,
     requestAcceptCandidate,
     requestDeleteQuality,
     requestResolveDuplicate,
@@ -1153,7 +1189,7 @@ export function FolderReviewView({
         )}
       </aside>
 
-      <div
+      <main
         className={classNames(
           "folder-review__main",
           !hasActiveItem && "folder-review__main--empty",
@@ -1292,7 +1328,7 @@ export function FolderReviewView({
                     onInspectComfyWorkflow={() => setComfyWorkflowTarget(activeQualityItem)}
                     busy={busy}
                     error={actionError}
-                    onFixInEditor={() => onEditItem(activeQualityItem)}
+                    onFixInEditor={() => editQualityItem(activeQualityItem)}
                   />
                 )}
 
@@ -1343,7 +1379,7 @@ export function FolderReviewView({
             />
           </>
         )}
-      </div>
+      </main>
 
       {comfyWorkflowTarget && (
         <ComfyWorkflowDialog

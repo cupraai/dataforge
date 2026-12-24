@@ -22,6 +22,8 @@ interface SearchSelectProps {
   /** Ticked in the list. */
   selected?: readonly string[];
   onPick: (value: string) => void;
+  /** Names the search field where the label in lower case would misspell it. */
+  searchLabel?: string;
   /** The trigger button's text. */
   triggerLabel: ReactNode;
   /** The trigger's accessible name when its text alone does not say what it picks. */
@@ -42,6 +44,7 @@ export function SearchSelect({
   options,
   selected = [],
   onPick,
+  searchLabel = `Search ${label.toLowerCase()}`,
   triggerLabel,
   triggerAriaLabel,
   triggerIcon,
@@ -117,8 +120,8 @@ export function SearchSelect({
       >
         <SearchInput
           ref={searchRef}
-          label={`Search ${label.toLowerCase()}`}
-          placeholder={`Search ${label.toLowerCase()}`}
+          label={searchLabel}
+          placeholder={searchLabel}
           {...searchProps({
             count: matches.length,
             onPick: (index) => pick(matches[index].value),

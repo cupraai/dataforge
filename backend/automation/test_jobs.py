@@ -16,6 +16,7 @@ isolate_test_database()
 from automation import jobs_store
 from automation.jobs import JOB_SPECS, Job, JobStep, job_manager
 from automation.jobs_store import get_job as get_job_from_store
+from automation.served_model import ServedModel
 from filesystem import normalize_user_path
 from notifications_store import (
     clear_notifications_for_tests,
@@ -192,6 +193,27 @@ class JobManagerExecutionTests(unittest.TestCase):
             self.assertIsNotNone(stored)
             assert stored is not None
             self.assertEqual(stored["status"], "failed")
+
+    def test_records_the_thinking_sent_beside_the_one_asked_for(self) -> None:
+        served = ServedModel("switch-only", ("off", "on"))
+        step = JobStep("auto_caption", {"thinking": "max"}, settings={"thinking": "max"})
+        with (
+            TempMediaFolder() as root,
+            patch("automation.served_model.read_served_model", return_value=served),
+            patch("automation.auto_caption.complete_caption", return_value=None),
+        ):
+            write_sysprompt(root, "# Describe the scene.")
+            write_media(root, "photo.png")
+
+            [job] = job_manager.queue_workflow(root, [step], "Captions")
+            finished = wait_for_job(job.id)
+            stored = get_job_from_store(job.id)
+
+        self.assertEqual(finished.thinking, "on")
+        assert stored is not None
+        self.assertEqual(stored["thinking"], "on")
+        # Resume and Run again start from what was asked for.
+        self.assertEqual(stored["settings"], {"thinking": "max"})
 
     def test_strip_metadata_job_completes_for_png(self) -> None:
         with TempMediaFolder() as root:

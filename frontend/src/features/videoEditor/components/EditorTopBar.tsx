@@ -263,9 +263,7 @@ function ExportStatus({
       {state.status === "running" && (
         <>
           <Icon icon={iconLoader2} spin />
-          <span className="video-editor__export-text">
-            Exporting {state.output_name} {percent}%
-          </span>
+          <ExportMessage text={`Exporting ${state.output_name} ${percent}%`} />
           <ProgressBar className="video-editor__export-bar" value={percent} />
           <Button variant="text" size="xs" onClick={onCancel}>
             Cancel
@@ -275,8 +273,10 @@ function ExportStatus({
       {state.status === "completed" && (
         <>
           <Icon icon={iconCircleCheck} />
-          <span className="video-editor__export-text">Exported {state.output_name}</span>
-          <ExportLevel state={state} />
+          <span className="video-editor__export-copy">
+            <ExportMessage text={`Exported ${state.output_name}`} />
+            <ExportLevel state={state} />
+          </span>
           <Button variant="text" size="xs" onClick={onOpen}>
             Open in gallery
           </Button>
@@ -285,14 +285,10 @@ function ExportStatus({
       {state.status === "failed" && (
         <>
           <Icon icon={iconTriangleAlert} />
-          <Tooltip content={state.error ?? undefined} whenTruncated>
-            <span className="video-editor__export-text">Export failed: {state.error}</span>
-          </Tooltip>
+          <ExportMessage text={`Export failed: ${state.error ?? ""}`} />
         </>
       )}
-      {state.status === "cancelled" && (
-        <span className="video-editor__export-text">Export cancelled; nothing was saved</span>
-      )}
+      {state.status === "cancelled" && <ExportMessage text="Export cancelled; nothing was saved" />}
       {state.status !== "running" && (
         <IconButton
           icon={iconX}
@@ -304,6 +300,14 @@ function ExportStatus({
         />
       )}
     </span>
+  );
+}
+
+function ExportMessage({ text }: { text: string }) {
+  return (
+    <Tooltip content={text} whenTruncated>
+      <span className="video-editor__export-text">{text}</span>
+    </Tooltip>
   );
 }
 

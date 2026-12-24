@@ -303,8 +303,8 @@ $transition-cross:
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
-    max-width: 24rem;
-    height: var(--control-height-sm);
+    max-width: 32rem;
+    min-height: var(--control-height-sm);
     padding: 0 0.25rem 0 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
@@ -327,6 +327,15 @@ $transition-cross:
     &--cancelled {
       padding-right: 0.25rem;
     }
+  }
+
+  // The measured level sits under the message, so the file name keeps the width.
+  &__export-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-block: 0.1875rem;
+    --line: var(--leading-snug);
   }
 
   &__export-text {
@@ -2918,8 +2927,8 @@ $transition-cross:
 
 .video-editor__export-level {
   color: var(--text-muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+  font-size: var(--text-2xs);
+  @include truncate;
   @include tabular-nums;
 
   &--clipped {

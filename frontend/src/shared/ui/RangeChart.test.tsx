@@ -6,6 +6,25 @@ const BINS = [0, 50, 100, 200, 400] as const;
 const VALUES = [10, 20, 75, 150, 180, 450];
 
 describe("RangeChart", () => {
+  it("puts each axis label under the edge of the bin it names", () => {
+    const { container } = render(
+      <RangeChart
+        values={[]}
+        bins={[0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400]}
+        value={null}
+        unit=" chars"
+        label="Caption length"
+      />,
+    );
+    const stops = [...container.querySelectorAll<HTMLElement>(".range-chart__axis > span")];
+    expect(stops.map((stop) => [stop.textContent, stop.style.left])).toEqual([
+      ["0", "0%"],
+      ["120", "30%"],
+      ["280", "70%"],
+      ["400 chars", "100%"],
+    ]);
+  });
+
   it("selects a single bin or brushed range and clears when re-selecting the same range", () => {
     const onChange = vi.fn<(range: ChartRange | null) => void>();
     const { rerender } = render(

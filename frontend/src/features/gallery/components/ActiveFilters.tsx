@@ -7,6 +7,7 @@ import {
   type MediaTypeFilter,
   type GalleryRange,
   type GalleryRanges,
+  type GallerySize,
   type RangeAxis,
 } from "@/features/gallery/lib/query";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/features/gallery/lib/filters";
 import { iconFilterX, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
+import { formatDimensions } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 
@@ -29,12 +31,14 @@ interface ActiveFiltersProps {
   filter: ItemFilter;
   mediaTypeFilter: MediaTypeFilter;
   fileFilter: FileFilter;
+  sizeFilter?: GallerySize | null;
   aspectFilter?: string | null;
   extensionFilter?: string | null;
   ranges: GalleryRanges;
   onFilterChange: (value: ItemFilter) => void;
   onMediaTypeFilterChange: (value: MediaTypeFilter) => void;
   onFileFilterChange: (value: FileFilter) => void;
+  onSizeFilterChange?: (value: GallerySize | null) => void;
   onAspectFilterChange?: (value: string | null) => void;
   onExtensionFilterChange?: (value: string | null) => void;
   onRangeChange: (axis: RangeAxis, range: GalleryRange | null) => void;
@@ -68,12 +72,14 @@ export function ActiveFilters({
   filter,
   mediaTypeFilter,
   fileFilter,
+  sizeFilter = null,
   aspectFilter = null,
   extensionFilter = null,
   ranges,
   onFilterChange,
   onMediaTypeFilterChange,
   onFileFilterChange,
+  onSizeFilterChange,
   onAspectFilterChange,
   onExtensionFilterChange,
   onRangeChange,
@@ -88,6 +94,7 @@ export function ActiveFilters({
     filter !== "all" ||
     mediaTypeFilter !== "all" ||
     fileFilter !== "all" ||
+    sizeFilter !== null ||
     aspectFilter !== null ||
     extensionFilter !== null ||
     activeRanges.length > 0;
@@ -97,6 +104,7 @@ export function ActiveFilters({
   const mediaTypeLabel =
     MEDIA_TYPE_FILTER_OPTIONS.find((option) => option.value === mediaTypeFilter)?.label ??
     mediaTypeFilter;
+  const sizeLabel = sizeFilter ? formatDimensions(sizeFilter.width, sizeFilter.height) : null;
   const extensionLabel = extensionFilter ? extensionFilter.replace(/^\./, "").toUpperCase() : null;
 
   return (
@@ -125,6 +133,13 @@ export function ActiveFilters({
           label={fileFilterLabel(fileFilter)}
           ariaLabel={`Remove file filter: ${fileFilterLabel(fileFilter)}`}
           onRemove={() => onFileFilterChange("all")}
+        />
+      )}
+      {sizeLabel && onSizeFilterChange && (
+        <FilterChip
+          label={sizeLabel}
+          ariaLabel={`Remove size filter: ${sizeLabel}`}
+          onRemove={() => onSizeFilterChange(null)}
         />
       )}
       {aspectFilter && onAspectFilterChange && (

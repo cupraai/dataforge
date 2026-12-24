@@ -33,7 +33,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 | Control | What it does |
 | --- | --- |
-| **Search** (`Ctrl+F` or `/`) | Always-open search matching file names, folder names, and captions (with regex and filename toggles) |
+| **Search** (`Ctrl+F` or `/`) | Always-open search matching captions and file names (with a regex toggle) |
 | **Filter** | 3-column panel for media type, caption state, and file state (issues, stars, edits, watermarks, duplicates, quality findings, or ComfyUI results; file filters can be inverted) plus inline **Range** histograms |
 | **Sort** | By name, date modified, date created, date starred, file size, caption length, megapixels, or duration |
 | **Picture size** | Continuous slider sizing gallery cards and thumbnails |
@@ -46,7 +46,7 @@ For **Settings** (`Ctrl+,`), see [Configuration](configuration.md). For multi-tr
 
 **Cards** mark missing, empty, and unreadable captions, and show badges for stars, findings, ComfyUI candidates, edits, and watermarks. **Settings > Appearance > Gallery** chooses what cards show and which card actions appear on hover.
 
-**Statistics.** The **Statistics** tab covers the whole folder, ignoring filters: caption coverage and strip, caption length and duration histograms, resolution size map, aspect ratio and format charts, creation timeline, and frequent caption words. Click any bar, word, aspect ratio, or format to filter **Files** by it.
+**Statistics.** The **Statistics** tab covers the whole folder, ignoring filters: caption coverage and strip, caption length and duration histograms, resolution size map, aspect ratio and format charts, creation timeline, and frequent caption words. Click any bar, word, size, aspect ratio, or format to filter **Files** by it, in place of the filters and search in use; a dot in the size map keeps the files of exactly that width and height.
 
 **Review.** The **Review** tab brings **Caption issues**, **Duplicates**, **Quality**, and **Candidates** into one workspace with a queue sidebar, centered comparison or media stage, and bottom decision bar, scoped like [jobs](#scope). A duplicate group always opens with all its members.
 
@@ -206,7 +206,7 @@ Open a file's editor (`E`), switch tools down the left vertical rail (`1`–`7`)
 | Media | Formats | Tools |
 | --- | --- | --- |
 | Images | JPG/JPEG, PNG, WebP, BMP | Crop & size, Color, Effects, Masks, [Fill](#generative-fill) |
-| Videos | MP4, MOV, M4V the browser can play | Trim, Crop & size, Speed, Sound, Color, Effects, Masks |
+| Videos | MP4, MOV, M4V the browser can play | Trim, Crop & size, Color, Effects, Masks, Speed, Volume |
 | Audio | WAV, MP3, FLAC, AAC, M4A, OGG, Opus | Trim, Fades, Volume, Speed, EQ, Clean; see [Edit audio](#edit-audio) |
 
 - **Crop & size** holds the frame, orientation, and saved size together. The aspect starts at **Original**, so the frame keeps the file's shape until you pick another; **Free** unlocks it. **Crop** also takes exact **W** and **H** in source pixels, and under a locked aspect the other side follows. **Saved size** switches between **Keep**, **Scale**, **Long side**, and **MP** (megapixels on a pixel grid), or enter exact **Output** pixels.
@@ -328,7 +328,7 @@ Once a job has run a few times, the sheet adds a rough time estimate, such as "a
 
 ### Running and history
 
-Jobs run in the background, one per folder at a time; different folders run side by side. Open the **Activity** panel from the top bar or by clicking the live job strip in the status bar to view **Jobs**, external **Training** runs, and **Notifications**. Cancelling keeps what was already written.
+Jobs run in the background, one per folder at a time; different folders run side by side. Open the **Activity** panel from the top bar or by clicking the live job strip in the status bar to view **Jobs**, external **Training** runs, and **Notifications**. The button's badge counts job and export results you have not looked at yet, not your own edits, moves, or deletes. Cancelling keeps what was already written.
 
 **Queue.** Starting a job while another runs in the same folder queues it.
 
@@ -397,7 +397,7 @@ Jobs are grouped as in the **Job sheet**.
 | **Find duplicates** | `.duplicate.json` groups | Deletes media only when you confirm in the resolver; see [Duplicates](#duplicates) |
 | **Check quality** | `.quality.json` findings | Flags images and videos that would train badly at your training resolution, frame rate, and clip lengths |
 
-**Check quality** findings show a **Quality** badge and filter, and a card above the caption in the inspector with **Review** and **Keep**. **Review > Quality** explains each one: **Keep** the file to clear them, **Delete** it, or **Edit** it in the editor; an applied edit is checked again at once. Findings clear themselves once the file changes.
+**Check quality** findings show a **Quality** badge and filter, and a card above the caption in the inspector with **Review** and **Keep**. **Review > Quality** explains each one: **Keep** the file to clear them, **Delete** it, or **Edit** it in the editor, which returns to Review when it closes; an applied edit is checked again at once. Findings clear themselves once the file changes.
 
 **Media**
 
@@ -409,7 +409,7 @@ Jobs are grouped as in the **Job sheet**.
 | **Split into clips** | MP4 clips in `clips/` | See [Split videos into clips](#split-videos-into-clips) |
 | **Watermark** | Copies in `watermarked/` | Text, a PNG such as a logo, or both, each with its own size, opacity, and one of nine places. **Tiled** repeats them across the whole picture |
 
-- **Resize.** **Only larger media** (the default) shrinks files above the size, **Only smaller media** enlarges files below it, and **Both larger and smaller media** does both. Files the choice skips are only trimmed to the grid, and a file an earlier run shrank or enlarged keeps that size.
+- **Resize.** **Only larger media** (the default) shrinks files above the size, **Only smaller media** enlarges files below it, and **Both larger and smaller media** does both. Files the choice skips are only trimmed to the grid, and a file an earlier run shrank or enlarged keeps that size. An edited file is always resized from its original, and **What will happen** counts it from there.
 - **Watermark.** The PNG is kept for later runs. A run overwrites earlier copies, and captions are not copied. It can strip metadata from the copies.
 
 **Files**
@@ -541,7 +541,7 @@ Press `?` outside a text field to see the shortcut list in the app. On macOS, us
 | `Shift+click` | Select the range from the anchor to the clicked file |
 | `Ctrl+A` | Select every file shown |
 | `Delete` or `Backspace` | Delete the selected files, after confirmation |
-| `Escape` | Clear the selection; press again to leave selection mode |
+| `Escape` | Clear the selection |
 
 ### Inspector and review
 

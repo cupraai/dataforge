@@ -219,7 +219,7 @@ describe("App: job results", () => {
 
     await user.type(
       await screen.findByRole("searchbox", {
-        name: "Search files and folders by name or caption",
+        name: "Search captions and file names",
       }),
       "sunset",
     );

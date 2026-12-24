@@ -24,7 +24,7 @@ import {
   emptyAutomationSettings,
   type AutomationSettings,
 } from "@/features/automation/preferences/automationPreferences";
-import { fitScale, fittedSize } from "@/shared/lib/sizeFit";
+import { fitScale, fittedSize, type FitSize } from "@/shared/lib/sizeFit";
 import { formatCount } from "@/shared/lib/format";
 import { DESCRIPTION_KEY } from "@/shared/lib/ideogramCaption";
 import { optionalThumbnailUrl } from "@/features/gallery/api/media";
@@ -46,9 +46,12 @@ import type {
   JobType,
   ReplaceCaptionsPreviewResponse,
   ReplaceCaptionsRunSettings,
+  ResizePreviewResponse,
   ResizeRunSettings,
+  ResizeSource,
   RestoreCaptionsPreviewResponse,
   SetCaptionsRunSettings,
+  SizeFit,
   SplitVideoJobSettings,
   TrimVideoRunSettings,
   VerifyCaptionsJobSettings,
@@ -1108,11 +1111,49 @@ export function planAutoAdjust(
   );
 }
 
+/** What each edited file is resized from, by path. */
+export type ResizeSources = Readonly<Record<string, ResizeSource>>;
+
+/** The frame a resize starts from: an edited file's cropped original, else the file as listed. */
+export function resizeFrame(item: GalleryItem, sources: ResizeSources | undefined): FitSize | null {
+  const { width, height } = sources?.[item.path] ?? item;
+  return width && height ? { width, height } : null;
+}
+
+function sameFit(a: SizeFit, b: SizeFit): boolean {
+  return a.megapixels === b.megapixels && a.multiple === b.multiple && a.mode === b.mode;
+}
+
+/** Port of `_with_fit` in backend/automation/resize.py; "keep" is its AlreadyResizedError. */
+function resizeOutcome(
+  frame: FitSize,
+  fit: SizeFit,
+  source: ResizeSource | undefined,
+  even: boolean,
+): "shrink" | "grow" | "grid" | "keep" | "small" {
+  const stored = source?.fit;
+  if (stored && sameFit(stored, fit)) return "keep";
+
+  const scale = fitScale(frame, fit);
+  const scaled = source && source.scale !== 1;
+  // A second pass the other way must not put what the first pass scaled back to full size.
+  if (scale === 1 && (scaled || (stored && fitScale(frame, stored) !== 1))) return "keep";
+
+  const target = fittedSize(frame, fit, even);
+  if (!target) return "small";
+  if (target.width === frame.width && target.height === frame.height && !stored && !scaled) {
+    return "keep";
+  }
+  if (scale === 1) return "grid";
+  return scale > 1 ? "grow" : "shrink";
+}
+
 export function planResize(
   items: readonly GalleryItem[],
   draft: ResizeRunSettings,
+  sources?: ResizeSources,
 ): JobOutcomePlan {
-  let editedCount = 0;
+  let unknownCount = 0;
   const fit = {
     megapixels: draft.megapixels,
     multiple: draft.multiple,
@@ -1142,25 +1183,27 @@ export function planResize(
     (item) => {
       const isVideo = hasAnyExtension(item.name, VIDEO_EDIT_EXTENSIONS);
       if (!isVideo && !hasAnyExtension(item.name, IMAGE_EDIT_EXTENSIONS)) return UNSUPPORTED.key;
-      if (draft.reset_size) return item.has_backup ? "shrink" : "keep";
-      if (!validFit || !item.width || !item.height) return UNSUPPORTED.key;
-      if (item.has_backup) editedCount += 1;
-      const size = { width: item.width, height: item.height };
-      const target = fittedSize(size, fit, isVideo);
-      const scale = fitScale(size, fit);
-      if (target === null) return "fits";
-      if (scale > 1) return "grow";
-      if (scale < 1) return "shrink";
-      if (target.width === size.width && target.height === size.height) {
-        return isVideo && draft.frame_rate ? "grid" : "fits";
+      const source = sources?.[item.path];
+      const unknown = item.has_backup && !sources;
+      if (draft.reset_size) {
+        const resized = source && (source.scale !== 1 || Boolean(source.fit));
+        return resized || unknown ? "shrink" : "keep";
       }
-      return "grid";
+      const frame = resizeFrame(item, sources);
+      if (!validFit || !frame) return UNSUPPORTED.key;
+      if (unknown) unknownCount += 1;
+      const outcome = resizeOutcome(frame, fit, source, isVideo);
+      if (outcome === "small") return "fits";
+      if (outcome !== "keep") return outcome;
+      const retimed =
+        isVideo && draft.frame_rate && draft.frame_rate !== (source?.frame_rate ?? null);
+      return retimed ? "grid" : "fits";
     },
   );
   return {
     ...plan,
-    // An edited file is resized from its original, whose size the listing does not know.
-    note: editedCount > 0 && !draft.reset_size ? "Edited files may differ." : undefined,
+    // Until the server answers, an edited file counts by its listed size, not its original's.
+    note: unknownCount > 0 ? "Edited files may differ." : undefined,
   };
 }
 
@@ -1274,6 +1317,12 @@ export function planRestoreCaptions(
   };
 }
 
+/** Whether an editing preset can load the file; ComfyUI would only fail on any other. */
+export function comfyPresetLoads(preset: ComfyPresetSummary | null, item: GalleryItem): boolean {
+  if (item.media_type === "gif") return true;
+  return item.media_type === (preset?.source_kind ?? "image");
+}
+
 export function planComfyRun(
   items: readonly GalleryItem[],
   draft: ComfyRunSheetDraft,
@@ -1291,7 +1340,6 @@ export function planComfyRun(
       activeItems: [],
     };
   }
-  const sourceKind = preset?.source_kind ?? "image";
   return buildPlan(
     items,
     [
@@ -1300,11 +1348,7 @@ export function planComfyRun(
       { key: "skip", tone: "dim", label: "Skip, the preset cannot load it" },
     ],
     (item) => {
-      const accepts =
-        sourceKind === "video"
-          ? item.media_type === "video" || item.media_type === "gif"
-          : item.media_type === "image" || item.media_type === "gif";
-      if (!accepts) return "skip";
+      if (!comfyPresetLoads(preset, item)) return "skip";
       if (item.has_candidate && !draft.overwrite_candidates) return "keep";
       return "write";
     },
@@ -1329,6 +1373,7 @@ export interface JobPlanSources {
   autoCaption?: AutoCaptionPreviewResponse;
   replace?: ReplaceCaptionsPreviewResponse;
   restore?: RestoreCaptionsPreviewResponse;
+  resize?: ResizePreviewResponse;
   loading?: boolean;
   comfyPreset?: ComfyPresetSummary | null;
   comfyGenerates?: boolean;
@@ -1339,7 +1384,7 @@ export function planJob(
   jobType: JobType,
   items: readonly GalleryItem[],
   drafts: JobDraftMap,
-  { autoCaption, replace, restore, loading = false, ...comfy }: JobPlanSources,
+  { autoCaption, replace, restore, resize, loading = false, ...comfy }: JobPlanSources,
 ): JobOutcomePlan {
   switch (jobType) {
     case "auto_caption":
@@ -1361,7 +1406,7 @@ export function planJob(
     case "auto_adjust":
       return planAutoAdjust(items, drafts.auto_adjust);
     case "resize":
-      return planResize(items, drafts.resize);
+      return planResize(items, drafts.resize, resize?.sources);
     case "trim_video":
       return planTrimVideo(items, drafts.trim_video);
     case "split_video":
