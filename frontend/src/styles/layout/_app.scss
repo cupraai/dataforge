@@ -67,6 +67,8 @@
   overscroll-behavior: contain;
   padding: 0 0 2.5rem;
   background: var(--bg);
+  // Keeps the snowfall, which lies under the content, above this ground.
+  isolation: isolate;
   @include app-scrollbar;
 
   // Section headers and gallery grids share this gutter variable.

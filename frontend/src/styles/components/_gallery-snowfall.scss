@@ -1,0 +1,53 @@
+// Pixel-art snow between the scroller's ground and its content. The box sticks to the top of the
+// view and takes no room; the canvas hangs out of it over the visible part.
+.gallery-snowfall {
+  position: sticky;
+  top: 0;
+  z-index: -1;
+  flex: none;
+  height: 0;
+  pointer-events: none;
+
+  &__canvas {
+    position: absolute;
+    left: 0;
+    color: var(--snow);
+    image-rendering: pixelated;
+  }
+
+  // Text and see-through surfaces keep an opaque ground, so flakes fall behind them. It ends where
+  // they end: a ground across the whole gallery reads as a bar without snow.
+  + .main__inner {
+    :is(
+      .starred-unavailable,
+      .folder-note,
+      .gallery-shelf,
+      .card__frame,
+      .card__body,
+      .gallery-section:has(> .gallery-list-header),
+      .folder-overview__title,
+      .folder-overview__card,
+      .empty-state > *,
+      .app-initial-loading > *
+    ) {
+      background: var(--bg);
+    }
+
+    :is(.starred-unavailable, .gallery-shelf) {
+      justify-self: start;
+    }
+
+    // As wide as its negative margins let it grow, then it scrolls.
+    .gallery-shelf {
+      max-width: calc(100% + 1rem);
+    }
+
+    .folder-overview__header > .button {
+      background: linear-gradient(var(--fade-bg), var(--fade-bg)) var(--bg);
+    }
+
+    .folder-loading span {
+      background: linear-gradient(var(--surface-hover), var(--surface-hover)) var(--bg);
+    }
+  }
+}

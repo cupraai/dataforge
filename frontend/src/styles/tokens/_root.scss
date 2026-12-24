@@ -56,6 +56,8 @@
   --caption-error: #ff8a7e;
   --tick: rgb(255 255 255 / 0.5);
   --tick-dim: rgb(255 255 255 / 0.17);
+  // Pixel snow behind the gallery: faint, so it never competes with the pictures.
+  --snow: rgb(226 236 248 / 0.4);
   // Picture channel curves in the color graph. Used nowhere else.
   --ch-r: #ff5f57;
   --ch-g: #35c66b;

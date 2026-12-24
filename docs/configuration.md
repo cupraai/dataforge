@@ -25,7 +25,7 @@ Environment variables cover startup options and supply defaults for Settings; se
 | Section | Contains |
 | --- | --- |
 | **Appearance > Color scheme** | Light, Dark, or System |
-| **Appearance > Gallery** | Caption length on large and small cards; megapixels on cards and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview; hidden folders and folder mosaic order |
+| **Appearance > Gallery** | Caption length on large and small cards; megapixels on cards and aspect ratio on large cards; which [card actions](user-guide.md#find-files) appear on hover; the list's caption preview; hidden folders and folder mosaic order; the snowfall behind the files |
 | **Appearance > Editor** | Line wrapping, line numbers, spell checking and its language, word suggestions, and whether Ideogram captions show their bounding boxes |
 | **Notifications** | **Show desktop notifications** and **Send to the desktop** |
 | **Vision model > Server** | Connection and limits |

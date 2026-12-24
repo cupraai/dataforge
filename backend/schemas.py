@@ -728,6 +728,8 @@ class UiSettingsResponse(BaseModel):
     keep_candidate_metadata: bool = True
     jobs_drawer_filters: JobsDialogFilters = Field(default_factory=JobsDialogFilters)
     gallery_cards: GalleryCardSettings = Field(default_factory=GalleryCardSettings)
+    #: Pixel snow behind the gallery.
+    gallery_snowfall: bool = True
     editor: EditorSettings = Field(default_factory=EditorSettings)
     #: Leaves dot folders and folders the system marks hidden out of every folder list.
     hide_hidden_folders: bool = False
@@ -743,6 +745,7 @@ class UiSettingsUpdate(BaseModel):
     keep_candidate_metadata: bool | None = None
     jobs_drawer_filters: JobsDialogFilters | None = None
     gallery_cards: GalleryCardSettings | None = None
+    gallery_snowfall: bool | None = None
     editor: EditorSettings | None = None
     hide_hidden_folders: bool | None = None
     folder_cover: FolderCoverOrder | None = None

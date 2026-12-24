@@ -37,6 +37,8 @@ export interface UiSettings {
   keepCandidateMetadata: boolean;
   jobsDrawerFilters: JobFilters;
   galleryCards: GalleryCardOptions;
+  /** Pixel snow behind the gallery. */
+  gallerySnowfall: boolean;
   editor: EditorOptions;
   /** Leaves dot folders and folders the system marks hidden out of folder lists. */
   hideHiddenFolders: boolean;
@@ -50,6 +52,7 @@ export interface UiSettings {
 
 const AUTOMATION_SPECS_CACHE_KEY = "automation-specs-visible";
 const KEEP_CANDIDATE_METADATA_CACHE_KEY = "keep-candidate-metadata";
+const GALLERY_SNOWFALL_CACHE_KEY = "gallery-snowfall";
 const HIDE_HIDDEN_FOLDERS_CACHE_KEY = "hide-hidden-folders";
 const FOLDER_COVER_CACHE_KEY = "folder-cover";
 const DESKTOP_NOTIFICATIONS_CACHE_KEY = "desktop-notifications";
@@ -95,6 +98,7 @@ function readCachedUiSettings(): UiSettings {
     keepCandidateMetadata: readStored(KEEP_CANDIDATE_METADATA_CACHE_KEY) !== "false",
     jobsDrawerFilters: readJobFilters(),
     galleryCards: readCardOptions(),
+    gallerySnowfall: readStored(GALLERY_SNOWFALL_CACHE_KEY) !== "false",
     editor: readEditorOptions(),
     hideHiddenFolders: readStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY) === "true",
     folderCover: parseFolderCover(readStored(FOLDER_COVER_CACHE_KEY)),
@@ -110,6 +114,7 @@ function cacheUiSettings({
   keepCandidateMetadata,
   jobsDrawerFilters,
   galleryCards,
+  gallerySnowfall,
   editor,
   hideHiddenFolders,
   folderCover,
@@ -124,6 +129,9 @@ function cacheUiSettings({
   }
   if (jobsDrawerFilters !== undefined) cacheJobFilters(jobsDrawerFilters);
   if (galleryCards !== undefined) cacheCardOptions(galleryCards);
+  if (gallerySnowfall !== undefined) {
+    writeStored(GALLERY_SNOWFALL_CACHE_KEY, String(gallerySnowfall));
+  }
   if (editor !== undefined) cacheEditorOptions(editor);
   if (hideHiddenFolders !== undefined) {
     writeStored(HIDE_HIDDEN_FOLDERS_CACHE_KEY, String(hideHiddenFolders));
@@ -144,6 +152,7 @@ function parseUiSettingsResponse(data: UiSettingsResponse): UiSettings {
     keepCandidateMetadata: data.keep_candidate_metadata,
     jobsDrawerFilters: jobFiltersFromWire(data.jobs_drawer_filters),
     galleryCards: cardOptionsFromWire(data.gallery_cards),
+    gallerySnowfall: data.gallery_snowfall,
     editor: editorOptionsFromWire(data.editor),
     hideHiddenFolders: data.hide_hidden_folders,
     folderCover: parseFolderCover(data.folder_cover),
@@ -183,6 +192,7 @@ export function updateUiSettings(partial: Partial<UiSettings>): Promise<UiSettin
   if (partial.galleryCards !== undefined) {
     body.gallery_cards = cardOptionsToWire(partial.galleryCards);
   }
+  if (partial.gallerySnowfall !== undefined) body.gallery_snowfall = partial.gallerySnowfall;
   if (partial.editor !== undefined) body.editor = editorOptionsToWire(partial.editor);
   if (partial.hideHiddenFolders !== undefined) {
     body.hide_hidden_folders = partial.hideHiddenFolders;

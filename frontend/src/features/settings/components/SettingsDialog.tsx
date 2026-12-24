@@ -319,6 +319,15 @@ export function SettingsDialog({ onClose, initialPage }: SettingsDialogProps) {
                 />
               </FieldGroup>
             </SettingsGroup>
+            <SettingsGroup title="Background">
+              <Checkbox
+                variant="switch"
+                label="Show snowfall"
+                hint="Pixel snow behind the files. It stays off while your system asks for less motion."
+                checked={ui.gallerySnowfall}
+                onChange={(gallerySnowfall) => updateUi({ gallerySnowfall })}
+              />
+            </SettingsGroup>
           </>
         );
       case "editor":

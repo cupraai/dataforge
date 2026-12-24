@@ -37,6 +37,7 @@ def write_ui_settings(body: UiSettingsUpdate) -> UiSettingsResponse:
         keep_candidate_metadata=body.keep_candidate_metadata,
         jobs_drawer_filters=body.jobs_drawer_filters,
         gallery_cards=body.gallery_cards,
+        gallery_snowfall=body.gallery_snowfall,
         editor=body.editor,
         hide_hidden_folders=body.hide_hidden_folders,
         folder_cover=body.folder_cover,

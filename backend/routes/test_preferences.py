@@ -30,6 +30,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
         self.assertFalse(body["show_automation_specs"])
         self.assertTrue(body["keep_candidate_metadata"])
         self.assertFalse(body["hide_hidden_folders"])
+        self.assertTrue(body["gallery_snowfall"])
         self.assertFalse(body["desktop_notifications"])
         self.assertEqual(body["desktop_notification_level"], "all")
         self.assertEqual(body["theme"], "system")
@@ -65,6 +66,7 @@ class UiPreferencesEndpointTests(unittest.TestCase):
             "show_automation_specs": True,
             "keep_candidate_metadata": False,
             "hide_hidden_folders": True,
+            "gallery_snowfall": False,
             "desktop_notifications": True,
             "desktop_notification_level": "errors",
             "theme": "light",

@@ -108,8 +108,9 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
           "Show a caption preview",
           "Show hidden folders",
           "Folder mosaic",
+          "Show snowfall",
         ],
-        keywords: "cards list grid badges thumbnails",
+        keywords: "cards list grid badges thumbnails background snow winter animation",
       },
       {
         id: "editor",

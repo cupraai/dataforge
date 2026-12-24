@@ -22,6 +22,7 @@ import { useSidebarState } from "@/app/hooks/useSidebarState";
 import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
 import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
 import { GallerySelectionControls } from "@/features/gallery/components/GallerySelectionControls";
+import { GallerySnowfall } from "@/features/gallery/components/GallerySnowfall";
 import { Toolbar } from "@/features/gallery/components/Toolbar";
 import { GallerySelectionProvider } from "@/features/gallery/context/GallerySelectionContext";
 import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
@@ -139,7 +140,7 @@ export function AppContent() {
 
   const sidebar = useSidebarState();
   const narrowActivity = useMediaQuery("(max-width: 979px)");
-  const { galleryCards } = useUiSettings();
+  const { galleryCards, gallerySnowfall } = useUiSettings();
   const updateUiSettings = useUpdateUiSettings();
   const { pictureSize, setPictureSize } = usePictureSize();
   const galleryScrollRef = useRef<GalleryScrollHandle>(null);
@@ -497,6 +498,7 @@ export function AppContent() {
                       )}
 
                       <main ref={mainRef} className="main files__scroller">
+                        {gallerySnowfall && <GallerySnowfall />}
                         <div className="main__inner">
                           <AppFolderContent
                             error={error}

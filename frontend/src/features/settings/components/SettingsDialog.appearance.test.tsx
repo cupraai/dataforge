@@ -104,6 +104,16 @@ describe("SettingsDialog: appearance", () => {
     );
   });
 
+  it("turns the snowfall behind the gallery off", async () => {
+    localStorage.setItem("gallery-snowfall", "true");
+    const user = openAppearance("gallery");
+
+    await user.click(screen.getByRole("switch", { name: "Show snowfall" }));
+
+    await waitFor(() => expect(saves()).toEqual([{ gallery_snowfall: false }]));
+    expect(localStorage.getItem("gallery-snowfall")).toBe("false");
+  });
+
   it("saves the editor preferences, with the language only while spelling is checked", async () => {
     const user = openAppearance("editor");
     expect(screen.getByRole("switch", { name: "Show line numbers" })).not.toBeChecked();
