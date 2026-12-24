@@ -8,13 +8,15 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.21.0 - 2026-12-24
+
 ### Added
 
 - The start and dev launchers greet you with the anvil buddy, in color, above their startup steps.
 - The loss graph of an external training job marks the lowest loss so far with a green dot.
 - ComfyUI workflow maps show Spectrum nodes (MiniMax H3 and MOSS-Image) as a box between the LoRAs and the pass they speed up. Its tooltip lists the blend, degree, window, flex window, warmup steps, and tail steps. A Spectrum node that is switched off is drawn dimmed and marked **Off**.
 - Animated WebP files, such as ComfyUI's animated WebP output, can be stepped through frame by frame, have a frame saved, and be converted to MP4 in the viewer, as GIFs can. **Watermark** keeps them animated, with their frame timing, loop count, transparency and metadata. The editor, **Resize**, **Auto-adjust** and generative fill now refuse or skip them instead of saving only the first frame, and **Check quality** points to **Convert to MP4**.
-- Paste any folder path into **Quick actions** (`Ctrl+P`) to jump directly to that folder, filter the gallery by exact size, aspect ratio, or file extension by clicking dots, bars, or format segments in **Statistics**, switch **Candidate review** to **Hold to compare** (`Space`) for full-width before/after flips, and pick `49f` / `81f` / `121f` trainer frame counts in the video trimmer or `512`–`1536` long-side bucket sizes in the image and video editors.
+- Paste any folder path into **Quick actions** (`Ctrl+P`) to jump directly to that folder, filter the gallery by exact size, aspect ratio, or file extension by clicking dots, bars, or format segments in **Statistics**, hold `Space` in **Candidates** review to flip between the current picture and the result at full width, and pick `49f` / `81f` / `121f` trainer frame counts in the video trimmer or `512`–`1536` long-side bucket sizes in the image and video editors.
 - Boxes, colors, `type`, and `medium` of an Ideogram caption can be changed beside their text: a small picture opens the box on the image, a swatch opens a picker with the colors of the picture itself, and dragging a number of a box changes it.
 - **Watermark** places the text and the PNG in any of nine places, and its preview shows them at their real size.
 - **Set captions** with an empty caption and permission to overwrite clears the captions in scope.
@@ -38,8 +40,12 @@ version heading when a minor or major version is cut.
 - Auto-caption, Verify captions, and Edit captions with **Send media** send more detail by default: images at up to 2 MP instead of 1.5 MP, and video frames at up to 1 MP instead of 0.5 MP, falling to 0.25 MP by 15 seconds. They look only at a video's first 15 seconds, the part its audio already covered, instead of spreading frames across the whole clip. Budgets saved in **Settings > Vision model > Media input** are kept.
 - DataForge runs on Python 3.14 instead of 3.13, which now gets only security fixes and no new Windows builds. Windows setup installs Python 3.14.11 and rebuilds the backend environment. On Linux and macOS, install any final Python 3.14 release and run setup again.
 - The sidebar anvil buddy perks up when you point at it, and blinks briefly every so often between its longer plays.
-- Stopping an AI-Toolkit or Fizgig training run from the Jobs drawer now asks for confirmation first and says whether a checkpoint will be saved.
+- Stopping an AI-Toolkit or Fizgig training run from **Activity > Training** now asks for confirmation first and says whether a checkpoint will be saved.
 - Faster startup, gallery browsing, and duplicate detection: the video editor and dialogs load on demand, scrolling prioritizes on-screen thumbnails over off-screen overscan rows, paging through the inspector avoids rebuilding unchanged folder listings, and duplicate grouping and review scale smoothly on large folders.
+
+### Removed
+
+- The gallery search no longer matches subfolder names, and its button for searching captions only is gone. It always matches captions and file names.
 
 ### Fixed
 
@@ -54,12 +60,12 @@ version heading when a minor or major version is cut.
 - **Settings** connection tests no longer send a saved Vision model API key to a different server address when the URL is changed, and the caption issue resolver no longer lets an unreadable caption be overwritten with an empty one.
 - Leaving or switching away from a video editor project no longer lets an in-flight autosave stamp onto another project or write back changes after exiting without saving or deleting the draft, and an unexpected UI render error now shows a recovery screen instead of a blank page.
 - Clicking **Keep** in Quality review now immediately clears the file's quality badge and findings in the gallery and inspector, and Quality review supports `E` to edit, `Ctrl+Z` / `Ctrl+Shift+Z` to undo or redo edits, `Ctrl+Enter` to apply edits, and zoom keys (`+`, `-`, `1`, `0`).
-- Zoom keys (`+`, `-`, `1`, `0`) in the inspector no longer zoom hidden images behind open dialogs or hijack the video editor's `+`/`-` timeline zoom shortcuts, and pruning training samples while a sample lightbox is open no longer leaves the Jobs drawer unresponsive.
+- Zoom keys (`+`, `-`, `1`, `0`) in the inspector no longer zoom hidden images behind open dialogs or hijack the video editor's `+`/`-` timeline zoom shortcuts, and pruning training samples while a sample lightbox is open no longer leaves the **Activity** panel unresponsive.
 - Turning an image 90° or 270° in the editor now applies named crop aspect ratios and **Flip horizontal** / **Flip vertical** along the visible picture axes instead of the unrotated axes.
 - The video editor preview now releases WebGL contexts and cached title images when clips change and resumes suspended browser audio contexts so playback sound and the mix meter recover cleanly.
 - Automation dialogs now stay open until the server accepts the run (preserving typed prompts and settings if starting fails), starring files in another tab updates open folder views and starred folder mosaics, navigating from a closing drawer no longer snaps the new folder back to the previous scroll position, and dropping files while busy or in Starred view no longer navigates the browser tab away.
 - Transparent PNG and WebP thumbnails keep their alpha channel instead of baking onto a dark gray background, so transparent assets display cleanly in Light theme.
-- Improved keyboard access (per-file job results, ComfyUI output disclosures, sidebar folder actions, blur/mask overlays, and Markdown toolbar buttons), strengthened Light-theme syntax and star contrast for WCAG AA legibility, kept **Recent jobs** searchable alongside visited/favorite folders in Quick actions (plus Starred selection commands and settings keywords), and brought documentation and the shortcut list back in sync with the app.
+- Improved keyboard access (per-file job results, ComfyUI output disclosures, sidebar folder actions, blur/mask overlays, and Markdown toolbar buttons), strengthened Light-theme syntax and star contrast for WCAG AA legibility, kept recent jobs searchable alongside visited/favorite folders in Quick actions (plus Starred selection commands and settings keywords), and brought documentation and the shortcut list back in sync with the app.
 - Additional correctness fixes across the gallery, editors, jobs, and backend: `Delete`/`Backspace` inside the docked inspector no longer triggers bulk selection delete, batch delete/move preserves inspector navigation, combined media-type and caption filters no longer show misleading all-captioned empty states, audio edit previews recover from errors and avoid replaying stale proxies, video editor `rippleDelete` preserves outgoing transitions, speeding up keyframed clips deduplicates colliding timestamps, `Escape` in project/marker name fields discards instead of committing, editing a folder note can clear it to empty, ComfyUI live logs show for running showcases without polling queued jobs, and backend fixes prevent worker crashes on deleted jobs, `.comfy-tmp` leaks, unbalanced-brace JSON verdict parse failures, mojibake in reference-caption prompts, unquoted AI-Toolkit job IDs, and unpruned ADTS `.m4a` playback proxies.
 
 ## 0.20.0 - 2026-12-17
