@@ -73,24 +73,26 @@ llama-server --port 8888 -m <model.gguf> --mmproj <mmproj.gguf>
 
 ### Tested models
 
-**Qwen4 35B A3B is the recommended starting point**, and **Qwen3.8 27B** is the recommended dense model. For llama.cpp, try the `UD-Q4_K_XL` GGUF quantization of [Qwen4 35B A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) or [Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF). Quantization reduces the memory the weights need; leave room for context and media input as well.
+**Qwen4 35B A3B is the recommended starting point**, and **Muse Glimmer 1.5 30B** is the recommended dense model. For llama.cpp, try the `UD-Q4_K_XL` GGUF quantization of [Qwen4 35B A3B](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) or [Muse Glimmer 1.5 30B](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF). Quantization reduces the memory the weights need; leave room for context and media input as well.
 
 | Model | When to choose it |
 | --- | --- |
 | [Qwen4 35B A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) | Default recommendation for image and video captioning; mixture-of-experts (MoE) |
-| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Recommended dense model |
+| [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) | Recommended dense model |
+| [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B) | Alternative dense model |
 | [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | Smaller MoE model for limited memory |
 | [Qwen3-Omni 30B A3B Instruct](https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct) | Captions video audio as well as frames |
 | [Gemma 4 31B](https://huggingface.co/google/gemma-4-31B-it) / [26B A4B](https://huggingface.co/google/gemma-4-26B-A4B-it) | Alternative dense / MoE models |
 
 - **Qwen4 35B A3B.** Activates about 3B of its 35B parameters per token, so most can be offloaded to system memory.
-- **Inkling 2 Mini.** Activates about 3.4B of its 26.4B parameters per token. Thinking cannot be turned off, so cap the output tokens. llama.cpp needs b12600 or newer.
+- **Muse Glimmer 1.5 30B.** Thinking cannot be turned off, so cap the output tokens. Start with top-k `64` and min-p `0.05`.
+- **Inkling 2 Mini.** Activates about 3.4B of its 26.4B parameters per token. Thinking cannot be turned off, so cap the output tokens.
 - **Qwen3-Omni 30B A3B Instruct.** Turn on **Caption audio**; the server must accept `input_audio` parts.
 - **Gemma 4.** Start with repeat penalty `1.1`.
 
 [Thinking choices](#thinking-choices) lists what each of these models offers.
 
-huihui-ai's abliterated GGUF builds of [Qwen4 35B A3B](https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF), [Qwen3.8 27B](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), and [Inkling 2 Mini](https://huggingface.co/huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF) reduce refusals. Check their captions on a small, representative selection before a full run.
+Abliterated and uncensored GGUF builds — huihui-ai's [Qwen4 35B A3B](https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF), [Qwen3.8 27B](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), and [Inkling 2 Mini](https://huggingface.co/huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF), and AtomicChat's [Muse Glimmer 1.5 30B](https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF) — reduce refusals. Check their captions on a small, representative selection before a full run.
 
 Load the matching projector and a compatible chat template for your model.
 
@@ -236,6 +238,7 @@ Every job starts at **Max**. When the model lacks a choice, its strongest one ru
 | Model | Offered |
 | --- | --- |
 | Qwen4 | Off, Low, High, Extra high |
+| Muse Glimmer 1.5 | Low, Medium, High, Extra high |
 | Qwen3.8 | Off, Low, Medium, Extra high |
 | Inkling 2 | None, Low, Medium, High, Max |
 | Qwen3-Omni Instruct | Off |
