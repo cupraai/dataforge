@@ -49,6 +49,16 @@ class WaveformTileTests(CacheFolderTestCase):
                 self.assertTrue(drawn(image, (0, 0, 128, 17)))
                 self.assertFalse(drawn(image, (0, 19, 128, 34)))
 
+    def test_channels_can_share_one_lane(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_left_only(root, seconds=2)
+
+            tile = waveform(ffmpeg_path() or "", media, 0.5, 1.0, 128, 34, combined=True)
+
+            with Image.open(tile) as image:
+                self.assertTrue(drawn(image, (0, 0, 128, 16)))
+                self.assertTrue(drawn(image, (0, 18, 128, 34)))
+
     def test_a_stretch_past_the_end_keeps_its_scale_and_is_silent_there(self) -> None:
         with TempMediaFolder() as root:
             media = write_left_only(root, seconds=1)

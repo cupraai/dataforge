@@ -1,6 +1,7 @@
 /** Revising a cut: replacing takes, inserting, frame-exact moves and trims, each one undo step. */
 import type { VideoProjectSourceInfo } from "@/shared/types";
 import { MAX_SPEED, MIN_SPEED } from "@/features/gallery/lib/videoEdit";
+import type { NotedResult } from "./ripple";
 import {
   clampFades,
   clipEnd,
@@ -8,6 +9,7 @@ import {
   EPSILON,
   finish,
   freeTrackAt,
+  isTimedClip,
   lockedMessage,
   lockedTrackOf,
   MIN_CLIP_SECONDS,
@@ -15,9 +17,11 @@ import {
   newId,
   placeSource,
   pruneTransitions,
+  restingClipSettings,
   rippleScope,
   sourceById,
   sourceEntry,
+  sourceSpanLimit,
   splitClips,
   takeOf,
   trackById,
@@ -45,8 +49,6 @@ export interface ReplaceRequest {
   rangeOut?: number;
   policy: ReplacePolicy;
 }
-
-export type NotedResult = EditResult & { note?: string };
 
 /** Puts another file in a clip's place, keeping everything but the take; linked sound follows. */
 export function replaceClip(
@@ -98,7 +100,7 @@ export function replaceClip(
         duration = take.duration / speed;
         note =
           `${info.name} is ${(anchor.duration - duration).toFixed(2)} s shorter than the clip, so ` +
-          "the clip ends earlier and leaves a gap. Use Fit to fill to keep its length.";
+          "the clip ends earlier and leaves a gap. Fill the clip exactly keeps its length.";
       }
     }
     if (duration < MIN_CLIP_SECONDS) return { error: "Choose a longer range to replace with." };
@@ -131,12 +133,14 @@ export function replaceClip(
     const track = freeTrackAt({ ...project, clips }, "audio", anchor.start, duration);
     if (track) {
       link ??= newId();
+      // Only its place comes from the picture; grade, effect and keyframes are the picture's own.
       clips.push({
         ...replaced(anchor),
+        ...restingClipSettings(),
+        speed,
         id: newId(),
         kind: "audio",
         track_id: track.id,
-        effect: null,
       });
     } else {
       note = `${note ? `${note} ` : ""}Its sound was left out: no audio track is free there.`;
@@ -162,7 +166,7 @@ export function replaceClip(
   if (pruned.transitions.length < next.transitions.length) {
     return {
       error:
-        `${info.name} is too short to keep this clip's dissolve. Use Fit to fill, or mark a ` +
+        `${info.name} is too short to keep this clip's dissolve. Fill the clip exactly, or mark a ` +
         "longer range.",
     };
   }
@@ -181,6 +185,30 @@ export function insertSource(
   const opened = openGap(project, time, duration);
   if (!opened.project) return opened;
   return placeSource(opened.project, { ...request, start: time });
+}
+
+/** A file, or the marked part of it, waiting to be placed. */
+export type SourceTake = Pick<PlaceSourceRequest, "info" | "rangeIn" | "rangeOut">;
+
+/** Places the takes one after another from ``start``, in the order given: all of them or none. */
+export function placeSources(
+  project: Project,
+  takes: readonly SourceTake[],
+  { start, trackId, insert = false }: { start: number; trackId?: string; insert?: boolean },
+): EditResult & { placed?: string[]; end?: number } {
+  let current = project;
+  let end = start;
+  const placed: string[] = [];
+  for (const take of takes) {
+    const request = { ...take, start: end, trackId };
+    const result = insert ? insertSource(current, request) : placeSource(current, request);
+    if (!result.project) return result;
+    current = result.project;
+    const main = current.clips.find((clip) => clip.id === result.placed?.[0]);
+    if (main) end = clipEnd(main);
+    placed.push(...(result.placed ?? []));
+  }
+  return { project: current, placed, end };
 }
 
 /** Moves the ripple scope from ``time`` on by ``length``; refused if a locked track would move. */
@@ -309,6 +337,19 @@ export function slipClip(project: Project, id: string, sourceIn: number): EditRe
     changed.push({ ...clip, source_in: Math.min(Math.max(0, next), Math.max(0, latest)) });
   }
   return finish({ ...project, clips: changed });
+}
+
+/** Slips the take by ``seconds`` of the file, as far as the file goes for every linked clip. */
+export function slipClipBy(project: Project, id: string, seconds: number): EditResult {
+  const anchor = project.clips.find((item) => item.id === id);
+  if (!anchor) return { error: "That clip is gone." };
+  let by = seconds;
+  for (const clip of project.clips) {
+    if (!isTimedClip(clip) || !withLinked(project, [id]).has(clip.id)) continue;
+    const latest = sourceSpanLimit(project, clip) - clip.duration * clip.speed;
+    by = Math.max(-clip.source_in, Math.min(by, Math.max(0, latest) - clip.source_in));
+  }
+  return slipClip(project, id, anchor.source_in + by);
 }
 
 /** Applies ``patch`` to every chosen clip it fits; null skips a clip. */

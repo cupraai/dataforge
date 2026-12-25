@@ -7,7 +7,7 @@ import type { VideoProjectExportSettings, VideoProjectExportSpan } from "@/share
 
 /** The export dialog's state, and this project's latest export with what can be done to it. */
 export function useProjectExport(state: VideoProjectState) {
-  const { exports, track, cancel, dismiss } = useVideoExports();
+  const { exports, track, cancel } = useVideoExports();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +57,5 @@ export function useProjectExport(state: VideoProjectState) {
     start,
     latest,
     cancelLatest: () => latest && void cancel(latest.id),
-    dismissLatest: () => {
-      if (!latest) return;
-      setStartedIds((current) => current.filter((id) => id !== latest.id));
-      void dismiss(latest.id);
-    },
   };
 }

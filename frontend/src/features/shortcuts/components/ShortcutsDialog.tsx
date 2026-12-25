@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { SHORTCUT_LIST, type ShortcutListGroup } from "@/features/shortcuts/lib/shortcutList";
+import { classNames } from "@/shared/lib/classNames";
 import { Dialog } from "@/shared/ui/Dialog";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 
@@ -24,12 +25,27 @@ function Group({ title, rows }: ShortcutListGroup) {
   );
 }
 
-/** Every key of the app, by the place it works in. */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+/** Every key of the app, or of one place in it, by what it is for. */
+export function ShortcutsDialog({
+  title = "Keyboard shortcuts",
+  groups = SHORTCUT_LIST,
+  onClose,
+}: {
+  title?: string;
+  groups?: readonly ShortcutListGroup[];
+  onClose: () => void;
+}) {
   return (
-    <Dialog title="Keyboard shortcuts" panelClassName="shortcuts-dialog" onClose={onClose}>
+    <Dialog
+      title={title}
+      panelClassName={classNames(
+        "shortcuts-dialog",
+        groups !== SHORTCUT_LIST && "shortcuts-dialog--place",
+      )}
+      onClose={onClose}
+    >
       <div className="shortcuts-dialog__groups">
-        {SHORTCUT_LIST.map((group) => (
+        {groups.map((group) => (
           <Group key={group.title} {...group} />
         ))}
       </div>

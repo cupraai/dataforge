@@ -140,6 +140,11 @@ class ProjectStructureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "title clip cannot sit on a audio track"):
             VideoProject.model_validate(self.base([title_clip("a1", 0, 1)]))
 
+    def test_the_shortest_clip_may_miss_its_length_by_a_rounding_error(self) -> None:
+        self.assertEqual(title_clip("v1", 1, 0.04 - 1e-9).duration, 0.04 - 1e-9)
+        with self.assertRaises(ValidationError):
+            title_clip("v1", 1, 0.03)
+
     def test_fades_longer_than_the_clip_are_refused(self) -> None:
         with self.assertRaisesRegex(ValidationError, "fades cannot be longer"):
             title_clip("v1", 0, 1).model_validate(
@@ -217,6 +222,7 @@ class SaveAndReopenTests(unittest.TestCase):
             self.assertEqual(summary.initial_source_name, "clip.mp4")
             self.assertEqual(summary.thumbnail_path, str(media))
             self.assertEqual(summary.clip_count, 2)
+            self.assertEqual(summary.frame_rate, 10)
 
     def test_a_project_whose_first_video_is_gone_shows_its_earliest_remaining_picture(self) -> None:
         with TempMediaFolder() as root:

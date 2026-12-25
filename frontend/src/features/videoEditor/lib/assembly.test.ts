@@ -4,11 +4,13 @@ import { makeClip, makeProject, makeSource, makeTrack } from "@/test/videoProjec
 import {
   insertSource,
   nudgeClips,
+  placeSources,
   replaceClip,
   setClipLength,
   setClipStart,
   setClipsLength,
   slipClip,
+  slipClipBy,
   trimToPlayhead,
   updateClips,
 } from "./assembly";
@@ -31,7 +33,7 @@ function info(name: string, patch: Partial<VideoProjectSourceInfo> = {}): VideoP
   };
 }
 
-const graded = { ...{ ...RESTING_ADJUST }, exposure: 0.4 };
+const graded = { ...RESTING_ADJUST, exposure: 0.4 };
 
 /** A 2 s shot at 1 s with linked sound, then a still at 3 s, plus one lone image source. */
 function cut(patch: Partial<Project> = {}): Project {
@@ -68,6 +70,34 @@ const byId = (project: Project | undefined, id: string): Clip | undefined =>
   project?.clips.find((clip) => clip.id === id);
 
 describe("replaceClip", () => {
+  it("gives a new take's sound none of the picture's settings, only its place and speed", () => {
+    const still = makeClip("still", "v1", 1, 2, { fade_in: 0.2, effect: null });
+    const moving = {
+      ...still,
+      adjust: graded,
+      keyframes: {
+        ...still.keyframes,
+        scale: [
+          { time: 0, value: 1, easing: "linear" as const },
+          { time: 1, value: 2, easing: "linear" as const },
+        ],
+      },
+    };
+
+    const result = replaceClip(cut({ clips: [moving] }), "still", {
+      info: info("take.mp4", { duration: 4 }),
+      policy: "fit-to-fill",
+    });
+
+    const [picture, sound] = result.project?.clips ?? [];
+    expect(picture).toMatchObject({ kind: "video", adjust: graded, speed: 2 });
+    expect(picture.keyframes.scale).toHaveLength(2);
+    expect(sound).toMatchObject({ kind: "audio", start: 1, duration: 2, speed: 2, fade_in: 0 });
+    expect(sound.keyframes.scale).toEqual([]);
+    expect(sound.adjust).toEqual(RESTING_ADJUST);
+    expect(sound.link_id).toBe(picture.link_id);
+  });
+
   it("swaps the take in the slot and keeps the clip's treatment, link and sound", () => {
     const result = replaceClip(cut(), "shot", {
       info: info("take2.mp4"),
@@ -95,7 +125,7 @@ describe("replaceClip", () => {
     expect(byId(result.project, "shot")?.duration).toBeCloseTo(1.5);
     expect(byId(result.project, "shot-sound")?.duration).toBeCloseTo(1.5);
     expect(byId(result.project, "next")?.start).toBe(3);
-    expect(result.note).toMatch(/0\.50 s shorter.*Fit to fill/);
+    expect(result.note).toMatch(/0\.50 s shorter.*Fill the clip exactly/);
   });
 
   it("fits the marked range into the slot by retiming it, within the speed range", () => {
@@ -277,5 +307,54 @@ describe("batch edits", () => {
     expect(byId(result.project, "next")?.duration).toBe(1);
     expect(byId(result.project, "shot")?.duration).toBe(2);
     expect(setClipsLength(cut(), ["shot"], 1).error).toMatch(/stills and titles/);
+  });
+});
+
+describe("placeSources", () => {
+  const still = info("sky.png", { kind: "image", duration: null, has_audio: false });
+
+  it("puts files one after another in the order given, each video with its sound", () => {
+    const empty = makeProject({ clips: [], sources: [] });
+
+    const result = placeSources(empty, [{ info: info("b.mp4") }, { info: still }], { start: 1 });
+
+    const clips = (result.project as Project).clips;
+    expect(clips.map((clip) => [clip.kind, clip.track_id, clip.start])).toEqual([
+      ["video", "v1", 1],
+      ["audio", "a1", 1],
+      ["image", "v1", 11],
+    ]);
+    expect(result.placed).toHaveLength(3);
+    expect(result.end).toBe(16);
+  });
+
+  it("makes room for all of them when they are inserted", () => {
+    const result = placeSources(cut(), [{ info: still }, { info: { ...still, name: "b.png" } }], {
+      start: 3,
+      insert: true,
+    });
+
+    // Two stills of 5 s each go in front of the one at 3 s.
+    expect(byId(result.project, "next")?.start).toBe(13);
+  });
+
+  it("places none of them when one has no room", () => {
+    const result = placeSources(cut(), [{ info: still }, { info: info("b.mp4") }], {
+      start: 0,
+      trackId: "v1",
+    });
+
+    expect(result.project).toBeUndefined();
+    expect(result.error).toMatch(/overlap on V1/);
+  });
+});
+
+describe("slipClipBy", () => {
+  it("shows another part of the file and stops at its ends", () => {
+    // The take holds 0.5-2.5 s of 8 s.
+    expect(byId(slipClipBy(cut(), "shot", 1).project, "shot-sound")?.source_in).toBe(1.5);
+    expect(byId(slipClipBy(cut(), "shot", -9).project, "shot")?.source_in).toBe(0);
+    expect(byId(slipClipBy(cut(), "shot", 99).project, "shot")?.source_in).toBe(6);
+    expect(slipClipBy(cut(), "next", 1).error).toMatch(/in point/);
   });
 });

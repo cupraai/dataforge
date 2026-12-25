@@ -1,235 +1,134 @@
-import { IconButton } from "@/shared/ui/IconButton";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import { iconRotateCcw, type AppIcon } from "@/shared/icons";
-import { DisclosureButton } from "@/shared/ui/Disclosure";
-import { useChanged } from "@/shared/hooks/useChanged";
-import { classNames } from "@/shared/lib/classNames";
-import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
-import { Icon } from "@/shared/ui/Icon";
-import { rangeFill } from "@/shared/lib/rangeFill";
-import { Slider } from "@/shared/ui/Slider";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { SliderUnit } from "@/features/videoEditor/lib/sliderUnits";
 import type { Clip } from "@/features/videoEditor/lib/timeline";
+import { useChanged } from "@/shared/hooks/useChanged";
+import { iconRotateCcw, type AppIcon } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
+import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Slider } from "@/shared/ui/Slider";
 import { Tooltip } from "@/shared/ui/Tooltip";
-
-const SECTIONS_KEY = "video-editor-inspector-sections";
 
 /** ``final`` is false while a control is still being dragged; only the final edit is recorded. */
 export type ClipEdit = (patch: Partial<Clip>, final: boolean) => void;
 
-/** Collapsed or open per section title, remembered across clips and sessions. */
-const SectionContext = createContext<{
-  isOpen: (title: string, fallback: boolean) => boolean;
-  toggle: (title: string, fallback: boolean) => void;
-}>({ isOpen: (_title, fallback) => fallback, toggle: () => undefined });
-
-function parseSections(value: unknown): Record<string, boolean> | null {
-  if (!value || typeof value !== "object") return null;
-  return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
-    ),
-  );
-}
-
-export function SectionMemory({ children }: { children: ReactNode }) {
-  const [sections, setSections] = useState<Record<string, boolean>>(() =>
-    readStoredJson(SECTIONS_KEY, parseSections, {}),
-  );
-  useEffect(() => writeStoredJson(SECTIONS_KEY, sections), [sections]);
-  const isOpen = useCallback(
-    (title: string, fallback: boolean) => sections[title] ?? fallback,
-    [sections],
-  );
-  const toggle = useCallback((title: string, fallback: boolean) => {
-    setSections((current) => ({ ...current, [title]: !(current[title] ?? fallback) }));
-  }, []);
-  return <SectionContext.Provider value={{ isOpen, toggle }}>{children}</SectionContext.Provider>;
-}
-
-export function InspectorHeader({
+/** What the inspector is about: a clip, a dissolve, several clips or the project. */
+export function InspectorHead({
   icon,
-  kind,
   title,
   meta,
-  detail,
   actions,
 }: {
   icon: AppIcon;
-  kind: Clip["kind"] | "dissolve" | "multiple";
   title: string;
   meta: string;
-  detail?: string;
-  /** ``HeaderAction`` buttons for what applies to the whole selection. */
+  /** ``HeadAction`` buttons for what applies to all of it. */
   actions?: ReactNode;
 }) {
   return (
-    <header
-      className={classNames("video-editor__clip-header", `video-editor__clip-header--${kind}`)}
-    >
-      <span className="video-editor__clip-icon" aria-hidden="true">
+    <header className="video-editor__head">
+      <span className="video-editor__head-icon" aria-hidden="true">
         <Icon icon={icon} />
       </span>
-      <div className="video-editor__clip-heading">
+      <div className="video-editor__head-text">
         <Tooltip content={title} whenTruncated>
-          <h3 className="video-editor__clip-title">{title}</h3>
+          <h2 className="video-editor__head-title">{title}</h2>
         </Tooltip>
-        <p className="video-editor__clip-meta">{meta}</p>
-        {detail && (
-          <Tooltip content={detail} whenTruncated>
-            <p className="video-editor__clip-meta">{detail}</p>
-          </Tooltip>
-        )}
+        <Tooltip content={meta} whenTruncated>
+          <p className="video-editor__head-meta">{meta}</p>
+        </Tooltip>
       </div>
-      {actions && <div className="video-editor__clip-actions">{actions}</div>}
+      {actions}
     </header>
   );
 }
 
-export function HeaderAction({
+export function HeadAction({
   icon,
   label,
+  shortcut,
   danger = false,
+  disabled = false,
   onClick,
 }: {
   icon: AppIcon;
   label: string;
+  shortcut?: ShortcutDefinition;
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <IconButton
       icon={icon}
       label={label}
-      size="xs"
+      shortcut={shortcut}
+      size="sm"
       variant="ghost"
       tone={danger ? "danger" : undefined}
+      disabled={disabled}
       onClick={onClick}
     />
   );
 }
 
-/** A collapsible group; a dot marks one that holds changes. */
-export function Panel({
+/** A group of settings; ``end`` sits beside its title. */
+export function Section({
   title,
-  icon,
-  action,
-  changed = false,
-  defaultOpen = true,
+  end,
   children,
 }: {
-  title: string;
-  icon?: AppIcon;
-  action?: ReactNode;
-  changed?: boolean;
-  defaultOpen?: boolean;
+  title?: string;
+  end?: ReactNode;
   children: ReactNode;
 }) {
-  const { isOpen, toggle } = useContext(SectionContext);
-  const open = isOpen(title, defaultOpen);
-  const bodyId = useId();
+  const titleId = useId();
   return (
-    <section className="video-editor__section">
-      <header className="video-editor__section-header">
-        <h3 className="video-editor__section-heading">
-          <DisclosureButton
-            className="video-editor__section-toggle"
-            open={open}
-            controls={bodyId}
-            label={title}
-            icon={icon}
-            onClick={() => toggle(title, defaultOpen)}
-          >
-            {changed && <span className="video-editor__section-changed" />}
-          </DisclosureButton>
-        </h3>
-        {action}
-      </header>
-      {open && (
-        <div id={bodyId} className="video-editor__section-body">
-          {children}
-        </div>
+    <section className="video-editor__section" aria-labelledby={title ? titleId : undefined}>
+      {title && (
+        <header className="video-editor__section-head">
+          <h3 id={titleId}>{title}</h3>
+          {end}
+        </header>
       )}
+      {children}
     </section>
   );
 }
 
-/** A folding group inside a panel, remembered under ``memoryKey``. */
-export function Subgroup({
-  title,
-  memoryKey,
-  changed = false,
-  action,
-  children,
+/** Stays in place while there is nothing to reset, so the head does not move. */
+export function ResetSection({
+  label,
+  disabled,
+  onClick,
 }: {
-  title: string;
-  memoryKey: string;
-  changed?: boolean;
-  action?: ReactNode;
-  children: ReactNode;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
 }) {
-  const { isOpen, toggle } = useContext(SectionContext);
-  const open = isOpen(memoryKey, true);
-  const bodyId = useId();
   return (
-    <div className="video-editor__subgroup">
-      <div className="video-editor__subgroup-header">
-        <h4 className="video-editor__subgroup-heading">
-          <DisclosureButton
-            className="video-editor__subgroup-toggle"
-            variant="subsection"
-            open={open}
-            controls={bodyId}
-            label={title}
-            onClick={() => toggle(memoryKey, true)}
-          >
-            {changed && <span className="video-editor__section-changed" />}
-          </DisclosureButton>
-        </h4>
-        {action}
-      </div>
-      {open && (
-        <div id={bodyId} className="video-editor__subgroup-body">
-          {children}
-        </div>
-      )}
-    </div>
+    <IconButton
+      icon={iconRotateCcw}
+      label={label}
+      size="sm"
+      variant="ghost"
+      disabled={disabled}
+      onClick={onClick}
+    />
   );
 }
 
-export function ResetButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <IconButton icon={iconRotateCcw} label={label} onClick={onClick} size="xs" variant="ghost" />
-  );
-}
-
-/** Two short sliders side by side, such as Position X and Y; stacked when either would truncate. */
-export function SliderPair({ label, children }: { label?: string; children: ReactNode }) {
-  return (
-    <div className="video-editor__slider-pair" role="group" aria-label={label}>
-      {label && (
-        <span className="video-editor__slider-pair-label" aria-hidden="true">
-          {label}
-        </span>
-      )}
-      <div className="video-editor__slider-pair-grid">{children}</div>
-    </div>
-  );
+export function Hint({ children }: { children: ReactNode }) {
+  return <p className="video-editor__hint">{children}</p>;
 }
 
 interface InspectorSliderProps {
   label: string;
-  /** Shown instead of ``label`` where a pair names the group, e.g. "X" under "Position". */
-  short?: string;
+  /** The accessible name, where the title above says part of what ``label`` leaves out. */
+  name?: string;
+  /** What the setting does, where its label alone is too short. */
+  hint?: string;
   value: number;
   min: number;
   max: number;
@@ -240,17 +139,18 @@ interface InspectorSliderProps {
   resting?: number;
   /** Several clips are shown and differ; ``value`` is the first one's. */
   mixed?: boolean;
-  /** A toggle at the end of the head row: a keyframe diamond, or a track's speech mark. */
+  /** A toggle at the end of the row: a keyframe diamond, or a track's speech mark. */
   trailing?: ReactNode;
 }
 
 /**
- * Label, typed value and reset over a track; a release or key records one undo step.
- * Only a moved slider commits, or rounding would change the value and clear redo.
+ * One setting in one line: name, slider, value to type, and reset. A release or key records one
+ * undo step; only a moved slider commits, or rounding would change the value and clear redo.
  */
 export function InspectorSlider({
   label,
-  short,
+  name = label,
+  hint,
   value,
   min,
   max,
@@ -269,67 +169,67 @@ export function InspectorSlider({
     onChange(Number(event.currentTarget.value), true);
   };
   const clamped = Math.min(max, Math.max(min, value));
-  const changed = resting !== undefined && Math.abs(clamped - resting) > step / 2;
-  const origin = resting !== undefined && resting >= min && resting <= max ? resting : min;
+  const changed = !mixed && resting !== undefined && Math.abs(clamped - resting) > step / 2;
   const reset = () => {
     if (resting !== undefined && changed) onChange(resting, true);
   };
   return (
     <div
       className={classNames(
-        "video-editor__slider",
-        changed && "video-editor__slider--changed",
-        mixed && "video-editor__slider--mixed",
+        "video-editor__row",
+        changed && "video-editor__row--changed",
+        mixed && "video-editor__row--mixed",
+        trailing !== undefined && "video-editor__row--keyed",
       )}
     >
-      <div className="video-editor__slider-head">
-        <Tooltip content={short ? label : undefined}>
-          <label htmlFor={id} onDoubleClick={reset}>
-            {short ?? label}
-          </label>
-        </Tooltip>
-        <ValueField
-          label={`${label} value`}
-          value={clamped}
-          min={min}
-          max={max}
-          step={step}
-          unit={unit}
-          mixed={mixed}
-          onCommit={(next) => onChange(next, true)}
+      <Tooltip content={hint ?? (changed ? "Double-click to reset" : undefined)} placement="left">
+        <label className="video-editor__row-label" htmlFor={id} onDoubleClick={reset}>
+          {label}
+        </label>
+      </Tooltip>
+      <Slider
+        id={id}
+        size="sm"
+        origin={resting !== undefined && resting >= min && resting <= max ? resting : min}
+        min={min}
+        max={max}
+        step={step}
+        value={clamped}
+        aria-label={name === label ? undefined : name}
+        aria-valuetext={mixed ? "Mixed" : unit.format(clamped)}
+        onChange={(event) => {
+          movedRef.current = true;
+          onChange(Number(event.target.value), false);
+        }}
+        onDoubleClick={reset}
+        onPointerUp={settle}
+        onKeyUp={settle}
+        onBlur={settle}
+      />
+      <ValueField
+        label={`${name} value`}
+        className="video-editor__row-value"
+        value={clamped}
+        min={min}
+        max={max}
+        step={step}
+        unit={unit}
+        mixed={mixed}
+        onCommit={(next) => onChange(next, true)}
+      />
+      {changed ? (
+        <IconButton
+          icon={iconRotateCcw}
+          label={`Reset ${name}`}
+          size="2xs"
+          variant="ghost"
+          className="video-editor__row-reset"
+          onClick={reset}
         />
-        {changed ? (
-          <ResetButton label={`Reset ${label}`} onClick={reset} />
-        ) : (
-          resting !== undefined && <span className="video-editor__slider-slot" aria-hidden="true" />
-        )}
-        {trailing}
-      </div>
-      <div
-        className={classNames(
-          "video-editor__slider-track",
-          origin > min && origin < max && "video-editor__slider-track--centred",
-        )}
-        style={rangeFill(clamped, min, max, origin)}
-      >
-        <Slider
-          id={id}
-          origin={origin}
-          min={min}
-          max={max}
-          step={step}
-          value={clamped}
-          aria-label={short ? label : undefined}
-          aria-valuetext={mixed ? "Mixed" : unit.format(clamped)}
-          onChange={(event) => {
-            movedRef.current = true;
-            onChange(Number(event.target.value), false);
-          }}
-          onPointerUp={settle}
-          onKeyUp={settle}
-          onBlur={settle}
-        />
-      </div>
+      ) : (
+        <span aria-hidden="true" />
+      )}
+      {trailing}
     </div>
   );
 }
@@ -340,7 +240,10 @@ function snap(value: number, min: number, max: number, step: number): number {
   return Number(Math.min(max, Math.max(min, stepped)).toFixed(10));
 }
 
-/** Typed value: Enter or blur applies, clamped to the `step` grid; Escape reverts; arrows step. */
+/**
+ * Typed value, clamped to the `step` grid when the field is left, which Enter does; Escape reverts
+ * and arrows step.
+ */
 export function ValueField({
   label,
   value,
@@ -349,8 +252,7 @@ export function ValueField({
   step,
   unit,
   mixed = false,
-  disabled = false,
-  className = "video-editor__slider-value",
+  className,
   onCommit,
 }: {
   /** The field's accessible name. */
@@ -361,8 +263,7 @@ export function ValueField({
   step: number;
   unit: SliderUnit;
   mixed?: boolean;
-  disabled?: boolean;
-  className?: string;
+  className: string;
   onCommit: (value: number) => void;
 }) {
   const shown = mixed ? "" : unit.format(value);
@@ -373,16 +274,12 @@ export function ValueField({
     setInvalid(false);
   }
 
-  const apply = (keepInvalid: boolean) => {
+  const apply = () => {
     if (text.trim() === shown) return;
     const parsed = unit.parse(text);
-    if (parsed === null) {
-      if (keepInvalid) setInvalid(true);
-      else setText(shown);
-      return;
-    }
-    const next = snap(parsed, min, max, step);
     setInvalid(false);
+    if (parsed === null) return setText(shown);
+    const next = snap(parsed, min, max, step);
     setText(unit.format(next));
     onCommit(next);
   };
@@ -393,7 +290,6 @@ export function ValueField({
       placeholder={mixed ? "Mixed" : undefined}
       aria-label={label}
       aria-invalid={invalid || undefined}
-      disabled={disabled}
       spellCheck={false}
       autoComplete="off"
       onFocus={(event) => event.currentTarget.select()}
@@ -401,11 +297,12 @@ export function ValueField({
         setText(event.target.value);
         setInvalid(false);
       }}
-      onBlur={() => apply(false)}
+      onBlur={apply}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          apply(true);
+          if (text.trim() !== shown && unit.parse(text) === null) setInvalid(true);
+          else event.currentTarget.blur();
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();

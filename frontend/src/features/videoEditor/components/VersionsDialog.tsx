@@ -2,11 +2,11 @@ import { Field, TextInput } from "@/shared/ui/Field";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatApiError } from "@/shared/api/http";
 import { classNames } from "@/shared/lib/classNames";
-import { formatClockTime, formatDurationSeconds } from "@/shared/lib/format";
+import { formatClockTime } from "@/shared/lib/format";
 import { iconBookmark, iconHistory, iconRotateCcw, iconTrash2 } from "@/shared/icons";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Icon } from "@/shared/ui/Icon";
@@ -17,7 +17,7 @@ import {
   listVideoProjectVersions,
   saveVideoProjectVersion,
 } from "@/features/videoEditor/api/videoProjects";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import { formatTimecode, type Project } from "@/features/videoEditor/lib/timeline";
 import { groupVersionsByDay } from "@/features/videoEditor/lib/versionDays";
 
 const VIDEO_PROJECT_VERSIONS_QUERY_KEY = ["video-project-versions"] as const;
@@ -37,6 +37,7 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
     queryKey,
     queryFn: async () => (await listVideoProjectVersions(project.id)).versions,
   });
+  const nameRef = useRef<HTMLInputElement>(null);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,25 +70,23 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
   const rows = versions.data ?? [];
   return (
     <Dialog
-      title="Project versions"
-      description={
-        "Name the edit as it is now to come back to it later. Restoring counts as one edit, " +
-        "so Undo brings this one back."
-      }
+      title="Versions"
       role="dialog"
       panelClassName="video-versions-dialog"
       busy={busy !== null}
       suspended={discard.confirming}
+      initialFocusRef={nameRef}
       onClose={() => {
         void discard.request(onClose);
       }}
     >
       <div className="video-versions-dialog__body">
-        <Field label="Save this version as">
+        <Field label="Keep the edit as it is now">
           {(control) => (
             <div className="video-versions-dialog__save">
               <TextInput
                 {...control}
+                ref={nameRef}
                 value={label}
                 maxLength={80}
                 placeholder="e.g. Before the music change"
@@ -106,25 +105,17 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
                 disabled={busy !== null || !label.trim()}
                 onClick={() => void saveVersion()}
               >
-                Save version
+                Keep version
               </Button>
             </div>
           )}
         </Field>
-        <div className="video-versions-dialog__history-head">
-          <h3 className="video-versions-dialog__heading">History</h3>
-          <span className="video-versions-dialog__heading-hint">
-            Checkpoints are kept every ten minutes of editing
-          </span>
-        </div>
         {versions.isPending ? (
           <p className="field__hint">Loading versions...</p>
         ) : versions.isError ? (
           <p className="dialog__error">{formatApiError(versions.error)}</p>
         ) : rows.length === 0 ? (
-          <p className="field__hint">
-            No versions yet. Name one above, or keep editing for the first checkpoint.
-          </p>
+          <p className="field__hint">None yet.</p>
         ) : (
           <ul className="video-versions-dialog__list" aria-label="Versions">
             {groupVersionsByDay(rows).map((day) => (
@@ -147,17 +138,18 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
                         />
                         <span className="video-versions-dialog__text">
                           <span className="video-versions-dialog__name">
-                            {version.label ?? "Automatic checkpoint"}
+                            {version.label ?? "Saved by itself"}
                           </span>
                           <span className="video-versions-dialog__meta">
-                            {formatClockTime(version.created_at) ?? version.created_at} ·{" "}
-                            {formatDurationSeconds(version.duration)} · {version.clip_count}{" "}
-                            {version.clip_count === 1 ? "clip" : "clips"}
+                            {`${formatClockTime(version.created_at) ?? version.created_at}, ${formatTimecode(
+                              version.duration,
+                              project.frame_rate,
+                            )}, ${version.clip_count} ${version.clip_count === 1 ? "clip" : "clips"}`}
                           </span>
                         </span>
                         <Button
                           icon={iconRotateCcw}
-                          size="xs"
+                          size="sm"
                           busy={busy === `restore-${version.id}`}
                           busyLabel="Restoring..."
                           disabled={busy !== null}
@@ -174,7 +166,6 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
                           <IconButton
                             icon={iconTrash2}
                             label={`Delete version ${version.label}`}
-                            className="video-versions-dialog__delete"
                             disabled={busy !== null}
                             onClick={() =>
                               void run(`delete-${version.id}`, () =>
@@ -194,6 +185,10 @@ export function VersionsDialog({ project, onRestore, onClose }: VersionsDialogPr
             ))}
           </ul>
         )}
+        <p className="field__hint">
+          One is kept by itself every ten minutes of editing. Restoring is one step, so Undo brings
+          the current edit back.
+        </p>
         {error && <p className="dialog__error">{error}</p>}
       </div>
       {discard.promptProps && <DiscardChangesDialog {...discard.promptProps} />}

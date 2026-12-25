@@ -12,6 +12,15 @@ version heading when a minor or major version is cut.
 
 - Pixel-art snow falls behind the gallery and slowly piles up along its bottom edge. It stays off while your system asks for less motion, and **Settings > Appearance > Gallery > Show snowfall** turns it off for good.
 
+### Changed
+
+- Rebuilt the video editor to match the rest of DataForge. The inspector has tabs and the full height, the picture keeps its size, and hints, refusals, and export progress sit in one bar at the bottom. You can now work right where things are: drag fades, volume, keyframes, and dissolves on the clips, move, size, turn, and crop on the picture, click a gap to close it, right-click for a clip's actions, and add several files at once in the order you pick them. New are a strip that shows the whole project, backward and faster playback (`J` `K` `L`), **Repeat**, 100% and 200% zoom, three track heights, and a level meter beside the tracks. The **Ripple** and **Roll** tools became the **Edges** switch, projects open from the menu beside the project's name, and an export is named like its project.
+
+### Fixed
+
+- Replacing a still that has keyframes with a video that has sound no longer leaves a project that cannot be saved, and neither does trimming a clip to its shortest length.
+- Changing or removing a dissolve, and duplicating clips, no longer touches locked tracks in the video editor.
+
 ## 0.21.0 - 2026-12-24
 
 ### Added

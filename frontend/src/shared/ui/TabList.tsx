@@ -26,8 +26,6 @@ interface TabListProps<T extends string> {
   item: (id: T) => TabItem;
   /** The tab list's accessible name. */
   label: string;
-  /** sm for dense panes such as the video editor's. */
-  size?: "md" | "sm";
   disabled?: boolean;
   /** Layout only: padding and the rule under the row belong to the surface. */
   className?: string;
@@ -42,7 +40,6 @@ export function TabList<T extends string>({
   tabs,
   item,
   label,
-  size = "md",
   disabled = false,
   className,
 }: TabListProps<T>) {
@@ -54,7 +51,7 @@ export function TabList<T extends string>({
       {...tabs.tabListProps}
       ref={rootRef}
       aria-label={label}
-      className={classNames("tab-list", `tab-list--${size}`, className)}
+      className={classNames("tab-list", className)}
     >
       <span className="tab-list__bar" aria-hidden="true" />
       {tabs.ids.map((id) => {

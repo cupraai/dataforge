@@ -9,7 +9,7 @@ export interface ColorSample {
   height: number;
 }
 
-const EMPTY_SAMPLE: ColorSample = { pixels: null, width: 0, height: 0 };
+export const EMPTY_SAMPLE: ColorSample = { pixels: null, width: 0, height: 0 };
 
 function fitSampleSize(width: number, height: number): { width: number; height: number } {
   if (width <= 0 || height <= 0) return { width: 0, height: 0 };
@@ -20,7 +20,8 @@ function fitSampleSize(width: number, height: number): { width: number; height: 
   };
 }
 
-function readCanvasSample(
+/** The picture in a few thousand pixels: enough to count light and color, and to draw small. */
+export function readColorSample(
   source: CanvasImageSource,
   sourceWidth: number,
   sourceHeight: number,
@@ -66,7 +67,7 @@ export function useColorSample({
     img.crossOrigin = "anonymous";
     img.onload = () => {
       if (cancelled) return;
-      setSample(readCanvasSample(img, img.naturalWidth, img.naturalHeight));
+      setSample(readColorSample(img, img.naturalWidth, img.naturalHeight));
     };
     img.onerror = () => {
       if (!cancelled) setSample(EMPTY_SAMPLE);
@@ -85,7 +86,7 @@ export function useColorSample({
 
     const capture = () => {
       if (video.readyState < video.HAVE_CURRENT_DATA || video.videoWidth <= 0) return;
-      setSample(readCanvasSample(video, video.videoWidth, video.videoHeight));
+      setSample(readColorSample(video, video.videoWidth, video.videoHeight));
     };
 
     capture();

@@ -55,13 +55,17 @@
   --ch-g: #14833f;
   --ch-b: #1f63e6;
 
-  --clip-video: #4466e0;
-  --clip-image: #0f8fb5;
-  --clip-audio: #1b8f5e;
-  --clip-title: #7d50d9;
-  --playhead: #e23a42;
-  --snap-line: #c98a00;
-  --marker: #d9730d;
+  --clip-audio: #148a76;
+  --clip-audio-soft: #d7eeea;
+  --clip-title: #6a4ce2;
+  --clip-title-soft: #e6e1fb;
+  --marker: #c45a14;
+  --lane: #f7f7f7;
+  --clip-edge: rgb(0 0 0 / 0.16);
+  --clip-edge-strong: rgb(0 0 0 / 0.45);
+  --clip-ring-gap: rgb(255 255 255 / 0.75);
+  --clip-fade: rgb(255 255 255 / 0.7);
+  --clip-fade-line: rgb(0 0 0 / 0.5);
 
   --elevation-3: 0 0 0 1px rgb(0 0 0 / 0.1), 0 10px 28px rgb(0 0 0 / 0.16);
   --elevation-4: 0 0 0 1px rgb(0 0 0 / 0.09), 0 28px 70px rgb(0 0 0 / 0.26);

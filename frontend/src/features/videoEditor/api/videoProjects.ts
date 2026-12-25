@@ -158,10 +158,6 @@ export function cancelVideoProjectExport(id: string): Promise<VideoProjectExport
   return requestJson(`${BASE}/exports/${encodeURIComponent(id)}/cancel`, { method: "POST" });
 }
 
-export async function dismissVideoProjectExport(id: string): Promise<void> {
-  await requestJson<unknown>(`${BASE}/exports/${encodeURIComponent(id)}`, { method: "DELETE" });
-}
-
 /** The exact layer the export draws; the preview shows this image rather than its own text. */
 export function titleImageUrl(title: VideoProjectTitle, width: number, height: number): string {
   const params = new URLSearchParams({
@@ -193,7 +189,7 @@ export function filmstripUrl(
   return `${BASE}/filmstrip?${params}`;
 }
 
-/** The sound of ``duration`` seconds of the file from ``start``, one lane per channel. */
+/** The sound of ``duration`` seconds of the file from ``start``, its channels in one lane. */
 export function waveformUrl(
   path: string,
   start: number,
@@ -208,6 +204,7 @@ export function waveformUrl(
     duration: String(duration),
     width: String(width),
     height: String(height),
+    combined: "1",
     v: version,
   });
   return `${BASE}/waveform?${params}`;

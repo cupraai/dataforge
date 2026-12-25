@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import * as api from "@/features/videoEditor/api/videoProjects";
-
 import { GradePresets } from "./GradePresets";
 import type {
   deleteVideoProjectGrade,
@@ -24,7 +23,7 @@ vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => ({
 const dusk = {
   id: "g1",
   name: "Dusk",
-  adjust: { ...{ ...RESTING_ADJUST }, warmth: 0.4 },
+  adjust: { ...RESTING_ADJUST, warmth: 0.4 },
   created_at: "",
 };
 
@@ -38,20 +37,52 @@ describe("GradePresets", () => {
   it("applies a saved grade and saves the current one under a name", async () => {
     const user = userEvent.setup();
     const onApply = vi.fn<(adjust: ColorAdjust) => void>();
-    const current = { ...{ ...RESTING_ADJUST }, contrast: 0.2 };
+    const current = { ...RESTING_ADJUST, contrast: 0.2 };
     renderWithProviders(<GradePresets current={current} onApply={onApply} />);
 
-    const pick = await screen.findByRole("combobox", { name: "Saved grade" });
-    await waitFor(() => expect(pick).toBeEnabled());
-    await user.selectOptions(pick, "g1");
-    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await user.click(await screen.findByRole("button", { name: "Dusk" }));
     expect(onApply).toHaveBeenCalledWith(dusk.adjust);
 
-    await user.click(screen.getByRole("button", { name: "Save this grade..." }));
-    await user.type(screen.getByRole("textbox", { name: "Grade name" }), "Contrasty{Enter}");
+    await user.click(screen.getByRole("button", { name: "Save this one" }));
+    await user.type(screen.getByRole("textbox", { name: "Name of the grade" }), "Contrasty{Enter}");
     expect(api.saveVideoProjectGrade).toHaveBeenCalledWith("Contrasty", current);
     await waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: "Grade name" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("textbox", { name: "Name of the grade" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("marks the grade a clip already has, and has nothing to save for untouched colors", async () => {
+    const { unmount } = renderWithProviders(
+      <GradePresets current={dusk.adjust} onApply={vi.fn<(adjust: ColorAdjust) => void>()} />,
+    );
+    expect(await screen.findByRole("button", { name: "Dusk" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    unmount();
+
+    renderWithProviders(
+      <GradePresets
+        current={{ ...RESTING_ADJUST }}
+        onApply={vi.fn<(adjust: ColorAdjust) => void>()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Dusk" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Save this one" })).toBeDisabled();
+  });
+
+  it("brings a deleted grade back with Undo", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.deleteVideoProjectGrade).mockResolvedValue({ deleted: true } as never);
+    renderWithProviders(<GradePresets onApply={vi.fn<(adjust: ColorAdjust) => void>()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Delete the grade Dusk" }));
+    expect(api.deleteVideoProjectGrade).toHaveBeenCalledWith("g1");
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    expect(api.saveVideoProjectGrade).toHaveBeenCalledWith("Dusk", dusk.adjust);
   });
 });

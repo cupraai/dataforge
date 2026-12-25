@@ -92,7 +92,7 @@ llama-server --port 8888 -m <model.gguf> --mmproj <mmproj.gguf>
 
 [Thinking choices](#thinking-choices) lists what each of these models offers.
 
-Abliterated and uncensored GGUF builds — huihui-ai's [Qwen4 35B A3B](https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF), [Qwen3.8 27B](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), and [Inkling 2 Mini](https://huggingface.co/huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF), and AtomicChat's [Muse Glimmer 1.5 30B](https://huggingface.co/AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF) — reduce refusals. Check their captions on a small, representative selection before a full run.
+huihui-ai's abliterated GGUF builds of [Qwen4 35B A3B](https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF), [Muse Glimmer 1.5 30B](https://huggingface.co/huihui-ai/Huihui-Muse-Glimmer-1.5-30B-abliterated-GGUF), [Qwen3.8 27B](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF), and [Inkling 2 Mini](https://huggingface.co/huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF) reduce refusals. Check their captions on a small, representative selection before a full run.
 
 Load the matching projector and a compatible chat template for your model.
 

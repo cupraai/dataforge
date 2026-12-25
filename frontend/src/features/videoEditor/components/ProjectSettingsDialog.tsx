@@ -1,10 +1,12 @@
 import { Field, TextInput } from "@/shared/ui/Field";
 import { IconButton } from "@/shared/ui/IconButton";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES } from "@/shared/constants";
-import { iconArrowLeftRight } from "@/shared/icons";
+import { iconArrowLeftRight, iconTriangleAlert } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
 import { DialogActions } from "@/shared/ui/Dialog";
+import { Icon } from "@/shared/ui/Icon";
 import { DialogSelect } from "@/shared/ui/DialogSelect";
 import {
   even,
@@ -20,7 +22,6 @@ import {
   matchResolution,
   RESOLUTION_NAMES,
   RESOLUTION_PRESETS,
-  ratioLabel,
   type ResolutionPreset,
 } from "@/features/videoEditor/lib/projectFormat";
 import type { Project } from "@/features/videoEditor/lib/timeline";
@@ -48,8 +49,6 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
   const [height, setHeight] = useState(String(project.height));
   const [rate, setRate] = useState(savedRate);
   const [background, setBackground] = useState(project.background);
-  const backgroundId = useId();
-  const backgroundHintId = useId();
 
   const parsed = {
     width: Math.round(Number(width)),
@@ -108,13 +107,10 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
     });
   };
 
-  const summary = error
-    ? null
-    : [
-        `${even(parsed.width)} × ${even(parsed.height)}`,
-        aspect ? aspectLabel(aspect.value, orientation) : ratioLabel(parsed.width, parsed.height),
-        `${formatRate(ratePreset?.rate ?? parsed.frame_rate)} fps`,
-      ].join(" · ");
+  const frame = { width: even(parsed.width), height: even(parsed.height) };
+  const footnote =
+    error ??
+    `${frame.width} × ${frame.height}, ${formatRate(ratePreset?.rate ?? parsed.frame_rate)} fps`;
 
   return (
     <GuardedDialog
@@ -128,140 +124,156 @@ export function ProjectSettingsDialog({ project, onSave, onCancel }: ProjectSett
       title="Project settings"
       role="dialog"
       panelClassName="video-settings-dialog"
-      description="The canvas every clip is placed on, the rate the timeline steps in, and the color behind the picture. Odd sizes round down to even, which the encoder needs."
       onConfirm={save}
       onClose={onCancel}
-      footer={<DialogActions confirmLabel="Apply" onCancel={onCancel} />}
+      footer={
+        <>
+          <span
+            className={classNames("dialog__footnote", error && "dialog__footnote--error")}
+            role={error ? "alert" : "status"}
+          >
+            {error && <Icon icon={iconTriangleAlert} />}
+            {footnote}
+          </span>
+          <DialogActions confirmLabel="Apply" onCancel={onCancel} />
+        </>
+      }
     >
-      {videos.length > 0 && (
-        <DialogSelect
-          label="Match a video"
-          value=""
-          options={[
-            { value: "", title: "Choose..." },
-            ...videos.map((source) => ({
-              value: source.id,
-              title: `${source.name} (${source.width} × ${source.height}${
-                source.frame_rate ? `, ${formatRate(source.frame_rate)} fps` : ""
-              })`,
-            })),
-          ]}
-          onChange={(id) => {
-            const source = videos.find((item) => item.id === id);
-            if (!source) return;
-            setWidth(String(source.width));
-            setHeight(String(source.height));
-            if (source.frame_rate) setRate(formatRate(source.frame_rate));
-          }}
-        />
-      )}
-      <div className="video-settings-dialog__grid">
-        <div className="video-settings-dialog__aspect">
-          <DialogSelect
-            label="Aspect ratio"
-            value={aspect?.value ?? CUSTOM}
-            options={[
-              ...ASPECT_PRESETS.map((preset) => ({
-                value: preset.value,
-                title: [aspectLabel(preset.value, orientation), preset.name]
-                  .filter(Boolean)
-                  .join(" "),
-              })),
-              { value: CUSTOM, title: "Custom" },
-            ]}
-            onChange={chooseAspect}
-          />
+      <div className="video-settings-dialog__body">
+        <div className="video-settings-dialog__picture" aria-hidden="true">
+          {!error && (
+            <span
+              style={{
+                aspectRatio: `${frame.width} / ${frame.height}`,
+                [frame.width >= frame.height ? "width" : "height"]: "100%",
+                background,
+              }}
+            />
+          )}
         </div>
-        <DialogSelect
-          label="Resolution"
-          value={resolution ?? CUSTOM}
-          options={[
-            ...RESOLUTION_PRESETS.map((key) => ({
-              value: key,
-              title: `${key} ${RESOLUTION_NAMES[key]}`,
-            })),
-            { value: CUSTOM, title: "Custom" },
-          ]}
-          onChange={chooseResolution}
-        />
-        <DialogSelect
-          label="Frame rate"
-          value={ratePreset?.value ?? CUSTOM}
-          options={[
-            ...FRAME_RATE_PRESETS.map((preset) => ({
-              value: preset.value,
-              title: `${preset.value} fps`,
-            })),
-            { value: CUSTOM, title: "Custom" },
-          ]}
-          onChange={chooseRate}
-        />
-        <Field label="Width">
-          {(control) => (
-            <TextInput
-              {...control}
-              inputMode="numeric"
-              value={width}
-              onChange={(event) => setWidth(event.target.value)}
+        <div className="video-settings-dialog__form">
+          {videos.length > 0 && (
+            <DialogSelect
+              label="Like a video in the project"
+              value=""
+              options={[
+                { value: "", title: "Choose..." },
+                ...videos.map((source) => ({
+                  value: source.id,
+                  title: `${source.name} (${source.width} × ${source.height}${
+                    source.frame_rate ? `, ${formatRate(source.frame_rate)} fps` : ""
+                  })`,
+                })),
+              ]}
+              onChange={(id) => {
+                const source = videos.find((item) => item.id === id);
+                if (!source) return;
+                setWidth(String(source.width));
+                setHeight(String(source.height));
+                if (source.frame_rate) setRate(formatRate(source.frame_rate));
+              }}
             />
           )}
-        </Field>
-        <IconButton
-          icon={iconArrowLeftRight}
-          label="Swap width and height"
-          className="video-settings-dialog__swap"
-          onClick={() => {
-            setWidth(height);
-            setHeight(width);
-          }}
-          size="xs"
-          variant="ghost"
-        />
-        <Field label="Height">
-          {(control) => (
-            <TextInput
-              {...control}
-              inputMode="numeric"
-              value={height}
-              onChange={(event) => setHeight(event.target.value)}
+          <div className="video-settings-dialog__pair">
+            <DialogSelect
+              label="Shape"
+              value={aspect?.value ?? CUSTOM}
+              options={[
+                ...ASPECT_PRESETS.map((preset) => ({
+                  value: preset.value,
+                  title: [aspectLabel(preset.value, orientation), preset.name]
+                    .filter(Boolean)
+                    .join(" "),
+                })),
+                { value: CUSTOM, title: "Custom" },
+              ]}
+              onChange={chooseAspect}
             />
-          )}
-        </Field>
-        <Field label="FPS">
-          {(control) => (
-            <TextInput
-              {...control}
-              inputMode="decimal"
-              value={rate}
-              onChange={(event) => setRate(event.target.value)}
+            <DialogSelect
+              label="Size"
+              value={resolution ?? CUSTOM}
+              options={[
+                ...RESOLUTION_PRESETS.map((key) => ({
+                  value: key,
+                  title: `${key} ${RESOLUTION_NAMES[key]}`,
+                })),
+                { value: CUSTOM, title: "Custom" },
+              ]}
+              onChange={chooseResolution}
             />
-          )}
-        </Field>
+          </div>
+          <div className="video-settings-dialog__size">
+            <Field label="Width">
+              {(control) => (
+                <TextInput
+                  {...control}
+                  inputMode="numeric"
+                  value={width}
+                  end="px"
+                  onChange={(event) => setWidth(event.target.value)}
+                />
+              )}
+            </Field>
+            <IconButton
+              icon={iconArrowLeftRight}
+              label="Swap width and height"
+              variant="ghost"
+              onClick={() => {
+                setWidth(height);
+                setHeight(width);
+              }}
+            />
+            <Field label="Height">
+              {(control) => (
+                <TextInput
+                  {...control}
+                  inputMode="numeric"
+                  value={height}
+                  end="px"
+                  onChange={(event) => setHeight(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="video-settings-dialog__pair">
+            <DialogSelect
+              label="Frame rate"
+              value={ratePreset?.value ?? CUSTOM}
+              options={[
+                ...FRAME_RATE_PRESETS.map((preset) => ({
+                  value: preset.value,
+                  title: `${preset.value} fps`,
+                })),
+                { value: CUSTOM, title: "Custom" },
+              ]}
+              onChange={chooseRate}
+            />
+            <Field label="Frames per second">
+              {(control) => (
+                <TextInput
+                  {...control}
+                  inputMode="decimal"
+                  value={rate}
+                  onChange={(event) => setRate(event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <Field label="Background" hint="Shows in gaps and around fitted pictures.">
+            {(control) => (
+              <span className="video-editor__swatch video-editor__swatch--field">
+                <input
+                  {...control}
+                  type="color"
+                  value={background}
+                  onChange={(event) => setBackground(event.target.value)}
+                />
+                <span>{background}</span>
+              </span>
+            )}
+          </Field>
+        </div>
       </div>
-      <div className="field">
-        <span className="field__label" id={backgroundId}>
-          Background
-        </span>
-        <label className="video-editor__swatch video-settings-dialog__background">
-          <input
-            type="color"
-            value={background}
-            aria-labelledby={backgroundId}
-            aria-describedby={backgroundHintId}
-            onChange={(event) => setBackground(event.target.value)}
-          />
-          <span>{background}</span>
-        </label>
-        <p id={backgroundHintId} className="field__hint">
-          Shows in gaps, around fitted pictures and in export padding.
-        </p>
-      </div>
-      {summary && (
-        <p className="video-settings-dialog__summary" aria-live="polite">
-          {summary}
-        </p>
-      )}
-      {error && <p className="dialog__error">{error}</p>}
     </GuardedDialog>
   );
 }

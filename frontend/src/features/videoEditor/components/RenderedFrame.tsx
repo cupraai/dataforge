@@ -21,11 +21,11 @@ export function RenderedFrame({
       <img
         className="video-editor__rendered-frame"
         src={frame.url}
-        alt={`Export render at ${frame.timecode}`}
+        alt={`The frame at ${frame.timecode} as the export renders it`}
       />
       <span className="video-editor__rendered-bar" role="status">
         <span>
-          Export render · {frame.timecode} · {frame.width} × {frame.height}
+          As the export renders it, {frame.width} × {frame.height}
         </span>
         <a className="video-editor__link-btn" href={frame.url} target="_blank" rel="noreferrer">
           Full size

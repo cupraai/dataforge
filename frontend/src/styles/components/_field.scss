@@ -32,6 +32,11 @@
     @include form-label;
   }
 
+  // The browser insets a legend, which would set it off from the labels above and below.
+  &--group > &__label {
+    padding: 0;
+  }
+
   // A label with a control beside it, such as an insert menu; the row takes the label's margin.
   &__label-row {
     display: flex;

@@ -2,6 +2,7 @@
 
 // Underlined tabs: the chosen tab keeps its weight and draws a 2px ink bar inset from both sides.
 .tab-list {
+  --tab-padding-inline: 0.625rem;
   position: relative;
   display: flex;
   flex-shrink: 0;
@@ -12,11 +13,13 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4375rem;
+    padding: 0.5rem var(--tab-padding-inline);
     border: none;
     border-radius: var(--radius-xs);
     background: transparent;
     color: var(--text-muted);
     @include inherit-font;
+    font-size: var(--text-sm);
     font-weight: var(--font-medium);
     --line: 1em;
     white-space: nowrap;
@@ -74,25 +77,6 @@
 
   &[data-indicator="ready"] &__tab[aria-selected="true"]::after {
     background: transparent;
-  }
-
-  &--md {
-    --tab-padding-inline: 0.625rem;
-  }
-
-  &--sm {
-    --tab-padding-inline: 0.5rem;
-  }
-
-  &--md &__tab {
-    padding: 0.5rem var(--tab-padding-inline);
-    font-size: var(--text-sm);
-  }
-
-  &--sm &__tab {
-    padding: 0.375rem var(--tab-padding-inline);
-    font-size: var(--text-xs);
-    @include icon-scope-sm;
   }
 
   &__icon {

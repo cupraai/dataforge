@@ -62,7 +62,7 @@ export function ReferenceWipe({
         }}
       />
       <span className="video-editor__reference-tag video-editor__reference-tag--held">
-        Reference {reference.timecode}
+        Held {reference.timecode}
         <IconButton
           icon={iconX}
           label="Stop comparing"

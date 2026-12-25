@@ -1,10 +1,10 @@
 /** Ripple and roll trims that keep the cut's timing; each returns a project or why not. */
 import { shiftKeyframes } from "./keyframes";
+import { pushedTogether } from "./ripple";
 import {
   clampFades,
   clampTravel,
   clipEnd,
-  clipLabel,
   edgeTravel,
   EPSILON,
   finish,
@@ -12,7 +12,6 @@ import {
   lockedMessage,
   lockedTrackOf,
   rippleScope,
-  trackById,
   trimClip,
   trimClipFlush,
   withLinked,
@@ -23,37 +22,6 @@ import {
   clipsUnderPlayhead,
   NO_CLIP_UNDER_PLAYHEAD,
 } from "./timeline";
-
-/** Every pair of clips on one track that overlaps, keyed by their ids. */
-function overlappingPairs(project: Project): Set<string> {
-  const pairs = new Set<string>();
-  for (const track of project.tracks) {
-    const clips = project.clips
-      .filter((clip) => clip.track_id === track.id)
-      .sort((a, b) => a.start - b.start);
-    for (let index = 0; index < clips.length; index += 1) {
-      for (let later = index + 1; later < clips.length; later += 1) {
-        if (clips[later].start >= clipEnd(clips[index]) - EPSILON) break;
-        pairs.add([clips[index].id, clips[later].id].sort().join("|"));
-      }
-    }
-  }
-  return pairs;
-}
-
-/** Pushing clips must never overlap: audio would quietly become a crossfade. */
-function pushedTogether(before: Project, after: Project): string | null {
-  const existing = overlappingPairs(before);
-  for (const pair of overlappingPairs(after)) {
-    if (existing.has(pair)) continue;
-    const [first, second] = pair.split("|").map((id) => after.clips.find((c) => c.id === id));
-    if (!first || !second) continue;
-    const track = trackById(after, first.track_id);
-    const name = track?.name ?? "a track";
-    return `The ripple would push ${clipLabel(after, first)} and ${clipLabel(after, second)} together on ${name}. Make room there, or turn off sync lock on ${name} to leave it alone.`;
-  }
-  return null;
-}
 
 /** A dissolve or crossfade on ``edge`` of one of these clips: a ripple there has no one cut. */
 function overlapsAtEdge(project: Project, ids: Set<string>, edge: TrimEdge): boolean {

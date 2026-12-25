@@ -6,6 +6,7 @@ import { IconButton } from "./IconButton";
 import { DialogScope, type DialogScopeInfo } from "./DialogScope";
 import { DialogShell } from "./DialogShell";
 import type { GuardedAction } from "@/shared/hooks/useDiscardChanges";
+import type { ShortcutDefinition } from "@/shared/lib/shortcuts";
 import { DialogSubmissionContext } from "./dialogSubmissionContext";
 import { DialogCancelContext } from "./dialogCancelContext";
 import { DialogSuspendedContext } from "./dialogSuspendedContext";
@@ -146,6 +147,8 @@ export function Dialog({
 
 interface DialogActionsProps {
   confirmLabel: string;
+  /** Key caps on the confirming button; the dialog that shows them listens for them. */
+  confirmShortcut?: ShortcutDefinition;
   busyLabel?: string;
   cancelLabel?: string;
   confirmVariant?: "primary" | "warning" | "danger";
@@ -157,6 +160,7 @@ interface DialogActionsProps {
 
 export function DialogActions({
   confirmLabel,
+  confirmShortcut,
   busyLabel,
   cancelLabel = "Cancel",
   confirmVariant = "primary",
@@ -185,6 +189,7 @@ export function DialogActions({
         variant={confirmVariant === "danger" ? "danger-solid" : confirmVariant}
         busy={busy}
         disabled={confirmDisabled}
+        shortcut={confirmShortcut}
         busyLabel={busyLabel}
         onClick={submission?.confirm ?? (() => onConfirm?.())}
       >

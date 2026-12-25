@@ -1,30 +1,10 @@
-import { Field, TextInput } from "@/shared/ui/Field";
-import { Checkbox } from "@/shared/ui/Checkbox";
-import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import { useState } from "react";
-import {
-  VIDEO_PROJECT_EXPORT_EXTENSION,
-  VIDEO_PROJECT_EXPORT_TAG,
-  VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,
-  VIDEO_PROJECT_TRUE_PEAK_CEILING_DB,
-} from "@/shared/constants";
-import { formatFileSize } from "@/shared/lib/format";
-import { DialogActions } from "@/shared/ui/Dialog";
-import { DialogSelect } from "@/shared/ui/DialogSelect";
-import { RadioTileGroup } from "@/shared/ui/RadioTileGroup";
-import type {
-  AudioLevel,
-  VideoProjectExportSettings,
-  VideoProjectExportSpan,
-  VideoProjectOrientation,
-  VideoProjectQuality,
-  VideoProjectSizePreset,
-} from "@/shared/types";
+import { useEffect, useRef, useState } from "react";
 import {
   estimateExportBytes,
   exportSize,
   projectOrientation,
 } from "@/features/videoEditor/lib/composition";
+import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
 import { RESOLUTION_PRESETS } from "@/features/videoEditor/lib/projectFormat";
 import {
   formatTimecode,
@@ -33,66 +13,120 @@ import {
   type Project,
   type TimeRange,
 } from "@/features/videoEditor/lib/timeline";
+import {
+  VIDEO_PROJECT_EXPORT_EXTENSION,
+  VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,
+  VIDEO_PROJECT_RANGE_EXPORT_TAG,
+  VIDEO_PROJECT_TRUE_PEAK_CEILING_DB,
+} from "@/shared/constants";
+import { iconTriangleAlert } from "@/shared/icons";
+import { formatFileSize } from "@/shared/lib/format";
+import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
+import type {
+  AudioLevel,
+  VideoProjectExportSettings,
+  VideoProjectExportSpan,
+  VideoProjectOrientation,
+  VideoProjectQuality,
+  VideoProjectSizePreset,
+} from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { Checkbox } from "@/shared/ui/Checkbox";
+import { DialogActions } from "@/shared/ui/Dialog";
+import { DialogSelect } from "@/shared/ui/DialogSelect";
+import { Field, FieldGroup, TextInput } from "@/shared/ui/Field";
+import { GuardedDialog } from "@/shared/ui/GuardedDialog";
+import { Icon } from "@/shared/ui/Icon";
+import { RadioTileGroup } from "@/shared/ui/RadioTileGroup";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 
 /** What part of the timeline to render: all of it, the marked range, or the selected clips. */
 type ExportExtent = "whole" | "range" | "selection";
 
 interface ExportDialogProps {
   project: Project;
+  engine: PreviewEngine;
   /** The range marked on the timeline, offered as a part to export. */
   range: TimeRange | null;
   /** From the start of the earliest selected clip to the end of the latest one. */
   selectionSpan: TimeRange | null;
   busy: boolean;
   error: string | null;
-  /** Why the export cannot start, e.g. a missing source; null when it can. */
-  blocked: string | null;
+  /** Files on the timeline that are missing or changed; the export waits for them. */
+  unsettled: number;
+  onFiles: () => void;
   /** ``span`` is null for the whole timeline. */
   onExport: (settings: VideoProjectExportSettings, span: VideoProjectExportSpan | null) => void;
   onCancel: () => void;
 }
 
-const RANGE_EXPORT_TAG = "-range";
+const AUDIO_LEVELS: readonly { value: AudioLevel; label: string; hint: string }[] = [
+  {
+    value: "limit",
+    label: "Limit peaks",
+    hint:
+      `Holds peaks at ${VIDEO_PROJECT_TRUE_PEAK_CEILING_DB} dB, so loud clips together cannot ` +
+      "distort.",
+  },
+  {
+    value: "normalize",
+    label: "Normalize",
+    hint:
+      `Brings the whole mix to ${VIDEO_PROJECT_LOUDNESS_TARGET_LUFS} LUFS, the level most ` +
+      "players use, then limits peaks.",
+  },
+  {
+    value: "unchanged",
+    label: "As mixed",
+    hint: "Leaves the sound as it is. A loud mix can distort.",
+  },
+];
 
-const AUDIO_LEVEL_HINTS: Record<AudioLevel, string> = {
-  limit: `Holds true peaks at ${VIDEO_PROJECT_TRUE_PEAK_CEILING_DB} dB, so loud clips summed together cannot clip.`,
-  normalize: `Brings the whole mix to ${VIDEO_PROJECT_LOUDNESS_TARGET_LUFS} LUFS with one gain, then limits peaks at ${VIDEO_PROJECT_TRUE_PEAK_CEILING_DB} dB.`,
-  unchanged: "Sums the clips exactly as set; a loud mix can clip.",
-};
+const QUALITIES: readonly { value: VideoProjectQuality; title: string }[] = [
+  { value: "standard", title: "Standard" },
+  { value: "high", title: "High" },
+  { value: "small", title: "Small file" },
+];
 
-function defaultExportStem(project: Project): string {
-  const initial = sourceById(project, project.initial_source_id);
-  const stem = initial ? initial.name.replace(/\.[^.]+$/, "") : "video";
-  return `${stem}${VIDEO_PROJECT_EXPORT_TAG}`;
+const SHAPES: readonly { value: VideoProjectOrientation; label: string }[] = [
+  { value: "landscape", label: "Wide" },
+  { value: "portrait", label: "Tall" },
+  { value: "square", label: "Square" },
+];
+
+const UNSAFE_IN_NAMES = /[<>:"/\\|?*]/g;
+
+/** What the server calls an export nobody named: like its project, a part with a tag. */
+function defaultName(project: Project, part: boolean): string {
+  const stem = project.name.replace(UNSAFE_IN_NAMES, "-").trim() || "video";
+  return part ? `${stem}${VIDEO_PROJECT_RANGE_EXPORT_TAG}` : stem;
 }
 
 export function ExportDialog({
   project,
+  engine,
   range,
   selectionSpan,
   busy,
   error,
-  blocked,
+  unsettled,
+  onFiles,
   onExport,
   onCancel,
 }: ExportDialogProps) {
   const saved = project.export;
-  const wholeName = (saved.filename || defaultExportStem(project)).replace(/\.mp4$/i, "");
-  const partName = `${defaultExportStem(project)}${RANGE_EXPORT_TAG}`;
-  const [filename, setFilename] = useState(wholeName);
+  // Null until typed, so the name goes on following the project and the part.
+  const [typed, setTyped] = useState<string | null>(
+    saved.filename ? saved.filename.replace(/\.mp4$/i, "") : null,
+  );
   const marked = range && range.end - range.start > 0 ? range : null;
   const spans: Record<ExportExtent, TimeRange | null> = {
     whole: null,
     range: marked,
     selection: selectionSpan,
   };
+  const nameRef = useRef<HTMLInputElement>(null);
   const [extent, setExtent] = useState<ExportExtent>("whole");
-  const chooseExtent = (next: ExportExtent) => {
-    setExtent(next);
-    // The suggested name follows the choice until it is typed over.
-    const part = next !== "whole";
-    if (filename === (part ? wholeName : partName)) setFilename(part ? partName : wholeName);
-  };
   const [size, setSize] = useState<VideoProjectSizePreset>(saved.size);
   const savedOrientation = saved.orientation ?? projectOrientation(project.width, project.height);
   const [orientation, setOrientation] = useState<VideoProjectOrientation>(savedOrientation);
@@ -100,8 +134,9 @@ export function ExportDialog({
   const [copyCaption, setCopyCaption] = useState(saved.copy_caption);
   const [audioLevel, setAudioLevel] = useState<AudioLevel>(saved.audio_level);
 
+  const span = spans[extent];
   const settings: VideoProjectExportSettings = {
-    filename: filename.trim(),
+    filename: typed?.trim() ?? "",
     size,
     orientation,
     quality,
@@ -110,20 +145,24 @@ export function ExportDialog({
   };
   const frame = exportSize(project, settings);
   const total = projectDuration(project);
-  const span = spans[extent];
   const duration = span ? Math.max(0, Math.min(span.end, total) - span.start) : total;
-  const canExport = !busy && !blocked && duration > 0;
+  const sizeOf = (choice: VideoProjectQuality) =>
+    total > 0
+      ? formatFileSize(
+          (estimateExportBytes(project, { ...settings, quality: choice }) * duration) / total,
+        )
+      : "";
+  const canExport = !busy && unsettled === 0 && duration > 0;
   const submit = () => {
     if (canExport) onExport(settings, span && { start: span.start, end: span.end });
   };
-  const extentTitle = (part: TimeRange) =>
-    `${formatTimecode(part.start, project.frame_rate)} – ${formatTimecode(part.end, project.frame_rate)}`;
+  const initial = sourceById(project, project.initial_source_id);
 
   return (
     <GuardedDialog
       confirmDisabled={!canExport}
       unsavedChanges={
-        filename !== wholeName ||
+        (typed ?? "") !== saved.filename.replace(/\.mp4$/i, "") ||
         extent !== "whole" ||
         size !== saved.size ||
         orientation !== savedOrientation ||
@@ -131,134 +170,192 @@ export function ExportDialog({
         copyCaption !== saved.copy_caption ||
         audioLevel !== saved.audio_level
       }
-      title="Export video"
+      title="Export"
       role="dialog"
       panelClassName="video-export-dialog"
       busy={busy}
+      initialFocusRef={nameRef}
       onConfirm={submit}
       onClose={onCancel}
-      footer={<DialogActions confirmLabel="Export" busyLabel="Starting..." onCancel={onCancel} />}
-    >
-      <Field
-        label="File name"
-        hint="Saved in this folder; a taken name gets a number, so nothing is overwritten."
-      >
-        {(control) => (
-          <div className="video-export-dialog__name">
-            <TextInput
-              {...control}
-              value={filename}
-              maxLength={200}
-              onChange={(event) => setFilename(event.target.value)}
-              disabled={busy}
-            />
-            <span className="video-export-dialog__suffix">{VIDEO_PROJECT_EXPORT_EXTENSION}</span>
-          </div>
-        )}
-      </Field>
-      <div className="video-export-dialog__choices">
-        {(marked || selectionSpan) && (
-          <RadioTileGroup
-            label="Part"
-            value={extent}
-            disabled={busy}
-            onChange={chooseExtent}
-            options={[
-              { value: "whole", title: "Whole timeline" },
-              ...(marked
-                ? [
-                    {
-                      value: "range" as const,
-                      title: "Marked range",
-                      description: extentTitle(marked),
-                    },
-                  ]
-                : []),
-              ...(selectionSpan
-                ? [
-                    {
-                      value: "selection" as const,
-                      title: "Selected clips",
-                      description: extentTitle(selectionSpan),
-                    },
-                  ]
-                : []),
-            ]}
+      footer={
+        <>
+          <span className="dialog__footnote" aria-live="polite">
+            MP4, {frame.width} × {frame.height}, {Number(project.frame_rate.toFixed(3))} fps,{" "}
+            {formatTimecode(duration, project.frame_rate)}, about {sizeOf(quality)}
+          </span>
+          <DialogActions
+            confirmLabel="Export"
+            confirmShortcut={SHORTCUTS.runJob}
+            busyLabel="Starting..."
+            onCancel={onCancel}
           />
-        )}
-        <DialogSelect
-          label="Size"
-          value={size}
-          disabled={busy}
-          onChange={setSize}
-          options={(["source", ...RESOLUTION_PRESETS] as const).map((key) => {
-            const option = exportSize(project, { ...settings, size: key });
-            return {
-              value: key,
-              title: `${key === "source" ? "Project size" : key} (${option.width} × ${option.height})`,
-            };
-          })}
-        />
-        <RadioTileGroup
-          label="Shape"
-          value={orientation}
-          disabled={busy}
-          onChange={setOrientation}
-          options={[
-            { value: "landscape", title: "Landscape" },
-            { value: "portrait", title: "Portrait" },
-            { value: "square", title: "Square" },
-          ]}
-        />
-        <RadioTileGroup
-          label="Quality"
-          value={quality}
-          disabled={busy}
-          onChange={setQuality}
-          options={[
-            { value: "standard", title: "Standard" },
-            { value: "high", title: "High quality" },
-            { value: "small", title: "Smaller file" },
-          ]}
-        />
-        <RadioTileGroup
-          label="Sound"
-          value={audioLevel}
-          disabled={busy}
-          onChange={setAudioLevel}
-          options={[
-            { value: "limit", title: "Limit peaks" },
-            { value: "normalize", title: "Normalize" },
-            { value: "unchanged", title: "As mixed" },
-          ]}
-        />
-        <p className="field__hint video-export-dialog__sound-hint">
-          {AUDIO_LEVEL_HINTS[audioLevel]}
-        </p>
-        {span && (
-          <p className="field__hint video-export-dialog__sound-hint">
-            A part is for checking a passage: it is saved without the project snapshot or a caption.
-          </p>
-        )}
+        </>
+      }
+    >
+      <div
+        className="video-export-dialog__body"
+        role="presentation"
+        // A plain Enter belongs to the menu or button that has the focus, this one does not.
+        onKeyDown={(event) => {
+          if (!matchesShortcut(event.nativeEvent, SHORTCUTS.runJob)) return;
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <ExportPicture project={project} engine={engine} frame={frame} />
+        <div className="video-export-dialog__form">
+          {unsettled > 0 && (
+            <div className="video-export-dialog__wait" role="alert">
+              <Icon icon={iconTriangleAlert} />
+              <p>
+                <strong>
+                  {unsettled === 1 ? "1 file is" : `${unsettled} files are`} missing or changed.
+                </strong>{" "}
+                Export waits until each one is settled. Nothing is replaced on its own.
+              </p>
+              <Button size="sm" onClick={onFiles}>
+                Find
+              </Button>
+            </div>
+          )}
+          <Field
+            label="File name"
+            hint="Saved in this folder. If the name is taken, it gets a number."
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                ref={nameRef}
+                value={typed ?? defaultName(project, span !== null)}
+                maxLength={200}
+                end={VIDEO_PROJECT_EXPORT_EXTENSION}
+                onChange={(event) => setTyped(event.target.value)}
+                disabled={busy}
+              />
+            )}
+          </Field>
+          <FieldGroup label="Part">
+            <SegmentedControl
+              label="Part"
+              stretch
+              disabled={busy}
+              value={extent}
+              options={[
+                { value: "whole", label: "Everything" },
+                { value: "range", label: "Marked range", disabled: !marked },
+                { value: "selection", label: "Selected clips", disabled: !selectionSpan },
+              ]}
+              onChange={setExtent}
+            />
+            {span && (
+              <p className="field__hint">
+                {formatTimecode(span.start, project.frame_rate)} to{" "}
+                {formatTimecode(span.end, project.frame_rate)}. A part is saved without the project
+                beside it, and without a caption.
+              </p>
+            )}
+          </FieldGroup>
+          <div className="video-export-dialog__pair">
+            <DialogSelect
+              label="Size"
+              value={size}
+              disabled={busy}
+              onChange={setSize}
+              options={(["source", ...RESOLUTION_PRESETS] as const).map((key) => {
+                const option = exportSize(project, { ...settings, size: key });
+                return {
+                  value: key,
+                  title: `${key === "source" ? "Like the project" : key} (${option.width} × ${option.height})`,
+                };
+              })}
+            />
+            <FieldGroup label="Shape">
+              <SegmentedControl
+                label="Shape"
+                stretch
+                disabled={busy}
+                value={orientation}
+                options={SHAPES}
+                onChange={setOrientation}
+              />
+            </FieldGroup>
+          </div>
+          <RadioTileGroup
+            label="Quality"
+            value={quality}
+            disabled={busy}
+            onChange={setQuality}
+            options={QUALITIES.map((option) => ({
+              ...option,
+              description: `About ${sizeOf(option.value)}`,
+            }))}
+          />
+          <FieldGroup label="Sound">
+            <SegmentedControl
+              label="Sound"
+              stretch
+              disabled={busy}
+              value={audioLevel}
+              options={AUDIO_LEVELS.map(({ value, label }) => ({ value, label }))}
+              onChange={setAudioLevel}
+            />
+            <p className="field__hint">
+              {AUDIO_LEVELS.find(({ value }) => value === audioLevel)?.hint}
+            </p>
+          </FieldGroup>
+          {initial && (
+            <Checkbox
+              label={`Take over the caption of ${initial.name}`}
+              hint="The video the project was started from"
+              checked={copyCaption && !span}
+              disabled={busy || span !== null}
+              onChange={setCopyCaption}
+            />
+          )}
+          {error && <p className="dialog__error">{error}</p>}
+        </div>
       </div>
-      <Checkbox
-        label="Copy initial video's caption"
-        checked={copyCaption}
-        disabled={busy || span !== null}
-        onChange={setCopyCaption}
-        hint="Unticked, the new video starts without a caption."
-      />
-      <p className="video-export-dialog__summary" aria-live="polite">
-        MP4 · {frame.width} × {frame.height} · {Number(project.frame_rate.toFixed(3))} fps ·{" "}
-        {formatTimecode(duration, project.frame_rate)}
-        {(frame.width !== project.width || frame.height !== project.height) &&
-          " · fitted without stretching"}
-        {duration > 0 &&
-          total > 0 &&
-          ` · about ${formatFileSize((estimateExportBytes(project, settings) * duration) / total)}`}
-      </p>
-      {blocked && <p className="dialog__error">{blocked}</p>}
-      {error && <p className="dialog__error">{error}</p>}
     </GuardedDialog>
+  );
+}
+
+/** The frame at the playhead in the shape it will have, bars and all. */
+function ExportPicture({
+  project,
+  engine,
+  frame,
+}: {
+  project: Project;
+  engine: PreviewEngine;
+  frame: { width: number; height: number };
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const { picture } = engine;
+      if (!canvas || !picture) return;
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      canvas.getContext("2d")?.drawImage(picture, 0, 0);
+    };
+    draw();
+    return engine.subscribeDraw(draw);
+  }, [engine]);
+  const shape = frame.width / frame.height;
+  const sameShape = Math.abs(shape - project.width / project.height) < 0.01;
+  return (
+    <figure className="video-export-dialog__picture">
+      <div
+        className="video-export-dialog__frame"
+        style={{ aspectRatio: shape, [shape >= 1 ? "width" : "height"]: "100%" }}
+      >
+        <canvas ref={canvasRef} aria-label="The frame at the playhead" />
+      </div>
+      <figcaption>
+        {frame.width} × {frame.height}
+        {!sameShape && <span>The whole picture, with bars</span>}
+      </figcaption>
+    </figure>
   );
 }

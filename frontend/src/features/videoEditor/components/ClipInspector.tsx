@@ -1,121 +1,55 @@
-import { SegmentedControl } from "@/shared/ui/SegmentedControl";
-import { Button } from "@/shared/ui/Button";
-import { Select } from "@/shared/ui/Select";
-import { Tooltip } from "@/shared/ui/Tooltip";
-import { Fragment, useId } from "react";
+import type { ReactNode, Ref } from "react";
+import { useClipSample } from "@/features/videoEditor/hooks/useClipSample";
+import type { ProjectTab } from "@/features/videoEditor/hooks/useEditorLayout";
+import { usePlayheadTime } from "@/features/videoEditor/hooks/usePlayhead";
 import {
-  iconBlend,
-  iconClipboardPaste,
-  iconCrop,
-  iconFilm,
-  iconImage,
-  iconKeyboard,
-  iconLink,
-  iconMusic,
-  iconPalette,
-  iconSwatchBook,
-  iconScaling,
-  iconTimer,
-  iconTrash2,
-  iconType,
-  iconUnlink,
-  iconVolume2,
-  iconWandSparkles,
-} from "@/shared/icons";
-import { SHORTCUTS, type ShortcutDefinition } from "@/shared/lib/shortcuts";
-import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
-import { AUTO_ADJUST_DEFAULT_AMOUNT } from "@/shared/constants";
-import type { StyleEffect, VideoProjectTitleAlign } from "@/shared/types";
-import { FADE_CURVES } from "@/shared/lib/audioEffects";
-import {
-  EFFECT_PRESETS,
-  adjustRange,
-  isAdjustIdentity,
-  RESTING_ADJUST,
-  type AdjustTool,
-} from "@/features/gallery/lib/colorAdjust";
-import { rescaleAuto, withoutAuto } from "@/features/gallery/lib/autoAdjust";
-import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
+  CLIP_TAB_LABELS,
+  CLIP_TABS,
+  clipTabOf,
+  TAB_CHANGED,
+  type ClipTab as TabId,
+} from "@/features/videoEditor/lib/clipTabs";
+import type { PreviewEngine, SourceLocation } from "@/features/videoEditor/lib/previewEngine";
 import {
   clipEnd,
   clipLabel,
-  findTransition,
   formatTimecode,
-  MIN_CLIP_SECONDS,
-  nextNeighbour,
-  projectDuration,
-  sourceById,
-  transitionOverlap,
+  trackById,
   type Clip,
   type EditResult,
   type Project,
 } from "@/features/videoEditor/lib/timeline";
+import { useTabList } from "@/shared/hooks/useTabList";
 import {
-  adjustUnit,
-  amount,
-  degrees,
-  percent,
-  seconds,
-  speed,
-} from "@/features/videoEditor/lib/sliderUnits";
-import { formatClockSeconds } from "@/features/videoEditor/lib/timecode";
-
-import { TRANSFORM_PROPERTIES } from "@/features/videoEditor/lib/keyframes";
-import { FontPicker } from "./FontPicker";
-import { GradePresets } from "./GradePresets";
-import {
-  HeaderAction,
-  InspectorHeader,
-  Panel,
-  ResetButton,
-  SectionMemory,
-  InspectorSlider,
-  SliderPair,
-  Subgroup,
-  ValueField,
-  type ClipEdit,
-} from "./InspectorParts";
-import { KeyedSlider, KeyframeBar } from "./KeyframeControls";
+  iconBlend,
+  iconClapperboard,
+  iconClipboardPaste,
+  iconFilm,
+  iconImage,
+  iconLink,
+  iconMusic,
+  iconSettings,
+  iconTrash2,
+  iconTriangleAlert,
+  iconType,
+  iconUnlink,
+} from "@/shared/icons";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import type { VideoProjectTransition } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { Icon } from "@/shared/ui/Icon";
+import { TabList, type TabItem } from "@/shared/ui/TabList";
+import { ClipTab, DissolveLength, type TimingActions } from "./ClipTab";
+import { ColorTab } from "./ColorTab";
+import { EffectsTab } from "./EffectsTab";
+import { FrameTab } from "./FrameTab";
+import { HeadAction, Hint, InspectorHead, Section, type ClipEdit } from "./InspectorParts";
+import { ClipBar } from "./KeyframeControls";
 import { MarkersPanel } from "./MarkersPanel";
 import { MixPanel, type MixEdit, type TrackEdit } from "./MixPanel";
 import { MultiClipInspector, type BatchEdit } from "./MultiClipInspector";
-import { SoundPanel } from "./SoundPanel";
-import { TimecodeField } from "./TimecodeField";
-
-const COLOR_GROUPS: { label: string; tools: { id: AdjustTool; label: string }[] }[] = [
-  {
-    label: "Light",
-    tools: [
-      { id: "exposure", label: "Exposure" },
-      { id: "brilliance", label: "Brilliance" },
-      { id: "highlights", label: "Highlights" },
-      { id: "shadows", label: "Shadows" },
-      { id: "contrast", label: "Contrast" },
-      { id: "brightness", label: "Brightness" },
-      { id: "black_point", label: "Black Point" },
-      { id: "white_point", label: "White Point" },
-    ],
-  },
-  {
-    label: "Color",
-    tools: [
-      { id: "saturation", label: "Saturation" },
-      { id: "vibrance", label: "Vibrance" },
-      { id: "warmth", label: "Warmth" },
-      { id: "tint", label: "Tint" },
-      { id: "hue", label: "Hue" },
-    ],
-  },
-  {
-    label: "Detail",
-    tools: [
-      { id: "definition", label: "Definition" },
-      { id: "noise_reduction", label: "Noise Reduction" },
-    ],
-  },
-];
-
-const RESTING_TRANSFORM: Clip["transform"] = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
+import { SoundTab } from "./SoundTab";
+import { TextTab } from "./TextTab";
 
 const KIND_ICONS: Record<Clip["kind"], typeof iconFilm> = {
   video: iconFilm,
@@ -124,895 +58,353 @@ const KIND_ICONS: Record<Clip["kind"], typeof iconFilm> = {
   title: iconType,
 };
 
-/** Every video editor shortcut, which the `?` sheet leaves out; mirrored actions share a row. */
-const QUICK_KEYS: { label: string; shortcuts: ShortcutDefinition[] }[] = [
-  { label: "Play or pause", shortcuts: [SHORTCUTS.editorPlayPause] },
-  {
-    label: "Step a frame back, forward",
-    shortcuts: [SHORTCUTS.editorStepBack, SHORTCUTS.editorStepForward],
-  },
-  { label: "Go to start, end", shortcuts: [SHORTCUTS.editorGoToStart, SHORTCUTS.editorGoToEnd] },
-  {
-    label: "Previous, next edit",
-    shortcuts: [SHORTCUTS.editorPreviousEdit, SHORTCUTS.editorNextEdit],
-  },
-  {
-    label: "Previous, next marker",
-    shortcuts: [SHORTCUTS.editorPreviousMarker, SHORTCUTS.editorNextMarker],
-  },
-  { label: "Add a marker", shortcuts: [SHORTCUTS.editorAddMarker] },
-  { label: "Mark in, out", shortcuts: [SHORTCUTS.editorMarkIn, SHORTCUTS.editorMarkOut] },
-  { label: "Clear selection and range", shortcuts: [SHORTCUTS.editorClearMarks] },
-  {
-    label: "Select, Blade, Range",
-    shortcuts: [SHORTCUTS.editorSelectTool, SHORTCUTS.editorBladeTool, SHORTCUTS.editorRangeTool],
-  },
-  {
-    label: "Ripple, roll trim tool",
-    shortcuts: [SHORTCUTS.editorRippleTool, SHORTCUTS.editorRollTool],
-  },
-  { label: "Toggle snapping", shortcuts: [SHORTCUTS.editorSnapping] },
-  {
-    label: "Zoom in, out, fit",
-    shortcuts: [SHORTCUTS.editorZoomIn, SHORTCUTS.editorZoomOut, SHORTCUTS.editorZoomFit],
-  },
-  { label: "Split at the playhead", shortcuts: [SHORTCUTS.editorSplit] },
-  { label: "Delete clips", shortcuts: [SHORTCUTS.editorDelete] },
-  { label: "Ripple delete the range", shortcuts: [SHORTCUTS.editorRippleDelete] },
-  { label: "Duplicate clips", shortcuts: [SHORTCUTS.editorDuplicate] },
-  {
-    label: "Nudge a frame earlier, later",
-    shortcuts: [SHORTCUTS.editorNudgeBack, SHORTCUTS.editorNudgeForward],
-  },
-  {
-    label: "Trim start, end to the playhead",
-    shortcuts: [SHORTCUTS.editorTrimStart, SHORTCUTS.editorTrimEnd],
-  },
-  {
-    label: "Ripple trim start, end",
-    shortcuts: [SHORTCUTS.editorRippleTrimStart, SHORTCUTS.editorRippleTrimEnd],
-  },
-  { label: "Select every clip", shortcuts: [SHORTCUTS.editorSelectAll] },
-  { label: "Select from the playhead on", shortcuts: [SHORTCUTS.editorSelectForward] },
-  { label: "Same, on the selected tracks", shortcuts: [SHORTCUTS.editorSelectForwardOnTracks] },
-  {
-    label: "Copy, cut, paste",
-    shortcuts: [SHORTCUTS.editorCopy, SHORTCUTS.editorCut, SHORTCUTS.editorPaste],
-  },
-  { label: "Paste settings", shortcuts: [SHORTCUTS.editorPasteAttributes] },
-  { label: "Undo, redo", shortcuts: [SHORTCUTS.editorUndo, SHORTCUTS.editorRedo] },
-];
-
-/** A row has room for one way to press each action. */
-const FIT_OPTIONS = [
-  { value: "fit", label: "Fit" },
-  { value: "fill", label: "Fill" },
-] as const;
-
-const ALIGN_OPTIONS: ReadonlyArray<{ value: VideoProjectTitleAlign; label: string }> = [
-  { value: "left", label: "Left" },
-  { value: "center", label: "Center" },
-  { value: "right", label: "Right" },
-];
-
-function firstChord(shortcut: ShortcutDefinition): ShortcutDefinition {
-  return { ...shortcut, chords: shortcut.chords.slice(0, 1) };
+/** What the inspector can do; the editor's session makes each one a step to undo. */
+export interface InspectorActions extends TimingActions {
+  edit: ClipEdit;
+  /** Sets one value on every selected clip it applies to. */
+  editEach: BatchEdit;
+  setEachLength: (seconds: number) => void;
+  editTrack: TrackEdit;
+  editMix: MixEdit;
+  /** Adding, changing or removing a marker. */
+  editMarkers: (result: EditResult) => void;
+  link: () => void;
+  remove: () => void;
+  /** Null while no copied clip has settings the chosen ones can take. */
+  pasteSettings: (() => void) | null;
+  /** Reads the clip's frames and suggests its colors. */
+  auto: () => void;
+  openSettings: () => void;
+  openFiles: () => void;
 }
 
 interface ClipInspectorProps {
+  engine: PreviewEngine;
   project: Project;
+  sources: ReadonlyMap<string, SourceLocation>;
   selection: Clip[];
   transitionId: string | null;
-  /** The playhead: animated values are shown, and keyed, there. */
-  time: number;
+  clipTab: TabId;
+  onClipTab: (tab: TabId) => void;
+  projectTab: ProjectTab;
+  onProjectTab: (tab: ProjectTab) => void;
+  cropping: boolean;
+  onCropping: (on: boolean) => void;
   onSeek: (time: number) => void;
-  onEdit: ClipEdit;
-  onTrackEdit: TrackEdit;
-  onMixEdit: MixEdit;
-  /** Adding, changing or removing a marker. */
-  onMarkersEdit: (result: EditResult) => void;
-  onSpeed: (speed: number) => void;
-  /** Exact timing of the one selected clip: where it starts, its in point, and its length. */
-  onStart: (seconds: number) => void;
-  onSourceIn: (seconds: number) => void;
-  onDuration: (seconds: number) => void;
-  /** Sets one value on every selected clip it applies to. */
-  onBatchEdit: BatchEdit;
-  onBatchLength: (seconds: number) => void;
-  /** Present while the clipboard holds a clip whose settings can be pasted. */
-  onPasteAttributes?: () => void;
-  onUnlink: () => void;
-  onLink: () => void;
-  onAddDissolve: () => void;
-  onDissolveDuration: (seconds: number, final: boolean) => void;
-  onRemoveDissolve: () => void;
-  onDelete: () => void;
   /** Whether the wand is reading the selected clip's source right now. */
   autoPending: boolean;
-  /** Asks the wand for the selected clip; the workspace applies what it suggests. */
-  onAuto: () => void;
   /** Sound clips whose noise-reduced proxy is still rendering. */
   preparingSound: ReadonlySet<string>;
+  textRef: Ref<HTMLTextAreaElement>;
+  actions: InspectorActions;
 }
 
+/** What is chosen on the timeline, at full height, or the project's mix and markers. */
 export function ClipInspector(props: ClipInspectorProps) {
-  return (
-    <SectionMemory>
-      <InspectorContent {...props} />
-    </SectionMemory>
-  );
-}
-
-function InspectorContent({
-  project,
-  selection,
-  transitionId,
-  time,
-  onSeek,
-  onEdit,
-  onTrackEdit,
-  onMixEdit,
-  onMarkersEdit,
-  onSpeed,
-  onStart,
-  onSourceIn,
-  onDuration,
-  onBatchEdit,
-  onBatchLength,
-  onPasteAttributes,
-  onUnlink,
-  onLink,
-  onAddDissolve,
-  onDissolveDuration,
-  onRemoveDissolve,
-  onDelete,
-  autoPending,
-  onAuto,
-  preparingSound,
-}: ClipInspectorProps) {
-  const transition = project.transitions.find((item) => item.id === transitionId);
-  if (transition) {
-    const overlap = transitionOverlap(project, transition);
-    const outgoing = project.clips.find((clip) => clip.id === transition.from_clip_id);
-    const incoming = project.clips.find((clip) => clip.id === transition.to_clip_id);
-    const longest = Math.min(outgoing?.duration ?? 1, incoming?.duration ?? 1) - MIN_CLIP_SECONDS;
-    return (
-      <div className="video-editor__inspector-body">
-        <InspectorHeader
-          icon={iconBlend}
-          kind="dissolve"
-          title="Cross-dissolve"
-          meta={`${outgoing ? clipLabel(project, outgoing) : "?"} → ${
-            incoming ? clipLabel(project, incoming) : "?"
-          }`}
-          actions={
-            <HeaderAction
-              icon={iconTrash2}
-              label="Remove dissolve"
-              danger
-              onClick={onRemoveDissolve}
-            />
-          }
-        />
-        <Panel title="Dissolve" icon={iconBlend}>
-          <p className="video-editor__hint">
-            Its length is the overlap; changing it slides the incoming clip and its sound.
-          </p>
-          <InspectorSlider
-            label="Duration"
-            value={overlap}
-            min={MIN_CLIP_SECONDS}
-            max={Math.max(MIN_CLIP_SECONDS, longest)}
-            step={1 / project.frame_rate}
-            unit={seconds}
-            onChange={onDissolveDuration}
-          />
-        </Panel>
-      </div>
-    );
-  }
-
-  if (selection.length === 0) {
-    return (
-      <div className="video-editor__inspector-body">
-        <div className="video-editor__project-card">
-          <span className="video-editor__project-card-title">{project.name}</span>
-          <dl className="video-editor__facts">
-            <div>
-              <dt>Frame</dt>
-              <dd>
-                {project.width} × {project.height}
-              </dd>
-            </div>
-            <div>
-              <dt>Rate</dt>
-              <dd>{Number(project.frame_rate.toFixed(3))} fps</dd>
-            </div>
-            <div>
-              <dt>Duration</dt>
-              <dd>
-                {formatTimecode(projectDuration(project), project.frame_rate)}
-                <span className="video-editor__facts-seconds">
-                  {formatClockSeconds(projectDuration(project))}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Clips</dt>
-              <dd>{project.clips.length}</dd>
-            </div>
-          </dl>
-        </div>
-        <p className="video-editor__inspector-empty">
-          Select a clip on the timeline to adjust it, or drag files from Media onto a track.
-        </p>
-        <MarkersPanel project={project} time={time} onSeek={onSeek} onEdit={onMarkersEdit} />
-        <MixPanel project={project} onTrackEdit={onTrackEdit} onMixEdit={onMixEdit} />
-        <Panel title="Keys" icon={iconKeyboard} defaultOpen={false}>
-          <ul className="video-editor__quick-keys">
-            {QUICK_KEYS.map((item) => (
-              <li key={item.label}>
-                <span>{item.label}</span>
-                <span className="video-editor__quick-keys-caps">
-                  {item.shortcuts.map((shortcut, index) => (
-                    <Fragment key={index}>
-                      <span className="video-editor__quick-keys-action">
-                        <ShortcutKeys shortcut={firstChord(shortcut)} />
-                      </span>
-                      {index < item.shortcuts.length - 1 && <span aria-hidden="true"> </span>}
-                    </Fragment>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
-    );
-  }
-
+  const { project, selection, transitionId, actions } = props;
+  const dissolve = project.transitions.find((item) => item.id === transitionId);
+  if (dissolve) return <DissolveView project={project} dissolve={dissolve} actions={actions} />;
   if (selection.length > 1) {
-    const linkable =
-      selection.filter((clip) => clip.kind === "video").length === 1 &&
-      selection.some((clip) => clip.kind === "audio");
+    const linked = selection.some((clip) => clip.link_id);
     return (
       <MultiClipInspector
         project={project}
         selection={selection}
-        preparingSound={preparingSound}
-        onBatchEdit={onBatchEdit}
-        onBatchLength={onBatchLength}
-        onPasteAttributes={onPasteAttributes}
+        tab={props.clipTab}
+        onTab={props.onClipTab}
+        preparingSound={props.preparingSound}
+        onBatchEdit={actions.editEach}
+        onBatchLength={actions.setEachLength}
         actions={
           <>
-            {linkable && (
-              <HeaderAction icon={iconLink} label="Link video and audio" onClick={onLink} />
+            {linked ? (
+              <HeadAction icon={iconUnlink} label="Unlink" onClick={actions.unlink} />
+            ) : (
+              <HeadAction icon={iconLink} label="Link picture and sound" onClick={actions.link} />
             )}
-            <HeaderAction icon={iconTrash2} label="Delete clips" danger onClick={onDelete} />
+            <PasteSettings onPaste={actions.pasteSettings} />
+            <HeadAction
+              icon={iconTrash2}
+              label="Delete clips"
+              shortcut={SHORTCUTS.editorDelete}
+              danger
+              onClick={actions.remove}
+            />
           </>
         }
       />
     );
   }
+  if (selection.length === 1) return <ClipView {...props} clip={selection[0]} />;
+  return <ProjectView {...props} />;
+}
 
-  const clip = selection[0];
-  const source = sourceById(project, clip.source_id);
-  const visual = clip.kind !== "audio";
-  const timed = clip.kind === "video" || clip.kind === "audio";
-  const outgoingDissolve = findTransition(project, clip.id).find((t) => t.from_clip_id === clip.id);
-  const neighbour = visual ? nextNeighbour(project, clip) : undefined;
-  const frame = 1 / project.frame_rate;
-
+function PasteSettings({ onPaste }: { onPaste: (() => void) | null }) {
   return (
-    <div className="video-editor__inspector-body" data-scroll-lock-allow>
-      <InspectorHeader
-        icon={KIND_ICONS[clip.kind]}
-        kind={clip.kind}
-        title={clipLabel(project, clip)}
-        meta={`${formatTimecode(clip.start, project.frame_rate)} → ${formatTimecode(
-          clipEnd(clip),
-          project.frame_rate,
-        )} · ${clip.duration.toFixed(2)} s`}
-        detail={source && source.name !== clipLabel(project, clip) ? source.name : undefined}
-        actions={
-          <>
-            {onPasteAttributes && (
-              <HeaderAction
-                icon={iconClipboardPaste}
-                label="Paste attributes..."
-                onClick={onPasteAttributes}
-              />
-            )}
-            {clip.link_id && <HeaderAction icon={iconUnlink} label="Unlink" onClick={onUnlink} />}
-            <HeaderAction icon={iconTrash2} label="Delete clip" danger onClick={onDelete} />
-          </>
-        }
-      />
-
-      <Panel
-        title="Timing"
-        icon={iconTimer}
-        changed={clip.speed !== 1 || clip.fade_in > 0 || clip.fade_out > 0}
-      >
-        <div className="video-editor__timing">
-          <label className="video-editor__field">
-            <span>Start</span>
-            <TimecodeField
-              label="Start"
-              value={clip.start}
-              frameRate={project.frame_rate}
-              onCommit={onStart}
-            />
-          </label>
-          {timed && (
-            <label className="video-editor__field">
-              <Tooltip content="Where the take begins in the file; the clip stays in place">
-                <span>In</span>
-              </Tooltip>
-              <TimecodeField
-                label="In point"
-                value={clip.source_in}
-                frameRate={project.frame_rate}
-                onCommit={onSourceIn}
-              />
-            </label>
-          )}
-          <label className="video-editor__field">
-            <span>Length</span>
-            <TimecodeField
-              label="Length"
-              value={clip.duration}
-              frameRate={project.frame_rate}
-              onCommit={onDuration}
-            />
-          </label>
-        </div>
-        {timed && (
-          <div className="video-editor__field">
-            <span>Speed</span>
-            {/* Any rate the preview can play, typed or set by a fitted replace. */}
-            <ValueField
-              label="Speed"
-              className="video-editor__value-field"
-              value={clip.speed}
-              min={MIN_SPEED}
-              max={MAX_SPEED}
-              step={SPEED_STEP}
-              unit={speed}
-              onCommit={onSpeed}
-            />
-          </div>
-        )}
-        {timed && clip.speed !== 1 && (
-          <p className="video-editor__hint">Sound keeps its pitch at any speed.</p>
-        )}
-        {/* Both scales span the whole clip; a fade stops where the other begins. */}
-        <InspectorSlider
-          label="Fade in"
-          value={clip.fade_in}
-          resting={0}
-          min={0}
-          max={clip.duration}
-          step={frame}
-          unit={seconds}
-          onChange={(value, final) =>
-            onEdit({ fade_in: Math.min(value, clip.duration - clip.fade_out) }, final)
-          }
-        />
-        <InspectorSlider
-          label="Fade out"
-          value={clip.fade_out}
-          resting={0}
-          min={0}
-          max={clip.duration}
-          step={frame}
-          unit={seconds}
-          onChange={(value, final) =>
-            onEdit({ fade_out: Math.min(value, clip.duration - clip.fade_in) }, final)
-          }
-        />
-      </Panel>
-
-      {clip.kind === "audio" && (
-        <Panel
-          title="Audio"
-          icon={iconVolume2}
-          changed={clip.gain !== 1 || clip.keyframes.gain.length > 0}
-        >
-          <KeyframeBar
-            clip={clip}
-            properties={["gain"]}
-            time={time}
-            onEdit={onEdit}
-            onSeek={onSeek}
-          />
-          <KeyedSlider
-            clip={clip}
-            property="gain"
-            time={time}
-            label="Gain"
-            resting={1}
-            min={0}
-            max={2}
-            step={0.01}
-            unit={percent}
-            onEdit={onEdit}
-          />
-          <div className="video-editor__field">
-            <Tooltip content="The shape of its fades and crossfades">
-              <span>Fades</span>
-            </Tooltip>
-            <SegmentedControl
-              label="Fades"
-              size="sm"
-              value={clip.fade_curve}
-              options={FADE_CURVES}
-              onChange={(fade_curve) => onEdit({ fade_curve }, true)}
-            />
-          </div>
-        </Panel>
-      )}
-
-      {clip.kind === "audio" && (
-        <SoundPanel
-          effects={clip.audio_effects}
-          preparing={preparingSound.has(clip.id)}
-          keyed={{ clip, time, onEdit, onSeek }}
-          onChange={(change, final) =>
-            onEdit({ audio_effects: { ...clip.audio_effects, ...change } }, final)
-          }
-        />
-      )}
-
-      {clip.kind === "title" && clip.title && <TitlePanel clip={clip} onEdit={onEdit} />}
-
-      {visual && (
-        <Panel
-          title="Transform"
-          icon={iconScaling}
-          changed={
-            !sameTransform(clip.transform, RESTING_TRANSFORM) ||
-            clip.fit !== "fit" ||
-            TRANSFORM_PROPERTIES.some((property) => clip.keyframes[property].length > 0)
-          }
-          action={
-            <ResetButton
-              label="Reset transform"
-              onClick={() =>
-                onEdit(
-                  {
-                    transform: RESTING_TRANSFORM,
-                    fit: "fit",
-                    keyframes: {
-                      ...clip.keyframes,
-                      x: [],
-                      y: [],
-                      scale: [],
-                      rotation: [],
-                      opacity: [],
-                    },
-                  },
-                  true,
-                )
-              }
-            />
-          }
-        >
-          {clip.kind !== "title" && (
-            <SegmentedControl
-              label="Fit"
-              size="sm"
-              stretch
-              value={clip.fit}
-              options={FIT_OPTIONS}
-              onChange={(fit) => onEdit({ fit }, true)}
-            />
-          )}
-          <KeyframeBar
-            clip={clip}
-            properties={TRANSFORM_PROPERTIES}
-            time={time}
-            onEdit={onEdit}
-            onSeek={onSeek}
-          />
-          <TransformSliders clip={clip} time={time} onEdit={onEdit} />
-        </Panel>
-      )}
-
-      {(clip.kind === "video" || clip.kind === "image") && (
-        <>
-          <CropPanel clip={clip} onEdit={onEdit} />
-          <ColorPanel clip={clip} onEdit={onEdit} autoPending={autoPending} onAuto={onAuto} />
-          <EffectsPanel clip={clip} onEdit={onEdit} />
-        </>
-      )}
-
-      {visual && (
-        <Panel title="Cross-dissolve" icon={iconBlend} changed={Boolean(outgoingDissolve)}>
-          {outgoingDissolve ? (
-            <p className="video-editor__hint">
-              Dissolves into the next clip over{" "}
-              {transitionOverlap(project, outgoingDissolve).toFixed(2)} s. Select the dissolve on
-              the timeline to change it.
-            </p>
-          ) : (
-            <>
-              <p className="video-editor__hint">
-                {neighbour
-                  ? "Overlaps the next clip on this track and blends between them; the next clip and its sound slide back."
-                  : "Needs a following clip on the same track."}
-              </p>
-              <div className="video-editor__inspector-actions">
-                <Button icon={iconBlend} onClick={onAddDissolve} disabled={!neighbour} size="xs">
-                  Add cross-dissolve
-                </Button>
-              </div>
-            </>
-          )}
-        </Panel>
-      )}
-    </div>
+    <HeadAction
+      icon={iconClipboardPaste}
+      label={onPaste ? "Paste settings..." : "Paste settings: copy a clip first"}
+      shortcut={SHORTCUTS.editorPasteAttributes}
+      disabled={!onPaste}
+      onClick={() => onPaste?.()}
+    />
   );
 }
 
-function sameTransform(a: Clip["transform"], b: Clip["transform"]): boolean {
-  return (
-    a.x === b.x &&
-    a.y === b.y &&
-    a.scale === b.scale &&
-    a.rotation === b.rotation &&
-    a.opacity === b.opacity
-  );
-}
-
-function TransformSliders({ clip, time, onEdit }: { clip: Clip; time: number; onEdit: ClipEdit }) {
-  const common = { clip, time, onEdit };
-  const position = { resting: 0, min: -1, max: 1, step: 0.005, unit: percent };
+/** The tabs with the open one's settings; each tab scrolls from its own top. */
+function Tabbed<T extends string>({
+  label,
+  ids,
+  active,
+  onTab,
+  item,
+  panelKey,
+  children,
+}: {
+  label: string;
+  ids: readonly T[];
+  active: T;
+  onTab: (tab: T) => void;
+  item: (id: T) => TabItem;
+  panelKey?: string;
+  children: ReactNode;
+}) {
+  const tabs = useTabList(ids, active, onTab);
   return (
     <>
-      <SliderPair label="Position">
-        <KeyedSlider {...common} {...position} property="x" label="Position X" short="X" />
-        <KeyedSlider {...common} {...position} property="y" label="Position Y" short="Y" />
-      </SliderPair>
-      <KeyedSlider
-        {...common}
-        property="scale"
-        label="Scale"
-        resting={1}
-        min={0.05}
-        max={4}
-        step={0.01}
-        unit={percent}
-      />
-      <KeyedSlider
-        {...common}
-        property="rotation"
-        label="Rotation"
-        resting={0}
-        min={-180}
-        max={180}
-        step={1}
-        unit={degrees}
-      />
-      <KeyedSlider
-        {...common}
-        property="opacity"
-        label="Opacity"
-        resting={1}
-        min={0}
-        max={1}
-        step={0.01}
-        unit={percent}
-      />
+      <TabList tabs={tabs} item={item} label={label} className="video-editor__tabs" />
+      <div
+        {...tabs.panelProps(active)}
+        key={`${panelKey ?? ""}${active}`}
+        className="video-editor__settings"
+        data-scroll-lock-allow
+      >
+        {children}
+      </div>
     </>
   );
 }
 
-/** The narrowest a crop may leave the picture, as a fraction of each side. */
-const MIN_CROP = 0.05;
-
-type CropEdge = "left" | "right" | "top" | "bottom";
-
-const CROP_EDGES: { edge: CropEdge; label: string; opposite: CropEdge }[][] = [
-  [
-    { edge: "left", label: "Left", opposite: "right" },
-    { edge: "right", label: "Right", opposite: "left" },
-  ],
-  [
-    { edge: "top", label: "Top", opposite: "bottom" },
-    { edge: "bottom", label: "Bottom", opposite: "top" },
-  ],
-];
-
-/** Each side on a fixed scale; an edge stops just short of the opposite one. */
-function CropPanel({ clip, onEdit }: { clip: Clip; onEdit: ClipEdit }) {
-  const crop = clip.crop ?? { x: 0, y: 0, width: 1, height: 1 };
-  const rounded = (fraction: number) => Number(fraction.toFixed(6));
-  const edges: Record<CropEdge, number> = {
-    left: crop.x,
-    right: rounded(1 - crop.x - crop.width),
-    top: crop.y,
-    bottom: rounded(1 - crop.y - crop.height),
-  };
-  const set = (edge: CropEdge, opposite: CropEdge, value: number, final: boolean) => {
-    const next = { ...edges, [edge]: Math.min(value, 1 - MIN_CROP - edges[opposite]) };
-    const cropped = {
-      x: rounded(next.left),
-      y: rounded(next.top),
-      width: rounded(1 - next.left - next.right),
-      height: rounded(1 - next.top - next.bottom),
-    };
-    const whole = cropped.x === 0 && cropped.y === 0 && cropped.width === 1 && cropped.height === 1;
-    onEdit({ crop: whole ? null : cropped }, final);
-  };
-  return (
-    <Panel
-      title="Crop"
-      icon={iconCrop}
-      defaultOpen={false}
-      changed={clip.crop !== null}
-      action={<ResetButton label="Reset crop" onClick={() => onEdit({ crop: null }, true)} />}
-    >
-      {CROP_EDGES.map((pair) => (
-        <SliderPair key={pair[0].edge}>
-          {pair.map(({ edge, label, opposite }) => (
-            <InspectorSlider
-              key={edge}
-              label={label}
-              value={edges[edge]}
-              resting={0}
-              min={0}
-              max={1 - MIN_CROP}
-              step={0.005}
-              unit={percent}
-              onChange={(value, final) => set(edge, opposite, value, final)}
-            />
-          ))}
-        </SliderPair>
-      ))}
-    </Panel>
-  );
-}
-
-function EffectsPanel({ clip, onEdit }: { clip: Clip; onEdit: ClipEdit }) {
-  const effect = clip.effect ?? null;
-  return (
-    <Panel title="Effects" icon={iconSwatchBook} defaultOpen={false} changed={Boolean(effect)}>
-      <label className="video-editor__field">
-        <span>Style</span>
-        <Select
-          size="xs"
-          value={effect?.preset ?? ""}
-          onChange={(event) => {
-            const preset = event.target.value as StyleEffect["preset"] | "";
-            onEdit({ effect: preset ? { preset, strength: effect?.strength ?? 1 } : null }, true);
-          }}
-        >
-          <option value="">None</option>
-          {EFFECT_PRESETS.map(([preset, label]) => (
-            <option key={preset} value={preset}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </label>
-      {effect && (
-        <InspectorSlider
-          label="Effect strength"
-          value={effect.strength}
-          min={0}
-          max={1}
-          step={0.01}
-          resting={1}
-          unit={percent}
-          onChange={(strength, final) => onEdit({ effect: { ...effect, strength } }, final)}
-        />
-      )}
-    </Panel>
-  );
-}
-
-function ColorPanel({
+function ClipView({
+  engine,
+  project,
+  sources,
   clip,
+  clipTab,
+  onClipTab,
+  cropping,
+  onCropping,
+  onSeek,
+  autoPending,
+  preparingSound,
+  textRef,
+  actions,
+}: ClipInspectorProps & { clip: Clip }) {
+  // Animated values are shown, and keyed, at the playhead.
+  const time = usePlayheadTime(engine);
+  const tab = clipTabOf(clip, clipTab);
+  const { frame_rate: frameRate } = project;
+  const missing = Boolean(clip.source_id && sources.get(clip.source_id)?.missing);
+  const common = { clip, time, onEdit: actions.edit };
+  return (
+    <>
+      <InspectorHead
+        icon={KIND_ICONS[clip.kind]}
+        title={clipLabel(project, clip)}
+        meta={`${formatTimecode(clip.start, frameRate)} to ${formatTimecode(
+          clipEnd(clip),
+          frameRate,
+        )}, ${trackById(project, clip.track_id)?.name ?? ""}`}
+        actions={
+          <>
+            <PasteSettings onPaste={actions.pasteSettings} />
+            <HeadAction
+              icon={iconTrash2}
+              label="Delete clip"
+              shortcut={SHORTCUTS.editorDelete}
+              danger
+              onClick={actions.remove}
+            />
+          </>
+        }
+      />
+      <ClipBar {...common} frameRate={frameRate} onSeek={onSeek} />
+      <Tabbed
+        label="Settings"
+        ids={CLIP_TABS[clip.kind]}
+        active={tab}
+        onTab={onClipTab}
+        item={(id) => ({
+          label: CLIP_TAB_LABELS[id],
+          mark: TAB_CHANGED[id](clip) ? "changed" : undefined,
+        })}
+        panelKey={clip.id}
+      >
+        {missing && (
+          <div className="video-editor__missing" role="status">
+            <Icon icon={iconTriangleAlert} />
+            <p>
+              <strong>The file is missing.</strong> Its settings are kept.
+            </p>
+            <Button size="sm" onClick={actions.openFiles}>
+              Find it
+            </Button>
+          </div>
+        )}
+        {tab === "text" && clip.title && (
+          <TextTab title={clip.title} textRef={textRef} onEdit={actions.edit} />
+        )}
+        {tab === "clip" && <ClipTab {...common} project={project} actions={actions} />}
+        {tab === "frame" && <FrameTab {...common} cropping={cropping} onCropping={onCropping} />}
+        {(tab === "color" || tab === "effects") && (
+          <PictureTab
+            tab={tab}
+            engine={engine}
+            clip={clip}
+            location={clip.source_id ? sources.get(clip.source_id) : undefined}
+            onEdit={actions.edit}
+            autoPending={autoPending}
+            onAuto={actions.auto}
+          />
+        )}
+        {tab === "sound" && <SoundTab {...common} preparing={preparingSound.has(clip.id)} />}
+      </Tabbed>
+    </>
+  );
+}
+
+/** The two tabs that show the clip's own picture in small. */
+function PictureTab({
+  tab,
+  engine,
+  clip,
+  location,
   onEdit,
   autoPending,
   onAuto,
 }: {
+  tab: "color" | "effects";
+  engine: PreviewEngine;
   clip: Clip;
+  location: SourceLocation | undefined;
   onEdit: ClipEdit;
   autoPending: boolean;
   onAuto: () => void;
 }) {
-  const resting = { ...RESTING_ADJUST };
-  const auto = clip.auto_adjust ?? null;
-  const set = (tool: AdjustTool, value: number, final: boolean) =>
-    onEdit({ adjust: { ...clip.adjust, [tool]: value } }, final);
-  return (
-    <Panel
-      title="Color"
-      icon={iconPalette}
-      defaultOpen={false}
-      changed={!isAdjustIdentity(clip.adjust) || auto !== null}
-      action={
-        <ResetButton
-          label="Reset color"
-          onClick={() => onEdit({ adjust: { ...RESTING_ADJUST }, auto_adjust: null }, true)}
-        />
-      }
-    >
-      <div className="video-editor__auto">
-        <Tooltip
-          content={auto ? "Turn Auto off" : "Fix levels and color cast from this clip's frames"}
-        >
-          <Button
-            icon={iconWandSparkles}
-            size="xs"
-            className="video-editor__auto-btn"
-            pressed={auto !== null}
-            busy={autoPending}
-            busyLabel="Reading frames..."
-            onClick={() => {
-              if (!auto) onAuto();
-              else onEdit({ adjust: withoutAuto(clip.adjust, auto), auto_adjust: null }, true);
-            }}
-          >
-            Auto
-          </Button>
-        </Tooltip>
-        {auto ? (
-          <InspectorSlider
-            label="Amount"
-            value={auto.amount}
-            resting={AUTO_ADJUST_DEFAULT_AMOUNT}
-            min={0}
-            max={1}
-            step={0.01}
-            unit={amount}
-            onChange={(next, final) => {
-              const rescaled = rescaleAuto(clip.adjust, auto, next);
-              onEdit({ adjust: rescaled.adjust, auto_adjust: rescaled.autoAdjust }, final);
-            }}
-          />
-        ) : (
-          <p className="video-editor__hint">
-            Reads the clip's frames and sets levels and color for you; fine-tune below.
-          </p>
-        )}
-      </div>
-      <GradePresets
-        current={clip.adjust}
-        onApply={(adjust) => onEdit({ adjust, auto_adjust: null }, true)}
-      />
-      {COLOR_GROUPS.map((group) => {
-        const moved = group.tools.some((tool) => clip.adjust[tool.id] !== resting[tool.id]);
-        const reset = () => {
-          const adjust = { ...clip.adjust };
-          for (const tool of group.tools) adjust[tool.id] = resting[tool.id];
-          // Auto's amount rescales its whole suggestion, so a partly reset grade lets go of it.
-          onEdit({ adjust, auto_adjust: null }, true);
-        };
-        return (
-          <Subgroup
-            key={group.label}
-            title={group.label}
-            memoryKey={`Color/${group.label}`}
-            changed={moved}
-            action={
-              moved ? <ResetButton label={`Reset ${group.label} sliders`} onClick={reset} /> : null
-            }
-          >
-            {group.tools.map((tool) => {
-              const range = adjustRange(tool.id);
-              return (
-                <InspectorSlider
-                  key={tool.id}
-                  label={tool.label}
-                  value={clip.adjust[tool.id]}
-                  resting={resting[tool.id]}
-                  min={range.min}
-                  max={range.max}
-                  step={range.step}
-                  unit={adjustUnit(tool.id)}
-                  onChange={(value, final) => set(tool.id, value, final)}
-                />
-              );
-            })}
-          </Subgroup>
-        );
-      })}
-    </Panel>
+  const sample = useClipSample(engine, clip, location);
+  return tab === "effects" ? (
+    <EffectsTab clip={clip} sample={sample} onEdit={onEdit} />
+  ) : (
+    <ColorTab
+      clip={clip}
+      sample={sample}
+      onEdit={onEdit}
+      autoPending={autoPending}
+      onAuto={onAuto}
+    />
   );
 }
 
-function TitlePanel({ clip, onEdit }: { clip: Clip; onEdit: ClipEdit }) {
-  const title = clip.title;
-  const textId = useId();
-  if (!title) return null;
-  const set = (patch: Partial<typeof title>, final: boolean) =>
-    onEdit({ title: { ...title, ...patch } }, final);
-  const position = { resting: 0.5, min: 0, max: 1, step: 0.005, unit: percent };
+function DissolveView({
+  project,
+  dissolve,
+  actions,
+}: {
+  project: Project;
+  dissolve: VideoProjectTransition;
+  actions: InspectorActions;
+}) {
+  const nameOf = (id: string) => {
+    const clip = project.clips.find((item) => item.id === id);
+    return clip ? clipLabel(project, clip) : "?";
+  };
   return (
-    <Panel title="Title" icon={iconType}>
-      <label className="video-editor__field video-editor__field--stacked" htmlFor={textId}>
-        <span>Text</span>
-      </label>
-      <textarea
-        id={textId}
-        className="video-editor__textarea"
-        value={title.text}
-        rows={3}
-        maxLength={500}
-        onChange={(event) => set({ text: event.target.value }, false)}
-        onBlur={(event) => set({ text: event.target.value }, true)}
-      />
-      <div className="video-editor__field video-editor__field--stacked">
-        <span>Font</span>
-        <FontPicker value={title.font ?? null} onChange={(font) => set({ font }, true)} />
-      </div>
-      <SegmentedControl
-        label="Alignment"
-        size="sm"
-        stretch
-        value={title.align}
-        options={ALIGN_OPTIONS}
-        onChange={(align) => set({ align }, true)}
-      />
-      <InspectorSlider
-        label="Size"
-        value={title.size}
-        resting={0.08}
-        min={0.02}
-        max={0.3}
-        step={0.005}
-        unit={percent}
-        onChange={(size, f) => set({ size }, f)}
-      />
-      <SliderPair label="Position">
-        <InspectorSlider
-          {...position}
-          label="Position X"
-          short="X"
-          value={title.x}
-          onChange={(x, f) => set({ x }, f)}
-        />
-        <InspectorSlider
-          {...position}
-          label="Position Y"
-          short="Y"
-          value={title.y}
-          onChange={(y, f) => set({ y }, f)}
-        />
-      </SliderPair>
-      <InspectorSlider
-        label="Outline"
-        value={title.outline}
-        resting={0.04}
-        min={0}
-        max={0.25}
-        step={0.005}
-        unit={percent}
-        onChange={(outline, f) => set({ outline }, f)}
-      />
-      <div className="video-editor__swatches">
-        <label className="video-editor__swatch">
-          <input
-            type="color"
-            value={title.color}
-            aria-label="Text color"
-            onChange={(event) => set({ color: event.target.value }, true)}
+    <>
+      <InspectorHead
+        icon={iconBlend}
+        title="Cross-dissolve"
+        meta={`${nameOf(dissolve.from_clip_id)} into ${nameOf(dissolve.to_clip_id)}`}
+        actions={
+          <HeadAction
+            icon={iconTrash2}
+            label="Remove dissolve"
+            shortcut={SHORTCUTS.editorDelete}
+            danger
+            onClick={() => actions.removeDissolve(dissolve.id)}
           />
-          <span>Text</span>
-        </label>
-        <label className="video-editor__swatch">
-          <input
-            type="color"
-            value={title.outline_color}
-            aria-label="Outline color"
-            onChange={(event) => set({ outline_color: event.target.value }, true)}
+        }
+      />
+      <div className="video-editor__settings" data-scroll-lock-allow>
+        <Section title="Dissolve">
+          <DissolveLength
+            project={project}
+            dissolve={dissolve}
+            onChange={actions.setDissolveLength}
           />
-          <span>Outline</span>
-        </label>
+          <Hint>
+            Its length is how far the two clips lie over each other. Longer pulls the next clip, and
+            all that follows, forward. You can also drag its edges on the timeline.
+          </Hint>
+        </Section>
       </div>
-    </Panel>
+    </>
   );
+}
+
+function ProjectView({
+  engine,
+  project,
+  projectTab,
+  onProjectTab,
+  onSeek,
+  actions,
+}: ClipInspectorProps) {
+  const { clips, frame_rate: frameRate, height, markers, width } = project;
+  return (
+    <>
+      <InspectorHead
+        icon={iconClapperboard}
+        title={project.name}
+        meta={
+          `${width} × ${height}, ${Number(frameRate.toFixed(3))} fps, ` +
+          `${clips.length} ${clips.length === 1 ? "clip" : "clips"}`
+        }
+        actions={
+          <HeadAction icon={iconSettings} label="Project settings" onClick={actions.openSettings} />
+        }
+      />
+      <Tabbed
+        label="Project"
+        ids={["mix", "markers"] as const}
+        active={projectTab}
+        onTab={onProjectTab}
+        item={(id) =>
+          id === "mix" ? { label: "Mix" } : { label: "Markers", count: markers.length }
+        }
+      >
+        {projectTab === "mix" ? (
+          <MixPanel project={project} onTrackEdit={actions.editTrack} onMixEdit={actions.editMix} />
+        ) : (
+          <MarkersAtPlayhead
+            engine={engine}
+            project={project}
+            onSeek={onSeek}
+            onEdit={actions.editMarkers}
+          />
+        )}
+      </Tabbed>
+    </>
+  );
+}
+
+function MarkersAtPlayhead({
+  engine,
+  ...props
+}: {
+  engine: PreviewEngine;
+  project: Project;
+  onSeek: (time: number) => void;
+  onEdit: (result: EditResult) => void;
+}) {
+  return <MarkersPanel {...props} time={usePlayheadTime(engine)} />;
 }

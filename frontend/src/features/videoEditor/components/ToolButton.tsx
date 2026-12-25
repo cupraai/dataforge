@@ -16,7 +16,6 @@ interface ToolButtonProps {
   showLabel?: boolean;
   tooltip?: string;
   tooltipPlacement?: "top" | "bottom";
-  /** Track headers use 2xs; toolbars keep the default. */
   size?: IconButtonSize;
 }
 
@@ -32,7 +31,7 @@ export function ToolButton({
   showLabel = false,
   tooltip,
   tooltipPlacement = "top",
-  size = "sm",
+  size = "md",
 }: ToolButtonProps) {
   if (!showLabel) {
     return (

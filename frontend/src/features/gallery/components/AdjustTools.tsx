@@ -4,8 +4,8 @@ import {
   compileColorTransform,
   formatAdjustValue,
   isAdjustIdentity,
-  type AdjustTool,
 } from "@/features/gallery/lib/colorAdjust";
+import { ADJUST_GROUPS, type AdjustToolEntry } from "@/features/gallery/lib/adjustGroups";
 import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
 import { iconLoader2, iconWandSparkles } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -14,44 +14,6 @@ import { Button } from "@/shared/ui/Button";
 import { ColorGraph } from "@/shared/ui/ColorGraph";
 import { Slider } from "@/shared/ui/Slider";
 import { EditorSliderRow } from "./EditPanelParts";
-
-interface ToolEntry {
-  id: AdjustTool;
-  label: string;
-}
-
-const GROUPS: ReadonlyArray<{ label: string; tools: readonly ToolEntry[] }> = [
-  {
-    label: "Light",
-    tools: [
-      { id: "exposure", label: "Exposure" },
-      { id: "brilliance", label: "Brilliance" },
-      { id: "highlights", label: "Highlights" },
-      { id: "shadows", label: "Shadows" },
-      { id: "contrast", label: "Contrast" },
-      { id: "brightness", label: "Brightness" },
-      { id: "black_point", label: "Black point" },
-      { id: "white_point", label: "White point" },
-    ],
-  },
-  {
-    label: "Color",
-    tools: [
-      { id: "saturation", label: "Saturation" },
-      { id: "vibrance", label: "Vibrance" },
-      { id: "warmth", label: "Warmth" },
-      { id: "tint", label: "Tint" },
-      { id: "hue", label: "Hue" },
-    ],
-  },
-  {
-    label: "Detail",
-    tools: [
-      { id: "definition", label: "Definition" },
-      { id: "noise_reduction", label: "Noise reduction" },
-    ],
-  },
-];
 
 interface AdjustToolsProps {
   controls: ColorAdjustControls;
@@ -68,7 +30,7 @@ function ToneSliderRow({
   disabled,
   onChange,
 }: {
-  tool: ToolEntry;
+  tool: AdjustToolEntry;
   value: number;
   disabled: boolean;
   onChange: (next: number) => void;
@@ -166,7 +128,7 @@ export function AdjustTools({
         <p className="editor-hint">Live color preview is unavailable in this browser.</p>
       )}
 
-      {GROUPS.map((group) => (
+      {ADJUST_GROUPS.map((group) => (
         <section key={group.label} className="adjust-tools__section">
           <h3 className="adjust-tools__section-title">{group.label}</h3>
           {group.tools.map((tool) => (

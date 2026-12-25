@@ -66,7 +66,7 @@ function renderEditor() {
 
 async function pickFromMenu(name: string) {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "Project actions" }));
+  await user.click(await screen.findByRole("button", { name: "Project" }));
   await user.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
   return user;
 }
@@ -117,14 +117,17 @@ describe("VideoEditorWorkspace recovery", () => {
     });
     shown.dispatchEvent(new Event("error"));
 
-    const banner = await screen.findByText(/A source cannot be previewed/);
-    const notice = banner.closest<HTMLElement>("[role=alert]")!;
-    expect(notice).toHaveTextContent("clip.mp4 This browser cannot play its format or codec.");
-
-    await userEvent.click(within(notice).getByRole("button", { name: "Use an H.264 copy" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "1 file to settle" }));
+    const dialog = screen.getByRole("dialog", { name: "Files" });
+    expect(dialog).toHaveTextContent("clip.mp4This browser cannot play its format or codec.");
+    // The export reads such a file itself, so it does not have to wait.
+    expect(dialog).not.toHaveTextContent("Export waits");
+    await user.click(within(dialog).getByRole("button", { name: "Make an H.264 copy" }));
 
     expect(api.makeCompatibleCopy).toHaveBeenCalledWith("C:\\media\\clip.mp4");
-    await waitFor(() => expect(screen.queryByText(/cannot be previewed/)).not.toBeInTheDocument());
+    expect(await screen.findByText("Every file is in place")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
     expect(screen.getAllByRole("button", { name: /^clip-h264\.mp4, / })).toHaveLength(1);
   });
 
@@ -144,7 +147,7 @@ describe("VideoEditorWorkspace recovery", () => {
 
     await screen.findByRole("button", { name: "Back to gallery" });
     expect(screen.queryByText(/Some media is missing/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/needs attention/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /to settle$/ })).not.toBeInTheDocument();
   });
 
   it("duplicates the project under a new id and carries on in the copy", async () => {
@@ -204,9 +207,13 @@ describe("VideoEditorWorkspace recovery", () => {
     renderEditor();
 
     const user = await pickFromMenu("Versions...");
-    const dialog = await screen.findByRole("dialog", { name: "Project versions" });
-    await user.type(within(dialog).getByRole("textbox", { name: "Save this version as" }), "Mine");
-    await user.click(within(dialog).getByRole("button", { name: "Save version" }));
+    const dialog = await screen.findByRole("dialog", { name: "Versions" });
+    expect(await within(dialog).findByText(/, 00:03:00, 2 clips$/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("textbox", { name: "Keep the edit as it is now" }),
+    ).toHaveFocus();
+    await user.keyboard("Mine");
+    await user.click(within(dialog).getByRole("button", { name: "Keep version" }));
     expect(api.saveVideoProjectVersion).toHaveBeenCalledWith(
       expect.objectContaining({ id: "p", name: "clip edit" }),
       "Mine",
@@ -215,7 +222,7 @@ describe("VideoEditorWorkspace recovery", () => {
     await user.click(within(dialog).getByRole("button", { name: "Restore" }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Project versions" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("dialog", { name: "Versions" })).not.toBeInTheDocument(),
     );
     expect(api.readVideoProjectVersion).toHaveBeenCalledWith("v1", "C:\\media");
     expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue("Rough cut");

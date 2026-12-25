@@ -2,25 +2,23 @@ import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
 import { describe, expect, it } from "vite-plus/test";
 import type { VideoProjectSourceInfo } from "@/shared/types";
 import {
-  addDissolve,
   addTrack,
   clipEnd,
   deleteClips,
   formatTimecode,
   duplicateClips,
+  EPSILON,
+  MIN_CLIP_SECONDS,
   moveClips,
   moveClipsFlush,
   moveTrack,
   placeSource,
-  removeDissolve,
   removeTrack,
   rippleDelete,
   setClipSpeed,
-  setDissolveDuration,
   snapBlockDelta,
   snapToFrame,
   splitClips,
-  transitionOverlap,
   trimClip,
   trimClipFlush,
   unlinkClips,
@@ -273,6 +271,20 @@ describe("trimming", () => {
     }
   });
 
+  it("leaves whole frames that a project file accepts, at any rate", () => {
+    for (const frame_rate of [23.976, 24, 25, 30, 60]) {
+      const lone = { ...project([clip("v", "v1", 5, 2, { source_in: 2 })]), frame_rate };
+
+      for (const edge of ["start", "end"] as const) {
+        const trimmed = byId(ok(trimClip(lone, "v", edge, edge === "start" ? 9 : 0)), "v");
+        const frames = trimmed.duration * frame_rate;
+        expect(frames).toBeCloseTo(Math.round(frames), 6);
+        expect(trimmed.duration).toBeGreaterThan(MIN_CLIP_SECONDS - EPSILON);
+        expect(trimmed.duration).toBeLessThan(0.07);
+      }
+    }
+  });
+
   it("stops at the start of the source", () => {
     const lone = project([clip("v", "v1", 5, 2, { source_in: 2 })]);
 
@@ -341,6 +353,9 @@ describe("duplicating", () => {
       clip("a", "a1", 0, 2, { link_id: "L" }),
     ]);
 
+    const locked = { ...base, tracks: base.tracks.map((item) => ({ ...item, locked: true })) };
+    expect(duplicateClips(locked, ["v"]).error).toMatch(/is locked/);
+
     const result = duplicateClips(base, ["v"]);
 
     const copies = result.copies ?? [];
@@ -376,7 +391,7 @@ describe("ripple delete", () => {
   it("names the locked track it would change", () => {
     const locked = ok(updateTrack(linkedPair(), "a1", { locked: true }));
 
-    expect(rippleDelete(locked, { start: 1, end: 2 }).error).toMatch(/Unlock A1/);
+    expect(rippleDelete(locked, { start: 1, end: 2 }).error).toMatch(/A1, which is locked/);
   });
 
   it("ignores a locked track with nothing after the range", () => {
@@ -405,43 +420,6 @@ describe("speed", () => {
 
   it("refuses a slow-down that would run into the next clip", () => {
     expect(setClipSpeed(linkedPair(), "v", 0.5).error).toMatch(/run into the next one/);
-  });
-});
-
-describe("dissolves", () => {
-  it("slides the incoming clip and its sound back over the outgoing one", () => {
-    const joined = ok(addDissolve(linkedPair(), "v", 1));
-
-    expect(byId(joined, "v2nd").start).toBe(3);
-    expect(byId(joined, "a2nd").start).toBe(3);
-    expect(joined.transitions).toHaveLength(1);
-    expect(transitionOverlap(joined, joined.transitions[0])).toBe(1);
-  });
-
-  it("follows the overlap when its length changes", () => {
-    const joined = ok(addDissolve(linkedPair(), "v", 1));
-
-    const longer = ok(setDissolveDuration(joined, joined.transitions[0].id, 2));
-
-    expect(byId(longer, "v2nd").start).toBe(2);
-    expect(byId(longer, "a2nd").start).toBe(2);
-  });
-
-  it("disappears when the clips are pulled apart", () => {
-    const joined = ok(addDissolve(linkedPair(), "v", 1));
-
-    const apart = ok(moveClips(joined, { ids: ["v2nd"], delta: 2, draggedId: "v2nd" }));
-
-    expect(apart.transitions).toHaveLength(0);
-  });
-
-  it("can be removed, which brings the clips back end to end", () => {
-    const joined = ok(addDissolve(linkedPair(), "v", 1));
-
-    const removed = ok(removeDissolve(joined, joined.transitions[0].id));
-
-    expect(removed.transitions).toHaveLength(0);
-    expect(byId(removed, "v2nd").start).toBe(4);
   });
 });
 
@@ -544,7 +522,9 @@ describe("snapping", () => {
 
 describe("formatTimecode", () => {
   it("shows hours, minutes, seconds and frames when given a rate", () => {
-    expect(formatTimecode(6.8, 30)).toBe("00:00:06:24");
+    expect(formatTimecode(6.8, 30)).toBe("00:06:24");
+    // Hours show once a project has them.
+    expect(formatTimecode(3661.5, 30)).toBe("01:01:01:15");
     expect(formatTimecode(3725.48, 25)).toBe("01:02:05:12");
     expect(formatTimecode(65)).toBe("01:05");
   });
@@ -553,7 +533,7 @@ describe("formatTimecode", () => {
     const paused = 1.4999;
     const stepped = snapToFrame(paused + 1 / 30, 30);
 
-    expect(formatTimecode(paused, 30)).toBe("00:00:01:15");
-    expect(formatTimecode(stepped, 30)).toBe("00:00:01:16");
+    expect(formatTimecode(paused, 30)).toBe("00:01:15");
+    expect(formatTimecode(stepped, 30)).toBe("00:01:16");
   });
 });

@@ -3102,7 +3102,8 @@ class VideoProjectClip(BaseModel):
     #: None for titles only.
     source_id: ProjectId | None = None
     start: float = Field(ge=0.0)
-    duration: float = Field(ge=VIDEO_PROJECT_MIN_CLIP_SECONDS)
+    #: Whole frames subtracted from each other can end a hair under the shortest length.
+    duration: float = Field(ge=VIDEO_PROJECT_MIN_CLIP_SECONDS - VIDEO_PROJECT_TIME_EPSILON)
     source_in: float = Field(0.0, ge=0.0)
     speed: float = Field(1.0, ge=MIN_EDIT_SPEED, le=MAX_EDIT_SPEED)
     #: Clips sharing a link id move, trim, split and retime together.
@@ -3170,7 +3171,7 @@ class VideoProjectMarker(BaseModel):
 
 
 class VideoProjectExportSettings(BaseModel):
-    #: Empty asks for the default, ``<initial source stem>-edited.mp4``.
+    #: Empty asks for the default, the project's own name.
     filename: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
     size: VideoProjectSizePreset = "source"
     #: None follows the project's own shape.
@@ -3332,6 +3333,7 @@ class VideoProjectSummary(BaseModel):
     name: str
     updated_at: str
     duration: float
+    frame_rate: float
     clip_count: int
     initial_source_name: str | None = None
     #: The first video while its file exists, else the earliest video or still shown; None if none.

@@ -255,6 +255,13 @@
 }
 
 // A count that changed. `scale`, so the pill's own transform is left alone.
+// Stepped: nothing shows until the time is up, then all of it.
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes count-bump {
   40% {
     scale: 1.18;

@@ -68,6 +68,8 @@ interface ActivityPanelProps {
   inspectorOpen?: boolean;
   /** Float over the work area instead of claiming a column (narrow windows or Review). */
   overlay?: boolean;
+  /** How many dialogs the panel is in itself: 1 in the video editor. */
+  dialogDepth?: number;
 }
 
 /** The buddy asleep while nothing runs; pointing at it wakes it for a moment. */
@@ -99,6 +101,7 @@ export function ActivityPanel({
   currentActions,
   inspectorOpen = false,
   overlay = false,
+  dialogDepth = 0,
 }: ActivityPanelProps) {
   const {
     jobs,
@@ -184,7 +187,7 @@ export function ActivityPanel({
     if (!drawerOpen || childModalOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (getScrollLockDepth() > 0) return;
+      if (getScrollLockDepth() > dialogDepth) return;
       if (document.querySelector('[role="menu"]')) return;
       const focusInside = Boolean(asideRef.current?.contains(document.activeElement));
       if (inspectorOpen && !focusInside) return;
@@ -193,7 +196,7 @@ export function ActivityPanel({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [childModalOpen, closeDrawer, drawerOpen, inspectorOpen]);
+  }, [childModalOpen, closeDrawer, dialogDepth, drawerOpen, inspectorOpen]);
 
   // Show job: switch to Jobs, clear any filter hiding the card, scroll into view and mark it.
   const [markedJobId, setMarkedJobId] = useState<string | null>(null);

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { ActivityButton } from "@/app/components/ActivityButton";
 import { AppFolderContent } from "@/app/components/AppFolderContent";
 import { AppOverlays } from "@/app/components/AppOverlays";
 import { StatusBar } from "@/app/components/StatusBar";
@@ -247,6 +248,17 @@ export function AppContent() {
     },
     [closeEditor, folder, navigateTo],
   );
+  const editorActivity = {
+    button: <ActivityButton />,
+    panel: (leave: (then: () => void) => void) => (
+      <ActivityPanel
+        currentFolder={folder?.path}
+        onOpenFolder={(path) => leave(() => closeEditor(() => void navigateTo(path)))}
+        overlay
+        dialogDepth={1}
+      />
+    ),
+  };
   const showInFolder = useCallback(
     (item: { path: string }) => {
       const target = parentFolderPath(item.path);
@@ -666,14 +678,17 @@ export function AppContent() {
                   </Suspense>
                 )}
 
-                <ActivityPanel
-                  currentFolder={folder?.path}
-                  onOpenFolder={navigateTo}
-                  onOpenSettingsPage={settings.showPage}
-                  currentActions={automation.actions}
-                  inspectorOpen={inspectorDocked}
-                  overlay={activityOverlay}
-                />
+                {/* The open editor covers this one and shows its own. */}
+                {editorRequest === null && (
+                  <ActivityPanel
+                    currentFolder={folder?.path}
+                    onOpenFolder={navigateTo}
+                    onOpenSettingsPage={settings.showPage}
+                    currentActions={automation.actions}
+                    inspectorOpen={inspectorDocked}
+                    overlay={activityOverlay}
+                  />
+                )}
               </div>
 
               {(folder || starredView) && (
@@ -718,6 +733,7 @@ export function AppContent() {
                   <VideoEditorWorkspace
                     request={editorRequest}
                     items={items}
+                    activity={editorActivity}
                     onExit={() => closeEditor()}
                     onOpenInGallery={openExport}
                     onRelocate={editor.relocate}

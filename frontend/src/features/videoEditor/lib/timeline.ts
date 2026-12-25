@@ -31,7 +31,6 @@ export const EPSILON = VIDEO_PROJECT_TIME_EPSILON;
 export const MIN_CLIP_SECONDS = VIDEO_PROJECT_MIN_CLIP_SECONDS;
 export const STILL_SECONDS = VIDEO_PROJECT_STILL_SECONDS;
 export const TITLE_SECONDS = 3;
-export const DEFAULT_DISSOLVE_SECONDS = 1;
 
 /** `getRandomValues`, not `randomUUID`: the latter is absent over plain HTTP on a LAN address. */
 export function newId(): string {
@@ -50,6 +49,11 @@ export function projectDuration(project: Project): number {
 /** Times on the project's frame grid, so cuts and handles land between frames. */
 export function snapToFrame(time: number, frameRate: number): number {
   return Math.max(0, Math.round(time * frameRate) / frameRate);
+}
+
+/** The fewest whole frames that a project file accepts as a clip, in seconds. */
+export function shortestClip({ frame_rate }: Pick<Project, "frame_rate">): number {
+  return Math.ceil(MIN_CLIP_SECONDS * frame_rate - EPSILON) / frame_rate;
 }
 
 export function trackById(project: Project, id: string): Track | undefined {
@@ -319,13 +323,14 @@ export function isTimedClip(clip: Clip): boolean {
   return clip.kind === "video" || clip.kind === "audio";
 }
 
-/** How far an edge can move while every clip keeps a frame; the tightest decides. */
+/** How far an edge can move while every clip stays long enough; the tightest decides. */
 export function edgeTravel(
   project: Project,
   ids: Set<string>,
   edge: TrimEdge,
   floor = true,
 ): { min: number; max: number } {
+  const shortest = shortestClip(project);
   let min = -Infinity;
   let max = Infinity;
   for (const clip of project.clips) {
@@ -333,10 +338,10 @@ export function edgeTravel(
     if (edge === "start") {
       if (isTimedClip(clip)) min = Math.max(min, -clip.source_in / clip.speed);
       if (floor) min = Math.max(min, -clip.start);
-      max = Math.min(max, clip.duration - MIN_CLIP_SECONDS);
+      max = Math.min(max, clip.duration - shortest);
     } else {
       const limit = sourceSpanLimit(project, clip);
-      min = Math.max(min, MIN_CLIP_SECONDS - clip.duration);
+      min = Math.max(min, shortest - clip.duration);
       max = Math.min(max, (limit - clip.source_in) / clip.speed - clip.duration);
     }
   }
@@ -514,6 +519,8 @@ export function duplicateClips(
   const chosen = withLinked(project, ids);
   const originals = project.clips.filter((clip) => chosen.has(clip.id));
   if (originals.length === 0) return { error: "Select a clip to duplicate." };
+  const locked = lockedTrackOf(project, chosen);
+  if (locked) return { error: lockedMessage(locked) };
   const first = Math.min(...originals.map((clip) => clip.start));
   const last = Math.max(...originals.map(clipEnd));
   const shift = last - first;
@@ -551,7 +558,7 @@ export function rippleScope(project: Project, tracks: Iterable<string> = []): Se
 }
 
 /** Tracks a ripple over ``range`` would change: any clip in its scope ending after its start. */
-export function rippleTouchedTracks(project: Project, range: TimeRange): Track[] {
+function rippleTouchedTracks(project: Project, range: TimeRange): Track[] {
   const scope = rippleScope(project);
   const touched = new Set(
     project.clips
@@ -566,11 +573,11 @@ export function rippleDelete(project: Project, range: TimeRange): EditResult {
   const start = Math.max(0, Math.min(range.start, range.end));
   const end = Math.max(range.start, range.end);
   const gap = end - start;
-  if (gap < MIN_CLIP_SECONDS) return { error: "Select a longer range to ripple delete." };
+  if (gap < MIN_CLIP_SECONDS) return { error: "Mark a longer range to take out." };
   const locked = rippleTouchedTracks(project, { start, end }).find((track) => track.locked);
   if (locked) {
     return {
-      error: `Ripple delete would change ${locked.name}, which is locked. Unlock ${locked.name} first.`,
+      error: `Closing this gap would change ${locked.name}, which is locked. Unlock it, or turn off its sync lock.`,
     };
   }
 
@@ -726,79 +733,6 @@ export function nextNeighbour(project: Project, clip: Clip): Clip | undefined {
         other.start >= clip.start + EPSILON,
     )
     .sort((a, b) => a.start - b.start)[0];
-}
-
-function moveIncoming(project: Project, incoming: Clip, start: number): Project {
-  const delta = start - incoming.start;
-  const ids = withLinked(project, [incoming.id]);
-  return {
-    ...project,
-    clips: project.clips.map((clip) =>
-      ids.has(clip.id) ? { ...clip, start: clip.start + delta } : clip,
-    ),
-  };
-}
-
-/** Joins a clip to the next on its track; the overlap is real footage from both. */
-export function addDissolve(
-  project: Project,
-  clipId: string,
-  seconds = DEFAULT_DISSOLVE_SECONDS,
-): EditResult {
-  const outgoing = project.clips.find((clip) => clip.id === clipId);
-  if (!outgoing || !isVisualClip(outgoing)) return { error: "Select a clip on a video track." };
-  const incoming = nextNeighbour(project, outgoing);
-  if (!incoming) return { error: "A dissolve needs a following clip on the same track." };
-  if (findTransition(project, incoming.id).some((t) => t.to_clip_id === incoming.id)) {
-    return { error: "Those clips already dissolve into each other." };
-  }
-  const locked = lockedTrackOf(project, withLinked(project, [outgoing.id, incoming.id]));
-  if (locked) return { error: lockedMessage(locked) };
-  const overlap = Math.min(seconds, outgoing.duration / 2, incoming.duration / 2);
-  const moved = moveIncoming(project, incoming, clipEnd(outgoing) - overlap);
-  const transition: VideoProjectTransition = {
-    id: newId(),
-    from_clip_id: outgoing.id,
-    to_clip_id: incoming.id,
-  };
-  const result = finish({ ...moved, transitions: [...moved.transitions, transition] });
-  return result.error
-    ? { error: `The incoming clip cannot move back over the outgoing one: ${result.error}` }
-    : result;
-}
-
-/** A dissolve is as long as the overlap; changing it slides the incoming clip and its sound. */
-export function setDissolveDuration(
-  project: Project,
-  transitionId: string,
-  seconds: number,
-): EditResult {
-  const transition = project.transitions.find((t) => t.id === transitionId);
-  if (!transition) return { error: "That dissolve is gone." };
-  const outgoing = project.clips.find((clip) => clip.id === transition.from_clip_id);
-  const incoming = project.clips.find((clip) => clip.id === transition.to_clip_id);
-  if (!outgoing || !incoming) return { error: "That dissolve is gone." };
-  const longest = Math.min(outgoing.duration, incoming.duration) - MIN_CLIP_SECONDS;
-  const overlap = Math.max(MIN_CLIP_SECONDS, Math.min(seconds, longest));
-  const result = finish(moveIncoming(project, incoming, clipEnd(outgoing) - overlap));
-  if (result.project && !result.project.transitions.some((t) => t.id === transitionId)) {
-    return { error: "The dissolve cannot be that long." };
-  }
-  return result;
-}
-
-/** Slides the incoming clip forward until the two clips just meet again. */
-export function removeDissolve(project: Project, transitionId: string): EditResult {
-  const transition = project.transitions.find((t) => t.id === transitionId);
-  if (!transition) return { error: "That dissolve is gone." };
-  const outgoing = project.clips.find((clip) => clip.id === transition.from_clip_id);
-  const incoming = project.clips.find((clip) => clip.id === transition.to_clip_id);
-  const without = { ...project, transitions: project.transitions.filter((t) => t !== transition) };
-  if (!outgoing || !incoming) return finish(without);
-  const result = finish(moveIncoming(without, incoming, clipEnd(outgoing)));
-  return result.error
-    ? { error: `The clip after the dissolve has no room to move back: ${result.error}` }
-    : result;
 }
 
 /** Where a new clip can go: the first track of the kind, bottom-most video first, that is free. */
@@ -1003,6 +937,8 @@ type ClipSettings = Pick<
   | "crop"
   | "fit"
   | "adjust"
+  | "auto_adjust"
+  | "effect"
   | "gain"
   | "fade_in"
   | "fade_out"
@@ -1012,13 +948,15 @@ type ClipSettings = Pick<
 >;
 
 /** What a new clip starts with, apart from where it sits and what it shows. */
-function restingClipSettings(): ClipSettings {
+export function restingClipSettings(): ClipSettings {
   return {
     speed: 1,
     transform: { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 },
     crop: null,
     fit: "fit",
     adjust: { ...RESTING_ADJUST },
+    auto_adjust: null,
+    effect: null,
     gain: 1,
     fade_in: 0,
     fade_out: 0,
@@ -1144,7 +1082,7 @@ export function snapBlockDelta(
   return Math.abs(startShift - delta) <= Math.abs(endShift - delta) ? startShift : endShift;
 }
 
-/** `MM:SS`, or `HH:MM:SS:FF` with a rate, frames rounded as `snapToFrame` does. */
+/** `MM:SS`, with a rate `MM:SS:FF`, frames rounded as `snapToFrame` does; hours once there are. */
 export function formatTimecode(seconds: number, frameRate?: number): string {
   const safe = Math.max(0, seconds);
   const two = (value: number) => String(value).padStart(2, "0");
@@ -1156,5 +1094,7 @@ export function formatTimecode(seconds: number, frameRate?: number): string {
   const whole = Math.floor(frames / perSecond);
   const frame = frames - whole * perSecond;
   const minutes = Math.floor(whole / 60);
-  return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}:${two(whole % 60)}:${two(frame)}`;
+  const hours = Math.floor(minutes / 60);
+  const rest = `${two(minutes % 60)}:${two(whole % 60)}:${two(frame)}`;
+  return hours > 0 ? `${two(hours)}:${rest}` : rest;
 }

@@ -1,41 +1,26 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
 
-$topbar-height: 3.25rem;
-$gutter: 6px;
-$pane-header-height: 2.5rem;
-$ruler-height: 1.75rem;
-$clip-head-height: 1.0625rem;
-$lane-inset: 4px;
-// Timeline and media readouts stay at 10px, independent of the app-wide type scale.
-$video-editor-text-3xs: 0.625rem;
-// A thin X across a transition mark, as the crossfade and dissolve draw it.
-$transition-cross:
-  linear-gradient(
-    to top right,
-    transparent calc(50% - 0.75px),
-    var(--media-outline) calc(50% - 0.75px) calc(50% + 0.75px),
-    transparent calc(50% + 0.75px)
-  ),
-  linear-gradient(
-    to bottom right,
-    transparent calc(50% - 0.75px),
-    var(--media-outline) calc(50% - 0.75px) calc(50% + 0.75px),
-    transparent calc(50% + 0.75px)
-  );
+// The editor's window: a bar on top, Media, the monitor and the inspector side by side, the
+// timeline below the first two, and the status bar. Flat panels with one line between them.
 
-/// A well behind a group of controls, so the group reads as one thing.
-@mixin editor-well {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  border-radius: var(--radius-sm);
-}
+$topbar-height: 3rem;
+$statusbar-height: var(--editor-status-height);
+/// Below this the side panels lie over the picture; `NARROW_QUERY` in `useEditorLayout.ts`.
+$narrow: 1099px;
+$phone: 640px;
 
-// Fills the window; the gallery stays mounted underneath with its scroll position held.
 .video-editor {
+  // As high as the status bar of the gallery, whose buttons a finger needs taller.
+  --editor-status-height: 27px;
   position: fixed;
   inset: 0;
   z-index: $z-index-video-editor;
   display: flex;
+
+  @media (pointer: coarse) {
+    --editor-status-height: 2.375rem;
+  }
 
   &__backdrop {
     display: none;
@@ -74,10 +59,8 @@ $transition-cross:
     @include flex-center(column, 1rem);
     max-width: 28rem;
     padding: 2rem 2.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--bg-elevated);
-    box-shadow: var(--elevation-4);
     text-align: center;
 
     p {
@@ -95,8 +78,8 @@ $transition-cross:
     width: 3rem;
     height: 3rem;
     border-radius: var(--radius-md);
-    background: var(--accent-soft);
-    color: var(--accent);
+    background: var(--surface-hover);
+    color: var(--text-muted);
     --icon-size: #{$icon-size-lg};
 
     &--error {
@@ -106,3135 +89,469 @@ $transition-cross:
   }
 
   &__frame {
+    position: relative;
     display: grid;
     flex: 1;
     min-width: 0;
     min-height: 0;
-    padding: 0 $gutter $gutter;
-    grid-template-rows: $topbar-height minmax(0, 1fr) $gutter var(--timeline-height);
-    // Without it the timeline's full-length content would size the column and push the panels
-    // off screen.
-    grid-template-columns: minmax(0, 1fr);
+    grid-template:
+      "top top top" $topbar-height
+      "media monitor inspector" minmax(0, 1fr)
+      "timeline timeline inspector" min(var(--timeline-height), 62vh)
+      "status status status" $statusbar-height / var(--media-column, 0) minmax(0, 1fr) var(
+        --inspector-column,
+        0
+      );
+
+    &--media {
+      --media-column: var(--browser-width);
+    }
+
+    &--inspector {
+      --inspector-column: var(--inspector-width);
+    }
   }
 
-  // Panels: one surface each, separated by the gutters the splitters live in.
-  &__pane {
+  &__topbar {
+    grid-area: top;
+  }
+
+  &__media-pane {
+    grid-area: media;
+    border-right: 1px solid var(--border);
+  }
+
+  &__monitor {
+    grid-area: monitor;
+  }
+
+  &__inspector {
+    grid-area: inspector;
+    border-left: 1px solid var(--border);
+  }
+
+  &__timeline {
+    grid-area: timeline;
+    border-top: 1px solid var(--border);
+  }
+
+  &__status {
+    grid-area: status;
+    padding-inline: 0.75rem;
+    gap: 0.875rem;
+  }
+
+  &__media-pane,
+  &__inspector,
+  &__timeline {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
     background: var(--bg-elevated);
   }
 
-  &__pane-header {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.375rem;
-    height: $pane-header-height;
-    padding: 0 0.375rem 0 0.625rem;
-    border-bottom: 1px solid var(--border);
-  }
+  // The app's Activity panel, over everything between the two bars. The layer itself lets every
+  // press through to the editor.
+  &__activity {
+    position: absolute;
+    inset: $topbar-height 0 $statusbar-height;
+    z-index: 26;
+    pointer-events: none;
 
-  &__pane-title {
-    @include section-label;
-    flex: 1;
-  }
-
-  &__pane-caption {
-    flex: 1;
-    min-width: 0;
-    @include truncate;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-  }
-
-  &__pane-tools {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.375rem;
-
-    &:empty {
-      display: none;
+    > * {
+      pointer-events: auto;
     }
   }
 
-  // Top bar
+  &__veil {
+    display: none;
+  }
+
+  // The line between two panels is its own handle: wide to grab, drawn only when it can be used.
+  &__splitter {
+    position: absolute;
+    z-index: 12;
+    touch-action: none;
+    // The line itself turns accent instead: a ring round a bare line reads as a box.
+    @include focus-ring-none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity var(--transition);
+    }
+
+    &--vertical {
+      top: 0;
+      bottom: 0;
+      width: 9px;
+      cursor: col-resize;
+
+      &::after {
+        inset: 0 auto 0 4px;
+        width: 2px;
+      }
+    }
+
+    &--horizontal {
+      top: -5px;
+      right: 0;
+      left: 0;
+      height: 9px;
+      cursor: row-resize;
+
+      &::after {
+        inset: 4px 0 auto;
+        height: 2px;
+      }
+    }
+
+    &:hover::after {
+      opacity: 0.55;
+    }
+
+    &--dragging::after,
+    &:focus-visible::after {
+      opacity: 1;
+    }
+  }
+
+  &__media-pane > &__splitter {
+    right: -5px;
+  }
+
+  &__inspector > &__splitter {
+    left: -5px;
+  }
+
+  // Menus whose entries explain themselves on a second line.
+  &__menu-wide,
+  &__project-menu {
+    width: min(17rem, calc(100vw - 2rem));
+  }
+
+  @media (max-width: $narrow) {
+    &__frame {
+      grid-template:
+        "top" $topbar-height
+        "monitor" minmax(0, 1fr)
+        "timeline" min(var(--timeline-height), 62vh)
+        "status" $statusbar-height / minmax(0, 1fr);
+    }
+
+    // The panels come over the picture, one at a time.
+    &__media-pane,
+    &__inspector {
+      position: absolute;
+      top: $topbar-height;
+      bottom: $statusbar-height;
+      z-index: 25;
+      box-shadow: var(--elevation-3);
+    }
+
+    &__media-pane {
+      left: 0;
+      width: min(var(--browser-width), 88vw);
+    }
+
+    &__inspector {
+      right: 0;
+      width: min(var(--inspector-width), 94vw);
+    }
+
+    &__veil {
+      display: block;
+      position: absolute;
+      inset: $topbar-height 0 $statusbar-height;
+      z-index: 24;
+      padding: 0;
+      border: 0;
+      background: color-mix(in srgb, var(--dialog-backdrop) 45%, transparent);
+      cursor: default;
+      @include focus-ring-none;
+    }
+  }
+
+  // A phone: the picture on top, the tracks under it, and the panels as sheets from below.
+  @media (max-width: $phone) {
+    &__frame {
+      grid-template-rows: $topbar-height auto minmax(0, 1fr) $statusbar-height;
+    }
+
+    &__media-pane,
+    &__inspector {
+      top: auto;
+      right: 0;
+      left: 0;
+      width: auto;
+      height: 60vh;
+      border: 0;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      overflow: hidden;
+
+      > .video-editor__splitter {
+        display: none;
+      }
+    }
+
+    &__timeline > .video-editor__splitter {
+      display: none;
+    }
+  }
+}
+
+// Top bar
+
+.video-editor {
   &__topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 0.75rem;
     min-width: 0;
-    padding: 0 0.125rem;
+    padding: 0 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+    container: video-editor-topbar / inline-size;
   }
 
   &__topbar-start,
   &__topbar-end {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
     min-width: 0;
   }
 
   &__topbar-end {
+    gap: 0.5rem;
     justify-content: flex-end;
   }
 
-  &__topbar-divider {
-    flex-shrink: 0;
-    width: 1px;
-    height: 1.25rem;
-    background: var(--border);
-  }
-
-  &__project-mark {
-    @include flex-center;
-    flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  &__project-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  &__name {
-    max-width: 100%;
-    margin-left: -0.375rem;
-    padding: 0.0625rem 0.375rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text);
-    @include inherit-font;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-    --line: var(--leading-snug);
-    text-overflow: ellipsis;
-    transition: border-color var(--transition);
-
-    &:hover {
-      border-color: var(--border);
-    }
-
-    &:focus {
-      @include fade-bg(var(--bg-elevated));
-    }
-  }
-
-  &__save {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-width: 0;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-    @include icon-scope-xs;
-
-    &--failed {
-      color: var(--danger);
-    }
-  }
-
-  &__save-dot {
-    flex-shrink: 0;
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background: var(--text-subtle);
-  }
-
-  &__save--saved &__save-dot {
-    background: var(--success);
-  }
-
-  &__save--unsaved &__save-dot {
-    background: var(--warning);
-  }
-
-  &__link-btn {
+  &__folder {
     @include control-interactive;
-    padding: 0 0.25rem;
-    border: none;
-    border-radius: var(--radius-xs);
-    @include fade-bg(transparent);
-    color: var(--accent);
-    @include inherit-font;
-    font-weight: var(--font-semibold);
-    white-space: nowrap;
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-
-  &__format {
-    @include tabular-nums;
-  }
-
-  &__format-dot {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
-  }
-
-  &__layout-toggles {
-    display: flex;
-    gap: 0.125rem;
-    padding: 0.125rem;
-    @include editor-well;
-  }
-
-  &__export {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    max-width: 32rem;
-    min-height: var(--control-height-sm);
-    padding: 0 0.25rem 0 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-elevated);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    @include tabular-nums;
-    @include icon-scope-xs;
-
-    &--completed {
-      border-color: var(--success-border);
-      color: var(--success);
-    }
-
-    &--failed {
-      border-color: var(--danger-border);
-      color: var(--danger);
-    }
-
-    &--cancelled {
-      padding-right: 0.25rem;
-    }
-  }
-
-  // The measured level sits under the message, so the file name keeps the width.
-  &__export-copy {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding-block: 0.1875rem;
-    --line: var(--leading-snug);
-  }
-
-  &__export-text {
-    min-width: 0;
-    @include truncate;
-  }
-
-  &__export-bar {
-    flex-shrink: 0;
-    width: 3.5rem;
-  }
-
-  &__menu-panel {
-    min-width: min(14rem, calc(100vw - 2rem));
-  }
-
-  // Shared controls
-  &__spacer {
-    flex: 1;
-  }
-
-  &__workarea {
-    display: grid;
-    min-height: 0;
-    grid-template-columns: var(--browser-width) auto minmax(0, 1fr) auto var(--inspector-width);
-
-    // Explicit columns: auto-placement would slide the preview into the empty browser column
-    // whenever the browser is hidden.
-    > * {
-      grid-row: 1;
-    }
-
-    > .video-editor__browser {
-      grid-column: 1;
-    }
-
-    > .video-editor__browser + .video-editor__splitter {
-      grid-column: 2;
-    }
-
-    > .video-editor__preview {
-      grid-column: 3;
-    }
-
-    > .video-editor__preview + .video-editor__splitter {
-      grid-column: 4;
-    }
-
-    > .video-editor__inspector {
-      grid-column: 5;
-    }
-  }
-
-  // A gutter wide enough to grab; the line in its middle only shows when it can be used.
-  &__splitter {
-    position: relative;
-    flex-shrink: 0;
-    // The gutter's line turns accent instead: a ring round a bare gutter reads as a box.
-    @include focus-ring-none;
-
-    &::after {
-      content: "";
-      position: absolute;
-      border-radius: var(--radius-pill);
-      background: var(--text-subtle);
-      opacity: 0;
-      transition: opacity var(--transition);
-    }
-
-    &--vertical {
-      width: $gutter;
-      cursor: col-resize;
-
-      &::after {
-        top: 50%;
-        left: calc(50% - 1px);
-        width: 2px;
-        height: 2.5rem;
-        transform: translateY(-50%);
-      }
-    }
-
-    &--horizontal {
-      height: $gutter;
-      cursor: row-resize;
-
-      &::after {
-        top: calc(50% - 1px);
-        left: 50%;
-        width: 2.5rem;
-        height: 2px;
-        transform: translateX(-50%);
-      }
-    }
-
-    &:hover::after {
-      opacity: 1;
-    }
-
-    &--dragging::after,
-    &:focus-visible::after {
-      background: var(--accent);
-      opacity: 1;
-    }
-
-    &--dragging.video-editor__splitter--vertical::after {
-      top: 0;
-      height: 100%;
-      transform: none;
-    }
-
-    &--dragging.video-editor__splitter--horizontal::after {
-      left: 0;
-      width: 100%;
-      transform: none;
-    }
-  }
-
-  // Media browser
-  &__tabs {
-    display: flex;
-    flex: 1;
-    align-self: stretch;
-    gap: 0.25rem;
-    margin-left: -0.25rem;
-  }
-
-  // The tab panel; the list or project body inside it scrolls.
-  &__browser-panel {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  &__browser-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-height: 0;
-    padding: 0.5rem;
-  }
-
-  &__browser-tools {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  &__media-list {
-    min-height: 0;
-    margin: 0;
-    padding: 0.125rem;
-    list-style: none;
-    overflow-y: auto;
-    @include app-scrollbar;
-
-    &--grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
-      align-content: start;
-      gap: 0.375rem;
-    }
-
-    &--list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.125rem;
-    }
-  }
-
-  &__media {
-    position: relative;
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    border-radius: var(--radius-sm);
-  }
-
-  &__media-open {
-    @include control-interactive;
-    display: flex;
-    flex: 1;
-    gap: 0.5rem;
-    min-width: 0;
-    padding: 0.25rem;
-    border: none;
-    border-radius: var(--radius-sm);
-    @include fade-bg(transparent);
-    color: inherit;
-    text-align: left;
-    cursor: grab;
-
-    &:hover {
-      @include fade-bg(var(--surface-hover));
-    }
-  }
-
-  &__media--active &__media-open {
-    @include fade-bg(var(--accent-soft));
-  }
-
-  &__media--active &__media-thumb {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
-  &__media-thumb {
-    position: relative;
-    display: block;
-    flex-shrink: 0;
-    overflow: hidden;
-    border-radius: var(--radius-sm);
-    background: var(--bg-media);
-    aspect-ratio: 16 / 9;
-
-    img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-  &__media--audio &__media-thumb {
-    background: color-mix(in srgb, var(--clip-audio) 14%, var(--bg-media));
-  }
-
-  &__media-wave {
-    position: absolute;
-    inset: 18% 8%;
-    background: var(--clip-audio);
-    mask: var(--waveform-src) center / 100% 100% no-repeat;
-  }
-
-  &__media-kind,
-  &__media-duration,
-  &__media-used {
-    position: absolute;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-xs);
-    color: var(--media-text);
-    pointer-events: none;
-    --icon-size: 0.625rem;
-    --icon-stroke: 1.5px;
-  }
-
-  &__media-kind {
-    top: 0.25rem;
-    left: 0.25rem;
-    width: 1.125rem;
-    height: 1.125rem;
-    background: var(--media-scrim);
-  }
-
-  &__media-duration {
-    right: 0.25rem;
-    bottom: 0.25rem;
-    padding: 0.0625rem 0.25rem;
-    background: var(--media-scrim);
-    font-family: var(--font-mono);
-    font-size: $video-editor-text-3xs;
-    @include tabular-nums;
-  }
-
-  &__media-used {
-    bottom: 0.25rem;
-    left: 0.25rem;
-    width: 1rem;
-    height: 1rem;
-    border-radius: 50%;
-    background: var(--success);
-    color: var(--bg);
-  }
-
-  &__media-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.0625rem;
-    min-width: 0;
-  }
-
-  &__media-name {
-    @include truncate;
-    color: var(--text);
-    font-size: var(--text-xs);
-  }
-
-  &__media-meta {
-    @include truncate;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    @include tabular-nums;
-  }
-
-  // Tiles: the + floats on the picture and shows on hover; the name sits under it.
-  &__media-list--grid &__media-open {
-    flex-direction: column;
-    gap: 0.3125rem;
-  }
-
-  &__media-list--grid &__media-thumb {
-    width: 100%;
-  }
-
-  &__media-list--grid &__media-meta {
-    display: none;
-  }
-
-  // The tooltip wrapper anchors the bubble, so it is what floats on the picture.
-  &__media-list--grid &__media-add {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    opacity: 0;
-    transition:
-      opacity var(--transition),
-      --fade-bg var(--transition);
-  }
-
-  &__media-list--grid &__media:hover &__media-add,
-  &__media-list--grid &__media:focus-within &__media-add {
-    opacity: 1;
-  }
-
-  &__media-list--list &__media-thumb {
-    width: 4rem;
-  }
-
-  &__media-list--list &__media-open {
-    align-items: center;
-  }
-
-  // A row's meta line already says what the badges would.
-  &__media-list--list &__media-kind,
-  &__media-list--list &__media-duration,
-  &__media-list--list &__media-used {
-    display: none;
-  }
-
-  &__media-list--list &__media-add {
-    margin-right: 0.25rem;
-  }
-
-  &__browser-hint,
-  &__browser-note {
-    flex: none;
-    margin: 0;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    --line: var(--leading-normal);
-  }
-
-  &__browser-hint {
-    margin-top: auto;
-    padding-top: 0.25rem;
-    text-align: center;
-  }
-
-  &__project-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-height: 0;
-    margin: 0;
-    padding: 0.125rem;
-    list-style: none;
-    overflow-y: auto;
-    @include app-scrollbar;
-  }
-
-  &__project {
-    @include control-interactive;
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    width: 100%;
-    padding: 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    @include fade-bg(transparent);
-    color: inherit;
-    text-align: left;
-
-    &:hover:not(:disabled) {
-      border-color: var(--accent-border);
-      @include fade-bg(var(--surface-hover));
-    }
-
-    // The open draft is not dimmed: it is the current one, not an unavailable one.
-    &--open,
-    &--open:disabled {
-      border-color: var(--accent-border);
-      @include fade-bg(var(--accent-soft));
-      cursor: default;
-    }
-  }
-
-  &__project-icon {
-    @include flex-center;
-    flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-    @include icon-scope-xs;
-  }
-
-  &__project-badge {
-    margin-left: auto;
-    @include count-pill;
-  }
-
-  // Preview
-  &__stage {
-    position: relative;
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-    padding: 0.75rem;
-    overflow: hidden;
-    background: var(--bg-media);
-  }
-
-  &__canvas-box {
-    position: relative;
-    flex-shrink: 0;
-    box-shadow:
-      0 0 0 1px var(--border),
-      var(--elevation-3);
-  }
-
-  &__canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    background: var(--video-bg);
-  }
-
-  &__guides {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  &__guide {
-    position: absolute;
-    border: 1px dashed var(--media-guide);
-
-    &--action {
-      inset: 5%;
-    }
-
-    &--title {
-      inset: 10%;
-    }
-  }
-
-  &__guide-cross {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 1.25rem;
-    height: 1.25rem;
-    transform: translate(-50%, -50%);
-    background:
-      linear-gradient(var(--media-guide), var(--media-guide)) center / 1px 100% no-repeat,
-      linear-gradient(var(--media-guide), var(--media-guide)) center / 100% 1px no-repeat;
-  }
-
-  &__stage-empty {
-    @include flex-center;
-    position: absolute;
-    inset: 0;
-    padding: 1rem;
-    color: var(--media-text);
-    font-size: var(--text-sm);
-    text-align: center;
-    opacity: 0.55;
-    pointer-events: none;
-  }
-
-  &__source {
-    max-width: 100%;
-    max-height: 100%;
-    background: var(--video-bg);
-    box-shadow: var(--elevation-3);
-  }
-
-  video.video-editor__source {
-    cursor: pointer;
-  }
-
-  &__source-audio {
-    position: relative;
-    width: min(100%, 40rem);
-    height: min(60%, 12rem);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--clip-audio) 8%, var(--bg-elevated));
-  }
-
-  &__source-waveform {
-    position: absolute;
-    inset: 0.75rem;
-    background: var(--clip-audio);
-    mask: var(--waveform-src) center / 100% 100% no-repeat;
-  }
-
-  &__source-audio-head {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    margin-left: -1px;
-    background: var(--playhead);
-  }
-
-  &__stage-note {
-    position: absolute;
-    left: 50%;
-    bottom: 0.5rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.25rem 0.625rem;
-    transform: translateX(-50%);
-    border-radius: var(--radius-pill);
-    background: var(--media-scrim);
-    color: var(--media-text);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-    @include icon-scope-xs;
-
-    &--warning {
-      color: var(--media-warning);
-    }
-  }
-
-  // Scopes sit in the monitor's top-left corner, over the picture they read.
-  &__scopes {
-    position: absolute;
-    top: 0.5rem;
-    left: 0.5rem;
-    z-index: 2;
-    display: flex;
-    gap: 0.375rem;
-    padding: 0.375rem;
-    border: 1px solid var(--media-scrim-border);
-    border-radius: var(--radius-sm);
-    background: var(--media-scrim);
-    pointer-events: none;
-  }
-
-  &__scope {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin: 0;
-
-    canvas {
-      display: block;
-      width: 8rem;
-      height: 4rem;
-      border: 1px solid var(--media-guide);
-      image-rendering: pixelated;
-    }
-
-    figcaption {
-      color: var(--media-text);
-      font-size: $video-editor-text-3xs;
-      white-space: nowrap;
-      @include tabular-nums;
-    }
-  }
-
-  &__scope + &__scope canvas {
-    width: 6rem;
-  }
-
-  &__scopes-note {
-    margin: 0;
-    color: var(--media-warning);
-    font-size: var(--text-xs);
-  }
-
-  &__reference {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-  }
-
-  &__reference-picture {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    user-select: none;
-  }
-
-  &__reference-divider {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 0.75rem;
-    margin-left: -0.375rem;
-    cursor: ew-resize;
-    pointer-events: auto;
-    touch-action: none;
-    --focus-ring-color: var(--media-accent);
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: calc(50% - 1px);
-      width: 2px;
-      background: var(--media-outline);
-      box-shadow: 0 0 0 1px var(--media-scrim);
-    }
-  }
-
-  &__reference-tag {
-    position: absolute;
-    bottom: 0.5rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    // Both tags as tall as the held one with its close button, so the pair lines up.
-    min-height: 1.5rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: var(--radius-pill);
-    background: var(--media-scrim);
-    color: var(--media-text);
-    font-size: $video-editor-text-3xs;
-    pointer-events: auto;
-    --focus-ring-color: var(--media-accent);
-    @include tabular-nums;
-    @include icon-scope-xs;
-
-    &--held {
-      left: 0.5rem;
-      padding-right: 0.125rem;
-    }
-
-    &--live {
-      right: 0.5rem;
-    }
-  }
-
-  &__handles {
-    position: absolute;
-    border: 1px solid var(--media-outline);
-    box-shadow: 0 0 0 1px var(--media-scrim);
-    cursor: move;
-    touch-action: none;
-  }
-
-  &__handle {
-    position: absolute;
-    width: 0.625rem;
-    height: 0.625rem;
-    border: 1px solid var(--media-scrim);
-    border-radius: 2px;
-    background: var(--media-text);
-
-    &--nw {
-      top: -0.3125rem;
-      left: -0.3125rem;
-      cursor: nwse-resize;
-    }
-
-    &--ne {
-      top: -0.3125rem;
-      right: -0.3125rem;
-      cursor: nesw-resize;
-    }
-
-    &--sw {
-      bottom: -0.3125rem;
-      left: -0.3125rem;
-      cursor: nesw-resize;
-    }
-
-    &--se {
-      bottom: -0.3125rem;
-      right: -0.3125rem;
-      cursor: nwse-resize;
-    }
-  }
-
-  &__monitor-controls {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.375rem 0.625rem 0.5rem;
-    border-top: 1px solid var(--border);
-  }
-
-  &__scrubber {
-    width: 100%;
-  }
-
-  &__source-scrub {
-    position: relative;
-    display: flex;
-  }
-
-  &__source-range {
-    position: absolute;
-    top: 50%;
-    height: 0.75rem;
-    transform: translateY(-50%);
-    border: 1px solid var(--accent-border);
-    border-radius: var(--radius-xs);
-    background: var(--accent-soft);
-    pointer-events: none;
-  }
-
-  &__transport {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    // Items keep their own width: the timecode's tooltip centres on its wrapper, which would
-    // otherwise stretch across the whole first column.
-    justify-items: start;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2.5rem;
-  }
-
-  &__transport-buttons {
-    display: flex;
-    align-items: center;
-    gap: 0.125rem;
-  }
-
-  &__transport-gap {
-    width: 1px;
-    height: 1.125rem;
-    margin: 0 0.375rem;
-    background: var(--border);
-  }
-
-  &__mark + &__mark {
-    margin-left: 0.25rem;
-  }
-
-  &__timecode {
-    font-family: var(--font-mono);
-    white-space: nowrap;
-    @include tabular-nums;
-
-    &--current {
-      color: var(--text);
-      font-size: var(--text-sm);
-      font-weight: var(--font-semibold);
-      letter-spacing: 0.02em;
-    }
-
-    &--total {
-      justify-self: end;
-      color: var(--text-subtle);
-      font-size: var(--text-xs);
-    }
-  }
-
-  &__source-still {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    @include icon-scope-xs;
-  }
-
-  // The ways onto the timeline get a row of their own, so they never crowd the transport.
-  &__source-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.375rem 0.75rem;
-    padding-top: 0.375rem;
-    border-top: 1px solid var(--border);
-  }
-
-  &__source-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.375rem;
-    margin-left: auto;
-  }
-
-  &__source-marks {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-
-    b {
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-      font-weight: var(--font-medium);
-      @include tabular-nums;
-    }
-  }
-
-  // Inspector
-  &__inspector-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    @include app-scrollbar;
-  }
-
-  &__inspector-body {
-    display: flex;
-    flex-direction: column;
-  }
-
-  &__clip-header {
-    --kind-color: var(--accent);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.625rem;
-    padding: 0.75rem;
-    border-bottom: 1px solid var(--border);
-
-    &--video {
-      --kind-color: var(--clip-video);
-    }
-
-    &--image {
-      --kind-color: var(--clip-image);
-    }
-
-    &--audio {
-      --kind-color: var(--clip-audio);
-    }
-
-    &--title {
-      --kind-color: var(--clip-title);
-    }
-  }
-
-  &__clip-actions {
-    display: flex;
-    flex: none;
-    gap: 0.125rem;
-  }
-
-  &__clip-icon {
-    @include flex-center;
-    flex-shrink: 0;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--kind-color) 18%, transparent);
-    color: var(--kind-color);
-  }
-
-  &__clip-heading {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-  }
-
-  &__clip-title {
-    margin: 0;
-    @include truncate;
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-  }
-
-  &__clip-meta {
-    margin: 0;
-    @include truncate;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    @include tabular-nums;
-  }
-
-  &__section {
-    border-bottom: 1px solid var(--border);
-  }
-
-  // Sticks while its section scrolls, so a long panel's title and reset stay in reach.
-  &__section-header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    height: 2.25rem;
-    padding: 0 0.5rem 0 0.25rem;
-    background: var(--bg-elevated);
-  }
-
-  // The heading holds the disclosure button, which fills the header row up to the action.
-  &__section-heading,
-  &__subgroup-heading {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    margin: 0;
-  }
-
-  &__section-toggle,
-  &__subgroup-toggle {
-    flex: 1;
-    height: 100%;
-  }
-
-  &__section-toggle {
-    padding: 0 0.375rem;
-  }
-
-  &__section-changed {
-    flex-shrink: 0;
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  &__section-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 0.125rem 0.75rem 0.875rem;
-  }
-
-  // A folding group inside a panel, such as Light in Color.
-  &__subgroup {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border);
-  }
-
-  &__subgroup-header {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    height: 1.25rem;
-  }
-
-  &__subgroup-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  // Stacked: label, typed value, reset and an optional toggle over a full-width track.
-  &__slider {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-    font-size: var(--text-xs);
-
-    &--changed {
-      .video-editor__slider-head label {
-        color: var(--text);
-      }
-
-      .video-editor__slider-value {
-        color: var(--accent);
-      }
-    }
-
-    &--mixed input[type="range"] {
-      opacity: 0.55;
-    }
-  }
-
-  &__slider-head {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-height: 1.5rem;
-
-    label {
-      flex: 1;
-      min-width: 0;
-      @include truncate;
-      color: var(--text-muted);
-      cursor: default;
-      user-select: none;
-    }
-  }
-
-  // Rows without a toggle keep their value in line with the rows that have one.
-  &__section-body:has(.video-editor__key-btn)
-    &__slider-head:not(:has(.video-editor__key-btn))::after {
-    content: "";
-    flex: none;
-    width: 1.25rem;
-  }
-
-  &__slider-value {
-    flex: none;
-    width: 4.25rem;
-    height: 1.375rem;
-    padding: 0 0.3125rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--text-subtle);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    text-align: right;
-    @include tabular-nums;
-    transition: border-color var(--transition);
-
-    &:hover {
-      border-color: var(--border);
-    }
-
-    &:focus {
-      background: color-mix(in srgb, var(--text) 4%, transparent);
-      color: var(--text);
-    }
-
-    &[aria-invalid="true"] {
-      border-color: var(--danger);
-    }
-  }
-
-  // Holds the reset's place while the value rests, so the value never jumps.
-  &__slider-slot {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-
-  &__slider-track {
-    --thumb: 14px;
-    position: relative;
-    display: flex;
-
-    .slider {
-      flex: 1;
-      width: 100%;
-    }
-
-    // The resting point of a control that rests mid-scale, such as Rotation.
-    &--centred::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: calc(var(--thumb) / 2 + var(--origin, 0) * (100% - var(--thumb)));
-      width: 2px;
-      height: 10px;
-      margin-left: -1px;
-      border-radius: 1px;
-      background: color-mix(in srgb, var(--text) 30%, transparent);
-      transform: translateY(-50%);
-      pointer-events: none;
-    }
-  }
-
-  &__slider-pair {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    min-width: 0;
-  }
-
-  &__slider-pair-label {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-  }
-
-  // A cell wraps under its partner before its label would truncate: the minimum fits "Bottom"
-  // beside the value and reset, or "X" beside those and a keyframe diamond.
-  &__slider-pair-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    gap: 0.75rem;
-
-    // Paired values are short percentages, so the field gives its width to the label.
-    .video-editor__slider-value {
-      width: 3rem;
-    }
-  }
-
-  // Accent once a property is animated; filled on a frame that holds a keyframe.
-  &__key-btn {
-    color: var(--text-subtle);
-
-    &--animated,
-    &--on {
-      color: var(--accent);
-    }
-
-    &--on svg {
-      fill: currentColor;
-    }
-  }
-
-  &__keyframe-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    @include editor-well;
-
-    .video-editor__easing-select {
-      flex: none;
-      width: 6.5rem;
-    }
-  }
-
-  // The clip's length with its keyframes on it; the margin keeps end diamonds inside.
-  &__keyframe-strip {
-    position: relative;
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 2rem;
-    height: 1.25rem;
-    margin: 0 0.375rem;
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      right: 0;
-      left: 0;
-      height: 1px;
-      background: var(--border);
-    }
-  }
-
-  &__keyframe-playhead {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    margin-left: -0.5px;
-    background: var(--playhead);
-    pointer-events: none;
-  }
-
-  &__keyframe-dot {
-    position: absolute;
-    top: 50%;
-    width: 0.5rem;
-    height: 0.5rem;
-    padding: 0;
-    border: 1px solid var(--accent);
-    background: var(--bg-elevated);
-    transform: translate(-50%, -50%) rotate(45deg);
-    cursor: pointer;
-    @include focus-ring-detached;
-
-    &:hover,
-    &--here {
-      background: var(--accent);
-    }
-  }
-
-  &__field {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-
-    &--stacked {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.375rem;
-      margin-bottom: -0.25rem;
-    }
-  }
-
-  &__textarea {
-    width: 100%;
-    padding: 0.375rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--text) 4%, transparent);
-    color: var(--text);
-    @include inherit-font;
-    font-size: var(--text-xs);
-    resize: vertical;
-  }
-
-  &__swatches {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  &__swatch {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.25rem 0.5rem 0.25rem 0.25rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    cursor: pointer;
-
-    input {
-      width: 1.375rem;
-      height: 1.375rem;
-      padding: 0;
-      border: 0;
-      border-radius: var(--radius-xs);
-      background: none;
-      cursor: pointer;
-
-      &::-webkit-color-swatch-wrapper {
-        padding: 0;
-      }
-
-      &::-webkit-color-swatch {
-        border: 1px solid var(--border);
-        border-radius: var(--radius-xs);
-      }
-
-      &::-moz-color-swatch {
-        border: 1px solid var(--border);
-        border-radius: var(--radius-xs);
-      }
-    }
-  }
-
-  // The wand leads the Color section: one button, then its amount once it has read the clip.
-  &__auto {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding-bottom: 0.625rem;
-    border-bottom: 1px solid var(--border);
-  }
-
-  &__auto-btn {
-    align-self: flex-start;
-  }
-
-  &__font {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  &__font-row {
-    display: flex;
-    gap: 0.375rem;
-  }
-
-  &__font-menu {
-    flex: 1;
-    min-width: 0;
-  }
-
-  // A listbox trigger, as tall as the sm style select beside it.
-  &__font-trigger {
-    height: var(--control-height-sm);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    color: var(--text);
-    font-size: var(--text-xs);
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    width: 100%;
-    padding: 0 0.5rem 0 0.625rem;
-    text-align: left;
-    cursor: pointer;
-    transition: border-color var(--transition);
-    @include icon-scope-xs;
-
-    &:hover,
-    &[aria-expanded="true"] {
-      border-color: var(--accent-border);
-    }
-
-    > .lucide {
-      flex-shrink: 0;
-      color: var(--text-subtle);
-    }
-  }
-
-  &__font-name {
-    flex: 1;
-    min-width: 0;
-    @include truncate;
-    font-size: var(--text-sm);
-  }
-
-  &__font-style {
-    flex-shrink: 0;
-    width: auto;
-    max-width: 45%;
-  }
-
-  &__font-missing {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-    margin: 0;
-    color: var(--warning);
-    font-size: var(--text-2xs);
-    --line: var(--leading-normal);
-    @include icon-scope-xs;
-
-    .lucide {
-      margin-top: 0.0625rem;
-    }
-  }
-
-  &__font-panel {
-    @include dropdown-menu-surface(17rem);
-    gap: 0.375rem;
-    width: 17rem;
-    overflow: hidden;
-  }
-
-  &__font-list {
-    max-height: 18rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    overflow-y: auto;
-    @include app-scrollbar;
-  }
-
-  &__font-option {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    min-height: 2rem;
-    padding: 0 0.5rem 0 0.25rem;
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    cursor: pointer;
-
-    &--active {
-      background: var(--accent-soft);
-    }
-  }
-
-  &__font-check {
-    display: inline-flex;
-    flex-shrink: 0;
-    justify-content: center;
-    width: 1rem;
-    color: var(--accent);
-    @include icon-scope-xs;
-  }
-
-  &__font-label {
-    flex: 1;
-    min-width: 0;
-    @include truncate;
-    font-size: var(--text-base);
-    --line: 1.3em;
-  }
-
-  &__font-count {
-    flex-shrink: 0;
-    color: var(--text-subtle);
-    font-size: var(--text-2xs);
-    @include tabular-nums;
-  }
-
-  &__font-empty {
-    padding: 0.75rem 0.5rem;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-  }
-
-  &__hint {
-    margin: 0;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    --line: 1.45em;
-  }
-
-  &__inspector-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-  }
-
-  &__project-card {
-    margin: 0.75rem;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--text) 3%, transparent);
-  }
-
-  &__project-card-title {
-    display: block;
-    margin-bottom: 0.625rem;
-    @include truncate;
-    font-size: var(--text-sm);
-    font-weight: var(--font-semibold);
-  }
-
-  &__facts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.625rem;
-    margin: 0;
-
-    dt {
-      @include section-label;
-      font-size: $video-editor-text-3xs;
-    }
-
-    dd {
-      margin: 0.25rem 0 0;
-      color: var(--text);
-      font-size: var(--text-xs);
-      @include tabular-nums;
-    }
-  }
-
-  &__facts-seconds {
-    display: block;
-    margin-top: 0.125rem;
-    color: var(--text-subtle);
-  }
-
-  &__inspector-empty {
-    margin: 0;
-    padding: 0 0.75rem 0.75rem;
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    --line: var(--leading-normal);
-  }
-
-  &__quick-keys {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4375rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-
-    li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      color: var(--text-muted);
-      font-size: var(--text-xs);
-    }
-  }
-
-  &__quick-keys-caps {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.25rem;
-  }
-
-  &__quick-keys-action {
-    display: inline-flex;
-    align-items: baseline;
-  }
-
-  // Timeline panel
-  &__toolbar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.375rem;
-    height: 2.75rem;
-    padding: 0 0.375rem;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
-    @include app-scrollbar;
-  }
-
-  &__tool-group {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.125rem;
-    padding-right: 0.375rem;
-    border-right: 1px solid var(--border);
-
-    &--tools {
-      padding: 0.125rem;
-      border-right: 0;
-      @include editor-well;
-    }
-  }
-
-  &__zoom-group {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.125rem;
-    padding-left: 0.375rem;
-    border-left: 1px solid var(--border);
-  }
-
-  &__zoom {
-    width: 6.5rem;
-  }
-
-  &__range-chip {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.5rem;
-    height: 1.625rem;
-    padding: 0 0.125rem 0 0.625rem;
-    border: 1px solid var(--accent-border);
-    border-radius: var(--radius-pill);
-    @include fade-bg(var(--accent-soft));
-    color: var(--accent);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-  }
-
-  &__range-times {
-    font-family: var(--font-mono);
-    @include tabular-nums;
-  }
-
-  &__range-length {
-    color: var(--text-muted);
-    @include tabular-nums;
-  }
-
-  &__range-locked {
-    color: var(--warning);
-    font-weight: var(--font-semibold);
-  }
-
-  &__timeline-body {
-    position: relative;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  &__toast {
-    position: absolute;
-    top: 0.5rem;
-    left: 50%;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    max-width: min(40rem, calc(100% - 2rem));
-    margin: 0;
-    padding: 0.375rem 0.375rem 0.375rem 0.75rem;
-    transform: translateX(-50%);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    color: var(--text);
-    font-size: var(--text-xs);
-    --line: var(--leading-snug);
-    box-shadow: var(--elevation-3);
-    @include icon-scope-xs;
-
-    > .lucide {
-      color: var(--text-muted);
-    }
-
-    &--warning {
-      border-color: var(--warning-border);
-      > .lucide {
-        color: var(--warning);
-      }
-    }
-
-    &--error {
-      border-color: var(--danger-border);
-      > .lucide {
-        color: var(--danger);
-      }
-    }
-  }
-
-  &__issues {
-    display: flex;
-    flex: none;
-    align-items: flex-start;
-    gap: 0.5rem;
-    max-height: 7.5rem;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--warning-border);
-    color: var(--warning);
-    font-size: var(--text-xs);
-    @include fade-bg(var(--warning-soft));
-    @include icon-scope-xs;
-    @include app-scrollbar;
-
-    > .lucide {
-      margin-top: 0.125rem;
-    }
-  }
-
-  &__issues-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-    min-width: 0;
-  }
-
-  &__issues-title {
-    margin: 0;
-    font-weight: var(--font-semibold);
-  }
-
-  &__issue {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--text);
-  }
-
-  &__relink {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  &__relink-select {
-    width: auto;
-  }
-}
-
-.video-timeline {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-
-  &__drag-error {
-    position: absolute;
-    top: 0.5rem;
-    left: 50%;
-    z-index: 20;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin: 0;
-    padding: 0.3125rem 0.75rem;
-    transform: translateX(-50%);
-    border: 1px solid var(--danger-border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-card);
-    color: var(--danger);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-    box-shadow: var(--elevation-3);
-    pointer-events: none;
-    @include icon-scope-xs;
-  }
-
-  &__scroll {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    @include app-scrollbar;
-  }
-
-  &__grid {
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--track-header-width) auto;
-    grid-template-rows: $ruler-height auto;
-    min-width: 100%;
-    min-height: 100%;
-  }
-
-  // Sticky layers, bottom to top: lanes and their marks, the ruler, the headers, the corner.
-  &__corner {
-    position: sticky;
-    top: 0;
-    left: 0;
-    z-index: 8;
-    display: flex;
-    align-items: center;
-    padding: 0 0.75rem;
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-elevated);
-  }
-
-  &__timecode {
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    letter-spacing: 0.02em;
-    @include tabular-nums;
-  }
-
-  &__ruler {
-    --tick: color-mix(in srgb, var(--text) 22%, transparent);
-    position: sticky;
-    top: 0;
-    z-index: 6;
-    height: $ruler-height;
-    border-bottom: 1px solid var(--border);
-    background:
-      linear-gradient(to right, var(--tick) 1px, transparent 1px) var(--timeline-origin) 100% /
-        var(--minor-tick) 0.3125rem repeat-x,
-      var(--bg-elevated);
-    cursor: ew-resize;
-  }
-
-  &__tick {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    padding: 0.25rem 0 0 0.5rem;
-    border-left: 1px solid var(--tick);
-    color: var(--text-subtle);
-    font-family: var(--font-mono);
-    font-size: $video-editor-text-3xs;
-    --line: 1em;
-    white-space: nowrap;
-    pointer-events: none;
-    @include tabular-nums;
-  }
-
-  &__ruler-range {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    border-bottom: 2px solid var(--accent);
-    background: var(--accent-soft);
-    pointer-events: none;
-
-    &--in {
-      border-bottom: 0;
-      border-left: 2px solid var(--accent);
-    }
-  }
-
-  // A marker is a flag hanging from the ruler's top, with a line down through the lanes.
-  &__marker {
-    position: absolute;
-    top: 0;
-    z-index: 1;
-    width: 0.625rem;
-    height: 0.75rem;
-    margin-left: -0.3125rem;
-    padding: 0;
-    border: 0;
-    background: var(--marker);
-    clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
-    cursor: pointer;
-  }
-
-  &__marker-note {
-    display: block;
-    color: var(--text-muted);
-  }
-
-  &__marker-line {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 2;
-    width: 0;
-    border-left: 1px dashed color-mix(in srgb, var(--marker) 70%, transparent);
-    pointer-events: none;
-  }
-
-  &__marquee {
-    position: absolute;
-    z-index: 5;
-    border: 1px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    pointer-events: none;
-  }
-
-  &__playhead-head {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 1;
-    width: 0;
-    pointer-events: none;
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: -0.40625rem;
-      width: 0.8125rem;
-      height: 1rem;
-      background: var(--playhead);
-      clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
-    }
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 0.875rem;
-      bottom: 0;
-      left: -1px;
-      width: 2px;
-      background: var(--playhead);
-    }
-  }
-
-  &__headers {
-    position: sticky;
-    left: 0;
-    z-index: 7;
-    border-right: 1px solid var(--border);
-    background: var(--bg-elevated);
-  }
-
-  &__header {
-    --track-color: var(--clip-video);
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.1875rem;
-    padding: 0.25rem 0.375rem 0.25rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-
-    &::before {
-      content: "";
-      position: absolute;
-      top: 0.375rem;
-      bottom: 0.375rem;
-      left: 0;
-      width: 3px;
-      border-radius: 0 2px 2px 0;
-      background: var(--track-color);
-    }
-
-    &--audio {
-      --track-color: var(--clip-audio);
-      background: color-mix(in srgb, var(--clip-audio) 3%, transparent);
-    }
-
-    &--divided {
-      border-top: 2px solid color-mix(in srgb, var(--text) 12%, transparent);
-    }
-
-    &--locked::before {
-      opacity: 0.4;
-    }
-
-    // One row: fold, name and toggles. Reordering and removal wait until it is expanded.
-    &--collapsed {
-      flex-direction: row;
-      align-items: center;
-      padding-block: 0;
-
-      &::before {
-        top: 0.25rem;
-        bottom: 0.25rem;
-      }
-    }
-  }
-
-  &__header--collapsed &__header-row {
-    flex: 1;
-  }
-
-  &__header--collapsed &__header-manage {
-    display: none;
-  }
-
-  &__header-row {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-  }
-
-  &__name {
-    flex: 1;
-    min-width: 0;
-    padding: 0 0.25rem;
-    border: none;
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--text-xs);
-    font-weight: var(--font-semibold);
-    text-align: left;
-    cursor: text;
-    @include truncate;
-    @include focus-ring-detached;
-  }
-
-  &__name-input {
-    flex: 1;
-    min-width: 0;
-    height: 1.25rem;
-    padding: 0 0.25rem;
-    border: 1px solid var(--accent-border);
-    border-radius: var(--radius-xs);
-    background: var(--bg);
-    color: var(--text);
-    font-size: var(--text-xs);
-  }
-
-  &__header-manage,
-  &__header-toggles {
-    display: flex;
-    flex-shrink: 0;
-    gap: 0.125rem;
-  }
-
-  // Ordering and removal stay out of sight until the header is pointed at or tabbed into.
-  &__header-manage {
-    opacity: 0;
-    transition: opacity var(--transition);
-  }
-
-  &__header:hover &__header-manage,
-  &__header:focus-within &__header-manage {
-    opacity: 1;
-  }
-
-  &__header-toggles {
-    padding-left: 0.125rem;
-  }
-
-  &__header--collapsed &__header-toggles {
-    padding-left: 0;
-  }
-
-  &__fold {
-    margin-left: -0.25rem;
-  }
-
-  // Pressed toggles say what they do: mute in red, solo in amber, hide and lock in grey.
-  &__toggle[aria-pressed="true"],
-  &__toggle[aria-pressed="true"]:hover:not(:disabled) {
-    color: var(--text);
-    @include fade-bg(color-mix(in srgb, var(--text) 14%, transparent));
-  }
-
-  &__toggle--mute[aria-pressed="true"],
-  &__toggle--mute[aria-pressed="true"]:hover:not(:disabled),
-  &__toggle--hide[aria-pressed="true"],
-  &__toggle--hide[aria-pressed="true"]:hover:not(:disabled) {
-    color: var(--danger);
-    @include fade-bg(var(--danger-soft));
-  }
-
-  &__toggle--solo[aria-pressed="true"],
-  &__toggle--solo[aria-pressed="true"]:hover:not(:disabled) {
-    color: var(--warning);
-    @include fade-bg(var(--warning-border));
-  }
-
-  &__lanes {
-    position: relative;
-    touch-action: none;
-
-    &--blade {
-      cursor: crosshair;
-
-      .video-timeline__clip {
-        cursor: crosshair;
-      }
-    }
-
-    &--range {
-      cursor: text;
-
-      .video-timeline__clip {
-        cursor: text;
-      }
-    }
-
-    &--blade .video-timeline__trim,
-    &--range .video-timeline__trim {
-      display: none;
-    }
-
-    // An edge shows which trim the tool will make.
-    &--ripple .video-timeline__trim::after {
-      background: var(--accent);
-    }
-
-    &--roll .video-timeline__trim::after {
-      background: var(--snap-line);
-    }
-  }
-
-  &__lane {
-    position: relative;
-    border-bottom: 1px solid var(--border);
-
-    &--audio {
-      background: color-mix(in srgb, var(--clip-audio) 3%, transparent);
-    }
-
-    &--divided {
-      border-top: 2px solid color-mix(in srgb, var(--text) 12%, transparent);
-    }
-
-    // A 12 px tile repeated, not one gradient across the lane: at full zoom a lane is tens of
-    // thousands of pixels wide, and Chrome draws a gradient that large blurred and stepped.
-    &--locked {
-      background-image: linear-gradient(
-        -45deg,
-        var(--border) 0 12%,
-        transparent 12% 50%,
-        var(--border) 50% 62%,
-        transparent 62%
-      );
-      background-size: 12px 12px;
-
-      .video-timeline__clip {
-        cursor: not-allowed;
-      }
-    }
-
-    &--hidden .video-timeline__clip,
-    &--muted .video-timeline__clip {
-      opacity: 0.45;
-    }
-
-    &--drop {
-      background: var(--accent-soft);
-      box-shadow: inset 0 0 0 1px var(--accent-border);
-    }
-  }
-
-  // A pill, so it reads over the lane lines wherever the middle of the tracks falls.
-  &__empty {
-    position: absolute;
-    top: 50%;
-    left: 1.5rem;
-    margin: 0;
-    padding: 0.375rem 0.875rem;
-    transform: translateY(-50%);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-elevated);
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-    pointer-events: none;
-  }
-
-  &__clip {
-    --clip-color: var(--clip-video);
-    position: absolute;
-    top: $lane-inset;
-    bottom: $lane-inset;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--clip-color) 60%, transparent);
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--clip-color) 20%, var(--bg-elevated));
-    cursor: grab;
-    user-select: none;
-
-    &:active {
-      cursor: grabbing;
-    }
-
-    &--image {
-      --clip-color: var(--clip-image);
-    }
-
-    &--audio {
-      --clip-color: var(--clip-audio);
-    }
-
-    &--title {
-      --clip-color: var(--clip-title);
-    }
-
-    // No transition: a selection that fades swaps text and fill and blinks on the way.
-    &--selected {
-      z-index: 1;
-      border-color: var(--clip-color);
-      box-shadow:
-        0 0 0 1px var(--clip-color),
-        0 0 0 3px color-mix(in srgb, var(--clip-color) 35%, transparent);
-
-      .video-timeline__clip-head {
-        background: var(--clip-color);
-        color: var(--bg);
-      }
-    }
-
-    &--invalid {
-      border-color: var(--danger);
-      box-shadow: 0 0 0 2px var(--danger);
-    }
-
-    &--missing {
-      --clip-color: var(--danger);
-      border-style: dashed;
-      // Tiled like a locked lane's stripes, so a long clip stays sharp at full zoom.
-      background: linear-gradient(
-          -45deg,
-          var(--danger-soft) 0 25%,
-          transparent 25% 50%,
-          var(--danger-soft) 50% 75%,
-          transparent 75%
-        )
-        0 0 / 16px 16px;
-    }
-
-    &--narrow .video-timeline__clip-head {
-      visibility: hidden;
-    }
-  }
-
-  &__clip-head {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 0.25rem;
-    height: $clip-head-height;
-    padding: 0 0.375rem;
-    background: color-mix(in srgb, var(--clip-color) 36%, var(--bg-elevated));
-    color: var(--text);
-    font-size: var(--text-2xs);
-    font-weight: var(--font-medium);
-    --line: 1em;
-    pointer-events: none;
-  }
-
-  &__clip-icon {
-    @include icon-size(0.625rem, 1.5px);
-  }
-
-  &__clip-label {
-    min-width: 0;
-    @include truncate;
-  }
-
-  &__clip-speed {
-    flex-shrink: 0;
-    margin-left: auto;
-    padding: 0.0625rem 0.25rem;
-    border-radius: var(--radius-xs);
-    background: var(--media-scrim);
-    color: var(--media-warning);
-    font-size: $video-editor-text-3xs;
-    font-weight: var(--font-semibold);
-    @include tabular-nums;
-  }
-
-  &__clip-body {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    pointer-events: none;
-  }
-
-  &__clip-text {
-    display: block;
+    max-width: 12rem;
+    margin-left: 0.125rem;
     padding: 0.1875rem 0.375rem;
-    @include truncate;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-  }
-
-  &__filmstrip,
-  &__waveform {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  &__filmstrip {
-    background-repeat: no-repeat;
-    opacity: 0.9;
-
-    &--still {
-      background-size: auto 100%;
-      background-repeat: repeat-x;
-    }
-  }
-
-  &__waveform {
-    inset: 2px 0;
-    background: var(--clip-color);
-    opacity: 0.85;
-    mask-repeat: no-repeat;
-    -webkit-mask-repeat: no-repeat;
-  }
-
-  // A fade is drawn as the ramp it is: dark above the line it rises or falls along.
-  &__fade {
-    position: absolute;
-    top: $clip-head-height;
-    bottom: 0;
-    pointer-events: none;
-
-    &--in {
-      left: 0;
-      background: linear-gradient(
-        to top left,
-        transparent calc(50% - 0.5px),
-        var(--media-outline) calc(50% - 0.5px) calc(50% + 0.5px),
-        var(--media-scrim) calc(50% + 0.5px)
-      );
-    }
-
-    &--out {
-      right: 0;
-      background: linear-gradient(
-        to top right,
-        transparent calc(50% - 0.5px),
-        var(--media-outline) calc(50% - 0.5px) calc(50% + 0.5px),
-        var(--media-scrim) calc(50% + 0.5px)
-      );
-    }
-  }
-
-  &__trim {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    z-index: 2;
-    width: 8px;
-    cursor: ew-resize;
-
-    &::after {
-      content: "";
-      position: absolute;
-      top: 3px;
-      bottom: 3px;
-      width: 3px;
-      border-radius: var(--radius-pill);
-      background: var(--text);
-      opacity: 0;
-      transition: opacity var(--transition);
-    }
-
-    &--start {
-      left: 0;
-
-      &::after {
-        left: 2px;
-      }
-    }
-
-    &--end {
-      right: 0;
-
-      &::after {
-        right: 2px;
-      }
-    }
-  }
-
-  &__clip:hover &__trim::after {
-    opacity: 0.35;
-  }
-
-  &__clip &__trim:hover::after {
-    opacity: 1;
-  }
-
-  // A keyframe's diamond sits on the clip's lower edge; the inspector edits it.
-  &__keyframe {
-    position: absolute;
-    bottom: 3px;
-    z-index: 1;
-    width: 7px;
-    height: 7px;
-    margin-left: -3.5px;
-    border: 1px solid var(--media-outline);
-    background: var(--clip-color);
-    transform: rotate(45deg);
-    pointer-events: none;
-  }
-
-  &__envelope {
-    position: absolute;
-    top: $clip-head-height;
-    left: 0;
-    width: 100%;
-    height: calc(100% - #{$clip-head-height});
-    overflow: visible;
-    pointer-events: none;
-
-    polyline {
-      fill: none;
-      stroke: var(--text);
-      stroke-width: 1.5;
-    }
-  }
-
-  // Overlapping sound cross-fades; the mark only shows where.
-  &__crossfade {
-    position: absolute;
-    top: $lane-inset;
-    bottom: $lane-inset;
-    z-index: 2;
-    border-radius: var(--radius-xs);
-    background: $transition-cross;
-    pointer-events: none;
-  }
-
-  &__dissolve {
-    position: absolute;
-    top: $lane-inset;
-    bottom: $lane-inset;
-    z-index: 2;
-    padding: 0;
-    border: 1px solid var(--media-outline);
-    border-radius: var(--radius-xs);
-    background: $transition-cross, var(--media-scrim);
-    cursor: pointer;
-
-    &--selected {
-      border-color: var(--text);
-      box-shadow: 0 0 0 2px var(--accent);
-    }
-  }
-
-  &__range {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    z-index: 3;
-    border-right: 1px solid var(--accent);
-    border-left: 1px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    pointer-events: none;
-  }
-
-  &__snap,
-  &__drop-line,
-  &__blade,
-  &__playhead {
-    position: absolute;
-    left: 0;
-    pointer-events: none;
-  }
-
-  &__snap {
-    top: 0;
-    bottom: 0;
-    z-index: 4;
-    width: 1px;
-    background: var(--snap-line);
-    box-shadow: 0 0 6px var(--snap-line);
-  }
-
-  &__drop-line {
-    z-index: 4;
-    width: 2px;
-    margin-left: -1px;
-    border-radius: 1px;
-    background: var(--accent);
-  }
-
-  &__blade {
-    display: none;
-    z-index: 4;
-    width: 0;
-    border-left: 1px dashed var(--text);
-  }
-
-  &__playhead {
-    top: 0;
-    bottom: 0;
-    z-index: 5;
-    width: 2px;
-    margin-left: -1px;
-    background: var(--playhead);
-  }
-}
-
-.video-export-dialog {
-  &__name {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-
-    .text-input {
-      flex: 1;
-    }
-  }
-
-  &__suffix {
-    color: var(--text-subtle);
-    font-size: var(--text-sm);
-  }
-
-  &__summary {
-    margin: 0.25rem 0 0;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    @include tabular-nums;
-  }
-}
-
-.video-settings-dialog {
-  // Presets above the fields they fill: the aspect spans the swap column, so Resolution sits
-  // over Height and Frame rate over the rate.
-  &__grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 0.5rem;
-    row-gap: 0.75rem;
-    @include form-field;
-
-    // The grid keeps the dialog's rhythm above it; its own rows are spaced by the gap.
-    .field {
-      margin-top: 0;
-    }
-
-    .text-input {
-      @include tabular-nums;
-      text-align: right;
-    }
-  }
-
-  &__aspect {
-    grid-column: span 2;
-  }
-
-  // Centred on the inputs beside it, below their labels.
-  &__swap {
-    align-self: end;
-    margin-bottom: 0.75rem;
-  }
-
-  &__background {
-    width: max-content;
-    @include tabular-nums;
-  }
-
-  &__summary {
-    margin: 0.875rem 0 0;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    @include tabular-nums;
-  }
-}
-
-// Timeline monitor: the right end of the transport, and what it reports about the preview.
-.video-editor__transport-end {
-  display: flex;
-  justify-self: end;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.video-editor__meter {
-  @include control-interactive;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.125rem 0.25rem;
-  border: none;
-  border-radius: var(--radius-xs);
-  @include fade-bg(transparent);
-  color: var(--text-subtle);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  @include tabular-nums;
-
-  &--hot {
-    color: var(--warning);
-  }
-
-  &--clip {
-    color: var(--danger);
-    font-weight: var(--font-semibold);
-  }
-}
-
-.video-editor__meter-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 3.5rem;
-}
-
-.video-editor__meter-track {
-  position: relative;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 1px;
-  background: var(--border);
-}
-
-.video-editor__meter-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0%;
-  background: linear-gradient(
-    to right,
-    var(--success) 0 80%,
-    var(--warning) 80% 95%,
-    var(--danger) 95% 100%
-  );
-  background-size: 3.5rem 100%;
-}
-
-.video-editor__meter-value {
-  min-width: 2.25rem;
-  text-align: right;
-}
-
-.video-editor__preview-size {
-  overflow: hidden;
-  color: var(--text-subtle);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  @include tabular-nums;
-
-  &--reduced {
-    color: var(--text-muted);
-  }
-}
-
-.video-editor__rendered-frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--video-bg);
-}
-
-.video-editor__rendered-bar {
-  position: absolute;
-  top: 0.5rem;
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.125rem 0.25rem 0.125rem 0.625rem;
-  transform: translateX(-50%);
-  border-radius: var(--radius-pill);
-  background: var(--media-scrim);
-  color: var(--media-text);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  @include icon-scope-xs;
-}
-
-.video-editor__issues--preview {
-  border-top: 1px solid var(--warning-border);
-}
-
-.video-editor__export-level {
-  color: var(--text-muted);
-  font-size: var(--text-2xs);
-  @include truncate;
-  @include tabular-nums;
-
-  &--clipped {
-    color: var(--danger);
-  }
-}
-
-// Each choice's label sits beside its tiles, not above them: a line saved per group keeps the
-// whole dialog on screen without scrolling.
-.video-export-dialog__choices {
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  column-gap: 0.75rem;
-  row-gap: 0.5rem;
-  align-items: center;
-  margin-top: 1.125rem;
-
-  // Each field's label and tiles join the grid; the label is centred on its row of tiles.
-  .field {
-    display: contents;
-  }
-
-  .field__label {
-    margin: 0;
-  }
-}
-
-.video-export-dialog__sound-hint {
-  grid-column: 2;
-  margin: -0.25rem 0 0;
-}
-
-// The version list is the dialog's only scroller; the name field stays put.
-.dialog__panel.video-versions-dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: min(88vh, 44rem);
-  overflow: hidden;
-}
-
-.video-versions-dialog {
-  &__body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  &__save {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-
-    .text-input {
-      flex: 1;
-    }
-  }
-
-  &__history-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    margin: 1.75rem 0 0.625rem;
-  }
-
-  &__heading {
-    @include form-label;
-    margin: 0;
-  }
-
-  &__heading-hint {
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-  }
-
-  &__list {
-    @include app-scrollbar;
-    flex: 1;
-    min-height: 8rem;
-    margin: 0;
-    padding: 0 0 0.375rem;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-soft);
-    list-style: none;
-  }
-
-  &__day-list {
-    margin: 0;
-    padding: 0 0.375rem;
-    list-style: none;
-  }
-
-  // Sticky, so a long run of checkpoints never loses which day it belongs to.
-  &__day-label {
-    @include section-label;
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    padding: 0.875rem 0.875rem 0.5rem;
-    background: var(--bg-soft);
-  }
-
-  &__row {
-    display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr) auto var(--control-height-xs);
-    align-items: center;
-    gap: 0.75rem;
-    min-height: 3.25rem;
-    padding: 0.5rem;
+    border: 0;
     border-radius: var(--radius-sm);
     @include fade-bg(transparent);
-    transition: --fade-bg var(--transition);
+    color: var(--text-subtle);
+    @include inherit-font;
+    font-size: var(--text-sm);
+    @include truncate;
 
-    &:hover,
-    &:focus-within {
+    &:hover {
+      color: var(--text);
       @include fade-bg(var(--surface-hover));
     }
   }
 
-  &__kind {
+  &__crumb-sep {
+    flex: none;
     @include icon-size-xs;
     color: var(--text-subtle);
   }
 
-  &__row--named &__kind {
-    color: var(--accent);
-  }
-
-  &__text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1875rem;
-    min-width: 0;
-  }
-
   &__name {
-    @include truncate;
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-    font-weight: var(--font-medium);
-  }
-
-  &__row--named &__name {
-    color: var(--text);
-    font-weight: var(--font-semibold);
-  }
-
-  &__meta {
-    color: var(--text-subtle);
-    font-size: var(--text-xs);
-    @include tabular-nums;
-  }
-
-  &__delete {
-    grid-column: 4;
-  }
-}
-
-// Exact entry: a time typed in the format the editor shows, or a value such as a speed.
-.video-editor__timecode-field,
-.video-editor__value-field {
-  width: 8.5rem;
-  height: var(--control-height-xs);
-  padding: 0 0.375rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  text-align: right;
-  @include tabular-nums;
-
-  &[aria-invalid="true"] {
-    border-color: var(--danger);
-  }
-
-  // The playhead's own time reads as the transport's readout until it is edited.
-  &.video-editor__timecode--current {
-    width: 7.5rem;
-    border-color: transparent;
+    flex: 0 1 auto;
+    min-width: 2.5rem;
+    height: var(--control-height-xs);
+    padding: 0 0.375rem;
+    border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
-    font-size: var(--text-sm);
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-md);
     font-weight: var(--font-semibold);
-    text-align: left;
+    font-stretch: var(--width-wide);
+    text-overflow: ellipsis;
+    // As wide as its text; `size` stands in for browsers without it.
+    field-sizing: content;
 
     &:hover {
-      border-color: var(--border);
+      background: var(--surface-hover);
+    }
+
+    &:focus {
+      background: var(--caption-input-bg);
+    }
+  }
+
+  &__save {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.3125rem;
+    margin-left: 0.625rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    @include icon-scope-xs;
+
+    &--failed {
+      color: var(--danger);
+    }
+  }
+
+  &__save-label {
+    min-width: 2.375rem;
+  }
+
+  &__monitor-switch .segmented__option {
+    display: block;
+    min-width: 5.375rem;
+    max-width: 11.875rem;
+    --line: calc(var(--segmented-height) - 2 * var(--segmented-inset));
+    text-align: center;
+    @include truncate;
+  }
+
+  // Ink while its panel is open; the accent is for tools that change something.
+  &__panel-toggles {
+    display: flex;
+    gap: 0.125rem;
+
+    .icon-button {
+      color: var(--text);
+    }
+
+    .video-editor__panel-off:not(:hover) {
+      color: var(--text-subtle);
+    }
+  }
+
+  &__problems {
+    @include fade-bg(var(--warning-soft));
+  }
+
+  @container video-editor-topbar (max-width: 1000px) {
+    &__folder,
+    &__crumb-sep,
+    &__save:not(#{&}__save--failed) &__save-label,
+    &__problems-rest {
+      display: none;
+    }
+
+    &__save {
+      margin-left: 0.375rem;
+    }
+  }
+
+  @container video-editor-topbar (max-width: 760px) {
+    &__monitor-switch .segmented__option {
+      min-width: 0;
+      max-width: 6.5rem;
+    }
+  }
+
+  @container video-editor-topbar (max-width: #{$phone}) {
+    &__monitor-switch,
+    &__save:not(#{&}__save--failed),
+    .activity-button {
+      display: none;
+    }
+  }
+
+  @media (max-width: $phone) {
+    &__topbar {
+      grid-template-columns: minmax(0, 1fr) 0 auto;
+      gap: 0.375rem;
+      padding: 0 0.5rem;
+    }
+
+    &__name {
+      font-size: var(--text-sm);
+    }
+
+    // The arrow alone, so that the project's name keeps its room.
+    &__export-label {
+      display: none;
     }
   }
 }
 
-.video-editor__timing {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
+// Status bar
 
-.video-editor__grades {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  margin-bottom: 0.5rem;
-}
+.video-editor {
+  &__say {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    min-width: 0;
+    height: 21px;
+    margin: 0 0 0 -0.25rem;
+    padding: 0 0.5rem 0 0.25rem;
+    border-radius: var(--radius-xs);
+    @include icon-scope-xs;
 
-.video-editor__grades-row {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  width: 100%;
-}
+    &--info {
+      color: var(--text);
+    }
 
-.video-editor__grades-select,
-.video-editor__grades-name {
-  flex: 1;
-  min-width: 0;
-}
+    &--warning {
+      background: var(--warning-soft);
+      color: var(--warning);
+    }
 
-.video-editor__hint--error {
-  color: var(--danger);
-}
+    &--error {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+  }
 
-.video-editor__attribute-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
+  &__say-text {
+    @include truncate;
+  }
 
-.tooltip__bubble.video-editor__source-tip {
-  max-width: 18rem;
-  text-align: left;
-}
+  &__exporting {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: var(--text-muted);
 
-// Markers listed in the inspector: a dot to jump, the time, the name, and a note below.
-.video-editor__markers {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+    strong {
+      min-width: 0;
+      @include truncate;
+      color: var(--text);
+      font-weight: var(--font-label);
+    }
 
-.video-editor__marker {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
+    .button {
+      height: 21px;
+    }
+  }
 
-.video-editor__marker-head {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-
-  .video-editor__timecode-field {
+  &__measured {
     flex: none;
-    width: 6.75rem;
+  }
+
+  @media (max-width: $phone) {
+    &__measured,
+    &__status .status-bar__svc {
+      display: none;
+    }
   }
 }
 
-.video-editor__marker-go {
-  flex: none;
-  width: 0.75rem;
-  height: 0.75rem;
-  padding: 0;
-  border: 0;
-  background: var(--marker);
-  clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
-  cursor: pointer;
-}
-
-.video-editor__marker--current .video-editor__marker-go {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-
-.video-editor__marker-name,
-.video-editor__marker-note {
-  min-width: 0;
-  height: var(--control-height-xs);
-  padding: 0 0.375rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text);
-  @include inherit-font;
-  font-size: var(--text-xs);
-}
-
-.video-editor__marker-name {
-  flex: 1;
-}
-
-.video-editor__marker-note {
-  margin-left: 1rem;
-  color: var(--text-muted);
-}
-
-.video-editor__marker-filter {
-  margin-bottom: 0.5rem;
+.video-editor {
+  // A time typed in the format the editor shows, or a value such as a speed.
+  &__timecode-field {
+    min-width: 0;
+    width: 5.5rem;
+    height: var(--control-height-xs);
+    padding: 0 0.375rem;
+    @include video-editor-quiet-input;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    @include tabular-nums;
+  }
 }

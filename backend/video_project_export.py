@@ -22,8 +22,8 @@ from captions import caption_path_for
 from constants import (
     GALLERY_EXTENSIONS,
     VIDEO_PROJECT_EXPORT_EXTENSION,
-    VIDEO_PROJECT_EXPORT_TAG,
     VIDEO_PROJECT_EXPORT_TEMP_SUFFIX,
+    VIDEO_PROJECT_RANGE_EXPORT_TAG,
 )
 from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import FfmpegCancelled, run_ffmpeg
@@ -72,8 +72,6 @@ EXPORT_TIMEOUT_SECONDS = 6 * 3600
 EVENT_MIN_INTERVAL_SECONDS = 0.25
 #: Finished exports kept for a tab that comes back to ask how they went.
 MAX_FINISHED_EXPORTS = 20
-#: Added to the default name of an export of a span, so it is not taken for the whole edit.
-RANGE_EXPORT_TAG = "-range"
 
 _UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -92,12 +90,25 @@ def sanitize_output_stem(requested: str, fallback: str) -> str:
     return stem.strip(" .") or fallback
 
 
-def default_output_stem(project: VideoProject) -> str:
-    initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
-    base = (
-        Path(initial.name).stem if initial is not None else sanitize_output_stem(project.name, "")
-    )
-    return f"{base or 'video'}{VIDEO_PROJECT_EXPORT_TAG}"
+def default_output_stem(project: VideoProject, span: VideoProjectExportSpan | None) -> str:
+    """The project's name; a part says so, or it would be taken for the whole edit."""
+    stem = sanitize_output_stem(project.name, "video")
+    return stem + VIDEO_PROJECT_RANGE_EXPORT_TAG if span else stem
+
+
+def finished_notice(state: VideoProjectExportState) -> tuple[str, NotificationVariant]:
+    """How a finished export is announced: with its measured sound, a clipped one as a warning."""
+    message = f"Exported {state.output_name}"
+    if state.true_peak_db is None:
+        return message, "success"
+    if state.true_peak_db >= 0:
+        return (
+            f"{message}. Its sound peaks at {state.true_peak_db:+.1f} dB and can distort: "
+            "limit the peaks, or lower a track.",
+            "warning",
+        )
+    loudness = "" if state.loudness_lufs is None else f"{state.loudness_lufs:.1f} LUFS, "
+    return f"{message}. {loudness}peak {state.true_peak_db:.1f} dB", "success"
 
 
 def name_is_taken(folder: Path, name: str, reserved: set[str]) -> bool:
@@ -180,8 +191,7 @@ class ExportManager:
             raise ValueError("The timeline is empty, so there is nothing to export")
         check_sources(folder, project)
 
-        fallback = default_output_stem(project) + (RANGE_EXPORT_TAG if span else "")
-        stem = sanitize_output_stem(project.export.filename, fallback)
+        stem = sanitize_output_stem(project.export.filename, default_output_stem(project, span))
         with self._lock:
             sweep_export_leftovers(folder, self._running_outputs())
             reserved = {
@@ -238,15 +248,6 @@ class ExportManager:
         record.cancel.set()
         return record.state.model_copy()
 
-    def dismiss(self, export_id: str) -> bool:
-        """Forget a finished export; a running one has to be cancelled first."""
-        with self._lock:
-            record = self._exports.get(export_id)
-            if record is None or record.state.status == "running":
-                return False
-            del self._exports[export_id]
-            return True
-
     def _prune_finished(self) -> None:
         finished = [r for r in self._exports.values() if r.state.status != "running"]
         finished.sort(key=lambda r: r.state.started_at)
@@ -275,7 +276,7 @@ class ExportManager:
         name = record.state.output_name
         outcome: tuple[str, NotificationVariant] | None = None
         if status == "completed":
-            outcome = (f"Exported {name}", "success")
+            outcome = finished_notice(record.state)
         elif status == "failed":
             outcome = (f"Export of {name} failed: {error}", "danger")
         if outcome is not None:

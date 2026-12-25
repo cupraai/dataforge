@@ -1,4 +1,4 @@
-"""Timeline pictures in tiles: frame strips and per-channel waveforms, cached by stat."""
+"""Timeline pictures in tiles: frame strips and waveforms, cached by stat."""
 
 from __future__ import annotations
 
@@ -137,12 +137,18 @@ def waveform_command(
     duration: float,
     width: int,
     height: int = WAVEFORM_HEIGHT,
+    *,
+    combined: bool = False,
 ) -> list[str]:
-    """White on clear, used as a mask; mono draws one lane, wider two; padded past the end."""
+    """White on clear, used as a mask; padded past the end.
+
+    One lane per channel, of at most two; ``combined`` draws them over one another instead.
+    """
+    split = 0 if combined else 1
     graph = (
         "[0:a:0]aformat=channel_layouts=mono|stereo,"
         f"atrim=duration={duration:.6f},apad=whole_dur={duration:.6f},"
-        f"showwavespic=s={width}x{height}:split_channels=1:colors=white:scale=sqrt,"
+        f"showwavespic=s={width}x{height}:split_channels={split}:colors=white:scale=sqrt,"
         "format=yuva420p[wave]"
     )
     seek = ["-ss", f"{start:.6f}"] if start > 0 else []
@@ -179,15 +185,20 @@ def waveform(
     duration: float,
     width: int,
     height: int = WAVEFORM_HEIGHT,
+    *,
+    combined: bool = False,
 ) -> Path:
     width = max(WAVEFORM_MIN_WIDTH, min(WAVEFORM_MAX_WIDTH, width))
     height = max(WAVEFORM_MIN_HEIGHT, min(WAVEFORM_MAX_HEIGHT, height))
     duration = max(WAVEFORM_MIN_SECONDS, duration)
-    destination = cache_path(source, "waveform", f"{start:.6f}", f"{duration:.6f}", width, height)
+    kind = "waveform-combined" if combined else "waveform"
+    destination = cache_path(source, kind, f"{start:.6f}", f"{duration:.6f}", width, height)
     return cached_render(
         destination,
         lambda partial: run_ffmpeg(
-            waveform_command(executable, source, partial, start, duration, width, height),
+            waveform_command(
+                executable, source, partial, start, duration, width, height, combined=combined
+            ),
             timeout=TIMELINE_MEDIA_TIMEOUT_SECONDS,
         ),
     )

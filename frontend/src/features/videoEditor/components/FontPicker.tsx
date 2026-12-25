@@ -1,7 +1,7 @@
 import { Select } from "@/shared/ui/Select";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { useEffect, useId, useMemo, useRef, type CSSProperties } from "react";
-import { iconCheck, iconChevronDown, iconTriangleAlert } from "@/shared/icons";
+import { iconCheck, iconChevronsUpDown, iconTriangleAlert } from "@/shared/icons";
 import { useSearchPopup } from "@/shared/hooks/useSearchPopup";
 import { classNames } from "@/shared/lib/classNames";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
@@ -141,7 +141,7 @@ function FamilyMenu({
         <span className="video-editor__font-name" style={familyStyle(value)}>
           {value ?? DEFAULT_LABEL}
         </span>
-        <Icon icon={iconChevronDown} />
+        <Icon icon={iconChevronsUpDown} />
       </button>
       <AnchoredLayer
         anchorRef={rootRef}

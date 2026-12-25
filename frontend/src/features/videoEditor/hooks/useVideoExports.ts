@@ -4,7 +4,6 @@ import { useOptionalServerEvent } from "@/shared/events/serverEvents";
 import type { VideoProjectExportState } from "@/shared/types";
 import {
   cancelVideoProjectExport,
-  dismissVideoProjectExport,
   listVideoProjectExports,
 } from "@/features/videoEditor/api/videoProjects";
 
@@ -70,15 +69,5 @@ export function useVideoExports() {
     [track],
   );
 
-  const dismiss = useCallback(
-    async (id: string) => {
-      queryClient.setQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY, (current) =>
-        (current ?? []).filter((item) => item.id !== id),
-      );
-      await dismissVideoProjectExport(id);
-    },
-    [queryClient],
-  );
-
-  return { exports: query.data ?? NO_EXPORTS, track, cancel, dismiss };
+  return { exports: query.data ?? NO_EXPORTS, track, cancel };
 }

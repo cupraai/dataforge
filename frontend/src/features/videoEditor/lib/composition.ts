@@ -246,6 +246,25 @@ export function croppedSize(project: Project, clip: Clip): Size {
   };
 }
 
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Where the whole file lies around the part a crop leaves of it, in canvas pixels. */
+export function wholeFileBox(project: Project, clip: Clip, time: number): Box {
+  const { centerX, centerY, width, height } = placement(project, clip, time);
+  const crop = clip.crop ?? { x: 0, y: 0, width: 1, height: 1 };
+  const whole = { width: width / crop.width, height: height / crop.height };
+  return {
+    left: centerX - width / 2 - crop.x * whole.width,
+    top: centerY - height / 2 - crop.y * whole.height,
+    ...whole,
+  };
+}
+
 export interface Placement {
   /** Center of the layer in canvas pixels. */
   centerX: number;

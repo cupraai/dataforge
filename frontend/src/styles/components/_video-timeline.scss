@@ -1,0 +1,1266 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+// The timeline: its tools, the ruler, the track headers, and the clips on their tracks.
+
+$ruler-height: 42px;
+$ruler-tick-height: 23px;
+/// `CLIP_INSET_PX` in `TimelineClip.tsx` is what these leave of a lane.
+$clip-top: 3px;
+$clip-bottom: 2px;
+
+// A fade over pictures, which are as dark or bright in either theme.
+$fade-shade: color-mix(in srgb, var(--media-halo) 78%, transparent);
+$fade-line: color-mix(in srgb, var(--media-text) 80%, transparent);
+
+// A thin X where two sounds cross.
+$crossfade-lines:
+  linear-gradient(
+    to top right,
+    transparent calc(50% - 0.6px),
+    var(--text-muted) calc(50% - 0.6px) calc(50% + 0.6px),
+    transparent calc(50% + 0.6px)
+  ),
+  linear-gradient(
+    to bottom right,
+    transparent calc(50% - 0.6px),
+    var(--text-muted) calc(50% - 0.6px) calc(50% + 0.6px),
+    transparent calc(50% + 0.6px)
+  );
+
+/// A fade is the ramp it is: shaded beyond the line it rises or falls along.
+@mixin fade-ramp($direction, $shade, $line) {
+  background: linear-gradient(
+    to $direction,
+    $shade calc(50% - 0.5px),
+    $line calc(50% - 0.5px) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+
+/// A thin strip to grab, with a wider reach.
+@mixin edge-grip($width: 9px) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: $width;
+  cursor: ew-resize;
+}
+
+.video-timeline {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+
+  // A size container of its own, so that what is inside can leave for want of room.
+  &__tools {
+    flex: none;
+    border-bottom: 1px solid var(--border);
+    container: video-timeline-tools / inline-size;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.1875rem;
+    height: calc(2.625rem - 1px);
+    padding: 0 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    > * {
+      flex: none;
+    }
+  }
+
+  &__divider {
+    width: 1px;
+    height: 1.25rem;
+    margin: 0 0.3125rem;
+    background: var(--border);
+  }
+
+  &__edges {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: 0.625rem;
+  }
+
+  &__edges-label {
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+  }
+
+  &__named-tool {
+    padding: 0 0.5625rem 0 0.4375rem;
+  }
+
+  // Around a button that opens a menu, which would else stand on a line of text.
+  &__menu {
+    display: flex;
+  }
+
+  &__tools-room {
+    flex: 1 1 0;
+  }
+
+  &__zoom {
+    display: flex;
+    align-items: center;
+    width: 8.875rem;
+
+    .slider {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  @container video-timeline-tools (max-width: 1060px) {
+    &__tool-label {
+      display: none;
+    }
+
+    &__named-tool {
+      width: var(--control-height);
+      justify-content: center;
+      padding: 0;
+    }
+  }
+
+  @container video-timeline-tools (max-width: 800px) {
+    &__edges-label,
+    &__zoom .slider {
+      display: none;
+    }
+
+    &__zoom {
+      width: auto;
+    }
+  }
+}
+
+// Ruler and headers
+.video-timeline {
+  &__scroll {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    @include app-scrollbar;
+  }
+
+  &__grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--track-header-width) auto;
+    grid-template-rows: $ruler-height auto;
+    min-height: 100%;
+  }
+
+  // Sticky layers, bottom to top: lanes and their marks, the ruler, the headers, the corner.
+  &__corner {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 9;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__ruler {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+    cursor: ew-resize;
+    touch-action: none;
+    @include focus-ring-none;
+  }
+
+  &__ticks {
+    position: relative;
+    height: calc($ruler-height - 1px);
+    overflow: hidden;
+    background: linear-gradient(to right, var(--border-strong) 1px, transparent 1px)
+      var(--timeline-origin) calc($ruler-tick-height - 5px) / var(--minor-tick) 5px repeat-x;
+  }
+
+  &__tick {
+    position: absolute;
+    top: 0;
+    height: $ruler-tick-height;
+    padding: 0.125rem 0 0 0.3125rem;
+    border-left: 1px solid var(--border-strong);
+    color: var(--text-subtle);
+    font-size: var(--text-2xs);
+    --line: 0.875rem;
+    white-space: nowrap;
+    pointer-events: none;
+    @include tabular-nums;
+  }
+
+  // Time after the last clip.
+  &__after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--surface-hover);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  // A flag with its name, as wide as the next one leaves room for.
+  &__marker {
+    position: absolute;
+    bottom: 1px;
+    display: flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 0.375rem 0 0.25rem;
+    overflow: hidden;
+    border: 0;
+    border-left: 3px solid var(--marker);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    background: transparent;
+    color: var(--text-muted);
+    @include inherit-font;
+    font-size: var(--text-2xs);
+    cursor: pointer;
+    touch-action: none;
+
+    span {
+      @include truncate;
+    }
+
+    &:hover {
+      background: var(--fill-2);
+      color: var(--text);
+    }
+  }
+
+  &__ruler-range {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    height: $ruler-tick-height;
+    background: var(--accent-soft);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  &__range-edge {
+    @include edge-grip;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 3px;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    &--start {
+      left: -4px;
+    }
+
+    &--end {
+      right: -4px;
+    }
+  }
+
+  &__range-length {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 15px;
+    margin-top: -3px;
+    padding: 0 0.125rem 0 0.375rem;
+    border-radius: var(--radius-xs);
+    background: var(--bg-elevated);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    white-space: nowrap;
+    @include tabular-nums;
+
+    button {
+      @include inline-flex-center;
+      width: 15px;
+      height: 15px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-xs);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      @include icon-scope-xs;
+
+      &:hover {
+        background: var(--accent-soft);
+      }
+    }
+  }
+
+  &__knob {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    width: 0;
+    height: $ruler-height;
+    pointer-events: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 5px;
+      left: -6px;
+      width: 12px;
+      height: 13px;
+      border-radius: var(--radius-xs) var(--radius-xs) var(--radius-sm) var(--radius-sm);
+      background: var(--text);
+      box-shadow: 0 0 0 1.5px var(--bg-elevated);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 16px auto 0 -1px;
+      width: 2px;
+      background: var(--text);
+    }
+  }
+
+  &__headers {
+    position: sticky;
+    left: 0;
+    z-index: 8;
+    border-right: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  &__header {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 0.3125rem 0 0.25rem;
+    border-bottom: 1px solid var(--border);
+    cursor: grab;
+    touch-action: none;
+
+    &:active {
+      cursor: grabbing;
+    }
+
+    &--divided {
+      box-shadow: 0 -1px 0 var(--border-strong);
+    }
+
+    .icon-button {
+      width: 1.375rem;
+      height: 1.25rem;
+      border-radius: var(--radius-xs);
+    }
+
+    .video-timeline__fold,
+    .video-timeline__flag {
+      width: 1.125rem;
+    }
+
+    .video-timeline__more:not(:hover, [aria-expanded="true"]) {
+      color: var(--text-subtle);
+    }
+
+    // Its arrow says whether it is open.
+    .video-timeline__fold:not(:hover) {
+      background: transparent;
+      color: var(--text-subtle);
+    }
+  }
+
+  &__header-row {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 1.375rem;
+  }
+
+  &__header-room {
+    flex: 1;
+  }
+
+  &__track-name {
+    min-width: 0;
+    @include truncate;
+    font-size: var(--text-sm);
+    font-weight: var(--font-label);
+    cursor: text;
+  }
+
+  &__header--quiet &__track-name {
+    color: var(--text-subtle);
+  }
+
+  &__name-input {
+    width: 5rem;
+    height: 1.25rem;
+    padding: 0 0.25rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--caption-input-bg);
+    color: var(--text);
+    @include inherit-font;
+    font-size: var(--text-sm);
+  }
+
+  // What is not as usual: speech, no sync lock, or a lock, which is also the way to undo it.
+  &__flag {
+    @include flex-center;
+    flex: none;
+    width: 1.125rem;
+    height: 1.25rem;
+    margin-left: 0.125rem;
+    color: var(--text-subtle);
+    @include icon-scope-xs;
+
+    &--locked,
+    &--locked:hover:not(:disabled) {
+      color: var(--warning);
+    }
+  }
+
+  &__switch {
+    @include flex-center;
+    flex: none;
+    width: 1.375rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    @include control-interactive;
+    @include fade-bg(transparent);
+    color: var(--text-subtle);
+    @include inherit-font;
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+
+    &:hover {
+      color: var(--text);
+      @include fade-bg(var(--fill-2));
+    }
+
+    &--off[aria-pressed="true"],
+    &--off[aria-pressed="true"]:hover:not(:disabled) {
+      color: var(--warning);
+      @include fade-bg(var(--warning-soft));
+    }
+
+    &--solo[aria-pressed="true"] {
+      color: var(--accent-ink);
+      @include fade-bg(var(--accent-soft));
+    }
+  }
+
+  // The level's own track shows how loud the track is right now.
+  &__level {
+    --slider-thumb: 12px;
+    position: relative;
+    height: 0.875rem;
+    margin: 0 0.375rem 0 1.25rem;
+
+    .slider {
+      --slider-rest: transparent;
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 0.875rem;
+
+      &::-webkit-slider-runnable-track {
+        background: transparent;
+      }
+
+      &::-moz-range-track {
+        background: transparent;
+      }
+
+      &::-webkit-slider-thumb {
+        width: 4px;
+        border-radius: 2px;
+        box-shadow: 0 0 0 2px var(--bg-elevated);
+      }
+
+      &::-moz-range-thumb {
+        width: 4px;
+        border-radius: 2px;
+        box-shadow: 0 0 0 2px var(--bg-elevated);
+      }
+    }
+  }
+
+  &__level-bar {
+    position: absolute;
+    inset: 5px 0;
+    border-radius: 2px;
+    background: linear-gradient(
+      to right,
+      var(--clip-audio) calc(var(--level, 0) * 100%),
+      var(--fill-3) 0
+    );
+  }
+}
+
+// Lanes and clips
+.video-timeline {
+  &__lanes {
+    position: relative;
+    touch-action: none;
+    user-select: none;
+  }
+
+  &__lane {
+    position: absolute;
+    right: 0;
+    left: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--lane);
+
+    &--divided {
+      box-shadow: 0 -1px 0 var(--border-strong);
+    }
+
+    // A 12 px tile repeated, not one gradient across the lane: at full zoom a lane is tens of
+    // thousands of pixels wide, and Chrome draws a gradient that large blurred and stepped.
+    &--locked {
+      background-image: linear-gradient(
+        -45deg,
+        var(--surface-hover) 0 25%,
+        transparent 25% 50%,
+        var(--surface-hover) 50% 75%,
+        transparent 75%
+      );
+      background-size: 12px 12px;
+    }
+
+    &--quiet .video-timeline__clip {
+      opacity: 0.38;
+    }
+  }
+
+  &__empty {
+    position: absolute;
+    top: 50%;
+    left: 1.5rem;
+    margin: 0;
+    transform: translateY(-50%);
+    color: var(--text-subtle);
+    font-size: var(--text-sm);
+    pointer-events: none;
+  }
+
+  // A layer of its own: what is on a clip never covers the dissolve that lies over two of them.
+  &__clip {
+    position: absolute;
+    top: $clip-top;
+    bottom: $clip-bottom;
+    z-index: 1;
+
+    &--selected {
+      z-index: 2;
+    }
+  }
+
+  &__face {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    background: var(--fill-2);
+    cursor: grab;
+    @include focus-ring-overlay($z-index: 5);
+
+    // The edge lies over the pictures; a chosen clip's ring has a gap that shows on any of them.
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px var(--clip-edge);
+      pointer-events: none;
+    }
+  }
+
+  &__clip--audio &__face {
+    background: var(--clip-audio-soft);
+  }
+
+  &__clip--title &__face {
+    background: var(--clip-title-soft);
+  }
+
+  &__clip:hover &__face::after {
+    box-shadow: inset 0 0 0 1px var(--clip-edge-strong);
+  }
+
+  &__clip--mate &__face::after {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent);
+  }
+
+  &__clip--missing &__face {
+    // Tiled like a locked lane's stripes, so a long clip stays sharp at full zoom.
+    background: linear-gradient(
+        -45deg,
+        var(--warning-soft) 0 25%,
+        transparent 25% 50%,
+        var(--warning-soft) 50% 75%,
+        transparent 75%
+      )
+      0 0 / 16px 16px;
+    color: var(--warning);
+
+    &::after {
+      box-shadow: inset 0 0 0 1px var(--attn);
+    }
+  }
+
+  // Last of the edges, so it holds on every kind of clip.
+  &__clip--selected &__face::after,
+  &__clip--selected:hover &__face::after {
+    box-shadow:
+      inset 0 0 0 2px var(--accent),
+      inset 0 0 0 3px var(--clip-ring-gap);
+  }
+
+  &__lane--locked &__face {
+    cursor: not-allowed;
+  }
+
+  &__film,
+  &__wave {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  // One picture of several frames, told apart by a thin line before each.
+  &__film {
+    background:
+      linear-gradient(
+          to right,
+          color-mix(in srgb, var(--media-halo) 35%, transparent) 1px,
+          transparent 1px
+        )
+        0 0 / calc(100% / var(--frames, 1)) 100% repeat-x,
+      var(--film) 0 0 / 100% 100% no-repeat;
+
+    &--still {
+      width: 100%;
+      background: var(--film) 0 0 / auto 100% repeat-x;
+    }
+  }
+
+  &__label {
+    position: absolute;
+    inset: 4px 5px auto;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: var(--text-2xs);
+    --line: 1rem;
+    pointer-events: none;
+    @include icon-scope-xs;
+
+    > .lucide {
+      flex: none;
+    }
+  }
+
+  // Clear of the fade grips in the corners.
+  &__clip--wide &__label {
+    inset-inline: 16px;
+  }
+
+  &__name {
+    min-width: 0;
+    @include truncate;
+    font-weight: var(--font-medium);
+  }
+
+  &__clip:is(&__clip--video, &__clip--image) &__name,
+  &__speed {
+    padding: 0 0.3125rem;
+    border-radius: var(--radius-xs);
+    background: var(--media-scrim);
+    color: var(--media-text);
+  }
+
+  &__speed {
+    flex: none;
+    font-weight: var(--font-semibold);
+    @include tabular-nums;
+  }
+
+  &__clip--audio &__name {
+    margin-left: -2px;
+    padding: 0 0.3125rem;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--clip-audio-soft) 82%, transparent);
+  }
+
+  &__clip--title &__label .lucide {
+    color: var(--clip-title);
+  }
+
+  &__clip.video-timeline__clip--missing &__name {
+    background: none;
+    color: inherit;
+  }
+
+  &__fade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    pointer-events: none;
+
+    &--in {
+      left: 0;
+      @include fade-ramp(bottom right, $fade-shade, $fade-line);
+    }
+
+    &--out {
+      right: 0;
+      @include fade-ramp(bottom left, $fade-shade, $fade-line);
+    }
+  }
+
+  // The grounds of sound and titles follow the theme, so what lies on them does too.
+  &__clip:is(&__clip--audio, &__clip--title) &__fade {
+    &--in {
+      @include fade-ramp(bottom right, var(--clip-fade), var(--clip-fade-line));
+    }
+
+    &--out {
+      @include fade-ramp(bottom left, var(--clip-fade), var(--clip-fade-line));
+    }
+  }
+}
+
+// What can be dragged on a clip: shown on the clip pointed at, or once it is chosen.
+.video-timeline {
+  &__fade-grip {
+    position: absolute;
+    top: 0;
+    z-index: 6;
+    width: 18px;
+    height: 16px;
+    margin-left: -9px;
+    cursor: ew-resize;
+    opacity: 0;
+    @include focus-ring-none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 5px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--on-accent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--media-halo) 70%, transparent);
+    }
+
+    &:focus-visible {
+      opacity: 1;
+
+      &::after {
+        background: var(--accent);
+      }
+    }
+
+    &--in {
+      transform: translateX(8px);
+    }
+
+    &--out {
+      transform: translateX(-8px);
+    }
+  }
+
+  &__clip:hover &__fade-grip,
+  &__clip--selected.video-timeline__clip--wide &__fade-grip {
+    opacity: 1;
+  }
+
+  &__volume {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+
+    polyline {
+      fill: none;
+      stroke: var(--text);
+      stroke-width: 1.5;
+    }
+  }
+
+  &__clip:hover &__volume,
+  &__clip--selected &__volume,
+  &__clip:has(.video-timeline__key) &__volume {
+    opacity: 0.9;
+  }
+
+  &__volume-grip {
+    position: absolute;
+    right: 12px;
+    left: 12px;
+    z-index: 4;
+    height: 11px;
+    margin-top: -5px;
+    border-radius: var(--radius-xs);
+    cursor: ns-resize;
+  }
+
+  &__key {
+    position: absolute;
+    bottom: 4px;
+    z-index: 5;
+    width: 7px;
+    height: 7px;
+    margin-left: -3.5px;
+    background: var(--on-accent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--media-halo) 75%, transparent);
+    transform: rotate(45deg);
+    cursor: pointer;
+    @include focus-ring-none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+
+    &:focus-visible {
+      background: var(--accent);
+    }
+  }
+
+  &__edge {
+    @include edge-grip;
+    z-index: 5;
+    @include focus-ring-none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 25%;
+      bottom: 25%;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--on-accent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--media-halo) 50%, transparent);
+      opacity: 0;
+    }
+
+    &--start {
+      left: 0;
+
+      &::after {
+        left: 3px;
+      }
+    }
+
+    &--end {
+      right: 0;
+
+      &::after {
+        right: 3px;
+      }
+    }
+
+    &:focus-visible::after {
+      background: var(--accent);
+      opacity: 1;
+    }
+  }
+
+  &__clip--small &__edge {
+    width: 5px;
+  }
+
+  &__clip:hover &__edge::after {
+    opacity: 0.55;
+  }
+
+  &__clip &__edge:hover::after {
+    opacity: 1;
+  }
+
+  // An edge that takes others along says so in the color of what is about to change.
+  &__lanes--together &__edge:hover::after {
+    background: var(--accent);
+  }
+
+  &__lanes--blade,
+  &__lanes--blade &__face {
+    cursor: crosshair;
+  }
+
+  &__lanes--range,
+  &__lanes--range &__face {
+    cursor: text;
+  }
+
+  &__lanes:is(&__lanes--blade, &__lanes--range)
+    :is(
+      .video-timeline__edge,
+      .video-timeline__fade-grip,
+      .video-timeline__key,
+      .video-timeline__volume-grip
+    ) {
+    display: none;
+  }
+
+  &__lanes:is(&__lanes--blade, &__lanes--range) &__dissolve {
+    pointer-events: none;
+  }
+
+  &__lanes--dragging {
+    cursor: grabbing;
+
+    .video-timeline__face {
+      cursor: inherit;
+    }
+
+    .video-timeline__fade-grip {
+      opacity: 0;
+    }
+  }
+
+  &__crossfade {
+    position: absolute;
+    top: $clip-top;
+    bottom: $clip-bottom;
+    z-index: 2;
+    background: $crossfade-lines;
+    opacity: 0.8;
+    pointer-events: none;
+  }
+
+  &__dissolve {
+    position: absolute;
+    top: $clip-top;
+    bottom: $clip-bottom;
+    z-index: 3;
+
+    button {
+      @include flex-center;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-xs);
+      background: linear-gradient(
+        to top right,
+        var(--media-scrim) calc(50% - 0.6px),
+        var(--media-text) calc(50% - 0.6px) calc(50% + 0.6px),
+        color-mix(in srgb, var(--media-scrim) 40%, transparent) calc(50% + 0.6px)
+      );
+      box-shadow: inset 0 0 0 1px var(--media-outline);
+      color: var(--media-text);
+      cursor: pointer;
+      @include icon-scope-sm;
+
+      .lucide {
+        box-sizing: content-box;
+        padding: 2px;
+        border-radius: var(--radius-xs);
+        background: var(--media-scrim);
+      }
+    }
+
+    &--selected button {
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+  }
+
+  &__dissolve-edge {
+    @include edge-grip(7px);
+
+    &--start {
+      left: -3px;
+    }
+
+    &--end {
+      right: -3px;
+    }
+  }
+}
+
+// Marks over the lanes
+.video-timeline {
+  &__gap,
+  &__ghost {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border: 0 solid transparent;
+    border-width: $clip-top 0 $clip-bottom;
+    background: var(--accent-soft) padding-box;
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    pointer-events: none;
+    @include tabular-nums;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-xs);
+      box-shadow: inset 0 0 0 1.5px var(--accent);
+    }
+  }
+
+  &__gap {
+    z-index: 1;
+  }
+
+  &__ghost {
+    z-index: 5;
+
+    &--refused {
+      background-color: var(--warning-soft);
+
+      &::after {
+        box-shadow: inset 0 0 0 1.5px var(--attn);
+      }
+    }
+  }
+
+  &__range,
+  &__marker-line,
+  &__snap,
+  &__playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+
+  &__range {
+    z-index: 4;
+    background: var(--accent-soft);
+    box-shadow:
+      inset 1px 0 0 var(--accent),
+      inset -1px 0 0 var(--accent);
+  }
+
+  &__marker-line {
+    z-index: 1;
+    width: 1px;
+    background: color-mix(in srgb, var(--marker) 60%, transparent);
+  }
+
+  &__marquee {
+    position: absolute;
+    z-index: 6;
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    pointer-events: none;
+  }
+
+  &__snap {
+    z-index: 6;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--accent);
+  }
+
+  &__blade {
+    display: none;
+    position: absolute;
+    z-index: 6;
+    width: 0;
+    border-left: 1.5px dashed var(--text);
+    pointer-events: none;
+  }
+
+  &__playhead {
+    left: -1px;
+    z-index: 5;
+    width: 2px;
+    background: var(--text);
+    box-shadow: 0 0 0 1px var(--clip-ring-gap);
+  }
+
+  // Beside the pointer while something is dragged.
+  &__note {
+    position: fixed;
+    z-index: $z-index-anchored;
+    max-width: 18rem;
+    margin: 0;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    color: var(--on-ink);
+    font-size: var(--text-xs);
+    --line: 1rem;
+    white-space: pre-wrap;
+    pointer-events: none;
+    @include tabular-nums;
+
+    &--refused {
+      background: var(--warning);
+    }
+  }
+
+  &__menu-anchor {
+    position: fixed;
+    width: 0;
+    height: 0;
+  }
+}
+
+// The level of the mix, beside the tracks.
+.video-editor {
+  &__meters {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3125rem;
+    width: 2.875rem;
+    padding: 0.375rem 0;
+    border-left: 1px solid var(--border);
+  }
+
+  &__peak {
+    @include control-interactive;
+    min-width: 2.375rem;
+    height: 1.125rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    @include fade-bg(transparent);
+    color: var(--text-subtle);
+    @include inherit-font;
+    font-size: var(--text-2xs);
+    --line: 1.125rem;
+    text-align: center;
+    @include tabular-nums;
+
+    &:hover {
+      @include fade-bg(var(--surface-hover));
+    }
+
+    &--hot {
+      color: var(--warning);
+    }
+
+    &--clip {
+      color: var(--danger);
+      @include fade-bg(var(--danger-soft));
+    }
+  }
+
+  &__meter {
+    position: relative;
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    min-height: 0;
+    padding-right: 0.9375rem;
+  }
+
+  // The whole scale is always there; the level uncovers as much of its colors as it reaches.
+  &__meter-bar {
+    position: relative;
+    width: 6px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--fill-2);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        var(--clip-audio) 0 78%,
+        var(--attn) 78% 97%,
+        var(--bad) 97%
+      );
+      clip-path: inset(calc((1 - var(--level, 0)) * 100%) 0 0 0);
+    }
+  }
+
+  &__meter-scale {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      position: absolute;
+      margin-top: -5px;
+      color: var(--text-subtle);
+      font-size: var(--text-2xs);
+      --line: 10px;
+      @include tabular-nums;
+    }
+
+    li:first-child {
+      margin-top: 0;
+    }
+  }
+}
+
+// On a phone the names alone say which track is which.
+@media (max-width: 640px) {
+  .video-timeline {
+    &__header {
+      align-items: center;
+      padding: 0 0.125rem;
+    }
+
+    &__header-row > :not(.tooltip, .video-timeline__name-input),
+    &__header-row > .tooltip:not(:has(.video-timeline__track-name)),
+    &__level {
+      display: none;
+    }
+
+    &__track-name {
+      max-width: 2.5rem;
+      font-size: var(--text-2xs);
+    }
+  }
+
+  .video-editor__meters {
+    display: none;
+  }
+}
+
+// A finger needs taller tools, and the bar has to hold them.
+@media (pointer: coarse) {
+  .video-timeline__toolbar {
+    height: 3rem;
+  }
+}

@@ -143,6 +143,22 @@
     border-top: 1px solid var(--border);
   }
 
+  // What the buttons beside it will do, or why they cannot yet.
+  &__footnote {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    margin-right: auto;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    @include tabular-nums;
+
+    &--error {
+      color: var(--danger);
+    }
+  }
+
   @media (max-width: 720px) {
     align-items: flex-end;
     padding: 1.5rem 0 0;
@@ -233,8 +249,18 @@
 }
 
 // Standard width for forms and secondary dialogs.
-.dialog__panel:is(.video-export-dialog, .video-settings-dialog, .video-versions-dialog) {
+.dialog__panel:is(
+  .video-settings-dialog,
+  .video-versions-dialog,
+  .video-projects-dialog,
+  .video-files-dialog
+) {
   width: min($dialog-width-md, 100%);
+}
+
+// A form beside a picture of what it makes.
+.dialog__panel.video-export-dialog {
+  width: min($dialog-width-picture, 100%);
 }
 
 // One level of folders: the way up on top, then the folder itself and those in it.
@@ -411,6 +437,15 @@
 .dialog__panel.shortcuts-dialog {
   width: min(70rem, 100%);
   max-height: min(53.75rem, 100%);
+}
+
+// One place's keys fit two columns.
+.dialog__panel.shortcuts-dialog--place {
+  width: min(52rem, 100%);
+
+  .shortcuts-dialog__groups {
+    columns: 2 15.625rem;
+  }
 }
 
 .shortcuts-dialog {

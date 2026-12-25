@@ -286,14 +286,26 @@ export const SHORTCUTS = {
   },
   editorGoToStart: { group: "videoEditor", label: "Go to the start", chords: [{ key: "Home" }] },
   editorGoToEnd: { group: "videoEditor", label: "Go to the end", chords: [{ key: "End" }] },
+  editorShuttleBack: {
+    group: "videoEditor",
+    label: "Play backward, faster with each press",
+    chords: [{ key: "j" }],
+  },
+  editorStop: { group: "videoEditor", label: "Stop", chords: [{ key: "k" }] },
+  editorShuttleForward: {
+    group: "videoEditor",
+    label: "Play forward, faster with each press",
+    chords: [{ key: "l" }],
+  },
+  editorFullScreen: { group: "videoEditor", label: "Full screen", chords: [{ key: "f" }] },
   editorPreviousEdit: {
     group: "videoEditor",
-    label: "Jump to the previous clip edge",
+    label: "Jump to the previous cut",
     chords: [{ key: "ArrowUp" }],
   },
   editorNextEdit: {
     group: "videoEditor",
-    label: "Jump to the next clip edge",
+    label: "Jump to the next cut",
     chords: [{ key: "ArrowDown" }],
   },
   editorMarkIn: {
@@ -308,14 +320,14 @@ export const SHORTCUTS = {
   },
   editorClearMarks: {
     group: "videoEditor",
-    label: "Clear the selection and the marked range",
+    label: "One step back",
     chords: [{ key: "Escape" }],
   },
   editorSelectTool: { group: "videoEditor", label: "Select tool", chords: [{ key: "v" }] },
   editorBladeTool: { group: "videoEditor", label: "Blade tool", chords: [{ key: "b" }] },
   editorRangeTool: { group: "videoEditor", label: "Range tool", chords: [{ key: "r" }] },
-  editorRippleTool: { group: "videoEditor", label: "Ripple trim tool", chords: [{ key: "t" }] },
-  editorRollTool: { group: "videoEditor", label: "Roll trim tool", chords: [{ key: "n" }] },
+  editorRippleTool: { group: "videoEditor", label: "Edges: ripple", chords: [{ key: "t" }] },
+  editorRollTool: { group: "videoEditor", label: "Edges: roll", chords: [{ key: "n" }] },
   editorSnapping: { group: "videoEditor", label: "Toggle snapping", chords: [{ key: "s" }] },
   editorZoomIn: {
     group: "videoEditor",
@@ -338,9 +350,9 @@ export const SHORTCUTS = {
     label: "Delete the selected clips",
     chords: [{ key: "Delete" }, { key: "Backspace" }],
   },
-  editorRippleDelete: {
+  editorCloseGap: {
     group: "videoEditor",
-    label: "Ripple delete the selected range",
+    label: "Delete and close the gap",
     chords: [
       { key: "Delete", shift: true },
       { key: "Backspace", shift: true },
@@ -410,6 +422,11 @@ export const SHORTCUTS = {
     group: "videoEditor",
     label: "Jump to the next marker",
     chords: [{ key: "ArrowDown", shift: true }],
+  },
+  editorInspectorTab: {
+    group: "videoEditor",
+    label: "Tabs of the selected clip",
+    chords: ["1", "2", "3", "4"].map((key) => ({ key })),
   },
   editorCopy: {
     group: "videoEditor",

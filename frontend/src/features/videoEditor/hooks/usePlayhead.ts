@@ -43,6 +43,14 @@ export function useEnginePlaying(engine: PreviewEngine): { playing: boolean; wai
   return { playing, waiting };
 }
 
+/** How fast the engine plays: 1, or more while shuttling, and below 0 backward. */
+export function usePlaybackRate(engine: PreviewEngine): number {
+  return useSyncExternalStore(
+    (listener) => engine.subscribeState(listener),
+    () => engine.playbackRate,
+  );
+}
+
 export function useMediaProblems(engine: PreviewEngine): MediaProblem[] {
   return useSyncExternalStore(
     (listener) => engine.subscribeState(listener),

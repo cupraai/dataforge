@@ -5,10 +5,13 @@ import { clipValueAt } from "./keyframes";
 import {
   duckLevel,
   ease,
+  easingAt,
   effectsAt,
   isAnimated,
   keyframeValue,
+  moveKeyframes,
   setValueAt,
+  shiftGain,
   shiftKeyframes,
   toggleKeyframe,
   transformPatchAt,
@@ -174,5 +177,41 @@ describe("sound crossfades", () => {
   it("never lets one cover another whole", () => {
     const moved = moveClipsFlush(project, { ids: ["two"], delta: -3, draggedId: "two" });
     expect(moved.project?.clips.find((clip) => clip.id === "two")?.start).toBeCloseTo(2);
+  });
+});
+
+describe("moving keyframes on the timeline", () => {
+  const clip = makeClip("still", "v1", 1, 4, {
+    keyframes: {
+      ...makeClip("rest", "v1", 0, 1).keyframes,
+      x: [key(0, 0), key(1, 0.5), key(2, 1)],
+      opacity: [key(1, 0.4, "hold")],
+    },
+  });
+
+  it("takes every setting keyed at that moment along", () => {
+    const moved = moveKeyframes(clip, 2, 4.5);
+
+    expect(moved.keyframes.x).toEqual([key(0, 0), key(2, 1), key(3.5, 0.5)]);
+    expect(moved.keyframes.opacity).toEqual([key(3.5, 0.4, "hold")]);
+    expect(easingAt(moved, 4.5)).toBe("linear");
+  });
+
+  it("replaces a keyframe it lands on", () => {
+    expect(moveKeyframes(clip, 2, 3).keyframes.x).toEqual([key(0, 0), key(2, 0.5)]);
+  });
+});
+
+describe("shiftGain", () => {
+  const sound = makeClip("tone", "a1", 0, 2, { kind: "audio", gain: 0.8 });
+
+  it("makes a clip louder up to the loudest it may be", () => {
+    expect(shiftGain(sound, 0.5, 2)).toEqual({ gain: 1.3 });
+    expect(shiftGain(sound, 5, 2)).toEqual({ gain: 2 });
+  });
+
+  it("moves an envelope as a whole", () => {
+    const keyed = { ...sound, keyframes: { ...sound.keyframes, gain: [key(0, 0.2), key(1, 1)] } };
+    expect(shiftGain(keyed, -0.5, 2).keyframes?.gain).toEqual([key(0, 0), key(1, 0.5)]);
   });
 });

@@ -18,6 +18,11 @@
   text-align: center;
   white-space: nowrap;
 
+  // Gives an icon cap a line of text to stand on, so it is level with the words beside it.
+  &:has(> .kbd__icon)::before {
+    content: "\200b";
+  }
+
   &__icon {
     // One line box tall, so an icon cap matches a lettered cap beside it.
     width: var(--leading-snug);

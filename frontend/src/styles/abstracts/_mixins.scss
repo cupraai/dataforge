@@ -718,3 +718,55 @@
   --line: var(--leading-tight);
   @include tabular-nums;
 }
+
+/// What needs the user in the video editor: what is wrong in bold, below it what follows from it.
+@mixin video-editor-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  font-size: var(--text-sm);
+
+  > .lucide {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 2px;
+    color: var(--warning);
+  }
+
+  p {
+    flex: 1;
+    margin: 0;
+    color: var(--text-muted);
+  }
+
+  strong {
+    display: block;
+    color: var(--text);
+    font-weight: var(--font-label);
+  }
+}
+
+/// A value that reads as text until it is pointed at or typed into.
+@mixin video-editor-quiet-input {
+  min-width: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  @include inherit-font;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+
+  &:focus {
+    background: var(--caption-input-bg);
+    color: var(--text);
+  }
+
+  &[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 1.5px var(--bad);
+  }
+}

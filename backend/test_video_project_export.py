@@ -21,6 +21,8 @@ from video_project import new_project_for_video, snapshot_path_for
 from video_project_export import (
     ExportManager,
     allocate_output_name,
+    default_output_stem,
+    finished_notice,
     name_is_taken,
     sanitize_output_stem,
 )
@@ -42,7 +44,46 @@ def wait_for(manager: ExportManager, export_id: str) -> VideoProjectExportState:
     raise AssertionError("The export did not finish")
 
 
+class FinishedNoticeTests(unittest.TestCase):
+    def notice(self, **measured: float) -> tuple[str, str]:
+        return finished_notice(
+            VideoProjectExportState(
+                id="export",
+                folder="/media",
+                status="completed",
+                output_path="/media/trip.mp4",
+                output_name="trip.mp4",
+                project_name="trip",
+                started_at="2026-01-01T00:00:00Z",
+                **measured,
+            )
+        )
+
+    def test_the_measured_sound_is_announced(self) -> None:
+        self.assertEqual(self.notice(), ("Exported trip.mp4", "success"))
+        self.assertEqual(
+            self.notice(loudness_lufs=-14.04, true_peak_db=-1.0),
+            ("Exported trip.mp4. -14.0 LUFS, peak -1.0 dB", "success"),
+        )
+
+    def test_sound_over_full_scale_is_a_warning(self) -> None:
+        message, variant = self.notice(loudness_lufs=-6.0, true_peak_db=2.3)
+
+        self.assertEqual(variant, "warning")
+        self.assertIn("peaks at +2.3 dB", message)
+
+
 class OutputNameTests(unittest.TestCase):
+    def test_an_export_is_named_like_its_project(self) -> None:
+        with TempMediaFolder() as root:
+            project = new_project_for_video(write_video(root)).model_copy(
+                update={"name": "Trip: day 1/2"}
+            )
+
+        self.assertEqual(default_output_stem(project, None), "Trip- day 1-2")
+        span = VideoProjectExportSpan(start=0, end=1)
+        self.assertEqual(default_output_stem(project, span), "Trip- day 1-2-range")
+
     def test_requested_names_lose_unsafe_characters_and_any_media_extension(self) -> None:
         self.assertEqual(sanitize_output_stem("my/clip.mov", "fallback"), "my-clip")
         self.assertEqual(sanitize_output_stem("final cut", "fallback"), "final cut")
@@ -89,7 +130,7 @@ class ExportTests(unittest.TestCase):
         media = write_video(root)
         project = new_project_for_video(media)
         return media, project.model_copy(
-            update={"export": project.export.model_copy(update=export)}
+            update={"name": "trip", "export": project.export.model_copy(update=export)}
         )
 
     def test_an_export_publishes_a_video_and_its_snapshot_and_leaves_the_sources(self) -> None:
@@ -101,19 +142,19 @@ class ExportTests(unittest.TestCase):
             state = wait_for(self.manager, self.manager.start(root, project, None).id)
 
             self.assertEqual(state.status, "completed", state.error)
-            output = root / "clip-edited.mp4"
+            output = root / "trip.mp4"
             self.assertEqual(state.output_path, str(output))
             self.assertTrue(output.stat().st_size > 0)
             recorded = VideoProject.model_validate_json(
                 snapshot_path_for(output).read_text(encoding="utf-8")
             )
-            self.assertEqual(recorded.export.filename, "clip-edited.mp4")
+            self.assertEqual(recorded.export.filename, "trip.mp4")
             self.assertEqual(recorded.clips, project.clips)
-            self.assertFalse((root / "clip-edited.txt").exists())
+            self.assertFalse((root / "trip.txt").exists())
             self.assertEqual(media.read_bytes(), before)
             # The export's id lets the toast offer to open what it wrote.
             self.notified.assert_called_once_with(
-                "Exported clip-edited.mp4", "success", source="job", job_id=state.id
+                *finished_notice(state), source="job", job_id=state.id
             )
 
     def test_the_caption_is_copied_only_when_asked_for(self) -> None:
@@ -124,7 +165,7 @@ class ExportTests(unittest.TestCase):
             state = wait_for(self.manager, self.manager.start(root, project, None).id)
 
             self.assertEqual(state.status, "completed", state.error)
-            self.assertEqual((root / "clip-edited.txt").read_text(encoding="utf-8"), "A caption.")
+            self.assertEqual((root / "trip.txt").read_text(encoding="utf-8"), "A caption.")
 
     def test_a_range_export_gets_its_own_name_and_no_snapshot_or_caption(self) -> None:
         with TempMediaFolder() as root:
@@ -135,10 +176,10 @@ class ExportTests(unittest.TestCase):
             state = wait_for(self.manager, self.manager.start(root, project, None, span).id)
 
             self.assertEqual(state.status, "completed", state.error)
-            output = root / "clip-edited-range.mp4"
+            output = root / "trip-range.mp4"
             self.assertTrue(output.stat().st_size > 0)
             self.assertFalse(snapshot_path_for(output).exists())
-            self.assertFalse((root / "clip-edited-range.txt").exists())
+            self.assertFalse((root / "trip-range.txt").exists())
 
     def test_repeated_exports_get_distinct_names_and_snapshots(self) -> None:
         with TempMediaFolder() as root:
@@ -147,9 +188,9 @@ class ExportTests(unittest.TestCase):
             first = wait_for(self.manager, self.manager.start(root, project, None).id)
             second = wait_for(self.manager, self.manager.start(root, project, None).id)
 
-            self.assertEqual(first.output_name, "clip-edited.mp4")
-            self.assertEqual(second.output_name, "clip-edited-2.mp4")
-            self.assertTrue(snapshot_path_for(root / "clip-edited-2.mp4").is_file())
+            self.assertEqual(first.output_name, "trip.mp4")
+            self.assertEqual(second.output_name, "trip-2.mp4")
+            self.assertTrue(snapshot_path_for(root / "trip-2.mp4").is_file())
 
     def test_the_export_renders_the_project_as_it_was_when_started(self) -> None:
         with TempMediaFolder() as root:

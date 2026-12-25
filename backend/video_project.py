@@ -400,6 +400,7 @@ def summarize_draft(path: Path) -> VideoProjectSummary | None:
         name=project.name,
         updated_at=project.updated_at,
         duration=project_duration(project),
+        frame_rate=project.frame_rate,
         clip_count=len(project.clips),
         initial_source_name=initial.name if initial else None,
         thumbnail_path=thumbnail_path(path.parent, project),

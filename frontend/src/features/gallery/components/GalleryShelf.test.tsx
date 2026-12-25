@@ -29,6 +29,7 @@ const PROJECT: VideoProjectSummary = {
   name: "Studio Reel",
   updated_at: "2026-10-12T10:00:00Z",
   duration: 12,
+  frame_rate: 24,
   clip_count: 3,
   initial_source_name: null,
   thumbnail_path: null,

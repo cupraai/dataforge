@@ -1,160 +1,154 @@
-import { ProgressBar } from "@/shared/ui/ProgressBar";
-import { Button } from "@/shared/ui/Button";
-import { IconButton } from "@/shared/ui/IconButton";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { folderLeafName } from "@/features/folder/lib/folderPath";
+import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
+import type { MonitorMode } from "@/features/videoEditor/lib/sourceMonitor";
+import { useChanged } from "@/shared/hooks/useChanged";
+import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconArrowLeft,
-  iconCircleCheck,
+  iconCheck,
+  iconChevronDown,
+  iconChevronRight,
   iconClapperboard,
   iconCopy,
-  iconEllipsis,
-  iconFolderOpen,
   iconHistory,
+  iconKeyboard,
   iconLoader2,
-  iconPanelLeftClose,
-  iconPanelLeftOpen,
-  iconPanelRightClose,
-  iconPanelRightOpen,
+  iconPanelLeft,
+  iconPanelRight,
   iconSettings,
   iconTrash2,
-  iconTriangleAlert,
+  iconCircleAlert,
   iconUpload,
-  iconX,
 } from "@/shared/icons";
-import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { classNames } from "@/shared/lib/classNames";
-import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Menu, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
+import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import type { VideoProjectExportState } from "@/shared/types";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import { ToolButton } from "./ToolButton";
-import { useChanged } from "@/shared/hooks/useChanged";
 
-interface EditorTopBarProps {
-  state: VideoProjectState;
-  latestExport: VideoProjectExportState | undefined;
-  onCancelExport: () => void;
-  onDismissExport: () => void;
-  onOpenExport: () => void;
-  browserOpen: boolean;
-  inspectorOpen: boolean;
-  onToggleBrowser: () => void;
-  onToggleInspector: () => void;
-  menuOpen: boolean;
-  onMenuOpenChange: (open: boolean) => void;
+export interface ProjectActions {
   onOpenProject: () => void;
   onSettings: () => void;
   onDuplicate: () => void;
   onVersions: () => void;
+  onShortcuts: () => void;
   onDelete: () => void;
+}
+
+interface EditorTopBarProps {
+  state: VideoProjectState;
+  mode: MonitorMode;
+  onMode: (mode: MonitorMode) => void;
+  /** The file picked in Media, which the monitor can show; null before the first pick. */
+  sourceName: string | null;
+  /** Files the timeline uses that are missing, changed or cannot be played. */
+  problems: number;
+  onFiles: () => void;
+  browserOpen: boolean;
+  inspectorOpen: boolean;
+  onToggleBrowser: () => void;
+  onToggleInspector: () => void;
+  /** The app's Activity button. */
+  activity?: ReactNode;
+  project: ProjectActions;
   onExport: () => void;
   canExport: boolean;
   onBack: () => void;
 }
 
-/** Where the editor is going back to, what is open, how it is saved, and how it leaves as video. */
+/** Where the editor goes back to, what is open and saved, what the monitor shows, and Export. */
 export function EditorTopBar({
   state,
-  latestExport,
-  onCancelExport,
-  onDismissExport,
-  onOpenExport,
+  mode,
+  onMode,
+  sourceName,
+  problems,
+  onFiles,
   browserOpen,
   inspectorOpen,
   onToggleBrowser,
   onToggleInspector,
-  menuOpen,
-  onMenuOpenChange,
-  onOpenProject,
-  onSettings,
-  onDuplicate,
-  onVersions,
-  onDelete,
+  activity,
+  project,
   onExport,
   canExport,
   onBack,
 }: EditorTopBarProps) {
-  const { project } = state;
-  const rate = Number(project.frame_rate.toFixed(3));
   return (
     <header className="video-editor__topbar">
       <div className="video-editor__topbar-start">
-        <Button
-          icon={iconArrowLeft}
-          onClick={onBack}
-          aria-label="Back to gallery"
-          variant="text"
-          size="sm"
-        >
-          <span>Gallery</span>
-        </Button>
-        <span className="video-editor__topbar-divider" aria-hidden="true" />
-        <span className="video-editor__project-mark" aria-hidden="true">
-          <Icon icon={iconClapperboard} />
-        </span>
-        <div className="video-editor__project-text">
-          <ProjectName state={state} />
-          <SaveStatus state={state} />
-        </div>
+        <IconButton icon={iconArrowLeft} label="Back to gallery" variant="ghost" onClick={onBack} />
+        <button type="button" className="video-editor__folder" onClick={onBack}>
+          {folderLeafName(state.folder)}
+        </button>
+        <Icon icon={iconChevronRight} className="video-editor__crumb-sep" />
+        <ProjectName state={state} />
+        <ProjectMenu saved={state.path !== null} actions={project} />
+        <SaveStatus state={state} />
       </div>
 
-      <div className="video-editor__topbar-center">
-        <Button
-          className="video-editor__format"
-          onClick={onSettings}
-          aria-label={`Project settings: ${project.width} × ${project.height}, ${rate} fps`}
-          size="sm"
-        >
-          <span>
-            {project.width} × {project.height}
-          </span>
-          <span className="video-editor__format-dot" aria-hidden="true" />
-          <span>{rate} fps</span>
-        </Button>
-      </div>
+      <SegmentedControl
+        className="video-editor__monitor-switch"
+        label="Monitor"
+        value={mode}
+        options={[
+          { value: "timeline", label: "Timeline" },
+          {
+            value: "source",
+            label: sourceName ?? "Source",
+            hint: sourceName ? undefined : "Pick a file in Media to see it on its own",
+            disabled: sourceName === null,
+          },
+        ]}
+        onChange={onMode}
+      />
 
       <div className="video-editor__topbar-end">
-        {latestExport && (
-          <ExportStatus
-            state={latestExport}
-            onCancel={onCancelExport}
-            onDismiss={onDismissExport}
-            onOpen={onOpenExport}
-          />
+        {problems > 0 && (
+          <Button
+            icon={iconCircleAlert}
+            variant="warning"
+            size="sm"
+            className="video-editor__problems"
+            onClick={onFiles}
+          >
+            <span>
+              {problems} {problems === 1 ? "file" : "files"}{" "}
+              <span className="video-editor__problems-rest">to settle</span>
+            </span>
+          </Button>
         )}
-        <div className="video-editor__layout-toggles" role="group" aria-label="Panels">
-          <ToolButton
-            icon={browserOpen ? iconPanelLeftClose : iconPanelLeftOpen}
-            label={browserOpen ? "Hide media browser" : "Show media browser"}
-            tooltipPlacement="bottom"
+        <div className="video-editor__panel-toggles" role="group" aria-label="Panels">
+          <IconButton
+            icon={iconPanelLeft}
+            label={browserOpen ? "Hide Media" : "Show Media"}
+            variant="ghost"
+            className={classNames(!browserOpen && "video-editor__panel-off")}
             onClick={onToggleBrowser}
           />
-          <ToolButton
-            icon={inspectorOpen ? iconPanelRightClose : iconPanelRightOpen}
-            label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-            tooltipPlacement="bottom"
+          <IconButton
+            icon={iconPanelRight}
+            label={inspectorOpen ? "Hide the inspector" : "Show the inspector"}
+            variant="ghost"
+            className={classNames(!inspectorOpen && "video-editor__panel-off")}
             onClick={onToggleInspector}
           />
         </div>
-        <ProjectMenu
-          open={menuOpen}
-          onOpenChange={onMenuOpenChange}
-          saved={state.path !== null}
-          onOpenProject={onOpenProject}
-          onSettings={onSettings}
-          onDuplicate={onDuplicate}
-          onVersions={onVersions}
-          onDelete={onDelete}
-        />
+        {activity}
         <Button
           icon={iconUpload}
+          variant="primary"
+          className="video-editor__export"
+          aria-label="Export"
           onClick={onExport}
           disabled={!canExport}
-          variant="primary"
-          size="sm"
         >
-          Export
+          <span className="video-editor__export-label">Export</span>
         </Button>
       </div>
     </header>
@@ -176,7 +170,8 @@ function ProjectName({ state }: { state: VideoProjectState }) {
         value={name}
         aria-label="Project name"
         maxLength={120}
-        size={Math.min(40, Math.max(8, name.length + 1))}
+        size={Math.min(28, Math.max(6, name.length))}
+        spellCheck={false}
         onChange={(event) => setName(event.target.value)}
         onBlur={() => {
           if (cancelledRef.current) {
@@ -201,40 +196,38 @@ function ProjectName({ state }: { state: VideoProjectState }) {
 }
 
 function SaveStatus({ state }: { state: VideoProjectState }) {
+  const { saveState, saveError } = state;
+  const failed = saveState === "error" || saveState === "conflict";
   const labels: Record<VideoProjectState["saveState"], string> = {
-    new: "Not saved yet: nothing changed",
-    unsaved: "Unsaved changes",
+    new: "Not saved yet",
+    unsaved: "Saving...",
     saving: "Saving...",
     saved: "Saved",
-    error: "Save failed",
+    error: "Not saved",
     conflict: "Changed in another window",
   };
-  const failed = state.saveState === "error" || state.saveState === "conflict";
+  const hint = saveState === "new" ? "It is saved with your first change" : saveError;
   return (
-    <Tooltip content={state.saveError ?? undefined}>
+    <Tooltip content={hint ?? undefined}>
       <span
-        className={classNames(
-          "video-editor__save",
-          `video-editor__save--${state.saveState}`,
-          failed && "video-editor__save--failed",
-        )}
+        className={classNames("video-editor__save", failed && "video-editor__save--failed")}
         role="status"
       >
-        {state.saveState === "saving" ? (
-          <Icon icon={iconLoader2} spin />
-        ) : failed ? (
-          <Icon icon={iconTriangleAlert} />
+        {failed ? (
+          <Icon icon={iconCircleAlert} />
+        ) : saveState === "saved" ? (
+          <Icon icon={iconCheck} />
         ) : (
-          <span className="video-editor__save-dot" aria-hidden="true" />
+          saveState !== "new" && <Icon icon={iconLoader2} spin />
         )}
-        {labels[state.saveState]}
-        {state.saveState === "error" && (
-          <Button variant="text" size="xs" onClick={() => void state.flush()}>
-            Retry
+        <span className="video-editor__save-label">{labels[saveState]}</span>
+        {saveState === "error" && (
+          <Button size="sm" onClick={() => void state.flush()}>
+            Try again
           </Button>
         )}
-        {state.saveState === "conflict" && (
-          <Button variant="text" size="xs" onClick={() => void state.saveAsCopy()}>
+        {saveState === "conflict" && (
+          <Button size="sm" onClick={() => void state.saveAsCopy()}>
             Save as a new draft
           </Button>
         )}
@@ -243,156 +236,57 @@ function SaveStatus({ state }: { state: VideoProjectState }) {
   );
 }
 
-function ExportStatus({
-  state,
-  onCancel,
-  onDismiss,
-  onOpen,
-}: {
-  state: VideoProjectExportState;
-  onCancel: () => void;
-  onDismiss: () => void;
-  onOpen: () => void;
-}) {
-  const percent = Math.round(state.progress * 100);
-  return (
-    <span
-      className={classNames("video-editor__export", `video-editor__export--${state.status}`)}
-      role="status"
-    >
-      {state.status === "running" && (
-        <>
-          <Icon icon={iconLoader2} spin />
-          <ExportMessage text={`Exporting ${state.output_name} ${percent}%`} />
-          <ProgressBar className="video-editor__export-bar" value={percent} />
-          <Button variant="text" size="xs" onClick={onCancel}>
-            Cancel
-          </Button>
-        </>
-      )}
-      {state.status === "completed" && (
-        <>
-          <Icon icon={iconCircleCheck} />
-          <span className="video-editor__export-copy">
-            <ExportMessage text={`Exported ${state.output_name}`} />
-            <ExportLevel state={state} />
-          </span>
-          <Button variant="text" size="xs" onClick={onOpen}>
-            Open in gallery
-          </Button>
-        </>
-      )}
-      {state.status === "failed" && (
-        <>
-          <Icon icon={iconTriangleAlert} />
-          <ExportMessage text={`Export failed: ${state.error ?? ""}`} />
-        </>
-      )}
-      {state.status === "cancelled" && <ExportMessage text="Export cancelled; nothing was saved" />}
-      {state.status !== "running" && (
-        <IconButton
-          icon={iconX}
-          label="Dismiss"
-          tooltip={false}
-          onClick={onDismiss}
-          size="xs"
-          variant="ghost"
-        />
-      )}
-    </span>
-  );
-}
-
-function ExportMessage({ text }: { text: string }) {
-  return (
-    <Tooltip content={text} whenTruncated>
-      <span className="video-editor__export-text">{text}</span>
-    </Tooltip>
-  );
-}
-
-/** What the finished file measures: integrated loudness and true peak. */
-function ExportLevel({ state }: { state: VideoProjectExportState }) {
-  const { loudness_lufs: lufs, true_peak_db: peak } = state;
-  if (lufs == null && peak == null) return null;
-  const clipped = peak != null && peak >= 0;
-  const parts = [
-    lufs != null && `${lufs.toFixed(1)} LUFS`,
-    peak != null && `peak ${peak.toFixed(1)} dBTP`,
-  ].filter(Boolean);
-  return (
-    <Tooltip
-      content={
-        clipped
-          ? "The sound reaches full scale and will distort on playback. Export again with " +
-            "Limit peaks or Normalize, or lower the loudest clips."
-          : "Integrated loudness and true peak, measured on the exported file."
-      }
-    >
-      <span
-        className={classNames(
-          "video-editor__export-level",
-          clipped && "video-editor__export-level--clipped",
-        )}
-      >
-        {parts.join(" · ")}
-        {clipped && " · clipped"}
-      </span>
-    </Tooltip>
-  );
-}
-
-/** The project's less frequent actions, deletion among them, kept out of the way of Export. */
-function ProjectMenu({
-  open,
-  onOpenChange,
-  saved,
-  onOpenProject,
-  onSettings,
-  onDuplicate,
-  onVersions,
-  onDelete,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  saved: boolean;
-  onOpenProject: () => void;
-  onSettings: () => void;
-  onDuplicate: () => void;
-  onVersions: () => void;
-  onDelete: () => void;
-}) {
-  const menu = usePopupMenu({ open, onOpenChange });
+function ProjectMenu({ saved, actions }: { saved: boolean; actions: ProjectActions }) {
+  const menu = usePopupMenu();
   const { close, rootRef, triggerProps } = menu;
   const pick = (action: () => void) => () => {
     close();
     action();
   };
   return (
-    <div ref={rootRef} className="video-editor__menu">
+    <div ref={rootRef}>
       <IconButton
-        icon={iconEllipsis}
-        label="Project actions"
-        tooltipPlacement="bottom"
+        icon={iconChevronDown}
+        label="Project"
         size="sm"
         variant="ghost"
         {...triggerProps}
       />
-      <Menu menu={menu} label="Project actions" className="video-editor__menu-panel">
-        <MenuItem icon={iconFolderOpen} label="Open project..." onSelect={pick(onOpenProject)} />
-        <MenuItem icon={iconSettings} label="Project settings..." onSelect={pick(onSettings)} />
+      <Menu
+        menu={menu}
+        label="Project"
+        placement="bottom-start"
+        className="video-editor__project-menu"
+      >
         <MenuItem
-          icon={iconCopy}
-          label="Duplicate project"
-          description="Keeps this one and continues in a copy"
-          onSelect={pick(onDuplicate)}
+          icon={iconClapperboard}
+          label="Open a project..."
+          onSelect={pick(actions.onOpenProject)}
+        />
+        <MenuItem
+          icon={iconSettings}
+          label="Project settings..."
+          onSelect={pick(actions.onSettings)}
         />
         <MenuItem
           icon={iconHistory}
           label="Versions..."
           description={saved ? undefined : "Not saved yet"}
           disabled={!saved}
-          onSelect={pick(onVersions)}
+          onSelect={pick(actions.onVersions)}
+        />
+        <MenuItem
+          icon={iconCopy}
+          label="Duplicate project"
+          description="Keeps this one and continues in the copy"
+          onSelect={pick(actions.onDuplicate)}
+        />
+        <MenuSeparator />
+        <MenuItem
+          icon={iconKeyboard}
+          label="Shortcuts"
+          trailing={<ShortcutKeys shortcut={SHORTCUTS.shortcuts} />}
+          onSelect={pick(actions.onShortcuts)}
         />
         <MenuSeparator />
         <MenuItem
@@ -401,7 +295,7 @@ function ProjectMenu({
           description={saved ? undefined : "Not saved yet, so nothing to delete"}
           tone="danger"
           disabled={!saved}
-          onSelect={pick(onDelete)}
+          onSelect={pick(actions.onDelete)}
         />
       </Menu>
     </div>

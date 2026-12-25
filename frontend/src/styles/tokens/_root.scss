@@ -92,19 +92,21 @@
   --media-success: #67d09b;
   --media-danger: #ff8a7e;
   --media-warning: #f2bf5c;
-  --scope-trace: #8cf5b0;
-  --scope-red: #ff4d4d;
-  --scope-green: #3ddc6a;
-  --scope-blue: #4d7bff;
 
-  // Video editor: one hue per clip kind, the playhead, and the line a snapped edge lands on.
-  --clip-video: #6f8cff;
-  --clip-image: #3fb6d6;
-  --clip-audio: #45c08a;
-  --clip-title: #b28cf5;
-  --playhead: #ff5c63;
-  --snap-line: #ffd166;
-  --marker: #ff9f43;
+  // Video editor: pictures speak for themselves, so only sound, titles and markers have a hue.
+  --clip-audio: #35b39c;
+  --clip-audio-soft: #17332f;
+  --clip-title: #a394f3;
+  --clip-title-soft: #2b2745;
+  --marker: #ef8f4e;
+  // The ground of a track, a clip's edge on it, and the gap inside the ring of a chosen clip.
+  --lane: #191919;
+  --clip-edge: rgb(255 255 255 / 0.12);
+  --clip-edge-strong: rgb(255 255 255 / 0.4);
+  --clip-ring-gap: rgb(0 0 0 / 0.45);
+  // The shade beyond a fade on a sound or a title, and the line it rises along.
+  --clip-fade: rgb(0 0 0 / 0.62);
+  --clip-fade-line: rgb(255 255 255 / 0.8);
 
   // Miniature windows in the theme picker show each scheme whatever the active one is.
   --sketch-light-window: #f6f6f6;

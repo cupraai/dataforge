@@ -5,6 +5,7 @@ import { ApiError } from "@/shared/api/http";
 import type { VideoProjectDocument, VideoProjectSummary } from "@/shared/types";
 import * as videoProjectsApi from "@/features/videoEditor/api/videoProjects";
 import { AUTOSAVE_DELAY_MS } from "@/features/videoEditor/hooks/useVideoProject";
+import { installFakeEventSource } from "@/test/fakeEventSource";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
@@ -96,6 +97,7 @@ const summary: VideoProjectSummary = {
   name: "Lake trip",
   updated_at: "2026-10-12T10:00:00Z",
   duration: 12,
+  frame_rate: 24,
   clip_count: 3,
   initial_source_name: "clip.mp4",
   thumbnail_path: null,
@@ -197,7 +199,8 @@ describe("App video projects", () => {
     );
     expect(await screen.findByRole("textbox", { name: "Project name" })).toHaveValue("Lake trip");
 
-    await user.click(screen.getByRole("tab", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Project" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open a project..." }));
     let editorLeft = false;
     const watch = new MutationObserver(() => {
       if (!document.querySelector(".video-editor")) editorLeft = true;
@@ -208,11 +211,10 @@ describe("App video projects", () => {
     await waitFor(() => expect(projectName()).toHaveValue("Mountain trip"));
     await waitFor(() => expect(at()).toEqual({ pathname: "/editor/project", path: tripPath }));
     watch.disconnect();
-    // The session stays mounted: the gallery never shows, and the browser keeps its tab.
+    // The session stays mounted: the gallery never shows, and Media follows to the other folder.
     expect(editorLeft).toBe(false);
-    expect(screen.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
-    await user.click(screen.getByRole("tab", { name: "Media" }));
-    expect(await screen.findByRole("button", { name: "Preview lake.png" })).toBeInTheDocument();
+    const media = screen.getByRole("complementary", { name: "Media" });
+    expect(await within(media).findByRole("button", { name: "lake.png" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to gallery" }));
     await waitFor(() => expect(projectName()).not.toBeInTheDocument());
@@ -430,7 +432,7 @@ describe("App video projects", () => {
     saves.failing = true;
     renderApp();
     await renameThenEditWidth(user, saves.save);
-    expect(screen.getByText("Save failed", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
 
     act(() => window.history.back());
     await discard(user);
@@ -565,6 +567,70 @@ describe("App video projects", () => {
     const attempts = saves.save.mock.calls.length;
     unmount();
     await waitFor(() => expect(saves.save.mock.calls.length).toBeGreaterThan(attempts));
+  });
+
+  it("shows Activity inside the editor, and the gallery's own again after it", async () => {
+    const user = userEvent.setup();
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    renderApp();
+    await openLakeTrip(user);
+    const editor = () => document.querySelector<HTMLElement>(".video-editor")!;
+
+    await user.click(within(editor()).getByRole("button", { name: /^Activity/ }));
+    const panel = within(editor()).getByRole("complementary", { name: "Activity" });
+    expect(within(panel).getByRole("tab", { name: /^Jobs/ })).toBeInTheDocument();
+    // The panel closes first; the editor stays open under it.
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Activity" })).not.toBeInTheDocument(),
+    );
+    expect(projectName()).toBeInTheDocument();
+  });
+
+  it("saves and leaves the editor to open a finished export in the gallery", async () => {
+    const user = userEvent.setup();
+    const output = `${HOME_PATH}\\beach.png`;
+    installMockBackend({ videoProjects: { [HOME_PATH]: [summary] } });
+    vi.spyOn(videoProjectsApi, "openVideoProject").mockResolvedValue(draft());
+    vi.spyOn(videoProjectsApi, "listVideoProjectExports").mockResolvedValue({
+      exports: [
+        {
+          id: "export-1",
+          folder: HOME_PATH,
+          status: "completed",
+          progress: 1,
+          output_path: output,
+          output_name: "beach.png",
+          project_name: "Lake trip",
+          project_path: DRAFT_PATH,
+          started_at: "",
+        },
+      ],
+    });
+    const stream = installFakeEventSource();
+    renderApp();
+    await openLakeTrip(user);
+
+    act(() =>
+      stream.push({
+        type: "notification",
+        notification: {
+          id: "n",
+          message: "Exported beach.png",
+          variant: "success",
+          source: "job",
+          job_id: "export-1",
+          count: 1,
+          created_at: "",
+          read_at: null,
+        },
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Open in gallery" }));
+
+    await waitFor(() => expect(projectName()).not.toBeInTheDocument());
+    expect(at()).toEqual({ pathname: "/", path: HOME_PATH });
   });
 
   it("shows no section for a folder without drafts", async () => {

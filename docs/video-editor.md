@@ -4,48 +4,46 @@
 
 Combine videos, still images, audio, and titles on a multi-track timeline, then export a new MP4. Projects reference the source files in the open folder; editing does not copy or modify them.
 
-![DataForge video editor showing sample media, a title over the preview, video and audio tracks with a cross-dissolve, and title settings in the inspector.](video-editor.png)
+![DataForge video editor showing sample media, a title selected on the picture, video and audio tracks with cross-dissolves, and the title's text settings in the inspector.](video-editor.png)
 
 - [Start a project](#start-a-project)
-  - [Set the canvas and frame rate](#set-the-canvas-and-frame-rate)
+  - [Set the frame and rate](#set-the-frame-and-rate)
 - [Add and replace media](#add-and-replace-media)
-  - [Supported sources](#supported-sources) · [Insert, replace, or fit to fill](#insert-replace-or-fit-to-fill)
+  - [Supported sources](#supported-sources) · [Insert and replace](#insert-and-replace)
 - [Edit the timeline](#edit-the-timeline)
-  - [Tracks](#tracks) · [Trim and enter exact times](#trim-and-enter-exact-times) · [Ripple, roll, and sync lock](#ripple-roll-and-sync-lock) · [Copy clips and attributes](#copy-clips-and-attributes) · [Markers](#markers)
+  - [Tracks](#tracks) · [Trim, ripple, and roll](#trim-ripple-and-roll) · [Gaps and ranges](#gaps-and-ranges) · [Exact times](#exact-times) · [Copy clips and settings](#copy-clips-and-settings) · [Markers](#markers)
 - [Adjust picture and titles](#adjust-picture-and-titles)
 - [Animate settings](#animate-settings)
 - [Mix audio](#mix-audio)
-- [Check the preview](#check-the-preview)
+- [Check the picture](#check-the-picture)
 - [Save and manage projects](#save-and-manage-projects)
-  - [Missing or changed sources](#missing-or-changed-sources)
+  - [Missing or changed files](#missing-or-changed-files)
 - [Export video](#export-video)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 
 ## Start a project
 
 - **From a video.** In a video's viewer, click the **clapperboard**. The video starts at 00:00 on V1, with its sound linked on A1 when it has audio.
-- **Empty project.** In the folder sidebar, choose **Open video editor**. An empty project starts at 1920 × 1080 and 24 fps; the first video you add sets its frame size, frame rate, and name.
-- **Continue an edit.** Open it under **Video projects** in the gallery or in the editor's **Projects** tab.
+- **Empty project.** In the sidebar, choose **Video editor**. An empty project starts at 1920 × 1080 and 24 fps; the first video you add sets its frame size, frame rate, and name. **Add all videos in order** puts every video of the folder on the timeline, end to end.
+- **Continue an edit.** Open it on the gallery's shelf, or with **Open a project...** in the menu beside the project's name, which lists the projects of every folder.
 - **From an export.** Opening an exported video that has a project snapshot restores the recorded edit as a new draft; see [Save and manage projects](#save-and-manage-projects).
 
-With nothing selected, the inspector shows **Markers**, **Mix**, and **Keys**. Double-click a panel divider to reset its size.
+The bar at the bottom says what the pointer does right now, why an edit could not be made, and how far an export is. Drag a panel's edge to resize it and double-click the edge to reset it. Below 1100 px wide, **Media** and the inspector open over the picture, one at a time.
 
-### Set the canvas and frame rate
+### Set the frame and rate
 
-Click the dimensions and frame rate in the top bar, or choose **Project actions > Project settings...**.
+Click the frame size at the bottom right, or choose **Project settings...** in the project's menu.
 
 | Setting | Choices |
 | --- | --- |
-| **Match a video** | The size and frame rate of a video in the project |
-| **Aspect ratio** | 16:9, 4:3, 3:2, 5:4, 1:1, 1.85:1 Flat, 1.90:1 DCI, 2:1, or 2.39:1 Scope; keeps the current short side |
-| **Resolution** | The short side: 480p, 720p, 1080p, 1440p, or 2160p; keeps the current aspect ratio |
-| **Width** / **Height** | The exact canvas size |
-| **Frame rate** / **FPS** | 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, or 120 fps, or any rate up to 120 typed in |
+| **Like a video in the project** | The size and frame rate of that video |
+| **Shape** | 16:9, 4:3, 3:2, 5:4, 1:1, 1.85:1 Flat, 1.90:1 DCI, 2:1, or 2.39:1 Scope; keeps the current short side |
+| **Size** | The short side: 480p, 720p, 1080p, 1440p, or 2160p; keeps the current shape |
+| **Width** / **Height** | The exact size; odd numbers round down to even pixels for encoding |
+| **Frame rate** / **Frames per second** | 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, or 120 fps, or any rate up to 120 typed in; NTSC rates are stored exactly |
 | **Background** | The color in gaps, around fitted pictures, and in the padding of an export with a different shape (black by default) |
 
-- **NTSC rates** are stored exactly.
-- **Odd dimensions** round down to even pixels for encoding.
-- Export has separate size and shape choices.
+Export has separate size and shape choices.
 
 ## Add and replace media
 
@@ -59,119 +57,131 @@ Keep the files you want to use in the project's folder.
 | Still image | `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp` |
 | Audio | `.wav`, `.mp3`, `.flac`, `.aac`, `.m4a`, `.ogg`, `.opus` |
 
-GIF and other gallery video formats are not editor sources. A supported suffix does not guarantee that the browser can play the codec; see [Check the preview](#check-the-preview).
+GIF and other gallery video formats are not editor sources. A supported suffix does not guarantee that the browser can play the codec; see [Check the picture](#check-the-picture).
 
-**Placing media.** Click a file in **Media** to preview it in **Source**, mark a range with `I` / `O`, then **Add to timeline**: the range goes at the playhead on the first free compatible track, and existing clips keep their positions. The **+** beside a file adds the whole file; dragging a file chooses its track and time directly.
+Click a file in **Media** to see it in the monitor, then **Add** it: it goes at the playhead on the first free track of its kind, and existing clips keep their places. Double-click a file to add it at once, or drag it to choose its track and time.
 
-- **Linked audio.** A video with sound also needs a free audio track for its linked audio clip. If there is no room, move the playhead or add a track.
-- **Stills** last five seconds at first; change **Length** in the inspector or trim them.
-- **Source mode.** While **Source** is active, playback, frame stepping, `Home`, `End`, `I`, and `O` act on the source file.
+- **Part of a file.** Mark it with `I` / `O`, or drag the ends of the strip under the picture. While the monitor shows a file, the playback keys act on it; `Escape` goes back to the timeline.
+- **Several files.** `Ctrl`+click or `Shift`+click picks files in order, and **Add** or a drag places them one after another as a single step.
+- **Finding files.** Move the pointer across a video's tile to run through it. The dashed circle hides everything that is already on the timeline.
+- **Linked sound.** A video with sound also needs a free audio track. If there is none, move the playhead or add a track.
+- **Stills** last five seconds at first.
 
-### Insert, replace, or fit to fill
-
-These actions use the file and range currently shown in **Source**.
+### Insert and replace
 
 | Action | Result |
 | --- | --- |
-| **Insert** | Opens space at the timeline playhead and places the take there |
-| **Replace** | Replaces one selected media clip, keeping its start, track, link, look, gain, fades, and dissolves |
-| **Fit to fill** | Replaces the selected clip and changes the take's speed to fill its duration exactly |
+| **Insert** | Opens space at the playhead and places the file there |
+| **Replace > Keep the speed** | Puts the file in the selected clip's place, with its start, track, look, volume, fades, and dissolves; a longer take is cut to the slot, a shorter one leaves a gap |
+| **Replace > Fill the clip exactly** | The same, and changes the take's speed to fill the slot; it must end up between 0.25× and 4× |
 
-- **Insert.** On tracks with sync lock on, clips after the playhead move later and clips crossing it are split. Linked clips follow. A locked track that would change blocks the insert.
-- **Replace.** A longer take is cut to the slot; a shorter one ends early and leaves a gap. Replacement is refused if shortening would remove a dissolve.
-- **Fit to fill.** The required speed must be between 0.25× and 4×.
-- **Linked audio.** When replacing a video, a take without sound removes the old linked audio. A take with sound replaces the linked audio or adds it on a free audio track.
+- **Insert** moves clips after the playhead later on tracks with sync lock on, and splits clips that cross it. Linked clips follow. A locked track that would change blocks it.
+- **Replace** is refused if a shorter take would lose a dissolve.
+- **Linked sound.** A take without sound removes the old linked sound; one with sound replaces it, or adds it on a free audio track.
 
 ## Edit the timeline
 
-Clips stay at their times until you move them or use a ripple operation. Dragging a clip into another stops it flush against that clip. Drag a box over empty lane space to select every clip it touches; `Shift` adds to the selection.
+Clips stay at their times until you move them or make what follows move along. A clip dragged into another stops flush against it, and the note beside the pointer says why a clip cannot go somewhere. Drag a box over empty track space to select every clip it touches; `Shift` adds to the selection. A right-click lists what can be done with a clip or an empty place.
 
-- **Split.** **Blade** (`B`) splits where you click, `Ctrl+B` at the playhead: the selected clips, or with no selection, the clips crossing the playhead on unlocked tracks.
-- **Delete** leaves the clips' time empty; [ripple delete](#ripple-roll-and-sync-lock) closes the gap.
-- **Linked sound.** A video's linked sound moves, trims, splits, retimes, and deletes with it. **Unlink** in the inspector separates them; **Link video and audio** joins a compatible selection.
+- **Handles.** On a selected clip, drag the corners for fades, the line on sound for its volume, and the diamonds to move keyframes. Drag the edges of a dissolve to change its length.
+- **Slip.** `Alt`+drag shows another part of the file and leaves the clip where it is.
+- **Split.** **Blade** (`B`) cuts where you click, `Ctrl+B` at the playhead: the selected clips, or with no selection, the clips crossing the playhead on unlocked tracks.
+- **Linked sound.** A video's linked sound moves, trims, splits, retimes, and deletes with it. **Unlink** on the inspector's **Clip** tab separates them; selecting one picture and sound together offers to link them again.
+- **The strip** under the picture shows the whole project. Click it to go anywhere, and drag the ends of its frame to choose what the timeline shows.
 
 ### Tracks
 
-Higher video tracks cover lower ones, so put titles and overlays above the picture. Track headers collapse or expand, rename (double-click), reorder, remove (when empty), **Lock**, **Hide** a video track, and **Mute** or **Solo** an audio track; mute takes priority over solo. **Snapping** (`S`) aligns edits with clip edges, the playhead, and markers.
+Higher video tracks cover lower ones, so put titles and overlays above the picture. A track's header folds it, hides it, mutes or solos it, and sets its level; drag the header to reorder tracks. Its **...** menu renames, locks, moves, or removes the track (when empty), marks it as speech, and holds **Sync lock**. Mute takes priority over solo. **Track height** in the toolbar switches between three sizes, and **Snapping** (`S`) aligns edits with clip edges, the playhead, and markers.
 
-### Trim and enter exact times
+### Trim, ripple, and roll
 
-With **Select** (`V`), drag a clip's edge to trim it; `Q` / `W` trim the start / end to the playhead. Ordinary trims leave other clips in place. The inspector's **Timing** panel sets **Start** (on the timeline), **In** (within the source; slips the take), **Length**, and **Speed** (linked sound follows and keeps its pitch).
+**Edges** in the toolbar decides what dragging a clip's edge does:
 
-**Start**, **In**, **Length**, and the transport's playhead time accept:
+| Edges | Result |
+| --- | --- |
+| **Trim** | Changes this clip and leaves the rest in place |
+| **Ripple** (`T`, or `Shift`+drag any time) | What follows moves along by the same amount; at a clip's start, the clip keeps its place and begins later in its file |
+| **Roll** (`N`) | Moves the cut between two touching clips; everything else stays |
 
-- `HH:MM:SS:FF` timecode, or shorter timecodes such as `SS:FF`. `FF` is the frame field, not a decimal fraction of a second.
+`Q` / `W` trim the start / end to the playhead, and with `Shift` they ripple.
+
+### Gaps and ranges
+
+- **Delete** leaves the clips' time empty. **Close gap** (`Shift+Delete`) takes the selected clips out and moves up what follows.
+- **Gaps.** Click a gap to select it; **Delete** or **Close gap** closes it.
+- **Ranges.** Mark one with **Range** (`R`), `I` and `O`, or `Shift`+drag on the ruler, and drag its ends to change it. **Close gap** takes it out of every track with sync lock on, **Repeat** plays it over and over, and [Export](#export-video) can save just that part.
+
+**Sync lock** is on for every track at first. With it on, a track moves along when **Insert**, **Close gap**, or a ripple changes another one. Linked picture and sound stay together even when one of their tracks has it off.
+
+- A locked track blocks an edit that would change its clips.
+- A ripple that would push clips into each other is refused; make room, or turn off sync lock on the track to leave in place.
+- Edges inside a dissolve or crossfade neither ripple nor roll; remove the overlap first.
+
+### Exact times
+
+The **Clip** tab sets **Start** (on the timeline), **From** (where in the file the clip begins), **Length**, and **Speed** (linked sound follows and keeps its pitch). These fields and the playhead's time accept:
+
+- `MM:SS:FF` timecode, with hours or shorter, such as `SS:FF`. `FF` is the frame field, not a decimal fraction of a second.
 - Frame counts (`36f`).
 - Seconds (`1.5s`).
 - Relative frame changes (`+12`, `-3`).
 
 Values land on the project's frame grid.
 
-### Ripple, roll, and sync lock
+### Copy clips and settings
 
-- **Ripple trim** (`T`) shortens or extends a clip and moves later clips by the same amount. Trimming the start changes the source in point while the clip's timeline start stays fixed.
-- **Roll trim** (`N`) moves the cut between two touching clips; everything else stays fixed.
-- **Ripple delete** (`Shift+Delete`) removes a range marked with the **Range** tool (`R`), or with `I` and `O`, and closes the gap.
-
-**Sync lock** is the chain-link button in each track header. Insert, ripple delete, and ripple trims include tracks with sync lock on; ripple trims also move later clips on the tracks being trimmed. Linked picture and sound stay together even when one track has sync lock off.
-
-Limits:
-
-- A locked track blocks an operation that would change its clips.
-- A ripple trim that would push clips into a new overlap is refused; make room or turn off sync lock on the track you want to leave in place.
-- Ripple and roll trims cannot operate inside a dissolve or crossfade; remove the overlap first.
-
-### Copy clips and attributes
-
-- **Copy and paste** take clips with their linked sound and dissolves, and paste at the playhead, including into another project opened in the same session. Pasting into another folder checks for the referenced files there; missing or changed sources need relinking.
-- **Paste attributes** (`Ctrl+Shift+V`) transfers chosen groups from the first copied clip onto the selection: color, effects, transform, crop, fades, gain, EQ and noise reduction, or title style.
+- **Copy and paste** take clips with their linked sound and dissolves, and paste at the playhead, including into another project opened in the same session. Pasting into another folder checks for the referenced files there.
+- **Paste settings** (`Ctrl+Shift+V`) gives the selected clips chosen settings of the first copied clip: color, look, place and size, crop, fades, volume, EQ and noise reduction, or title style.
 
 ### Markers
 
-`M` adds a marker at the playhead in **Timeline** mode. Click a marker on the ruler to jump to it. With nothing selected, the inspector's **Markers** panel names, annotates, retimes, searches, and removes them. Edits snap to markers, and timeline edits never move them.
+`M` adds a marker at the playhead. Click a marker on the ruler to jump to it, or drag it. With nothing selected, the inspector's **Markers** tab names, annotates, retimes, searches, and removes them. Edits snap to markers and never move them.
 
 ## Adjust picture and titles
 
-Select a picture clip to use the inspector:
+Select a clip, on the timeline or by clicking it in the picture, and the inspector shows its tabs (`1` to `4`). A dot marks a tab with changes.
 
-- **Transform** sets position, scale, rotation, and opacity. **Fit** shows the whole picture within the canvas; **Fill** covers the canvas and can cut off its edges. In the monitor, drag the selected picture or its corner handles.
-- **Crop** sets the visible source area before fitting and transforming it.
-- **Color** provides manual adjustments and **Auto**, which analyzes the clip's frames. Save adjustments as a named grade to reuse in any project.
+- **Frame** sets position, scale, rotation, and opacity. **Fit** shows the whole picture, **Fill** covers the frame and can cut off its edges. You can also drag the picture, its corners, or the knob that turns it.
+- **Crop**, on the same tab, sets the part of the file to use before it is placed. **On the picture** lets you drag it.
+- **Color** has manual adjustments and **Auto**, which analyzes the clip's frames. Save the colors as a grade to use in any project.
 - **Effects** applies a built-in look at a chosen strength.
-- **Timing** sets fades, timing, and speed. Double-click a slider's label to reset it.
+- **Clip** sets times, speed, fades, and how the clip leads into the next one.
 
-**Several clips.** With several clips selected, the inspector can apply fades, gain, fit, scale, opacity, still or title length, or a saved grade to all of them as one undo step.
+Double-click a slider or its label to reset it.
 
-**Titles.** **Add title** in the timeline toolbar places a three-second title at the playhead on the topmost free video track. Its **Title** panel sets text, font, size, alignment, position, color, and outline; titles also transform, fade, and animate like other pictures. Titles can use any font installed on the computer running DataForge; a missing font falls back to the default.
+**Several clips.** With several clips selected, the tabs show the settings they share, such as fades, scale, opacity, volume, still or title length, or a saved grade, and change all of them as one step.
 
-**Cross-dissolves.** Select the outgoing picture clip and add a **cross-dissolve** in the inspector. This moves the next clip back to overlap the selected one; the overlap is the dissolve's duration. Select the transition to change or remove it; pulling the clips apart also removes it.
+**Titles.** **Title** in the toolbar places a three-second title at the playhead on the topmost free video track. Its **Text** tab sets text, font, size, alignment, position, colors, and outline; drag the title on the picture to move or size it, and double-click it to edit its text. Titles can use any font installed on the computer running DataForge; a missing font falls back to the default.
+
+**Dissolves.** Choose **Dissolve** under **Into the next clip** on the **Clip** tab, or in the right-click menu. The next clip moves back to overlap this one, and what follows moves with it; the overlap is the dissolve's length. **Cut** turns it back, and pulling the clips apart also removes it.
 
 ## Animate settings
 
-Position, Scale, Rotation, Opacity, and an audio clip's Gain, Bass, Mid, and Treble support keyframes. Click the **diamond** beside a setting to add one at the playhead; once a setting has keyframes, changing it at another time adds another. Choose **Linear**, **Ease in**, **Ease out**, **Ease in and out**, or **Hold** for how a keyframe leads into the next. Keyframes stay with the picture or sound when the clip is split, trimmed, or retimed.
+Position, Scale, Rotation, Opacity, and an audio clip's Volume, Bass, Mid, and Treble support keyframes. Click the **diamond** beside a setting to add one at the playhead; once a setting has keyframes, changing it at another time adds another. The bar under the clip's name shows every keyframe, steps between them, and sets how the one at the playhead leads into the next: **Linear**, **Ease in**, **Ease out**, **Ease in and out**, or **Hold**. Keyframes stay with the picture or sound when the clip is split, trimmed, or retimed.
 
 ## Mix audio
 
-Select an audio clip for its **Gain**, fades, and **Sound** panel; clear the selection for the **Mix** panel.
+Select a sound for its **Volume** and fades on the **Clip** tab and its tone on the **Sound** tab. Clear the selection for the **Mix** tab.
 
-- **Crossfades.** Audio clips on the same track may overlap; the overlap crossfades. One clip cannot completely cover another, and at most two clips can overlap on a track. **Equal power** fades, the default, keep crossfade loudness steady; **Linear** dips in the middle.
-- **Sound.** **Low cut**, **Bass**, **Mid**, **Treble**, **High cut**, and **Noise reduction**, as in the gallery audio editor. Only Bass, Mid, and Treble can be keyframed. Selecting several clips sets their static values.
-- **Noise reduction** is rendered on the server first; the clip plays unprocessed while the panel says **Preparing noise reduction...**, and the export reads that same render.
-- **Levels.** **Mix** sets each audio track's level and the **Master** level.
-- **Speech ducking.** Click a track's microphone button to mark it as speech. While one of its clips sounds, other tracks lower to **Duck to**, easing down just before the speech and back up afterward.
-- **Mix meter.** The transport's meter shows the preview peak per channel. It turns amber above -1 dB and latches **Clip** at full scale; click to clear it.
+- **Crossfades.** Sounds on the same track may overlap; the overlap crossfades. One clip cannot completely cover another, and at most two can overlap on a track. **Equal power** fades, the default, keep crossfade loudness steady; **Linear** dips in the middle.
+- **Sound.** **Low cut**, **Bass**, **Mid**, **Treble**, **High cut**, and **Noise reduction**, as in the gallery's audio editor, with their curve. Only Bass, Mid, and Treble can be keyframed. Selecting several clips sets their static values.
+- **Noise reduction** is rendered on the server first; the clip plays unprocessed while the tab says **Preparing noise reduction...**, and the export reads that same render.
+- **Levels.** **Mix** sets each audio track's level, as its header does, and the **Master** level.
+- **Speech.** Click a track's microphone in **Mix** to mark it as speech. While one of its clips sounds, the other tracks lower to **Others at**, easing down just before the speech and back up afterward.
+- **Meter.** The bars beside the tracks show the preview's level per channel, with its peak above them. The peak turns amber above -1 dB and stays on **Clip** at full scale; click it to clear it.
 
-## Check the preview
+## Check the picture
 
-The transport shows the resolution used to draw the monitor, and reports when color-adjusted clips use a reduced copy or cannot be colored in the browser.
+The row under the picture plays, steps, and jumps from cut to cut, and holds what helps you judge the picture:
 
-- **Show the export's frame** renders the playhead frame at full size with the export renderer.
+- **Export's frame** renders the frame at the playhead at full size with the export's renderer.
 - **Scopes** show a luma waveform, an RGB histogram, and how much of the preview is crushed to black or clipped to white.
-- **Compare with this frame** holds the current frame on the left of a divider, with the live picture on the right.
-- **Safe-area guides** help position picture and text.
+- **Compare** holds the current frame on the left of a divider, with the live picture on the right.
+- **Safe areas** help position picture and text.
+- **Size of the picture** switches between **Fit**, **100%**, and **200%**, and says how many pixels the monitor draws. `F` fills the window with the picture.
 - **Playback** starts once the picture and sound at the playhead are ready (**Preparing media...**). If a video cannot keep up, frames are skipped rather than interrupting the sound. Scrubbing plays the sound under the playhead.
 
-**Sources the browser cannot play** are named on the monitor and drawn as a marked box while playback continues. **Retry** loads one again; **Use an H.264 copy** writes `<stem>-h264.mp4` beside a video and relinks the project to the copy, leaving the original intact.
+A note on the picture says when color adjustments cannot be drawn in the browser; the export applies them. A missing file, or one **the browser cannot play**, is drawn as a striped box with its name and listed under **Files**, the amber button in the top bar. **Try again** loads one again; **Make an H.264 copy** writes `<stem>-h264.mp4` beside a video and uses the copy in the project, leaving the original intact.
 
 ## Save and manage projects
 
@@ -182,32 +192,32 @@ Changes autosave. A new project is not written until the first edit.
 | `<stem>-edit.video-project.json` | The editable draft | The project folder |
 | `<export-name>.mp4.video-project.json` | A snapshot of the edit that made a whole-timeline export | Beside the export |
 
-- **Names.** The stem comes from the initial video, or the project name when there is none; taken names get a number. For example, `scene.mp4` produces the draft `scene-edit.video-project.json` and the export `scene-edited.mp4` with snapshot `scene-edited.mp4.video-project.json`.
+- **Names.** The stem comes from the initial video, or the project name when there is none; taken names get a number. An export is named like its project: `scene.mp4` produces the draft `scene-edit.video-project.json` with a project called `scene edit`, its export `scene edit.mp4`, and the snapshot `scene edit.mp4.video-project.json`.
 - **Moving projects.** Drafts reference media in their folder, so keep a draft and its sources together.
-- **Save conflicts.** **Save failed** offers **Retry**; **Changed in another window** offers **Save as a new draft**. If saving still fails when you leave, you can retry, stay, or exit and lose changes since the last save.
-- **Versions...** in **Project actions** saves a named version, or restores one as a single undoable edit. Automatic checkpoints are also kept every ten minutes, the newest 30 in the app's database.
+- **Save conflicts.** **Not saved** offers **Try again**; **Changed in another window** offers **Save as a new draft**. If saving still fails when you leave, you can retry, stay, or exit and lose changes since the last save.
+- **Versions...** in the project's menu keeps a named version, or restores one as a single undoable edit. Automatic checkpoints are also kept every ten minutes, the newest 30 in the app's database.
 - **Duplicate project** saves a copy and continues editing the copy. **Delete project...** deletes the draft; its source media and exported videos remain.
 
-### Missing or changed sources
+### Missing or changed files
 
-Sources that are missing, or whose size or modification date changed, are listed above the timeline. Nothing is substituted automatically, and export waits until each is resolved: **Relink** to a replacement of the same media type from the current folder, or **Use the changed file** when the change was intentional.
+When files on the timeline are missing, or their size or modification date changed, the amber button in the top bar says how many and opens **Files**. Nothing is substituted automatically, and export waits until each is settled: **Replace with...** a file of the same media type from the current folder, or **Use it as it is now** when the change was intentional.
 
 ## Export video
 
-**Export** renders from the source files to a new MP4 in the project folder, named `<stem>-edited.mp4` by default. If that name or one of its sidecars is taken, a number is added; nothing is overwritten.
+**Export** renders from the source files to a new MP4 in the project folder, named like the project. If that name or one of its sidecars is taken, a number is added; nothing is overwritten.
 
 | Setting | Choices |
 | --- | --- |
 | **File name** | The name before the `.mp4` suffix |
-| **Part** | **Whole timeline**, **Marked range**, or **Selected clips** |
-| **Size** | **Project size**, or **480p** to **2160p** (the short side, keeping the project's aspect ratio) |
-| **Shape** | **Landscape**, **Portrait**, or **Square**; the composition is fitted without stretching |
-| **Quality** | **Standard**, **High quality**, or **Smaller file** |
+| **Part** | **Everything**, **Marked range**, or **Selected clips** |
+| **Size** | **Like the project**, or **480p** to **2160p** (the short side, keeping the project's shape) |
+| **Shape** | **Wide**, **Tall**, or **Square**; the picture is fitted without stretching |
+| **Quality** | **Standard**, **High**, or **Small file**, each with its estimated size |
 | **Sound** | **Limit peaks**, **Normalize**, or **As mixed**; see below |
-| **Copy initial video's caption** | Off by default; whole-timeline exports only |
+| **Take over the caption** | Copies the caption of the video the project was started from; off by default, not for a part |
 
 - **Selected clips** exports the span from the earliest selected start to the latest selected end, including other clips in that interval. Use **Marked range** for exact boundaries.
-- **Parts** default to `<stem>-edited-range.mp4` and get no project snapshot or caption.
+- **Parts** default to the project's name with `-range` and get no project snapshot or caption.
 
 | Sound option | Processing |
 | --- | --- |
@@ -215,52 +225,56 @@ Sources that are missing, or whose size or modification date changed, are listed
 | **Normalize** | Applies one gain to bring the whole mix to -14 LUFS, then limits true peaks at -1 dB |
 | **As mixed** | Leaves the mix unprocessed; a loud mix can clip |
 
-A finished export reports measured loudness and true peak, and warns if the sound clips. Export keeps running after you return to the gallery; a cancelled or failed export leaves no output files. A whole-timeline export also writes its project snapshot beside the video, so later changes to the draft do not change that record.
+Progress and **Stop** are in the bar at the bottom. The message of a finished export gives its measured loudness and true peak, warns if the sound clips, and leads to the file. An export keeps running after you return to the gallery; a stopped or failed one leaves no output files. A whole-timeline export also writes its project snapshot beside the video, so later changes to the draft do not change that record.
 
 ## Keyboard shortcuts
 
-On macOS, use `⌘` for `Ctrl`. Outside form controls, the editor uses its own keys; gallery shortcuts stay off while it is open, and dialogs and menus suspend these.
+On macOS, use `⌘` for `Ctrl`. Outside form controls, the editor uses its own keys; gallery shortcuts stay off while it is open, and dialogs and menus suspend these. The handles on the picture and on selected clips take the arrow keys when they have the focus.
 
 ### Playback and navigation
 
 | Shortcut | Action |
 | --- | --- |
 | `Space` | Play or pause |
+| `J` / `K` / `L` | Play backward / stop / play forward, faster with each press |
 | `←` / `→` | Step one frame back / forward |
-| `↑` / `↓` | Jump to the previous / next clip edge |
+| `↑` / `↓` | Jump to the previous / next cut |
 | `Home` / `End` | Go to the start / end |
 | `I` / `O` | Mark in / out at the playhead |
-| `Escape` | Clear the selection and timeline range; in Source mode, clear source marks |
-| `M` | Add a marker at the timeline playhead |
+| `M` | Add a marker at the playhead |
 | `Shift+↑` / `Shift+↓` | Jump to the previous / next marker |
+| `F` | Fill the window with the picture |
+| `Escape` | Let go of one thing at a time: the full picture, the crop, the file in the monitor, the tool, then the selection and range |
 
 ### Tools, selection, and view
 
 | Shortcut | Action |
 | --- | --- |
-| `V` / `B` / `R` | Select / Blade / Range tool |
-| `T` / `N` | Ripple trim / Roll trim tool |
+| `V` / `B` / `R` | Select / Blade / Range |
+| `T` / `N` | Edges: ripple / roll; press again for trim |
 | `S` | Toggle snapping |
+| `1` to `4` | Tabs of the selected clip |
 | `+` / `-` | Zoom the timeline in / out (`Ctrl` + wheel zooms around the pointer) |
-| `Shift+Z` | Fit the project in the timeline |
+| `Shift+Z` | Show the whole project |
 | `Ctrl+A` | Select every clip |
 | `A` | Select clips starting at or after the playhead |
-| `Shift+A` | Select forward on the selected clips' tracks |
+| `Shift+A` | The same, on the selected clips' tracks |
 | `Enter` on a clip | Select it |
 | `Shift+Enter` on a clip | Toggle its selection |
+| `?` | List the shortcuts |
 
 ### Editing and clipboard
 
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+B` | Split at the playhead |
-| `Delete` or `Backspace` | Delete the selected clips |
-| `Shift+Delete` or `Shift+Backspace` | Ripple delete the marked timeline range |
+| `Delete` or `Backspace` | Delete the selected clips, dissolve, or gap |
+| `Shift+Delete` or `Shift+Backspace` | Take out the range, the selected clips, or the gap, and close up |
 | `Ctrl+D` | Duplicate the selected clips |
 | `,` / `.` | Nudge selected clips one frame earlier / later |
 | `Q` / `W` | Trim the start / end to the playhead |
-| `Shift+Q` / `Shift+W` | Ripple trim the start / end to the playhead |
+| `Shift+Q` / `Shift+W` | The same, and what follows moves along |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste clips at the playhead |
-| `Ctrl+Shift+V` | Paste attributes onto the selected clips |
+| `Ctrl+Shift+V` | Paste settings onto the selected clips |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |

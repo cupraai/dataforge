@@ -19,7 +19,13 @@ function from(id: ShortcutId, label?: string, chord?: number): ListedShortcut {
 /** Keys that belong to a control instead of the app, such as the find bar's. */
 const own = (label: string, ...chords: KeyChord[]): ListedShortcut => ({ label, chords });
 
-/** By place, in the order a session meets them. The video editor lists its keys itself. */
+/** Two or more shortcuts that belong together, on one row with the first key of each. */
+const together = (label: string, ...ids: ShortcutId[]): ListedShortcut => ({
+  label,
+  chords: ids.map((id) => SHORTCUTS[id].chords[0]),
+});
+
+/** By place, in the order a session meets them. The video editor has a list of its own. */
 export const SHORTCUT_LIST: readonly ShortcutListGroup[] = [
   {
     title: "Anywhere",
@@ -129,4 +135,69 @@ export const SHORTCUT_LIST: readonly ShortcutListGroup[] = [
     ],
   },
   { title: "Workflows", rows: [from("workflowReorderStep")] },
+];
+
+/** The video editor's keys, shown from inside it; those that mirror each other share a row. */
+export const VIDEO_EDITOR_SHORTCUT_LIST: readonly ShortcutListGroup[] = [
+  {
+    title: "Play",
+    rows: [
+      from("editorPlayPause"),
+      together(
+        "Backward, stop, forward",
+        "editorShuttleBack",
+        "editorStop",
+        "editorShuttleForward",
+      ),
+      together("One frame back, on", "editorStepBack", "editorStepForward"),
+      together("Previous, next cut", "editorPreviousEdit", "editorNextEdit"),
+      together("Previous, next marker", "editorPreviousMarker", "editorNextMarker"),
+      together("Start, end", "editorGoToStart", "editorGoToEnd"),
+      from("editorFullScreen"),
+    ],
+  },
+  {
+    title: "Tools",
+    rows: [
+      from("editorSelectTool", "Select"),
+      from("editorBladeTool", "Blade"),
+      from("editorRangeTool", "Range"),
+      from("editorRippleTool"),
+      from("editorRollTool"),
+      from("editorSnapping", "Snapping"),
+      together("Zoom in, out", "editorZoomIn", "editorZoomOut"),
+      from("editorZoomFit", "Whole project"),
+    ],
+  },
+  {
+    title: "Cut",
+    rows: [
+      from("editorSplit"),
+      together("Start, end the clip at the playhead", "editorTrimStart", "editorTrimEnd"),
+      together(
+        "The same, and what follows moves along",
+        "editorRippleTrimStart",
+        "editorRippleTrimEnd",
+      ),
+      from("editorDelete", "Delete", 0),
+      from("editorCloseGap", "Delete and close the gap", 0),
+      together("Mark in, out", "editorMarkIn", "editorMarkOut"),
+      together("One frame earlier, later", "editorNudgeBack", "editorNudgeForward"),
+      from("editorAddMarker", "Marker"),
+    ],
+  },
+  {
+    title: "Clips",
+    rows: [
+      together("Undo, redo", "editorUndo", "editorRedo"),
+      together("Cut, copy, paste", "editorCut", "editorCopy", "editorPaste"),
+      from("editorPasteAttributes", "Paste settings"),
+      from("editorDuplicate", "Duplicate"),
+      from("editorSelectAll", "Select everything"),
+      from("editorSelectForward", "Everything from here on"),
+      from("editorSelectForwardOnTracks", "The same, on these tracks"),
+      from("editorInspectorTab", "Tabs of the inspector"),
+      from("editorClearMarks"),
+    ],
+  },
 ];

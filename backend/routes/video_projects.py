@@ -416,16 +416,19 @@ def video_project_waveform(
     duration: float = Query(..., gt=0.0, description="Seconds the stretch lasts"),
     width: int = Query(512, ge=1),
     height: int = Query(96, ge=1),
+    combined: bool = Query(False, description="One lane, with the channels over one another"),
     original: bool = Query(False, description="Draw the untouched original of an edited file"),
     v: str | None = Query(None, description="Client cache-busting token"),
 ) -> Response:
-    """One stretch of a file's sound, one lane per channel."""
+    """One stretch of a file's sound, one lane per channel or all in one."""
     media = _editor_source(path)
     if source_kind_for(media) == "image":
         raise HTTPException(status_code=400, detail="An image has no sound")
     drawn = original_path_for(media) if original else media
     return _timeline_picture(
-        lambda executable: waveform(executable, drawn, start, duration, width, height)
+        lambda executable: waveform(
+            executable, drawn, start, duration, width, height, combined=combined
+        )
     )
 
 
@@ -456,10 +459,3 @@ def cancel_video_project_export(export_id: str) -> VideoProjectExportState:
     if state is None:
         raise HTTPException(status_code=404, detail="Export not found")
     return state
-
-
-@router.delete("/video-projects/exports/{export_id}", status_code=204)
-def dismiss_video_project_export(export_id: str) -> Response:
-    """Its video and snapshot stay."""
-    export_manager.dismiss(export_id)
-    return Response(status_code=204)

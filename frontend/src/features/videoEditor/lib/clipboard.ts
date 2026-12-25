@@ -23,7 +23,7 @@ export interface ClipboardContent {
   transitions: VideoProjectTransition[];
   /** Where each source track sat among its kind, counted from V1 up and from A1 down. */
   tracks: { id: string; kind: Track["kind"]; slot: number }[];
-  /** The clip whose settings Paste attributes applies: the first one chosen. */
+  /** The clip whose settings Paste settings applies: the first one chosen. */
   donorId: string;
 }
 
@@ -150,13 +150,13 @@ export type AttributeGroup =
   | "title";
 
 export const ATTRIBUTE_LABELS: Record<AttributeGroup, string> = {
-  color: "Color adjustments",
-  effects: "Effects",
-  transform: "Transform, fit and animation",
+  color: "Color",
+  effects: "Look",
+  transform: "Place, fit and keyframes",
   crop: "Crop",
   fades: "Fades",
-  audio: "Gain and envelope",
-  sound: "EQ and noise reduction",
+  audio: "Volume and its keyframes",
+  sound: "Equalizer and noise",
   title: "Title style",
 };
 

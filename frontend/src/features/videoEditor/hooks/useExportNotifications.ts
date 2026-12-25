@@ -4,8 +4,11 @@ import type { NotificationRecord, VideoProjectExportState } from "@/shared/types
 import { useNotificationActions, type ToastAction } from "@/shared/notifications/notifications";
 import { VIDEO_EXPORTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoExports";
 
-/** Offers to open a finished export; ``onOpen`` is null while the editor is open. */
-export function useExportNotifications(onOpen: ((path: string) => void) | null) {
+/** Offers to open a finished export. The gallery passes null while the editor offers its own. */
+export function useExportNotifications(
+  onOpen: ((path: string) => void) | null,
+  { key, label }: { key: string; label: string } = { key: "video-exports", label: "Open" },
+) {
   const queryClient = useQueryClient();
 
   // Read from the cache, not a render: the outcome's event can land before a re-render.
@@ -16,9 +19,9 @@ export function useExportNotifications(onOpen: ((path: string) => void) | null) 
         .getQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY)
         ?.find((item) => item.id === record.job_id);
       if (!finished) return undefined;
-      return { label: "Open", run: () => onOpen(finished.output_path) };
+      return { label, run: () => onOpen(finished.output_path) };
     },
-    [onOpen, queryClient],
+    [label, onOpen, queryClient],
   );
-  useNotificationActions("video-exports", actionFor);
+  useNotificationActions(key, actionFor);
 }

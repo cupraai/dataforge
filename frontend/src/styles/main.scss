@@ -95,6 +95,11 @@
 @use "components/video-edit-timeline";
 @use "components/video-frame-bar";
 @use "components/video-editor";
+@use "components/video-editor-monitor";
+@use "components/video-editor-media";
+@use "components/video-editor-inspector";
+@use "components/video-editor-dialogs";
+@use "components/video-timeline";
 @use "components/zoomable-image";
 @use "components/zoom-badge";
 @use "components/ideogram-boxes";

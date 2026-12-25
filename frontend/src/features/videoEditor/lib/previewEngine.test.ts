@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
 import { AdjustRenderer } from "@/features/gallery/lib/adjustRenderer";
 import { MEDIA_STALL_MS, problemFromError } from "@/shared/lib/mediaProblems";
+import { titleImageUrl } from "@/features/videoEditor/api/videoProjects";
 import { peakOf, PreviewEngine, SCRUB_GRAIN_MS, type SourceLocation } from "./previewEngine";
 import { type Project } from "./timeline";
 import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
@@ -113,17 +114,78 @@ describe("PreviewEngine", () => {
   });
 });
 
+describe("PreviewEngine shuttle and repeat", () => {
+  const engine = new PreviewEngine();
+  beforeEach(() => engine.setProject(project(10), new Map()));
+  afterEach(() => {
+    engine.setRepeat(false, null);
+    engine.pause();
+    engine.seek(0);
+  });
+
+  it("doubles the speed with each press in one direction and starts over in the other", () => {
+    engine.seek(5);
+    const rates = ([1, 1, 1, 1, 1, -1, -1] as const).map((direction) => {
+      engine.shuttle(direction);
+      return engine.playbackRate;
+    });
+    expect(rates).toEqual([1, 2, 4, 8, 8, -1, -2]);
+
+    engine.pause();
+    expect(engine.playbackRate).toBe(1);
+  });
+
+  it("plays backward and stops at the start", async () => {
+    engine.seek(0.05);
+    engine.shuttle(-1);
+
+    await vi.waitFor(() => expect(engine.isPlaying).toBe(false));
+
+    expect(engine.currentTime).toBe(0);
+    // There is nothing before it to play.
+    engine.shuttle(-1);
+    expect(engine.isPlaying).toBe(false);
+  });
+
+  it("starts in the range it repeats and comes back to it from its end", async () => {
+    engine.setRepeat(true, { start: 2, end: 2.2 });
+    engine.seek(8);
+    engine.play();
+    expect(engine.currentTime).toBeCloseTo(2);
+
+    const seen: number[] = [];
+    const stop = engine.subscribe((time) => seen.push(time));
+    await vi.waitFor(() =>
+      expect(seen.some((time, index) => index > 0 && time < seen[index - 1])).toBe(true),
+    );
+    stop();
+
+    expect(engine.isPlaying).toBe(true);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("repeats the whole project without a range", async () => {
+    engine.setRepeat(true, null);
+    engine.play();
+    engine.seek(9.98);
+
+    await vi.waitFor(() => expect(engine.currentTime).toBeLessThan(1));
+
+    expect(engine.isPlaying).toBe(true);
+  });
+});
+
 interface Call {
   name: string;
   args: unknown[];
 }
 
 /** A canvas whose 2D context records every call, since jsdom draws nothing. */
-function recordingCanvas(): { canvas: HTMLCanvasElement; calls: Call[] } {
+function recordingCanvas(size = 64): { canvas: HTMLCanvasElement; calls: Call[] } {
   const calls: Call[] = [];
   const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 36;
+  canvas.width = size;
+  canvas.height = (size * 9) / 16;
   const state: Record<string | symbol, unknown> = { canvas };
   const context = new Proxy(state, {
     get: (target, key) =>
@@ -140,6 +202,10 @@ function recordingCanvas(): { canvas: HTMLCanvasElement; calls: Call[] } {
   canvas.getContext = (() => context) as unknown as HTMLCanvasElement["getContext"];
   return { canvas, calls };
 }
+
+/** The words drawn, without where. */
+const wordsIn = (calls: Call[]) =>
+  calls.filter((call) => call.name === "fillText").map(({ args }) => args[0]);
 
 function located(missing = false): Map<string, SourceLocation> {
   return new Map([
@@ -161,13 +227,26 @@ describe("PreviewEngine drawing and media", () => {
   });
 
   it("draws missing media as a marked box instead of leaving it out", () => {
-    const { canvas, calls } = recordingCanvas();
+    const { canvas, calls } = recordingCanvas(640);
     engine.setProject(makeProject(), located(true));
     engine.attach(canvas);
 
     engine.seek(1);
 
-    expect(calls).toContainEqual({ name: "fillText", args: ["Missing media", 0, 0] });
+    expect(wordsIn(calls).slice(-2)).toEqual(["!", "still.png"]);
+  });
+
+  it("leaves out the clip whose crop is being drawn over the picture", () => {
+    const { canvas, calls } = recordingCanvas(640);
+    engine.setProject(makeProject(), located(true));
+    engine.attach(canvas);
+    engine.seek(1);
+    calls.length = 0;
+
+    engine.leaveOut("first");
+    expect(wordsIn(calls)).toEqual([]);
+    engine.leaveOut(null);
+    expect(wordsIn(calls)).toContain("still.png");
   });
 
   it("draws a loaded still through its crop", () => {
@@ -215,6 +294,50 @@ describe("PreviewEngine drawing and media", () => {
     expect(videos[0].getAttribute("src")).toBeNull();
   });
 
+  it("moves a title's last picture along until the edited one has loaded", () => {
+    const loaded = new Set<string>();
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockImplementation(function (
+      this: HTMLImageElement,
+    ) {
+      return loaded.has(this.src);
+    });
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(640);
+    const { canvas, calls } = recordingCanvas();
+    const title = {
+      text: "Hello",
+      size: 0.1,
+      color: "#ffffff",
+      align: "center" as const,
+      x: 0.5,
+      y: 0.5,
+      outline: 0,
+      outline_color: "#000000",
+    };
+    const words = (patch: Partial<typeof title>) =>
+      makeProject({
+        clips: [
+          makeClip("words", "v2", 0, 2, {
+            kind: "title",
+            source_id: null,
+            title: { ...title, ...patch },
+          }),
+        ],
+      });
+    engine.attach(canvas);
+    engine.setProject(words({}), located());
+    expect(wordsIn(calls)).toContain("Loading...");
+    loaded.add(new URL(titleImageUrl(title, 640, 360), window.location.href).href);
+    engine.render();
+
+    calls.length = 0;
+    engine.setProject(words({ x: 0.75, size: 0.2 }), located());
+
+    // Twice the size about its anchor, which moved a quarter of the canvas (64 px wide) right.
+    const drawn = calls.find((call) => call.name === "drawImage");
+    expect(drawn?.args.slice(1)).toEqual([-48, -36, 128, 72]);
+    expect(calls.some((call) => call.name === "fillText")).toBe(false);
+  });
+
   it("plays sound at its clip's gain", () => {
     const volume = vi.spyOn(HTMLMediaElement.prototype, "volume", "set");
     engine.setProject(
@@ -259,7 +382,7 @@ describe("PreviewEngine media problems and fidelity", () => {
 
   it("names a file the browser rejects, draws it as such and stops waiting for it", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
-    const { canvas, calls } = recordingCanvas();
+    const { canvas, calls } = recordingCanvas(640);
     engine.setProject(film(), located());
     engine.attach(canvas);
     engine.play();
@@ -271,7 +394,7 @@ describe("PreviewEngine media problems and fidelity", () => {
     expect(engine.mediaProblems).toEqual([{ sourceId: "film", kind: "unsupported" }]);
     await vi.waitFor(() => expect(engine.currentTime).toBeGreaterThan(0));
     engine.pause();
-    expect(calls).toContainEqual({ name: "fillText", args: ["Format not supported", 0, 0] });
+    expect(wordsIn(calls)).toEqual(expect.arrayContaining(["film.mp4", "Format not supported"]));
   });
 
   it("reports a video with sound but no picture it can decode", () => {
@@ -731,6 +854,62 @@ describe("PreviewEngine seeking", () => {
 
     engine.setProject(makeProject({ sources: graded.sources, clips: [] }), located());
     expect(fake.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads each track's level where its clips come together, also after one moves", () => {
+    const made: { kind: string; to: unknown[] }[] = [];
+    const node = (kind: string) => {
+      const self = {
+        kind,
+        to: [] as unknown[],
+        gain: { value: 1 },
+        frequency: { value: 0 },
+        Q: { value: 0 },
+        fftSize: 0,
+        connect(next: unknown) {
+          self.to.push(next);
+          return next;
+        },
+        disconnect() {
+          self.to.length = 0;
+        },
+        getFloatTimeDomainData: (samples: Float32Array) => samples.fill(0.25),
+      };
+      made.push(self);
+      return self;
+    };
+    class FakeAudioContext {
+      state: AudioContextState = "running";
+      destination = node("speakers");
+      close = async () => undefined;
+      createGain = () => node("gain");
+      createBiquadFilter = () => node("filter");
+      createChannelSplitter = () => node("splitter");
+      createAnalyser = () => node("meter");
+      createMediaElementSource = () => node("source");
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const beep = (track: string) =>
+      makeProject({
+        sources: [makeSource("tone", "tone.wav", "audio")],
+        clips: [makeClip("beep", track, 0, 4, { kind: "audio", source_id: "tone" })],
+      });
+
+    try {
+      engine.setProject(beep("a1"), located());
+      expect(engine.readTrackMeter("a1")).toBeNull();
+      engine.play();
+      expect(engine.readTrackMeter("a1")).toBe(0.25);
+      expect(engine.readTrackMeter("a2")).toBeNull();
+
+      engine.setProject(beep("a2"), located());
+      expect(engine.readTrackMeter("a2")).toBe(0.25);
+      // Two meters for the mix and one for each track the clip has been on.
+      expect(made.filter((item) => item.kind === "meter")).toHaveLength(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("resumes a suspended AudioContext when playback starts", () => {

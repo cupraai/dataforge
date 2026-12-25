@@ -18,10 +18,12 @@ $focus-ring-space: 0.3125rem;
 
 // A docked sticky header's own inset around its frosted surface.
 $dialog-gutter: 1.5rem;
-// Centred dialogs take one of three widths; full-screen media dialogs differ.
-// sm: confirmations and short notices. md: forms. lg: editors and two-pane layouts.
+// Centred dialogs take one of these widths; full-screen media dialogs differ.
+// sm: confirmations and short notices. md: forms. picture: a form beside a picture of what it
+// makes. lg: editors and two-pane layouts.
 $dialog-width-sm: 27.5rem;
 $dialog-width-md: 37.5rem;
+$dialog-width-picture: 55rem;
 $dialog-width-lg: 60rem;
 $dialog-media-max-height: min(36vh, 500px);
 $dialog-stage-padding-block: 1.25rem;

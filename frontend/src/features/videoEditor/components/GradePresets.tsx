@@ -1,36 +1,47 @@
-import { Select } from "@/shared/ui/Select";
-import { TextInput } from "@/shared/ui/Field";
-import { Button } from "@/shared/ui/Button";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatApiError } from "@/shared/api/http";
-import type { ColorAdjust } from "@/shared/types";
+import { GradedThumb, NEUTRAL_GRADIENT } from "@/features/gallery/components/GradedThumb";
+import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
+import {
+  adjustEqual,
+  compileColorTransform,
+  isAdjustIdentity,
+} from "@/features/gallery/lib/colorAdjust";
 import {
   deleteVideoProjectGrade,
   listVideoProjectGrades,
   saveVideoProjectGrade,
 } from "@/features/videoEditor/api/videoProjects";
+import { formatApiError } from "@/shared/api/http";
+import { iconPlus, iconX } from "@/shared/icons";
+import { useNotify } from "@/shared/notifications/notifications";
+import type { ColorAdjust, VideoProjectGrade } from "@/shared/types";
+import { Button } from "@/shared/ui/Button";
+import { TextInput } from "@/shared/ui/Field";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Tooltip } from "@/shared/ui/Tooltip";
+import { Hint, Section } from "./InspectorParts";
 
 const GRADES_QUERY_KEY = ["video-project-grades"] as const;
 
 interface GradePresetsProps {
-  /** The grade a Save keeps; omitted where there is no one clip to save from. */
+  /** The colors a Save keeps; omitted where there is no one clip to save from. */
   current?: ColorAdjust;
+  /** The clip's own picture, to show what each grade does to it. */
+  sample?: ColorSample;
   onApply: (adjust: ColorAdjust) => void;
 }
 
 /** Grades saved by name in any project, to give generated shots one consistent look. */
-export function GradePresets({ current, onApply }: GradePresetsProps) {
+export function GradePresets({ current, sample, onApply }: GradePresetsProps) {
   const queryClient = useQueryClient();
-  const grades = useQuery({
+  const notify = useNotify();
+  const { data: grades = [] } = useQuery({
     queryKey: GRADES_QUERY_KEY,
     queryFn: async () => (await listVideoProjectGrades()).grades,
   });
-  const [chosen, setChosen] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const list = grades.data ?? [];
-  const picked = list.find((grade) => grade.id === chosen);
 
   const run = async (action: () => Promise<unknown>) => {
     setError(null);
@@ -48,78 +59,114 @@ export function GradePresets({ current, onApply }: GradePresetsProps) {
     if (!trimmed || !current) return;
     if (await run(() => saveVideoProjectGrade(trimmed, current))) setName(null);
   };
+  const remove = async (grade: VideoProjectGrade) => {
+    if (!(await run(() => deleteVideoProjectGrade(grade.id)))) return;
+    notify({
+      message: `Deleted the grade ${grade.name}`,
+      variant: "success",
+      undo: () => run(() => saveVideoProjectGrade(grade.name, grade.adjust)),
+    });
+  };
 
   return (
-    <div className="video-editor__grades">
-      <div className="video-editor__grades-row">
-        <Select
-          size="xs"
-          aria-label="Saved grade"
-          className="video-editor__grades-select"
-          value={chosen}
-          onChange={(event) => setChosen(event.target.value)}
-          disabled={list.length === 0}
-        >
-          <option value="">{list.length ? "Saved grades..." : "No saved grades yet"}</option>
-          {list.map((grade) => (
-            <option key={grade.id} value={grade.id}>
-              {grade.name}
-            </option>
-          ))}
-        </Select>
-        <Button
-          disabled={!picked}
-          onClick={() => picked && onApply(picked.adjust)}
-          variant="text"
-          size="xs"
-        >
-          Apply
-        </Button>
-        <Button
-          disabled={!picked}
-          aria-label={picked ? `Delete grade ${picked.name}` : "Delete grade"}
-          onClick={() =>
-            picked && void run(() => deleteVideoProjectGrade(picked.id)).then(() => setChosen(""))
-          }
-          variant="text"
-          size="xs"
-        >
-          Delete
-        </Button>
-      </div>
-      {current &&
-        (name === null ? (
-          <Button onClick={() => setName("")} variant="text" size="xs">
-            Save this grade...
+    <Section
+      title="Saved grades"
+      end={
+        current && (
+          <Button
+            icon={iconPlus}
+            size="sm"
+            variant="text"
+            disabled={isAdjustIdentity(current) || name !== null}
+            onClick={() => setName("")}
+          >
+            Save this one
           </Button>
-        ) : (
-          <div className="video-editor__grades-row">
-            <TextInput
-              size="xs"
-              className="video-editor__grades-name"
-              value={name}
-              maxLength={60}
-              placeholder="Grade name"
-              aria-label="Grade name"
-              autoFocus
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void save();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setName(null);
-                }
-              }}
+        )
+      }
+    >
+      {name !== null && (
+        <div className="video-editor__grade-name">
+          <TextInput
+            size="sm"
+            value={name}
+            maxLength={60}
+            placeholder="Name of the grade"
+            aria-label="Name of the grade"
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void save();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setName(null);
+              }
+            }}
+          />
+          <Button size="sm" variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+            Save
+          </Button>
+        </div>
+      )}
+      {grades.length > 0 ? (
+        <ul className="editor-looks video-editor__grades">
+          {grades.map((grade) => (
+            <GradeTile
+              key={grade.id}
+              grade={grade}
+              sample={sample}
+              pressed={current !== undefined && adjustEqual(current, grade.adjust)}
+              onApply={() => onApply(grade.adjust)}
+              onDelete={() => void remove(grade)}
             />
-            <Button disabled={!name.trim()} onClick={() => void save()} variant="text" size="xs">
-              Save
-            </Button>
-          </div>
-        ))}
-      {error && <p className="video-editor__hint video-editor__hint--error">{error}</p>}
-    </div>
+          ))}
+        </ul>
+      ) : (
+        name === null && <Hint>None yet. Save a clip's colors to use them on other clips.</Hint>
+      )}
+      {error && (
+        <p className="video-editor__hint video-editor__hint--error" role="alert">
+          {error}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+function GradeTile({
+  grade,
+  sample,
+  pressed,
+  onApply,
+  onDelete,
+}: {
+  grade: VideoProjectGrade;
+  sample?: ColorSample;
+  pressed: boolean;
+  onApply: () => void;
+  onDelete: () => void;
+}) {
+  const transform = useMemo(() => compileColorTransform(grade.adjust), [grade.adjust]);
+  return (
+    <li className="video-editor__grade">
+      <button type="button" className="editor-looks__item" aria-pressed={pressed} onClick={onApply}>
+        <GradedThumb sample={sample} transform={transform} swatch={NEUTRAL_GRADIENT} />
+        <Tooltip content={grade.name} whenTruncated>
+          <span className="video-editor__grade-label">{grade.name}</span>
+        </Tooltip>
+      </button>
+      <IconButton
+        icon={iconX}
+        label={`Delete the grade ${grade.name}`}
+        tooltip="Delete"
+        size="2xs"
+        variant="ghost"
+        className="video-editor__grade-delete"
+        onClick={onDelete}
+      />
+    </li>
   );
 }

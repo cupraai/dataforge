@@ -1,9 +1,4 @@
-import { Tooltip } from "@/shared/ui/Tooltip";
 import { useRef, useState } from "react";
-import { iconBookmark, iconBookmarkPlus, iconTrash2 } from "@/shared/icons";
-import { classNames } from "@/shared/lib/classNames";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { SearchInput } from "@/shared/ui/SearchInput";
 import {
   addMarker,
   markerLabel,
@@ -17,13 +12,17 @@ import {
   type EditResult,
   type Project,
 } from "@/features/videoEditor/lib/timeline";
-import { Panel } from "./InspectorParts";
-import { TimecodeField } from "./TimecodeField";
-import { ToolButton } from "./ToolButton";
 import { useChanged } from "@/shared/hooks/useChanged";
-
-/** A filter appears once the list is long enough to need one. */
-const FILTER_FROM = 6;
+import { iconFlag, iconX } from "@/shared/icons";
+import { classNames } from "@/shared/lib/classNames";
+import { SHORTCUTS } from "@/shared/lib/shortcuts";
+import { Button } from "@/shared/ui/Button";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { IconButton } from "@/shared/ui/IconButton";
+import { SearchInput } from "@/shared/ui/SearchInput";
+import { Tooltip } from "@/shared/ui/Tooltip";
+import { Hint } from "./InspectorParts";
+import { TimecodeField } from "./TimecodeField";
 
 /** The project's markers in time order: jump to one, rename it, note it, move or remove it. */
 export function MarkersPanel({
@@ -44,53 +43,52 @@ export function MarkersPanel({
         `${markerLabel(project, marker)} ${marker.note}`.toLowerCase().includes(query),
       )
     : project.markers;
+  const add = () => onEdit(addMarker(project, snapToFrame(time, project.frame_rate)));
+
+  if (project.markers.length === 0) {
+    return (
+      <EmptyState
+        size="sm"
+        title="No markers yet"
+        description="Press M while playing to mark beats, lines or shots. Edits snap to them."
+        action={
+          <Button icon={iconFlag} size="sm" shortcut={SHORTCUTS.editorAddMarker} onClick={add}>
+            Add a marker
+          </Button>
+        }
+      />
+    );
+  }
   return (
-    <Panel
-      title="Markers"
-      icon={iconBookmark}
-      changed={project.markers.length > 0}
-      action={
-        <ToolButton
-          icon={iconBookmarkPlus}
-          label="Add a marker at the playhead"
-          shortcut={SHORTCUTS.editorAddMarker}
-          onClick={() => onEdit(addMarker(project, snapToFrame(time, project.frame_rate)))}
+    <>
+      <div className="video-editor__marker-tools">
+        <SearchInput
+          label="Find a marker"
+          clearLabel="Show every marker"
+          placeholder="Find a marker"
+          value={filter}
+          onChange={setFilter}
         />
-      }
-    >
-      {project.markers.length === 0 ? (
-        <p className="video-editor__hint">
-          Press M while playing to mark beats, lyric lines or shot notes. Edits snap to them.
-        </p>
-      ) : (
-        <>
-          {project.markers.length >= FILTER_FROM && (
-            <SearchInput
-              size="xs"
-              className="video-editor__marker-filter"
-              label="Find a marker"
-              clearLabel="Show every marker"
-              placeholder="Find a marker"
-              value={filter}
-              onChange={setFilter}
-            />
-          )}
-          <ul className="video-editor__markers">
-            {shown.map((marker) => (
-              <MarkerRow
-                key={marker.id}
-                project={project}
-                marker={marker}
-                current={Math.abs(marker.time - time) < EPSILON}
-                onSeek={onSeek}
-                onEdit={onEdit}
-              />
-            ))}
-          </ul>
-          {shown.length === 0 && <p className="video-editor__hint">No marker matches.</p>}
-        </>
-      )}
-    </Panel>
+        <Tooltip content="At the playhead" shortcut={SHORTCUTS.editorAddMarker}>
+          <Button icon={iconFlag} size="sm" onClick={add}>
+            Add
+          </Button>
+        </Tooltip>
+      </div>
+      <ul className="video-editor__markers">
+        {shown.map((marker) => (
+          <MarkerRow
+            key={marker.id}
+            project={project}
+            marker={marker}
+            current={Math.abs(marker.time - time) < EPSILON}
+            onSeek={onSeek}
+            onEdit={onEdit}
+          />
+        ))}
+      </ul>
+      {shown.length === 0 && <Hint>No marker matches.</Hint>}
+    </>
   );
 }
 
@@ -110,39 +108,42 @@ function MarkerRow({
   const label = markerLabel(project, marker);
   return (
     <li className={classNames("video-editor__marker", current && "video-editor__marker--current")}>
-      <div className="video-editor__marker-head">
-        <Tooltip content={`Go to ${label}`}>
-          <button
-            type="button"
-            className="video-editor__marker-go"
-            aria-label={`Go to ${label}`}
-            onClick={() => onSeek(marker.time)}
-          />
-        </Tooltip>
-        <TimecodeField
-          label={`Time of ${label}`}
-          value={marker.time}
-          frameRate={project.frame_rate}
-          onCommit={(seconds) =>
-            onEdit(
-              updateMarker(project, marker.id, { time: snapToFrame(seconds, project.frame_rate) }),
-            )
-          }
-        />
-        <DraftInput
-          className="video-editor__marker-name"
-          value={marker.name}
-          placeholder={label}
-          maxLength={80}
-          label={`Name of ${label}`}
-          onCommit={(name) => onEdit(updateMarker(project, marker.id, { name: name.trim() }))}
-        />
-        <ToolButton
-          icon={iconTrash2}
-          label={`Remove ${label}`}
-          onClick={() => onEdit(removeMarker(project, marker.id))}
-        />
-      </div>
+      <IconButton
+        icon={iconFlag}
+        label={`Go to ${label}`}
+        tooltip="Go there"
+        size="sm"
+        variant="ghost"
+        className="video-editor__marker-go"
+        onClick={() => onSeek(marker.time)}
+      />
+      <TimecodeField
+        label={`Time of ${label}`}
+        className="video-editor__marker-time"
+        value={marker.time}
+        frameRate={project.frame_rate}
+        onCommit={(seconds) =>
+          onEdit(
+            updateMarker(project, marker.id, { time: snapToFrame(seconds, project.frame_rate) }),
+          )
+        }
+      />
+      <DraftInput
+        className="video-editor__marker-name"
+        value={marker.name}
+        placeholder={label}
+        maxLength={80}
+        label={`Name of ${label}`}
+        onCommit={(name) => onEdit(updateMarker(project, marker.id, { name: name.trim() }))}
+      />
+      <IconButton
+        icon={iconX}
+        label={`Remove ${label}`}
+        tooltip={false}
+        size="sm"
+        variant="ghost"
+        onClick={() => onEdit(removeMarker(project, marker.id))}
+      />
       <DraftInput
         className="video-editor__marker-note"
         value={marker.note}

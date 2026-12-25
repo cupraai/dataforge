@@ -1,11 +1,22 @@
-import { IconButton } from "@/shared/ui/IconButton";
+import { LANE_SIZES, type LaneSize } from "@/features/videoEditor/lib/lanes";
 import {
-  iconArrowLeftRight,
-  iconArrowRightFromLine,
-  iconCopy,
+  clampZoom,
+  MAX_PX_PER_SECOND,
+  MIN_PX_PER_SECOND,
+  ZOOM_STEP,
+  type EdgeMode,
+  type TimelineTool,
+} from "@/features/videoEditor/lib/timelineTools";
+import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
+import {
+  iconBlade,
+  iconCloseGap,
+  iconCopyPlus,
   iconFilm,
+  iconFitWidth,
+  iconFlag,
+  iconListPlus,
   iconMagnet,
-  iconMaximize2,
   iconMousePointer,
   iconMusic,
   iconRangeSelect,
@@ -14,138 +25,160 @@ import {
   iconTrash2,
   iconType,
   iconUndo2,
-  iconX,
+  iconUnfoldVertical,
   iconZoomIn,
   iconZoomOut,
+  type AppIcon,
 } from "@/shared/icons";
-import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { Tooltip } from "@/shared/ui/Tooltip";
+import { SHORTCUTS, type ShortcutDefinition } from "@/shared/lib/shortcuts";
+import { Button } from "@/shared/ui/Button";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Menu, MenuItem } from "@/shared/ui/Menu";
+import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Slider } from "@/shared/ui/Slider";
-import {
-  formatTimecode,
-  rippleTouchedTracks,
-  type Project,
-  type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
-import type { TimelineTool } from "./Timeline";
+import { Tooltip } from "@/shared/ui/Tooltip";
 import { ToolButton } from "./ToolButton";
 
-export const MIN_PX_PER_SECOND = 2;
-export const MAX_PX_PER_SECOND = 600;
+/** What the toolbar and the right-click menu do to the timeline. */
+export interface TimelineCommands {
+  split: () => void;
+  duplicate: () => void;
+  /** Deletes what is chosen; its time stays empty. */
+  remove: () => void;
+  /** Takes out the range, the gap or the chosen clips, and moves the rest up. */
+  closeGap: () => void;
+  addTitle: () => void;
+  addMarker: () => void;
+}
 
 interface TimelineToolbarProps {
-  project: Project;
+  commands: TimelineCommands;
   tool: TimelineTool;
   onTool: (tool: TimelineTool) => void;
+  edges: EdgeMode;
+  onEdges: (edges: EdgeMode) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  onSplit: () => void;
-  canDuplicate: boolean;
-  onDuplicate: () => void;
-  canDelete: boolean;
-  onDelete: () => void;
-  range: TimeRange | null;
-  onRipple: () => void;
-  onClearRange: () => void;
-  onAddTitle: () => void;
-  onAddVideoTrack: () => void;
-  onAddAudioTrack: () => void;
+  /** Whether clips are chosen, and whether anything is: a clip, a dissolve or a gap. */
+  hasClips: boolean;
+  hasSelection: boolean;
+  hasRange: boolean;
+  onAddTrack: (kind: "video" | "audio") => void;
   snapping: boolean;
   onSnapping: () => void;
+  laneSize: LaneSize;
+  onLaneSize: (size: LaneSize) => void;
   pxPerSecond: number;
   onZoom: (pxPerSecond: number) => void;
   onFit: () => void;
 }
 
-const TOOLS: {
-  id: TimelineTool;
-  icon: typeof iconMousePointer;
-  label: string;
-  tooltip: string;
-  shortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
-}[] = [
+const TOOLS: readonly SegmentOption<TimelineTool>[] = [
   {
-    id: "select",
-    icon: iconMousePointer,
+    value: "select",
     label: "Select",
-    tooltip: "Select: move, trim and choose clips",
+    hint: "Select: move, trim, choose",
+    icon: iconMousePointer,
     shortcut: SHORTCUTS.editorSelectTool,
   },
   {
-    id: "blade",
-    icon: iconScissors,
+    value: "blade",
     label: "Blade",
-    tooltip: "Blade: click a clip to cut it there",
+    hint: "Blade: click a clip to cut it",
+    icon: iconBlade,
     shortcut: SHORTCUTS.editorBladeTool,
   },
   {
-    id: "range",
-    icon: iconRangeSelect,
+    value: "range",
     label: "Range",
-    tooltip: "Range: drag across the timeline to mark time for ripple delete",
+    hint: "Range: drag over a stretch of time",
+    icon: iconRangeSelect,
     shortcut: SHORTCUTS.editorRangeTool,
   },
+];
+
+const EDGES: readonly SegmentOption<EdgeMode>[] = [
+  { value: "trim", label: "Trim", hint: "Changes this clip and leaves the rest in place" },
   {
-    id: "ripple",
-    icon: iconArrowRightFromLine,
-    label: "Ripple trim",
-    tooltip: "Ripple trim: drag an edge and everything after the clip follows",
+    value: "ripple",
+    label: "Ripple",
+    hint: "What follows moves along, so no gap opens",
     shortcut: SHORTCUTS.editorRippleTool,
   },
   {
-    id: "roll",
-    icon: iconArrowLeftRight,
-    label: "Roll trim",
-    tooltip: "Roll trim: drag a cut to move it between the two clips it joins",
+    value: "roll",
+    label: "Roll",
+    hint: "Moves the cut between two clips",
     shortcut: SHORTCUTS.editorRollTool,
   },
 ];
 
-/** Tools on the left, edits in the middle, view controls on the right. */
+const LOWEST_ZOOM = Math.log(MIN_PX_PER_SECOND);
+const HIGHEST_ZOOM = Math.log(MAX_PX_PER_SECOND);
+
+function Divider() {
+  return <span className="video-timeline__divider" aria-hidden="true" />;
+}
+
+/** A tool with its name beside it while there is room; narrow windows keep the icon. */
+function NamedTool({
+  icon,
+  label,
+  hint,
+  shortcut,
+  disabled,
+  onClick,
+}: {
+  icon: AppIcon;
+  label: string;
+  hint: string;
+  shortcut?: ShortcutDefinition;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip content={hint} shortcut={shortcut} placement="top">
+      <Button
+        icon={icon}
+        variant="text"
+        className="video-timeline__named-tool"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <span className="video-timeline__tool-label">{label}</span>
+      </Button>
+    </Tooltip>
+  );
+}
+
 export function TimelineToolbar({
-  project,
+  commands,
   tool,
   onTool,
+  edges,
+  onEdges,
   canUndo,
   canRedo,
   onUndo,
   onRedo,
-  onSplit,
-  canDuplicate,
-  onDuplicate,
-  canDelete,
-  onDelete,
-  range,
-  onRipple,
-  onClearRange,
-  onAddTitle,
-  onAddVideoTrack,
-  onAddAudioTrack,
+  hasClips,
+  hasSelection,
+  hasRange,
+  onAddTrack,
   snapping,
   onSnapping,
+  laneSize,
+  onLaneSize,
   pxPerSecond,
   onZoom,
   onFit,
 }: TimelineToolbarProps) {
-  const ranged = range !== null && range.end - range.start > 0;
   return (
-    <div className="video-editor__toolbar" role="toolbar" aria-label="Timeline tools">
-      <div className="video-editor__tool-group video-editor__tool-group--tools">
-        {TOOLS.map((item) => (
-          <ToolButton
-            key={item.id}
-            icon={item.icon}
-            label={item.label}
-            tooltip={item.tooltip}
-            shortcut={item.shortcut}
-            pressed={tool === item.id}
-            onClick={() => onTool(item.id)}
-          />
-        ))}
-      </div>
-      <div className="video-editor__tool-group">
+    <div className="video-timeline__tools">
+      <div className="video-timeline__toolbar" role="toolbar" aria-label="Timeline tools">
         <ToolButton
           icon={iconUndo2}
           label="Undo"
@@ -160,79 +193,110 @@ export function TimelineToolbar({
           disabled={!canRedo}
           onClick={onRedo}
         />
-      </div>
-      <div className="video-editor__tool-group">
-        <ToolButton
+        <Divider />
+        <SegmentedControl label="Tool" icons value={tool} options={TOOLS} onChange={onTool} />
+        <span className="video-timeline__edges">
+          <span className="video-timeline__edges-label" aria-hidden="true">
+            Edges
+          </span>
+          <SegmentedControl
+            label="What dragging an edge does"
+            value={edges}
+            options={EDGES}
+            onChange={onEdges}
+          />
+        </span>
+        <Divider />
+        <NamedTool
           icon={iconScissors}
-          label="Split at playhead"
+          label="Split"
+          hint="Split at the playhead"
           shortcut={SHORTCUTS.editorSplit}
-          onClick={onSplit}
+          onClick={commands.split}
         />
         <ToolButton
-          icon={iconCopy}
+          icon={iconCopyPlus}
           label="Duplicate"
           shortcut={SHORTCUTS.editorDuplicate}
-          disabled={!canDuplicate}
-          onClick={onDuplicate}
+          disabled={!hasClips}
+          onClick={commands.duplicate}
         />
         <ToolButton
           icon={iconTrash2}
           label="Delete"
+          tooltip="Delete, and leave a gap"
           shortcut={SHORTCUTS.editorDelete}
-          disabled={!canDelete}
-          onClick={onDelete}
+          disabled={!hasSelection}
+          onClick={commands.remove}
         />
+        <NamedTool
+          icon={iconCloseGap}
+          label="Close gap"
+          hint={hasRange ? "Take the range out and close the gap" : "Delete and close the gap"}
+          shortcut={SHORTCUTS.editorCloseGap}
+          disabled={!hasSelection && !hasRange}
+          onClick={commands.closeGap}
+        />
+        <Divider />
+        <NamedTool
+          icon={iconType}
+          label="Title"
+          hint="Add a title at the playhead"
+          onClick={commands.addTitle}
+        />
+        <NamedTool
+          icon={iconFlag}
+          label="Marker"
+          hint="Add a marker at the playhead"
+          shortcut={SHORTCUTS.editorAddMarker}
+          onClick={commands.addMarker}
+        />
+        <AddTrackMenu onAdd={onAddTrack} />
+        <span className="video-timeline__tools-room" />
         <ToolButton
-          icon={iconRangeSelect}
-          label="Ripple delete"
-          showLabel
-          tooltip="Removes the marked range from every track with sync lock on and closes the gap"
-          shortcut={SHORTCUTS.editorRippleDelete}
-          disabled={!ranged}
-          onClick={onRipple}
+          icon={iconMagnet}
+          label="Snapping"
+          tooltip={snapping ? "Snapping is on" : "Snapping is off"}
+          shortcut={SHORTCUTS.editorSnapping}
+          pressed={snapping}
+          onClick={onSnapping}
         />
-      </div>
-      <div className="video-editor__tool-group">
-        <ToolButton icon={iconType} label="Add title" onClick={onAddTitle} />
-        <ToolButton icon={iconFilm} label="Add video track" onClick={onAddVideoTrack} />
-        <ToolButton icon={iconMusic} label="Add audio track" onClick={onAddAudioTrack} />
-      </div>
-      {ranged && range && <RangeChip project={project} range={range} onClear={onClearRange} />}
-      <span className="video-editor__spacer" />
-      <ToolButton
-        icon={iconMagnet}
-        label="Snapping"
-        tooltip={snapping ? "Snapping on: edges and the playhead attract" : "Snapping off"}
-        shortcut={SHORTCUTS.editorSnapping}
-        pressed={snapping}
-        onClick={onSnapping}
-      />
-      <div className="video-editor__zoom-group">
+        <LaneSizeMenu size={laneSize} onSize={onLaneSize} />
+        <span className="video-timeline__zoom">
+          <IconButton
+            icon={iconZoomOut}
+            label="Zoom out"
+            shortcut={SHORTCUTS.editorZoomOut}
+            tooltipPlacement="top"
+            size="sm"
+            variant="ghost"
+            onClick={() => onZoom(pxPerSecond / ZOOM_STEP)}
+          />
+          <Slider
+            size="sm"
+            min={LOWEST_ZOOM}
+            max={HIGHEST_ZOOM}
+            step={0.01}
+            // No fill: a zoom is a place between two ends, not an amount.
+            origin={Math.log(clampZoom(pxPerSecond))}
+            value={Math.log(clampZoom(pxPerSecond))}
+            aria-label="Zoom of the timeline"
+            aria-valuetext={`${Math.round(pxPerSecond)} pixels per second`}
+            onChange={(event) => onZoom(Math.exp(Number(event.target.value)))}
+          />
+          <IconButton
+            icon={iconZoomIn}
+            label="Zoom in"
+            shortcut={SHORTCUTS.editorZoomIn}
+            tooltipPlacement="top"
+            size="sm"
+            variant="ghost"
+            onClick={() => onZoom(pxPerSecond * ZOOM_STEP)}
+          />
+        </span>
         <ToolButton
-          icon={iconZoomOut}
-          label="Zoom out"
-          shortcut={SHORTCUTS.editorZoomOut}
-          onClick={() => onZoom(pxPerSecond / 1.5)}
-        />
-        <Slider
-          size="sm"
-          className="video-editor__zoom"
-          aria-label="Timeline zoom"
-          min={Math.log(MIN_PX_PER_SECOND)}
-          max={Math.log(MAX_PX_PER_SECOND)}
-          step={0.01}
-          value={Math.log(pxPerSecond)}
-          onChange={(event) => onZoom(Math.exp(Number(event.target.value)))}
-        />
-        <ToolButton
-          icon={iconZoomIn}
-          label="Zoom in"
-          shortcut={SHORTCUTS.editorZoomIn}
-          onClick={() => onZoom(pxPerSecond * 1.5)}
-        />
-        <ToolButton
-          icon={iconMaximize2}
-          label="Fit the project"
+          icon={iconFitWidth}
+          label="Show the whole project"
           shortcut={SHORTCUTS.editorZoomFit}
           onClick={onFit}
         />
@@ -241,42 +305,54 @@ export function TimelineToolbar({
   );
 }
 
-/** The marked range, what ripple delete will do with it, and a way to let go of it. */
-function RangeChip({
-  project,
-  range,
-  onClear,
-}: {
-  project: Project;
-  range: TimeRange;
-  onClear: () => void;
-}) {
-  const locked = rippleTouchedTracks(project, range).filter((track) => track.locked);
+function AddTrackMenu({ onAdd }: { onAdd: (kind: "video" | "audio") => void }) {
+  const menu = usePopupMenu();
+  const pick = (kind: "video" | "audio") => () => {
+    menu.close();
+    onAdd(kind);
+  };
   return (
-    <Tooltip
-      content={
-        locked.length > 0
-          ? `Unlock ${locked.map((track) => track.name).join(", ")} before a ripple delete.`
-          : "Ripple delete removes this range from every track with sync lock on and moves everything after it back."
-      }
-      placement="top"
-    >
-      <span className="video-editor__range-chip" role="status">
-        <span className="video-editor__range-times">
-          {formatTimecode(range.start, project.frame_rate)} –{" "}
-          {formatTimecode(range.end, project.frame_rate)}
-        </span>
-        <span className="video-editor__range-length">{(range.end - range.start).toFixed(2)} s</span>
-        {locked.length > 0 && <span className="video-editor__range-locked">locked track</span>}
-        <IconButton
-          icon={iconX}
-          label="Clear range"
-          tooltip={false}
-          onClick={onClear}
-          size="xs"
-          variant="ghost"
-        />
-      </span>
-    </Tooltip>
+    <div ref={menu.rootRef} className="video-timeline__menu">
+      <IconButton
+        icon={iconListPlus}
+        label="Add a track"
+        tooltipPlacement="top"
+        variant="ghost"
+        {...menu.triggerProps}
+      />
+      <Menu menu={menu} label="Add a track" placement="top-start">
+        <MenuItem icon={iconFilm} label="Video track" onSelect={pick("video")} />
+        <MenuItem icon={iconMusic} label="Audio track" onSelect={pick("audio")} />
+      </Menu>
+    </div>
+  );
+}
+
+function LaneSizeMenu({ size, onSize }: { size: LaneSize; onSize: (size: LaneSize) => void }) {
+  const menu = usePopupMenu();
+  return (
+    <div ref={menu.rootRef} className="video-timeline__menu">
+      <IconButton
+        icon={iconUnfoldVertical}
+        label="Track height"
+        tooltipPlacement="top"
+        variant="ghost"
+        {...menu.triggerProps}
+      />
+      <Menu menu={menu} label="Track height" placement="top-end">
+        {LANE_SIZES.map(({ value, label }) => (
+          <MenuItem
+            key={value}
+            kind="radio"
+            checked={value === size}
+            label={label}
+            onSelect={() => {
+              menu.close();
+              onSize(value);
+            }}
+          />
+        ))}
+      </Menu>
+    </div>
   );
 }

@@ -1,0 +1,768 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+
+$phone: 640px;
+
+// The monitor: a picture with what can be done on it, the strip under it, and the row that plays.
+
+/// A line between two shades, so it shows on any picture.
+@mixin on-picture-line($color: var(--media-outline)) {
+  background: $color;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--media-halo) 50%, transparent);
+}
+
+.video-editor {
+  &__monitor {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-media);
+    container: video-editor-monitor / inline-size;
+
+    // Only the picture and what plays it, over the rest of the editor.
+    &--full {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: var(--video-bg);
+    }
+
+    &--full :is(.video-editor__strip-row, .video-editor__transport) {
+      background: var(--bg-elevated);
+    }
+
+    &--full .video-editor__strip-row {
+      padding-top: 0.5rem;
+    }
+  }
+
+  &__stage {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  &__viewport {
+    position: relative;
+    display: grid;
+    flex: 1;
+    grid-template: minmax(0, 100%) / minmax(0, 100%);
+    place-items: center;
+    min-width: 0;
+    margin: 0.5rem 0.75rem 0.4375rem;
+    // A picture as big as the room keeps its corner handles, which stand half outside it.
+    overflow: clip;
+    overflow-clip-margin: 0.4375rem;
+
+    &[data-zoomed] {
+      place-items: safe center;
+      margin: 0;
+      overflow: auto;
+      @include app-scrollbar;
+    }
+  }
+
+  // Handles may stand out over the canvas's edge, up to the edge of the viewport.
+  &__canvas-box {
+    position: relative;
+    flex: none;
+
+    // The whole file lies over the canvas while its crop is drawn, which goes on underneath.
+    &[data-cropping] {
+      visibility: hidden;
+    }
+  }
+
+  &__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--video-bg);
+  }
+
+  &__guides {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  &__guide {
+    position: absolute;
+    box-shadow:
+      inset 0 0 0 1px var(--media-outline),
+      0 0 0 1px var(--media-guide);
+
+    &--action {
+      inset: 5%;
+    }
+
+    &--title {
+      inset: 10%;
+      opacity: 0.6;
+    }
+  }
+
+  &__source {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  video.video-editor__source {
+    cursor: pointer;
+  }
+
+  &__source-audio {
+    position: relative;
+    width: min(calc(100% - 3rem), 56rem);
+    height: 8.75rem;
+  }
+
+  &__source-waveform {
+    position: absolute;
+    inset: 0;
+    background: var(--clip-audio);
+    mask: var(--waveform-src) center / 100% 100% no-repeat;
+  }
+
+  &__source-audio-head {
+    position: absolute;
+    top: -0.5rem;
+    bottom: -0.5rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--text);
+  }
+
+  // Words on the picture: what is held, live, rendered, or being waited for.
+  &__stage-note,
+  &__reference-tag,
+  &__rendered-bar {
+    position: absolute;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 1.375rem;
+    padding: 0 0.5rem;
+    border-radius: var(--radius-sm);
+    background: var(--media-scrim);
+    color: var(--media-text);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: auto;
+    --focus-ring-color: var(--media-accent);
+    @include tabular-nums;
+    @include icon-scope-xs;
+
+    .icon-button {
+      margin-right: -0.375rem;
+      color: inherit;
+    }
+  }
+
+  &__stage-note {
+    bottom: 0.5rem;
+    left: 50%;
+    max-width: calc(100% - 1rem);
+    transform: translateX(-50%);
+    white-space: normal;
+
+    &--warning {
+      color: var(--media-warning);
+    }
+
+    // Each jump waits a moment for its frame; only a longer wait is worth a word.
+    &--late {
+      animation: appear-late $attention step-end;
+    }
+  }
+
+  // Scopes stand beside the picture they read, not on it.
+  &__scopes {
+    display: grid;
+    flex: none;
+    align-content: center;
+    gap: 0.75rem;
+    width: 9.875rem;
+    padding: 0.75rem 0.875rem 0.75rem 0.125rem;
+    color: var(--text-subtle);
+    font-size: var(--text-xs);
+  }
+
+  &__scope {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 4.5rem;
+      border-radius: var(--radius-xs);
+      background: var(--bg);
+      box-shadow: inset 0 0 0 1px var(--border);
+      image-rendering: pixelated;
+    }
+  }
+
+  &__scope-facts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.125rem 0.5rem;
+    margin: 0;
+
+    dd {
+      margin: 0;
+      color: var(--text);
+      @include tabular-nums;
+    }
+  }
+
+  &__scopes-note {
+    margin: 0;
+    color: var(--warning);
+  }
+
+  &__reference {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  &__reference-picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+  }
+
+  &__reference-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 18px;
+    margin-left: -9px;
+    cursor: ew-resize;
+    pointer-events: auto;
+    touch-action: none;
+    --focus-ring-color: var(--media-accent);
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      @include on-picture-line(var(--media-text));
+    }
+
+    &::before {
+      inset: 0 auto 0 8px;
+      width: 2px;
+    }
+
+    &::after {
+      top: calc(50% - 8px);
+      left: 1px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+    }
+  }
+
+  &__reference-tag {
+    bottom: 0.5rem;
+
+    &--held {
+      left: 0.5rem;
+    }
+
+    &--live {
+      right: 0.5rem;
+    }
+  }
+
+  &__rendered-frame {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: var(--video-bg);
+  }
+
+  &__rendered-bar {
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  &__link-btn {
+    padding: 0 0.25rem;
+    border-radius: var(--radius-xs);
+    color: var(--media-accent);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  // The chosen clip's box: moved by its middle, sized by a corner, turned by the knob.
+  &__handles {
+    position: absolute;
+    z-index: 3;
+    box-shadow:
+      0 0 0 1.5px var(--accent),
+      0 0 0 2.5px color-mix(in srgb, var(--media-halo) 45%, transparent);
+    pointer-events: none;
+
+    > * {
+      pointer-events: auto;
+    }
+
+    // Letters reach the very edge of the measured box, so it stands off them a little.
+    &--title {
+      outline: 0.375rem solid transparent;
+    }
+  }
+
+  &__title-layer {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  &__handle-move {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: move;
+    touch-action: none;
+  }
+
+  @include box-resize-handles;
+
+  &__handle--turn {
+    bottom: 0.375rem;
+    left: 50%;
+    transform: translateX(-50%);
+    cursor: grab;
+
+    &::after {
+      border-radius: 50%;
+    }
+  }
+
+  // The canvas's middle, while a dragged picture sits on it.
+  &__middle {
+    position: absolute;
+    z-index: 4;
+    background: var(--accent);
+    pointer-events: none;
+
+    &--x {
+      inset: 0 auto 0 50%;
+      width: 1px;
+    }
+
+    &--y {
+      inset: 50% 0 auto;
+      height: 1px;
+    }
+  }
+
+  &__crop {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+
+    // Where the clip lies on the picture, which goes on around it.
+    &--placed {
+      inset: auto;
+      z-index: 4;
+      margin: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+}
+
+// The strip: the whole project, or the whole file, at the width of the monitor.
+.video-editor {
+  &__strip-row {
+    flex: none;
+    padding: 0 0.875rem;
+  }
+
+  &__strip {
+    position: relative;
+    height: 30px;
+    border-radius: var(--radius-xs);
+
+    // A line across the strip has a gap round it, so it shows over bars and pictures alike.
+    &-head {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      left: calc(var(--at, 0) * 100%);
+      width: 2px;
+      margin-left: -1px;
+      border-radius: 1px;
+      background: var(--text);
+      box-shadow: 0 0 0 1px var(--bg-media);
+      pointer-events: none;
+    }
+
+    &-clips {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    // The range input has no look of its own: it takes the presses and the keys.
+    &-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+
+      &::-webkit-slider-runnable-track {
+        height: 100%;
+        background: transparent;
+      }
+
+      &::-moz-range-track {
+        height: 100%;
+        background: transparent;
+      }
+
+      // No wider than the line, or a press would land beside the pointer.
+      &::-webkit-slider-thumb {
+        appearance: none;
+        width: 1px;
+        height: 100%;
+        opacity: 0;
+      }
+
+      &::-moz-range-thumb {
+        width: 1px;
+        height: 100%;
+        border: 0;
+        opacity: 0;
+      }
+
+      &:disabled {
+        cursor: default;
+      }
+    }
+
+    &-view {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      border-radius: var(--radius-xs);
+      background: var(--surface-hover);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+      pointer-events: none;
+    }
+
+    &-edge {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 9px;
+      margin-left: -4.5px;
+      cursor: ew-resize;
+      touch-action: none;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 8px auto 8px 3.5px;
+        width: 2px;
+        border-radius: 1px;
+        background: var(--text-subtle);
+      }
+
+      &:hover::after {
+        background: var(--text);
+      }
+    }
+
+    &-range {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--accent-soft);
+      box-shadow:
+        inset 1.5px 0 0 var(--accent),
+        inset -1.5px 0 0 var(--accent);
+      pointer-events: none;
+    }
+
+    &-marker {
+      position: absolute;
+      top: -3px;
+      width: 5px;
+      height: 5px;
+      margin-left: -2.5px;
+      border-radius: 50%;
+      background: var(--marker);
+      pointer-events: none;
+    }
+
+    &-film {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: var(--radius-xs);
+      background: var(--surface-hover);
+
+      img {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    }
+
+    &-wave {
+      position: absolute;
+      inset: 2px 0;
+      background: var(--clip-audio);
+      mask: var(--waveform-src) center / 100% 100% no-repeat;
+    }
+  }
+
+  // The part of the file to use: what is outside fades back, and its ends are handles.
+  &__cut-out {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--bg-media) 74%, transparent);
+    pointer-events: none;
+  }
+
+  &__cut-kept {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    box-shadow:
+      inset 0 2px 0 var(--accent),
+      inset 0 -2px 0 var(--accent);
+    pointer-events: none;
+  }
+
+  &__cut-handle {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    z-index: 1;
+    width: 10px;
+    background: var(--accent);
+    cursor: ew-resize;
+    touch-action: none;
+    @include focus-ring-detached;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 -7px;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 32% auto 32% 4px;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--on-accent);
+    }
+
+    &--start {
+      border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+    }
+
+    &--end {
+      margin-left: -10px;
+      border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    }
+  }
+}
+
+// The row that plays. What a narrow monitor has no room for is hidden, never squeezed.
+.video-editor {
+  // The sides give way before anything overlaps, and the middle stays centered while it can.
+  &__transport {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.875rem;
+    padding: 0 0.75rem 0 0.625rem;
+
+    &--source .video-editor__transport-end {
+      gap: 0.375rem;
+    }
+  }
+
+  &__transport-start,
+  &__transport-buttons,
+  &__transport-end {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  &__transport-end {
+    justify-content: flex-end;
+  }
+
+  &__now {
+    flex: none;
+    padding: 0 0.375rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-md);
+    font-weight: var(--font-medium);
+    @include tabular-nums;
+  }
+
+  &__total {
+    color: var(--text-subtle);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    @include tabular-nums;
+  }
+
+  // The one button of the row with a ground.
+  &__play {
+    --icon-size: 1.125rem;
+    width: 2.25rem;
+    margin: 0 0.1875rem;
+    @include fade-bg(var(--fill-2));
+    color: var(--text);
+
+    &:hover:not(:disabled) {
+      @include fade-bg(var(--fill-3));
+    }
+  }
+
+  // Playing faster than usual, or backward.
+  &__rate {
+    position: absolute;
+    top: -0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--accent-ink);
+    font-size: var(--text-2xs);
+    font-weight: var(--font-semibold);
+    @include tabular-nums;
+  }
+
+  &__mark {
+    min-width: 2.375rem;
+    justify-content: center;
+    margin: 0 0.25rem;
+  }
+
+  &__zoom {
+    display: flex;
+    align-items: center;
+    margin-right: 0.25rem;
+
+    .button {
+      padding: 0 0.375rem 0 0.5rem;
+      font-weight: var(--font-normal);
+    }
+  }
+
+  &__zoom-divider {
+    width: 1px;
+    height: 1.125rem;
+    margin: 0 0.3125rem;
+    background: var(--border);
+  }
+
+  @container video-editor-monitor (max-width: 720px) {
+    &__tool--wide,
+    &__action-label,
+    &__source-action .button__icon--end,
+    &__zoom-divider {
+      display: none;
+    }
+  }
+
+  @container video-editor-monitor (max-width: 580px) {
+    &__tool--mid,
+    &__total {
+      display: none;
+    }
+  }
+
+  // One file has three buttons more; the arrow keys and the strip step and show the time as well.
+  @container video-editor-monitor (max-width: 510px) {
+    &__tool--step {
+      display: none;
+    }
+  }
+
+  @container video-editor-monitor (max-width: 440px) {
+    &__transport--source {
+      grid-template-columns: max-content minmax(max-content, 1fr);
+
+      .video-editor__transport-start {
+        display: none;
+      }
+    }
+  }
+
+  @media (max-width: $phone) {
+    &__stage {
+      flex: none;
+    }
+
+    &__viewport {
+      height: 56.25vw;
+      margin: 0;
+    }
+
+    &__scopes {
+      display: none;
+    }
+
+    // The markers and the playhead stand out of the strip, and must not lie on the picture.
+    &__strip-row {
+      padding: 0.4375rem 0.625rem 0;
+    }
+
+    &__transport {
+      padding: 0 0.375rem;
+    }
+  }
+
+  // A very low window keeps its height for the picture.
+  @media (max-height: 560px) {
+    &__strip-row {
+      display: none;
+    }
+  }
+}

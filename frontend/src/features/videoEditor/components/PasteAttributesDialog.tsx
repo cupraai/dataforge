@@ -30,7 +30,7 @@ export function PasteAttributesDialog({
     <GuardedDialog
       confirmDisabled={chosen.size === 0}
       unsavedChanges={chosen.size !== groups.length}
-      title="Paste attributes"
+      title="Paste settings"
       description={
         <>
           Gives {targetCount === 1 ? "the selected clip" : `the ${targetCount} selected clips`} the

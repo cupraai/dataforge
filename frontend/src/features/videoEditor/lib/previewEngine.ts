@@ -17,8 +17,16 @@ import {
   voicesAt,
   type Layer,
 } from "./composition";
+import type { VideoProjectTitle } from "@/shared/types";
 import { effectsAt, EQ_PROPERTIES, isAnimated } from "./keyframes";
-import { clipEnd, projectDuration, sourceById, type Clip, type Project } from "./timeline";
+import {
+  clipEnd,
+  projectDuration,
+  sourceById,
+  type Clip,
+  type Project,
+  type TimeRange,
+} from "./timeline";
 import {
   MEDIA_PROBLEM_LABELS,
   MEDIA_STALL_MS,
@@ -38,6 +46,12 @@ const MAX_SEEK_LEAD_SECONDS = 2;
 const CUE_AHEAD_SECONDS = 1.5;
 /** The colour-adjusted copy of a clip is drawn no wider than this. */
 export const MAX_ADJUST_WIDTH = 960;
+/** The fastest J and L play; each press in the same direction doubles the speed up to it. */
+const MAX_SHUTTLE_RATE = 8;
+/** Sound is left out above this speed, and backward: it would only be noise. */
+const MAX_HEARD_RATE = 2;
+/** What browsers accept as an element's playback rate. */
+const MAX_ELEMENT_RATE = 16;
 /** Samples per meter reading: about 21 ms at 48 kHz, short enough to catch a transient. */
 const METER_WINDOW = 1024;
 
@@ -53,6 +67,19 @@ export interface PreviewFidelity {
   adjustUnavailable: boolean;
   /** An adjusted clip is drawn from a copy narrower than its source. */
   adjustReduced: boolean;
+}
+
+/** A clip's file at one moment, before its crop and colors. */
+export interface SourcePicture {
+  source: CanvasImageSource;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
+/** A track's sound on its way to the mix, where its level is read. */
+interface Bus {
+  input: GainNode;
+  meter: AnalyserNode;
 }
 
 /** Peak sample magnitude of each channel of the preview's mix; 1 is full scale. */
@@ -106,12 +133,17 @@ export class PreviewEngine {
   /** Rendered proxies by ``audioProxyKey``; a clip plays its source until its proxy is in. */
   private proxies: ReadonlyMap<string, string> = new Map();
   private images = new Map<string, HTMLImageElement>();
+  /** Each title's last picture, moved along with an edit until the edit's own is drawn. */
+  private titles = new Map<string, { image: HTMLImageElement; title: VideoProjectTitle }>();
   /** How far ahead of the clock each element is sent when it falls behind: its seeks' cost. */
   private seekLeads = new WeakMap<HTMLMediaElement, number>();
   private adjusters = new Map<string, AdjustSlot>();
   private audioContext: AudioContext | null = null;
   private master: GainNode | null = null;
   private meters: [AnalyserNode, AnalyserNode] | null = null;
+  private buses = new Map<string, Bus>();
+  /** The track whose bus each clip's gain feeds; a clip can move to another track. */
+  private routes = new Map<string, string>();
   private meterBuffer = new Float32Array(METER_WINDOW);
   /** Keyed by media URL, so relinking or accepting a changed file starts it afresh. */
   private failures = new Map<string, MediaProblemKind>();
@@ -119,17 +151,23 @@ export class PreviewEngine {
   private fidelity: PreviewFidelity = RESTING_FIDELITY;
   private listeners = new Set<EngineListener>();
   private stateListeners = new Set<() => void>();
+  private drawListeners = new Set<() => void>();
   private frameRequest = 0;
   private clockStart = 0;
   private wallStart = 0;
   private time = 0;
   private playing = false;
   private waiting = false;
+  /** Seconds of the timeline per second: negative plays backward. */
+  private rate = 1;
+  private repeating = false;
+  private repeatSpan: TimeRange | null = null;
   /** Whether sound has moved since playback last started; until then it may take longer. */
   private soundMoved = false;
   /** True for a moment after each scrub, while the sound at the paused playhead plays. */
   private scrubbing = false;
   private scrubTimer = 0;
+  private leftOut: string | null = null;
 
   attach(canvas: HTMLCanvasElement | null): void {
     this.canvas = canvas;
@@ -150,6 +188,13 @@ export class PreviewEngine {
         this.adjusters.delete(id);
       }
     }
+    for (const id of this.titles.keys()) if (!live.has(id)) this.titles.delete(id);
+    const tracks = new Set(project.tracks.map((track) => track.id));
+    for (const [id, bus] of this.buses) {
+      if (tracks.has(id)) continue;
+      bus.input.disconnect();
+      this.buses.delete(id);
+    }
     const liveImages = new Set<string>();
     for (const clip of project.clips) {
       const url =
@@ -160,15 +205,23 @@ export class PreviewEngine {
             : null;
       if (url) liveImages.add(url);
     }
+    const held = new Set([...this.titles.values()].map((entry) => entry.image));
     for (const [url, image] of this.images) {
       if (!liveImages.has(url)) {
-        image.removeAttribute("src");
+        if (!held.has(image)) image.removeAttribute("src");
         this.images.delete(url);
       }
     }
     if (this.time > this.duration) this.time = this.duration;
     this.updateProblems();
     this.sync();
+    this.render();
+  }
+
+  /** Stops drawing one clip, whose whole file lies over the picture while it is cropped. */
+  leaveOut(clipId: string | null): void {
+    if (clipId === this.leftOut) return;
+    this.leftOut = clipId;
     this.render();
   }
 
@@ -195,6 +248,11 @@ export class PreviewEngine {
     return this.waiting;
   }
 
+  /** Seconds of the timeline played per second; negative is backward. */
+  get playbackRate(): number {
+    return this.rate;
+  }
+
   /** Sources the browser failed to play; the same array until the set changes. */
   get mediaProblems(): MediaProblem[] {
     return this.problems;
@@ -213,6 +271,30 @@ export class PreviewEngine {
       return peakOf(this.meterBuffer);
     });
     return { left, right };
+  }
+
+  /** The peak of one track's sound; null until playback has started sound. */
+  readTrackMeter(trackId: string): number | null {
+    const meter = this.buses.get(trackId)?.meter;
+    if (!meter) return null;
+    meter.getFloatTimeDomainData(this.meterBuffer);
+    return peakOf(this.meterBuffer);
+  }
+
+  /** The canvas the timeline is drawn on, as `subscribeDraw` reports it; null without a monitor. */
+  get picture(): HTMLCanvasElement | null {
+    return this.canvas;
+  }
+
+  /** The clip's file as it is at the playhead, uncropped and ungraded; null until it loads. */
+  sourcePicture(clipId: string): SourcePicture | null {
+    const clip = this.project?.clips.find((item) => item.id === clipId);
+    if (!clip || clip.kind === "audio" || clip.kind === "title" || this.failureFor(clip)) {
+      return null;
+    }
+    // A video off the playhead has no element, and asking must not start one.
+    if (clip.kind === "video" && !this.videos.has(clip.id)) return null;
+    return this.pictureFor(clip);
   }
 
   /** Loads a failed source again, e.g. after it was converted or the server came back. */
@@ -240,6 +322,28 @@ export class PreviewEngine {
     return () => this.stateListeners.delete(listener);
   }
 
+  /** Called after every frame drawn, also one that a seek or a loaded file brings late. */
+  subscribeDraw(listener: () => void): () => void {
+    this.drawListeners.add(listener);
+    return () => this.drawListeners.delete(listener);
+  }
+
+  /** Plays ``span`` over and over, or the whole project when there is none. */
+  setRepeat(on: boolean, span: TimeRange | null): void {
+    this.repeating = on;
+    this.repeatSpan = span;
+  }
+
+  private repeatRange(): TimeRange | null {
+    if (!this.repeating || !this.project) return null;
+    const whole = { start: 0, end: this.duration };
+    if (!this.repeatSpan) return whole;
+    const { start } = this.repeatSpan;
+    const end = Math.min(this.repeatSpan.end, this.duration);
+    // Too short to play, or past the end: the whole project instead.
+    return end - start >= 2 / this.project.frame_rate ? { start, end } : whole;
+  }
+
   seek(time: number): void {
     this.time = Math.max(0, Math.min(time, this.duration));
     const waiting = this.waiting;
@@ -264,16 +368,31 @@ export class PreviewEngine {
     this.seek(time);
   }
 
-  play(): void {
-    if (this.playing || !this.project) return;
-    if (this.time >= this.duration - 1e-3) this.time = 0;
+  /** Starts at ``rate``, or changes to it while playing. */
+  play(rate = 1): void {
+    if (!this.project || (this.playing && rate === this.rate)) return;
+    const { start, end } = this.repeatRange() ?? { start: 0, end: this.duration };
+    if (rate > 0 && (this.time >= end - 1e-3 || this.time < start - 1e-3)) this.time = start;
+    if (rate < 0 && this.time <= start + 1e-3) {
+      if (!this.repeating) return;
+      this.time = end;
+    }
     this.ensureAudioContext();
     window.clearTimeout(this.scrubTimer);
     this.scrubbing = false;
+    const looping = this.playing;
     this.playing = true;
+    this.rate = rate;
     this.preroll();
     this.emitState();
-    this.loop();
+    if (!looping) this.loop();
+  }
+
+  /** J and L: plays backward or forward, faster with each press in the same direction. */
+  shuttle(direction: -1 | 1): void {
+    const same = this.playing && Math.sign(this.rate) === direction;
+    const rate = same ? this.rate * 2 : direction;
+    this.play(Math.min(MAX_SHUTTLE_RATE, Math.max(-MAX_SHUTTLE_RATE, rate)));
   }
 
   pause(): void {
@@ -286,6 +405,7 @@ export class PreviewEngine {
       const frame = Math.round(at * this.project.frame_rate) / this.project.frame_rate;
       this.time = Math.min(frame, this.duration);
     }
+    this.rate = 1;
     cancelAnimationFrame(this.frameRequest);
     this.sync();
     this.render();
@@ -309,10 +429,13 @@ export class PreviewEngine {
     this.adjusters.clear();
     for (const image of this.images.values()) image.removeAttribute("src");
     this.images.clear();
+    this.titles.clear();
     void this.audioContext?.close().catch(() => undefined);
     this.audioContext = null;
     this.master = null;
     this.meters = null;
+    this.buses.clear();
+    this.routes.clear();
   }
 
   private emit(): void {
@@ -331,23 +454,38 @@ export class PreviewEngine {
       this.roll();
       this.emitState();
     }
-    if (this.time >= this.duration) {
-      this.time = this.duration;
-      this.pause();
-      return;
-    }
+    if (this.ranOut()) return;
     this.sync();
     this.render();
     this.emit();
     this.frameRequest = requestAnimationFrame(this.loop);
   };
 
+  /** At the end it repeats from the start or stops there; true once it has stopped. */
+  private ranOut(): boolean {
+    const range = this.repeatRange();
+    const { start, end } = range ?? { start: 0, end: this.duration };
+    const forward = this.rate > 0;
+    const over = forward ? this.time >= end : this.time <= start;
+    const outside = range !== null && (this.time < start - 1e-3 || this.time > end + 1e-3);
+    if (!over && !outside) return false;
+    if (range === null) {
+      this.time = forward ? end : start;
+      this.pause();
+      return true;
+    }
+    this.time = forward ? start : end;
+    this.preroll();
+    return false;
+  }
+
   /** Advances the clock, led by audible sound; never backwards, else on the wall clock. */
   private tick(): void {
     const now = performance.now();
-    const wall = this.clockStart + (now - this.wallStart) / 1000;
-    const heard = this.heardTime();
-    const allowed = this.soundMoved ? PLAYING_DRIFT_SECONDS : SOUND_START_SECONDS;
+    const wall = this.clockStart + ((now - this.wallStart) / 1000) * this.rate;
+    const heard = this.rate > 0 ? this.heardTime() : null;
+    const allowed =
+      (this.soundMoved ? PLAYING_DRIFT_SECONDS : SOUND_START_SECONDS) * Math.max(1, this.rate);
     if (heard === null || Math.abs(heard - wall) > allowed) {
       this.time = wall;
     } else if (heard > this.time) {
@@ -406,7 +544,8 @@ export class PreviewEngine {
   /** Whether every picture and sound at the playhead can play now. */
   private mediaReady(): boolean {
     const project = this.project;
-    if (!project) return true;
+    // Backward, each picture is a seek of its own, so there is nothing to have ready.
+    if (!project || this.rate < 0) return true;
     const time = pictureTime(project, this.time);
     const fades = transitionFades(project);
     const pictures = layersAt(project, time, fades).map((layer) => layer.clip);
@@ -523,6 +662,7 @@ export class PreviewEngine {
     this.gains.delete(id);
     this.chains.get(id)?.disconnect();
     this.chains.delete(id);
+    this.routes.delete(id);
   }
 
   private videoFor(clip: Clip): HTMLVideoElement | null {
@@ -623,12 +763,29 @@ export class PreviewEngine {
       const chain = createEffectsChain(this.audioContext);
       const gain = this.audioContext.createGain();
       source.connect(chain.input);
-      chain.output.connect(gain).connect(this.master);
+      // `sync` connects the gain on to its track.
+      chain.output.connect(gain);
       this.gains.set(id, gain);
       this.chains.set(id, chain);
     } catch {
       // Already routed, or the browser refused; the element's own volume still works.
     }
+  }
+
+  /** Feeds a clip's sound through its track, made on first use, into the mix. */
+  private route(clip: Clip, gain: GainNode): void {
+    if (this.routes.get(clip.id) === clip.track_id || !this.audioContext || !this.master) return;
+    let bus = this.buses.get(clip.track_id);
+    if (!bus) {
+      bus = { input: this.audioContext.createGain(), meter: this.audioContext.createAnalyser() };
+      bus.meter.fftSize = METER_WINDOW;
+      bus.input.connect(this.master);
+      bus.input.connect(bus.meter);
+      this.buses.set(clip.track_id, bus);
+    }
+    gain.disconnect();
+    gain.connect(bus.input);
+    this.routes.set(clip.id, clip.track_id);
   }
 
   /** Puts every element where the clock says it should be, and starts or stops it. */
@@ -638,7 +795,9 @@ export class PreviewEngine {
     const time = pictureTime(project, this.time);
     const fades = transitionFades(project);
     const visible = new Set(layersAt(project, time, fades).map((layer) => layer.clip.id));
-    const rolling = this.playing && !this.waiting;
+    // Backward, elements stand still and are sought from picture to picture.
+    const rolling = this.playing && !this.waiting && this.rate > 0;
+    const heard = rolling && this.rate <= MAX_HEARD_RATE;
 
     for (const clip of project.clips) {
       if (clip.kind !== "video") continue;
@@ -672,13 +831,14 @@ export class PreviewEngine {
       );
       const gain = this.gains.get(clip.id);
       if (gain) {
+        this.route(clip, gain);
         gain.gain.value = level;
         element.volume = 1;
       } else {
         element.volume = Math.min(1, level);
       }
       const target = voice ? sourceTimeAt(clip, time) : clip.source_in;
-      this.place(element, clip, target, Boolean(voice) && (rolling || this.scrubbing));
+      this.place(element, clip, target, Boolean(voice) && (heard || this.scrubbing));
     }
   }
 
@@ -699,12 +859,13 @@ export class PreviewEngine {
       );
       return;
     }
-    element.playbackRate = clip.speed;
+    const rate = run ? Math.max(1, this.rate) : 1;
+    element.playbackRate = Math.min(MAX_ELEMENT_RATE, clip.speed * rate);
     const frame = 1 / (sourceById(this.project as Project, clip.source_id)?.frame_rate ?? 30);
     const drift = Math.abs(element.currentTime - target);
     if (run) {
       // A late video is sent ahead by its seek cost; a scrub plays sound from the playhead.
-      const late = drift > (element.paused ? frame / 2 : PLAYING_DRIFT_SECONDS);
+      const late = drift > (element.paused ? frame / 2 : PLAYING_DRIFT_SECONDS * rate);
       if (late && !element.seeking) {
         const behind = this.playing && element.currentTime < target;
         const lead = behind ? (this.seekLeads.get(element) ?? 0) : 0;
@@ -736,7 +897,7 @@ export class PreviewEngine {
 
     const fidelity = { adjustUnavailable: false, adjustReduced: false };
     for (const layer of layers) {
-      if (layer.alpha <= 0) continue;
+      if (layer.alpha <= 0 || layer.clip.id === this.leftOut) continue;
       this.drawLayer(context, project, layer, scale, fidelity);
     }
     if (
@@ -746,6 +907,7 @@ export class PreviewEngine {
       this.fidelity = fidelity;
       this.emitState();
     }
+    for (const listener of this.drawListeners) listener();
   }
 
   private drawLayer(
@@ -764,25 +926,23 @@ export class PreviewEngine {
     context.translate(place.centerX * scale, place.centerY * scale);
     context.rotate((place.rotation * Math.PI) / 180);
 
+    if (clip.kind === "title" && this.drawTitle(context, clip, width, height)) {
+      context.restore();
+      return;
+    }
     const failure = clip.kind === "title" ? undefined : this.failureFor(clip);
     const picture = failure ? null : this.pictureFor(clip);
     if (!picture) {
-      this.drawPlaceholder(
-        context,
-        width,
-        height,
-        this.sourceFor(clip)?.missing
-          ? "Missing media"
-          : failure
-            ? MEDIA_PROBLEM_LABELS[failure]
-            : "Loading...",
-      );
+      const unusable = failure !== undefined || this.sourceFor(clip)?.missing === true;
+      const name = sourceById(project, clip.source_id)?.name ?? "";
+      const lines = failure ? [name, MEDIA_PROBLEM_LABELS[failure]] : [name];
+      drawPlaceholder(context, width, height, unusable ? lines : ["Loading..."], unusable);
       context.restore();
       return;
     }
     const { source, sourceWidth, sourceHeight } = picture;
-    const crop = clip.kind === "title" ? null : clip.crop;
-    const adjusted = clip.kind !== "title" && !isAdjustIdentity(clip.adjust, clip.effect);
+    const { crop } = clip;
+    const adjusted = !isAdjustIdentity(clip.adjust, clip.effect);
     const sx = crop ? crop.x * sourceWidth : 0;
     const sy = crop ? crop.y * sourceHeight : 0;
     const sw = crop ? crop.width * sourceWidth : sourceWidth;
@@ -793,6 +953,33 @@ export class PreviewEngine {
     if (drawn) context.drawImage(drawn, -width / 2, -height / 2, width, height);
     else context.drawImage(source, sx, sy, sw, sh, -width / 2, -height / 2, width, height);
     context.restore();
+  }
+
+  /**
+   * Draws the title into its layer. While the server draws an edited one, its last picture is
+   * moved and sized the same way, so a drag does not blink. False until there is any picture.
+   */
+  private drawTitle(
+    context: CanvasRenderingContext2D,
+    clip: Clip,
+    width: number,
+    height: number,
+  ): boolean {
+    const { title } = clip;
+    if (!title) return false;
+    const exact = this.pictureFor(clip);
+    if (exact) this.titles.set(clip.id, { image: exact.source as HTMLImageElement, title });
+    const last = this.titles.get(clip.id);
+    if (!last) return false;
+    const grown = title.size / last.title.size;
+    context.drawImage(
+      last.image,
+      (title.x - last.title.x * grown - 0.5) * width,
+      (title.y - last.title.y * grown - 0.5) * height,
+      width * grown,
+      height * grown,
+    );
+    return true;
   }
 
   /** Has no frame now: seeking after showing one, or catching up during playback. */
@@ -807,11 +994,7 @@ export class PreviewEngine {
     );
   }
 
-  private pictureFor(clip: Clip): {
-    source: CanvasImageSource;
-    sourceWidth: number;
-    sourceHeight: number;
-  } | null {
+  private pictureFor(clip: Clip): SourcePicture | null {
     if (clip.kind === "video") {
       const element = this.videos.get(clip.id) ?? this.videoFor(clip);
       if (!element || element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
@@ -895,27 +1078,67 @@ export class PreviewEngine {
     });
     return slot.canvas;
   }
+}
 
-  private drawPlaceholder(
-    context: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    label: string,
-  ): void {
-    const canvas = context.canvas;
-    context.fillStyle = canvasColor(canvas, "--media-scrim");
+/** Sizes of the words in a placeholder, in the page's own pixels. */
+const PLACEHOLDER_PX = { text: 13, line: 19, icon: 22, gap: 6, band: 8, margin: 8 };
+
+/** Stands in for a picture: plain while it loads, striped in amber when its file needs help. */
+function drawPlaceholder(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  lines: string[],
+  unusable: boolean,
+): void {
+  const { canvas } = context;
+  // The canvas has pixels of its own; the words are as large as those beside it.
+  const unit = canvas.width / (canvas.clientWidth || canvas.width);
+  const { text, line, icon, gap, band, margin } = PLACEHOLDER_PX;
+  context.beginPath();
+  context.rect(-width / 2, -height / 2, width, height);
+  context.clip();
+  context.fillStyle = canvasColor(canvas, unusable ? "--video-bg" : "--media-scrim");
+  context.fillRect(-width / 2, -height / 2, width, height);
+  const color = canvasColor(canvas, unusable ? "--media-warning" : "--media-text");
+  context.fillStyle = color;
+  if (unusable) {
+    const shown = context.globalAlpha;
+    context.globalAlpha = shown * 0.1;
     context.fillRect(-width / 2, -height / 2, width, height);
-    context.strokeStyle = canvasColor(canvas, "--media-warning");
-    context.lineWidth = 2;
-    context.setLineDash([6, 4]);
-    context.strokeRect(-width / 2 + 1, -height / 2 + 1, width - 2, height - 2);
-    context.setLineDash([]);
-    context.fillStyle = canvasColor(canvas, "--media-warning");
-    context.font = `${Math.max(10, Math.round(Math.min(width, height) / 10))}px sans-serif`;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(label, 0, 0);
+    const step = band * unit * Math.SQRT2;
+    context.beginPath();
+    for (let x = -width / 2 - height; x < width / 2; x += 2 * step) {
+      context.moveTo(x, height / 2);
+      context.lineTo(x + height, -height / 2);
+      context.lineTo(x + height + step, -height / 2);
+      context.lineTo(x + step, height / 2);
+    }
+    context.fill();
+    context.globalAlpha = shown;
   }
+
+  const head = unusable ? icon + gap : 0;
+  const block = (head + lines.length * line) * unit;
+  if (block > height) return;
+  const font = getComputedStyle(canvas).fontFamily || "sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  if (unusable) {
+    const middle = -block / 2 + (icon / 2) * unit;
+    context.strokeStyle = color;
+    context.lineWidth = 1.75 * unit;
+    context.beginPath();
+    context.arc(0, middle, (icon / 2 - 1) * unit, 0, 2 * Math.PI);
+    context.stroke();
+    context.font = `600 ${text * unit}px ${font}`;
+    context.fillText("!", 0, middle);
+  }
+  context.font = `${text * unit}px ${font}`;
+  lines.forEach((words, index) => {
+    const at = -block / 2 + (head + (index + 0.5) * line) * unit;
+    context.fillText(words, 0, at, Math.max(1, width - 2 * margin * unit));
+  });
 }
 
 /** Elements only where needed: each holds a request, and browsers allow six per server. */

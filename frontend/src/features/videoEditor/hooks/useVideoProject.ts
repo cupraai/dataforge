@@ -24,6 +24,8 @@ export type ProjectSaveState = "new" | "unsaved" | "saving" | "saved" | "error" 
 
 export interface VideoProjectState {
   project: Project;
+  /** The project before the control being held changed it; the same one when none is. */
+  settled: Project;
   path: string | null;
   folder: string;
   sources: VideoProjectSourceStatus[];
@@ -205,6 +207,7 @@ export function useVideoProject(initial: VideoProjectDocument): VideoProjectStat
 
   return {
     project: history.present,
+    settled: settledProject(history),
     path,
     folder,
     sources,

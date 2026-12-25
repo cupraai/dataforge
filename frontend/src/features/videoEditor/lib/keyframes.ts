@@ -179,6 +179,45 @@ export function toggleKeyframe(clip: Clip, property: AnimatedProperty, time: num
   );
 }
 
+/** Every keyframe at ``from`` moved to ``to`` on the timeline; one already there gives way. */
+export function moveKeyframes(clip: Clip, from: number, to: number): Clip {
+  const [before, after] = [from - clip.start, to - clip.start];
+  const near = (time: number, other: number) => Math.abs(time - other) < SAME_KEY_SECONDS;
+  const keyframes = noKeyframes();
+  for (const property of Object.keys(keyframes) as AnimatedProperty[]) {
+    const keys = clip.keyframes[property];
+    keyframes[property] = keys.some((key) => near(key.time, before))
+      ? keys
+          .filter((key) => near(key.time, before) || !near(key.time, after))
+          .map((key) => (near(key.time, before) ? { ...key, time: after } : key))
+          .sort((a, b) => a.time - b.time)
+      : keys;
+  }
+  return { ...clip, keyframes };
+}
+
+/** The clip's sound ``by`` louder, or quieter; an envelope keeps its shape. */
+export function shiftGain(clip: Clip, by: number, max: number): Partial<Clip> {
+  const louder = (gain: number) => Math.min(max, Math.max(0, gain + by));
+  const keys = clip.keyframes.gain;
+  if (keys.length === 0) return { gain: louder(clip.gain) };
+  return {
+    keyframes: {
+      ...clip.keyframes,
+      gain: keys.map((key) => ({ ...key, value: louder(key.value) })),
+    },
+  };
+}
+
+/** The easing of every keyframe at ``time``, whichever settings it holds. */
+export function easingAt(clip: Clip, time: number): VideoProjectEasing | undefined {
+  for (const property of Object.keys(clip.keyframes) as AnimatedProperty[]) {
+    const key = keyframeAt(clip, property, time);
+    if (key) return key.easing;
+  }
+  return undefined;
+}
+
 export function setKeyframeEasing(
   clip: Clip,
   property: AnimatedProperty,
@@ -263,4 +302,9 @@ export function duckLevel(
   time: number,
 ): number {
   return 1 - (1 - duckGain) * duckPresence(spans, time);
+}
+
+/** Keyframes are set on the clip, so a playhead before or after it keys the nearest end. */
+export function timeOnClip(clip: Clip, time: number): number {
+  return Math.min(Math.max(time, clip.start), clip.start + clip.duration);
 }

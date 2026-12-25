@@ -11,9 +11,10 @@ import {
 import { jobKeys } from "@/features/jobs/lib/jobQueries";
 import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
 import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
+import { VIDEO_EXPORTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoExports";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotificationActions, type ToastAction } from "@/shared/notifications/notifications";
-import type { Job, NotificationRecord } from "@/shared/types";
+import type { Job, NotificationRecord, VideoProjectExportState } from "@/shared/types";
 
 async function retryFailed(job: Job, { actions, showJob }: JobOutcomeNotificationOptions) {
   const paths = failedResultPaths(await fetchJobResults(job.id).catch(() => []));
@@ -45,6 +46,11 @@ export function useJobOutcomeNotificationActions(options: JobOutcomeNotification
       const { currentFolder, actions, showJob } = optionsRef.current;
       const jobId = record.job_id;
       if (!jobId) return undefined;
+      const exports = queryClient.getQueryData<VideoProjectExportState[]>(VIDEO_EXPORTS_QUERY_KEY);
+      // A finished export opens its file, which the view on screen offers by itself.
+      if (record.variant === "success" && exports?.some((item) => item.id === jobId)) {
+        return undefined;
+      }
       const showCard = { label: "Show job", run: () => showJob(jobId) };
       const jobs = queryClient.getQueryData<LiveJobs>(jobKeys.live)?.jobs ?? [];
       const job = jobs.find((entry) => entry.id === jobId);

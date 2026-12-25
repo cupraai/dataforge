@@ -1,38 +1,40 @@
-import { EmptyState } from "@/shared/ui/EmptyState";
-import { SearchInput } from "@/shared/ui/SearchInput";
-import { SegmentedControl } from "@/shared/ui/SegmentedControl";
-import { useTabList } from "@/shared/hooks/useTabList";
-import { TabList } from "@/shared/ui/TabList";
-import { IconButton } from "@/shared/ui/IconButton";
-import { useMemo, useState } from "react";
+import {
+  useMemo,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
+import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
+import type { MediaView } from "@/features/videoEditor/hooks/useEditorLayout";
+import { editorMediaKind, type EditorMediaKind } from "@/features/videoEditor/lib/mediaKinds";
+import {
+  setDraggedSources,
+  SOURCE_DRAG_TYPE,
+  type DraggedSource,
+} from "@/features/videoEditor/lib/sourceDrag";
+import { VIDEO_PROJECT_VIDEO_EXTENSIONS } from "@/shared/constants";
 import {
   iconCheck,
-  iconClapperboard,
+  iconCircleDashed,
   iconFilm,
-  iconImage,
+  iconInsert,
   iconLayoutGrid,
   iconList,
-  iconMusic,
   iconPlus,
-  iconSearch,
-  iconTriangleAlert,
 } from "@/shared/icons";
-import { formatApiError } from "@/shared/api/http";
 import { classNames } from "@/shared/lib/classNames";
-import { Icon } from "@/shared/ui/Icon";
+import { formatClockDuration } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";
-import { VIDEO_PROJECT_VIDEO_EXTENSIONS } from "@/shared/constants";
-import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
-import { galleryItemThumbnailPreviewUrl } from "@/features/gallery/lib/thumbnail";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { useAllVideoProjects } from "@/features/videoEditor/hooks/useVideoProjectList";
-import { editorMediaKind, type EditorMediaKind } from "@/features/videoEditor/lib/mediaKinds";
-import { formatTimecode } from "@/features/videoEditor/lib/timeline";
-import { SOURCE_DRAG_TYPE } from "./Timeline";
-import { ToolButton } from "./ToolButton";
+import { Button } from "@/shared/ui/Button";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { Icon } from "@/shared/ui/Icon";
+import { IconButton } from "@/shared/ui/IconButton";
+import { SearchInput } from "@/shared/ui/SearchInput";
+import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
-
-export type MediaView = "grid" | "list";
 
 const EDITOR_VIDEO_FORMATS = VIDEO_PROJECT_VIDEO_EXTENSIONS.map((extension) =>
   extension.slice(1).toUpperCase(),
@@ -47,101 +49,36 @@ const FILTERS: { kind: MediaFilter; label: string }[] = [
   { kind: "audio", label: "Audio" },
 ];
 
-const KIND_ICONS: Record<EditorMediaKind, typeof iconFilm> = {
-  video: iconFilm,
-  image: iconImage,
-  audio: iconMusic,
-};
-
 interface MediaBrowserProps {
-  tab: "media" | "projects";
-  onTab: (tab: "media" | "projects") => void;
   items: GalleryItem[];
-  /** Files the timeline already uses, marked so the unused ones stand out. */
-  usedPaths: Set<string>;
+  /** How many clips show each file, by its path. */
+  uses: ReadonlyMap<string, number>;
   view: MediaView;
   onView: (view: MediaView) => void;
-  previewing: string | null;
-  currentProjectPath: string | null;
-  onPreview: (item: GalleryItem) => void;
-  onAdd: (item: GalleryItem) => void;
-  onOpenProject: (path: string) => void;
+  /** The picked files' paths, in the order they were picked. */
+  picks: readonly string[];
+  onPicks: (paths: string[]) => void;
+  /** Shows one file in the monitor. */
+  onOpen: (item: GalleryItem) => void;
+  /** Places files at the playhead, one after another. */
+  onAdd: (paths: readonly string[], insert: boolean) => void;
 }
 
-const BROWSER_TABS = ["media", "projects"] as const;
-const BROWSER_TAB_LABELS: Record<(typeof BROWSER_TABS)[number], string> = {
-  media: "Media",
-  projects: "Projects",
-};
-
+/** The folder's files: a click shows one, a drag places it, and several go in as picked. */
 export function MediaBrowser({
-  tab,
-  onTab,
   items,
-  usedPaths,
+  uses,
   view,
   onView,
-  previewing,
-  currentProjectPath,
-  onPreview,
+  picks,
+  onPicks,
+  onOpen,
   onAdd,
-  onOpenProject,
 }: MediaBrowserProps) {
-  const tabs = useTabList(BROWSER_TABS, tab, onTab);
-  return (
-    <aside className="video-editor__browser video-editor__pane" aria-label="Media and projects">
-      <div className="video-editor__pane-header">
-        <TabList
-          tabs={tabs}
-          label="Browser"
-          size="sm"
-          item={(id) => ({ label: BROWSER_TAB_LABELS[id] })}
-          className="video-editor__tabs"
-        />
-        {tab === "media" && (
-          <ToolButton
-            icon={view === "grid" ? iconList : iconLayoutGrid}
-            label={view === "grid" ? "Show as a list" : "Show as tiles"}
-            onClick={() => onView(view === "grid" ? "list" : "grid")}
-          />
-        )}
-      </div>
-      <div className="video-editor__browser-panel" {...tabs.panelProps(tab)}>
-        {tab === "media" ? (
-          <MediaList
-            items={items}
-            usedPaths={usedPaths}
-            view={view}
-            previewing={previewing}
-            onPreview={onPreview}
-            onAdd={onAdd}
-          />
-        ) : (
-          <ProjectList currentProjectPath={currentProjectPath} onOpen={onOpenProject} />
-        )}
-      </div>
-    </aside>
-  );
-}
-
-function MediaList({
-  items,
-  usedPaths,
-  view,
-  previewing,
-  onPreview,
-  onAdd,
-}: {
-  items: GalleryItem[];
-  usedPaths: Set<string>;
-  view: MediaView;
-  previewing: string | null;
-  onPreview: (item: GalleryItem) => void;
-  onAdd: (item: GalleryItem) => void;
-}) {
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [search, setSearch] = useState("");
-  const usable = useMemo(
+  const [unusedOnly, setUnusedOnly] = useState(false);
+  const files = useMemo(
     () =>
       items.flatMap((item) => {
         const kind = editorMediaKind(item.name);
@@ -151,225 +88,312 @@ function MediaList({
   );
   const counts = useMemo(() => {
     const result: Record<MediaFilter, number> = { all: 0, video: 0, image: 0, audio: 0 };
-    for (const { kind } of usable) {
+    for (const { kind } of files) {
       result.all += 1;
       result[kind] += 1;
     }
     return result;
-  }, [usable]);
+  }, [files]);
   const needle = search.trim().toLowerCase();
-  const shown = usable.filter(
+  const shown = files.filter(
     ({ item, kind }) =>
-      (filter === "all" || kind === filter) && item.name.toLowerCase().includes(needle),
+      (filter === "all" || kind === filter) &&
+      item.name.toLowerCase().includes(needle) &&
+      !(unusedOnly && uses.has(item.path)),
   );
 
+  const pick = (item: GalleryItem, event: MouseEvent) => {
+    const { path } = item;
+    if (event.ctrlKey || event.metaKey) {
+      onPicks(picks.includes(path) ? picks.filter((other) => other !== path) : [...picks, path]);
+      return;
+    }
+    const last = picks.at(-1);
+    const from = last ? shown.findIndex((entry) => entry.item.path === last) : -1;
+    if (event.shiftKey && from >= 0) {
+      const to = shown.findIndex((entry) => entry.item.path === path);
+      const between = shown
+        .slice(Math.min(from, to), Math.max(from, to) + 1)
+        .map((entry) => entry.item.path);
+      if (to < from) between.reverse();
+      onPicks([...picks, ...between.filter((other) => !picks.includes(other))]);
+      return;
+    }
+    onPicks([path]);
+    onOpen(item);
+  };
+
+  /** What a drag takes along: every picked file when it starts on one of them. */
+  const dragOf = (path: string): DraggedSource[] =>
+    (picks.includes(path) ? picks : [path]).flatMap((wanted) => {
+      const file = files.find(({ item }) => item.path === wanted);
+      if (!file) return [];
+      return [{ path: wanted, kind: file.kind, duration: file.item.duration ?? null }];
+    });
+
   return (
-    <div className="video-editor__browser-body">
-      <div className="video-editor__browser-tools">
+    <aside className="video-editor__media" aria-label="Media">
+      <div className="video-editor__media-tools">
         <SearchInput
-          label="Search filenames"
-          placeholder="Search filenames"
+          label="Search media"
+          placeholder="Search media"
           value={search}
           onChange={setSearch}
         />
+        <IconButton
+          icon={iconCircleDashed}
+          label="Only files not on the timeline"
+          tooltip={unusedOnly ? "Show every file" : "Only files not on the timeline"}
+          pressed={unusedOnly}
+          size="sm"
+          variant="ghost"
+          onClick={() => setUnusedOnly((on) => !on)}
+        />
+        <IconButton
+          icon={view === "grid" ? iconList : iconLayoutGrid}
+          label={view === "grid" ? "Show as a list" : "Show as tiles"}
+          size="sm"
+          variant="ghost"
+          onClick={() => onView(view === "grid" ? "list" : "grid")}
+        />
+      </div>
+      <div className="video-editor__media-kinds">
         <SegmentedControl
-          label="Show"
+          label="Kind of file"
           size="sm"
           stretch
           value={filter}
-          options={FILTERS.map(({ kind, label }) => ({
-            value: kind,
-            label,
-            count: counts[kind],
-            disabled: kind !== "all" && counts[kind] === 0,
-          }))}
+          options={FILTERS.map(({ kind, label }) => ({ value: kind, label, count: counts[kind] }))}
           onChange={setFilter}
         />
       </div>
-      <ul
-        className={classNames("video-editor__media-list", `video-editor__media-list--${view}`)}
-        data-scroll-lock-allow
-      >
-        {shown.map(({ item, kind }) => (
-          <MediaRow
-            key={item.path}
-            item={item}
-            kind={kind}
-            used={usedPaths.has(item.path)}
-            active={previewing === item.path}
-            onPreview={() => onPreview(item)}
-            onAdd={() => onAdd(item)}
-          />
-        ))}
-      </ul>
-      {shown.length === 0 && (
+      {shown.length > 0 ? (
+        <ul
+          className={classNames("video-editor__files", `video-editor__files--${view}`)}
+          data-scroll-lock-allow
+        >
+          {shown.map(({ item, kind }) => (
+            <MediaFile
+              key={item.path}
+              item={item}
+              kind={kind}
+              list={view === "list"}
+              uses={uses.get(item.path) ?? 0}
+              picked={picks.includes(item.path)}
+              order={picks.length > 1 ? picks.indexOf(item.path) + 1 : 0}
+              onPick={(event) => pick(item, event)}
+              onAdd={() => onAdd([item.path], false)}
+              dragged={() => dragOf(item.path)}
+            />
+          ))}
+        </ul>
+      ) : files.length === 0 ? (
         <EmptyState
           size="sm"
-          variant="muted"
-          icon={usable.length === 0 ? iconFilm : iconSearch}
-          title={usable.length === 0 ? "No usable media here" : "No matches"}
+          icon={iconFilm}
+          className="video-editor__no-files"
+          title="No usable media here"
           description={
-            usable.length === 0
-              ? `This folder has no ${EDITOR_VIDEO_FORMATS} videos, images, or audio the editor can use.`
-              : "Nothing matches the search and filter."
+            `This folder has no ${EDITOR_VIDEO_FORMATS} videos, images, or audio the editor ` +
+            "can use."
+          }
+        />
+      ) : (
+        <EmptyState
+          size="sm"
+          className="video-editor__no-files"
+          title="No files match"
+          action={
+            <Button
+              size="sm"
+              onClick={() => {
+                setSearch("");
+                setFilter("all");
+                setUnusedOnly(false);
+              }}
+            >
+              Show all
+            </Button>
           }
         />
       )}
-      {shown.length > 0 && (
-        <p className="video-editor__browser-hint">
-          Click to preview, drag onto a track, or press + to add at the playhead.
-        </p>
-      )}
-    </div>
+      <footer className="video-editor__media-foot">
+        <Tooltip content="At the playhead; what follows moves along" placement="top">
+          <Button
+            icon={iconInsert}
+            disabled={picks.length === 0}
+            onClick={() => onAdd(picks, true)}
+          >
+            Insert
+          </Button>
+        </Tooltip>
+        <Tooltip
+          content="At the playhead, on the first free track. Ctrl+click picks several files."
+          placement="top"
+        >
+          <Button
+            icon={iconPlus}
+            variant={picks.length > 1 ? "primary" : "secondary"}
+            className="video-editor__media-add"
+            disabled={picks.length === 0}
+            onClick={() => onAdd(picks, false)}
+          >
+            {picks.length > 1 ? `Add ${picks.length} in order` : "Add to timeline"}
+          </Button>
+        </Tooltip>
+      </footer>
+    </aside>
   );
 }
 
-function MediaRow({
+function MediaFile({
   item,
   kind,
-  used,
-  active,
-  onPreview,
+  list,
+  uses,
+  picked,
+  order,
+  onPick,
   onAdd,
+  dragged,
 }: {
   item: GalleryItem;
   kind: EditorMediaKind;
-  used: boolean;
-  active: boolean;
-  onPreview: () => void;
+  list: boolean;
+  uses: number;
+  picked: boolean;
+  /** Its place among several picked files; 0 for none. */
+  order: number;
+  onPick: (event: MouseEvent) => void;
   onAdd: () => void;
+  /** The files a drag from here takes along. */
+  dragged: () => DraggedSource[];
 }) {
-  const thumbnail = galleryItemThumbnailPreviewUrl(item);
+  const [hover, setHover] = useState<number | null>(null);
+  const { duration } = item;
+  const length = duration ? formatClockDuration(duration) : "--:--";
+  const startDrag = (event: DragEvent<HTMLLIElement>) => {
+    const sources = dragged();
+    setDraggedSources(sources);
+    event.dataTransfer.setData(SOURCE_DRAG_TYPE, JSON.stringify(sources.map(({ path }) => path)));
+    event.dataTransfer.effectAllowed = "copy";
+    if (sources.length < 2) return;
+    // A count instead of the one tile the pointer happened to be on.
+    const badge = document.createElement("div");
+    badge.className = "video-editor__drag-badge";
+    badge.textContent = `${sources.length} files`;
+    document.body.append(badge);
+    event.dataTransfer.setDragImage(badge, -10, -6);
+    window.setTimeout(() => badge.remove());
+  };
+  const place = [order > 0 && `, number ${order}`, uses > 0 && ", on the timeline"]
+    .filter(Boolean)
+    .join("");
   return (
     <li
-      className={classNames(
-        "video-editor__media",
-        `video-editor__media--${kind}`,
-        active && "video-editor__media--active",
-      )}
+      className={classNames("video-editor__file", `video-editor__file--${kind}`)}
       draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(SOURCE_DRAG_TYPE, item.path);
-        event.dataTransfer.effectAllowed = "copy";
-      }}
+      onDragStart={startDrag}
+      onDragEnd={() => setDraggedSources([])}
     >
       <button
         type="button"
-        className="video-editor__media-open"
-        onClick={onPreview}
-        aria-label={`Preview ${item.name}${used ? ", used on the timeline" : ""}`}
+        className="video-editor__file-open"
+        aria-pressed={picked}
+        aria-label={`${item.name}${place}`}
+        onClick={onPick}
+        onDoubleClick={onAdd}
+        onKeyDown={(event) => {
+          // Enter shows it, as a click does; Shift+Enter adds it, as a double-click does.
+          if (event.key !== "Enter" || !event.shiftKey) return;
+          event.preventDefault();
+          onAdd();
+        }}
       >
-        <span className="video-editor__media-thumb">
+        <span
+          className="video-editor__file-thumb"
+          onPointerMove={(event: ReactPointerEvent<HTMLSpanElement>) => {
+            if (kind !== "video" || !duration || event.pointerType === "touch") return;
+            const box = event.currentTarget.getBoundingClientRect();
+            const at = (event.clientX - box.left) / Math.max(1, box.width);
+            setHover(Math.min(1, Math.max(0, at)));
+          }}
+          onPointerLeave={() => setHover(null)}
+        >
           {kind === "audio" ? (
-            <AudioWaveform src={thumbnail} className="video-editor__media-wave" />
+            <AudioWaveform
+              src={galleryItemThumbnailPreviewUrl(item)}
+              className="video-editor__file-wave"
+            />
           ) : (
-            <img src={thumbnail} alt="" loading="lazy" draggable={false} />
+            <img
+              src={galleryItemThumbnailPreviewUrl(item)}
+              alt=""
+              loading="lazy"
+              draggable={false}
+            />
           )}
-          <span className="video-editor__media-kind" aria-hidden="true">
-            <Icon icon={KIND_ICONS[kind]} />
-          </span>
+          {hover !== null && duration && <HoverFrame item={item} duration={duration} at={hover} />}
           {kind !== "image" && (
-            <span className="video-editor__media-duration">
-              {item.duration ? formatTimecode(item.duration) : "--:--"}
+            <span className="video-editor__file-length">
+              {hover !== null && duration ? formatClockDuration(hover * duration) : length}
             </span>
           )}
-          {used && (
-            <span className="video-editor__media-used">
+          {order > 0 && <span className="video-editor__file-order">{order}</span>}
+          {uses > 0 && (
+            <span className="video-editor__file-used">
               <Icon icon={iconCheck} />
+              {uses > 1 && uses}
             </span>
           )}
         </span>
-        <span className="video-editor__media-text">
-          <Tooltip content={item.name} whenTruncated>
-            <span className="video-editor__media-name">{item.name}</span>
-          </Tooltip>
-          <span className="video-editor__media-meta">
-            {kind === "image" ? "Still" : item.duration ? formatTimecode(item.duration) : "--:--"}
-            {used && " · on timeline"}
-          </span>
-        </span>
+        <Tooltip content={item.name} whenTruncated>
+          <span className="video-editor__file-name">{item.name}</span>
+        </Tooltip>
+        {list && (
+          <span className="video-editor__file-meta">{kind === "image" ? "Still" : length}</span>
+        )}
       </button>
-      <IconButton
-        icon={iconPlus}
-        label={`Add ${item.name} to the timeline`}
-        tooltip="Add at the playhead"
-        size="xs"
-        shape="round"
-        className="video-editor__media-add"
-        onClick={onAdd}
-      />
     </li>
   );
 }
 
-function ProjectList({
-  currentProjectPath,
-  onOpen,
-}: {
-  currentProjectPath: string | null;
-  onOpen: (path: string) => void;
-}) {
-  const query = useAllVideoProjects();
+const HOVER_FRAMES = 12;
+const HOVER_FRAME_HEIGHT = 96;
+/** A tile's width over its height, as in the styles. */
+const TILE_SHAPE = 1.6;
+
+/** The video at the pointer's place, from one picture of twelve frames in a row. */
+function HoverFrame({ item, duration, at }: { item: GalleryItem; duration: number; at: number }) {
+  const url = filmstripUrl(
+    item.path,
+    0,
+    duration,
+    HOVER_FRAMES,
+    HOVER_FRAME_HEIGHT,
+    mediaCacheKey(item.modified_at, item.size) ?? "",
+  );
+  const frame = Math.min(HOVER_FRAMES - 1, Math.floor(at * HOVER_FRAMES));
+  const shape = item.width && item.height ? item.width / item.height : 16 / 9;
   return (
-    <div className="video-editor__browser-body">
-      <p className="video-editor__browser-note">
-        Drafts save as you edit. Open one to delete it from its menu.
-      </p>
-      <ul className="video-editor__project-list" data-scroll-lock-allow>
-        {(query.data ?? []).map((summary) => {
-          const open = summary.path === currentProjectPath;
-          const folder = parentFolderPath(summary.path);
-          return (
-            <li key={summary.path}>
-              <button
-                type="button"
-                className={classNames(
-                  "video-editor__project",
-                  open && "video-editor__project--open",
-                )}
-                onClick={() => onOpen(summary.path)}
-                disabled={open}
-                aria-label={`Open ${summary.name}`}
-              >
-                <span className="video-editor__project-icon" aria-hidden="true">
-                  <Icon icon={iconClapperboard} />
-                </span>
-                <span className="video-editor__media-text">
-                  <span className="video-editor__media-name">{summary.name}</span>
-                  <Tooltip content={folder}>
-                    <span className="video-editor__media-meta">{folderLeafName(folder)}</span>
-                  </Tooltip>
-                  <span className="video-editor__media-meta">
-                    {formatTimecode(summary.duration)} · {summary.clip_count} clips
-                  </span>
-                  <span className="video-editor__media-meta">
-                    {new Date(summary.updated_at).toLocaleString()}
-                  </span>
-                </span>
-                {open && <span className="video-editor__project-badge">Open</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {query.isSuccess && query.data.length === 0 && (
-        <EmptyState
-          size="sm"
-          variant="muted"
-          icon={iconClapperboard}
-          title="No saved drafts yet."
-        />
-      )}
-      {query.isError && (
-        <EmptyState
-          size="sm"
-          variant="error"
-          role="alert"
-          icon={iconTriangleAlert}
-          title="Drafts could not be listed"
-          description={formatApiError(query.error)}
-        />
-      )}
-    </div>
+    <>
+      <span
+        className="video-editor__file-frame"
+        style={{
+          // Covers the tile as the still picture under it does.
+          ...(shape > TILE_SHAPE ? { height: "100%" } : { width: "100%" }),
+          aspectRatio: shape,
+          backgroundImage: `url("${url}")`,
+          backgroundSize: `${HOVER_FRAMES * 100}% 100%`,
+          backgroundPosition: `${(frame / (HOVER_FRAMES - 1)) * 100}% 0`,
+        }}
+        aria-hidden="true"
+      />
+      <span
+        className="video-editor__file-scrub"
+        style={{ left: `${at * 100}%` }}
+        aria-hidden="true"
+      />
+    </>
   );
 }

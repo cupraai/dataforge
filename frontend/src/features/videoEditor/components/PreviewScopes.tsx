@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { canvasToken } from "@/features/videoEditor/hooks/useCanvasTheme";
 import {
   HISTOGRAM_BINS,
   measureFrame,
@@ -12,11 +13,7 @@ const READ_MS = 200;
 const SAMPLE_WIDTH = 256;
 const WAVEFORM_COLUMNS = 128;
 
-function token(element: Element, name: string): string {
-  return getComputedStyle(element).getPropertyValue(name).trim() || "gray";
-}
-
-/** Luma waveform, RGB histogram and crushed/clipped shares of the monitor as drawn. */
+/** Waveform, histogram and lost blacks and whites of the picture, which stands beside it. */
 export function PreviewScopes({ source }: { source: RefObject<HTMLCanvasElement | null> }) {
   const waveformRef = useRef<HTMLCanvasElement>(null);
   const histogramRef = useRef<HTMLCanvasElement>(null);
@@ -60,36 +57,38 @@ export function PreviewScopes({ source }: { source: RefObject<HTMLCanvasElement 
   const percent = (value: number) =>
     value > 0 && value < 0.01 ? "<1%" : `${Math.round(value * 100)}%`;
   return (
-    <div className="video-editor__scopes" role="group" aria-label="Scopes">
+    <aside className="video-editor__scopes" aria-label="Scopes">
       {unreadable ? (
         <p className="video-editor__scopes-note">The scopes cannot read this picture.</p>
       ) : (
         <>
           <figure className="video-editor__scope">
+            <figcaption>Light, left to right</figcaption>
             <canvas
               ref={waveformRef}
               width={WAVEFORM_COLUMNS}
               height={WAVEFORM_ROWS}
               aria-label="Luma waveform"
             />
-            <figcaption>Waveform</figcaption>
           </figure>
           <figure className="video-editor__scope">
+            <figcaption>Levels</figcaption>
             <canvas
               ref={histogramRef}
               width={HISTOGRAM_BINS}
               height={WAVEFORM_ROWS}
               aria-label="RGB histogram"
             />
-            <figcaption>
-              {reading
-                ? `Black ${percent(reading.crushed)} · White ${percent(reading.clipped)}`
-                : "Histogram"}
-            </figcaption>
           </figure>
+          <dl className="video-editor__scope-facts">
+            <dt>Pure black</dt>
+            <dd>{reading ? percent(reading.crushed) : "-"}</dd>
+            <dt>Pure white</dt>
+            <dd>{reading ? percent(reading.clipped) : "-"}</dd>
+          </dl>
         </>
       )}
-    </div>
+    </aside>
   );
 }
 
@@ -100,7 +99,7 @@ function drawWaveform(canvas: HTMLCanvasElement, scopes: FrameScopes) {
   const { columns, waveform } = scopes;
   const peak = Math.log1p(Math.max(1, ...waveform));
   context.clearRect(0, 0, columns, WAVEFORM_ROWS);
-  context.fillStyle = token(canvas, "--scope-trace");
+  context.fillStyle = canvasToken(canvas, "--text");
   for (let row = 0; row < WAVEFORM_ROWS; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const count = waveform[row * columns + column];
@@ -112,24 +111,24 @@ function drawWaveform(canvas: HTMLCanvasElement, scopes: FrameScopes) {
   context.globalAlpha = 1;
 }
 
-/** The three channels drawn over one another, so where they agree the bars read as white. */
+/** The three channels drawn over one another, each showing through the others. */
 function drawHistogram(canvas: HTMLCanvasElement, scopes: FrameScopes) {
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, HISTOGRAM_BINS, WAVEFORM_ROWS);
   const channels: [Uint32Array, string][] = [
-    [scopes.red, "--scope-red"],
-    [scopes.green, "--scope-green"],
-    [scopes.blue, "--scope-blue"],
+    [scopes.red, "--ch-r"],
+    [scopes.green, "--ch-g"],
+    [scopes.blue, "--ch-b"],
   ];
   const peak = Math.max(1, ...scopes.red, ...scopes.green, ...scopes.blue);
-  context.globalCompositeOperation = "lighter";
+  context.globalAlpha = 0.5;
   for (const [bins, name] of channels) {
-    context.fillStyle = token(canvas, name);
+    context.fillStyle = canvasToken(canvas, name);
     bins.forEach((count, bin) => {
       const height = Math.round((Math.sqrt(count) / Math.sqrt(peak)) * WAVEFORM_ROWS);
       if (height > 0) context.fillRect(bin, WAVEFORM_ROWS - height, 1, height);
     });
   }
-  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
 }
