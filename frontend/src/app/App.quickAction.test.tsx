@@ -11,7 +11,7 @@ async function openQuickAction(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function selectHomeAction(user: ReturnType<typeof userEvent.setup>, palette: HTMLElement) {
-  const action = within(palette).getByRole("option", { name: /^Home\b/ });
+  const action = within(palette).getByRole("option", { name: "Home" });
   const index = within(palette).getAllByRole("option").indexOf(action);
   await user.keyboard("{ArrowDown}".repeat(index) + "{Enter}");
 }
@@ -50,7 +50,7 @@ describe("App: quick action bar", () => {
     await screen.findByRole("group", { name: "Run a job" });
     expect(screen.queryByRole("group", { name: "Recent" })).not.toBeInTheDocument();
     await user.type(screen.getByRole("combobox"), "home");
-    const homeAction = screen.getByRole("option", { name: /^Home\b/ });
+    const homeAction = screen.getByRole("option", { name: "Home" });
     expect(homeAction).toHaveAttribute("aria-disabled", "true");
     const historyLength = window.history.length;
     await user.click(homeAction);
@@ -119,7 +119,7 @@ describe("App: quick action bar", () => {
     await openQuickAction(user);
     const palette = await screen.findByRole("dialog", { name: "Quick actions" });
     await user.type(within(palette).getByRole("combobox"), "go to your home folder");
-    const action = within(palette).getByRole("option", { name: /^Home\b/ });
+    const action = within(palette).getByRole("option", { name: "Home" });
 
     expect(action).toHaveAttribute("aria-disabled", "true");
     await user.click(action);

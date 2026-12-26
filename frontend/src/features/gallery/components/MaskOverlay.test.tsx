@@ -85,19 +85,8 @@ function drag(element: Element, dx: number, dy: number) {
   fireEvent.pointerUp(element, { pointerId: 1 });
 }
 
-/** jsdom has neither PointerEvent nor pointer capture; without this a drag reads as NaN. */
-class PointerEventPolyfill extends MouseEvent {
-  readonly pointerId: number;
-
-  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 0;
-  }
-}
-
 beforeEach(() => {
-  vi.stubGlobal("PointerEvent", PointerEventPolyfill);
-  // Real capture semantics: without them a move on a handle also runs the rectangle's handler.
+  // jsdom's hasPointerCapture always returns false; track capture so handle drags stay isolated.
   const captured = new Set<Element>();
   Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>(function (
     this: Element,

@@ -30,18 +30,8 @@ function renderTimeline(overrides: Partial<Props> = {}) {
   return props;
 }
 
-/** jsdom has neither PointerEvent nor pointer capture; without this a drag reads as NaN. */
-class PointerEventPolyfill extends MouseEvent {
-  readonly pointerId: number;
-
-  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 0;
-  }
-}
-
 beforeEach(() => {
-  vi.stubGlobal("PointerEvent", PointerEventPolyfill);
+  // jsdom's hasPointerCapture always returns false; track capture for drag handlers.
   const captured = new Set<Element>();
   Element.prototype.setPointerCapture = vi.fn<(pointerId: number) => void>(function (
     this: Element,

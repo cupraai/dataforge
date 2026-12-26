@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-import secrets
+import stat
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -75,22 +75,26 @@ def open_shared_read(path: str | os.PathLike[str]) -> BinaryIO:
         raise
 
 
-@asynccontextmanager
-async def async_open_shared_read(path: str | os.PathLike[str]) -> AsyncGenerator[BinaryIO]:
-    file = await anyio.to_thread.run_sync(open_shared_read, path)
+def _open_shared_regular_file(path: str | os.PathLike[str]) -> tuple[BinaryIO, os.stat_result]:
     try:
-        yield file
-    finally:
-        with anyio.CancelScope(shield=True):
-            await anyio.to_thread.run_sync(file.close)
-
-
-async def _read(file: BinaryIO, size: int) -> bytes:
-    return await anyio.to_thread.run_sync(file.read, size)
-
-
-async def _seek(file: BinaryIO, position: int) -> None:
-    await anyio.to_thread.run_sync(file.seek, position)
+        file = open_shared_read(path)
+    except FileNotFoundError:
+        raise RuntimeError(f"File at path {path} does not exist.") from None
+    except IsADirectoryError:
+        raise RuntimeError(f"File at path {path} is not a file.") from None
+    except PermissionError:
+        # Windows CreateFileW raises PermissionError when asked to open a directory.
+        if os.path.isdir(path):
+            raise RuntimeError(f"File at path {path} is not a file.") from None
+        raise
+    try:
+        stat_result = os.fstat(file.fileno())
+        if not stat.S_ISREG(stat_result.st_mode):
+            raise RuntimeError(f"File at path {path} is not a file.")
+    except BaseException:
+        file.close()
+        raise
+    return file, stat_result
 
 
 async def _watch_disconnect(receive: Receive, cancel_scope: anyio.CancelScope) -> None:
@@ -105,6 +109,17 @@ class MediaFileResponse(FileResponse):
     """Releases Windows delete-locks and stops on disconnect."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        extensions = scope.get("extensions")
+        if extensions and "http.response.pathsend" in extensions:
+            # Drop pathsend so Starlette streams through _open_file with FILE_SHARE_DELETE.
+            scope = {
+                **scope,
+                "extensions": {
+                    key: value
+                    for key, value in extensions.items()
+                    if key != "http.response.pathsend"
+                },
+            }
         try:
             async with anyio.create_task_group() as task_group:
                 task_group.start_soon(_watch_disconnect, receive, task_group.cancel_scope)
@@ -118,104 +133,13 @@ class MediaFileResponse(FileResponse):
                 raise group.exceptions[0] from None
             raise
 
-    async def _handle_simple(self, send: Send, send_header_only: bool, send_pathsend: bool) -> None:
-        await send(
-            {
-                "type": "http.response.start",
-                "status": self.status_code,
-                "headers": self.raw_headers,
-            }
-        )
-        if send_header_only:
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
-            return
-
-        async with async_open_shared_read(self.path) as file:
-            more_body = True
-            while more_body:
-                chunk = await _read(file, self.chunk_size)
-                more_body = len(chunk) == self.chunk_size
-                await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
-
-    async def _handle_single_range(
-        self,
-        send: Send,
-        start: int,
-        end: int,
-        file_size: int,
-        send_header_only: bool,
-    ) -> None:
-        self.headers["content-range"] = f"bytes {start}-{end - 1}/{file_size}"
-        self.headers["content-length"] = str(end - start)
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 206,
-                "headers": self.raw_headers,
-            }
-        )
-        if send_header_only:
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
-            return
-
-        async with async_open_shared_read(self.path) as file:
-            await _seek(file, start)
-            more_body = True
-            position = start
-            while more_body:
-                chunk = await _read(file, min(self.chunk_size, end - position))
-                position += len(chunk)
-                more_body = len(chunk) == self.chunk_size and position < end
-                await send({"type": "http.response.body", "body": chunk, "more_body": more_body})
-
-    async def _handle_multiple_ranges(
-        self,
-        send: Send,
-        ranges: list[tuple[int, int]],
-        file_size: int,
-        send_header_only: bool,
-    ) -> None:
-        boundary = secrets.token_hex(13)
-        content_length, header_generator = self.generate_multipart(
-            ranges, boundary, file_size, self.headers["content-type"]
-        )
-        self.headers["content-type"] = f"multipart/byteranges; boundary={boundary}"
-        self.headers["content-length"] = str(content_length)
-        await send(
-            {
-                "type": "http.response.start",
-                "status": 206,
-                "headers": self.raw_headers,
-            }
-        )
-        if send_header_only:
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
-            return
-
-        async with async_open_shared_read(self.path) as file:
-            for start, end in ranges:
-                await send(
-                    {
-                        "type": "http.response.body",
-                        "body": header_generator(start, end),
-                        "more_body": True,
-                    }
-                )
-                await _seek(file, start)
-                position = start
-                while position < end:
-                    chunk = await _read(file, min(self.chunk_size, end - position))
-                    if not chunk:
-                        # Replaced by a shorter file mid-stream: end here.
-                        await send({"type": "http.response.body", "body": b"", "more_body": False})
-                        return
-                    position += len(chunk)
-                    await send({"type": "http.response.body", "body": chunk, "more_body": True})
-                await send({"type": "http.response.body", "body": b"\r\n", "more_body": True})
-            await send(
-                {
-                    "type": "http.response.body",
-                    "body": f"--{boundary}--".encode("latin-1"),
-                    "more_body": False,
-                }
-            )
+    @asynccontextmanager
+    async def _open_file(self) -> AsyncGenerator[tuple[anyio.AsyncFile[bytes], os.stat_result]]:
+        raw, stat_result = await anyio.to_thread.run_sync(_open_shared_regular_file, self.path)
+        file = anyio.wrap_file(raw)
+        try:
+            yield file, stat_result
+        finally:
+            # Closing must finish even when the transfer is cancelled.
+            with anyio.CancelScope(shield=True):
+                await file.aclose()

@@ -1,17 +1,17 @@
 # Edit here, then run scripts/lock_requirements.py to regenerate the hash-locked requirements.txt.
-fastapi==0.167.0
+fastapi==0.168.3
 pydantic==2.14.4
 # Pinned deliberately: media_file_response.MediaFileResponse overrides FileResponse's
-# private _handle_* methods, so a starlette bump must be a considered change.
-# test_media_file_response.StarletteApiGuardTests fails loudly if they move.
-starlette==1.10.0
+# private _open_file hook, so a starlette bump must be a considered change.
+# test_media_file_response.StarletteApiGuardTests fails loudly if it moves.
+starlette==1.11.1
 # media_file_response imports anyio directly (to_thread, CancelScope).
 anyio==4.16.0
-uvicorn[standard]==0.56.0
-python-multipart==0.0.34
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
 python-dotenv==1.2.4
 httpx==0.29.0
-openai==3.66.0
+openai==3.74.1
 Pillow==13.0.0
 # HEIC decoding for Pillow; image_io registers it.
 pillow-heif==1.9.0
@@ -21,12 +21,13 @@ mutagen==1.48.1
 imageio-ffmpeg==0.8.2
 # The Adjust tool's LUT, detail filters and analysis; OpenCV installs it anyway.
 numpy==2.5.5
-PyYAML==6.0.4
-markdown-it-py==4.3.0
+PyYAML==6.0.5
+markdown-it-py==4.4.0
 # Caption find-and-replace: `re` syntax with a per-call timeout, which `re` lacks.
-regex==2026.12.10
+regex==2026.12.19
 # Reads the reasoning levels a chat template accepts by rendering it in a sandbox.
 Jinja2==3.1.6
+# Held on 4.x: 5.x headless wheels drop CascadeClassifier and the Haar cascade color_skin needs.
 opencv-python-headless==4.14.0.94
 # Settings > About > Performance: per-core load, drives, I/O rates and the backend process.
 psutil==7.2.2

@@ -490,9 +490,13 @@ describe("GalleryItemDialog", () => {
         fireEvent.loadedMetadata(first);
         expect(first.muted).toBe(true);
 
-        // jsdom fires volumechange, as the native mute button does.
+        // jsdom queues volumechange asynchronously, matching the HTML spec.
         first.muted = false;
         first.volume = 0.4;
+        await waitFor(() => {
+          expect(window.localStorage.getItem("video-preview-muted")).toBe("false");
+          expect(window.localStorage.getItem("video-preview-volume")).toBe("0.4");
+        });
         rerender(<GalleryItemDialog {...props} index={1} />);
         await screen.findByRole("dialog", { name: "Viewing other.mp4" });
         const second = dialog.querySelector("video")!;

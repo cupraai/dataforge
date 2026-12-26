@@ -107,6 +107,21 @@ DataForge/
 - **Cooldown.** Locking skips releases younger than seven days, like `min-release-age` in `frontend/.npmrc`.
 - **Checks.** `test_requirement_locks.py` fails when a lock no longer matches its `.in` file or an entry lacks a hash.
 
+### Held dependency upgrades
+
+These upgrades were evaluated on 2026-12-26 and intentionally left out so future upgrade rounds do not need to re-investigate them:
+
+| Dependency | Target | Reason held | Unblocked when |
+| --- | --- | --- | --- |
+| `opencv-python-headless` | 4.14 -> 5.1 | 5.x headless wheels drop `CascadeClassifier` and Haar cascade XML files | `backend/color_skin.py` replaces Haar face detection or 5.x restores it |
+| `sass` | 1.109 -> 2.3 | `vite-plus-core` 8.4 only allows `sass ^1.70` | Vite 8.5 / `vite-plus-core` supports Sass 2 and passes the 7-day cooldown |
+| FFmpeg | 9.0 -> 9.1 | `imageio-ffmpeg` 0.8.2 still bundles 9.0.x and 9.1 has no point release | `imageio-ffmpeg` bundles 9.1.x and a 9.1 point release ships Windows builds |
+| Python | 3.14 -> 3.15 | 3.14 still gets bug fixes after the recent move | Another venv and setup migration is worthwhile |
+| `@fontsource-variable/*` | 5 -> 6 | Released 2026-12-25, inside the 7-day cooldown | Past 2027-01-01 |
+| `starlette` | 1.11.1 -> 1.11.2 | Released 2026-12-19 14:19 UTC, inside the 7-day cooldown | Past 2026-12-26 14:19 UTC |
+
+Styles already compile without Sass deprecation warnings, Windows stays on FFmpeg 9.0.2 because Gyan published no 9.0.3 build, Python 3.15 wheels already exist (no technical blocker), and Starlette 1.11.2 has no `FileResponse` changes relative to 1.11.1.
+
 ## Commands
 
 Run from the project root. `<python>` means `backend/.venv/Scripts/python` on Windows or `backend/.venv/bin/python` on Linux and macOS.

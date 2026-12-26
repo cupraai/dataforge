@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { ImageEditStage } from "./ImageEditStage";
 import {
   emptyDraft,
@@ -16,16 +16,6 @@ import type { CropRect } from "@/features/gallery/lib/crop";
 import type { MaskMode } from "@/features/gallery/lib/mask";
 
 const SOURCE = { width: 1600, height: 1200 };
-
-/** jsdom has no PointerEvent; without this, pointerId and button are dropped on middle drags. */
-class PointerEventPolyfill extends MouseEvent {
-  readonly pointerId: number;
-
-  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 0;
-  }
-}
 
 function makeEdit(overrides: Partial<ImageEdit> = {}): ImageEdit {
   const draft: ImageEditDraft = overrides.draft ?? emptyDraft();
@@ -118,10 +108,6 @@ function wheel(
   });
   return event;
 }
-
-beforeEach(() => {
-  vi.stubGlobal("PointerEvent", PointerEventPolyfill);
-});
 
 describe("ImageEditStage", () => {
   it("zooms on wheel and shows ZoomBadge only while fillActive is true", () => {

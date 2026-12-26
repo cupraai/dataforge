@@ -1,2 +1,2 @@
 # Edit here, then run scripts/lock_requirements.py to regenerate docs-requirements.txt.
-mkdocs-material==9.8.2
+mkdocs-material==9.8.3

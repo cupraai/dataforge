@@ -160,6 +160,7 @@ class MediaFileResponseTests(unittest.TestCase):
 
             self.assertEqual(recorder.status, 200)
             self.assertEqual(recorder.body, media.read_bytes())
+            self.assertIn("http.response.pathsend", scope["extensions"])
 
     def test_serves_full_body(self) -> None:
         with TempMediaFolder() as root:
@@ -251,6 +252,13 @@ class MediaFileResponseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 _serve(response, _asgi_scope())
 
+    def test_directory_raises_runtime_error(self) -> None:
+        with TempMediaFolder() as root:
+            response = MediaFileResponse(root)
+
+            with self.assertRaises(RuntimeError):
+                _serve(response, _asgi_scope())
+
     @unittest.skipUnless(sys.platform == "win32", "FILE_SHARE_DELETE is a Windows concern")
     def test_source_can_be_deleted_while_response_is_open(self) -> None:
         with TempMediaFolder() as root:
@@ -273,7 +281,7 @@ class MediaFileResponseTests(unittest.TestCase):
 
 
 class RangeRequestTests(unittest.TestCase):
-    """The _handle_*_range overrides are forked from Starlette; assert the bytes."""
+    """Range requests flow through Starlette using _open_file; assert the bytes."""
 
     def test_single_range_returns_requested_bytes(self) -> None:
         with TempMediaFolder() as root:
@@ -330,8 +338,8 @@ class RangeRequestTests(unittest.TestCase):
                     for chunk in slices:
                         self.assertIn(chunk, recorder.body)
 
-    def test_multiple_ranges_end_when_the_file_shrinks_mid_response(self) -> None:
-        """The ranges were planned from an earlier stat; a replacement can end the file early."""
+    def test_multiple_ranges_raise_when_the_file_shrinks_mid_response(self) -> None:
+        """The ranges were planned from an earlier stat; a shorter replacement raises."""
         with TempMediaFolder() as root:
             media = root / "clip.bin"
             media.write_bytes(os.urandom(4096))
@@ -339,21 +347,13 @@ class RangeRequestTests(unittest.TestCase):
             media.write_bytes(b"short")
 
             recorder = _Recorder()
-            sends = {"count": 0}
-
-            async def bounded_send(message: dict) -> None:
-                sends["count"] += 1
-                if sends["count"] > 50:
-                    raise AssertionError("the response never ended")
-                await recorder(message)
 
             async def run() -> None:
                 scope = _asgi_scope([(b"range", b"bytes=0-9,100-199")])
-                await response(scope, _park, bounded_send)
+                await response(scope, _park, recorder)
 
-            anyio.run(run)
-
-        self.assertLessEqual(sends["count"], 50)
+            with self.assertRaises(RuntimeError):
+                anyio.run(run)
 
     def test_unsatisfiable_range_answers_416(self) -> None:
         """Regression: cancelling before sending truncated this response."""
@@ -385,41 +385,17 @@ class RangeRequestTests(unittest.TestCase):
 
 
 class StarletteApiGuardTests(unittest.TestCase):
-    """starlette is pinned because these private FileResponse methods are overridden."""
+    """starlette is pinned because MediaFileResponse overrides private FileResponse._open_file."""
 
-    def test_overridden_methods_keep_their_signatures(self) -> None:
-        expected = {
-            "_handle_simple": ["self", "send", "send_header_only", "send_pathsend"],
-            "_handle_single_range": [
-                "self",
-                "send",
-                "start",
-                "end",
-                "file_size",
-                "send_header_only",
-            ],
-            "_handle_multiple_ranges": [
-                "self",
-                "send",
-                "ranges",
-                "file_size",
-                "send_header_only",
-            ],
-        }
-
-        for name, parameters in expected.items():
-            with self.subTest(method=name):
-                base = getattr(FileResponse, name, None)
-                self.assertIsNotNone(base, f"starlette FileResponse lost {name}")
-                self.assertEqual(list(inspect.signature(base).parameters), parameters)
-                # The override must still match what starlette calls it with.
-                self.assertEqual(
-                    list(inspect.signature(getattr(MediaFileResponse, name)).parameters),
-                    parameters,
-                )
-
-    def test_generate_multipart_is_still_available(self) -> None:
-        self.assertTrue(hasattr(FileResponse, "generate_multipart"))
+    def test_open_file_override_keeps_its_signature(self) -> None:
+        base = getattr(FileResponse, "_open_file", None)
+        self.assertIsNotNone(base, "starlette FileResponse lost _open_file")
+        self.assertEqual(list(inspect.signature(base).parameters), ["self"])
+        # The override must still match what starlette calls it with.
+        self.assertEqual(
+            list(inspect.signature(MediaFileResponse._open_file).parameters),
+            ["self"],
+        )
 
 
 if __name__ == "__main__":

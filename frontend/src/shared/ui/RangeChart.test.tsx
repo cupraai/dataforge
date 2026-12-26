@@ -65,9 +65,9 @@ describe("RangeChart", () => {
     expect(buttons[2]).toHaveAttribute("aria-pressed", "true");
     expect(buttons[0]).toHaveAttribute("aria-pressed", "false");
 
-    fireEvent.pointerDown(group, { button: 0, clientX: 60, pointerId: 2 });
-    fireEvent.pointerMove(group, { clientX: 120, pointerId: 2 });
-    fireEvent.pointerUp(group, { pointerId: 2 });
+    fireEvent.pointerDown(group, { button: 0, clientX: 60, pointerId: 1 });
+    fireEvent.pointerMove(group, { clientX: 120, pointerId: 1 });
+    fireEvent.pointerUp(group, { pointerId: 1 });
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 

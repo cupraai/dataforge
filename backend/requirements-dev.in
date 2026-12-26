@@ -1,6 +1,6 @@
 # Edit here, then run scripts/lock_requirements.py to regenerate requirements-dev.txt.
 coverage==7.18.0
-ruff==0.17.7
-ty==0.0.115
+ruff==0.17.8
+ty==1.5.0
 # Resolves and hash-locks the requirements files.
-uv==0.13.14
+uv==0.14.0

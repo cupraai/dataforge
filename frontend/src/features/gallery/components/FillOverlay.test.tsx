@@ -26,21 +26,11 @@ function mediaRefWithBox() {
   return ref;
 }
 
-class PointerEventPolyfill extends MouseEvent {
-  readonly pointerId: number;
-
-  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 0;
-  }
-}
-
 /** Where the overlay sits on screen: upright, or turned a quarter so its box is tall. */
 let screenRect = { left: 100, top: 50, width: BOX.width, height: BOX.height };
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 
 beforeEach(() => {
-  vi.stubGlobal("PointerEvent", PointerEventPolyfill);
   screenRect = { left: 100, top: 50, width: BOX.width, height: BOX.height };
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (!this.classList.contains("fill-overlay")) return originalRect.call(this);

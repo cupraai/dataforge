@@ -23,6 +23,7 @@ export function Splitter({ label, orientation, onResize, onReset }: SplitterProp
       role="separator"
       aria-orientation={orientation}
       aria-label={label}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA window splitter
       tabIndex={0}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);

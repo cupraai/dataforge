@@ -216,6 +216,22 @@ Object.defineProperty(window, "EventSource", {
   configurable: true,
 });
 
+// jsdom 31 evaluates matchMedia against a fixed 1024x768 viewport, triggering narrow-layout
+// breakpoints (<1200px sidebar, <1100px video editor). Default tests to a wide desktop window.
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent: () => false,
+    }) as unknown as MediaQueryList,
+});
+
 // jsdom has no layout; gallery masonry needs a measured width.
 Object.defineProperty(HTMLDivElement.prototype, "clientWidth", {
   configurable: true,

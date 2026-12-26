@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { zoomPercent } from "@/features/gallery/lib/stageZoom";
 import {
   IMAGE_ZOOM_SCALE,
@@ -50,8 +50,14 @@ function zoomTree({
   image.getBoundingClientRect = () => img;
   canvas.append(image);
   root.append(canvas);
+  // Connected so getComputedStyle resolves objectFit and setPointerCapture accepts the element.
+  document.body.append(root);
   return root;
 }
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 function click(
   element: HTMLElement,

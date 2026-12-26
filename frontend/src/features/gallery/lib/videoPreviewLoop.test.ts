@@ -163,6 +163,8 @@ describe("VideoPreviewLoop", () => {
     standby.present();
     expect(onSwitch).toHaveBeenCalledWith(1);
     loop.dispose();
+    // Flush jsdom's queued 0ms volumechange tasks; any leaked loop timers stay pending.
+    vi.advanceTimersByTime(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -240,6 +242,7 @@ describe("VideoPreviewLoop", () => {
     const stale = [...view.standby.callbacks.values()][0];
     view.loop.dispose();
     stale(0, { mediaTime: 2 } as VideoFrameCallbackMetadata);
+    vi.advanceTimersByTime(0);
     expect(vi.getTimerCount()).toBe(0);
     expect(view.primary.video.paused).toBe(true);
     expect(view.standby.video.paused).toBe(true);

@@ -63,22 +63,12 @@ const EDITED: ImageEditResponse = {
   replaced_externally: false,
 };
 
-class PointerEventPolyfill extends MouseEvent {
-  readonly pointerId: number;
-
-  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
-    super(type, init);
-    this.pointerId = init.pointerId ?? 0;
-  }
-}
-
 describe("GalleryItemDialog", () => {
   describe("generative fill", () => {
     let restoreImage: (() => void) | undefined;
 
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      vi.stubGlobal("PointerEvent", PointerEventPolyfill);
       const captured = new Set<Element>();
       Element.prototype.setPointerCapture = function (this: Element) {
         captured.add(this);
