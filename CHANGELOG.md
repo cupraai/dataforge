@@ -8,6 +8,8 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-26
+
 ### Added
 
 - Pixel-art snow falls behind the gallery and slowly piles up along its bottom edge. It stays off while your system asks for less motion, and **Settings > Appearance > Gallery > Show snowfall** turns it off for good.
