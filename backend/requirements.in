@@ -4,7 +4,7 @@ pydantic==2.14.4
 # Pinned deliberately: media_file_response.MediaFileResponse overrides FileResponse's
 # private _open_file hook, so a starlette bump must be a considered change.
 # test_media_file_response.StarletteApiGuardTests fails loudly if it moves.
-starlette==1.11.1
+starlette==1.11.2
 # media_file_response imports anyio directly (to_thread, CancelScope).
 anyio==4.16.0
 uvicorn[standard]==0.58.0

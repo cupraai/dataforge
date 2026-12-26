@@ -118,9 +118,8 @@ These upgrades were evaluated on 2026-12-26 and intentionally left out so future
 | FFmpeg | 9.0 -> 9.1 | `imageio-ffmpeg` 0.8.2 still bundles 9.0.x and 9.1 has no point release | `imageio-ffmpeg` bundles 9.1.x and a 9.1 point release ships Windows builds |
 | Python | 3.14 -> 3.15 | 3.14 still gets bug fixes after the recent move | Another venv and setup migration is worthwhile |
 | `@fontsource-variable/*` | 5 -> 6 | Released 2026-12-25, inside the 7-day cooldown | Past 2027-01-01 |
-| `starlette` | 1.11.1 -> 1.11.2 | Released 2026-12-19 14:19 UTC, inside the 7-day cooldown | Past 2026-12-26 14:19 UTC |
 
-Styles already compile without Sass deprecation warnings, Windows stays on FFmpeg 9.0.2 because Gyan published no 9.0.3 build, Python 3.15 wheels already exist (no technical blocker), and Starlette 1.11.2 has no `FileResponse` changes relative to 1.11.1.
+Styles already compile without Sass deprecation warnings, Windows stays on FFmpeg 9.0.2 because Gyan published no 9.0.3 build, and Python 3.15 wheels already exist (no technical blocker).
 
 ## Commands
 

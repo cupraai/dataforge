@@ -18,7 +18,7 @@ version heading when a minor or major version is cut.
 
 ### Fixed
 
-- Updated the caption-rule and system-prompt parsing libraries to close known security holes where crafted `.captionrules` or `.sysprompt` files could stall the server while parsing.
+- Updated the web-server, caption-rule, and system-prompt libraries to close known security holes, including Windows static-file path handling and crafted `.captionrules` or `.sysprompt` files that could stall the server while parsing.
 - Replacing a still that has keyframes with a video that has sound no longer leaves a project that cannot be saved, and neither does trimming a clip to its shortest length.
 - Changing or removing a dissolve, and duplicating clips, no longer touches locked tracks in the video editor.
 - Hardened the local server against cross-site browser access, credential leaks across changed or redirected service URLs, path escapes in presets, projects, rename journals, and external training tools, and malformed media, metadata, YAML, or model template files.
