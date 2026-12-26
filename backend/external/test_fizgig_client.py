@@ -118,6 +118,10 @@ class FizgigSessionTests(unittest.TestCase):
         with _session(handler) as session, self.assertRaises(FizgigUnavailable):
             session.get_json("/api/run")
 
+    def test_session_refuses_remote_host(self) -> None:
+        with self.assertRaises(FizgigUnavailable):
+            FizgigSession(base_url="http://192.168.1.50:8000")
+
 
 if __name__ == "__main__":
     unittest.main()

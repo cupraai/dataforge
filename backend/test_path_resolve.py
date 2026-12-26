@@ -3,7 +3,13 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
-from path_resolve import remap_to_drive, resolve_path
+from path_resolve import (
+    is_plain_filename,
+    is_unc_path,
+    is_windows_reserved_name,
+    remap_to_drive,
+    resolve_path,
+)
 
 SHARE = PureWindowsPath("\\\\server\\share")
 
@@ -55,6 +61,37 @@ class ResolvePathTests(unittest.TestCase):
     def test_resolves_a_local_drive_as_before(self) -> None:
         here = Path.cwd()
         self.assertEqual(resolve_path(here / "sub" / ".."), here.resolve())
+
+
+class PathSafetyHelperTests(unittest.TestCase):
+    def test_is_unc_path_detects_backslash_and_slash_shares(self) -> None:
+        self.assertTrue(is_unc_path(r"\\server\share\file.png"))
+        self.assertTrue(is_unc_path("//server/share/file.png"))
+        self.assertFalse(is_unc_path(r"C:\folder\file.png"))
+        self.assertFalse(is_unc_path("/mnt/nas/file.png"))
+
+    def test_is_windows_reserved_name_checks_stem_and_trailing_spaces(self) -> None:
+        for reserved in ("CON", "con.txt", "NUL .png", "COM1.json", "lpt9"):
+            with self.subTest(name=reserved):
+                self.assertTrue(is_windows_reserved_name(reserved))
+        for safe in ("concept.png", "null.txt", "com10.json"):
+            with self.subTest(name=safe):
+                self.assertFalse(is_windows_reserved_name(safe))
+
+    def test_is_plain_filename_allows_simple_names_and_rejects_escapes(self) -> None:
+        self.assertTrue(is_plain_filename("clip_01.mp4"))
+        for bad in (
+            "",
+            ".",
+            "..",
+            "../clip.mp4",
+            r"sub\clip.mp4",
+            "C:clip.mp4",
+            "clip\x00.mp4",
+            "CON.mp4",
+        ):
+            with self.subTest(name=bad):
+                self.assertFalse(is_plain_filename(bad))
 
 
 if __name__ == "__main__":

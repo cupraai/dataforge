@@ -11,7 +11,7 @@ import logging
 from contextlib import suppress
 from datetime import datetime
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 from jinja2 import TemplateError, meta, nodes
 from jinja2.ext import Extension
@@ -25,10 +25,20 @@ logger = logging.getLogger(__name__)
 #: The choices sent as ``reasoning_effort``, weakest first.
 EFFORT_LEVELS: tuple[Thinking, ...] = ("none", "low", "medium", "high", "xhigh", "max")
 
+MAX_TEMPLATE_BYTES = 128 * 1024
+MAX_RANGE_ITEMS = 1000
+MAX_RENDER_CHARS = 64 * 1024
+MAX_REPEAT_LENGTH = 16 * 1024
+MAX_TOJSON_INDENT = 8
+
 _SAMPLE_MESSAGES = ({"role": "user", "content": "Describe the image."},)
 
 
 class _TemplateRaised(Exception):
+    pass
+
+
+class _TemplateResourceError(Exception):
     pass
 
 
@@ -48,21 +58,53 @@ def _raise_exception(message: str) -> None:
 
 
 def _strftime_now(pattern: str) -> str:
+    if not isinstance(pattern, str) or len(pattern) > 128:
+        raise _TemplateResourceError("strftime pattern too long")
     return datetime.now().strftime(pattern)
 
 
+def _bounded_range(*args: Any) -> range:
+    seq = range(*args)
+    if len(seq) > MAX_RANGE_ITEMS:
+        raise _TemplateResourceError("range exceeds limit")
+    return seq
+
+
 def _tojson(value: Any, ensure_ascii: bool = False, indent: int | None = None, **_: Any) -> str:
-    return json.dumps(value, ensure_ascii=ensure_ascii, indent=indent)
+    if isinstance(indent, int) and not isinstance(indent, bool):
+        if not 0 <= indent <= MAX_TOJSON_INDENT:
+            raise _TemplateResourceError("indent out of bounds")
+    elif indent is not None:
+        raise _TemplateResourceError("unsupported indent")
+    rendered = json.dumps(value, ensure_ascii=ensure_ascii, indent=indent)
+    if len(rendered) > MAX_RENDER_CHARS:
+        raise _TemplateResourceError("json output too large")
+    return rendered
+
+
+class _BoundedSandbox(ImmutableSandboxedEnvironment):
+    def _check_repeat(self, seq: Any, count: int) -> None:
+        if count > 0 and len(seq) * count > MAX_REPEAT_LENGTH:
+            raise _TemplateResourceError("repeated value too large")
+
+    def call_binop(self, context: Any, operator: str, left: Any, right: Any) -> Any:
+        if operator == "*":
+            if isinstance(left, (str, bytes, list, tuple)) and isinstance(right, int):
+                self._check_repeat(left, right)
+            elif isinstance(right, (str, bytes, list, tuple)) and isinstance(left, int):
+                self._check_repeat(right, left)
+        return super().call_binop(context, operator, left, right)
 
 
 def _environment() -> ImmutableSandboxedEnvironment:
     # The same setup transformers and llama.cpp give chat templates.
-    env = ImmutableSandboxedEnvironment(
+    env = _BoundedSandbox(
         trim_blocks=True,
         lstrip_blocks=True,
         extensions=["jinja2.ext.loopcontrols", _GenerationTag],
     )
     env.filters["tojson"] = _tojson
+    cast(dict[str, Any], env.globals)["range"] = _bounded_range
     return env
 
 
@@ -73,11 +115,14 @@ def template_thinking(template: str) -> tuple[Thinking, ...] | None:
     Levels that render the same prompt count once, under the stronger name. ``on`` stands for
     thinking without levels to choose.
     """
+    if len(template.encode("utf-8", errors="ignore")) > MAX_TEMPLATE_BYTES:
+        logger.info("Ignoring oversized chat template")
+        return None
     env = _environment()
     try:
         parsed = env.parse(template)
         compiled = env.from_string(template)
-    except TemplateError as exc:
+    except (TemplateError, RecursionError) as exc:
         logger.info("Could not read the chat template: %s", exc)
         return None
     declared = meta.find_undeclared_variables(parsed)
@@ -86,7 +131,9 @@ def template_thinking(template: str) -> tuple[Thinking, ...] | None:
         return ("off",)
 
     def render(**extra: object) -> str:
-        return compiled.render(
+        chunks: list[str] = []
+        total = 0
+        for piece in compiled.generate(
             **{
                 "messages": list(_SAMPLE_MESSAGES),
                 "add_generation_prompt": True,
@@ -97,7 +144,12 @@ def template_thinking(template: str) -> tuple[Thinking, ...] | None:
                 "strftime_now": _strftime_now,
                 **extra,
             }
-        )
+        ):
+            total += len(piece)
+            if total > MAX_RENDER_CHARS:
+                raise _TemplateResourceError("rendered template too large")
+            chunks.append(piece)
+        return "".join(chunks)
 
     try:
         baseline = render()

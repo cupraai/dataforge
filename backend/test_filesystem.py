@@ -22,6 +22,11 @@ class SanitizeEntryNameTests(unittest.TestCase):
     def test_accepts_simple_name(self) -> None:
         self.assertEqual(sanitize_entry_name("Landscapes"), "Landscapes")
 
+    def test_rejects_windows_reserved_names_with_extensions(self) -> None:
+        for bad in ("CON.txt", "nul.jpg", "LPT1.png", "com9.json"):
+            with self.subTest(name=bad):
+                self.assertIsNone(sanitize_entry_name(bad))
+
     def test_rejects_path_separators(self) -> None:
         self.assertIsNone(sanitize_entry_name("bad/name"))
         self.assertIsNone(sanitize_entry_name("bad\\name"))

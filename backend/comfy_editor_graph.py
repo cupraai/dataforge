@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 _MAX_SUBGRAPH_DEPTH = 12
+_MAX_FLATTEN_VISITS = 10_000
 _BYPASS_MODE = 4
 _SUBGRAPH_INPUT = "-10"
 _SUBGRAPH_OUTPUT = "-20"
@@ -35,6 +36,7 @@ class _Scope:
     bypassed: bool
     parent: _Scope | None = None
     instance: dict | None = None
+    ancestors: frozenset[str] = frozenset()
 
 
 def _dicts(value: object) -> list[dict]:
@@ -63,14 +65,19 @@ def _link(link: object) -> tuple[str, tuple[str, int, str, int]] | None:
 
 
 def _scope(
-    definition: dict, prefix: str, bypassed: bool, parent: _Scope | None, instance: dict | None
+    definition: dict,
+    prefix: str,
+    bypassed: bool,
+    parent: _Scope | None,
+    instance: dict | None,
+    ancestors: frozenset[str] = frozenset(),
 ) -> _Scope:
     links = {}
     for raw in definition.get("links") or []:
         if (parsed := _link(raw)) is not None:
             links[parsed[0]] = parsed[1]
     nodes = {str(node.get("id")): node for node in _dicts(definition.get("nodes"))}
-    return _Scope(prefix, definition, nodes, links, bypassed, parent, instance)
+    return _Scope(prefix, definition, nodes, links, bypassed, parent, instance, ancestors)
 
 
 def flatten_editor_graph(workflow: object) -> dict[str, EditorNode]:
@@ -84,15 +91,29 @@ def flatten_editor_graph(workflow: object) -> dict[str, EditorNode]:
         if isinstance(entry.get("id"), str)
     }
     flattened: dict[str, EditorNode] = {}
+    visits = 0
 
     def child_scope(scope: _Scope, node_id: str) -> _Scope | None:
         node = scope.nodes.get(node_id)
         node_type = node.get("type") if node else None
         definition = subgraphs.get(node_type) if isinstance(node_type, str) else None
-        if node is None or definition is None or scope.prefix.count(":") >= _MAX_SUBGRAPH_DEPTH:
+        if (
+            node is None
+            or definition is None
+            or not isinstance(node_type, str)
+            or node_type in scope.ancestors
+            or scope.prefix.count(":") >= _MAX_SUBGRAPH_DEPTH
+        ):
             return None
         bypassed = scope.bypassed or node.get("mode") == _BYPASS_MODE
-        return _scope(definition, f"{scope.prefix}{node_id}:", bypassed, scope, node)
+        return _scope(
+            definition,
+            f"{scope.prefix}{node_id}:",
+            bypassed,
+            scope,
+            node,
+            scope.ancestors | {node_type},
+        )
 
     def resolve(scope: _Scope, origin: str, slot: int, depth: int = 0) -> object:
         if depth >= _MAX_SUBGRAPH_DEPTH * 4:
@@ -123,10 +144,14 @@ def flatten_editor_graph(workflow: object) -> dict[str, EditorNode]:
         return named.get(name) if isinstance(named, dict) else None
 
     def visit(scope: _Scope) -> None:
+        nonlocal visits
         incoming: dict[str, dict[int, tuple[str, int]]] = {}
         for origin, origin_slot, target, target_slot in scope.links.values():
             incoming.setdefault(target, {})[target_slot] = (origin, origin_slot)
         for node_id, node in scope.nodes.items():
+            visits += 1
+            if visits > _MAX_FLATTEN_VISITS:
+                return
             if node_id in (_SUBGRAPH_INPUT, _SUBGRAPH_OUTPUT):
                 continue
             if (inner := child_scope(scope, node_id)) is not None:

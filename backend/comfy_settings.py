@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def _env_seconds(name: str, default: float, minimum: float) -> float:
         seconds = float(raw)
     except ValueError:
         return default
-    return seconds if seconds >= minimum else default
+    return seconds if math.isfinite(seconds) and seconds >= minimum else default
 
 
 def get_comfy_base_url() -> str:

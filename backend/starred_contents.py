@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from constants import POSIX_VOLUME_PARENTS
 from folder_scan import scan_folder
 from media_listing import media_items_named
 from media_stars import StarRow, all_star_rows, set_star_times, star_name_key
@@ -19,10 +21,36 @@ logger = logging.getLogger(__name__)
 _MAX_SCAN_WORKERS = 8
 
 
+def _posix_volume_is_mounted(folder: Path) -> bool:
+    """False when ``folder`` sits under a POSIX mount parent with no active mount."""
+    parents = POSIX_VOLUME_PARENTS.get(sys.platform, ())
+    text = str(folder)
+    matched_parent = next(
+        (parent for parent in parents if text == parent or text.startswith(parent + "/")),
+        None,
+    )
+    if matched_parent is None:
+        return True
+    prefix = matched_parent.rstrip("/") + "/"
+    for ancestor in (folder, *folder.parents):
+        ancestor_text = str(ancestor)
+        if not ancestor_text.startswith(prefix):
+            break
+        if os.path.ismount(ancestor):
+            return True
+    return False
+
+
 def _folder_is_gone(folder: Path) -> bool:
     """A missing folder on a reachable drive was deleted; an unplugged drive may come back."""
     try:
-        return not folder.exists() and Path(folder.anchor).exists()
+        if folder.exists():
+            return False
+        if not Path(folder.anchor).exists():
+            return False
+        if os.name != "nt":
+            return _posix_volume_is_mounted(folder)
+        return True
     except OSError:
         return False
 

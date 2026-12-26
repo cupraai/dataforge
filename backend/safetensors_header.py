@@ -63,6 +63,11 @@ _DIFF_SUFFIXES = (".diff", ".diff_b")
 _QUANT_RECORD_SUFFIX = ".comfy_quant"
 # Anything larger is never read.
 _MAX_QUANT_RECORD_BYTES = 4096
+_MAX_QUANT_RECORDS = 10_000
+_MAX_SHAPE_RANK = 16
+_MAX_SHAPE_DIM = 1 << 32
+_MAX_TENSOR_PARAMETERS = 1 << 48
+_MAX_TRIGGER_WORDS = 500
 _SCALED_FP8_MARKER = "scaled_fp8"
 _AWQ_SUFFIX = ".pre_quant_scale"
 
@@ -117,7 +122,7 @@ def _read_header(handle: BinaryIO) -> dict:
         raise SafetensorsHeaderError("Header runs past the end of the file")
     try:
         header = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
         raise SafetensorsHeaderError("Header is not JSON") from error
     if not isinstance(header, dict):
         raise SafetensorsHeaderError("Header is not an object")
@@ -129,7 +134,7 @@ def _json_value(text: str | None) -> object:
         return None
     try:
         return json.loads(text)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         return None
 
 
@@ -171,9 +176,15 @@ def _trigger_words(metadata: dict[str, str]) -> list[str]:
     if not isinstance(frequency, dict):
         return []
     words: list[str] = []
+    seen: set[str] = set()
     for tags in frequency.values():
         if isinstance(tags, dict):
-            words.extend(tag for tag in tags if isinstance(tag, str) and tag not in words)
+            for tag in tags:
+                if isinstance(tag, str) and tag not in seen:
+                    seen.add(tag)
+                    words.append(tag)
+                    if len(words) >= _MAX_TRIGGER_WORDS:
+                        return words
     return words
 
 
@@ -188,7 +199,7 @@ def _software(metadata: dict[str, str]) -> str | None:
     return f"{name} {version}" if version else name
 
 
-def _quant_record_spans(header: dict) -> list[tuple[int, int, str]]:
+def _quant_record_spans(header: dict, max_data_bytes: int) -> list[tuple[int, int, str]]:
     spans = []
     for name, tensor in header.items():
         if not name.endswith(_QUANT_RECORD_SUFFIX) or not isinstance(tensor, dict):
@@ -197,21 +208,28 @@ def _quant_record_spans(header: dict) -> list[tuple[int, int, str]]:
         if not isinstance(offsets, list) or len(offsets) != 2:
             continue
         start, end = (_whole_number(n) for n in offsets)
-        if start is None or end is None or not 0 <= start < end <= start + _MAX_QUANT_RECORD_BYTES:
+        if (
+            start is None
+            or end is None
+            or not 0 <= start < end <= min(start + _MAX_QUANT_RECORD_BYTES, max_data_bytes)
+        ):
             continue
         spans.append((start, end, name.removesuffix(_QUANT_RECORD_SUFFIX)))
+        if len(spans) >= _MAX_QUANT_RECORDS:
+            break
     return sorted(spans)
 
 
-def _read_quant_records(handle: BinaryIO, header: dict) -> dict[str, dict]:
+def _read_quant_records(handle: BinaryIO, header: dict, file_size: int) -> dict[str, dict]:
     """Unreadable records are skipped."""
     data_start = handle.tell()
+    max_data_bytes = max(0, file_size - data_start)
     records: dict[str, dict] = {}
-    for start, end, layer in _quant_record_spans(header):
-        handle.seek(data_start + start)
+    for start, end, layer in _quant_record_spans(header, max_data_bytes):
         try:
+            handle.seek(data_start + start)
             record = json.loads(handle.read(end - start))
-        except UnicodeDecodeError, json.JSONDecodeError:
+        except OSError, OverflowError, UnicodeDecodeError, json.JSONDecodeError, RecursionError:
             continue
         if isinstance(record, dict):
             records[layer] = record
@@ -258,9 +276,17 @@ def _parameters(tensor: object) -> int | None:
     if not isinstance(tensor, dict):
         return None
     shape = tensor.get("shape")
-    if not isinstance(shape, list) or not all(_whole_number(n) is not None for n in shape):
+    if not isinstance(shape, list) or len(shape) > _MAX_SHAPE_RANK:
         return None
-    return math.prod(int(n) for n in shape)
+    product = 1
+    for entry in shape:
+        dim = _whole_number(entry)
+        if dim is None or not 0 <= dim <= _MAX_SHAPE_DIM:
+            return None
+        product *= dim
+        if product > _MAX_TENSOR_PARAMETERS:
+            return None
+    return product
 
 
 def _adapter_layout(name: str) -> tuple[AdapterKind, Literal["rank", "factor"], int] | None:
@@ -366,15 +392,16 @@ def _parse(header: dict, quant_records: dict[str, dict]) -> ModelInfo:
 
 def read_model_info(path: Path) -> ModelInfo:
     """Raises :class:`SafetensorsHeaderError` or ``OSError``."""
+    file_size = path.stat().st_size
     with path.open("rb") as handle:
         header = _read_header(handle)
-        return _parse(header, _read_quant_records(handle, header))
+        return _parse(header, _read_quant_records(handle, header, file_size))
 
 
 def _load(path: Path) -> ModelInfo | None:
     try:
         return read_model_info(path)
-    except SafetensorsHeaderError:
+    except SafetensorsHeaderError, OverflowError, RecursionError:
         return None
 
 

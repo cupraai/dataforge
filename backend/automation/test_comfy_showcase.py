@@ -400,7 +400,7 @@ class RunTests(unittest.TestCase):
                 subject_loras=[SUBJECT, LATER],
                 items=[item("a"), item("b")],
                 make_sheet=True,
-                should_cancel=lambda: len(submitted) >= 1,
+                should_cancel=lambda: (workspace.folder / "showcase_0001.png").is_file(),
             )
             self.assertEqual(workspace.names(), ["showcase_0001.png"])
 
@@ -620,7 +620,7 @@ class RunTests(unittest.TestCase):
                 preset="showcase",
                 subject_loras=[SUBJECT, LATER],
                 items=[item("a"), item("b")],
-                should_cancel=lambda: len(submitted) >= 1,
+                should_cancel=lambda: (workspace.folder / "showcase_0001.png").is_file(),
             )
 
             self.assertEqual(len(submitted), 1)

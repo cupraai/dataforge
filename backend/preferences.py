@@ -1,17 +1,35 @@
 from __future__ import annotations
 
 import json
+import threading
+from collections.abc import Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
 from db import get_preference, set_preference
 
 
-def validated_or_default[T: BaseModel](model: type[T], data: dict) -> T:
+def validated_or_default[T: BaseModel](
+    model: type[T],
+    data: dict,
+    *,
+    list_field: tuple[str, type[BaseModel]] | None = None,
+) -> T:
     """``model`` must build with no arguments."""
     try:
         return model.model_validate(data)
     except ValidationError:
+        if list_field is not None:
+            field_name, item_model = list_field
+            raw_items = data.get(field_name)
+            if isinstance(raw_items, list):
+                kept = []
+                for entry in raw_items:
+                    try:
+                        kept.append(item_model.model_validate(entry))
+                    except ValidationError:
+                        continue
+                return model(**{field_name: kept})
         return model()
 
 
@@ -22,7 +40,7 @@ def _stored_mapping(key: str) -> dict | None:
 
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         return None
 
     return data if isinstance(data, dict) else None
@@ -31,21 +49,47 @@ def _stored_mapping(key: str) -> dict | None:
 class JsonPreference[T: BaseModel]:
     """``model`` must build with no arguments."""
 
-    def __init__(self, key: str, model: type[T]) -> None:
+    def __init__(
+        self,
+        key: str,
+        model: type[T],
+        *,
+        list_field: tuple[str, type[BaseModel]] | None = None,
+    ) -> None:
         self.key = key
         self._model = model
+        self._list_field = list_field
+        self._lock = threading.Lock()
 
-    def get(self) -> T:
+    def _get_unlocked(self) -> T:
         data = _stored_mapping(self.key)
-        return self._model() if data is None else validated_or_default(self._model, data)
+        return (
+            self._model()
+            if data is None
+            else validated_or_default(self._model, data, list_field=self._list_field)
+        )
 
-    def save(self, settings: T) -> T:
+    def _save_unlocked(self, settings: T) -> T:
         set_preference(self.key, settings.model_dump_json())
         return settings
 
+    def get(self) -> T:
+        with self._lock:
+            return self._get_unlocked()
+
+    def save(self, settings: T) -> T:
+        with self._lock:
+            return self._save_unlocked(settings)
+
+    def modify(self, updater: Callable[[T], T]) -> T:
+        """Read, transform, and persist under one lock so concurrent writes cannot race."""
+        with self._lock:
+            updated = updater(self._get_unlocked())
+            return self._save_unlocked(updated)
+
     def update(self, **changes: object) -> T:
         applied = {name: value for name, value in changes.items() if value is not None}
-        return self.save(self.get().model_copy(update=applied))
+        return self.modify(lambda current: current.model_copy(update=applied))
 
 
 class FolderScopedEnvelope(BaseModel):
@@ -85,9 +129,8 @@ class FolderScopedPreference[T: BaseModel]:
 
     def save(self, folder_key: str, settings: T) -> T:
         payload = settings.model_dump(mode="json")
-        envelope = self._envelope.get()
-        self._envelope.save(
-            envelope.model_copy(
+        self._envelope.modify(
+            lambda envelope: envelope.model_copy(
                 update={
                     "latest": payload,
                     "by_folder": {**envelope.by_folder, folder_key: payload},

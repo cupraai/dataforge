@@ -33,6 +33,18 @@ flag:
 """
 
 _WORD = re.compile(r"\w+(?:['\u2019]\w+)*")
+MAX_RULES_BYTES = 256 * 1024
+MAX_FLAG_RULES = 200
+MAX_FLAG_TERMS = 500
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """Refuses YAML anchors/aliases to prevent alias-amplification bombs."""
+
+    def compose_node(self, parent: yaml.Node | None, index: int | None) -> yaml.Node:
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("YAML aliases are not supported in .captionrules")
+        return super().compose_node(parent, index)
 
 
 class _Strict(BaseModel):
@@ -53,7 +65,7 @@ class WordRange(_Strict):
 
 
 class FlagRule(_Strict):
-    match: list[str] = Field(min_length=1)
+    match: list[str] = Field(min_length=1, max_length=MAX_FLAG_TERMS)
     note: str = ""
 
     @field_validator("match", mode="before")
@@ -74,14 +86,17 @@ class CaptionRules(_Strict):
     trigger: str | None = Field(default=None, min_length=1)
     words: WordRange | None = None
     repeated_phrases: int | None = Field(default=None, ge=2)
-    flag: list[FlagRule] = Field(default_factory=list)
+    flag: list[FlagRule] = Field(default_factory=list, max_length=MAX_FLAG_RULES)
 
 
 def _field_label(loc: tuple[int | str, ...]) -> str:
     parts: list[str] = []
     for part in loc:
         if isinstance(part, int):
-            parts[-1] = f"{parts[-1]} #{part + 1}"
+            if parts:
+                parts[-1] = f"{parts[-1]} #{part + 1}"
+            else:
+                parts.append(str(part))
         else:
             parts.append(part)
     return " > ".join(parts)
@@ -97,13 +112,17 @@ def _validation_message(exc: ValidationError) -> str:
 
 def parse_caption_rules(text: str) -> CaptionRules:
     """The message shows beside the editor."""
+    if len(text.encode("utf-8", errors="ignore")) > MAX_RULES_BYTES:
+        raise ValueError("The rule file is too large.")
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=_NoAliasLoader)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "context_mark", None) or getattr(exc, "problem_mark", None)
-        problem = getattr(exc, "problem", None) or "could not be read"
+        problem = getattr(exc, "problem", None) or str(exc) or "could not be read"
         where = f" on line {mark.line + 1}" if mark is not None else ""
         raise ValueError(f"Not valid YAML{where}: {problem}.") from exc
+    except RecursionError as exc:
+        raise ValueError("Not valid YAML: nesting is too deep.") from exc
 
     if data is None:
         data = {}
@@ -217,18 +236,20 @@ class CaptionRuleChecker:
 
         tokens = list(_WORD.finditer(text))
         words = [token.group(0).casefold() for token in tokens]
-        starts = range(len(words) - size + 1)
-        first_start = {tuple(words[start : start + size]): start for start in reversed(starts)}
+        positions: dict[tuple[str, ...], list[int]] = {}
+        for start in range(len(words) - size + 1):
+            positions.setdefault(tuple(words[start : start + size]), []).append(start)
 
         findings: list[str] = []
         index = 0
         while index + size <= len(words):
-            gram = words[index : index + size]
-            repeat = next(
-                (start for start in starts[index + size :] if words[start : start + size] == gram),
-                None,
-            )
-            if repeat is None or first_start[tuple(gram)] != index:
+            gram = tuple(words[index : index + size])
+            occurrences = positions[gram]
+            if occurrences[0] != index:
+                index += 1
+                continue
+            repeat = next((pos for pos in occurrences if pos >= index + size), None)
+            if repeat is None:
                 index += 1
                 continue
 

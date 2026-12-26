@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 import mutagen
@@ -58,21 +59,25 @@ def is_adts(path: Path) -> bool:
 
 def adts_duration(path: Path) -> float | None:
     """Counted frame by frame: ADTS stores no length, and a bitrate guess can be 20 times off."""
-    data = path.read_bytes()
-    offset = _id3_end(data)
-    samples = 0
-    rate = None
-    while offset + ADTS_HEADER_BYTES <= len(data):
-        # Anything else is a trailing tag.
-        if not _is_adts_sync(data, offset):
-            break
-        index = data[offset + 2] >> 2 & 0x0F
-        length = (data[offset + 3] & 0x03) << 11 | data[offset + 4] << 3 | data[offset + 5] >> 5
-        if length < ADTS_HEADER_BYTES or index >= len(ADTS_SAMPLE_RATES):
-            break
-        rate = rate or ADTS_SAMPLE_RATES[index]
-        samples += ADTS_SAMPLES_PER_BLOCK * ((data[offset + 6] & 0x03) + 1)
-        offset += length
+    with path.open("rb") as handle:
+        offset = _id3_end(handle.read(ID3_HEADER_BYTES))
+        handle.seek(0, os.SEEK_END)
+        file_size = handle.tell()
+        samples = 0
+        rate = None
+        while offset + ADTS_HEADER_BYTES <= file_size:
+            handle.seek(offset)
+            header = handle.read(ADTS_HEADER_BYTES)
+            # Anything else is a trailing tag.
+            if len(header) < ADTS_HEADER_BYTES or not _is_adts_sync(header):
+                break
+            index = header[2] >> 2 & 0x0F
+            length = (header[3] & 0x03) << 11 | header[4] << 3 | header[5] >> 5
+            if length < ADTS_HEADER_BYTES or index >= len(ADTS_SAMPLE_RATES):
+                break
+            rate = rate or ADTS_SAMPLE_RATES[index]
+            samples += ADTS_SAMPLES_PER_BLOCK * ((header[6] & 0x03) + 1)
+            offset += length
     if not samples or rate is None:
         return None
     return samples / rate

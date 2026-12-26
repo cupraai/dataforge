@@ -308,6 +308,14 @@ class FolderWatchFeedTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(await first.next_event(1.0))
             self.assertIsNotNone(await second.next_event(1.0))
 
+    async def test_tracked_tabs_are_capped(self) -> None:
+        from testing_fixtures import TempMediaFolder
+
+        with TempMediaFolder() as root:
+            for index in range(folder_watch.MAX_WATCHED_TABS + 25):
+                folder_watch.touch(f"tab-{index}", str(root))
+            self.assertLessEqual(len(folder_watch._watches), folder_watch.MAX_WATCHED_TABS)
+
 
 def _fake_subscriber(tab_id: str):
     """A live stream for ``tab_id``, so the registry counts it as connected."""

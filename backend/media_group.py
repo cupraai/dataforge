@@ -99,5 +99,10 @@ def group_target(media: Path, target_media: Path, related: Path) -> Path:
     """Where ``related`` lands when ``media`` is renamed, keeping its subfolder."""
     if related == media:
         return target_media
-    name = target_media.stem + sidecar_suffix(media, related)
+    if related.name == media.name:
+        name = target_media.name
+    elif related.name.startswith(media.name + "."):
+        name = target_media.name + related.name[len(media.name) :]
+    else:
+        name = target_media.stem + sidecar_suffix(media, related)
     return target_media.parent / related.parent.relative_to(media.parent) / name

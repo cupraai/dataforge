@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import mimetypes
+from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from urllib.parse import quote
 
@@ -14,9 +16,12 @@ from external.comfy_logs import LOG_TAIL_LINES, assemble_log_lines
 COMFY_REQUEST_TIMEOUT_SECONDS = 10.0
 # Per read/write, not per transfer, so a long download is covered.
 COMFY_TRANSFER_TIMEOUT_SECONDS = 120.0
+COMFY_DOWNLOAD_MAX_SECONDS = 1200.0
 COMFY_POLL_INTERVAL_SECONDS = 1.0
 
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
+MAX_COMFY_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024
+MAX_COMFY_JSON_BYTES = 16 * 1024 * 1024
 
 # ComfyUI has no delete-input endpoint.
 COMFY_INPUT_SUBFOLDER = "dataforge"
@@ -37,6 +42,10 @@ class ComfyUnavailableError(ComfyError):
 
 class ComfyPromptError(ComfyError):
     """Rejected the graph, or failed while executing it."""
+
+
+class ComfyDownloadCancelled(ComfyError):
+    """Cancelled while streaming output bytes from ComfyUI."""
 
 
 def open_comfy_client(timeout: float) -> httpx.Client:
@@ -93,13 +102,11 @@ def upload_media(
                 timeout=COMFY_TRANSFER_TIMEOUT_SECONDS,
             )
         response.raise_for_status()
-        payload = response.json()
+        payload = _parse_json_response(response, "upload")
     except OSError as error:
         raise ComfyError(f"Could not read {source.name}: {error}") from error
     except httpx.HTTPError as error:
         raise ComfyUnavailableError(str(error)) from error
-    except json.JSONDecodeError as error:
-        raise ComfyError("ComfyUI returned an unreadable upload response") from error
 
     stored = payload.get("name") if isinstance(payload, dict) else None
     if not isinstance(stored, str) or not stored:
@@ -121,8 +128,8 @@ def submit_prompt(client: httpx.Client, prompt: dict[str, Any], *, client_id: st
         raise ComfyUnavailableError(str(error)) from error
 
     try:
-        payload = response.json()
-    except json.JSONDecodeError:
+        payload = _parse_json_response(response, "prompt")
+    except ComfyError:
         payload = {}
 
     if response.status_code >= 400:
@@ -141,19 +148,27 @@ def submit_prompt(client: httpx.Client, prompt: dict[str, Any], *, client_id: st
     return prompt_id
 
 
+def _parse_json_response(response: httpx.Response, label: str) -> Any:
+    content = getattr(response, "content", None)
+    if isinstance(content, (bytes, bytearray)) and len(content) > MAX_COMFY_JSON_BYTES:
+        raise ComfyError(f"ComfyUI returned an oversized {label} response")
+    try:
+        return response.json()
+    except (json.JSONDecodeError, RecursionError) as error:
+        raise ComfyError(f"ComfyUI returned an unreadable {label} response") from error
+
+
 def fetch_history(client: httpx.Client, prompt_id: str) -> dict[str, Any] | None:
     """None while still queued or executing."""
     try:
         response = client.get(
-            f"/history/{prompt_id}",
+            f"/history/{quote(prompt_id, safe='')}",
             timeout=COMFY_REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
-        payload = response.json()
     except httpx.HTTPError as error:
         raise ComfyUnavailableError(str(error)) from error
-    except json.JSONDecodeError as error:
-        raise ComfyError("ComfyUI returned an unreadable history response") from error
+    payload = _parse_json_response(response, "history")
 
     if not isinstance(payload, dict):
         return None
@@ -237,8 +252,18 @@ def history_outputs(entry: dict[str, Any], *, node_id: str | None = None) -> lis
     return refs
 
 
-def download_view_to(client: httpx.Client, ref: dict[str, str], destination: Path) -> None:
-    """Streamed to a file, not held in memory."""
+def download_view_to(
+    client: httpx.Client,
+    ref: dict[str, str],
+    destination: Path,
+    *,
+    should_cancel: Callable[[], bool] | None = None,
+    max_bytes: int = MAX_COMFY_DOWNLOAD_BYTES,
+    max_seconds: float = COMFY_DOWNLOAD_MAX_SECONDS,
+) -> None:
+    """Streamed to a file with byte, time and cancel bounds."""
+    deadline = monotonic() + max_seconds
+    written = 0
     try:
         with (
             client.stream(
@@ -251,10 +276,20 @@ def download_view_to(client: httpx.Client, ref: dict[str, str], destination: Pat
         ):
             response.raise_for_status()
             for chunk in response.iter_bytes(DOWNLOAD_CHUNK_BYTES):
+                if should_cancel and should_cancel():
+                    raise ComfyDownloadCancelled("Download from ComfyUI was cancelled")
+                if monotonic() > deadline:
+                    raise ComfyUnavailableError("Timed out downloading output from ComfyUI")
+                written += len(chunk)
+                if written > max_bytes:
+                    raise ComfyError("ComfyUI output exceeded the maximum download size")
                 handle.write(chunk)
     except httpx.HTTPError as error:
         destination.unlink(missing_ok=True)
         raise ComfyUnavailableError(str(error)) from error
+    except ComfyError:
+        destination.unlink(missing_ok=True)
+        raise
     except OSError as error:
         destination.unlink(missing_ok=True)
         raise ComfyError(f"Could not write {destination.name}: {error}") from error
@@ -264,11 +299,9 @@ def fetch_queue(client: httpx.Client) -> tuple[list[str], list[str]]:
     try:
         response = client.get("/queue", timeout=COMFY_REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-        payload = response.json()
     except httpx.HTTPError as error:
         raise ComfyUnavailableError(str(error)) from error
-    except json.JSONDecodeError as error:
-        raise ComfyError("ComfyUI returned an unreadable queue response") from error
+    payload = _parse_json_response(response, "queue")
 
     if not isinstance(payload, dict):
         return ([], [])
@@ -317,11 +350,9 @@ def fetch_node_info(client: httpx.Client, class_type: str) -> dict[str, Any] | N
             f"/object_info/{quote(class_type, safe='')}", timeout=COMFY_REQUEST_TIMEOUT_SECONDS
         )
         response.raise_for_status()
-        payload = response.json()
     except httpx.HTTPError as error:
         raise ComfyUnavailableError(str(error)) from error
-    except json.JSONDecodeError as error:
-        raise ComfyError("ComfyUI returned an unreadable node description") from error
+    payload = _parse_json_response(response, "node description")
 
     info = payload.get(class_type) if isinstance(payload, dict) else None
     return info if isinstance(info, dict) else None
@@ -356,11 +387,9 @@ def fetch_raw_log_entries(client: httpx.Client) -> list[dict[str, Any]]:
     try:
         response = client.get(COMFY_LOGS_PATH, timeout=COMFY_REQUEST_TIMEOUT_SECONDS)
         response.raise_for_status()
-        payload = response.json()
     except httpx.HTTPError as error:
         raise ComfyUnavailableError(str(error)) from error
-    except json.JSONDecodeError as error:
-        raise ComfyError("ComfyUI returned an unreadable log response") from error
+    payload = _parse_json_response(response, "log")
 
     entries = payload.get("entries") if isinstance(payload, dict) else None
     if not isinstance(entries, list):

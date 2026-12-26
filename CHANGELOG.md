@@ -20,6 +20,9 @@ version heading when a minor or major version is cut.
 
 - Replacing a still that has keyframes with a video that has sound no longer leaves a project that cannot be saved, and neither does trimming a clip to its shortest length.
 - Changing or removing a dissolve, and duplicating clips, no longer touches locked tracks in the video editor.
+- Hardened the local server against cross-site browser access, credential leaks across changed or redirected service URLs, path escapes in presets, projects, rename journals, and external training tools, and malformed media, metadata, YAML, or model template files.
+- Fixed video and media editor rendering and recovery bugs: balanced keyframe expressions now support up to 200 keyframes, adjusted image layers preserve transparency and accurate sharpening, animated scale avoids frame-size mismatches, rotated MP4/MOV clips display upright, audio-only projects export and preview cleanly, and failed first-time edits no longer leave orphaned `.bak` files behind.
+- Fixed job queue, caption, and batch-operation issues: deleting a running job preserves per-folder serialization, cancelling a queued workflow step cancels later steps in that run, centered edge watermarks align in their exact spots, restoring `.json` caption backups removes shadowing `.txt` files, and unmounted external drives on Linux and macOS keep their starred files.
 
 ## 0.21.0 - 2026-12-24
 

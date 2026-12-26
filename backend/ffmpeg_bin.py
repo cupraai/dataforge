@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -54,11 +55,43 @@ def require_ffmpeg(given: str | None, missing: str) -> str:
     return executable
 
 
+def _windows_path_ffmpeg(found: str | None) -> str | None:
+    """Reject CWD hijacking and script extensions (.bat/.cmd) on Windows."""
+    if found is None:
+        return None
+    raw_path = os.environ.get("PATH", "")
+    path_entries = [
+        entry.strip().strip('"') for entry in raw_path.split(os.pathsep) if entry.strip()
+    ]
+    cwd = Path.cwd().resolve()
+    cwd_explicit = any(
+        entry not in {".", ".\\"} and Path(entry).resolve() == cwd for entry in path_entries
+    )
+    candidate = Path(found)
+    suffix_ok = candidate.suffix.lower() in {"", ".exe"}
+    try:
+        in_cwd = candidate.resolve().parent == cwd
+    except OSError:
+        in_cwd = False
+    if suffix_ok and (not in_cwd or cwd_explicit):
+        return found
+
+    for entry in path_entries:
+        if entry in {".", ".\\"}:
+            continue
+        binary = Path(entry) / FFMPEG_EXECUTABLE
+        if binary.is_file():
+            return str(binary)
+    return None
+
+
 def _candidates() -> Iterator[FfmpegLocation]:
     setup = SETUP_FFMPEG_DIR / FFMPEG_EXECUTABLE
     if setup.is_file():
         yield str(setup), "setup"
     found = shutil.which("ffmpeg")
+    if sys.platform == "win32":
+        found = _windows_path_ffmpeg(found)
     if found:
         yield found, "path"
     bundled = _bundled_ffmpeg()

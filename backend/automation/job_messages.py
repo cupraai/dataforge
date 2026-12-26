@@ -33,14 +33,22 @@ def auto_caption_failure_message(stats: dict[str, int]) -> str | None:
         )
 
     reply_errors = _count(stats, "parse_error", "too_short")
-    if reply_errors == 0:
+    if reply_errors:
+        return _plural(
+            reply_errors,
+            "Failed auto-caption for 1 file. The model's reply was too short or not in the "
+            "requested format, so its caption was left unchanged.",
+            "Failed auto-caption for {n} files. The model's replies were too short or not in the "
+            "requested format, so their captions were left unchanged.",
+        )
+
+    write_errors = _count(stats, "write_error", "busy")
+    if write_errors == 0:
         return None
     return _plural(
-        reply_errors,
-        "Failed auto-caption for 1 file. The model's reply was too short or not in the "
-        "requested format, so its caption was left unchanged.",
-        "Failed auto-caption for {n} files. The model's replies were too short or not in the "
-        "requested format, so their captions were left unchanged.",
+        write_errors,
+        "Failed auto-caption for 1 file. Its caption could not be written.",
+        "Failed auto-caption for {n} files. Their captions could not be written.",
     )
 
 
@@ -133,7 +141,7 @@ def comfy_process_error_message(stats: dict[str, int]) -> str | None:
     """Read/write failures never reached the graph."""
     comfy_errors = _count(stats, "comfy_error")
     read_errors = _count(stats, "read_error")
-    error_count = _count(stats, "comfy_error", "read_error", "write_error")
+    error_count = _count(stats, "comfy_error", "read_error", "write_error", "busy")
     if error_count == 0:
         return None
 
@@ -222,7 +230,7 @@ def replace_captions_error_message(stats: dict[str, int]) -> str | None:
             "Simplify it and run the job again."
         )
     read_errors = _count(stats, "read_error")
-    error_count = _count(stats, "read_error", "write_error")
+    error_count = _count(stats, "read_error", "write_error", "busy")
     if error_count == 0:
         return None
 
@@ -290,7 +298,7 @@ def backup_captions_error_message(stats: dict[str, int]) -> str | None:
 
 
 def restore_captions_error_message(stats: dict[str, int]) -> str | None:
-    write_errors = _count(stats, "write_error")
+    write_errors = _count(stats, "write_error", "busy")
     if write_errors == 0:
         return None
     return _plural(
@@ -361,7 +369,7 @@ def edit_captions_failure_message(stats: dict[str, int]) -> str | None:
     api_errors = _count(stats, "api_error")
     read_errors = _count(stats, "read_error")
     frame_errors = _count(stats, "frame_error")
-    write_errors = _count(stats, "write_error")
+    write_errors = _count(stats, "write_error", "busy")
     if api_errors + read_errors + frame_errors + write_errors == 0:
         return None
 

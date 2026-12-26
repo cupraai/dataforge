@@ -7,9 +7,15 @@ from preferences import JsonPreference
 from schemas import SavedSnippet, SavedSnippetsResponse, SnippetBook
 
 _STORES: dict[SnippetBook, JsonPreference[SavedSnippetsResponse]] = {
-    "instructions": JsonPreference("instruction_snippets", SavedSnippetsResponse),
-    "verify_instructions": JsonPreference("verify_instruction_snippets", SavedSnippetsResponse),
-    "comfy_prompts": JsonPreference("comfy_prompt_snippets", SavedSnippetsResponse),
+    "instructions": JsonPreference(
+        "instruction_snippets", SavedSnippetsResponse, list_field=("snippets", SavedSnippet)
+    ),
+    "verify_instructions": JsonPreference(
+        "verify_instruction_snippets", SavedSnippetsResponse, list_field=("snippets", SavedSnippet)
+    ),
+    "comfy_prompts": JsonPreference(
+        "comfy_prompt_snippets", SavedSnippetsResponse, list_field=("snippets", SavedSnippet)
+    ),
 }
 
 _NOUNS: dict[SnippetBook, str] = {
@@ -44,17 +50,24 @@ def save_snippet(book: SnippetBook, snippet: SavedSnippet) -> SavedSnippetsRespo
     """Replaces a match ignoring case."""
     store = _STORES[book]
     key = snippet.name.casefold()
-    others = [kept for kept in store.get().snippets if kept.name.casefold() != key]
-    if len(others) >= MAX_SAVED_SNIPPETS:
-        raise TooManySnippetsError(
-            f"At most {MAX_SAVED_SNIPPETS} {_NOUNS[book]} can be saved. Delete one first."
-        )
-    return store.save(_sorted([*others, snippet]))
+
+    def apply(current: SavedSnippetsResponse) -> SavedSnippetsResponse:
+        others = [kept for kept in current.snippets if kept.name.casefold() != key]
+        if len(others) >= MAX_SAVED_SNIPPETS:
+            raise TooManySnippetsError(
+                f"At most {MAX_SAVED_SNIPPETS} {_NOUNS[book]} can be saved. Delete one first."
+            )
+        return _sorted([*others, snippet])
+
+    return store.modify(apply)
 
 
 def delete_snippet(book: SnippetBook, name: str) -> SavedSnippetsResponse:
     """Removing an unsaved name changes nothing."""
     store = _STORES[book]
     key = name.strip().casefold()
-    kept = [snippet for snippet in store.get().snippets if snippet.name.casefold() != key]
-    return store.save(_sorted(kept))
+    return store.modify(
+        lambda current: _sorted(
+            [snippet for snippet in current.snippets if snippet.name.casefold() != key]
+        )
+    )

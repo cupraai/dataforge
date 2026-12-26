@@ -17,6 +17,7 @@ from media_file_response import MediaFileResponse
 from routes._helpers import resolve_folder, resolve_media_file
 from schemas import (
     MAX_PROJECT_DIMENSION,
+    MAX_TIMELINE_SECONDS,
     MIN_PROJECT_DIMENSION,
     AutoAdjustResponse,
     VideoProjectAutoAdjustRequest,
@@ -392,8 +393,8 @@ def _timeline_picture(build) -> Response:
 @router.get("/video-projects/filmstrip")
 def video_project_filmstrip(
     path: str = Query(..., description="Absolute path to a video"),
-    start: float = Query(0.0, ge=0.0),
-    end: float = Query(..., gt=0.0),
+    start: float = Query(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS, allow_inf_nan=False),
+    end: float = Query(..., gt=0.0, le=MAX_TIMELINE_SECONDS, allow_inf_nan=False),
     count: int = Query(6, ge=1),
     height: int = Query(48, ge=1),
     original: bool = Query(False, description="Show the untouched original of an edited file"),
@@ -412,8 +413,20 @@ def video_project_filmstrip(
 @router.get("/video-projects/waveform")
 def video_project_waveform(
     path: str = Query(..., description="Absolute path to a video or audio file"),
-    start: float = Query(0.0, ge=0.0, description="Source seconds the stretch starts at"),
-    duration: float = Query(..., gt=0.0, description="Seconds the stretch lasts"),
+    start: float = Query(
+        0.0,
+        ge=0.0,
+        le=MAX_TIMELINE_SECONDS,
+        allow_inf_nan=False,
+        description="Source seconds the stretch starts at",
+    ),
+    duration: float = Query(
+        ...,
+        gt=0.0,
+        le=MAX_TIMELINE_SECONDS,
+        allow_inf_nan=False,
+        description="Seconds the stretch lasts",
+    ),
     width: int = Query(512, ge=1),
     height: int = Query(96, ge=1),
     combined: bool = Query(False, description="One lane, with the channels over one another"),

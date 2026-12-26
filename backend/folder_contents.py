@@ -144,7 +144,12 @@ def build_folder_changes(
 
 def build_folder_counts_response(paths: list[str]) -> FolderCountsResponse:
     # Keyed by the caller's spelling, which it matches its own entries against.
-    asked = {str(normalize_user_path(path)): path for path in paths}
+    asked: dict[str, str] = {}
+    for path in paths:
+        try:
+            asked[str(normalize_user_path(path))] = path
+        except OSError, ValueError:
+            continue
     return FolderCountsResponse(
         folders=[
             FolderCounts(

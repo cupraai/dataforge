@@ -139,7 +139,7 @@ class DeleteDuringRenderTests(unittest.TestCase):
             def render() -> None:
                 results.append(image_edit.apply_image_edit(media, ImageEditSpec(rotate=90)))
 
-            with patch("image_edit.publish_with_spec", paused_publish):
+            with patch("edit_sidecars.publish_with_spec", paused_publish):
                 worker = threading.Thread(target=render)
                 worker.start()
                 self.assertTrue(publishing.wait(timeout=5))

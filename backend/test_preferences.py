@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 
 from testing_fixtures import isolate_test_database
@@ -116,6 +117,28 @@ class FolderScopedPreferenceTests(unittest.TestCase):
         set_preference(TEST_KEY, '{"by_folder": {"A": {"name": "kept", "gone": 1}}}')
 
         self.assertEqual(self.store.get("A"), Sample(name="kept"))
+
+    def test_json_preference_isolates_corrupt_list_item(self) -> None:
+        from schemas import SavedSnippet, SavedSnippetsResponse
+
+        pref = JsonPreference(
+            "test_snippets_isolation",
+            SavedSnippetsResponse,
+            list_field=("snippets", SavedSnippet),
+        )
+        set_preference(
+            pref.key,
+            json.dumps(
+                {
+                    "snippets": [
+                        {"name": "Good", "text": "keep me"},
+                        {"name": "", "text": "invalid empty name"},
+                    ]
+                }
+            ),
+        )
+        loaded = pref.get()
+        self.assertEqual([s.name for s in loaded.snippets], ["Good"])
 
 
 if __name__ == "__main__":

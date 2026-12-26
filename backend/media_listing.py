@@ -1,7 +1,8 @@
+import hashlib
 import threading
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
@@ -39,6 +40,7 @@ from media_stars import folder_star_times, star_time, starred_at_text
 from quality_findings import current_quality_findings
 from safetensors_header import model_info
 from schemas import FolderCoverOrder
+from time_format import format_iso_timestamp, optional_iso_timestamp
 
 
 class FolderCoverEntry(TypedDict):
@@ -76,11 +78,12 @@ def _empty_summary() -> FolderSummary:
 
 
 class _SummaryCacheEntry(NamedTuple):
-    fingerprint: tuple
+    fingerprint: bytes
     result: FolderCounts
 
 
-_summary_cache: dict[str, _SummaryCacheEntry] = {}
+_MAX_SUMMARY_CACHE_ENTRIES = 512
+_summary_cache: OrderedDict[str, _SummaryCacheEntry] = OrderedDict()
 _summary_cache_lock = threading.Lock()
 
 
@@ -108,7 +111,7 @@ def _duplicate_sidecar(scan: FolderScan, media: ScannedEntry) -> ScannedEntry | 
     return scan.sidecar(media.name, DUPLICATE_SIDECAR_SUFFIX)
 
 
-def _summary_signature(scan: FolderScan) -> tuple:
+def _summary_signature(scan: FolderScan) -> bytes:
     """A child directory leaves this folder's counts alone."""
     signatures: list[tuple[str, int, int]] = []
 
@@ -126,7 +129,10 @@ def _summary_signature(scan: FolderScan) -> tuple:
             if finding is not None:
                 signatures.append((finding.name, finding.mtime_ns, finding.size))
 
-    return tuple(sorted(signatures))
+    digest = hashlib.sha256()
+    for name, mtime_ns, size in sorted(signatures):
+        digest.update(f"{name}\0{mtime_ns}\0{size}\n".encode("utf-8", errors="surrogateescape"))
+    return digest.digest()
 
 
 def _created(entry: ScannedEntry) -> float:
@@ -157,7 +163,11 @@ def folder_cover(
         # Stable, so files starred at the same moment stay oldest first.
         pictured.sort(key=lambda entry: -starred_us[entry.name])
     return [
-        {"path": str(entry.path), "modified_at": _iso_time(entry.mtime), "size": entry.size}
+        {
+            "path": str(entry.path),
+            "modified_at": format_iso_timestamp(entry.mtime),
+            "size": entry.size,
+        }
         for entry in pictured[:FOLDER_COVER_SIZE]
     ]
 
@@ -197,12 +207,16 @@ def _count_scan(folder: Path, scan: FolderScan) -> FolderCounts:
     with _summary_cache_lock:
         cached = _summary_cache.get(folder_key)
         if cached is not None and cached.fingerprint == fingerprint:
+            _summary_cache.move_to_end(folder_key)
             return cached.result
 
     result = _count_scan_uncached(scan)
 
     with _summary_cache_lock:
         _summary_cache[folder_key] = _SummaryCacheEntry(fingerprint, result)
+        _summary_cache.move_to_end(folder_key)
+        while len(_summary_cache) > _MAX_SUMMARY_CACHE_ENTRIES:
+            _summary_cache.popitem(last=False)
 
     return result
 
@@ -234,10 +248,6 @@ def _placeholder_color(row: ColorRow | None, media: ScannedEntry) -> str | None:
     return row.color
 
 
-def _iso_time(timestamp: float) -> str:
-    return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
-
-
 def _build_model_item(media: ScannedEntry) -> dict:
     """No caption or finding lookups; the kind reads the cached header."""
     info = model_info(media.path, media.mtime_ns, media.size)
@@ -250,8 +260,8 @@ def _build_model_item(media: ScannedEntry) -> dict:
         "caption_status": "none",
         "media_type": "model",
         "size": media.size,
-        "created_at": None if media.birthtime is None else _iso_time(media.birthtime),
-        "modified_at": _iso_time(media.mtime),
+        "created_at": optional_iso_timestamp(media.birthtime),
+        "modified_at": format_iso_timestamp(media.mtime),
         "model_kind": None if info is None else info.kind,
     }
 
@@ -349,12 +359,8 @@ def _build_media_item(
         "height": info.height,
         "duration": info.duration,
         "size": media.size,
-        "created_at": (
-            datetime.fromtimestamp(media.birthtime, tz=UTC).isoformat()
-            if media.birthtime is not None
-            else None
-        ),
-        "modified_at": datetime.fromtimestamp(media.mtime, tz=UTC).isoformat(),
+        "created_at": optional_iso_timestamp(media.birthtime),
+        "modified_at": format_iso_timestamp(media.mtime),
         "has_backup": f"{media.name}{EDIT_BACKUP_SUFFIX}" in scan.files,
         # Audio cards draw a waveform, never a picture for a colour to stand in for.
         "placeholder_color": (

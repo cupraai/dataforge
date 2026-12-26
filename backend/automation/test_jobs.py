@@ -14,7 +14,16 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from automation import jobs_store
-from automation.jobs import JOB_SPECS, Job, JobStep, job_manager
+from automation.jobs import (
+    JOB_SPECS,
+    Job,
+    JobManager,
+    JobSpec,
+    JobStep,
+    WorkflowResumeError,
+    _QueuedRun,
+    job_manager,
+)
 from automation.jobs_store import get_job as get_job_from_store
 from automation.served_model import ServedModel
 from filesystem import normalize_user_path
@@ -823,6 +832,234 @@ class JobOutcomeNotificationTests(unittest.TestCase):
             job_manager.initialize()
 
         self.assertEqual(len(list_notifications()), 1)
+
+
+class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
+    def _wait_for_terminal(self, manager: JobManager, job_id: str, timeout: float = 5.0) -> str:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            job = manager.get_job(job_id)
+            if job is not None and job.status not in {"queued", "running"}:
+                return job.status
+            time.sleep(0.01)
+        self.fail(f"Job {job_id} did not finish within {timeout}s")
+
+    def test_cancelling_queued_workflow_step_cancels_following_steps(self) -> None:
+        manager = JobManager()
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            folder_key = str(root.resolve())
+            running = Job(id="r1", folder=folder_key, job_type="set_captions", status="running")
+            step1 = Job(
+                id="s1",
+                folder=folder_key,
+                job_type="set_captions",
+                status="queued",
+                workflow_run={"id": "wf1", "name": "WF", "step": 1, "steps": 2},
+            )
+            step2 = Job(
+                id="s2",
+                folder=folder_key,
+                job_type="set_captions",
+                status="queued",
+                workflow_run={"id": "wf1", "name": "WF", "step": 2, "steps": 2},
+            )
+            e1, e2 = threading.Event(), threading.Event()
+            manager._jobs = {"r1": running, "s1": step1, "s2": step2}
+            manager._cancel_flags = {"r1": threading.Event(), "s1": e1, "s2": e2}
+            manager._active_worker[folder_key] = "r1"
+            manager._queues[folder_key] = [
+                _QueuedRun(JOB_SPECS["set_captions"], "s1", root.resolve(), e1, {}),
+                _QueuedRun(JOB_SPECS["set_captions"], "s2", root.resolve(), e2, {}),
+            ]
+
+            manager.cancel_job("s1")
+
+            self.assertEqual(manager.get_job("s1").status, "cancelled")  # type: ignore[union-attr]
+            self.assertEqual(manager.get_job("s2").status, "cancelled")  # type: ignore[union-attr]
+            self.assertTrue(e2.is_set())
+
+    def test_delete_running_job_blocks_parallel_run_and_lets_later_job_execute(self) -> None:
+        manager = JobManager()
+        started_first = threading.Event()
+        release_first = threading.Event()
+        active_now = 0
+        max_concurrent = 0
+        lock = threading.Lock()
+        ran: list[str] = []
+
+        def run_stub(folder: Path, *, tag: str, should_cancel=None, on_progress=None):
+            nonlocal active_now, max_concurrent
+            with lock:
+                active_now += 1
+                max_concurrent = max(max_concurrent, active_now)
+                ran.append(tag)
+            try:
+                if tag == "first":
+                    started_first.set()
+                    release_first.wait(timeout=5.0)
+                return {"total": 1, "processed": 1, "stats": {"success": 1}, "results": []}
+            finally:
+                with lock:
+                    active_now -= 1
+
+        spec = JobSpec(
+            thread_prefix="test-cap",
+            validate=lambda _folder, **_params: None,
+            run=run_stub,
+        )
+
+        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"set_captions": spec}):
+            first = manager.queue_job("set_captions", root, tag="first")
+            self.assertTrue(started_first.wait(timeout=3.0))
+
+            before = manager.queue_job("set_captions", root, tag="before")
+            self.assertEqual(before.status, "queued")
+
+            self.assertTrue(manager.delete_job(first.id))
+            before_after = manager.get_job(before.id)
+            assert before_after is not None
+            self.assertEqual(before_after.status, "cancelled")
+
+            after = manager.queue_job("set_captions", root, tag="after")
+            self.assertEqual(after.status, "queued")
+            time.sleep(0.05)
+            self.assertEqual(ran, ["first"])
+
+            release_first.set()
+            status = self._wait_for_terminal(manager, after.id)
+
+            self.assertEqual(status, "completed")
+            self.assertEqual(max_concurrent, 1)
+            self.assertEqual(ran, ["first", "after"])
+
+    def test_delete_all_jobs_while_running_keeps_mutual_exclusion_for_next_job(self) -> None:
+        manager = JobManager()
+        started_first = threading.Event()
+        release_first = threading.Event()
+        active_now = 0
+        max_concurrent = 0
+        lock = threading.Lock()
+        ran: list[str] = []
+
+        def run_stub(folder: Path, *, tag: str, should_cancel=None, on_progress=None):
+            nonlocal active_now, max_concurrent
+            with lock:
+                active_now += 1
+                max_concurrent = max(max_concurrent, active_now)
+                ran.append(tag)
+            try:
+                if tag == "first":
+                    started_first.set()
+                    release_first.wait(timeout=5.0)
+                return {"total": 1, "processed": 1, "stats": {"success": 1}, "results": []}
+            finally:
+                with lock:
+                    active_now -= 1
+
+        spec = JobSpec(
+            thread_prefix="test-cap",
+            validate=lambda _folder, **_params: None,
+            run=run_stub,
+        )
+
+        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"set_captions": spec}):
+            manager.queue_job("set_captions", root, tag="first")
+            self.assertTrue(started_first.wait(timeout=3.0))
+
+            manager.delete_all_jobs()
+
+            nxt = manager.queue_job("set_captions", root, tag="next")
+            self.assertEqual(nxt.status, "queued")
+            time.sleep(0.05)
+            self.assertEqual(ran, ["first"])
+
+            release_first.set()
+            status = self._wait_for_terminal(manager, nxt.id)
+
+            self.assertEqual(status, "completed")
+            self.assertEqual(max_concurrent, 1)
+            self.assertEqual(ran, ["first", "next"])
+
+    def test_resume_workflow_concurrent_calls_only_resume_once_and_register_error_keeps_history(
+        self,
+    ) -> None:
+        manager = JobManager()
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+
+            def fail_first(_folder: Path, **_params: object) -> dict[str, object]:
+                raise RuntimeError("step 1 boom")
+
+            fail_spec = JobSpec(
+                thread_prefix="test-fail",
+                validate=lambda _folder, **_params: None,
+                run=fail_first,
+            )
+            ok_spec = JobSpec(
+                thread_prefix="test-ok",
+                validate=lambda _folder, **_params: None,
+                run=lambda _f, **_p: {
+                    "total": 1,
+                    "processed": 1,
+                    "stats": {"success": 1},
+                    "results": [],
+                },
+            )
+            steps = [
+                JobStep("strip_metadata", {}, settings={}),
+                JobStep("strip_metadata", {}, settings={}),
+            ]
+
+            with patch.dict(JOB_SPECS, {"strip_metadata": fail_spec}):
+                initial = manager.queue_workflow(root, steps, name="DemoWF")
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    j1 = manager.get_job(initial[0].id)
+                    j2 = manager.get_job(initial[1].id)
+                    if j1 and j2 and j1.status == "failed" and j2.status == "cancelled":
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(manager.get_job(initial[0].id).status, "failed")  # type: ignore[union-attr]
+                self.assertEqual(manager.get_job(initial[1].id).status, "cancelled")  # type: ignore[union-attr]
+
+            with (
+                patch.dict(JOB_SPECS, {"strip_metadata": ok_spec}),
+                patch.object(manager, "_register_jobs", side_effect=RuntimeError("db full")),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "db full"):
+                    manager.resume_workflow(initial[0].id)
+            self.assertIsNotNone(manager.get_job(initial[1].id))
+
+            barrier = threading.Barrier(2)
+            outcomes: list[object] = []
+            out_lock = threading.Lock()
+
+            def try_resume() -> None:
+                barrier.wait(timeout=3.0)
+                try:
+                    resumed = manager.resume_workflow(initial[0].id)
+                    with out_lock:
+                        outcomes.append(resumed)
+                except WorkflowResumeError as exc:
+                    with out_lock:
+                        outcomes.append(exc)
+
+            with patch.dict(JOB_SPECS, {"strip_metadata": ok_spec}):
+                t1 = threading.Thread(target=try_resume)
+                t2 = threading.Thread(target=try_resume)
+                t1.start()
+                t2.start()
+                t1.join(timeout=5.0)
+                t2.join(timeout=5.0)
+
+                lists = [o for o in outcomes if isinstance(o, list)]
+                errors = [o for o in outcomes if isinstance(o, WorkflowResumeError)]
+                self.assertEqual(len(lists), 1)
+                self.assertEqual(len(errors), 1)
+                self.assertEqual(len(lists[0]), 2)
+                for job in lists[0]:
+                    self._wait_for_terminal(manager, job.id)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -39,10 +41,13 @@ BACKOFF_SECONDS = 30.0
 #: Pushed for an unreadable folder; the client's re-read reports the error.
 UNREADABLE_FINGERPRINT = ""
 
-_watches: dict[str, dict[str, float]] = {}
+_watches_lock = threading.Lock()
+_watches: OrderedDict[str, dict[str, float]] = OrderedDict()
 
 #: A navigation briefly leaves the previous folder watched.
 MAX_FOLDERS_PER_TAB = 3
+#: Bounds total tracked tabs so churned tab ids cannot grow memory without bound.
+MAX_WATCHED_TABS = 200
 
 
 def watch_key(path: str) -> str:
@@ -60,12 +65,16 @@ def touch(tab_id: str, path: str) -> None:
     if not tab_id or not key:
         return
 
-    folders = _watches.setdefault(tab_id, {})
-    folders[key] = time.monotonic()
+    with _watches_lock:
+        folders = _watches.setdefault(tab_id, {})
+        folders[key] = time.monotonic()
+        _watches.move_to_end(tab_id)
 
-    if len(folders) > MAX_FOLDERS_PER_TAB:
-        for folder in sorted(folders, key=folders.__getitem__)[:-MAX_FOLDERS_PER_TAB]:
-            del folders[folder]
+        if len(folders) > MAX_FOLDERS_PER_TAB:
+            for folder in sorted(folders, key=folders.__getitem__)[:-MAX_FOLDERS_PER_TAB]:
+                del folders[folder]
+        while len(_watches) > MAX_WATCHED_TABS:
+            _watches.popitem(last=False)
 
 
 def watchers_by_folder() -> dict[str, set[str]]:
@@ -74,21 +83,23 @@ def watchers_by_folder() -> dict[str, set[str]]:
     cutoff = time.monotonic() - WATCH_TTL_SECONDS
 
     watchers: dict[str, set[str]] = {}
-    for tab_id, folders in list(_watches.items()):
-        for folder, seen in list(folders.items()):
-            if seen < cutoff:
-                del folders[folder]
-            elif tab_id in connected:
-                watchers.setdefault(folder, set()).add(tab_id)
+    with _watches_lock:
+        for tab_id, folders in list(_watches.items()):
+            for folder, seen in list(folders.items()):
+                if seen < cutoff:
+                    del folders[folder]
+                elif tab_id in connected:
+                    watchers.setdefault(folder, set()).add(tab_id)
 
-        if not folders:
-            del _watches[tab_id]
+            if not folders:
+                del _watches[tab_id]
 
     return watchers
 
 
 def clear_watches_for_tests() -> None:
-    _watches.clear()
+    with _watches_lock:
+        _watches.clear()
 
 
 def _scan(folder: str) -> str:

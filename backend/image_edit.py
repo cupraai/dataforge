@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from math import ceil
 from pathlib import Path
 
@@ -13,14 +12,11 @@ from color_adjust import is_adjust_identity, is_global_identity, lut_filter
 from color_detail import apply_detail, is_detail_identity
 from constants import IMAGE_EDIT_EXTENSIONS
 from edit_sidecars import (
-    begin_edit,
     original_path_for,
-    publish_with_spec,
     read_spec,
     restore_backup,
-    temp_path_for,
+    staged_edit,
 )
-from file_publish import unlink_quietly
 from image_fill import (
     apply_fill_chain,
     archived_assets,
@@ -42,6 +38,7 @@ from schemas import (
     StyleEffect,
 )
 from size_fit import fit_scale, fitted_size
+from time_format import format_iso_timestamp
 
 IDENTITY_EPSILON = 1e-9
 
@@ -224,7 +221,7 @@ def describe_edited(
     return ImageEditResponse(
         path=str(media),
         size=stat.st_size,
-        modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+        modified_at=format_iso_timestamp(stat.st_mtime),
         width=dimensions[0] if dimensions else None,
         height=dimensions[1] if dimensions else None,
         has_backup=has_backup,
@@ -240,19 +237,17 @@ def apply_image_edit(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
 
 def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
     suffix = resolve_image_format(media)
-    # Before `begin_edit`, which would keep a backup of a file that is never edited.
+    # Before `staged_edit`, which would keep a backup of a file that is never edited.
     refuse_animated_webp(original_path_for(media))
-    start = begin_edit(media)
-    temp_path = temp_path_for(media)
-    # An adopted replacement has no saved fills left.
-    saved = read_image_edit_spec(media)
 
-    try:
+    with staged_edit(media) as edit:
+        # An adopted replacement has no saved fills left.
+        saved = read_image_edit_spec(media)
         # The live file, not the original, so metadata stripped since the last edit stays gone.
         metadata = read_image_metadata(media)
-        image, source_mode = load_image_for_edit(start.source)
+        image, source_mode = load_image_for_edit(edit.source)
         fills = (
-            resolve_fill_chain(media, spec.fills, file_digest(start.source)) if spec.fills else []
+            resolve_fill_chain(media, spec.fills, file_digest(edit.source)) if spec.fills else []
         )
         if fills or saved is not None:
             # Saved fills stay archived until this publish succeeds, so a failure stays reopenable.
@@ -265,16 +260,14 @@ def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
             write_archive(media, [*fills, *previous])
         save_image_preserving_format(
             render_image_edit(apply_fill_chain(image, fills), spec),
-            temp_path,
+            edit.temp_path,
             suffix=suffix,
             source_mode=source_mode,
             metadata=metadata,
         )
-        publish_with_spec(media, spec)
-    finally:
-        unlink_quietly(temp_path)
+        edit.publish(spec)
 
-    return describe_edited(media, has_backup=True, replaced_externally=start.adopted)
+    return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
 def revert_image_edit(media: Path) -> ImageEditResponse:

@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -32,7 +33,7 @@ from constants import (
 from db import get_db_path
 from ffmpeg_bin import ffmpeg_path, require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
-from file_publish import publish_replacing, unlink_quietly
+from file_publish import publish_replacing, sweep_marker_leftovers, unlink_quietly
 from image_io import (
     ImageReadError,
     is_animated_webp,
@@ -103,6 +104,7 @@ MAX_WATERMARK_IMAGE_PIXELS = 40_000_000
 
 WATERMARK_TEMP_MARKER = ".watermark-tmp"
 WATERMARK_STALE_MARKER = ".watermark-stale"
+_watermark_image_lock = threading.Lock()
 
 #: libwebp's 0-100 scale for a lossy source; a batch job over copies can afford a high one.
 WATERMARK_WEBP_QUALITY = 90
@@ -189,7 +191,7 @@ def read_watermark_image_info() -> WatermarkImageInfo:
         revision = path.stat().st_mtime_ns // 1000
         with Image.open(path) as opened:
             width, height = opened.size
-    except OSError:
+    except OSError, Image.DecompressionBombError:
         return WatermarkImageInfo(available=False)
     return WatermarkImageInfo(available=True, width=width, height=height, revision=revision)
 
@@ -216,16 +218,21 @@ def save_watermark_image(stream: BinaryIO) -> WatermarkImageInfo:
         limit_mp = MAX_WATERMARK_IMAGE_PIXELS // 1_000_000
         raise ValueError(f"The PNG watermark cannot be larger than {limit_mp} megapixels")
 
-    target = watermark_image_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temp = target.with_name(f"{target.stem}{WATERMARK_TEMP_MARKER}{target.suffix}")
-    try:
-        temp.write_bytes(data)
-        # Windows refuses a plain replace while a job reads the old file.
-        publish_replacing(temp, target, _stale_path(target))
-    finally:
-        unlink_quietly(temp)
-    return read_watermark_image_info()
+    with _watermark_image_lock:
+        target = watermark_image_path()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temp_name = tempfile.mkstemp(
+            dir=target.parent, prefix="watermark-", suffix=f"{WATERMARK_TEMP_MARKER}.png"
+        )
+        os.close(descriptor)
+        temp = Path(temp_name)
+        try:
+            temp.write_bytes(data)
+            # Windows refuses a plain replace while a job reads the old file.
+            publish_replacing(temp, target, _stale_path(target))
+        finally:
+            unlink_quietly(temp)
+        return read_watermark_image_info()
 
 
 def normalize_watermark_text(text: str) -> str:
@@ -273,12 +280,13 @@ def resolve_watermark_image_scale(size: str) -> float:
 def _pillow_anchor_and_xy(
     width: int, height: int, margin: int, position: WatermarkSpot
 ) -> tuple[str, tuple[int, int]]:
-    if position == "center":
-        return "mm", (width // 2, height // 2)
-    left = position.endswith("left")
-    top = position.startswith("top")
-    anchor = ("l" if left else "r") + ("t" if top else "d")
-    return anchor, (margin if left else width - margin, margin if top else height - margin)
+    x_side = _side(position, "x")
+    y_side = _side(position, "y")
+    x_anchor = {"start": "l", "middle": "m", "end": "r"}[x_side]
+    y_anchor = {"start": "t", "middle": "m", "end": "d"}[y_side]
+    x = {"start": margin, "middle": width // 2, "end": width - margin}[x_side]
+    y = {"start": margin, "middle": height // 2, "end": height - margin}[y_side]
+    return x_anchor + y_anchor, (x, y)
 
 
 def _side(position: WatermarkSpot, axis: Literal["x", "y"]) -> Literal["start", "middle", "end"]:
@@ -387,6 +395,11 @@ def validate_watermark_folder(
         raise ValueError("No JPG, PNG, WebP, BMP, GIF, MP4, MOV or M4V files found in folder")
 
     output_dir = folder / WATERMARK_DIR_NAME
+    if output_dir.is_symlink():
+        raise ValueError(
+            f'Cannot create the "{WATERMARK_DIR_NAME}" folder: a symbolic link with that name '
+            "already exists."
+        )
     if output_dir.exists() and not output_dir.is_dir():
         raise ValueError(
             f'Cannot create the "{WATERMARK_DIR_NAME}" folder: a file with that name already exists.'
@@ -401,7 +414,7 @@ def load_watermark_image(alpha: float) -> Image.Image:
     try:
         with Image.open(watermark_image_path()) as opened:
             mark = opened.convert("RGBA")
-    except OSError as exc:
+    except (OSError, Image.DecompressionBombError) as exc:
         raise ValueError(IMAGE_UNREADABLE_MESSAGE) from exc
     if alpha < 1:
         mark.putalpha(mark.getchannel("A").point(lambda value: round(value * alpha)))
@@ -596,7 +609,7 @@ def decoded_frame_size(
         )
         with Image.open(frame) as opened:
             return opened.size
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise RuntimeError(f"Could not read a frame of {source.name}: {exc}") from exc
     finally:
         unlink_quietly(frame)
@@ -690,7 +703,7 @@ def gif_loop_argument(source: Path) -> str:
     try:
         with Image.open(source) as opened:
             loop = opened.info.get("loop")
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise ImageReadError(str(exc)) from exc
     # No NETSCAPE block means play once, which the muxer spells -1.
     return "-1" if loop is None else str(loop)
@@ -767,10 +780,10 @@ def animated_webp_arguments(source: Path) -> list[str]:
     lossless = False
     try:
         for chunk_type, chunk in iter_webp_chunks(source.read_bytes()):
-            if chunk_type == b"ANIM":
+            if chunk_type == b"ANIM" and len(chunk) >= 14:
                 # After the chunk header and a 4-byte background colour; 0 loops forever.
                 loop = int.from_bytes(chunk[12:14], "little")
-            elif chunk_type == b"ANMF":
+            elif chunk_type == b"ANMF" and len(chunk) >= 28:
                 # After the chunk header and the 16-byte frame header.
                 lossless = chunk[24:28] == b"VP8L"
                 break
@@ -781,6 +794,8 @@ def animated_webp_arguments(source: Path) -> list[str]:
 
 
 def _anmf_duration(chunk: bytes) -> int:
+    if len(chunk) < 23:
+        return 0
     # After the chunk header and the frame's offset and size, three bytes each.
     return int.from_bytes(chunk[20:23], "little")
 
@@ -798,7 +813,7 @@ def keep_animation_length(source: bytes, encoded: bytes) -> bytes:
     starts_at = 0
     last: tuple[int, int] | None = None
     for kind, chunk in iter_webp_chunks(encoded):
-        if kind == b"ANMF":
+        if kind == b"ANMF" and len(chunk) >= 23:
             if last is not None:
                 starts_at += last[1]
             last = (offset, _anmf_duration(chunk))
@@ -807,7 +822,8 @@ def keep_animation_length(source: bytes, encoded: bytes) -> bytes:
         return encoded
 
     patched = bytearray(encoded)
-    patched[last[0] + 20 : last[0] + 23] = (total - starts_at).to_bytes(3, "little")
+    duration = min(total - starts_at, (1 << 24) - 1)
+    patched[last[0] + 20 : last[0] + 23] = duration.to_bytes(3, "little")
     return bytes(patched)
 
 
@@ -890,10 +906,15 @@ def _stale_path(final_path: Path) -> Path:
 
 
 def _sweep_temp_files(output_dir: Path) -> None:
-    with suppress(OSError):
-        for marker in (WATERMARK_TEMP_MARKER, WATERMARK_STALE_MARKER):
-            for leftover in output_dir.glob(f"*{marker}.*"):
-                leftover.unlink(missing_ok=True)
+    sweep_marker_leftovers(
+        output_dir, temp_marker=WATERMARK_TEMP_MARKER, stale_marker=WATERMARK_STALE_MARKER
+    )
+
+
+def recover_watermark_folder(folder: Path) -> None:
+    output_dir = folder / WATERMARK_DIR_NAME
+    if output_dir.is_dir() and not output_dir.is_symlink():
+        _sweep_temp_files(output_dir)
 
 
 def _watermark_file(
@@ -1069,6 +1090,7 @@ def run_watermark_job(
                 "success": 0,
                 "image_success": 0,
                 "video_success": 0,
+                "busy": 0,
                 "read_error": 0,
                 "write_error": 0,
                 "ffmpeg_error": 0,
@@ -1077,6 +1099,7 @@ def run_watermark_job(
             process=process,
             on_progress=on_progress,
             should_cancel=should_cancel,
+            claim_activity="export",
             # Sub-stats of success, which must not be counted twice.
-            processed_stat_keys=("success", "read_error", "write_error", "ffmpeg_error"),
+            processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
         )

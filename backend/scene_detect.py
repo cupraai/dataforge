@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass
 
@@ -21,6 +22,8 @@ NEIGHBOR_FRAMES = 2
 #: A picture back within this long was a flash.
 FLASH_SECONDS = 0.25
 FLASH_RETURN_SHARE = 0.5
+#: Caps the flash lookahead buffer if a container reports a bogus rate.
+_MAX_ANALYSIS_FPS = 240.0
 
 
 @dataclass(frozen=True)
@@ -53,7 +56,8 @@ class CutDetector:
 
     def __init__(self, sensitivity: SceneSensitivity, frame_rate: float) -> None:
         self._threshold = CUT_THRESHOLDS[sensitivity]
-        self._flash = max(1, round(FLASH_SECONDS * frame_rate))
+        rate = frame_rate if math.isfinite(frame_rate) and frame_rate > 0 else 24.0
+        self._flash = max(1, round(FLASH_SECONDS * min(rate, _MAX_ANALYSIS_FPS)))
         # Waits for the frames the checks read.
         self._lookahead = max(NEIGHBOR_FRAMES, self._flash)
         self._frames: deque[tuple[int, np.ndarray]] = deque(

@@ -119,7 +119,7 @@ def load_image_for_edit(source: Path) -> tuple[Image.Image, str]:
             if source_mode == "P" and "transparency" in oriented.info:
                 source_mode = "PA"
             return oriented.convert("RGBA"), source_mode
-    except OSError as exc:
+    except (OSError, Image.DecompressionBombError) as exc:
         raise ImageReadError(str(exc)) from exc
 
 

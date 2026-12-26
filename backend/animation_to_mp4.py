@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
 from constants import ANIMATION_MP4_EXTENSION, ANIMATION_MP4_FRAME_RATE
@@ -17,6 +16,7 @@ from ffmpeg_run import FFMPEG_QUIET_ARGS, ShouldCancel, run_ffmpeg
 from file_publish import publish_replacing, unlink_quietly
 from media_claims import claim
 from schemas import AnimationToMp4Response, AnimationToMp4StateResponse
+from time_format import format_iso_timestamp
 
 FFMPEG_MISSING_MESSAGE = "ffmpeg is required to convert an animation to MP4"
 
@@ -105,6 +105,6 @@ def convert_animation_to_mp4(
     return AnimationToMp4Response(
         path=str(target),
         size=stat.st_size,
-        modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+        modified_at=format_iso_timestamp(stat.st_mtime),
         frame_rate=ANIMATION_MP4_FRAME_RATE,
     )

@@ -21,6 +21,7 @@ _ASPECT_RATIOS = {
 
 _MAX_EXPRESSION_CHARS = 2000
 _MAX_EXPONENT = 4000
+_MAX_INT_BITS = 1024
 
 type Number = int | float
 
@@ -60,10 +61,27 @@ def _is_finite_number(value: object) -> TypeIs[Number]:
         return False
 
 
+def _check_magnitude[T](value: T) -> T:
+    if (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and value.bit_length() > _MAX_INT_BITS
+    ):
+        raise OverflowError("integer too large")
+    return value
+
+
 def _safe_pow(base: Number, exponent: Number) -> Number:
     if abs(exponent) > _MAX_EXPONENT:
         raise ValueError("exponent too large")
-    return pow(base, exponent)
+    if isinstance(base, int) and not isinstance(base, bool):
+        bits = base.bit_length()
+        if bits > 1 and bits * abs(exponent) > _MAX_INT_BITS:
+            raise OverflowError("power too large")
+    result = pow(base, exponent)
+    if not _is_number(result):
+        raise ValueError("non-real power")
+    return _check_magnitude(result)
 
 
 def _variadic_sum(*args: Any) -> Any:
@@ -115,16 +133,20 @@ def _evaluate(node: ast.AST, names: Mapping[str, object]) -> object:
     if isinstance(node, ast.Name) and node.id in names:
         return names[node.id]
     if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
-        return _BINARY[type(node.op)](_evaluate(node.left, names), _evaluate(node.right, names))
+        return _check_magnitude(
+            _BINARY[type(node.op)](_evaluate(node.left, names), _evaluate(node.right, names))
+        )
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY:
-        return _UNARY[type(node.op)](_evaluate(node.operand, names))
+        return _check_magnitude(_UNARY[type(node.op)](_evaluate(node.operand, names)))
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id in _FUNCTIONS
         and not node.keywords
     ):
-        return _FUNCTIONS[node.func.id](*(_evaluate(arg, names) for arg in node.args))
+        return _check_magnitude(
+            _FUNCTIONS[node.func.id](*(_evaluate(arg, names) for arg in node.args))
+        )
     raise ValueError("unsupported expression")
 
 
@@ -137,7 +159,15 @@ def math_expression(expression: object, values: Mapping[str, object]) -> Number 
     names: dict[str, object] = {**values, "values": list(values.values())}
     try:
         result = _evaluate(ast.parse(expression.strip(), mode="eval").body, names)
-    except ValueError, TypeError, ZeroDivisionError, OverflowError, SyntaxError, RecursionError:
+    except (
+        ValueError,
+        TypeError,
+        ZeroDivisionError,
+        OverflowError,
+        SyntaxError,
+        RecursionError,
+        MemoryError,
+    ):
         return None
     # Its FLOAT output must convert.
     return result if _is_finite_number(result) else None

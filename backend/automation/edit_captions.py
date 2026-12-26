@@ -6,7 +6,7 @@ import json
 import textwrap
 from pathlib import Path
 
-from automation.backup_captions import back_up_caption, caption_backup_dir
+from automation.backup_captions import back_up_caption, ensure_backup_dir
 from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
 from automation.llm import (
     ModelOutcome,
@@ -47,6 +47,7 @@ from ideogram_caption import (
     parse_prose_fields,
     with_ideogram_prose,
 )
+from media_claims import MediaBusyError
 from openai_settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
 from schemas import (
     CaptionEditPreviewSample,
@@ -67,6 +68,7 @@ PROCESSED_STAT_KEYS = (
     UNCHANGED,
     REJECTED,
     NO_CAPTION_STATUS,
+    "busy",
     "read_error",
     FRAME_ERROR,
     "api_error",
@@ -487,6 +489,7 @@ def _initial_job_stats(total: int) -> dict[str, int]:
         UNCHANGED: 0,
         REJECTED: 0,
         NO_CAPTION_STATUS: 0,
+        "busy": 0,
         "read_error": 0,
         FRAME_ERROR: 0,
         "api_error": 0,
@@ -517,12 +520,15 @@ def run_edit_captions_job(
     )
     media_files = filter_media_list(list_edit_captions_media(folder), selected_paths)
 
-    backup_dir = caption_backup_dir(folder)
-    if backup:
+    backup_dir = ensure_backup_dir(folder) if backup else None
+
+    def backup_before_write(caption_path: Path) -> None:
+        assert backup_dir is not None
         try:
-            backup_dir.mkdir(exist_ok=True)
+            back_up_caption(caption_path, backup_dir)
         except OSError as exc:
-            raise ValueError(f"Could not create the .backup folder: {exc}") from exc
+            # A failed backup would break the restore promise.
+            raise OSError(f"Could not back up the caption: {exc}") from exc
 
     with model_session(model, thinking=thinking, preserve_thinking=preserve_thinking) as (
         client,
@@ -561,17 +567,15 @@ def run_edit_captions_job(
             if should_cancel and should_cancel():
                 return FileOutcome.cancelled()
 
-            if backup:
-                try:
-                    back_up_caption(target.caption, backup_dir)
-                except OSError as exc:
-                    # A failed backup would break the restore promise.
-                    return FileOutcome.counted(
-                        "write_error", f"Could not back up the caption: {exc}"
-                    )
-
             try:
-                save_caption_undoably(media_path, edited, base_revision=reference.revision)
+                save_caption_undoably(
+                    media_path,
+                    edited,
+                    base_revision=reference.revision,
+                    before_write=backup_before_write if backup_dir is not None else None,
+                )
+            except MediaBusyError as exc:
+                return FileOutcome.counted("busy", exc)
             except CaptionConflictError as exc:
                 return FileOutcome.counted(CAPTION_CHANGED_STATUS, f"{exc}; that edit was kept")
             except (OSError, ValueError) as exc:

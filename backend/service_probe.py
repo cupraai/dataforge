@@ -2,42 +2,51 @@
 
 from __future__ import annotations
 
+import json
 from urllib.parse import urlsplit
 
 import httpx
 
-from app_settings import effective_settings, validate_url
+from app_settings import effective_settings, url_origin, validate_url
 from external.fizgig_client import FizgigUnavailable, probe_fizgig
 from schemas import ServiceProbeRequest, ServiceProbeResponse
 
 PROBE_TIMEOUT_SECONDS = 5.0
+MAX_PROBE_RESPONSE_BYTES = 2 * 1024 * 1024
 
 _HEALTH_PATHS = {"comfy": "/system_stats", "ai_toolkit": "/api/gpu"}
 
 
-def _url_origin(url: str) -> tuple[str, str, int] | None:
-    parts = urlsplit(url.strip())
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
-        return None
-    try:
-        port = parts.port
-    except ValueError:
-        return None
-    default_port = 443 if parts.scheme == "https" else 80
-    return (parts.scheme.lower(), parts.hostname.lower(), port or default_port)
+def _same_vision_endpoint(candidate: str, configured: str) -> bool:
+    """Match both origin and base path so multi-tenant hosts cannot receive another path's key."""
+    if url_origin(candidate) != url_origin(configured):
+        return False
+    return urlsplit(candidate).path.rstrip("/") == urlsplit(configured).path.rstrip("/")
 
 
 def _unreachable(detail: str) -> ServiceProbeResponse:
     return ServiceProbeResponse(reachable=False, detail=detail)
 
 
-def _model_ids(response: httpx.Response) -> list[str]:
+def _model_ids(raw: bytes) -> list[str]:
     try:
-        entries = response.json().get("data", [])
+        parsed = json.loads(raw)
+        entries = parsed.get("data", [])
     except ValueError, AttributeError:
         return []
     ids = {entry.get("id") for entry in entries if isinstance(entry, dict)}
     return sorted(model for model in ids if isinstance(model, str) and model)
+
+
+def _read_bounded(response: httpx.Response, limit: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes():
+        total += len(chunk)
+        if total > limit:
+            return b""
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
@@ -58,17 +67,29 @@ def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
             headers["Authorization"] = f"Bearer {typed_key}"
         else:
             settings = effective_settings()
-            if _url_origin(base_url) == _url_origin(settings.vision_base_url):
+            if _same_vision_endpoint(base_url, settings.vision_base_url):
                 headers["Authorization"] = f"Bearer {settings.vision_api_key}"
         path = "/models"
     else:
         path = _HEALTH_PATHS[request.service]
 
     try:
-        with httpx.Client(
-            base_url=base_url, headers=headers, timeout=PROBE_TIMEOUT_SECONDS
-        ) as client:
-            response = client.get(path)
+        with (
+            httpx.Client(
+                base_url=base_url,
+                headers=headers,
+                timeout=PROBE_TIMEOUT_SECONDS,
+                follow_redirects=False,
+            ) as client,
+            client.stream("GET", path) as response,
+        ):
+            status = response.status_code
+            is_success = response.is_success
+            raw = (
+                _read_bounded(response, MAX_PROBE_RESPONSE_BYTES)
+                if is_success and request.service == "vision"
+                else b""
+            )
     except httpx.TimeoutException:
         return _unreachable(f"No answer within {PROBE_TIMEOUT_SECONDS:g} seconds")
     except httpx.ConnectError:
@@ -76,10 +97,10 @@ def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
     except httpx.HTTPError:
         return _unreachable("Could not connect")
 
-    if response.status_code in {401, 403}:
-        return _unreachable(f"HTTP {response.status_code}: check the API key")
-    if not response.is_success:
-        return _unreachable(f"HTTP {response.status_code}")
+    if status in {401, 403}:
+        return _unreachable(f"HTTP {status}: check the API key")
+    if not is_success:
+        return _unreachable(f"HTTP {status}")
 
-    models = _model_ids(response) if request.service == "vision" else []
+    models = _model_ids(raw) if request.service == "vision" else []
     return ServiceProbeResponse(reachable=True, models=models)

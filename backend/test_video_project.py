@@ -4,14 +4,36 @@ import json
 import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
 from ffmpeg_bin import ffmpeg_path
-from schemas import VideoProject, VideoProjectClip, VideoProjectTitle, VideoProjectTransition
-from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image, write_wav
+from media_dimensions import MediaInfo
+from schemas import (
+    MAX_PROJECT_SOURCES,
+    MAX_PROJECT_TRANSITIONS,
+    MAX_TIMELINE_SECONDS,
+    VideoProject,
+    VideoProjectClip,
+    VideoProjectKeyframe,
+    VideoProjectSource,
+    VideoProjectTitle,
+    VideoProjectTrack,
+    VideoProjectTransition,
+)
+from testing_fixtures import (
+    TempMediaFolder,
+    playable_video_bytes,
+    write_image,
+    write_mp4_video,
+    write_wav,
+)
+from video_edit import SourceProbe
 from video_project import (
+    MAX_PROJECT_FILE_BYTES,
     ProjectConflictError,
+    _draft_stem,
     delete_draft,
     is_draft_file,
     is_snapshot_file,
@@ -20,6 +42,7 @@ from video_project import (
     new_project_for_video,
     probe_source_file,
     read_project_file,
+    resolve_project_source_path,
     save_project,
     serialize_project,
     snapshot_path_for,
@@ -339,6 +362,157 @@ class StartDocumentTests(unittest.TestCase):
             self.assertEqual(document.project.revision, 0)
             self.assertNotEqual(document.project.id, recorded.id)
             self.assertEqual(json.loads(snapshot.read_bytes()), json.loads(before))
+
+
+class VideoProjectValidationAndBoundsTests(unittest.TestCase):
+    def _project(
+        self,
+        sources: list[VideoProjectSource],
+        *,
+        clips: list[VideoProjectClip] | None = None,
+        transitions: list[VideoProjectTransition] | None = None,
+        name: str = "Demo",
+    ) -> VideoProject:
+        track = VideoProjectTrack(id="v1", kind="video", name="V1")
+        return VideoProject(
+            id="proj-1",
+            name=name,
+            created_at="2026-01-01T00:00:00Z",
+            updated_at="2026-01-01T00:00:00Z",
+            width=64,
+            height=64,
+            frame_rate=24,
+            sources=sources,
+            tracks=[track],
+            clips=clips or [],
+            transitions=transitions or [],
+        )
+
+    def test_source_name_rejects_traversal_drive_relative_control_reserved_and_wrong_ext(
+        self,
+    ) -> None:
+        bad_names = (
+            "../clip.mp4",
+            r"sub\clip.mp4",
+            r"\\host\share\clip.mp4",
+            "C:clip.mp4",
+            r"C:\clip.mp4",
+            "/etc/clip.mp4",
+            "clip\x00.mp4",
+            "clip\n.mp4",
+            "CON.mp4",
+            "clip.mp4:stream",
+            "clip.txt",
+        )
+        for bad in bad_names:
+            with self.subTest(name=bad), self.assertRaises(ValidationError):
+                VideoProjectSource(id="s1", name=bad, kind="video", size=10, modified_us=10)
+
+    def test_resolve_project_source_path_blocks_traversal_symlinks_and_control_chars(self) -> None:
+        with TempMediaFolder() as root:
+            for bad in ("../secret.mp4", "C:a.mp4", "a:ads.mp4", "a\x00.mp4", "."):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    resolve_project_source_path(root, bad)
+
+            with patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    resolve_project_source_path(root, "clip.mp4")
+
+    def test_draft_stem_sanitizes_reserved_names_and_ads_colons(self) -> None:
+        self.assertEqual(_draft_stem(self._project([], name="CON")), "project")
+        stem = _draft_stem(self._project([], name="clip:stream/../../bad"))
+        self.assertNotIn(":", stem)
+        self.assertNotIn("/", stem)
+        self.assertNotIn("..", stem)
+
+    def test_read_project_rejects_oversized_project_file(self) -> None:
+        with TempMediaFolder() as root:
+            draft = root / "big.draft.video-project.json"
+            draft.write_bytes(b"{}")
+            fake_stat = os.stat_result(
+                (0o100644, 0, 0, 1, 0, 0, MAX_PROJECT_FILE_BYTES + 1, 0, 0, 0)
+            )
+            with patch.object(Path, "stat", return_value=fake_stat):
+                with self.assertRaises(ValueError):
+                    read_project_file(draft)
+
+    def test_project_rejects_duplicate_dissolve_pairs(self) -> None:
+        src = VideoProjectSource(id="s1", name="a.mp4", kind="video", size=10, modified_us=1)
+        c1 = VideoProjectClip(
+            id="c1", track_id="v1", kind="video", source_id="s1", start=0, duration=2
+        )
+        c2 = VideoProjectClip(
+            id="c2", track_id="v1", kind="video", source_id="s1", start=1, duration=2
+        )
+        t1 = VideoProjectTransition(id="t1", from_clip_id="c1", to_clip_id="c2")
+        t2 = VideoProjectTransition(id="t2", from_clip_id="c1", to_clip_id="c2")
+        with self.assertRaisesRegex(ValidationError, "same pair"):
+            self._project([src], clips=[c1, c2], transitions=[t1, t2])
+
+    def test_timeline_collection_and_non_finite_limits_enforced(self) -> None:
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValidationError):
+                    VideoProjectClip(
+                        id="c1", track_id="v1", kind="image", source_id="s1", start=bad, duration=1
+                    )
+                with self.assertRaises(ValidationError):
+                    VideoProjectKeyframe(time=0.0, value=bad)
+
+        with self.assertRaises(ValidationError):
+            VideoProjectClip(
+                id="c1",
+                track_id="v1",
+                kind="image",
+                source_id="s1",
+                start=MAX_TIMELINE_SECONDS + 1,
+                duration=1.0,
+            )
+        with self.assertRaises(ValidationError):
+            VideoProjectClip(
+                id="c1",
+                track_id="v1",
+                kind="image",
+                source_id="s1",
+                start=0.0,
+                duration=MAX_TIMELINE_SECONDS + 1,
+            )
+
+        too_many_sources = [
+            VideoProjectSource(id=f"s{i}", name=f"f{i}.png", kind="image", size=1, modified_us=1)
+            for i in range(MAX_PROJECT_SOURCES + 1)
+        ]
+        with self.assertRaises(ValidationError):
+            self._project(too_many_sources)
+
+        src = VideoProjectSource(id="s1", name="a.png", kind="image", size=1, modified_us=1)
+        too_many_transitions = [
+            VideoProjectTransition(id=f"t{i}", from_clip_id="c1", to_clip_id="c2")
+            for i in range(MAX_PROJECT_TRANSITIONS + 1)
+        ]
+        with self.assertRaises(ValidationError):
+            self._project([src], transitions=too_many_transitions)
+
+        base = self._project([])
+        corrupt = VideoProject.model_construct(**{**base.__dict__, "frame_rate": float("inf")})
+        with self.assertRaises(ValueError):
+            serialize_project(corrupt)
+
+    def test_probe_source_file_prefers_upright_opencv_dimensions_for_rotated_video(self) -> None:
+        with TempMediaFolder() as root:
+            clip = write_mp4_video(root, "portrait.mp4")
+            with (
+                patch(
+                    "video_project.media_info",
+                    return_value=MediaInfo(width=1920, height=1080, duration=2.0, has_audio=True),
+                ),
+                patch(
+                    "video_project.probe_source",
+                    return_value=SourceProbe(size=(1080, 1920), frame_rate=30.0, seconds=2.0),
+                ),
+            ):
+                info = probe_source_file(clip)
+            self.assertEqual((info.width, info.height), (1080, 1920))
 
 
 if __name__ == "__main__":

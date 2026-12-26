@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -67,7 +68,7 @@ def get_top_k() -> int:
 
 def get_openai_timeout() -> float:
     timeout = _env_float("OPENAI_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
-    return timeout if timeout > 0 else DEFAULT_TIMEOUT_SECONDS
+    return timeout if math.isfinite(timeout) and timeout > 0 else DEFAULT_TIMEOUT_SECONDS
 
 
 def get_sampling_profile(thinking: str) -> SamplingProfile:
@@ -106,14 +107,15 @@ def build_sampling_extra_body(
 
 
 def create_openai_client() -> Any:
-    """``call_with_retries`` owns retries."""
-    from openai import OpenAI, Timeout
+    """``call_with_retries`` owns retries; redirects stay off to prevent SSRF pivots."""
+    from openai import DefaultHttpxClient, OpenAI, Timeout
 
     return OpenAI(
         base_url=get_openai_base_url(),
         api_key=get_openai_api_key(),
         timeout=Timeout(get_openai_timeout(), connect=CONNECT_TIMEOUT_SECONDS),
         max_retries=0,
+        http_client=DefaultHttpxClient(follow_redirects=False),
     )
 
 

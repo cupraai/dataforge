@@ -56,6 +56,7 @@ from ideogram_caption import (
     with_ideogram_description,
     writes_ideogram,
 )
+from media_claims import MediaBusyError
 from openai_settings import (
     DEFAULT_PRESERVE_THINKING,
     DEFAULT_THINKING,
@@ -79,6 +80,7 @@ SKIPPED_VIDEO = "skipped_video"
 
 PROCESSED_STAT_KEYS = (
     "success",
+    "busy",
     "read_error",
     "api_error",
     "frame_error",
@@ -501,6 +503,7 @@ def _initial_job_stats(total: int) -> dict[str, int]:
     return {
         "total": total,
         "success": 0,
+        "busy": 0,
         "read_error": 0,
         "api_error": 0,
         "frame_error": 0,
@@ -544,6 +547,8 @@ def _caption_outcome(
                 trailing_newline=False,
                 new_extension=".json" if ideogram else ".txt",
             )
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, f"{exc}; that edit was kept")
         except (OSError, ValueError) as exc:

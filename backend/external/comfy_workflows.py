@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from comfy_settings import get_comfy_workflows_dir
+from filesystem import sanitize_entry_name
 from schemas import ComfyInputKind, ComfyInputValue, ComfySourceKind
 
 WORKFLOW_EXTENSION = ".json"
@@ -390,7 +392,12 @@ def _coerce_custom_value(entry: ComfyCustomInput, value: object) -> ComfyInputVa
         return value
     if entry.kind == "integer" and isinstance(value, int) and not isinstance(value, bool):
         return value
-    if entry.kind == "number" and isinstance(value, int | float) and not isinstance(value, bool):
+    if (
+        entry.kind == "number"
+        and isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    ):
         return float(value)
     raise ComfyWorkflowError(f'"{entry.name}" must be {_KIND_NOUNS[entry.kind]}, not {value!r}.')
 
@@ -401,7 +408,7 @@ def parse_comfy_workflow(raw: str, *, source: str) -> ComfyWorkflow:
 
     try:
         payload = json.loads(raw)
-    except json.JSONDecodeError as error:
+    except (json.JSONDecodeError, RecursionError) as error:
         raise ComfyWorkflowError(f'The preset "{source}" is not valid JSON: {error}') from error
 
     if _is_editor_format(payload):
@@ -522,16 +529,20 @@ def saved_seed(workflow: ComfyWorkflow) -> int | None:
 
 
 def _preset_path(name: str) -> Path:
-    """Refuses anything that is not a plain name."""
-    if not name or name in {".", ".."} or "/" in name or "\\" in name:
+    """Refuses anything that is not a plain filename inside the workflows directory."""
+    if sanitize_entry_name(name) is None:
         raise ComfyWorkflowError("Choose a workflow preset to run.")
-    return get_comfy_workflows_dir() / f"{name}{WORKFLOW_EXTENSION}"
+    workflows_dir = get_comfy_workflows_dir().resolve()
+    candidate = workflows_dir / f"{name}{WORKFLOW_EXTENSION}"
+    if candidate.is_symlink() or candidate.resolve(strict=False).parent != workflows_dir:
+        raise ComfyWorkflowError("Choose a workflow preset to run.")
+    return candidate
 
 
 def _parse_preset_file(path: Path) -> ComfyWorkflow | None:
     """Never raises: a broken preset still lists, and queueing it names the fix."""
     try:
-        if path.stat().st_size > MAX_WORKFLOW_BYTES:
+        if path.is_symlink() or path.stat().st_size > MAX_WORKFLOW_BYTES:
             return None
         return parse_comfy_workflow(path.read_text(encoding="utf-8"), source=path.stem)
     except ComfyWorkflowError, OSError, UnicodeDecodeError, ValueError:
@@ -592,8 +603,12 @@ def comfy_presets_fingerprint() -> str:
 def read_comfy_preset_text(name: str) -> str:
     path = _preset_path(name)
     try:
+        if path.is_symlink():
+            raise ComfyWorkflowError(f'No workflow preset named "{name}".')
+        if path.stat().st_size > MAX_WORKFLOW_BYTES:
+            raise ComfyWorkflowError(f'The preset "{name}" is too large to be a workflow.')
         return path.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError, ValueError) as error:
         raise ComfyWorkflowError(f'No workflow preset named "{name}".') from error
 
 

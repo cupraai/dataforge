@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import comfy_metadata
 from caption_cache import clear_caption_cache_for_tests
-from comfy_metadata import _parse_png_text_chunks
+from comfy_metadata import _find_isobmff_box, _parse_png_text_chunks
 from media_dimensions import media_info
 from testing_fixtures import TempMediaFolder, make_png_bytes, png_chunk
 
@@ -81,6 +81,11 @@ class CompressedPngTextBudgetTests(unittest.TestCase):
         data = _with_chunks(png_chunk(b"zTXt", b"prompt\x00\x00" + zlib.compress(b'{"1": {}}')))
 
         self.assertEqual(_parse_png_text_chunks(data), {"prompt": '{"1": {}}'})
+
+    def test_isobmff_box_finder_ignores_oversized_box(self) -> None:
+        crafted = struct.pack(">I4s", 0xFFFFFFFF, b"moov") + b"\x00" * 16
+
+        self.assertIsNone(_find_isobmff_box(crafted, 0, len(crafted), b"moov"))
 
 
 if __name__ == "__main__":

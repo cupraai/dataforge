@@ -1,7 +1,6 @@
 import asyncio
 from copy import deepcopy
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 
@@ -81,6 +80,7 @@ from schemas import (
     WatermarkImageInfo,
     WatermarkStartRequest,
 )
+from time_format import format_iso_timestamp
 
 router = APIRouter()
 
@@ -398,7 +398,7 @@ def list_comfy_process_presets() -> ComfyPresetsResponse:
         presets=[
             ComfyPresetSummary(
                 name=preset.name,
-                modified_at=datetime.fromtimestamp(preset.modified_at, tz=UTC).isoformat(),
+                modified_at=format_iso_timestamp(preset.modified_at),
                 accepts_prompt=preset.accepts_prompt,
                 accepts_seed=preset.accepts_seed,
                 inputs=[

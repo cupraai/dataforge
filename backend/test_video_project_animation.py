@@ -29,7 +29,7 @@ from schemas import (
 from test_video_project_workflow import ffmpeg, generate, render_small, write_still
 from testing_fixtures import TempMediaFolder
 from video_project import probe_source_file, source_from_info
-from video_project_animation import duck_level, ease, keyframe_value
+from video_project_animation import duck_level, ease, keyframe_expression, keyframe_value
 
 RATE = 24
 WIDTH = 320
@@ -430,6 +430,38 @@ class MixTests(unittest.TestCase):
         for at in (0.5, 1.35, 2.0, 2.65, 3.5):
             expected = full * duck_level(spans, 0.25, at)
             self.assertAlmostEqual(rms(sound, at, 0.02), expected, delta=0.02, msg=f"at {at}")
+
+    def test_balanced_keyframe_expression_stays_shallow_and_matches_value_for_200_keys(
+        self,
+    ) -> None:
+        keys = [
+            VideoProjectKeyframe(time=round(i * 0.05, 4), value=round(math.sin(i * 0.3), 4))
+            for i in range(200)
+        ]
+        expr = keyframe_expression(keys, "t")
+        depth = 0
+        max_depth = 0
+        for ch in expr:
+            if ch == "(":
+                depth += 1
+                max_depth = max(max_depth, depth)
+            elif ch == ")":
+                depth -= 1
+        self.assertLessEqual(max_depth, 20)
+
+        def eval_ffmpeg_expr(expression: str, t_val: float) -> float:
+            env = {
+                "__builtins__": {},
+                "t": t_val,
+                "lt": lambda a, b: 1.0 if a < b else 0.0,
+                "_if": lambda cond, yes, no: yes if cond else no,
+                "clip": lambda v, lo, hi: max(lo, min(hi, v)),
+            }
+            return float(eval(expression.replace("if(", "_if("), env))
+
+        for sample_t in (0.0, 0.025, 0.05, 2.525, 4.975, 5.0, 9.95, 12.0):
+            expected = keyframe_value(keys, sample_t, 0.0)
+            self.assertAlmostEqual(eval_ffmpeg_expr(expr, sample_t), expected, places=4)
 
 
 if __name__ == "__main__":

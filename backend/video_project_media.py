@@ -6,6 +6,7 @@ import hashlib
 import os
 import tempfile
 import threading
+import zlib
 from pathlib import Path
 
 from ffmpeg_run import run_ffmpeg
@@ -13,6 +14,7 @@ from thumbnails import (
     PARTIAL_SUFFIX,
     THUMBNAIL_SUFFIX,
     ThumbnailUnavailableError,
+    _prune_thumbnail_cache_periodically,
     get_thumbnail_cache_dir,
 )
 
@@ -31,13 +33,14 @@ TIMELINE_MEDIA_TIMEOUT_SECONDS = 120
 #: Part of the cache key; bump it when either picture is drawn differently.
 TIMELINE_MEDIA_VERSION = 2
 
-_locks_guard = threading.Lock()
-_locks: dict[str, threading.Lock] = {}
+#: Striped lock table so concurrent renders serialize without unbounded memory growth.
+_LOCK_STRIPES = 256
+_locks: tuple[threading.Lock, ...] = tuple(threading.Lock() for _ in range(_LOCK_STRIPES))
 
 
 def _lock_for(key: str) -> threading.Lock:
-    with _locks_guard:
-        return _locks.setdefault(key, threading.Lock())
+    stripe = zlib.crc32(key.encode("utf-8", errors="surrogateescape")) % _LOCK_STRIPES
+    return _locks[stripe]
 
 
 def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_SUFFIX) -> Path:
@@ -70,6 +73,7 @@ def cached_render(destination: Path, build) -> Path:
             os.replace(partial, destination)
         finally:
             partial.unlink(missing_ok=True)
+    _prune_thumbnail_cache_periodically()
     return destination
 
 

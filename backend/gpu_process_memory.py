@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import contextlib
 import ipaddress
+import math
 import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from functools import cache
@@ -90,8 +92,11 @@ def _windows_nvidia_luids() -> set[str]:
     # COM vtable slots: IUnknown 0-2, IDXGIObject 3-6, IDXGIFactory 7-11, EnumAdapters1 12;
     # IDXGIAdapter 7-9, GetDesc1 10.
     release, enum_adapters1, get_desc1 = 2, 12, 10
+    dxgi = ctypes.WinDLL("dxgi")
+    dxgi.CreateDXGIFactory1.argtypes = [ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)]
+    dxgi.CreateDXGIFactory1.restype = ctypes.c_long
     factory = ctypes.c_void_p()
-    if ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) != 0:
+    if dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) != 0:
         return set()
     luids: set[str] = set()
     try:
@@ -145,7 +150,32 @@ def _windows_dedicated_usage() -> dict[str, int]:
 
     pdh_fmt_large = 0x00000400
     pdh_more_data = 0x800007D2
-    pdh = ctypes.windll.pdh
+    pdh = ctypes.WinDLL("pdh")
+    pdh.PdhOpenQueryW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    pdh.PdhOpenQueryW.restype = ctypes.c_long
+    pdh.PdhAddEnglishCounterW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPCWSTR,
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    pdh.PdhAddEnglishCounterW.restype = ctypes.c_long
+    pdh.PdhCollectQueryData.argtypes = [wintypes.HANDLE]
+    pdh.PdhCollectQueryData.restype = ctypes.c_long
+    pdh.PdhGetFormattedCounterArrayW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.c_void_p,
+    ]
+    pdh.PdhGetFormattedCounterArrayW.restype = ctypes.c_long
+    pdh.PdhCloseQuery.argtypes = [wintypes.HANDLE]
+    pdh.PdhCloseQuery.restype = ctypes.c_long
     query = wintypes.HANDLE()
     counter = wintypes.HANDLE()
     if pdh.PdhOpenQueryW(None, None, ctypes.byref(query)) != 0:
@@ -226,9 +256,12 @@ def _nvidia_smi_usage_by_pid() -> dict[int, int] | None:
         pid_text, _, used_text = line.partition(",")
         try:
             pid = int(pid_text.strip())
-            used = int(float(used_text.strip()) * 1024 * 1024)
+            used_mb = float(used_text.strip())
         except ValueError:
             continue
+        if not math.isfinite(used_mb) or used_mb < 0:
+            continue
+        used = int(used_mb * 1024 * 1024)
         by_pid[pid] = by_pid.get(pid, 0) + used
     return by_pid
 
@@ -285,6 +318,7 @@ def service_ports() -> dict[int, str]:
     return ports
 
 
+_cache_lock = threading.Lock()
 _listeners: tuple[float, dict[int, set[int]]] | None = None
 
 
@@ -292,8 +326,9 @@ def _listening_ports() -> dict[int, set[int]]:
     """Listening TCP ports by pid, reread every few seconds."""
     global _listeners
     now = time.monotonic()
-    if _listeners is not None and now - _listeners[0] < _LISTENERS_MAX_AGE_SECONDS:
-        return _listeners[1]
+    with _cache_lock:
+        if _listeners is not None and now - _listeners[0] < _LISTENERS_MAX_AGE_SECONDS:
+            return _listeners[1]
     by_pid: dict[int, set[int]] = {}
     try:
         for connection in psutil.net_connections(kind="tcp"):
@@ -301,7 +336,8 @@ def _listening_ports() -> dict[int, set[int]]:
                 by_pid.setdefault(connection.pid, set()).add(connection.laddr.port)
     except psutil.Error, OSError:
         pass
-    _listeners = (now, by_pid)
+    with _cache_lock:
+        _listeners = (now, by_pid)
     return by_pid
 
 
@@ -338,8 +374,9 @@ _services: dict[int, tuple[float, str, str | None]] = {}
 
 def clear_caches_for_tests() -> None:
     global _listeners
-    _listeners = None
-    _services.clear()
+    with _cache_lock:
+        _listeners = None
+        _services.clear()
 
 
 def gpu_memory_by_process() -> list[GpuProcessMemory] | None:
@@ -357,7 +394,8 @@ def gpu_memory_by_process() -> list[GpuProcessMemory] | None:
     now = time.monotonic()
     processes: list[GpuProcessMemory] = []
     for pid, used in holders:
-        cached = _services.get(pid)
+        with _cache_lock:
+            cached = _services.get(pid)
         if cached is None or now - cached[0] > _SERVICE_MAX_AGE_SECONDS:
             try:
                 process = psutil.Process(pid)
@@ -368,11 +406,14 @@ def gpu_memory_by_process() -> list[GpuProcessMemory] | None:
                 _display_name(process),
                 service_of(process, service_ports(), _listening_ports()),
             )
-            _services[pid] = cached
+            with _cache_lock:
+                _services[pid] = cached
         processes.append(
             GpuProcessMemory(pid=pid, name=cached[1], service=cached[2], used_bytes=used)
         )
     # Forget processes that have let go, so a reused pid is looked up afresh.
-    for pid in _services.keys() - {pid for pid, _ in holders}:
-        del _services[pid]
+    active_pids = {pid for pid, _ in holders}
+    with _cache_lock:
+        for pid in list(_services.keys() - active_pids):
+            _services.pop(pid, None)
     return processes

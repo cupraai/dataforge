@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
+import sys
 import unittest
-from pathlib import Path
-from unittest.mock import patch
+from pathlib import Path, PurePosixPath
+from unittest.mock import Mock, patch
 
 from testing_fixtures import (
     TempMediaFolder,
@@ -276,6 +277,64 @@ class StarredViewSettingsTests(unittest.TestCase):
         self.assertEqual(
             get_gallery_display_settings(folder_path=STARRED_VIEW_KEY).sort, "name-asc"
         )
+
+    def test_starred_contents_preserves_unmounted_posix_drives_and_prunes_mounted_missing(
+        self,
+    ) -> None:
+        from media_stars import all_star_rows, set_star_times
+
+        def clear_stars() -> None:
+            rows = all_star_rows()
+            if rows:
+                set_star_times({row.path: None for row in rows})
+
+        clear_stars()
+        self.addCleanup(clear_stars)
+
+        for platform_name, folder_path in (
+            ("darwin", PurePosixPath("/Volumes/External/set")),
+            ("linux", PurePosixPath("/mnt/nas/set")),
+            ("linux", PurePosixPath("/media/user/usb/set")),
+            ("linux", PurePosixPath("/run/media/user/usb/set")),
+        ):
+            with (
+                self.subTest(platform=platform_name, path=str(folder_path)),
+                patch.object(sys, "platform", platform_name),
+                patch("starred_contents.os.name", "posix"),
+                patch("starred_contents.os.path.ismount", return_value=False),
+                patch.object(PurePosixPath, "exists", create=True, return_value=False),
+                patch(
+                    "starred_contents.Path",
+                    side_effect=lambda raw: Mock(exists=lambda: str(raw) == "/"),
+                ),
+            ):
+                self.assertFalse(starred_contents._posix_volume_is_mounted(folder_path))  # type: ignore[arg-type]
+                self.assertFalse(starred_contents._folder_is_gone(folder_path))  # type: ignore[arg-type]
+
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch("starred_contents.os.name", "posix"),
+            patch(
+                "starred_contents.os.path.ismount",
+                side_effect=lambda p: str(p) == "/Volumes/External",
+            ),
+            patch.object(PurePosixPath, "exists", create=True, return_value=False),
+            patch(
+                "starred_contents.Path",
+                side_effect=lambda raw: Mock(exists=lambda: str(raw) == "/"),
+            ),
+        ):
+            self.assertTrue(
+                starred_contents._folder_is_gone(PurePosixPath("/Volumes/External/deleted_set"))  # type: ignore[arg-type]
+            )
+
+        with TempMediaFolder() as root:
+            missing = root / "unmounted_sub" / "photo.png"
+            set_star_times({missing: 1_700_000_000_000_000})
+            with patch("starred_contents._folder_is_gone", return_value=False):
+                response = starred_contents.build_starred_response()
+            self.assertEqual(response.unavailable_count, 1)
+            self.assertEqual(len(all_star_rows()), 1)
 
 
 if __name__ == "__main__":

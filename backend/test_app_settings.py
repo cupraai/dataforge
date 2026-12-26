@@ -5,6 +5,8 @@ import os
 import unittest
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from app_settings import (
     APP_SETTINGS_KEY,
     InvalidSettingError,
@@ -12,6 +14,7 @@ from app_settings import (
     effective_settings,
     load_saved_settings,
     update_app_settings,
+    validate_url,
 )
 from automation.auto_caption import get_draft_caption_threshold
 from automation.vision import get_image_max_pixels, get_max_video_keyframes
@@ -238,6 +241,39 @@ class GetterTests(unittest.TestCase):
     def test_the_ai_toolkit_url_defaults_to_its_stock_port(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(get_ostris_base_url(), "http://127.0.0.1:8675")
+
+    def test_validate_url_rejects_userinfo_query_and_fragment(self) -> None:
+        for bad in (
+            "http://user:pass@127.0.0.1:8080",
+            "http://127.0.0.1:8080/v1?token=1",
+            "http://127.0.0.1:8080/v1#frag",
+        ):
+            with self.subTest(url=bad), self.assertRaises(ValueError):
+                validate_url(bad)
+
+    def test_fizgig_base_url_must_be_loopback(self) -> None:
+        with self.assertRaises(ValueError):
+            update_app_settings(AppSettingsUpdate(fizgig_base_url="http://192.168.1.50:8000"))
+
+        update_app_settings(AppSettingsUpdate(fizgig_base_url="http://127.0.0.1:8123"))
+        self.assertEqual(effective_settings().fizgig_base_url, "http://127.0.0.1:8123")
+
+    def test_changing_vision_origin_clears_saved_key_and_blocks_env_inheritance(self) -> None:
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "env-secret"}):
+            update_app_settings(
+                AppSettingsUpdate(
+                    vision_base_url="http://127.0.0.1:8080/v1",
+                    vision_api_key="saved-secret",
+                )
+            )
+            self.assertEqual(effective_settings().vision_api_key, "saved-secret")
+
+            update_app_settings(AppSettingsUpdate(vision_base_url="http://127.0.0.1:9999/v1"))
+            self.assertEqual(effective_settings().vision_api_key, "EMPTY")
+
+    def test_app_settings_update_rejects_non_finite_floats(self) -> None:
+        with self.assertRaises(ValidationError):
+            AppSettingsUpdate(thinking_temperature=float("inf"))
 
 
 if __name__ == "__main__":

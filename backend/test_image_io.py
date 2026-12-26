@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
-from image_io import AnimatedImageError, is_animated_webp, refuse_animated_webp
-from testing_fixtures import TempMediaFolder, write_animated_webp
+from image_io import (
+    AnimatedImageError,
+    ImageReadError,
+    is_animated_webp,
+    load_image_for_edit,
+    refuse_animated_webp,
+)
+from testing_fixtures import TempMediaFolder, write_animated_webp, write_image
 
 
 class AnimatedWebpDetectionTests(unittest.TestCase):
@@ -44,6 +51,13 @@ class AnimatedWebpDetectionTests(unittest.TestCase):
         with TempMediaFolder() as root:
             with self.assertRaisesRegex(AnimatedImageError, "Convert it to MP4"):
                 refuse_animated_webp(write_animated_webp(root))
+
+    def test_decompression_bomb_raises_image_read_error(self) -> None:
+        with TempMediaFolder() as root:
+            img = write_image(root, "bomb.png", width=8, height=8)
+            with patch("image_io.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+                with self.assertRaises(ImageReadError):
+                    load_image_for_edit(img)
 
 
 if __name__ == "__main__":

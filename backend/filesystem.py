@@ -15,7 +15,7 @@ from file_trash import delete_empty_dir
 from file_write import retry_while_locked
 from folder_scan import scan_folder
 from media_listing import FolderSummary, summarize_folder_contents
-from path_resolve import resolve_path
+from path_resolve import is_windows_reserved_name, resolve_path
 from posix_volumes import list_posix_volumes
 from schemas import FolderCoverOrder, FolderRoot
 from windows_drives import list_windows_drives
@@ -23,15 +23,6 @@ from windows_drives import list_windows_drives
 _INVALID_FOLDER_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _WINDOWS_DRIVE_ROOT = re.compile(r"^([A-Za-z]:)[\\/]*$")
 _WINDOWS_ABS_PATH = re.compile(r"^[A-Za-z]:[\\/]")
-
-_WINDOWS_RESERVED_NAMES = {
-    "CON",
-    "PRN",
-    "AUX",
-    "NUL",
-    *(f"COM{i}" for i in range(1, 10)),
-    *(f"LPT{i}" for i in range(1, 10)),
-}
 
 
 def get_home_folder() -> Path:
@@ -194,7 +185,7 @@ def sanitize_entry_name(name: str) -> str | None:
     if name != name.strip() or name in {"", ".", ".."} or name.endswith("."):
         return None
 
-    if _INVALID_FOLDER_NAME_RE.search(name) or name.upper() in _WINDOWS_RESERVED_NAMES:
+    if _INVALID_FOLDER_NAME_RE.search(name) or is_windows_reserved_name(name):
         return None
 
     return name
@@ -327,7 +318,7 @@ def _open_with_os_handler(
         subprocess.run(["xdg-open", path], check=True)
     except FileNotFoundError as exc:
         raise error(unavailable) from exc
-    except OSError as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         raise error(f"{failed}: {exc}") from exc
 
 

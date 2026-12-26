@@ -169,8 +169,11 @@ def transfer_media_with_sidecars(
     destination_folder = resolve_path(destination_folder)
     destination_media = destination_folder / source.name
 
-    # An overwrite must not land under a render publishing there.
-    with claim([*media_group_paths(source), destination_media], "move"):
+    # An overwrite must not land under a render or caption edit touching destination sidecars.
+    with claim(
+        [*media_group_paths(source), destination_media, *media_group_paths(destination_media)],
+        "move",
+    ):
         return _transfer_claimed(source, destination_media, mode=mode, overwrite=overwrite)
 
 

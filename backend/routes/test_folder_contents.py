@@ -305,6 +305,25 @@ class FolderContentsEndpointTests(unittest.TestCase):
             )
             self.assertEqual(refused.status_code, 422)
 
+    def test_folder_contents_survive_out_of_range_mtimes(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "ancient.png")
+            real_scan = __import__("folder_scan").scan_folder
+
+            def scan_with_pre_1970(folder: Path):
+                scanned = real_scan(folder)
+                assert scanned is not None
+                for item in scanned.media:
+                    object.__setattr__(item, "mtime", -1e12)
+                    object.__setattr__(item, "ctime", -1e12)
+                return scanned
+
+            with patch("folder_contents.scan_folder", side_effect=scan_with_pre_1970):
+                response = client.get("/api/folders/contents", params={"path": str(root)})
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual([item["name"] for item in response.json()["items"]], ["ancient.png"])
+
 
 if __name__ == "__main__":
     unittest.main()

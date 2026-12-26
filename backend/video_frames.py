@@ -125,7 +125,7 @@ def validate_candidate_media(
         )
         with Image.open(io.BytesIO(result.stdout)) as opened:
             opened.load()
-    except (OSError, subprocess.SubprocessError) as error:
+    except (OSError, subprocess.SubprocessError, Image.DecompressionBombError) as error:
         raise ValueError("The candidate cannot be decoded as playable media") from error
 
 

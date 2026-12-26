@@ -29,7 +29,12 @@ def instruction_file_reaches(folder: Path, job_folder: Path, filename: str) -> b
     return False
 
 
+MAX_INSTRUCTION_FILE_BYTES = 512 * 1024
+
+
 def read_instruction_file(path: Path) -> str:
+    if path.stat().st_size > MAX_INSTRUCTION_FILE_BYTES:
+        raise OSError(f"{path.name} is too large to read")
     return path.read_text(encoding="utf-8-sig")
 
 

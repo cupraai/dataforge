@@ -1,5 +1,4 @@
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -40,6 +39,7 @@ from schemas import (
     ComfyWorkflowPromptsResponse,
     PngWorkflowResponse,
 )
+from time_format import optional_iso_timestamp
 
 router = APIRouter()
 
@@ -150,7 +150,7 @@ def _backup_time(media_path: Path) -> str | None:
         created = stat.st_birthtime
     else:
         created = getattr(stat, "st_birthtime", stat.st_ctime)
-    return datetime.fromtimestamp(created, tz=UTC).isoformat()
+    return optional_iso_timestamp(created)
 
 
 @router.get("/comfy-workflow", response_model=PngWorkflowResponse)

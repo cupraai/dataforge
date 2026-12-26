@@ -53,7 +53,7 @@ def _image_dimensions(path: Path) -> Dimensions:
     try:
         with Image.open(path) as image:
             return _checked(*displayed_size(image))
-    except UnidentifiedImageError, ValueError:
+    except UnidentifiedImageError, ValueError, Image.DecompressionBombError:
         logger.debug("No image dimensions for %s", path, exc_info=True)
         return None
 
@@ -130,7 +130,7 @@ def _find_box(data: bytes, start: int, end: int, box_type: bytes) -> tuple[int, 
 
 
 def _track_dimensions(data: bytes, start: int, end: int) -> Dimensions:
-    """A `tkhd` box's display size, in 16.16 fixed point."""
+    """A `tkhd` box's display size, in 16.16 fixed point, rotated by its display matrix."""
     if start >= end:
         return None
     version = data[start]
@@ -139,8 +139,12 @@ def _track_dimensions(data: bytes, start: int, end: int) -> Dimensions:
     if offset + 8 > end:
         return None
 
+    matrix_offset = offset - 36
+    a, b, _, c, d = struct.unpack(">iiiii", data[matrix_offset : matrix_offset + 20])
     width = struct.unpack(">I", data[offset : offset + 4])[0] >> 16
     height = struct.unpack(">I", data[offset + 4 : offset + 8])[0] >> 16
+    if abs(a) < abs(b) and abs(d) < abs(c):
+        width, height = height, width
     return _checked(width, height)
 
 

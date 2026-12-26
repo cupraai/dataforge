@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import Mock
 
 import httpx
 from openai import OpenAI
 
-from automation.served_model import ServedModel, read_served_model, resolve_thinking
+from automation.served_model import (
+    MAX_PROPS_BYTES,
+    ServedModel,
+    _chat_template,
+    read_served_model,
+    resolve_thinking,
+)
 from chat_template import template_thinking
 
 LEVELED = (
@@ -189,6 +196,15 @@ class ResolveThinkingTests(unittest.TestCase):
 
         self.assertEqual(self._resolve("max", client), "max")
         self.assertEqual(self._resolve("on", client), "on")
+
+    def test_oversized_props_response_is_ignored_without_parsing(self) -> None:
+        response = Mock()
+        response.content = b"x" * (MAX_PROPS_BYTES + 1)
+        response.json.side_effect = AssertionError("json() must not run on oversized /props")
+        fake_client = Mock(base_url="http://127.0.0.1:8080/v1")
+        fake_client.get.return_value = response
+
+        self.assertIsNone(_chat_template(fake_client, "demo", router=False))
 
 
 if __name__ == "__main__":

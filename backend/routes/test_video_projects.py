@@ -9,7 +9,14 @@ from urllib.parse import quote
 from edit_sidecars import backup_path_for
 from ffmpeg_bin import ffmpeg_path
 from routes._test_client import client
-from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image, write_wav
+from schemas import MAX_TIMELINE_SECONDS
+from testing_fixtures import (
+    TempMediaFolder,
+    playable_video_bytes,
+    write_image,
+    write_mp4_video,
+    write_wav,
+)
 from video_project import new_empty_project, save_project
 from video_project_index import known_draft_paths
 from video_project_media import waveform
@@ -253,6 +260,27 @@ class AllProjectsEndpointTests(unittest.TestCase):
 class ExportEndpointTests(unittest.TestCase):
     def test_cancelling_an_unknown_export_is_not_found(self) -> None:
         self.assertEqual(client.post("/api/video-projects/exports/nope/cancel").status_code, 404)
+
+    def test_waveform_filmstrip_and_title_reject_non_finite_and_oversized_params(self) -> None:
+        with TempMediaFolder() as root:
+            clip = write_mp4_video(root, "clip.mp4")
+            over = str(MAX_TIMELINE_SECONDS + 100)
+            for endpoint, params in (
+                ("/api/video-projects/waveform", {"path": str(clip), "duration": "inf"}),
+                ("/api/video-projects/waveform", {"path": str(clip), "start": "nan"}),
+                ("/api/video-projects/waveform", {"path": str(clip), "duration": over}),
+                ("/api/video-projects/filmstrip", {"path": str(clip), "end": "inf"}),
+                ("/api/video-projects/filmstrip", {"path": str(clip), "start": "nan", "end": "1"}),
+                ("/api/video-projects/filmstrip", {"path": str(clip), "end": over}),
+            ):
+                with self.subTest(endpoint=endpoint, params=params):
+                    self.assertEqual(client.get(endpoint, params=params).status_code, 422)
+
+            bad_title = client.get(
+                "/api/video-projects/title",
+                params={"width": "64", "height": "64", "spec": '{"text":"hi","size":Infinity}'},
+            )
+            self.assertEqual(bad_title.status_code, 400)
 
 
 if __name__ == "__main__":

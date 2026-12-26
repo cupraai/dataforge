@@ -1,14 +1,20 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from external.comfy_workflows import (
+    MAX_WORKFLOW_BYTES,
+    ComfyCustomInput,
     ComfyWorkflow,
     ComfyWorkflowError,
+    _coerce_custom_value,
+    _preset_path,
     build_comfy_prompt,
     list_comfy_presets,
     load_comfy_workflow,
@@ -739,6 +745,43 @@ class ModelNodeTests(unittest.TestCase):
     def test_two_untitled_loaders_are_none(self) -> None:
         payload = model_graph(**{"5": node("CheckpointLoaderSimple", {"ckpt_name": "x"})})
         self.assertEqual(parse_t2i(payload).model_nodes, ())
+
+
+class PresetPathAndInputSafetyTests(unittest.TestCase):
+    def test_preset_path_rejects_traversal_drive_relative_reserved_and_nul(self) -> None:
+        for name in ("../outside", "sub/preset", "..", "CON", "C:preset", "D:sub", "a\x00b", "p:s"):
+            with self.subTest(name=name), self.assertRaises(ComfyWorkflowError):
+                _preset_path(name)
+
+    def test_custom_number_rejects_non_finite_floats(self) -> None:
+        spec = ComfyCustomInput(name="scale", node="1", key="value", kind="number", default=1.0)
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bad=bad), self.assertRaises(ComfyWorkflowError):
+                _coerce_custom_value(spec, bad)
+
+    def test_read_preset_text_blocks_bad_utf8_oversized_and_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch("external.comfy_workflows.get_comfy_workflows_dir", return_value=root):
+                bad_utf8 = root / "bad_utf8.json"
+                bad_utf8.write_bytes(b"\xff\xfe\xfd")
+                with self.assertRaises(ComfyWorkflowError):
+                    read_comfy_preset_text("bad_utf8")
+
+                big = root / "huge.json"
+                big.write_bytes(b"{}")
+                fake_stat = os.stat_result(
+                    (0o100644, 0, 0, 1, 0, 0, MAX_WORKFLOW_BYTES + 1, 0, 0, 0)
+                )
+                with patch.object(Path, "stat", return_value=fake_stat):
+                    with self.assertRaisesRegex(ComfyWorkflowError, "too large"):
+                        read_comfy_preset_text("huge")
+
+                linked = root / "linked.json"
+                linked.write_text("{}", encoding="utf-8")
+                with patch.object(Path, "is_symlink", return_value=True):
+                    with self.assertRaises(ComfyWorkflowError):
+                        read_comfy_preset_text("linked")
 
 
 if __name__ == "__main__":

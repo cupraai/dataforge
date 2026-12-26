@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 import httpx
 
-from app_settings import effective_settings
+from app_settings import effective_settings, is_loopback_url
 from external.trainer_port import (
     SAVE_MAX_WAIT_SECONDS,
     STOP_MAX_WAIT_SECONDS,
@@ -21,6 +21,7 @@ from external.trainer_port import (
     TrainerSnapshot,
 )
 from filesystem import path_leaf_name
+from path_resolve import is_unc_path
 from schemas import ExternalJobResponse, ExternalJobStatus
 
 OSTRIS_JOBS_PATH = "/api/jobs"
@@ -202,28 +203,39 @@ def _str_or_none(raw_job: dict[str, Any], key: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _confined_db_candidate(root: Path, configured: Path) -> Path | None:
+    try:
+        resolved_root = root.resolve()
+        candidate = (configured if configured.is_absolute() else root / configured).resolve()
+    except OSError:
+        return None
+    if not candidate.is_relative_to(resolved_root):
+        return None
+    return candidate if candidate.is_file() else None
+
+
 def resolve_sqlite_db_path(raw_job: dict[str, Any]) -> Path | None:
     process_config = _first_process_config(_parse_job_config(raw_job))
     sqlite_path = process_config.get("sqlite_db_path")
     if not isinstance(sqlite_path, str) or not sqlite_path:
         sqlite_path = "./aitk_db.db"
+    if is_unc_path(sqlite_path):
+        return None
 
     configured = Path(sqlite_path)
-    if configured.is_absolute():
-        return configured if configured.exists() else None
-
-    candidates: list[Path] = []
+    roots: list[Path] = []
     training_folder = process_config.get("training_folder")
-    if isinstance(training_folder, str) and training_folder:
-        candidates.append((Path(training_folder).parent / configured).resolve())
+    if isinstance(training_folder, str) and training_folder and not is_unc_path(training_folder):
+        roots.append(Path(training_folder).parent)
 
     toolkit_root = os.environ.get("OSTRIS_TOOLKIT_ROOT")
-    if toolkit_root:
-        candidates.append((Path(toolkit_root) / configured).resolve())
+    if toolkit_root and not is_unc_path(toolkit_root):
+        roots.append(Path(toolkit_root))
 
-    for candidate in candidates:
-        if candidate.exists():
-            return candidate
+    for root in roots:
+        found = _confined_db_candidate(root, configured)
+        if found is not None:
+            return found
 
     return None
 
@@ -239,7 +251,13 @@ def _get_ok(client: httpx.Client, path: str) -> None:
 def _get_dict(client: httpx.Client, path: str, **params: str) -> dict[str, Any]:
     response = client.get(path, params=params) if params else client.get(path)
     response.raise_for_status()
-    payload = response.json()
+    content = getattr(response, "content", None)
+    if isinstance(content, (bytes, bytearray)) and len(content) > 8 * 1024 * 1024:
+        raise ValueError("AI-Toolkit returned an oversized response")
+    try:
+        payload = response.json()
+    except RecursionError as exc:
+        raise ValueError("AI-Toolkit returned deeply nested JSON") from exc
     return payload if isinstance(payload, dict) else {}
 
 
@@ -288,6 +306,10 @@ def wait_for_save_next_step(
         if job is None:
             raise OstrisJobStopError("Ostris job not found while waiting for checkpoint save.")
 
+        status = job.get("status")
+        if isinstance(status, str) and status in TERMINAL_OSTRIS_STATUSES:
+            raise OstrisJobStopError(f"Ostris job ended ({status}) before saving a checkpoint.")
+
         if not _is_checkpoint_save_in_progress(job):
             return job
 
@@ -331,32 +353,43 @@ def wait_for_job_stop(
 
 
 def stop_ostris_job_with_checkpoint(job_id: str) -> dict[str, Any]:
-    with open_ostris_client(OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS) as client:
-        job = fetch_ostris_job(client, job_id)
-        if job is None:
-            raise OstrisJobStopError("Ostris job not found.")
+    try:
+        with open_ostris_client(OSTRIS_STOP_OPERATION_TIMEOUT_SECONDS) as client:
+            job = fetch_ostris_job(client, job_id)
+            if job is None:
+                raise OstrisJobStopError("Ostris job not found.")
 
-        status = job.get("status")
-        if status == "queued":
-            # Nothing trained yet, so no checkpoint to save.
-            mark_ostris_job_stopped(client, job_id)
+            status = job.get("status")
+            if status == "queued":
+                # Nothing trained yet, so no checkpoint to save.
+                mark_ostris_job_stopped(client, job_id)
+                return wait_for_job_stop(client, job_id)
+
+            if status != "running":
+                raise OstrisJobStopError("Only running or queued Ostris jobs can be stopped.")
+
+            if not is_loopback_url(get_ostris_base_url()):
+                raise OstrisJobStopError(
+                    "Stopping a running AI-Toolkit job with a checkpoint requires a local "
+                    "AI-Toolkit server."
+                )
+
+            if not _as_bool(job.get("save_now")):
+                request_save_next_step(client, job_id)
+            wait_for_save_next_step(client, job_id)
+
+            db_path = resolve_sqlite_db_path(job)
+            if db_path is None:
+                raise OstrisJobStopError(
+                    "Could not locate the Ostris SQLite database to request a graceful stop.",
+                )
+
+            request_graceful_stop(db_path, job_id)
             return wait_for_job_stop(client, job_id)
-
-        if status != "running":
-            raise OstrisJobStopError("Only running or queued Ostris jobs can be stopped.")
-
-        if not _as_bool(job.get("save_now")):
-            request_save_next_step(client, job_id)
-        wait_for_save_next_step(client, job_id)
-
-        db_path = resolve_sqlite_db_path(job)
-        if db_path is None:
-            raise OstrisJobStopError(
-                "Could not locate the Ostris SQLite database to request a graceful stop.",
-            )
-
-        request_graceful_stop(db_path, job_id)
-        return wait_for_job_stop(client, job_id)
+    except OstrisJobStopError:
+        raise
+    except (httpx.HTTPError, sqlite3.Error, OSError, ValueError) as exc:
+        raise OstrisJobStopError(f"Failed to stop the Ostris job: {exc}") from exc
 
 
 def _queue_position(raw_job: dict[str, Any]) -> int:

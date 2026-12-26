@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -9,7 +10,14 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import system_specs
-from system_specs import _gpu_from_nvidia_smi, get_system_specs
+from system_specs import (
+    _cpu_name,
+    _gpu_from_nvidia_smi,
+    _json_number,
+    _macos_memory_bytes,
+    get_system_specs,
+    parse_finite_float,
+)
 
 
 class NvidiaSmiGpuTests(unittest.TestCase):
@@ -304,6 +312,28 @@ class SystemMemoryTests(unittest.TestCase):
 
         self.assertEqual(specs.memory_total_bytes, 32 * 1024**3)
         self.assertEqual(specs.memory_used_bytes, 8 * 1024**3)
+
+    def test_handles_na_vram_non_finite_numbers_and_macos_subprocess_failures(self) -> None:
+        completed = MagicMock(
+            returncode=0, stdout="RTX Demo, [N/A], [N/A], [N/A], 40, 10, 200, 30\n"
+        )
+        with patch("system_specs.subprocess.run", return_value=completed):
+            self.assertIsNone(_gpu_from_nvidia_smi())
+        self.assertIsNone(_json_number(float("nan")))
+        self.assertIsNone(parse_finite_float("inf"))
+
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch("system_specs.subprocess.check_output", side_effect=FileNotFoundError("no bin")),
+        ):
+            self.assertEqual(_macos_memory_bytes(), (0, 0))
+            self.assertIsInstance(_cpu_name(), str)
+
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch("system_specs.subprocess.check_output", side_effect=TimeoutError("hung")),
+        ):
+            self.assertEqual(_macos_memory_bytes(), (0, 0))
 
 
 if __name__ == "__main__":

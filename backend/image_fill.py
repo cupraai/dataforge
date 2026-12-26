@@ -58,6 +58,9 @@ _RESULT_META = "fill.json"
 _RESULT_GENERATED = "generated.png"
 _RESULT_BLEND = "blend.png"
 _RESULT_OWNER = "owner.json"
+_MAX_ARCHIVE_ENTRIES = 256
+_MAX_ARCHIVE_META_BYTES = 64 * 1024
+_MAX_ARCHIVE_IMAGE_BYTES = 128 * 1024 * 1024
 
 FILL_RESULTS_ENV = "DATAFORGE_FILL_RESULTS"
 
@@ -352,7 +355,7 @@ def load_result(media: Path, fill_id: str) -> FillAsset | None:
             (folder / _RESULT_GENERATED).read_bytes(),
             (folder / _RESULT_BLEND).read_bytes(),
         )
-    except OSError, ValueError, UnidentifiedImageError:
+    except OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError:
         return None
 
 
@@ -389,6 +392,14 @@ def _archive_names(fill_id: str) -> tuple[str, str, str]:
     )
 
 
+def _read_zip_member(archive: zipfile.ZipFile, name: str, limit: int) -> bytes:
+    with archive.open(name) as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Archive member {name} exceeds size limit")
+    return data
+
+
 def _read_archive(media: Path) -> dict[str, FillAsset]:
     path = fill_assets_path(media)
     if not path.is_file():
@@ -396,7 +407,11 @@ def _read_archive(media: Path) -> dict[str, FillAsset]:
     assets: dict[str, FillAsset] = {}
     try:
         with zipfile.ZipFile(path) as archive:
-            names = set(archive.namelist())
+            raw_names = archive.namelist()
+            if len(raw_names) > _MAX_ARCHIVE_ENTRIES:
+                logger.warning("Ignoring fill archive %s with too many entries", path.name)
+                return {}
+            names = set(raw_names)
             for name in names:
                 fill_id, _, leaf = name.partition("/")
                 if leaf != _RESULT_META:
@@ -406,9 +421,16 @@ def _read_archive(media: Path) -> dict[str, FillAsset]:
                     continue
                 try:
                     asset = _asset_from(
-                        archive.read(meta), archive.read(generated), archive.read(blend)
+                        _read_zip_member(archive, meta, _MAX_ARCHIVE_META_BYTES),
+                        _read_zip_member(archive, generated, _MAX_ARCHIVE_IMAGE_BYTES),
+                        _read_zip_member(archive, blend, _MAX_ARCHIVE_IMAGE_BYTES),
                     )
-                except ValueError, UnidentifiedImageError, OSError:
+                except (
+                    ValueError,
+                    UnidentifiedImageError,
+                    Image.DecompressionBombError,
+                    OSError,
+                ):
                     logger.warning("Skipping an unreadable fill in %s", path.name, exc_info=True)
                     continue
                 assets[asset.fill.id] = asset

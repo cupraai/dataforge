@@ -53,6 +53,12 @@ class OutOfRangeNumberTests(unittest.TestCase):
                 self.assertIsNone(resolution_selector("1:1 (Square)", megapixels, 64))
         self.assertIsNone(resolution_selector("1:1 (Square)", 1.0, float("nan")))
 
+    def test_blocks_huge_nested_complex_and_oversized_expressions(self) -> None:
+        self.assertIsNone(math_expression("a ** b", {"a": 10, "b": 100000}))
+        self.assertIsNone(math_expression("pow(pow(2, 100), 100)", {}))
+        self.assertIsNone(math_expression("(-1) ** 0.5", {}))
+        self.assertIsNone(math_expression("1+" * 1200 + "1", {}))
+
 
 if __name__ == "__main__":
     unittest.main()

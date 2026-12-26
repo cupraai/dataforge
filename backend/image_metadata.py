@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import struct
 from contextlib import suppress
 from pathlib import Path
 
@@ -25,10 +26,13 @@ def _upright_exif(raw: object) -> bytes:
     """Re-serialized without Orientation; the stale thumbnail of the old pixels goes too."""
     if not isinstance(raw, bytes) or not raw:
         return b""
-    exif = Image.Exif()
-    exif.load(raw)
-    exif.pop(_ORIENTATION_TAG, None)
-    return exif.tobytes() if len(exif) else b""
+    try:
+        exif = Image.Exif()
+        exif.load(raw)
+        exif.pop(_ORIENTATION_TAG, None)
+        return exif.tobytes() if len(exif) else b""
+    except SyntaxError, ValueError, OSError, struct.error, ZeroDivisionError:
+        return b""
 
 
 def _upright_xmp(xmp: bytes) -> bytes:
@@ -64,7 +68,7 @@ def read_image_metadata(path: Path) -> ImageMetadata:
         with Image.open(path) as opened:
             info = dict(opened.info)
     # UnidentifiedImageError is an OSError.
-    except OSError as exc:
+    except (OSError, Image.DecompressionBombError) as exc:
         raise ImageReadError(str(exc)) from exc
 
     xmp = info.get("xmp")

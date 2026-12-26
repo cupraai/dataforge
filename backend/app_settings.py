@@ -80,11 +80,34 @@ class EffectiveSettings(BaseModel):
 SETTING_DEFAULTS = EffectiveSettings()
 
 
+LOOPBACK_URL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def url_origin(url: str) -> tuple[str, str, int] | None:
+    parts = urlsplit(url.strip())
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        return None
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    default_port = 443 if parts.scheme == "https" else 80
+    return (parts.scheme.lower(), parts.hostname.lower(), port or default_port)
+
+
+def is_loopback_url(url: str) -> bool:
+    return (urlsplit(url.strip()).hostname or "").lower() in LOOPBACK_URL_HOSTS
+
+
 def validate_url(value: str) -> str:
     candidate = value.strip()
     parts = urlsplit(candidate)
     if parts.scheme not in {"http", "https"} or not parts.hostname:
         raise ValueError("must be an http:// or https:// URL with a host")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("must not include credentials")
+    if parts.query or parts.fragment:
+        raise ValueError("must not include a query string or fragment")
     try:
         port = parts.port
     except ValueError:
@@ -92,6 +115,13 @@ def validate_url(value: str) -> str:
     if port == 0:
         raise ValueError("must use a port from 1 to 65535")
     return candidate.rstrip("/")
+
+
+def _validate_local_url(value: str) -> str:
+    candidate = validate_url(value)
+    if not is_loopback_url(candidate):
+        raise ValueError("must point to this computer (localhost, 127.0.0.1, or ::1)")
+    return candidate
 
 
 def _model_id(value: str) -> str:
@@ -151,23 +181,23 @@ _RULES: dict[str, _Rule] = {
     "vision_base_url": _Rule("Vision server URL", "OPENAI_API_BASE_URL", validate_url),
     "vision_api_key": _Rule("API key", "OPENAI_API_KEY", _api_key),
     "vision_model": _Rule("Vision model", "OPENAI_MODEL", _model_id),
-    "vision_max_tokens": _Rule("Max tokens", "OPENAI_MAX_TOKENS", _Range(1)),
-    "vision_top_k": _Rule("Top-k", "OPENAI_TOP_K", _Range(0)),
+    "vision_max_tokens": _Rule("Max tokens", "OPENAI_MAX_TOKENS", _Range(1, 1_000_000)),
+    "vision_top_k": _Rule("Top-k", "OPENAI_TOP_K", _Range(0, 100_000)),
     "draft_caption_threshold": _Rule(
-        "Draft caption threshold", "DRAFT_CAPTION_THRESHOLD", _Range(1)
+        "Draft caption threshold", "DRAFT_CAPTION_THRESHOLD", _Range(1, 100_000)
     ),
     **_sampling_rules("thinking", "Thinking"),
     **_sampling_rules("instruct", "Thinking off"),
-    "image_max_pixels": _Rule("Image pixel budget", "IMAGE_MAX_PIXELS", _Range(1)),
+    "image_max_pixels": _Rule("Image pixel budget", "IMAGE_MAX_PIXELS", _Range(1, 100_000_000)),
     "video_keyframes_per_second": _Rule(
-        "Keyframes per second", "VIDEO_KEYFRAMES_PER_SECOND", _Range(1)
+        "Keyframes per second", "VIDEO_KEYFRAMES_PER_SECOND", _Range(1, 60)
     ),
-    "video_max_keyframes": _Rule("Max keyframes", "VIDEO_MAX_KEYFRAMES", _Range(1)),
+    "video_max_keyframes": _Rule("Max keyframes", "VIDEO_MAX_KEYFRAMES", _Range(1, 1000)),
     "video_frame_max_pixels": _Rule(
-        "Frame pixel budget, short clips", "VIDEO_FRAME_MAX_PIXELS", _Range(1)
+        "Frame pixel budget, short clips", "VIDEO_FRAME_MAX_PIXELS", _Range(1, 100_000_000)
     ),
     "video_frame_min_pixels": _Rule(
-        "Frame pixel budget, long clips", "VIDEO_FRAME_MIN_PIXELS", _Range(1)
+        "Frame pixel budget, long clips", "VIDEO_FRAME_MIN_PIXELS", _Range(1, 100_000_000)
     ),
     "comfy_base_url": _Rule("ComfyUI URL", "COMFY_BASE_URL", validate_url),
     "fill_diffusion_model": _Rule("Fill diffusion model", "COMFY_FILL_DIFFUSION_MODEL", _model_id),
@@ -177,13 +207,13 @@ _RULES: dict[str, _Rule] = {
     "fill_quality_steps": _Rule("Fill Quality steps", "COMFY_FILL_QUALITY_STEPS", _Range(1, 100)),
     "fill_quality_cfg": _Rule("Fill Quality CFG", "COMFY_FILL_QUALITY_CFG", _Range(1, 10)),
     "ai_toolkit_base_url": _Rule("AI-Toolkit URL", "OSTRIS_BASE_URL", validate_url),
-    "fizgig_base_url": _Rule("Fizgig URL", "FIZGIG_BASE_URL", validate_url),
+    "fizgig_base_url": _Rule("Fizgig URL", "FIZGIG_BASE_URL", _validate_local_url),
     "thumbnail_cache_max_mb": _Rule(
-        "Thumbnail cache limit", "DATAFORGE_THUMBNAIL_CACHE_MAX_MB", _Range(0)
+        "Thumbnail cache limit", "DATAFORGE_THUMBNAIL_CACHE_MAX_MB", _Range(0, 1_048_576)
     ),
-    "job_history_days": _Rule("Job history", "DATAFORGE_JOB_HISTORY_DAYS", _Range(0)),
+    "job_history_days": _Rule("Job history", "DATAFORGE_JOB_HISTORY_DAYS", _Range(0, 36_500)),
     "notification_history_days": _Rule(
-        "Notification history", "DATAFORGE_NOTIFICATION_HISTORY_DAYS", _Range(0)
+        "Notification history", "DATAFORGE_NOTIFICATION_HISTORY_DAYS", _Range(0, 36_500)
     ),
 }
 
@@ -225,17 +255,36 @@ def _fallback(key: str) -> tuple[Any, FallbackSource]:
     return getattr(SETTING_DEFAULTS, key), "default"
 
 
+def _vision_key_fallback(saved: dict[str, Any]) -> tuple[Any, FallbackSource]:
+    """Never forward an env API key when the saved vision URL points to another origin."""
+    fallback_url = _fallback("vision_base_url")[0]
+    effective_url = saved.get("vision_base_url", fallback_url)
+    if url_origin(effective_url) != url_origin(fallback_url):
+        return NO_API_KEY, "default"
+    return _fallback("vision_api_key")
+
+
 def effective_settings() -> EffectiveSettings:
-    return EffectiveSettings.model_construct(
-        **{key: _saved[key] if key in _saved else _fallback(key)[0] for key in _RULES}
-    )
+    saved = _saved
+    values: dict[str, Any] = {}
+    for key in _RULES:
+        if key in saved:
+            values[key] = saved[key]
+        elif key == "vision_api_key":
+            values[key] = _vision_key_fallback(saved)[0]
+        else:
+            values[key] = _fallback(key)[0]
+    return EffectiveSettings.model_construct(**values)
 
 
 def _state(key: str) -> TextSettingState | NumberSettingState | SecretSettingState:
     rule = _RULES[key]
-    fallback, fallback_source = _fallback(key)
-    value = _saved.get(key, fallback)
-    source = "saved" if key in _saved else fallback_source
+    saved = _saved
+    fallback, fallback_source = (
+        _vision_key_fallback(saved) if key == "vision_api_key" else _fallback(key)
+    )
+    value = saved.get(key, fallback)
+    source = "saved" if key in saved else fallback_source
     if key == "vision_api_key":
         return SecretSettingState(
             is_set=value != NO_API_KEY, source=source, fallback_source=fallback_source
@@ -272,5 +321,13 @@ def update_app_settings(update: AppSettingsUpdate) -> AppSettingsResponse:
     global _saved
     changes = _validated_changes(update)
     with _write_lock:
-        _saved = _checked(_store.save(_store.get().model_copy(update=changes)))
+        current = _store.get()
+        if "vision_base_url" in changes and changes.get("vision_api_key") is None:
+            fallback_url = _fallback("vision_base_url")[0]
+            old_url = current.vision_base_url or fallback_url
+            new_url = changes["vision_base_url"] or fallback_url
+            if url_origin(old_url) != url_origin(new_url):
+                # Do not send the old server's saved key to a different origin.
+                changes["vision_api_key"] = None
+        _saved = _checked(_store.save(current.model_copy(update=changes)))
     return describe_app_settings()

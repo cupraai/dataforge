@@ -367,6 +367,18 @@ class GifFileHandleTests(unittest.TestCase):
             media.unlink()
             self.assertFalse(media.exists())
 
+    def test_decompression_bomb_is_ignored_cleanly(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_gif(root, frames=2)
+            with (
+                patch(
+                    "animation_frames.Image.open", side_effect=Image.DecompressionBombError("bomb")
+                ),
+                self.assertLogs("animation_frames", level="WARNING"),
+            ):
+                self.assertIsNone(animation_frame_count(media))
+                self.assertIsNone(extract_animation_first_frame(media))
+
 
 if __name__ == "__main__":
     unittest.main()

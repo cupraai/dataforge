@@ -7,6 +7,7 @@ isolate_test_database()
 import unittest
 
 from caption_rules import (
+    MAX_RULES_BYTES,
     STARTER_CAPTION_RULES,
     CaptionRuleChecker,
     cap_rule_findings,
@@ -200,6 +201,21 @@ class CapRuleFindingsTests(unittest.TestCase):
         self.assertEqual(len(capped), MAX_RULE_FINDINGS)
         self.assertEqual(capped[:-1], findings[: MAX_RULE_FINDINGS - 1])
         self.assertEqual(capped[-1], "And 4 more rule hits.")
+
+    def test_rejects_yaml_aliases_int_keys_deep_nesting_and_oversized_rules(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_caption_rules("a: &a [1, 2]\nb: *a\n")
+        with self.assertRaises(ValueError):
+            parse_caption_rules("123: value\n")
+        with self.assertRaises(ValueError):
+            parse_caption_rules("a:\n" + "  " * 500 + "b: 1\n")
+        with self.assertRaisesRegex(ValueError, "too large"):
+            parse_caption_rules("trigger: x\n" + " " * (MAX_RULES_BYTES + 10))
+
+        rules = parse_caption_rules("repeated_phrases: 2\n")
+        long_text = " ".join(f"word{i}" for i in range(400)) + " red fox jumps red fox jumps"
+        findings = CaptionRuleChecker(rules).check(long_text)
+        self.assertTrue(any("red fox" in finding for finding in findings))
 
 
 if __name__ == "__main__":

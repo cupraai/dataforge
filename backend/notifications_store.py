@@ -62,33 +62,39 @@ def insert_notification(
     now = datetime.now(tz=UTC).isoformat()
 
     with get_connection() as conn:
-        newest = conn.execute(
-            f"SELECT {_COLUMNS} FROM notifications {_NEWEST_FIRST} LIMIT 1"
-        ).fetchone()
+        # Acquire the write lock upfront so concurrent inserts wait instead of failing SQLITE_BUSY.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            newest = conn.execute(
+                f"SELECT {_COLUMNS} FROM notifications {_NEWEST_FIRST} LIMIT 1"
+            ).fetchone()
 
-        if newest is not None and _collapses_into(newest, message, variant, source):
-            row_id = str(newest[0])
-            conn.execute(
-                "UPDATE notifications SET count = count + 1, created_at = ?, read_at = NULL"
-                " WHERE id = ?",
-                (now, row_id),
-            )
-        else:
-            row_id = uuid.uuid4().hex
-            conn.execute(
-                f"INSERT INTO notifications ({_COLUMNS}) VALUES ({_PLACEHOLDERS})",
-                (row_id, message, variant, source, job_id, 1, now, None),
-            )
-            conn.execute(
-                f"DELETE FROM notifications WHERE id NOT IN"
-                f" (SELECT id FROM notifications {_NEWEST_FIRST} LIMIT ?)",
-                (MAX_NOTIFICATIONS,),
-            )
+            if newest is not None and _collapses_into(newest, message, variant, source):
+                row_id = str(newest[0])
+                conn.execute(
+                    "UPDATE notifications SET count = count + 1, created_at = ?, read_at = NULL"
+                    " WHERE id = ?",
+                    (now, row_id),
+                )
+            else:
+                row_id = uuid.uuid4().hex
+                conn.execute(
+                    f"INSERT INTO notifications ({_COLUMNS}) VALUES ({_PLACEHOLDERS})",
+                    (row_id, message, variant, source, job_id, 1, now, None),
+                )
+                conn.execute(
+                    f"DELETE FROM notifications WHERE id NOT IN"
+                    f" (SELECT id FROM notifications {_NEWEST_FIRST} LIMIT ?)",
+                    (MAX_NOTIFICATIONS,),
+                )
 
-        row = conn.execute(
-            f"SELECT {_COLUMNS} FROM notifications WHERE id = ?", (row_id,)
-        ).fetchone()
-        conn.commit()
+            row = conn.execute(
+                f"SELECT {_COLUMNS} FROM notifications WHERE id = ?", (row_id,)
+            ).fetchone()
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
     return _row_to_dict(row)
 

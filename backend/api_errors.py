@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import math
+from typing import Any
+
 from fastapi import HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from schemas import ApiErrorCode, ApiErrorResponse
@@ -22,6 +27,26 @@ class ConflictError(Exception):
 
 def folder_not_found() -> ApiError:
     return ApiError(404, "folder_not_found", "Folder not found")
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float):
+        return value if math.isfinite(value) else str(value)
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+async def validation_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """FastAPI's default 422 handler crashes when ``input`` echoes a non-finite float."""
+    if not isinstance(exc, RequestValidationError):
+        raise exc
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+    )
 
 
 async def api_error_handler(_request: Request, exc: Exception) -> JSONResponse:

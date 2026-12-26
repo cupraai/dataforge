@@ -29,5 +29,8 @@ def prune_history() -> None:
 
 async def run_history_retention() -> None:
     while True:
-        await asyncio.to_thread(prune_history)
+        try:
+            await asyncio.to_thread(prune_history)
+        except Exception:
+            logger.warning("History retention prune failed", exc_info=True)
         await asyncio.sleep(RETENTION_INTERVAL_SECONDS)

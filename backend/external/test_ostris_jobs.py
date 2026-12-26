@@ -12,6 +12,8 @@ from unittest.mock import Mock, patch
 import httpx
 
 from external.ostris_jobs import (
+    OstrisJobStopError,
+    _get_dict,
     _ostris_job_path,
     fetch_active_ostris_jobs,
     normalize_ostris_job,
@@ -375,3 +377,59 @@ class StopOstrisJobTests(unittest.TestCase):
         requested = [str(call.args[0]) for call in client.get.call_args_list if call.args]
         self.assertTrue(any(url.endswith("/mark_stopped") for url in requested))
         self.assertFalse(any(url.endswith("/save_now") for url in requested))
+
+    def test_resolve_sqlite_db_path_rejects_unc_and_outside_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            training = root / "output"
+            training.mkdir()
+            inside_db = root / "aitk_db.db"
+            inside_db.write_bytes(b"")
+            outside = root.parent / "other_ostris_test.db"
+            outside.write_bytes(b"")
+            try:
+
+                def job_with_db(db_path: str) -> dict[str, str]:
+                    return {
+                        "job_config": json.dumps(
+                            {
+                                "config": {
+                                    "process": [
+                                        {
+                                            "training_folder": str(training),
+                                            "sqlite_db_path": db_path,
+                                        }
+                                    ]
+                                }
+                            }
+                        )
+                    }
+
+                self.assertIsNone(resolve_sqlite_db_path(job_with_db(r"\\server\share\aitk.db")))
+                self.assertIsNone(resolve_sqlite_db_path(job_with_db(str(outside))))
+                self.assertIsNone(resolve_sqlite_db_path(job_with_db("../escape.db")))
+                self.assertEqual(
+                    resolve_sqlite_db_path(job_with_db("./aitk_db.db")), inside_db.resolve()
+                )
+            finally:
+                outside.unlink(missing_ok=True)
+
+    def test_wait_for_save_fails_fast_on_terminal_status(self) -> None:
+        response = Mock()
+        response.content = b'{"status":"error","info":"boom"}'
+        response.json.return_value = {"status": "error", "info": "boom"}
+        client = Mock()
+        client.get.return_value = response
+
+        with self.assertRaises(OstrisJobStopError):
+            wait_for_save_next_step(client, "job-1", poll_interval_seconds=0, max_wait_seconds=5)
+
+    def test_job_path_quotes_traversal_and_get_dict_bounds_response_size(self) -> None:
+        self.assertEqual(_ostris_job_path("../other?x=1"), "/api/jobs/..%2Fother%3Fx%3D1")
+
+        oversized = Mock()
+        oversized.content = b"{" + b" " * (8 * 1024 * 1024 + 5) + b"}"
+        client = Mock()
+        client.get.return_value = oversized
+        with self.assertRaisesRegex(ValueError, "oversized"):
+            _get_dict(client, "/api/jobs")

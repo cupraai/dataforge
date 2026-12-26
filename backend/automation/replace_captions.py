@@ -3,10 +3,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from pathlib import Path
+from time import monotonic
 
 import regex
 
-from automation.backup_captions import back_up_caption, caption_backup_dir
+from automation.backup_captions import back_up_caption, ensure_backup_dir
 from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
 from automation.selection import filter_media_list, list_folder_media, require_folder
 from captions import (
@@ -26,10 +27,12 @@ from ideogram_caption import (
     map_ideogram_prose,
     with_ideogram_prose,
 )
+from media_claims import MediaBusyError
 
 REPLACE_MODES = ("replace", "prepend", "append")
 
 DEFAULT_MODE = "replace"
+PREVIEW_BUDGET_SECONDS = 10.0
 
 CaptionReplacer = Callable[[str], str | None]
 
@@ -89,7 +92,12 @@ def _keeping_ideogram_json(replacer: CaptionReplacer, *, every_field: bool) -> C
         if not is_ideogram_caption(text):
             return replacer(text)
         if every_field:
-            return _changed(text, map_ideogram_prose(text, lambda value: replacer(value) or value))
+            return _changed(
+                text,
+                map_ideogram_prose(
+                    text, lambda value: value if (replaced := replacer(value)) is None else replaced
+                ),
+            )
         description = next(
             (s.value for s in ideogram_prose_strings(text) if s.path == (DESCRIPTION_KEY,)), None
         )
@@ -215,8 +223,13 @@ def preview_caption_replacements(
     matched = 0
     matched_paths: list[str] = []
     samples: list[dict[str, str]] = []
+    deadline = monotonic() + PREVIEW_BUDGET_SECONDS
 
     for target in targets:
+        if monotonic() > deadline:
+            raise PatternTooSlowError(
+                "The preview took too long to evaluate. Simplify the pattern and try again."
+            )
         text = load_reference_caption(target.primary).text
         if text is None:
             continue
@@ -262,12 +275,14 @@ def run_replace_captions_job(
     )
     media_files = filter_media_list(list_replace_captions_media(folder), selected_paths)
 
-    backup_dir = caption_backup_dir(folder)
-    if backup:
+    backup_dir = ensure_backup_dir(folder) if backup else None
+
+    def backup_before_write(caption_path: Path) -> None:
+        assert backup_dir is not None
         try:
-            backup_dir.mkdir(exist_ok=True)
+            back_up_caption(caption_path, backup_dir)
         except OSError as exc:
-            raise ValueError(f"Could not create the {backup_dir.name} folder: {exc}") from exc
+            raise OSError(f"Could not back up the caption: {exc}") from exc
 
     def process(target: CaptionTarget) -> FileOutcome:
         reference = load_reference_caption(target.primary)
@@ -292,14 +307,15 @@ def run_replace_captions_job(
         if edited is None:
             return FileOutcome.counted("skipped", "No match")
 
-        if backup:
-            try:
-                back_up_caption(target.caption, backup_dir)
-            except OSError as exc:
-                return FileOutcome.counted("write_error", f"Could not back up the caption: {exc}")
-
         try:
-            save_caption_undoably(target.primary, edited, base_revision=reference.revision)
+            save_caption_undoably(
+                target.primary,
+                edited,
+                base_revision=reference.revision,
+                before_write=backup_before_write if backup_dir is not None else None,
+            )
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
         except Exception as exc:
@@ -315,6 +331,7 @@ def run_replace_captions_job(
             "success": 0,
             "skipped": 0,
             "no_caption": 0,
+            "busy": 0,
             "read_error": 0,
             "write_error": 0,
             PATTERN_ERROR: 0,
@@ -328,6 +345,7 @@ def run_replace_captions_job(
             "success",
             "skipped",
             "no_caption",
+            "busy",
             "read_error",
             "write_error",
             PATTERN_ERROR,

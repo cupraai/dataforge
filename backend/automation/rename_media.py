@@ -18,12 +18,13 @@ from media_rename import (
     check_rename_conflicts,
     rename_media_group,
 )
-from path_resolve import resolve_path
+from path_resolve import is_plain_filename, resolve_path
 
 logger = logging.getLogger(__name__)
 
 #: The plan, written before the first rename, so a restart can put every name back.
 RENAME_JOURNAL_NAME = f"{RENAME_TEMP_PREFIX}journal.json"
+MAX_RENAME_JOURNAL_BYTES = 16 * 1024 * 1024
 
 #: (original, temporary, target) media paths of one file.
 type RenameEntry = tuple[Path, Path, Path]
@@ -35,38 +36,58 @@ class _RenameJournal(BaseModel):
     entries: list[tuple[str, str, str]]
 
 
+def _validated_journal_path(folder: Path, root: Path, name: str) -> Path:
+    if not is_plain_filename(name):
+        raise ValueError(f"Invalid file name in rename journal: {name!r}")
+    candidate = folder / name
+    if candidate.is_symlink():
+        raise ValueError(f"Rename journal cannot target a symlink: {name!r}")
+    if candidate.resolve(strict=False).parent != root:
+        raise ValueError(f"Rename journal path escapes folder: {name!r}")
+    return candidate
+
+
 def _write_journal(folder: Path, entries: list[RenameEntry], phase: Literal[1, 2]) -> None:
     names = [(original.name, temp.name, target.name) for original, temp, target in entries]
     journal = _RenameJournal(phase=phase, entries=names)
     write_text_atomic(folder / RENAME_JOURNAL_NAME, journal.model_dump_json(indent=2))
 
 
-def _close_journal(folder: Path, entries: list[RenameEntry]) -> None:
-    """Kept while a temporary name is left, so the next attempt can still restore it."""
-    if not any(temp.exists() for _original, temp, _target in entries):
+def _close_journal(folder: Path, entries: list[RenameEntry], *, complete: bool = True) -> None:
+    """Kept while a temporary name or partial phase-2 rollback remains."""
+    if complete and not any(temp.exists() for _original, temp, _target in entries):
         (folder / RENAME_JOURNAL_NAME).unlink(missing_ok=True)
 
 
 def restore_interrupted_rename(folder: Path) -> None:
     """Put back every name a rename moved before the server died; nothing without a journal."""
     path = folder / RENAME_JOURNAL_NAME
+    if path.is_symlink():
+        raise ValueError(f"Cannot read {path.name}: rename journal cannot be a symlink")
     try:
+        if path.stat().st_size > MAX_RENAME_JOURNAL_BYTES:
+            raise ValueError(f"Cannot read {path.name}: rename journal is too large")
         journal = _RenameJournal.model_validate_json(path.read_bytes())
     except FileNotFoundError:
         return
     except (OSError, ValidationError) as exc:
         raise ValueError(f"Cannot read {path.name} to undo an interrupted rename: {exc}") from exc
 
+    root = folder.resolve()
     entries = [
-        (folder / original, folder / temp, folder / target)
+        (
+            _validated_journal_path(folder, root, original),
+            _validated_journal_path(folder, root, temp),
+            _validated_journal_path(folder, root, target),
+        )
         for original, temp, target in journal.entries
     ]
     with claim([path for entry in entries for path in entry], "rename"):
         logger.warning("Restoring the names an interrupted rename in %s changed", folder)
-        if journal.phase == 2:
-            _undo_second_pass(folder, entries)
-        _rollback_temp_entries(entries)
-        _close_journal(folder, entries)
+        phase2_undone = True if journal.phase == 1 else _undo_second_pass(folder, entries)
+        if phase2_undone:
+            _rollback_temp_entries(entries)
+        _close_journal(folder, entries, complete=phase2_undone)
 
 
 _INVALID_STEM_PATTERN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -176,7 +197,7 @@ def _rollback_temp_entries(temp_entries: list[RenameEntry]) -> None:
             logger.exception("Failed to restore %s; it is left as %s", original_media, temp_media)
 
 
-def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry]) -> None:
+def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry]) -> bool:
     """Every target back to its temporary name, then the journal says so."""
     # Only a target that took its temporary name's place: no original is back yet.
     for original_media, temp_media, target_media in reversed(temp_entries):
@@ -186,13 +207,17 @@ def _undo_second_pass(folder: Path, temp_entries: list[RenameEntry]) -> None:
             rename_media_group(target_media, temp_media)
         except OSError:
             logger.exception("Failed to restore %s; it is left as %s", original_media, target_media)
-    if all(temp.exists() for _original, temp, _target in temp_entries):
+    undone = all(temp.exists() for _original, temp, _target in temp_entries)
+    if undone:
         _write_journal(folder, temp_entries, phase=1)
+    return undone
 
 
-def _rollback_after_phase2_failure(folder: Path, temp_entries: list[RenameEntry]) -> None:
-    _undo_second_pass(folder, temp_entries)
-    _rollback_temp_entries(temp_entries)
+def _rollback_after_phase2_failure(folder: Path, temp_entries: list[RenameEntry]) -> bool:
+    undone = _undo_second_pass(folder, temp_entries)
+    if undone:
+        _rollback_temp_entries(temp_entries)
+    return undone
 
 
 def run_rename_media_job(
@@ -238,12 +263,18 @@ def run_rename_media_job(
     ]
     with claim(claimed, "rename"):
         _write_journal(folder, planned, phase=1)
+        journal_complete = [True]
         try:
             return _rename_planned(
-                folder, planned, stats=stats, on_progress=on_progress, should_cancel=should_cancel
+                folder,
+                planned,
+                stats=stats,
+                on_progress=on_progress,
+                should_cancel=should_cancel,
+                journal_complete=journal_complete,
             )
         finally:
-            _close_journal(folder, planned)
+            _close_journal(folder, planned, complete=journal_complete[0])
 
 
 def _rename_planned(
@@ -253,6 +284,7 @@ def _rename_planned(
     stats: dict[str, int],
     on_progress: ProgressCallback | None,
     should_cancel: ShouldCancel | None,
+    journal_complete: list[bool],
 ) -> dict[str, object]:
     """Every source to a temporary name, then to its target."""
     total = len(planned)
@@ -310,7 +342,7 @@ def _rename_planned(
     for index, (original_media, temp_media, target_media) in enumerate(temp_entries, start=1):
         if should_cancel and should_cancel():
             stats["cancelled"] = total - index + 1
-            _rollback_after_phase2_failure(folder, temp_entries)
+            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries)
             break
 
         result: dict[str, object] = {
@@ -329,7 +361,7 @@ def _rename_planned(
             result["path"] = str(original_media)
             result["name"] = original_media.name
             file_results.append(result)
-            _rollback_after_phase2_failure(folder, temp_entries)
+            journal_complete[0] = _rollback_after_phase2_failure(folder, temp_entries)
             if on_progress:
                 on_progress(
                     str(temp_media),

@@ -44,6 +44,8 @@ class CaptionRead(NamedTuple):
 
 NO_CAPTION_FILE = CaptionRead("none", None, None, None)
 _INACCESSIBLE = CaptionRead("unreadable", None, None, "access")
+MAX_CAPTION_FILE_BYTES = 10 * 1024 * 1024
+MAX_ISSUE_FILE_BYTES = 2 * 1024 * 1024
 
 
 def caption_revision(raw: bytes) -> str:
@@ -64,6 +66,8 @@ def _caption_from_bytes(raw: bytes) -> CaptionRead:
 
 def read_caption_file(path: Path) -> CaptionRead:
     try:
+        if path.stat().st_size > MAX_CAPTION_FILE_BYTES:
+            return _INACCESSIBLE
         raw = path.read_bytes()
     except FileNotFoundError:
         return NO_CAPTION_FILE
@@ -80,7 +84,19 @@ def caption_path_for(
     name = resolve_caption_file_name(
         media_path.stem, lambda candidate: (folder / candidate).is_file()
     )
-    return folder / (name or f"{media_path.stem}{new_extension}")
+    if name is not None:
+        return folder / name
+    candidate = f"{media_path.stem}{new_extension}"
+    if not is_caption_sidecar_name(candidate):
+        candidate = f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}"
+    return folder / candidate
+
+
+def _caption_claim_paths(media_path: Path, extra: Path | None = None) -> list[Path]:
+    paths = [media_path.parent / f"{media_path.stem}{ext}" for ext in CAPTION_SIDECAR_EXTENSIONS]
+    if extra is not None and extra not in paths:
+        paths.append(extra)
+    return paths
 
 
 def caption_extension(caption_path: Path) -> CaptionSidecarExtension:
@@ -93,6 +109,8 @@ def read_caption(media_path: Path) -> CaptionRead:
 
 def caption_from_sidecar(sidecar_path: Path, mtime_ns: int, size: int) -> CaptionRead:
     """A file that cannot be opened is not cached."""
+    if size > MAX_CAPTION_FILE_BYTES:
+        return _INACCESSIBLE
     return cached_by_stat(
         "caption",
         sidecar_path,
@@ -224,7 +242,7 @@ def build_caption_response(media_path: Path) -> dict[str, object]:
 
 def _caption_bytes(text: str, trailing_newline: bool) -> bytes:
     """Encoded as a text-mode write would, so its revision is known before the write."""
-    normalized = text.strip()
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     content = normalized + ("\n" if normalized and trailing_newline else "")
     return content.replace("\n", os.linesep).encode("utf-8")
 
@@ -262,11 +280,16 @@ def _replace_caption(
     *,
     base_revision: str | None,
     journal: CaptionJournal | None,
+    before_write: Callable[[Path], None] | None = None,
 ) -> CaptionUndo:
     """The caller holds the caption's claim."""
     if not media_path.is_file():
         raise CaptionConflictError(f"{media_path.name} was moved or deleted")
     try:
+        if caption_path.stat().st_size > MAX_CAPTION_FILE_BYTES:
+            raise PermissionError(
+                f"{caption_path.name} is too large to read, so it was not replaced"
+            )
         previous: bytes | None = caption_path.read_bytes()
     except FileNotFoundError:
         previous = None
@@ -276,6 +299,9 @@ def _replace_caption(
         ) from exc
     if (None if previous is None else caption_revision(previous)) != base_revision:
         raise CaptionConflictError(f"The caption of {media_path.name} changed since it was loaded")
+
+    if before_write is not None and previous is not None:
+        before_write(caption_path)
 
     undo = CaptionUndo(media_path, caption_path, previous, caption_revision(data))
     if journal is not None:
@@ -294,8 +320,8 @@ def save_caption(
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
 ) -> dict[str, object]:
     """Raises :class:`CaptionConflictError` if the caption changed since ``base_revision``."""
-    caption_path = caption_path_for(media_path, new_extension=new_extension)
-    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with claim(_caption_claim_paths(media_path), "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        caption_path = caption_path_for(media_path, new_extension=new_extension)
         _replace_caption(
             media_path,
             caption_path,
@@ -315,26 +341,50 @@ def save_caption_undoably(
     base_revision: str | None,
     trailing_newline: bool = True,
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
+    before_write: Callable[[Path], None] | None = None,
 ) -> CaptionUndo:
     """:func:`save_caption` for jobs; inside :func:`journal_caption_writes` it is journaled."""
-    caption_path = caption_path_for(media_path, new_extension=new_extension)
-    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with claim(_caption_claim_paths(media_path), "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        caption_path = caption_path_for(media_path, new_extension=new_extension)
         return _replace_caption(
             media_path,
             caption_path,
             _caption_bytes(text, trailing_newline),
             base_revision=base_revision,
             journal=_journal.get(),
+            before_write=before_write,
         )
 
 
-def put_back_caption_bytes(media_path: Path, caption_path: Path, data: bytes) -> CaptionUndo:
+def put_back_caption_bytes(
+    media_path: Path,
+    caption_path: Path,
+    data: bytes,
+    *,
+    remove_shadowing: bool = False,
+) -> CaptionUndo:
     """Write ``data`` over whatever ``caption_path`` holds, undoably, as a restore does."""
-    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with claim(
+        _caption_claim_paths(media_path, caption_path),
+        "caption",
+        wait_s=CAPTION_CLAIM_WAIT_SECONDS,
+    ):
         current = read_caption_file(caption_path)
-        return _replace_caption(
-            media_path, caption_path, data, base_revision=current.revision, journal=_journal.get()
+        journal = _journal.get()
+        undo = _replace_caption(
+            media_path, caption_path, data, base_revision=current.revision, journal=journal
         )
+        if remove_shadowing and caption_path.suffix.lower() != CAPTION_SIDECAR_EXTENSIONS[0]:
+            shadowing = media_path.parent / f"{media_path.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}"
+            if shadowing != caption_path and shadowing.is_file():
+                try:
+                    old_bytes = shadowing.read_bytes()
+                except OSError:
+                    old_bytes = None
+                if journal is not None and old_bytes is not None:
+                    journal(CaptionUndo(media_path, shadowing, old_bytes, None))
+                shadowing.unlink(missing_ok=True)
+        return undo
 
 
 def restore_caption(undo: CaptionUndo) -> bool:
@@ -343,7 +393,11 @@ def restore_caption(undo: CaptionUndo) -> bool:
     A write the job never got to leaves the caption as it was, which counts as restored.
     """
     caption_path = undo.caption_path
-    with claim([caption_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+    with claim(
+        _caption_claim_paths(undo.media_path, caption_path),
+        "caption",
+        wait_s=CAPTION_CLAIM_WAIT_SECONDS,
+    ):
         current = read_caption_file(caption_path)
         if current.read_error == "access":
             raise PermissionError(f"{caption_path.name} could not be read, so it was not restored")
@@ -365,9 +419,10 @@ def issue_file_path(media_path: Path) -> Path:
 
 def delete_issue_file(media_path: Path) -> None:
     issue_path = issue_file_path(media_path)
-    if not issue_path.is_file():
-        return
-    issue_path.unlink()
+    with claim([issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        if not issue_path.is_file():
+            return
+        issue_path.unlink(missing_ok=True)
 
 
 _TYPOGRAPHIC_QUOTES = str.maketrans({"“": '"', "”": '"', "„": '"', "‟": '"'})
@@ -437,7 +492,7 @@ def _issues_from_json(raw: bytes | None) -> _StoredIssues:
     """An unusable sidecar reads as empty."""
     try:
         data = json.loads(raw) if raw is not None else None
-    except ValueError:
+    except ValueError, RecursionError:
         data = None
 
     if not isinstance(data, dict):
@@ -457,7 +512,7 @@ def _issues_from_json(raw: bytes | None) -> _StoredIssues:
 
 def _issues_from_file(issue_path: Path) -> _StoredIssues:
     try:
-        raw = issue_path.read_bytes()
+        raw = None if issue_path.stat().st_size > MAX_ISSUE_FILE_BYTES else issue_path.read_bytes()
     except OSError:
         raw = None
     return _issues_from_json(raw)
@@ -475,6 +530,8 @@ def _summary(stored: _StoredIssues) -> IssueSummary:
 
 
 def issue_summary_from_sidecar(issue_path: Path, mtime_ns: int, size: int) -> IssueSummary:
+    if size > MAX_ISSUE_FILE_BYTES:
+        return _summary(_issues_from_json(None))
     stored = cached_by_stat(
         "issue",
         issue_path,
@@ -499,18 +556,19 @@ def save_issue_findings(
 ) -> None:
     """Replace one source's findings, keeping the other's; ``revision`` marks them stale later."""
     issue_path = issue_file_path(media_path)
-    stored = _issues_from_file(issue_path)
-    stored.findings[source] = _NORMALIZERS[source](findings)
-    stored.checked.pop(source, None)
-    if stored.findings[source] and revision is not None:
-        stored.checked[source] = revision
-    payload: dict[str, object] = {key: found for key, found in stored.findings.items() if found}
+    with claim([issue_path], "caption", wait_s=CAPTION_CLAIM_WAIT_SECONDS):
+        stored = _issues_from_file(issue_path)
+        stored.findings[source] = _NORMALIZERS[source](findings)
+        stored.checked.pop(source, None)
+        if stored.findings[source] and revision is not None:
+            stored.checked[source] = revision
+        payload: dict[str, object] = {key: found for key, found in stored.findings.items() if found}
 
-    if not payload:
-        if issue_path.is_file():
-            issue_path.unlink()
-        return
+        if not payload:
+            if issue_path.is_file():
+                issue_path.unlink(missing_ok=True)
+            return
 
-    if stored.checked:
-        payload["checked"] = stored.checked
-    write_text_atomic(issue_path, json.dumps(payload, indent=2) + "\n")
+        if stored.checked:
+            payload["checked"] = stored.checked
+        write_text_atomic(issue_path, json.dumps(payload, indent=2) + "\n")

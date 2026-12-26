@@ -9,12 +9,16 @@ from unittest.mock import patch
 
 import httpx
 
+from app_settings import update_app_settings
 from external.ostris_training import (
     LOSS_METRIC_KEY,
+    _is_local_training_folder,
     fetch_training_samples,
     list_training_samples,
     read_training_loss,
 )
+from schemas import AppSettingsUpdate
+from testing_fixtures import forget_saved_settings
 
 
 class ListTrainingSamplesTests(unittest.TestCase):
@@ -172,6 +176,13 @@ class ReadTrainingLossTests(unittest.TestCase):
 
             self.assertTrue(response.available)
             self.assertEqual(response.points, [])
+
+    def test_local_training_folder_rejects_unc_and_remote_ai_toolkit_url(self) -> None:
+        self.addCleanup(forget_saved_settings)
+        self.assertFalse(_is_local_training_folder(r"\\server\share\output"))
+
+        update_app_settings(AppSettingsUpdate(ai_toolkit_base_url="http://10.0.0.5:8675"))
+        self.assertFalse(_is_local_training_folder(r"C:\training"))
 
 
 if __name__ == "__main__":

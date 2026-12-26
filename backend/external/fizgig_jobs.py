@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 
 from constants import MEDIA_EXTENSIONS
@@ -27,7 +27,8 @@ from external.trainer_port import (
     TrainerSnapshot,
     loss_points,
 )
-from filesystem import path_leaf_name
+from filesystem import looks_like_windows_path, path_leaf_name
+from path_resolve import is_unc_path
 from schemas import (
     ExternalJobResponse,
     ExternalJobStatus,
@@ -286,8 +287,34 @@ def _queue_jobs(run: _RunReport, families: Mapping[str, _Family]) -> list[Extern
     ]
 
 
+def _sample_inside_dir(sample_path: str, samples_dir: str | None) -> bool:
+    if not sample_path or is_unc_path(sample_path):
+        return False
+    if not samples_dir:
+        return True
+    if is_unc_path(samples_dir):
+        return False
+    if os.name != "nt" and (looks_like_windows_path(samples_dir) or "\\" in samples_dir):
+        sample = PureWindowsPath(sample_path)
+        root = PureWindowsPath(samples_dir)
+        return (
+            ".." not in sample.parts
+            and len(sample.parts) > len(root.parts)
+            and tuple(p.lower() for p in sample.parts[: len(root.parts)])
+            == tuple(p.lower() for p in root.parts)
+        )
+    try:
+        resolved_root = Path(samples_dir).resolve(strict=False)
+        resolved_sample = Path(sample_path).resolve(strict=False)
+    except OSError:
+        return False
+    return resolved_sample.is_relative_to(resolved_root)
+
+
 def _latest_step_checkpoint(output_dir: str, name: str) -> int | None:
     """The newest "<name>-step<step>.safetensors" a Save now wrote."""
+    if not output_dir or is_unc_path(output_dir):
+        return None
     pattern = re.compile(rf"^{re.escape(name)}-step(\d+)\.safetensors$")
     try:
         steps = [
@@ -382,12 +409,14 @@ def _strength_rank(item: Mapping[str, Any]) -> tuple[int, float]:
     return (1, 0.0) if strength is None else (0, strength)
 
 
-def latest_samples(listing: Mapping[str, Any]) -> TrainingSamplesResponse:
+def latest_samples(
+    listing: Mapping[str, Any], *, samples_dir: str | None = None
+) -> TrainingSamplesResponse:
     """The newest preview round, one sample per prompt."""
     items = [
         item
         for item in _dicts(listing.get("items"))
-        if _text(item, "path")
+        if _sample_inside_dir(_text(item, "path"), samples_dir)
         and _count(item.get("idx")) is not None
         and Path(_text(item, "path")).suffix.lower() in MEDIA_EXTENSIONS
     ]
@@ -454,14 +483,13 @@ class FizgigTrainer:
         try:
             with FizgigSession() as session:
                 run = _current_run(session, name)
-                if run is None or not run.output_dir:
+                if run is None or not run.output_dir or is_unc_path(run.output_dir):
                     return TrainingSamplesResponse(unit="epoch", available=True)
-                listing = session.get_json(
-                    SAMPLES_PATH, dir=os.path.join(run.output_dir, SAMPLES_DIR_NAME), run=name
-                )
+                samples_dir = os.path.join(run.output_dir, SAMPLES_DIR_NAME)
+                listing = session.get_json(SAMPLES_PATH, dir=samples_dir, run=name)
         except FizgigUnavailable, FizgigRefused:
             return TrainingSamplesResponse(unit="epoch", available=False)
-        return latest_samples(listing)
+        return latest_samples(listing, samples_dir=samples_dir)
 
     def loss_history(self, name: str) -> TrainingLossResponse:
         """Only the current run's, as its samples are."""

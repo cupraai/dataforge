@@ -130,7 +130,7 @@ def _render_image_thumbnail(source: Path, destination: Path, width: int) -> None
             except Exception:
                 logger.debug("Thumbnail draft mode unavailable for %s", source, exc_info=True)
             _save_thumbnail_webp(displayed_image(image), destination, width)
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise ThumbnailError("Failed to read image for thumbnail generation") from exc
 
 
@@ -154,7 +154,7 @@ def _render_display_image(source: Path, destination: Path) -> None:
                 quality=DISPLAY_RENDITION_QUALITY,
                 **({"icc_profile": profile} if profile else {}),
             )
-    except (OSError, UnidentifiedImageError, ValueError) as exc:
+    except (OSError, UnidentifiedImageError, ValueError, Image.DecompressionBombError) as exc:
         raise ThumbnailError("Failed to read the image") from exc
 
 

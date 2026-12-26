@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
 from pathlib import Path
 
 from automation.job_runner import (
@@ -28,10 +27,26 @@ from constants import (
     MEDIA_EXTENSIONS,
 )
 from file_write import copy_file_atomic
+from media_claims import MediaBusyError
+from time_format import optional_iso_timestamp
 
 
 def caption_backup_dir(folder: Path) -> Path:
     return folder / CAPTION_BACKUP_DIR_NAME
+
+
+def ensure_backup_dir(folder: Path) -> Path:
+    """Create ``.backup`` when absent, refusing a symlinked backup folder."""
+    backup_dir = caption_backup_dir(folder)
+    if backup_dir.is_symlink():
+        raise ValueError(f"{CAPTION_BACKUP_DIR_NAME} cannot be a symbolic link")
+    try:
+        backup_dir.mkdir(exist_ok=True)
+    except OSError as exc:
+        raise ValueError(f"Could not create {CAPTION_BACKUP_DIR_NAME} folder: {exc}") from exc
+    if backup_dir.is_symlink() or not backup_dir.is_dir():
+        raise ValueError(f"{CAPTION_BACKUP_DIR_NAME} must be a folder")
+    return backup_dir
 
 
 def list_backup_captions_media(folder: Path) -> list[Path]:
@@ -73,13 +88,18 @@ def _is_caption_file(entry: os.DirEntry) -> bool:
     return is_file and is_caption_sidecar_name(entry.name)
 
 
-def _media_for(folder: Path, sidecar: Path) -> Path | None:
+def _media_index(folder: Path) -> dict[str, Path]:
+    """Stem-to-media map matching extensions case-insensitively."""
+    index: dict[str, Path] = {}
+    for media in list_folder_media(folder, MEDIA_EXTENSIONS, order="name"):
+        index.setdefault(os.path.normcase(media.stem), media)
+    return index
+
+
+def _media_for(folder: Path, sidecar: Path, index: dict[str, Path] | None = None) -> Path | None:
     """``None`` once the media is gone."""
-    for extension in MEDIA_EXTENSIONS:
-        media = folder / f"{sidecar.stem}{extension}"
-        if media.is_file():
-            return media
-    return None
+    lookup = _media_index(folder) if index is None else index
+    return lookup.get(os.path.normcase(sidecar.stem))
 
 
 def _select_backup_sidecars(folder: Path, selected_paths: list[Path] | None) -> list[Path]:
@@ -130,6 +150,7 @@ def preview_restore_captions(
     validate_restore_captions_folder(folder)
 
     sidecars = _select_backup_sidecars(folder, selected_paths)
+    media_by_stem = _media_index(folder)
     counts: dict[str, int] = {"changed": 0, "missing": 0, "unchanged": 0, "orphaned": 0}
     unchanged_paths: list[str] = []
     samples: list[dict[str, object]] = []
@@ -143,7 +164,7 @@ def preview_restore_captions(
         except OSError:
             pass
 
-        media = _media_for(folder, sidecar)
+        media = _media_for(folder, sidecar, media_by_stem)
         if media is None:
             counts["orphaned"] += 1
             continue
@@ -174,16 +195,11 @@ def preview_restore_captions(
             }
         )
 
-    updated_at = (
-        datetime.fromtimestamp(newest_mtime, tz=UTC).isoformat()
-        if newest_mtime is not None
-        else None
-    )
     return {
         "total": len(sidecars),
         **counts,
         "unchanged_paths": unchanged_paths,
-        "updated_at": updated_at,
+        "updated_at": optional_iso_timestamp(newest_mtime),
         "samples": samples,
     }
 
@@ -198,12 +214,7 @@ def run_backup_captions_job(
     validate_backup_captions_folder(folder)
 
     media_files = filter_media_list(list_backup_captions_media(folder), selected_paths)
-    backup_dir = caption_backup_dir(folder)
-
-    try:
-        backup_dir.mkdir(exist_ok=True)
-    except OSError as exc:
-        raise ValueError(f"Could not create {CAPTION_BACKUP_DIR_NAME} folder: {exc}") from exc
+    backup_dir = ensure_backup_dir(folder)
 
     def process(target: CaptionTarget) -> FileOutcome:
         try:
@@ -242,14 +253,27 @@ def run_restore_captions_job(
     validate_restore_captions_folder(folder)
 
     sidecars = _select_backup_sidecars(folder, selected_paths)
+    media_by_stem = _media_index(folder)
+    backup_dir = caption_backup_dir(folder)
 
     def process(sidecar: Path) -> FileOutcome:
-        media = _media_for(folder, sidecar)
+        media = _media_for(folder, sidecar, media_by_stem)
         if media is None:
             return FileOutcome.counted("orphaned", "No media file for this sidecar")
 
+        remove_shadowing = (
+            sidecar.suffix.lower() == ".json"
+            and not (backup_dir / f"{media.stem}{CAPTION_SIDECAR_EXTENSIONS[0]}").is_file()
+        )
         try:
-            put_back_caption_bytes(media, folder / sidecar.name, sidecar.read_bytes())
+            put_back_caption_bytes(
+                media,
+                folder / sidecar.name,
+                sidecar.read_bytes(),
+                remove_shadowing=remove_shadowing,
+            )
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
         except (CaptionConflictError, OSError) as exc:
             return FileOutcome.counted("write_error", exc)
 
@@ -262,11 +286,12 @@ def run_restore_captions_job(
             "total": len(sidecars),
             "success": 0,
             "orphaned": 0,
+            "busy": 0,
             "write_error": 0,
             "cancelled": 0,
         },
         process=process,
         on_progress=on_progress,
         should_cancel=should_cancel,
-        processed_stat_keys=("success", "orphaned", "write_error"),
+        processed_stat_keys=("success", "orphaned", "busy", "write_error"),
     )

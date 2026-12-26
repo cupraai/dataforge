@@ -6,8 +6,6 @@ import json
 import logging
 import os
 import shutil
-from contextlib import suppress
-from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image
@@ -35,6 +33,7 @@ from media_dimensions import media_info
 from media_stars import move_star
 from quality_findings import delete_quality_file
 from schemas import ComfyCandidateResponse, ComfyCandidateSidecar, ComfyCandidateStateResponse
+from time_format import format_iso_timestamp
 from video_frames import validate_candidate_media
 
 logger = logging.getLogger(__name__)
@@ -74,6 +73,11 @@ def candidate_write_path(media: Path, suffix: str = COMFY_CANDIDATE_SUFFIX) -> P
 
 
 def validate_candidate_destination(media: Path, destination: Path) -> None:
+    staging = staging_dir(media.parent)
+    if staging.is_symlink():
+        raise ValueError(f"{STAGING_DIR_NAME} cannot be a symbolic link")
+    if destination.is_symlink():
+        raise ValueError(f"Staged candidate {destination.name} cannot be a symbolic link")
     names = {path.name for path in media.parent.iterdir()}
     staged = {destination.name}
     owners = {
@@ -151,7 +155,7 @@ def _describe(media: Path, *, accepted: bool, path: Path | None = None) -> Comfy
         path=str(path if path is not None else media),
         accepted=accepted,
         size=stat.st_size,
-        modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+        modified_at=format_iso_timestamp(stat.st_mtime),
         width=info.width,
         height=info.height,
         duration=info.duration,
@@ -241,20 +245,23 @@ def accept_candidate(
                 write_with_source_metadata(media, candidate, temp_path)
             else:
                 shutil.copy2(candidate, temp_path)
-            # A failure before here keeps the edit record.
-            if discard_edit:
-                _discard_edit(media)
             publish_replacing(temp_path, target, stale_path_for(target))
         finally:
             unlink_quietly(temp_path)
+
+        # Discard edit state only after the replacement landed, so a failed publish keeps it.
+        if discard_edit:
+            _discard_edit(media)
 
         # Its findings describe the replaced pixels.
         delete_quality_file(media)
         if target != media:
             _migrate_finding_sidecars(media, target)
             move_star(media, target)
-            with suppress(OSError):
+            try:
                 delete_path(media)
+            except OSError as error:
+                logger.warning("Failed to remove replaced source %s: %s", media.name, error)
 
         _discard_candidate(candidate)
 

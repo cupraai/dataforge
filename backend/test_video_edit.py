@@ -164,7 +164,7 @@ class BuildVideoEditCommandTests(unittest.TestCase):
 
         self.assertEqual(
             command_for(spec)[command_for(spec).index("-vf") + 1],
-            "crop=trunc(iw*0.500000/2)*2:trunc(ih*0.600000/2)*2"
+            "crop='max(2,trunc(iw*0.500000/2)*2)':'max(2,trunc(ih*0.600000/2)*2)'"
             ":trunc(iw*0.100000/2)*2:trunc(ih*0.200000/2)*2",
         )
 
@@ -173,7 +173,7 @@ class BuildVideoEditCommandTests(unittest.TestCase):
 
         self.assertEqual(
             command[command.index("-vf") + 1],
-            "scale=trunc(iw*0.500000/2)*2:trunc(ih*0.500000/2)*2",
+            "scale='max(2,trunc(iw*0.500000/2)*2)':'max(2,trunc(ih*0.500000/2)*2)'",
         )
 
     def test_a_fit_scales_to_cover_then_trims_the_grid_sliver_from_the_center(self) -> None:
@@ -194,9 +194,7 @@ class BuildVideoEditCommandTests(unittest.TestCase):
 
         command = command_for(spec, source_size=(1920, 1080))
 
-        self.assertEqual(
-            command[command.index("-vf") + 1].split(",")[1:], ["crop=960:1056:0:12", "setsar=1"]
-        )
+        self.assertTrue(command[command.index("-vf") + 1].endswith(",crop=960:1056:0:12,setsar=1"))
 
     def test_a_frame_the_mode_does_not_scale_is_cropped_to_the_grid_without_scaling(self) -> None:
         spec = VideoEditSpec(fit=SizeFit(megapixels=64.0, multiple=32))
@@ -220,9 +218,11 @@ class BuildVideoEditCommandTests(unittest.TestCase):
         )
         command = command_for(spec)
 
-        filters = command[command.index("-vf") + 1].split(",")
-        self.assertEqual([name.split("=")[0] for name in filters], ["crop", "scale", "setpts"])
-        self.assertEqual(filters[-1], "setpts=PTS/2.000000")
+        chain = command[command.index("-vf") + 1]
+        self.assertTrue(chain.startswith("crop="))
+        self.assertLess(chain.index("crop="), chain.index(",scale="))
+        self.assertLess(chain.index(",scale="), chain.index(",setpts=PTS/2.000000"))
+        self.assertTrue(chain.endswith(",setpts=PTS/2.000000"))
 
     def test_the_lut_runs_after_the_geometry_and_timing_filters(self) -> None:
         spec = VideoEditSpec(scale=0.5, speed=2.0, adjust=ColorAdjust(exposure=0.2, hue=45.0))
@@ -388,8 +388,8 @@ class MaskFiltergraphTests(unittest.TestCase):
         graph = graph_for(spec)
 
         overlay = graph.index("overlay=")
-        self.assertLess(overlay, graph.index("crop=trunc(iw*"))
-        self.assertLess(graph.index("crop=trunc(iw*"), graph.index("scale=trunc(iw*"))
+        self.assertLess(overlay, graph.index("crop='max(2,trunc(iw*"))
+        self.assertLess(graph.index("crop='max(2,trunc(iw*"), graph.index("scale='max(2,trunc(iw*"))
 
     def test_a_spec_that_only_masks_still_terminates_the_graph(self) -> None:
         graph = graph_for(VideoEditSpec(masks=[self.region()]))
@@ -888,7 +888,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
             self.assertEqual(media.read_bytes(), original)
-            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
+            self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertEqual(list(root.glob(f"*{EDIT_TEMP_SUFFIX}")), [])
             self.assertIsNone(video_edit.read_edit_spec(media))
 
@@ -1143,6 +1143,31 @@ class AdjustRenderParityTests(unittest.TestCase):
                 self.assertGreater(float(np.abs(rendered[interior] - source[interior]).mean()), 4.0)
                 self.assertLess(float(delta.mean()), 3.0)
                 self.assertLess(float(np.percentile(delta, 99)), 8.0)
+
+    def test_low_fps_short_trim_and_non_finite_spec_validation(self) -> None:
+        cmd = video_edit.build_video_edit_command(
+            Path("in.mp4"),
+            Path("out.mp4"),
+            VideoEditSpec(trim_start=0.0, trim_end=0.1),
+            executable="ffmpeg",
+            muxer="mp4",
+            frame_rate=2.0,
+        )
+        self.assertGreater(float(cmd[cmd.index("-t") + 1]), 0.0)
+
+        with self.assertRaises(ValidationError):
+            VideoEditSpec(trim_start=float("nan"))
+
+    def test_cancelled_first_video_edit_removes_created_backup(self) -> None:
+        from ffmpeg_run import FfmpegCancelled
+        from testing_fixtures import write_mp4_video
+
+        with TempMediaFolder() as root:
+            clip = write_mp4_video(root, "clip.mp4")
+            with patch("video_edit.run_ffmpeg", side_effect=FfmpegCancelled):
+                with self.assertRaises(FfmpegCancelled):
+                    video_edit.apply_video_edit(clip, VideoEditSpec(trim_start=0.0, trim_end=0.5))
+            self.assertFalse(edit_sidecars.backup_path_for(clip).exists())
 
 
 if __name__ == "__main__":

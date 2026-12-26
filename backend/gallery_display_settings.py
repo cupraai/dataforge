@@ -119,45 +119,48 @@ def update_gallery_display_settings(
     folder_path: str,
 ) -> GalleryDisplaySettingsResponse:
     """Unknown values are ignored."""
-    stored = _settings.get()
     folder_key = _view_key(folder_path)
 
-    updated = stored.model_copy(
-        update={
-            "mode_by_folder": _remembered(
-                stored.mode_by_folder,
-                folder_key,
-                _known(mode, VALID_MODES),
-                DEFAULT_MODE,
-            ),
-            "sort_by_folder": _remembered(
-                stored.sort_by_folder,
-                folder_key,
-                _known(sort, VALID_SORTS),
-                _default_sort(folder_key),
-            ),
-            "caption_filter_by_folder": _remembered(
-                stored.caption_filter_by_folder,
-                folder_key,
-                _known(caption_filter, VALID_CAPTION_FILTERS),
-                DEFAULT_CAPTION_FILTER,
-            ),
-            "media_type_filter_by_folder": _remembered(
-                stored.media_type_filter_by_folder,
-                folder_key,
-                _known(media_type_filter, VALID_MEDIA_TYPE_FILTERS),
-                DEFAULT_MEDIA_TYPE_FILTER,
-            ),
-            "file_filter_by_folder": _remembered(
-                stored.file_filter_by_folder,
-                folder_key,
-                _known(file_filter, VALID_FILE_FILTERS),
-                DEFAULT_FILE_FILTER,
-            ),
-            "ranges_by_folder": _remembered(stored.ranges_by_folder, folder_key, ranges, NO_RANGES),
-        }
-    )
-    return _response_for(_settings.save(updated), folder_key)
+    def apply(stored: GalleryDisplayStoredSettings) -> GalleryDisplayStoredSettings:
+        return stored.model_copy(
+            update={
+                "mode_by_folder": _remembered(
+                    stored.mode_by_folder,
+                    folder_key,
+                    _known(mode, VALID_MODES),
+                    DEFAULT_MODE,
+                ),
+                "sort_by_folder": _remembered(
+                    stored.sort_by_folder,
+                    folder_key,
+                    _known(sort, VALID_SORTS),
+                    _default_sort(folder_key),
+                ),
+                "caption_filter_by_folder": _remembered(
+                    stored.caption_filter_by_folder,
+                    folder_key,
+                    _known(caption_filter, VALID_CAPTION_FILTERS),
+                    DEFAULT_CAPTION_FILTER,
+                ),
+                "media_type_filter_by_folder": _remembered(
+                    stored.media_type_filter_by_folder,
+                    folder_key,
+                    _known(media_type_filter, VALID_MEDIA_TYPE_FILTERS),
+                    DEFAULT_MEDIA_TYPE_FILTER,
+                ),
+                "file_filter_by_folder": _remembered(
+                    stored.file_filter_by_folder,
+                    folder_key,
+                    _known(file_filter, VALID_FILE_FILTERS),
+                    DEFAULT_FILE_FILTER,
+                ),
+                "ranges_by_folder": _remembered(
+                    stored.ranges_by_folder, folder_key, ranges, NO_RANGES
+                ),
+            }
+        )
+
+    return _response_for(_settings.modify(apply), folder_key)
 
 
 def remembered_folder_count() -> int:

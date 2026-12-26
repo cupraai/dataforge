@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 from pathlib import Path
 
 from audio_effects import (
@@ -18,17 +17,15 @@ from audio_info import audio_duration
 from audio_level import MEASURE_FILTER, audio_level_filters, parse_loudness
 from constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
 from edit_sidecars import (
-    begin_edit,
-    publish_with_spec,
     read_spec,
     restore_backup,
-    temp_path_for,
+    staged_edit,
 )
 from ffmpeg_bin import require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, ProgressCallback, ShouldCancel, run_ffmpeg
-from file_publish import unlink_quietly
 from media_claims import claim
 from schemas import AudioEditResponse, AudioEditSpec
+from time_format import format_iso_timestamp
 from video_edit import IDENTITY_EPSILON, atempo_chain
 from video_project_render import FADE_CURVES
 
@@ -197,24 +194,39 @@ def build_measure_command(executable: str, source: Path, filters: list[str]) -> 
     ]
 
 
-def _render_source(executable: str, original: Path, spec: AudioEditSpec) -> Path:
+def _render_source(
+    executable: str,
+    original: Path,
+    spec: AudioEditSpec,
+    *,
+    should_cancel: ShouldCancel | None = None,
+) -> Path:
     if needs_proxy(spec.effects.noise_reduction, spec.pitch):
         return audio_proxy(
-            executable, original, noise_reduction=spec.effects.noise_reduction, pitch=spec.pitch
+            executable,
+            original,
+            noise_reduction=spec.effects.noise_reduction,
+            pitch=spec.pitch,
+            should_cancel=should_cancel,
         )
     return original
 
 
 def measure_loudness(
-    original: Path, spec: AudioEditSpec, *, ffmpeg: str | None = None
+    original: Path,
+    spec: AudioEditSpec,
+    *,
+    ffmpeg: str | None = None,
+    should_cancel: ShouldCancel | None = None,
 ) -> float | None:
     """Integrated LUFS before the level stage; ``None`` for silence."""
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
-    source = _render_source(executable, original, spec)
+    source = _render_source(executable, original, spec, should_cancel=should_cancel)
     probe = probe_audio(executable, original)
     output_seconds = expected_output_seconds(spec, probe.duration)
     log = run_ffmpeg(
         build_measure_command(executable, source, build_audio_filters(spec, output_seconds)),
+        should_cancel=should_cancel,
         timeout=AUDIO_EDIT_TIMEOUT_SECONDS,
     )
     loudness = parse_loudness(log)
@@ -230,7 +242,7 @@ def describe_edited(
     return AudioEditResponse(
         path=str(media),
         size=stat.st_size,
-        modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+        modified_at=format_iso_timestamp(stat.st_mtime),
         duration=audio_duration(media),
         has_backup=has_backup,
         replaced_externally=replaced_externally,
@@ -265,53 +277,49 @@ def _apply_claimed(
     should_cancel: ShouldCancel,
 ) -> AudioEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
-
     muxer = resolve_muxer(media)
 
-    start = begin_edit(media)
-    original = start.source
-    probe = probe_audio(executable, original)
-    if probe.sample_rate is None:
-        raise ValueError(f"{media.name} has no sound that ffmpeg can read")
-    output_seconds = expected_output_seconds(spec, probe.duration)
-    if (
-        output_seconds is not None
-        and spec.fade_in + spec.fade_out > output_seconds + IDENTITY_EPSILON
-    ):
-        raise ValueError("The fades cannot be longer than the sound they shape")
+    with staged_edit(media) as edit:
+        original = edit.source
+        probe = probe_audio(executable, original)
+        if probe.sample_rate is None:
+            raise ValueError(f"{media.name} has no sound that ffmpeg can read")
+        output_seconds = expected_output_seconds(spec, probe.duration)
+        if (
+            output_seconds is not None
+            and spec.fade_in + spec.fade_out > output_seconds + IDENTITY_EPSILON
+        ):
+            raise ValueError("The fades cannot be longer than the sound they shape")
 
-    source = _render_source(executable, original, spec)
-    measured = None
-    if spec.level == "normalize":
-        measured = measure_loudness(original, spec, ffmpeg=executable)
-    filters = build_audio_filters(
-        spec,
-        output_seconds,
-        level=audio_level_filters(spec.level, measured, probe.sample_rate),
-    )
-    temp_path = temp_path_for(media)
-    command = build_audio_edit_command(
-        source,
-        temp_path,
-        filters,
-        executable=executable,
-        muxer=muxer,
-        probe=probe,
-        tagged=original,
-    )
-
-    try:
+        source = _render_source(executable, original, spec, should_cancel=should_cancel)
+        measured = None
+        if spec.level == "normalize":
+            measured = measure_loudness(
+                original, spec, ffmpeg=executable, should_cancel=should_cancel
+            )
+        filters = build_audio_filters(
+            spec,
+            output_seconds,
+            level=audio_level_filters(spec.level, measured, probe.sample_rate),
+        )
+        command = build_audio_edit_command(
+            source,
+            edit.temp_path,
+            filters,
+            executable=executable,
+            muxer=muxer,
+            probe=probe,
+            tagged=original,
+        )
         run_ffmpeg(
             command,
             should_cancel=should_cancel,
             on_progress=on_progress,
             timeout=AUDIO_EDIT_TIMEOUT_SECONDS,
         )
-        publish_with_spec(media, spec)
-    finally:
-        unlink_quietly(temp_path)
+        edit.publish(spec)
 
-    return describe_edited(media, has_backup=True, replaced_externally=start.adopted)
+    return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
 def revert_audio_edit(media: Path) -> AudioEditResponse:

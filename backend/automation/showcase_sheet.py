@@ -211,7 +211,7 @@ def _media_size(path: Path) -> tuple[int, int]:
     try:
         with Image.open(path) as opened:
             return displayed_size(opened)
-    except OSError as exc:
+    except (OSError, Image.DecompressionBombError) as exc:
         raise ValueError(f"{path.name} could not be read as an image: {exc}") from exc
 
 

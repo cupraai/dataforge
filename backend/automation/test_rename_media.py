@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import time
 import unittest
@@ -12,7 +13,9 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from automation.rename_media import (
+    MAX_RENAME_JOURNAL_BYTES,
     RENAME_JOURNAL_NAME,
+    _rollback_after_phase2_failure,
     build_target_name,
     list_rename_media,
     normalize_name_stem,
@@ -31,7 +34,8 @@ from comfy_candidates import (
     write_candidate_sidecar,
 )
 from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from media_rename import rename_media_group
+from media_group import group_target
+from media_rename import RENAME_TEMP_PREFIX, rename_media_group
 from schemas import ComfyCandidateSidecar
 from testing_fixtures import (
     ProcessKilled,
@@ -626,3 +630,145 @@ class SharedStemRenameTests(unittest.TestCase):
             self.assertEqual(
                 (root / "sample_001.txt").read_text(encoding="utf-8").strip(), "Shared."
             )
+
+    def test_journal_rejects_traversal_bad_entries_symlinks_and_oversized_files(self) -> None:
+        bad_entries = [
+            ["../escape.png", "tmp.png", "dst.png"],
+            [r"C:\outside.png", "tmp.png", "dst.png"],
+            ["C:relative.png", "tmp.png", "dst.png"],
+            [r"\\host\share\a.png", "tmp.png", "dst.png"],
+            ["a.png", "tmp\x00.png", "dst.png"],
+            ["a.png", "tmp.png", "sub/dst.png"],
+            ["..", "tmp.png", "dst.png"],
+        ]
+        for entry in bad_entries:
+            with self.subTest(entry=entry), TempMediaFolder() as root:
+                write_media(root, "photo.png")
+                (root / RENAME_JOURNAL_NAME).write_text(
+                    json.dumps({"phase": 1, "entries": [entry]}), encoding="utf-8"
+                )
+                with self.assertRaises(ValueError):
+                    validate_rename_media_folder(root, stem="item")
+
+        with TempMediaFolder() as root:
+            journal = root / RENAME_JOURNAL_NAME
+            journal.write_text("{}", encoding="utf-8")
+
+            with mock.patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(ValueError, "symlink"):
+                    restore_interrupted_rename(root)
+
+            fake_stat = os.stat_result(
+                (0o100644, 0, 0, 1, 0, 0, MAX_RENAME_JOURNAL_BYTES + 1, 0, 0, 0)
+            )
+            with mock.patch.object(Path, "stat", return_value=fake_stat):
+                with self.assertRaisesRegex(ValueError, "too large"):
+                    restore_interrupted_rename(root)
+
+    def test_group_target_and_uppercase_batch_rename_preserve_whole_filename_sidecars(self) -> None:
+        folder = Path("/tmp/set")
+        src = folder / "photo.PNG"
+        dst = folder / "item_001.png"
+        self.assertEqual(
+            group_target(src, dst, folder / "photo.PNG.bak"), folder / "item_001.png.bak"
+        )
+        self.assertEqual(group_target(src, dst, folder / "photo.txt"), folder / "item_001.txt")
+
+        with TempMediaFolder() as root:
+            media = write_media(root, "IMG_001.PNG")
+            (root / "IMG_001.PNG.bak").write_bytes(media.read_bytes())
+            (root / "IMG_001.PNG.edit.json").write_text("{}", encoding="utf-8")
+            (root / "IMG_001.txt").write_text("caption", encoding="utf-8")
+
+            result = run_rename_media_job(root, stem="set")
+            self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
+
+            self.assertTrue((root / "set_001.png").is_file())
+            self.assertTrue((root / "set_001.png.bak").is_file())
+            self.assertTrue((root / "set_001.png.edit.json").is_file())
+            self.assertTrue((root / "set_001.txt").is_file())
+            leftovers = [p for p in root.iterdir() if p.name.startswith(RENAME_TEMP_PREFIX)]
+            self.assertEqual(leftovers, [])
+            validate_rename_media_folder(root, stem="next")
+
+    def test_rename_media_group_refuses_overwrite_and_keeps_identical_sidecar_on_failure(
+        self,
+    ) -> None:
+        with TempMediaFolder() as root:
+            a = write_media(root, "a.png")
+            b = write_media(root, "b.png")
+            with self.assertRaises(FileExistsError):
+                rename_media_group(a, b)
+            self.assertTrue(a.is_file())
+            self.assertTrue(b.is_file())
+
+        with TempMediaFolder() as root:
+            a = write_media(root, "a.png")
+            a_txt = root / "a.txt"
+            a_txt.write_text("identical", encoding="utf-8")
+            a_bak = root / "a.png.bak"
+            a_bak.write_bytes(b"original-bak")
+            b_txt = root / "b.txt"
+            b_txt.write_text("identical", encoding="utf-8")
+
+            real_rename = Path.rename
+
+            def fail_on_bak(self_path: Path, target: Path) -> Path:
+                if self_path.name == "a.png.bak":
+                    raise OSError("bak locked")
+                return real_rename(self_path, target)
+
+            with mock.patch.object(Path, "rename", autospec=True, side_effect=fail_on_bak):
+                with self.assertRaises(OSError):
+                    rename_media_group(a, root / "b.png")
+
+            self.assertTrue(a.is_file())
+            self.assertTrue(a_txt.is_file())
+            self.assertTrue(b_txt.is_file())
+            self.assertTrue(a_bak.is_file())
+
+    def test_phase2_rollback_aborts_and_keeps_journal_when_undo_second_pass_fails(self) -> None:
+        with TempMediaFolder() as root:
+            a = root / "a.png"
+            b = root / "b.png"
+            c = root / "c.png"
+            temp1 = root / f"{RENAME_TEMP_PREFIX}1.png"
+            temp2 = root / f"{RENAME_TEMP_PREFIX}2.png"
+            b.write_bytes(b"contents-of-a")
+            temp2.write_bytes(b"contents-of-b")
+
+            entries = [(a, temp1, b), (b, temp2, c)]
+            (root / RENAME_JOURNAL_NAME).write_text(
+                json.dumps(
+                    {
+                        "phase": 2,
+                        "entries": [
+                            [a.name, temp1.name, b.name],
+                            [b.name, temp2.name, c.name],
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            real_rename = rename_media_group
+
+            def fail_moving_b_back(src: Path, dst: Path) -> None:
+                if src == b and dst == temp1:
+                    raise OSError("locked target")
+                real_rename(src, dst)
+
+            with (
+                mock.patch(
+                    "automation.rename_media.rename_media_group", side_effect=fail_moving_b_back
+                ),
+                self.assertLogs("automation.rename_media", level="WARNING"),
+            ):
+                self.assertFalse(_rollback_after_phase2_failure(root, entries))
+                self.assertEqual(b.read_bytes(), b"contents-of-a")
+                self.assertEqual(temp2.read_bytes(), b"contents-of-b")
+
+                restore_interrupted_rename(root)
+                self.assertTrue((root / RENAME_JOURNAL_NAME).is_file())
+                self.assertEqual(b.read_bytes(), b"contents-of-a")
+                self.assertEqual(temp2.read_bytes(), b"contents-of-b")

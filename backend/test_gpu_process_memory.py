@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -114,6 +115,51 @@ class NvidiaSmiTests(unittest.TestCase):
     def test_reads_compute_processes_in_mebibytes(self, run: MagicMock) -> None:
         run.return_value = MagicMock(returncode=0, stdout="4242, 2048\n77, [N/A]\n")
         self.assertEqual(gpu_process_memory._nvidia_smi_usage_by_pid(), {4242: 2 * GB})
+
+    def test_gpu_memory_by_process_is_thread_safe_under_pid_churn(self) -> None:
+        gpu_process_memory.clear_caches_for_tests()
+        self.addCleanup(gpu_process_memory.clear_caches_for_tests)
+        cycle = 0
+        cycle_lock = threading.Lock()
+        errors: list[Exception] = []
+
+        def fake_usage() -> dict[int, int]:
+            nonlocal cycle
+            with cycle_lock:
+                cycle += 1
+                base = (cycle % 3) * 100
+            return {base + i: MIN_PROCESS_BYTES * (i + 1) for i in range(1, 8)}
+
+        class FakeProc:
+            def __init__(self, pid: int) -> None:
+                self.pid = pid
+
+            def name(self) -> str:
+                return f"worker-{self.pid}.exe"
+
+            def parents(self) -> list[object]:
+                return []
+
+        def worker() -> None:
+            try:
+                for _ in range(30):
+                    result = gpu_memory_by_process()
+                    assert result is not None
+            except Exception as exc:
+                errors.append(exc)
+
+        with (
+            patch("gpu_process_memory._usage_by_pid", side_effect=fake_usage),
+            patch("gpu_process_memory.psutil.Process", side_effect=FakeProc),
+            patch("gpu_process_memory._listening_ports", return_value={}),
+            patch("gpu_process_memory.service_ports", return_value={}),
+        ):
+            threads = [threading.Thread(target=worker) for _ in range(6)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=5.0)
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

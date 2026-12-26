@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import unittest
 from unittest.mock import patch
@@ -236,6 +237,19 @@ class OpenAISettingsTests(unittest.TestCase):
             assistant_message_text(as_dict, allow_reasoning_fallback=True),
             "from dict",
         )
+
+    def test_non_finite_openai_timeout_falls_back_to_default(self) -> None:
+        for raw in ("nan", "inf", "-inf"):
+            with self.subTest(raw=raw), patch.dict(os.environ, {"DATAFORGE_OPENAI_TIMEOUT": raw}):
+                self.assertTrue(math.isfinite(get_openai_timeout()))
+                self.assertGreater(get_openai_timeout(), 0)
+
+    def test_create_openai_client_disables_http_redirects(self) -> None:
+        sdk_client = create_openai_client()
+        try:
+            self.assertFalse(sdk_client._client.follow_redirects)
+        finally:
+            sdk_client.close()
 
 
 if __name__ == "__main__":

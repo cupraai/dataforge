@@ -342,6 +342,11 @@ class SplitJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["busy"], 1)
             self.assertEqual(self._clips(root), [])
 
+    def test_clip_stem_disambiguates_colliding_names(self) -> None:
+        videos = [Path("walk.mkv"), Path("walk.mp4"), Path("walk_mkv.mp4")]
+        stems = [clip_stem(v, videos) for v in videos]
+        self.assertEqual(len({s.lower() for s in stems}), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

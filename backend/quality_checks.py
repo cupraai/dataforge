@@ -23,7 +23,7 @@ from constants import (
     TRAINER_IMAGE_EXTENSIONS,
     WEBP_EXTENSION,
 )
-from quality_video import OpenCvClip, Timeline, VideoProbe
+from quality_video import MAX_PLAUSIBLE_FPS, OpenCvClip, Timeline, VideoProbe
 from schemas import QualityCheck, QualityFinding, QualitySeverity
 
 #: Below this share of the target side a file teaches little detail.
@@ -769,7 +769,15 @@ def check_video_parts(
     if path.name.startswith("."):
         found.add("trainer_skips", "error", "AI-Toolkit skips files whose name starts with a dot.")
         return found.sorted()
-    if clip is None or clip.fps <= 0 or clip.frame_count <= 0:
+    if (
+        clip is None
+        or clip.width <= 0
+        or clip.height <= 0
+        or not math.isfinite(clip.fps)
+        or clip.fps <= 0
+        or clip.fps > MAX_PLAUSIBLE_FPS
+        or clip.frame_count <= 0
+    ):
         found.add(
             "unreadable",
             "error",

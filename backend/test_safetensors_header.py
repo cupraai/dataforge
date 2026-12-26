@@ -5,7 +5,13 @@ import struct
 import unittest
 
 from constants import SAFETENSORS_MAX_HEADER_BYTES
-from safetensors_header import SafetensorsHeaderError, model_info, read_model_info
+from safetensors_header import (
+    SafetensorsHeaderError,
+    _load,
+    _parameters,
+    model_info,
+    read_model_info,
+)
 from testing_fixtures import TempMediaFolder, write_safetensors
 
 LORA_TENSORS = {
@@ -304,6 +310,45 @@ class PrecisionTests(unittest.TestCase):
             "blocks.0.attn.comfy_quant": ("U8", [4], b"\xff{x}"),
         }
         self.assertEqual(self.precision(tensors), "INT8")
+
+    def test_bounds_absurd_shapes_oob_offsets_deep_json_and_negative_shapes(self) -> None:
+        huge = {"weight": {"dtype": "F16", "shape": [10**12, 10**12], "data_offsets": [0, 8]}}
+        self.assertIsNone(_parameters(huge))
+
+        with TempMediaFolder() as root:
+
+            def write_raw(name: str, header_bytes: bytes):
+                path = root / name
+                path.write_bytes(struct.pack("<Q", len(header_bytes)) + header_bytes)
+                return path
+
+            oob = write_raw(
+                "oob.safetensors",
+                json.dumps(
+                    {
+                        "w": {
+                            "dtype": "F16",
+                            "shape": [2, 2],
+                            "data_offsets": [10**30, 10**30 + 8],
+                        }
+                    }
+                ).encode("utf-8"),
+            )
+            self.assertIsNotNone(_load(oob))
+
+            deep = write_raw("deep.safetensors", b"[" * 2000 + b"]" * 2000)
+            self.assertIsNone(_load(deep))
+
+            neg = write_raw(
+                "neg.safetensors",
+                json.dumps(
+                    {"w": {"dtype": "F16", "shape": [-4, 4], "data_offsets": [0, 8]}}
+                ).encode("utf-8"),
+            )
+            summary = _load(neg)
+            self.assertIsNotNone(summary)
+            assert summary is not None
+            self.assertEqual(summary.parameter_count, 0)
 
 
 if __name__ == "__main__":

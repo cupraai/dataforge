@@ -9,6 +9,7 @@ isolate_test_database()
 import unittest
 
 from captions import (
+    _caption_bytes,
     build_caption_response,
     caption_path_for,
     caption_targets,
@@ -133,6 +134,15 @@ class NonCaptionJsonTests(unittest.TestCase):
 
             self.assertEqual(read_caption(media).status, "none")
             self.assertEqual(caption_path_for(media), root / "photo.png.issue.txt")
+
+    def test_caption_bytes_no_double_cr_and_safe_json_collision_fallback(self) -> None:
+        encoded = _caption_bytes("line1\r\nline2", trailing_newline=True)
+        self.assertNotIn(b"\r\r\n", encoded)
+
+        with TempMediaFolder() as root:
+            tricky = write_media(root, "photo.png.issue.png")
+            target = caption_path_for(tricky, new_extension=".json")
+            self.assertEqual(target.suffix, ".txt")
 
 
 if __name__ == "__main__":

@@ -18,13 +18,18 @@ def candidate_sidecar_path(candidate: Path) -> Path:
     return candidate.with_name(candidate_sidecar_name(candidate.name))
 
 
+_MAX_CANDIDATE_SIDECAR_BYTES = 256 * 1024
+
+
 def candidate_preset_from_sidecar(sidecar_path: Path, mtime_ns: int, size: int) -> str | None:
     """For a record the caller has already stat'ed; ``None`` when it cannot be read."""
+    if size > _MAX_CANDIDATE_SIDECAR_BYTES:
+        return None
 
     def load() -> str | None:
         try:
             record = json.loads(sidecar_path.read_bytes())
-        except ValueError:
+        except ValueError, RecursionError:
             return None
         preset = record.get("preset") if isinstance(record, dict) else None
         return preset if isinstance(preset, str) else None

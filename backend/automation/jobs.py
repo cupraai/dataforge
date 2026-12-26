@@ -9,10 +9,10 @@ import logging
 import os
 import threading
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -90,7 +90,11 @@ from automation.selection import resolve_selected_media
 from automation.served_model import observe_thinking
 from automation.set_captions import run_set_captions_job, validate_set_captions_folder
 from automation.showcase_plan import plan_showcase
-from automation.split_video import run_split_video_job, validate_split_video_folder
+from automation.split_video import (
+    recover_split_video_folder,
+    run_split_video_job,
+    validate_split_video_folder,
+)
 from automation.strip_metadata import (
     run_strip_metadata_job,
     sweep_strip_leftovers,
@@ -105,6 +109,7 @@ from automation.watermark import (
     DEFAULT_WATERMARK_OPACITY,
     DEFAULT_WATERMARK_POSITION,
     DEFAULT_WATERMARK_SIZE,
+    recover_watermark_folder,
     run_watermark_job,
     validate_watermark_folder,
 )
@@ -546,6 +551,7 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         failure_message=watermark_error_message,
         validate=_validate_watermark,
         local_compute=True,
+        recover=recover_watermark_folder,
     ),
     "auto_adjust": JobSpec(
         thread_prefix="auto-adjust",
@@ -569,6 +575,7 @@ JOB_SPECS: dict[JobType, JobSpec] = {
         failure_message=split_video_error_message,
         validate=_with_selection(validate_split_video_folder),
         local_compute=True,
+        recover=recover_split_video_folder,
     ),
     "trim_video": JobSpec(
         thread_prefix="trim-video",
@@ -706,16 +713,41 @@ class ComputeSlots:
                 self._changed.notify_all()
 
 
+#: Bounds tombstones kept so long-running sessions do not leak deleted job ids.
+_MAX_DELETED_IDS = 10_000
+
+
+def _copy_job(job: Job) -> Job:
+    """Snapshot mutable containers while the lock is held."""
+    return replace(
+        job,
+        stats=dict(job.stats),
+        results=list(job.results),
+        workflow_run=dict(job.workflow_run) if job.workflow_run is not None else None,
+        settings=dict(job.settings) if job.settings is not None else None,
+        paths=list(job.paths) if job.paths is not None else None,
+    )
+
+
 class JobManager:
     def __init__(self) -> None:
         self.compute_slots = ComputeSlots(COMPUTE_JOB_SLOTS)
         self._jobs: dict[str, Job] = {}
         #: Per folder, the jobs waiting behind its active one, in start order.
         self._queues: dict[str, list[_QueuedRun]] = {}
+        #: Per folder, the job id whose worker thread currently owns execution.
+        self._active_worker: dict[str, str] = {}
         self._lock = threading.Lock()
+        self._resume_lock = threading.Lock()
         self._cancel_flags: dict[str, threading.Event] = {}
-        self._deleted_ids: set[str] = set()
+        self._deleted_ids: OrderedDict[str, None] = OrderedDict()
         self._published: dict[str, tuple[float, str]] = {}
+
+    def _mark_deleted_unlocked(self, job_id: str) -> None:
+        self._deleted_ids[job_id] = None
+        self._deleted_ids.move_to_end(job_id)
+        while len(self._deleted_ids) > _MAX_DELETED_IDS:
+            self._deleted_ids.popitem(last=False)
 
     def initialize(self) -> None:
         for job_id in jobs_store.recover_stale_jobs():
@@ -729,7 +761,7 @@ class JobManager:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is not None:
-                return job
+                return _copy_job(job)
         return self._job_from_store(job_id)
 
     def get_job_results(self, job_id: str) -> list[dict[str, object]] | None:
@@ -766,7 +798,7 @@ class JobManager:
         )
 
         with self._lock:
-            memory_jobs = dict(self._jobs)
+            memory_jobs = {job_id: _copy_job(job) for job_id, job in self._jobs.items()}
 
         jobs: list[Job] = []
         for stored in stored_jobs:
@@ -789,24 +821,25 @@ class JobManager:
                 folder, job_type=job_type, statuses=frozenset({"running"})
             )
             if running is not None:
-                return running
+                return _copy_job(running)
             memory_match = self._memory_job_for_folder_unlocked(folder, job_type=job_type)
+            memory_copy = _copy_job(memory_match) if memory_match is not None else None
 
         stored = jobs_store.get_latest_job_for_folder(folder, job_type=job_type)
-        if memory_match is not None and stored is not None:
-            if memory_match.created_at >= str(stored["created_at"]):
-                return memory_match
+        if memory_copy is not None and stored is not None:
+            if memory_copy.created_at >= str(stored["created_at"]):
+                return memory_copy
             return Job.from_dict(stored)
 
-        if memory_match is not None:
-            return memory_match
+        if memory_copy is not None:
+            return memory_copy
         if stored is not None:
             return Job.from_dict(stored)
         return None
 
     def active_jobs(self) -> list[Job]:
         with self._lock:
-            return [job for job in self._jobs.values() if job.status in ACTIVE_STATUSES]
+            return [_copy_job(job) for job in self._jobs.values() if job.status in ACTIVE_STATUSES]
 
     def get_active_job_for_folder(
         self,
@@ -821,7 +854,7 @@ class JobManager:
                 folder, job_type=job_type, statuses=ACTIVE_STATUSES
             )
             if active is not None:
-                return active
+                return _copy_job(active)
 
         stored = jobs_store.get_active_job_for_folder(folder, job_type=job_type)
         if stored is None:
@@ -872,65 +905,68 @@ class JobManager:
         its step numbers. Raises :class:`WorkflowResumeError` when the job did not stop its run, and
         ``ValueError`` when a file of the scope is gone or the first step no longer validates.
         """
-        stopped = self.get_job(job_id)
-        if stopped is None:
-            return None
-        run = stopped.workflow_run
-        if run is None or stopped.settings is None or stopped.status in ACTIVE_STATUSES:
-            raise WorkflowResumeError("Only a finished workflow step can resume its run")
-        if _lets_queue_go_on(stopped):
-            raise WorkflowResumeError("This step did not stop its workflow run")
+        with self._resume_lock:
+            stopped = self.get_job(job_id)
+            if stopped is None:
+                return None
+            run = stopped.workflow_run
+            if run is None or stopped.settings is None or stopped.status in ACTIVE_STATUSES:
+                raise WorkflowResumeError("Only a finished workflow step can resume its run")
+            if _lets_queue_go_on(stopped):
+                raise WorkflowResumeError("This step did not stop its workflow run")
 
-        step = _run_step(stopped)
-        skipped: list[Job] = []
-        for stored in jobs_store.list_workflow_run_jobs(str(run.get("id"))):
-            later = Job.from_dict(stored)
-            if later.id == stopped.id or _run_step(later) < step:
-                continue
-            # The run's own later steps were queued with it; anything else is a resume since.
-            never_ran = later.status == "cancelled" and later.started_at is None
-            if _run_step(later) == step or not never_ran:
-                raise WorkflowResumeError("This workflow run was resumed or went on since")
-            skipped.append(later)
+            step = _run_step(stopped)
+            skipped: list[Job] = []
+            for stored in jobs_store.list_workflow_run_jobs(str(run.get("id"))):
+                later = Job.from_dict(stored)
+                if later.id == stopped.id or _run_step(later) < step:
+                    continue
+                # The run's own later steps were queued with it; anything else is a resume since.
+                never_ran = later.status == "cancelled" and later.started_at is None
+                if _run_step(later) == step or not never_ran:
+                    raise WorkflowResumeError("This workflow run was resumed or went on since")
+                skipped.append(later)
 
-        folder = resolve_path(Path(stopped.folder))
-        selected_paths = resolve_selected_media(folder, stopped.paths)
-        steps = [
-            workflow_job_step(
-                _WORKFLOW_STEP.validate_python(
-                    {
-                        "job_type": job.job_type,
-                        "settings": job.settings,
-                        "on_failed_files": (job.workflow_run or {}).get("on_failed_files", "stop"),
-                    }
-                ),
-                selected_paths,
-                stopped.paths,
+            folder = resolve_path(Path(stopped.folder))
+            selected_paths = resolve_selected_media(folder, stopped.paths)
+            steps = [
+                workflow_job_step(
+                    _WORKFLOW_STEP.validate_python(
+                        {
+                            "job_type": job.job_type,
+                            "settings": job.settings,
+                            "on_failed_files": (job.workflow_run or {}).get(
+                                "on_failed_files", "stop"
+                            ),
+                        }
+                    ),
+                    selected_paths,
+                    stopped.paths,
+                )
+                for job in [stopped, *sorted(skipped, key=_run_step)]
+            ]
+            JOB_SPECS[steps[0].job_type].validate(folder, **steps[0].params)
+
+            run_tag = {"id": run.get("id"), "name": run.get("name")}
+            steps_total = run.get("steps")
+            # Register replacements first so a save error never destroys the skipped history.
+            jobs, start_now = self._register_jobs(
+                folder,
+                steps,
+                run_tag,
+                first_step=step,
+                step_count=steps_total if isinstance(steps_total, int) else None,
             )
-            for job in [stopped, *sorted(skipped, key=_run_step)]
-        ]
-        JOB_SPECS[steps[0].job_type].validate(folder, **steps[0].params)
-
-        # Their replacements take their place; the stopped step stays as the run's history.
-        for job in skipped:
-            self.delete_job(job.id)
-        run_tag = {"id": run.get("id"), "name": run.get("name")}
-        steps_total = run.get("steps")
-        jobs, start_now = self._register_jobs(
-            folder,
-            steps,
-            run_tag,
-            first_step=step,
-            step_count=steps_total if isinstance(steps_total, int) else None,
-        )
-        if start_now is not None:
-            self._spawn_worker(start_now)
-        return jobs
+            for job in skipped:
+                self.delete_job(job.id)
+            if start_now is not None:
+                self._spawn_worker(start_now)
+            return jobs
 
     def queued_jobs(self, folder: str) -> list[Job]:
         with self._lock:
             runs = self._queues.get(str(normalize_user_path(folder)), [])
-            return [self._jobs[run.job_id] for run in runs if run.job_id in self._jobs]
+            return [_copy_job(self._jobs[run.job_id]) for run in runs if run.job_id in self._jobs]
 
     def cancel_job(self, job_id: str) -> Job | None:
         with self._lock:
@@ -940,14 +976,59 @@ class JobManager:
                 return self._job_from_store(job_id)
 
             if cancel_event is None or job.status not in ACTIVE_STATUSES:
-                return job
+                return _copy_job(job)
             cancel_event.set()
             # A queued job has no worker to notice the flag.
             if self._dequeue_unlocked(job_id):
                 job.status = "cancelled"
                 job.finished_at = _utc_now()
-                self._save_snapshot(job_id, job.to_dict())
-        return job
+                self._save_snapshot(job_id, job.to_dict(), force=True)
+                self._cancel_following_workflow_steps_unlocked(job)
+            return _copy_job(job)
+
+    def _cancel_following_workflow_steps_unlocked(self, cancelled: Job) -> None:
+        """Keep later queued steps of a workflow from running after an earlier step is cancelled."""
+        workflow = cancelled.workflow_run
+        if workflow is None:
+            return
+        run_id = workflow.get("id")
+        cancelled_step = _run_step(cancelled)
+        queue = self._queues.get(cancelled.folder)
+        if not queue:
+            return
+        remaining: list[_QueuedRun] = []
+        dropped: list[_QueuedRun] = []
+        for run in queue:
+            other = self._jobs.get(run.job_id)
+            other_wf = other.workflow_run if other is not None else None
+            if (
+                other is not None
+                and other_wf is not None
+                and other_wf.get("id") == run_id
+                and _run_step(other) > cancelled_step
+            ):
+                dropped.append(run)
+            else:
+                remaining.append(run)
+        if not dropped:
+            return
+        if remaining:
+            self._queues[cancelled.folder] = remaining
+        else:
+            del self._queues[cancelled.folder]
+        reason = _queue_stop_reason(cancelled)
+        for run in dropped:
+            other = self._jobs.get(run.job_id)
+            if other is None:
+                continue
+            run.cancel_event.set()
+            other.status = "cancelled"
+            other.error = reason
+            other.finished_at = _utc_now()
+            try:
+                self._save_snapshot(run.job_id, other.to_dict(), notify=False, force=True)
+            except Exception:
+                logger.exception("Could not save cancelled workflow step %s", run.job_id)
 
     def undo_job(self, job_id: str) -> dict[str, object] | None:
         """Raises :class:`JobUndoError` while the job runs or nothing is left to undo."""
@@ -962,7 +1043,7 @@ class JobManager:
                 raise JobUndoError("Nothing left to undo for this job")
             job.undoable = False
             self._jobs[job_id] = job
-            self._save_snapshot(job_id, job.to_dict())
+            self._save_snapshot(job_id, job.to_dict(), force=True)
         # Each restore waits on its caption's claim.
         outcome, retry = undo_caption_writes(records)
         if retry:
@@ -970,7 +1051,7 @@ class JobManager:
                 if job_id not in self._deleted_ids:
                     jobs_store.save_job_undo(job_id, retry)
                     job.undoable = True
-                    self._save_snapshot(job_id, job.to_dict())
+                    self._save_snapshot(job_id, job.to_dict(), force=True)
         return outcome
 
     def delete_job(self, job_id: str) -> bool:
@@ -987,8 +1068,22 @@ class JobManager:
             self.cancel_job(job_id)
 
         with self._lock:
+            active_folder = next(
+                (folder for folder, wid in self._active_worker.items() if wid == job_id),
+                None,
+            )
+            current = self._jobs.get(job_id)
             self._forget_unlocked(job_id)
-            self._deleted_ids.add(job_id)
+            self._mark_deleted_unlocked(job_id)
+            if active_folder is not None:
+                # Cancel jobs already queued behind this worker now; anything queued later waits
+                # for the worker to exit and runs next instead of being cancelled by the dead job.
+                self._cancel_folder_queue_unlocked(
+                    active_folder,
+                    job_id,
+                    None,
+                    workflow=current.workflow_run if current is not None else None,
+                )
             deleted_store = jobs_store.delete_job(job_id)
             self._publish_removed([job_id])
 
@@ -1013,7 +1108,7 @@ class JobManager:
 
             # Every live worker is in memory.
             for job_id in self._jobs:
-                self._deleted_ids.add(job_id)
+                self._mark_deleted_unlocked(job_id)
             memory_ids = list(self._jobs)
 
             self._jobs.clear()
@@ -1069,7 +1164,12 @@ class JobManager:
         """Queue ``steps`` in order; ``None`` when the first waits in the folder's queue."""
         with self._lock:
             # One lock hold, so the active job cannot finish between the decision and the queueing.
-            busy = self._memory_job_for_folder_unlocked(str(folder), statuses=ACTIVE_STATUSES)
+            folder_key = str(folder)
+            busy = (
+                folder_key in self._active_worker
+                or self._memory_job_for_folder_unlocked(folder_key, statuses=ACTIVE_STATUSES)
+                is not None
+            )
 
             jobs: list[Job] = []
             runs: list[_QueuedRun] = []
@@ -1096,11 +1196,13 @@ class JobManager:
             except Exception:
                 self._discard_unsaved_unlocked(jobs)
                 raise
-            waiting = runs if busy is not None else runs[1:]
+            if not busy:
+                self._active_worker[folder_key] = runs[0].job_id
+            waiting = runs if busy else runs[1:]
             if waiting:
-                self._queues.setdefault(str(folder), []).extend(waiting)
+                self._queues.setdefault(folder_key, []).extend(waiting)
 
-        return jobs, None if busy is not None else runs[0]
+        return jobs, None if busy else runs[0]
 
     def _new_job_unlocked(
         self,
@@ -1194,35 +1296,60 @@ class JobManager:
 
             self._complete_job(job_id, result, cancel_event.is_set(), run.spec)
 
+    def _cancel_folder_queue_unlocked(
+        self,
+        folder: str,
+        finished_id: str,
+        finished: Job | None,
+        *,
+        workflow: dict[str, object] | None = None,
+    ) -> None:
+        queue = self._queues.pop(folder, None)
+        if not queue:
+            return
+        reason = _queue_stop_reason(finished)
+        run_tag = (
+            workflow
+            if workflow is not None
+            else (finished.workflow_run if finished is not None else None)
+        )
+        # Recorded before the jobs flip, so whoever sees them cancelled also finds why.
+        self._notify_queue_cancelled(folder, finished_id, len(queue), reason, run_tag)
+        for run in queue:
+            skipped = self._jobs.get(run.job_id)
+            if skipped is None:
+                continue
+            run.cancel_event.set()
+            skipped.status = "cancelled"
+            skipped.error = reason
+            skipped.finished_at = _utc_now()
+            # One notification for the whole queue; a DB error must not skip remaining jobs.
+            try:
+                self._save_snapshot(run.job_id, skipped.to_dict(), notify=False, force=True)
+            except Exception:
+                logger.exception("Could not save cancelled queued job %s", run.job_id)
+
     def _advance_queue(self, folder: str, finished_id: str) -> _QueuedRun | None:
         """The folder's next run, or ``None``; anything but a clean finish cancels the queue."""
         with self._lock:
+            if self._active_worker.get(folder) != finished_id:
+                return None
             queue = self._queues.get(folder)
             if not queue:
+                self._active_worker.pop(folder, None)
                 return None
 
-            finished = None if finished_id in self._deleted_ids else self._jobs.get(finished_id)
-            if finished is not None and _lets_queue_go_on(finished):
+            deleted = finished_id in self._deleted_ids
+            finished = None if deleted else self._jobs.get(finished_id)
+            if deleted or (finished is not None and _lets_queue_go_on(finished)):
                 next_run = queue.pop(0)
                 if not queue:
                     del self._queues[folder]
+                self._active_worker[folder] = next_run.job_id
                 return next_run
 
-            del self._queues[folder]
-            reason = _queue_stop_reason(finished)
-            workflow = finished.workflow_run if finished is not None else None
-            # Recorded before the jobs flip, so whoever sees them cancelled also finds why.
-            self._notify_queue_cancelled(folder, finished_id, len(queue), reason, workflow)
-            for run in queue:
-                skipped = self._jobs.get(run.job_id)
-                if skipped is None:
-                    continue
-                run.cancel_event.set()
-                skipped.status = "cancelled"
-                skipped.error = reason
-                skipped.finished_at = _utc_now()
-                # One notification for the whole queue.
-                self._save_snapshot(run.job_id, skipped.to_dict(), notify=False)
+            self._active_worker.pop(folder, None)
+            self._cancel_folder_queue_unlocked(folder, finished_id, finished)
 
         return None
 
@@ -1258,7 +1385,7 @@ class JobManager:
             if job is None:
                 return
             job.thinking = thinking
-            self._save_snapshot(job_id, job.to_dict())
+            self._save_snapshot(job_id, job.to_dict(), force=True)
 
     def _progress_callback(self, job_id: str) -> ProgressCallback:
         def on_progress(
@@ -1349,7 +1476,12 @@ class JobManager:
             self._save_snapshot(job.id, job.to_dict())
 
     def _save_snapshot(
-        self, job_id: str, snapshot: dict[str, object], *, notify: bool = True
+        self,
+        job_id: str,
+        snapshot: dict[str, object],
+        *,
+        notify: bool = True,
+        force: bool = False,
     ) -> None:
         """Stamp, write and push a snapshot; mid-run frames are thinned. Caller holds the lock."""
         job = self._jobs.get(job_id)
@@ -1358,7 +1490,7 @@ class JobManager:
 
         job.revision = next_revision()
         snapshot["revision"] = job.revision
-        if self._is_thinned(job_id, snapshot):
+        if not force and self._is_thinned(job_id, snapshot):
             return
 
         jobs_store.save_job(snapshot)

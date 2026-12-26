@@ -398,6 +398,11 @@ class ProbeParseTests(unittest.TestCase):
         self.assertEqual(probe.kbps, 900)
         self.assertFalse(probe.has_audio)
 
+    def test_check_video_parts_handles_bogus_dimensions_and_fps(self) -> None:
+        bad_clip = OpenCvClip(width=0, height=0, fps=float("inf"), frame_count=10, decodes=False)
+        findings = check_video_parts(Path("clip.mp4"), TARGET, VideoProbe(), bad_clip, None, None)
+        self.assertEqual([f.check for f in findings], ["unreadable"])
+
 
 class LabelTests(unittest.TestCase):
     def test_every_check_has_a_label(self) -> None:

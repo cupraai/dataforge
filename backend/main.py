@@ -6,6 +6,7 @@ from python_version import require_python
 require_python()
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 # Before other modules read os.environ.
@@ -13,7 +14,13 @@ from env_file import load_env_file
 
 load_env_file()
 
-from api_errors import ApiError, ConflictError, api_error_handler, conflict_error_handler
+from api_errors import (
+    ApiError,
+    ConflictError,
+    api_error_handler,
+    conflict_error_handler,
+    validation_error_handler,
+)
 from automation.jobs import job_manager
 from comfy_preset_watch import run_comfy_preset_feed
 from data_dir import data_dir
@@ -72,6 +79,7 @@ app.add_middleware(
     LocalRequestGuard, allowed_origins=CORS_ORIGINS, allowed_hosts=allowed_host_names()
 )
 
+app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(ApiError, api_error_handler)
 app.add_exception_handler(ConflictError, conflict_error_handler)
 app.include_router(router)

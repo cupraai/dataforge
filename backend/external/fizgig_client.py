@@ -20,6 +20,7 @@ FIZGIG_READ_TIMEOUT_SECONDS = 3.0
 FIZGIG_CONTROL_TIMEOUT_SECONDS = 10.0
 # Fizgig rebuilds the loss graph from the whole step log on every read: seconds for a long run.
 FIZGIG_LOSS_TIMEOUT_SECONDS = 10.0
+MAX_FIZGIG_RESPONSE_BYTES = 8 * 1024 * 1024
 
 # Fizgig without a password answers only requests addressed to these (its LOCAL_HOSTS).
 FIZGIG_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -68,9 +69,12 @@ def _payload(response: httpx.Response) -> dict[str, Any]:
         raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
     if not response.is_success:
         raise FizgigUnavailable(f"HTTP {response.status_code}")
+    content = getattr(response, "content", None)
+    if isinstance(content, (bytes, bytearray)) and len(content) > MAX_FIZGIG_RESPONSE_BYTES:
+        raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)
     try:
         payload = response.json()
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise FizgigUnavailable(NOT_FIZGIG_MESSAGE) from error
     if not isinstance(payload, dict):
         raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)
@@ -88,6 +92,8 @@ class FizgigSession:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.base_url = base_url or effective_settings().fizgig_base_url
+        if not is_local_url(self.base_url):
+            raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
         self._client = httpx.Client(base_url=self.base_url, timeout=timeout, transport=transport)
 
     def __enter__(self) -> FizgigSession:
@@ -144,6 +150,8 @@ class FizgigSession:
             raise FizgigUnavailable("Fizgig is not running") from error
         if response.status_code == 403:
             raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
+        if len(response.content) > MAX_FIZGIG_RESPONSE_BYTES:
+            raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)
         match = _TOKEN_META.search(response.text) if response.is_success else None
         if match is None:
             raise FizgigUnavailable(NOT_FIZGIG_MESSAGE)

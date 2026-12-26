@@ -15,6 +15,8 @@ from unittest.mock import patch
 from PIL import Image, PngImagePlugin
 
 from automation.vision import load_image_rgb
+from image_io import ImageReadError
+from image_metadata import _upright_exif, read_image_metadata
 from media_dimensions import media_dimensions
 from testing_fixtures import TempMediaFolder, write_jpeg
 from thumbnails import get_or_create_thumbnail
@@ -122,6 +124,17 @@ class ExifOrientationReaderTests(unittest.TestCase):
 
                 with Image.open(thumbnail) as opened:
                     self.assertEqual(opened.size, DISPLAYED)
+
+    def test_corrupt_exif_and_decompression_bomb_in_image_metadata(self) -> None:
+        self.assertEqual(_upright_exif(b"not-valid-exif"), b"")
+
+        with TempMediaFolder() as root:
+            media = _rotated_photo(root)
+            with patch(
+                "image_metadata.Image.open", side_effect=Image.DecompressionBombError("bomb")
+            ):
+                with self.assertRaises(ImageReadError):
+                    read_image_metadata(media)
 
 
 if __name__ == "__main__":

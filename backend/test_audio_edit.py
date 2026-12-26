@@ -16,7 +16,7 @@ from audio_effects import AudioProbe, probe_audio
 from audio_level import build_file_measure, parse_loudness
 from constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS
 from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import run_ffmpeg
+from ffmpeg_run import FfmpegCancelled, run_ffmpeg
 from schemas import AudioEditSpec, AudioEffects, VideoEditSpec
 from testing_fixtures import (
     CacheFolderTestCase,
@@ -376,7 +376,9 @@ class ApplyAudioEditTests(CacheFolderTestCase):
 
             proxy.assert_called_once()
             self.assertEqual(proxy.call_args.args[1], edit_sidecars.backup_path_for(media))
-            self.assertEqual(proxy.call_args.kwargs, {"noise_reduction": 0.4, "pitch": 2})
+            self.assertEqual(proxy.call_args.kwargs["noise_reduction"], 0.4)
+            self.assertEqual(proxy.call_args.kwargs["pitch"], 2)
+            self.assertTrue(callable(proxy.call_args.kwargs["should_cancel"]))
 
     def test_a_failed_render_leaves_the_file_as_it_was(self) -> None:
         with TempMediaFolder() as root:
@@ -390,6 +392,22 @@ class ApplyAudioEditTests(CacheFolderTestCase):
 
             self.assertEqual(media.read_bytes(), before)
             self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
+
+    def test_audio_spec_and_effects_reject_non_finite_floats(self) -> None:
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValidationError):
+                    AudioEditSpec(fade_in=bad)
+                with self.assertRaises(ValidationError):
+                    AudioEffects(bass=bad)
+
+    def test_cancelled_first_audio_edit_removes_created_backup(self) -> None:
+        with TempMediaFolder() as root:
+            sound = tone(root, "tone.wav")
+            with patch("audio_edit.run_ffmpeg", side_effect=FfmpegCancelled):
+                with self.assertRaises(FfmpegCancelled):
+                    audio_edit.apply_audio_edit(sound, AudioEditSpec(fade_in=0.1))
+            self.assertFalse(edit_sidecars.backup_path_for(sound).exists())
 
 
 if __name__ == "__main__":

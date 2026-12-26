@@ -1749,6 +1749,30 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
             for frame in frames:
                 self.assertTrue(in_every_cell(white_mask(frame), 2, 2))
 
+    def test_mid_edge_anchors_overflow_duration_clamp_and_decompression_bomb(self) -> None:
+        anchor = watermark_module._pillow_anchor_and_xy
+        self.assertEqual(anchor(200, 100, 10, "top_center"), ("mt", (100, 10)))
+        self.assertEqual(anchor(200, 100, 10, "bottom_center"), ("md", (100, 90)))
+        self.assertEqual(anchor(200, 100, 10, "center_left"), ("lm", (10, 50)))
+        self.assertEqual(anchor(200, 100, 10, "center_right"), ("rm", (190, 50)))
+
+        chunk_body = b"\x00" * 12 + ((1 << 24) - 1).to_bytes(3, "little") + b"\x00"
+        chunk = b"ANMF" + len(chunk_body).to_bytes(4, "little") + chunk_body
+        src = b"RIFF" + (4 + len(chunk)).to_bytes(4, "little") + b"WEBP" + chunk
+        huge_src = b"RIFF" + (4 + 2 * len(chunk)).to_bytes(4, "little") + b"WEBP" + chunk + chunk
+        out = watermark_module.keep_animation_length(huge_src, src)
+        self.assertEqual(int.from_bytes(out[12 + 20 : 12 + 23], "little"), (1 << 24) - 1)
+
+        with TempMediaFolder() as root:
+            write_media(root, "bomb.png")
+            bomb = Image.DecompressionBombError("exceeds limit")
+            with (
+                patch("image_io.Image.open", side_effect=bomb),
+                patch("automation.watermark.Image.open", side_effect=bomb),
+            ):
+                result = run_watermark_job(root, text="Demo")
+            self.assertEqual(result["stats"]["read_error"], 1)  # type: ignore[index]
+
 
 if __name__ == "__main__":
     unittest.main()

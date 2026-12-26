@@ -51,7 +51,7 @@ def noise_params(strength: float) -> NoiseParams:
 
 
 def definition_params(strength: float, frame: tuple[int, int]) -> DefinitionParams:
-    width, height = frame
+    width, height = max(1, frame[0]), max(1, frame[1])
     short_side = COLOR_DETAIL["definition_short_side"]
     factor = min(1.0, short_side / min(width, height))
     size = (max(1, round(width * factor)), max(1, round(height * factor)))

@@ -16,6 +16,7 @@ from automation.strip_metadata import (
     copy_webp_metadata,
     iter_webp_chunks,
     list_strip_metadata_files,
+    orientation_of,
     run_strip_metadata_job,
     strip_file_metadata,
     strip_isobmff_metadata,
@@ -522,6 +523,15 @@ class StripKeepsOrientationTests(unittest.TestCase):
                             self.assertEqual(ImageOps.exif_transpose(after).size, shown)
                             self.assertEqual(exif.get(0x0112, 1), orientation)
                             self.assertNotIn(0x010F, exif)
+
+    def test_decompression_bomb_falls_back_cleanly(self) -> None:
+        with TempMediaFolder() as root:
+            img = self._photo(root, ".png", 1)
+            bomb = Image.DecompressionBombError("exceeds limit")
+            with patch("automation.strip_metadata.Image.open", side_effect=bomb):
+                self.assertEqual(orientation_of(img.read_bytes()), 1)
+                result = run_strip_metadata_job(root)
+            self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
 
 
 if __name__ == "__main__":

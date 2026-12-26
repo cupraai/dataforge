@@ -6,6 +6,7 @@ isolate_test_database()
 
 import base64
 import io
+import json
 import os
 import tempfile
 import time
@@ -560,6 +561,43 @@ class ApplyFillChainTests(unittest.TestCase):
 
         self.assertEqual(result.getpixel((5, 5)), MAGENTA)
         self.assertEqual(result.getpixel((12, 5)), (0, 255, 0, 255))
+
+    def test_archive_reader_blocks_zip_bomb_entry_count_and_decompression_bomb(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "photo.png")
+            archive_path = edit_sidecars.fill_assets_path(media)
+
+            with zipfile.ZipFile(archive_path, "w") as zf:
+                for i in range(image_fill._MAX_ARCHIVE_ENTRIES + 5):
+                    zf.writestr(f"e{i}.txt", b"x")
+            with self.assertLogs("image_fill", level="WARNING"):
+                self.assertEqual(image_fill._read_archive(media), {})
+
+            fid = "a" * 32
+            meta = json.dumps(
+                {
+                    "id": fid,
+                    "box": {"x": 0, "y": 0, "width": 4, "height": 4},
+                    "prompt": "ok",
+                    "mode": "fast",
+                }
+            )
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(f"{fid}/meta.json", meta)
+                zf.writestr(f"{fid}/generated.png", b"\x00" * (2 * 1024 * 1024))
+                zf.writestr(f"{fid}/blend.png", b"\x00" * 16)
+            with patch("image_fill._MAX_ARCHIVE_IMAGE_BYTES", 1024):
+                self.assertEqual(image_fill._read_archive(media), {})
+
+            buf = io.BytesIO()
+            Image.new("RGBA", (4, 4)).save(buf, format="PNG")
+            png = buf.getvalue()
+            with zipfile.ZipFile(archive_path, "w") as zf:
+                zf.writestr(f"{fid}/meta.json", meta)
+                zf.writestr(f"{fid}/generated.png", png)
+                zf.writestr(f"{fid}/blend.png", png)
+            with patch("image_fill.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+                self.assertEqual(image_fill._read_archive(media), {})
 
 
 if __name__ == "__main__":

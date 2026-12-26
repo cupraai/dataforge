@@ -1117,41 +1117,64 @@ def _forwarded_input(graph: dict[str, dict], node: object) -> object | None:
 
 
 def _computed_output(
-    graph: dict[str, dict], node: object, slot: int, hops: int
+    graph: dict[str, dict],
+    node: object,
+    slot: int,
+    hops: int,
+    memo: dict[tuple[str, int], ScalarValue | None] | None = None,
 ) -> ScalarValue | None:
     inputs = _node_inputs(node)
     class_type = _node_class(node)
     if class_type == "ResolutionSelector" and slot in (0, 1):
         size = resolution_selector(
-            *(_scalar_at(graph, inputs.get(key), hops + 1) for key in _RESOLUTION_INPUT_KEYS)
+            *(
+                _scalar_at(graph, inputs.get(key), hops + 1, memo=memo)
+                for key in _RESOLUTION_INPUT_KEYS
+            )
         )
         return size[slot] if size else None
     if class_type == "ComfyMathExpression":
         values = {
-            key.removeprefix("values."): _scalar_at(graph, value, hops + 1)
+            key.removeprefix("values."): _scalar_at(graph, value, hops + 1, memo=memo)
             for key, value in inputs.items()
             if key.startswith("values.")
         }
         if any(value is None for value in values.values()):
             return None
-        result = math_expression(_scalar_at(graph, inputs.get("expression"), hops + 1), values)
+        result = math_expression(
+            _scalar_at(graph, inputs.get("expression"), hops + 1, memo=memo), values
+        )
         return math_expression_output(result, slot) if result is not None else None
     return None
 
 
-def _scalar_at(graph: dict[str, dict], value: object, hops: int = 0) -> ScalarValue | None:
+def _scalar_at(
+    graph: dict[str, dict],
+    value: object,
+    hops: int = 0,
+    *,
+    memo: dict[tuple[str, int], ScalarValue | None] | None = None,
+) -> ScalarValue | None:
     if isinstance(value, (str, int, float, bool)):
         return value
     reference = _link_reference(value)
     if reference is None or hops >= _MAX_VALUE_HOPS:
         return None
+    if memo is None:
+        memo = {}
+    if reference in memo:
+        return memo[reference]
+    # Reserve the slot to break cycles in malformed graphs.
+    memo[reference] = None
     node = graph.get(reference[0])
-    computed = _computed_output(graph, node, reference[1], hops)
+    computed = _computed_output(graph, node, reference[1], hops, memo=memo)
     if computed is not None or reference[1] != 0:
+        memo[reference] = computed
         return computed
-    resolved = _scalar_at(graph, _forwarded_input(graph, node), hops + 1)
+    resolved = _scalar_at(graph, _forwarded_input(graph, node), hops + 1, memo=memo)
     if _node_class(node) == "FloatConstant" and isinstance(resolved, (int, float)):
-        return round(resolved, 6)
+        resolved = round(resolved, 6)
+    memo[reference] = resolved
     return resolved
 
 
@@ -1166,9 +1189,20 @@ def _scalar_chain(graph: dict[str, dict], value: object) -> list[str]:
     return chain
 
 
-def _resolve_string(graph: dict[str, dict], node_id: str, hops: int = 0) -> tuple[str, str] | None:
+def _resolve_string(
+    graph: dict[str, dict],
+    node_id: str,
+    hops: int = 0,
+    *,
+    memo: dict[str, tuple[str, str] | None] | None = None,
+) -> tuple[str, str] | None:
     if hops >= _MAX_VALUE_HOPS:
         return None
+    if memo is None:
+        memo = {}
+    if node_id in memo:
+        return memo[node_id]
+    memo[node_id] = None
     node = graph.get(node_id)
     if node is None:
         return None
@@ -1177,11 +1211,13 @@ def _resolve_string(graph: dict[str, dict], node_id: str, hops: int = 0) -> tupl
     for candidate in _switch_passes(graph, node) or _STRING_PASSTHROUGH_INPUTS:
         value = inputs.get(candidate)
         if isinstance(value, str) and value.strip():
+            memo[node_id] = (node_id, value)
             return node_id, value
         source = _link_target(value)
         if source is not None:
-            resolved = _resolve_string(graph, source, hops + 1)
+            resolved = _resolve_string(graph, source, hops + 1, memo=memo)
             if resolved is not None:
+                memo[node_id] = resolved
                 return resolved
 
     return None
@@ -1290,7 +1326,7 @@ def _stacked_lora_names(graph: dict[str, dict], value: object) -> list[str]:
     text = _scalar_at(graph, value)
     try:
         rows = json.loads(text) if isinstance(text, str) else None
-    except ValueError:
+    except ValueError, RecursionError:
         return []
     if not isinstance(rows, list):
         return []
@@ -1440,23 +1476,33 @@ def _subgraph_labels(workflow: object) -> dict[str, str]:
             names[identifier] = name.strip()
 
     labels: dict[str, str] = {}
+    visits = 0
 
     def label_of(node: dict) -> str | None:
         title = node.get("title")
-        label = title if isinstance(title, str) and title.strip() else names.get(node.get("type"))
+        node_type = node.get("type")
+        fallback = names.get(node_type) if isinstance(node_type, str) else None
+        label = title if isinstance(title, str) and title.strip() else fallback
         return label.strip() if label else None
 
     # Keyed by flattened path, such as `9:20`.
-    def visit_nested(definition: dict, prefix: str, depth: int) -> None:
+    def visit_nested(definition: dict, prefix: str, depth: int, ancestors: frozenset[str]) -> None:
+        nonlocal visits
         nodes = definition.get("nodes")
         for node in nodes if isinstance(nodes, list) and depth < _MAX_VALUE_HOPS else []:
-            inner = definitions_by_id.get(node.get("type")) if isinstance(node, dict) else None
+            visits += 1
+            if visits > 10_000:
+                return
+            node_type = node.get("type") if isinstance(node, dict) else None
+            if not isinstance(node_type, str) or node_type in ancestors:
+                continue
+            inner = definitions_by_id.get(node_type)
             if inner is None:
                 continue
             identifier = f"{prefix}{node.get('id')}"
             if label := label_of(node):
                 labels[identifier] = label
-            visit_nested(inner, f"{identifier}:", depth + 1)
+            visit_nested(inner, f"{identifier}:", depth + 1, ancestors | {node_type})
 
     nodes = workflow.get("nodes")
     for node in nodes if isinstance(nodes, list) else []:
@@ -1464,8 +1510,12 @@ def _subgraph_labels(workflow: object) -> dict[str, str]:
             continue
         if label := label_of(node):
             labels[str(node.get("id"))] = label
-        if (definition := definitions_by_id.get(node.get("type"))) is not None:
-            visit_nested(definition, f"{node.get('id')}:", 1)
+        node_type = node.get("type")
+        if (
+            isinstance(node_type, str)
+            and (definition := definitions_by_id.get(node_type)) is not None
+        ):
+            visit_nested(definition, f"{node.get('id')}:", 1, frozenset({node_type}))
 
     return labels
 
@@ -1485,7 +1535,7 @@ def _branch_label(node: object, ancestry: list[str], subgraph_labels: dict[str, 
 def _parse_graph(raw: str) -> dict[str, dict] | None:
     try:
         parsed = json.loads(raw)
-    except json.JSONDecodeError, TypeError:
+    except json.JSONDecodeError, TypeError, RecursionError:
         return None
     if not isinstance(parsed, dict):
         return None
@@ -1500,7 +1550,7 @@ def _parse_graph(raw: str) -> dict[str, dict] | None:
 def _parse_workflow(raw: str) -> dict | None:
     try:
         parsed = json.loads(raw)
-    except json.JSONDecodeError, TypeError:
+    except json.JSONDecodeError, TypeError, RecursionError:
         return None
     return parsed if isinstance(parsed, dict) else None
 
@@ -1516,7 +1566,7 @@ def _nested_values(values: dict[str, str]) -> dict[str, str]:
     for raw in values.values():
         try:
             parsed = json.loads(raw)
-        except json.JSONDecodeError, TypeError:
+        except json.JSONDecodeError, TypeError, RecursionError:
             continue
         if not isinstance(parsed, dict):
             continue

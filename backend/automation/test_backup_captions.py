@@ -16,7 +16,13 @@ from automation.backup_captions import (
     validate_backup_captions_folder,
     validate_restore_captions_folder,
 )
-from captions import IssueSummary, issue_file_path, load_issue_summary, read_caption
+from captions import (
+    IssueSummary,
+    caption_path_for,
+    issue_file_path,
+    load_issue_summary,
+    read_caption,
+)
 from constants import CAPTION_BACKUP_DIR_NAME
 from testing_fixtures import (
     TempMediaFolder,
@@ -447,6 +453,30 @@ class RestoreCaptionsPreviewTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "No caption backup"):
                 preview_restore_captions(root)
+
+    def test_restore_json_backup_removes_shadowing_txt(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            (root / "photo.txt").write_text("stale txt", encoding="utf-8")
+            backup = root / ".backup"
+            backup.mkdir()
+            (backup / "photo.json").write_text('{"description":"restored"}', encoding="utf-8")
+
+            run_restore_captions_job(root)
+
+            self.assertFalse((root / "photo.txt").exists())
+            self.assertEqual(caption_path_for(media), root / "photo.json")
+
+    def test_restore_captions_matches_uppercase_extension_media(self) -> None:
+        with TempMediaFolder() as root:
+            write_media(root, "PHOTO.JPG")
+            backup = root / ".backup"
+            backup.mkdir()
+            (backup / "PHOTO.txt").write_text("restored uppercase", encoding="utf-8")
+
+            result = run_restore_captions_job(root)
+            self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]
+            self.assertEqual((root / "PHOTO.txt").read_text(encoding="utf-8"), "restored uppercase")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from external.fizgig_jobs import (
     GONE_MESSAGE,
     SAVE_MISSED_MESSAGE,
     FizgigTrainer,
+    _sample_inside_dir,
     latest_samples,
     seconds_per_step,
 )
@@ -443,6 +444,25 @@ class LossHistoryTests(unittest.TestCase):
             response = TRAINER.loss_history("sample_train_v1")
 
         self.assertFalse(response.available)
+
+    def test_sample_confinement_rejects_unc_traversal_and_prefix_sibling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            samples = root / "sample"
+            samples.mkdir()
+            inside = samples / "img.png"
+            inside.write_bytes(b"ok")
+            outside = root / "outside.png"
+            outside.write_bytes(b"no")
+            sibling = root / "sample_evil"
+            sibling.mkdir()
+            prefix_trap = sibling / "leak.png"
+            prefix_trap.write_bytes(b"no")
+
+            self.assertTrue(_sample_inside_dir(str(inside), str(samples)))
+            self.assertFalse(_sample_inside_dir(str(outside), str(samples)))
+            self.assertFalse(_sample_inside_dir(str(prefix_trap), str(samples)))
+            self.assertFalse(_sample_inside_dir(r"\\server\share\img.png", str(samples)))
 
 
 if __name__ == "__main__":

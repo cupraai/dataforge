@@ -29,8 +29,11 @@ from thumbnails import (
     ADTS_PLAYBACK_SUFFIX,
     PARTIAL_SUFFIX,
     WAVEFORM_ASPECT,
+    ThumbnailError,
     ThumbnailUnavailableError,
     _generation_lock,
+    _render_display_image,
+    _render_image_thumbnail,
     _video_thumbnail_commands,
     clear_thumbnail_cache,
     get_or_create_display_image,
@@ -317,6 +320,15 @@ class ThumbnailCacheClearTests(CacheFolderTestCase):
         with patch.dict("os.environ", {"DATAFORGE_THUMBNAIL_CACHE": str(self.cache_dir / "gone")}):
             self.assertEqual(thumbnail_cache_stats().file_count, 0)
             self.assertEqual(clear_thumbnail_cache().removed_files, 0)
+
+    def test_decompression_bomb_raises_thumbnail_error(self) -> None:
+        with TempMediaFolder() as root:
+            img = write_image(root, "bomb.png", width=8, height=8)
+            with patch("thumbnails.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+                with self.assertRaises(ThumbnailError):
+                    _render_image_thumbnail(img, root / "thumb.webp", 64)
+                with self.assertRaises(ThumbnailError):
+                    _render_display_image(img, root / "disp.webp")
 
 
 if __name__ == "__main__":

@@ -39,6 +39,7 @@ from constants import (
 )
 from external.comfy_client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
+    ComfyDownloadCancelled,
     ComfyError,
     ComfyUnavailableError,
     download_view_to,
@@ -59,7 +60,7 @@ from external.comfy_workflows import (
 from file_publish import publish_replacing, unlink_quietly
 from folder_scan import get_media_type
 from image_io import ImageReadError, load_image_for_edit
-from media_claims import claim
+from media_claims import MediaBusyError, claim
 from media_dimensions import media_info
 from schemas import ComfyCandidateSidecar, ComfyInputValue
 from video_edit import SourceProbe, probe_source
@@ -73,6 +74,7 @@ from video_frames import (
 PROCESSED_STAT_KEYS = (
     "success",
     "skipped",
+    "busy",
     "comfy_error",
     "read_error",
     "write_error",
@@ -145,9 +147,9 @@ def validate_comfy_process_folder(
         )
 
     staging = staging_dir(folder)
-    if staging.exists() and not staging.is_dir():
+    if staging.is_symlink() or (staging.exists() and not staging.is_dir()):
         raise ValueError(
-            f"{STAGING_DIR_NAME} exists here as a file, so candidates cannot be written"
+            f"{STAGING_DIR_NAME} exists here as a file or symlink, so candidates cannot be written"
         )
 
     try:
@@ -177,7 +179,7 @@ def _stage_image_candidate(source: Path, temp_path: Path, destination: Path) -> 
             with Image.open(temp_path) as opened:
                 opened.load()
                 produced = opened.convert("RGBA")
-        except (OSError, UnidentifiedImageError) as exc:
+        except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
             raise ComfyError(f"ComfyUI returned something that is not an image: {exc}") from exc
 
         original, _ = load_image_for_edit(source)
@@ -313,7 +315,7 @@ def _process_one(
             raise CandidateConflictError(str(error)) from error
 
         temp_path = temp_path_for(destination)
-        download_view_to(client, ref, temp_path)
+        download_view_to(client, ref, temp_path, should_cancel=should_cancel)
 
     # Only staging competes with an accept, rename or delete.
     try:
@@ -400,8 +402,10 @@ def run_comfy_process_job(
                 client_id=client_id,
                 should_cancel=should_cancel,
             )
-        except ComfyRunCancelled:
+        except ComfyRunCancelled, ComfyDownloadCancelled:
             return FileOutcome.cancelled()
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
         except CandidateConflictError as exc:
             return FileOutcome.counted("write_error", exc)
         except ComfyUnavailableError as exc:

@@ -11,6 +11,7 @@ import numpy as np
 from audio_effects import (
     audio_proxy,
     denoise_delay,
+    denoise_links,
     eq_filters,
     is_effects_identity,
     parse_audio_probe,
@@ -314,6 +315,9 @@ class ProxyTests(CacheFolderTestCase):
             media = write_samples(root, "hiss.wav", tone_over_hiss(seconds=1))
             with self.assertRaises(ValueError):
                 audio_proxy(ffmpeg(), media, noise_reduction=0)
+
+    def test_denoise_links_handles_zero_length_audio(self) -> None:
+        self.assertEqual(denoise_links(0.5, 100, (0, 0), 48000, "out"), ["[0:a:0]anull[out]"])
 
 
 if __name__ == "__main__":

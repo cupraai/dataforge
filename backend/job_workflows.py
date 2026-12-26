@@ -8,7 +8,9 @@ from schemas import Workflow, WorkflowsResponse
 
 WORKFLOWS_KEY = "workflows"
 
-_store: JsonPreference[WorkflowsResponse] = JsonPreference(WORKFLOWS_KEY, WorkflowsResponse)
+_store: JsonPreference[WorkflowsResponse] = JsonPreference(
+    WORKFLOWS_KEY, WorkflowsResponse, list_field=("workflows", Workflow)
+)
 
 
 class TooManyWorkflowsError(ValueError):
@@ -41,19 +43,24 @@ def save_workflow(workflow: Workflow, previous_name: str | None = None) -> Workf
     """Add, or replace ``previous_name``; a rename onto another name is refused."""
     key = _name_key(workflow)
     replaced = (previous_name or workflow.name).strip().casefold()
-    saved = _store.get().workflows
-    if key != replaced and any(_name_key(other) == key for other in saved):
-        raise WorkflowNameTakenError(f'A workflow named "{workflow.name}" already exists')
 
-    others = [other for other in saved if _name_key(other) not in {key, replaced}]
-    if len(others) >= MAX_WORKFLOWS:
-        raise TooManyWorkflowsError(
-            f"At most {MAX_WORKFLOWS} workflows can be saved. Delete one first."
-        )
-    return _store.save(_sorted([*others, workflow]))
+    def apply(current: WorkflowsResponse) -> WorkflowsResponse:
+        saved = current.workflows
+        if key != replaced and any(_name_key(other) == key for other in saved):
+            raise WorkflowNameTakenError(f'A workflow named "{workflow.name}" already exists')
+        others = [other for other in saved if _name_key(other) not in {key, replaced}]
+        if len(others) >= MAX_WORKFLOWS:
+            raise TooManyWorkflowsError(
+                f"At most {MAX_WORKFLOWS} workflows can be saved. Delete one first."
+            )
+        return _sorted([*others, workflow])
+
+    return _store.modify(apply)
 
 
 def delete_workflow(name: str) -> WorkflowsResponse:
     """Removing an unsaved name changes nothing."""
     key = name.strip().casefold()
-    return _store.save(_sorted([kept for kept in _store.get().workflows if _name_key(kept) != key]))
+    return _store.modify(
+        lambda current: _sorted([kept for kept in current.workflows if _name_key(kept) != key])
+    )

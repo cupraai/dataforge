@@ -8,26 +8,23 @@ import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 from color_adjust import adjust_lut, is_adjust_identity, is_global_identity, write_cube
 from color_detail import DefinitionParams, definition_params, is_detail_identity, noise_params
 from constants import VIDEO_EDIT_MUXERS
 from edit_sidecars import (
-    begin_edit,
-    publish_with_spec,
     read_spec,
     restore_backup,
-    temp_path_for,
+    staged_edit,
 )
 from ffmpeg_bin import require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, ProgressCallback, ShouldCancel, run_ffmpeg
-from file_publish import unlink_quietly
 from media_claims import claim
 from media_dimensions import media_dimensions
 from schemas import MaskRegion, VideoEditResponse, VideoEditSpec
 from size_fit import cover_size, fit_scale, fitted_size
+from time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +167,7 @@ def _even(value: float) -> int:
 
 def _even_part(size: int, fraction: float) -> int:
     """``trunc(size*f/2)*2`` on the same six-decimal ``f`` the crop and scale filters are given."""
-    return math.trunc(size * float(_fraction(fraction)) / 2) * 2
+    return max(2, math.trunc(size * float(_fraction(fraction)) / 2) * 2)
 
 
 def cropped_frame_size(source_size: tuple[int, int], spec: VideoEditSpec) -> tuple[int, int]:
@@ -308,8 +305,8 @@ def geometry_filters(
     if crop is not None:
         filters.append(
             "crop="
-            f"trunc(iw*{_fraction(crop.width)}/2)*2:"
-            f"trunc(ih*{_fraction(crop.height)}/2)*2:"
+            f"'max(2,trunc(iw*{_fraction(crop.width)}/2)*2)':"
+            f"'max(2,trunc(ih*{_fraction(crop.height)}/2)*2)':"
             f"trunc(iw*{_fraction(crop.x)}/2)*2:"
             f"trunc(ih*{_fraction(crop.y)}/2)*2"
         )
@@ -321,7 +318,8 @@ def geometry_filters(
     elif abs(spec.scale - 1.0) > IDENTITY_EPSILON:
         # Both axes, not `-2`: that rounds to even where this truncates, disagreeing by a pixel.
         filters.append(
-            f"scale=trunc(iw*{_fraction(spec.scale)}/2)*2:trunc(ih*{_fraction(spec.scale)}/2)*2"
+            f"scale='max(2,trunc(iw*{_fraction(spec.scale)}/2)*2)':"
+            f"'max(2,trunc(ih*{_fraction(spec.scale)}/2)*2)'"
         )
 
     if abs(spec.speed - 1.0) > IDENTITY_EPSILON:
@@ -512,7 +510,9 @@ def build_video_edit_command(
     if start > 0:
         command += ["-ss", _seconds(start)]
     if spec.trim_end is not None:
-        command += ["-t", _seconds(spec.trim_end - spec.trim_start - half_frame)]
+        span = spec.trim_end - spec.trim_start
+        duration = span - half_frame if span > half_frame + 1e-3 else span
+        command += ["-t", _seconds(duration)]
 
     command += ["-i", str(source)]
 
@@ -567,7 +567,7 @@ def describe_edited(
     return VideoEditResponse(
         path=str(media),
         size=stat.st_size,
-        modified_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+        modified_at=format_iso_timestamp(stat.st_mtime),
         width=dimensions[0] if dimensions else None,
         height=dimensions[1] if dimensions else None,
         has_backup=has_backup,
@@ -606,33 +606,30 @@ def _apply_claimed(
     probe: SourceProbe | None,
 ) -> VideoEditResponse:
     executable = require_ffmpeg(ffmpeg, FFMPEG_MISSING_MESSAGE)
-
     muxer = resolve_muxer(media)
 
-    start = begin_edit(media)
-    source = start.source
-    temp_path = temp_path_for(media)
-    # Probed from the backup: the live file may already have been retimed or rescaled.
-    probe = probe or probe_source(source)
-    adjusted = not is_adjust_identity(spec.adjust, spec.effect)
-    command = build_video_edit_command(
-        source,
-        temp_path,
-        spec,
-        executable=executable,
-        muxer=muxer,
-        frame_rate=probe.frame_rate,
-        source_size=probe.size,
-        color=probe_stream_color(executable, source) if adjusted else StreamColor(),
-    )
+    with staged_edit(media) as edit:
+        source = edit.source
+        # Probed from the backup: the live file may already have been retimed or rescaled.
+        probe = probe or probe_source(source)
+        adjusted = not is_adjust_identity(spec.adjust, spec.effect)
+        command = build_video_edit_command(
+            source,
+            edit.temp_path,
+            spec,
+            executable=executable,
+            muxer=muxer,
+            frame_rate=probe.frame_rate,
+            source_size=probe.size,
+            color=probe_stream_color(executable, source) if adjusted else StreamColor(),
+        )
 
-    # A cancelled ffmpeg can still hold the cube open on Windows; the folder then goes later.
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
-        if not is_global_identity(spec.adjust, spec.effect):
-            write_cube(
-                Path(workspace) / ADJUST_CUBE_NAME, adjust_lut(spec.adjust, effect=spec.effect)
-            )
-        try:
+        # A cancelled ffmpeg can still hold the cube open on Windows; the folder then goes later.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
+            if not is_global_identity(spec.adjust, spec.effect):
+                write_cube(
+                    Path(workspace) / ADJUST_CUBE_NAME, adjust_lut(spec.adjust, effect=spec.effect)
+                )
             run_ffmpeg(
                 command,
                 should_cancel=should_cancel,
@@ -640,11 +637,9 @@ def _apply_claimed(
                 timeout=VIDEO_EDIT_TIMEOUT_SECONDS,
                 cwd=Path(workspace),
             )
-            publish_with_spec(media, spec)
-        finally:
-            unlink_quietly(temp_path)
+            edit.publish(spec)
 
-    return describe_edited(media, has_backup=True, replaced_externally=start.adopted)
+    return describe_edited(media, has_backup=True, replaced_externally=edit.adopted)
 
 
 def revert_video_edit(media: Path) -> VideoEditResponse:

@@ -3,12 +3,14 @@ from __future__ import annotations
 import ctypes
 import glob
 import json
+import math
 import os
 import platform
 import plistlib
 import re
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from functools import cache
@@ -76,7 +78,10 @@ def _windows_memory_bytes() -> tuple[int, int]:
 
     stat = MEMORYSTATUSEX()
     stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(MEMORYSTATUSEX)]
+    kernel32.GlobalMemoryStatusEx.restype = ctypes.c_int
+    if not kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
         raise OSError("GlobalMemoryStatusEx failed")
     return int(stat.ullTotalPhys), int(stat.ullAvailPhys)
 
@@ -93,17 +98,32 @@ def _linux_memory_bytes() -> tuple[int, int]:
     return total, available
 
 
+def _run_sysctl(key: str) -> str:
+    for binary in ("sysctl", "/usr/sbin/sysctl"):
+        try:
+            return subprocess.check_output([binary, "-n", key], text=True, timeout=5).strip()
+        except FileNotFoundError:
+            continue
+    raise FileNotFoundError("sysctl not found")
+
+
 def _macos_memory_bytes() -> tuple[int, int]:
-    total = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip())
-    page_size = int(subprocess.check_output(["sysctl", "-n", "hw.pagesize"], text=True).strip())
-    vm_stat = subprocess.check_output(["vm_stat"], text=True)
+    try:
+        total = int(_run_sysctl("hw.memsize"))
+        page_size = int(_run_sysctl("hw.pagesize"))
+        vm_stat = subprocess.check_output(["vm_stat"], text=True, timeout=5)
+    except OSError, subprocess.SubprocessError, ValueError:
+        return 0, 0
     free_pages = 0
     inactive_pages = 0
     for line in vm_stat.splitlines():
-        if line.startswith("Pages free:"):
-            free_pages = int(line.split(":", 1)[1].strip().rstrip("."))
-        elif line.startswith("Pages inactive:"):
-            inactive_pages = int(line.split(":", 1)[1].strip().rstrip("."))
+        try:
+            if line.startswith("Pages free:"):
+                free_pages = int(line.split(":", 1)[1].strip().rstrip("."))
+            elif line.startswith("Pages inactive:"):
+                inactive_pages = int(line.split(":", 1)[1].strip().rstrip("."))
+        except ValueError:
+            continue
     available = (free_pages + inactive_pages) * page_size
     return total, available
 
@@ -119,10 +139,12 @@ def _memory_bytes() -> tuple[int, int]:
 
 def _cpu_name() -> str:
     if sys.platform == "darwin":
-        return subprocess.check_output(
-            ["sysctl", "-n", "machdep.cpu.brand_string"],
-            text=True,
-        ).strip()
+        try:
+            name = _run_sysctl("machdep.cpu.brand_string")
+            if name:
+                return name
+        except OSError, subprocess.SubprocessError:
+            pass
 
     if sys.platform == "win32":
         try:
@@ -163,9 +185,14 @@ def _windows_cpu_times() -> tuple[int, int]:
     from ctypes import wintypes
 
     idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    if not ctypes.windll.kernel32.GetSystemTimes(
-        ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)
-    ):
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetSystemTimes.argtypes = [
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+    ]
+    kernel32.GetSystemTimes.restype = wintypes.BOOL
+    if not kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
         raise OSError("GetSystemTimes failed")
 
     def ticks(value: wintypes.FILETIME) -> int:
@@ -227,6 +254,7 @@ def _cpu_times() -> tuple[int, int] | None:
     return None
 
 
+_state_lock = threading.Lock()
 _previous_cpu_times = _cpu_times()
 _last_cpu_load_percent: float | None = None
 
@@ -234,18 +262,19 @@ _last_cpu_load_percent: float | None = None
 def _cpu_load_percent() -> float | None:
     """System-wide load since the previous call, so the panel's poll cadence sets the window."""
     global _previous_cpu_times, _last_cpu_load_percent
-    current = _cpu_times()
-    if current is None or _previous_cpu_times is None:
-        _previous_cpu_times = current
-        return None
-    idle_delta = current[0] - _previous_cpu_times[0]
-    total_delta = current[1] - _previous_cpu_times[1]
-    # Two requests inside one scheduler tick see no elapsed time; repeat the last reading.
-    if total_delta > 0:
-        busy = 100.0 * (1 - idle_delta / total_delta)
-        _last_cpu_load_percent = round(max(0.0, min(100.0, busy)), 1)
-        _previous_cpu_times = current
-    return _last_cpu_load_percent
+    with _state_lock:
+        current = _cpu_times()
+        if current is None or _previous_cpu_times is None:
+            _previous_cpu_times = current
+            return None
+        idle_delta = current[0] - _previous_cpu_times[0]
+        total_delta = current[1] - _previous_cpu_times[1]
+        # Two requests inside one scheduler tick see no elapsed time; repeat the last reading.
+        if total_delta > 0:
+            busy = 100.0 * (1 - idle_delta / total_delta)
+            _last_cpu_load_percent = round(max(0.0, min(100.0, busy)), 1)
+            _previous_cpu_times = current
+        return _last_cpu_load_percent
 
 
 #: hwmon drivers that report a package/die temperature for the CPU.
@@ -261,7 +290,8 @@ def _json_number(value: object) -> float | None:
     # JSON booleans are ints to Python, and no sensor reads true.
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def _windows_sensors() -> _BoardSensors:
@@ -328,23 +358,24 @@ _last_cpu_power_watts: float | None = None
 def _linux_cpu_power_watts() -> float | None:
     """Average package power since the previous call, like the load figure."""
     global _previous_rapl_sample, _last_cpu_power_watts
-    current = _rapl_sample()
-    previous = _previous_rapl_sample
-    if current is None or previous is None:
+    with _state_lock:
+        current = _rapl_sample()
+        previous = _previous_rapl_sample
+        if current is None or previous is None:
+            _previous_rapl_sample = current
+            return None
+        elapsed = current[1] - previous[1]
+        if elapsed <= 0:
+            return _last_cpu_power_watts
+        energy_uj = current[0] - previous[0]
+        if energy_uj < 0:
+            try:
+                energy_uj += _read_int(os.path.join(_LINUX_RAPL_DIR, "max_energy_range_uj"))
+            except OSError, ValueError:
+                energy_uj = -1
+        _last_cpu_power_watts = round(energy_uj / 1e6 / elapsed, 1) if energy_uj >= 0 else None
         _previous_rapl_sample = current
-        return None
-    elapsed = current[1] - previous[1]
-    if elapsed <= 0:
         return _last_cpu_power_watts
-    energy_uj = current[0] - previous[0]
-    if energy_uj < 0:
-        try:
-            energy_uj += _read_int(os.path.join(_LINUX_RAPL_DIR, "max_energy_range_uj"))
-        except OSError, ValueError:
-            energy_uj = -1
-    _last_cpu_power_watts = round(energy_uj / 1e6 / elapsed, 1) if energy_uj >= 0 else None
-    _previous_rapl_sample = current
-    return _last_cpu_power_watts
 
 
 def _board_sensors() -> _BoardSensors:
@@ -362,16 +393,20 @@ def _sanitize_cpu_name(name: str) -> str:
     return re.sub(r"\s+\d+-Core Processor$", "", name, flags=re.IGNORECASE)
 
 
-def _mb_to_bytes(value: str) -> int:
-    return int(float(value.strip()) * 1024 * 1024)
+def _mb_to_bytes(value: str) -> int | None:
+    mb = parse_finite_float(value)
+    if mb is None or mb < 0:
+        return None
+    return int(mb * 1024 * 1024)
 
 
-def _optional_float(value: str) -> float | None:
-    """nvidia-smi prints ``[N/A]`` for counters a card does not expose."""
+def parse_finite_float(value: str) -> float | None:
+    """Finite float from a text counter (nvidia-smi prints ``[N/A]`` when unsupported)."""
     try:
-        return float(value.strip())
+        number = float(value.strip())
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _gpu_from_nvidia_smi() -> _GpuInfo | None:
@@ -401,15 +436,18 @@ def _gpu_from_nvidia_smi() -> _GpuInfo | None:
         return None
 
     name, total_mb, used_mb, load, temperature, power, power_limit, fan = parts[:8]
+    memory_total = _mb_to_bytes(total_mb)
+    if memory_total is None:
+        return None
     return _GpuInfo(
         name=name,
-        memory_total_bytes=_mb_to_bytes(total_mb),
+        memory_total_bytes=memory_total,
         memory_used_bytes=_mb_to_bytes(used_mb),
-        load_percent=_optional_float(load),
-        temperature_celsius=_optional_float(temperature),
-        power_watts=_optional_float(power),
-        power_limit_watts=_optional_float(power_limit),
-        fan_percent=_optional_float(fan),
+        load_percent=parse_finite_float(load),
+        temperature_celsius=parse_finite_float(temperature),
+        power_watts=parse_finite_float(power),
+        power_limit_watts=parse_finite_float(power_limit),
+        fan_percent=parse_finite_float(fan),
     )
 
 

@@ -26,9 +26,15 @@ from constants import (
     VIDEO_PROJECT_RANGE_EXPORT_TAG,
 )
 from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled, run_ffmpeg
+from ffmpeg_run import FfmpegCancelled, ShouldCancel, run_ffmpeg
 from file_publish import unlink_quietly
-from file_write import copy_file_atomic, write_text_atomic
+from file_write import (
+    copy_file_atomic,
+    write_text_atomic,
+)
+from file_write import (
+    publish_new_file as _publish_new_file,
+)
 from media_claims import claim
 from media_group import media_group_paths
 from schemas import (
@@ -45,6 +51,7 @@ from video_project import (
     MAX_NUMBERED_NAMES,
     now_iso,
     numbered_name,
+    resolve_project_source_path,
     serialize_project,
     snapshot_path_for,
     source_states,
@@ -55,14 +62,14 @@ from video_project_render import SoundSource, build_mix_measure, build_render
 logger = logging.getLogger(__name__)
 
 
-def clip_sound_source(executable: str) -> SoundSource:
+def clip_sound_source(executable: str, *, should_cancel: ShouldCancel | None = None) -> SoundSource:
     """A clip with noise reduction reads the proxy its preview played, so both hear one render."""
 
     def sound(path: Path, clip: VideoProjectClip) -> Path:
         strength = clip.audio_effects.noise_reduction
         if not needs_proxy(strength):
             return path
-        return audio_proxy(executable, path, noise_reduction=strength)
+        return audio_proxy(executable, path, noise_reduction=strength, should_cancel=should_cancel)
 
     return sound
 
@@ -148,6 +155,10 @@ def check_sources(folder: Path, project: VideoProject) -> None:
         for status in source_states(folder, project)
         if status.source_id in used and status.state != "ok"
     ]
+    if project.export.copy_caption and project.initial_source_id is not None:
+        initial_name = names.get(project.initial_source_id)
+        if initial_name is not None:
+            resolve_project_source_path(folder, initial_name)
     if problems:
         raise ValueError(
             "Relink or accept these sources before exporting: " + "; ".join(sorted(problems))
@@ -164,12 +175,11 @@ def sweep_export_leftovers(folder: Path, running_outputs: set[str]) -> None:
 
 
 def publish_new_file(temp_path: Path, final_path: Path) -> None:
-    """Never replaces: a hard link fails on an existing name, and so does a Windows rename."""
-    if os.name == "nt":
-        os.rename(temp_path, final_path)
-        return
-    os.link(temp_path, final_path)
-    temp_path.unlink()
+    """Never replaces: fails with ``FileExistsError`` if ``final_path`` already exists."""
+    if not _publish_new_file(temp_path, final_path):
+        raise FileExistsError(f"{final_path.name} already exists")
+    if os.name != "nt":
+        temp_path.unlink()
 
 
 class ExportManager:
@@ -321,7 +331,7 @@ class ExportManager:
             self._publish(record)
 
         plan_duration = [0.0]
-        sound_source = clip_sound_source(executable)
+        sound_source = clip_sound_source(executable, should_cancel=record.cancel.is_set)
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
                 measured = None
@@ -411,7 +421,10 @@ def _publish_claimed(
 
         if project.export.copy_caption:
             initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
-            source_caption = caption_path_for(folder / initial.name) if initial else None
+            source_media = (
+                resolve_project_source_path(folder, initial.name) if initial is not None else None
+            )
+            source_caption = caption_path_for(source_media) if source_media is not None else None
             if source_caption is not None and source_caption.is_file():
                 if not copy_file_atomic(source_caption, caption, overwrite=False):
                     raise FileExistsError(f"{caption.name} already exists")

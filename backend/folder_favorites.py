@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 from db import get_preference, set_preference
@@ -11,6 +12,7 @@ from filesystem import (
 from path_resolve import resolve_path
 
 FOLDER_FAVORITES_KEY = "folder_favorites"
+_favorites_lock = threading.Lock()
 
 
 def _parse_paths(raw: str) -> list[str]:
@@ -61,10 +63,12 @@ def list_folder_favorites() -> list[dict[str, str]]:
 
     for path_str in get_folder_favorite_paths():
         folder = Path(path_str)
-        if not folder.is_dir():
+        try:
+            if not folder.is_dir():
+                continue
+            resolved = resolve_path(folder)
+        except OSError:
             continue
-
-        resolved = resolve_path(folder)
         name = "Home" if resolved == home else folder_display_name(resolved)
         entries.append({"path": str(resolved), "name": name})
 
@@ -74,35 +78,37 @@ def list_folder_favorites() -> list[dict[str, str]]:
 def add_folder_favorite(path: str) -> list[dict[str, str]]:
     folder = resolve_folder(path)
     folder_str = str(folder)
-    paths = get_folder_favorite_paths()
-
-    if folder_str not in paths:
-        paths.append(folder_str)
-
-    _save_paths(paths)
+    with _favorites_lock:
+        paths = get_folder_favorite_paths()
+        if folder_str not in paths:
+            paths.append(folder_str)
+        _save_paths(paths)
     return list_folder_favorites()
 
 
 def reorder_folder_favorites(order: list[str]) -> list[dict[str, str]]:
     """Unknown paths are dropped, so a reorder racing a removal cannot re-add it."""
-    stored = get_folder_favorite_paths()
-    known = set(stored)
-    front = [path for path in _normalize_stored_paths(order) if path in known]
-    placed = set(front)
-    _save_paths(front + [path for path in stored if path not in placed])
+    with _favorites_lock:
+        stored = get_folder_favorite_paths()
+        known = set(stored)
+        front = [path for path in _normalize_stored_paths(order) if path in known]
+        placed = set(front)
+        _save_paths(front + [path for path in stored if path not in placed])
     return list_folder_favorites()
 
 
 def remove_folder_favorite(path: str) -> list[dict[str, str]]:
     folder_str = str(normalize_user_path(path))
-    paths = [entry for entry in get_folder_favorite_paths() if entry != folder_str]
-    _save_paths(paths)
+    with _favorites_lock:
+        paths = [entry for entry in get_folder_favorite_paths() if entry != folder_str]
+        _save_paths(paths)
     return list_folder_favorites()
 
 
 def rename_folder_favorite(path: str, renamed: str) -> None:
     """Keeps its place in the list."""
     folder_str = str(normalize_user_path(path))
-    paths = get_folder_favorite_paths()
-    if folder_str in paths:
-        _save_paths([renamed if entry == folder_str else entry for entry in paths])
+    with _favorites_lock:
+        paths = get_folder_favorite_paths()
+        if folder_str in paths:
+            _save_paths([renamed if entry == folder_str else entry for entry in paths])

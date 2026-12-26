@@ -19,7 +19,9 @@ from constants import (
     VIDEO_PROJECT_VIDEO_EXTENSIONS,
 )
 from file_write import write_text_atomic
+from filesystem import sanitize_entry_name
 from media_dimensions import media_info
+from path_resolve import is_plain_filename
 from schemas import (
     VideoProject,
     VideoProjectClip,
@@ -40,12 +42,27 @@ DEFAULT_FRAME_RATE = 24.0
 DEFAULT_CANVAS = (1920, 1080)
 #: Numbered names tried before giving up; far beyond anything a person makes by hand.
 MAX_NUMBERED_NAMES = 9999
+MAX_PROJECT_FILE_BYTES = 16 * 1024 * 1024
 
 UNREADABLE_PROJECT_MESSAGE = "This project file cannot be read"
 CONFLICT_MESSAGE = (
     "This project was saved from another window since you opened it, so saving here would "
     "discard those edits"
 )
+
+
+def resolve_project_source_path(folder: Path, name: str) -> Path:
+    """Resolve a project source strictly to a non-symlink file inside ``folder``."""
+    if not is_plain_filename(name) or sanitize_entry_name(name) is None:
+        raise ValueError("A project source must be a plain file name in the project folder")
+    root = folder.resolve()
+    candidate = root / name
+    if candidate.is_symlink():
+        raise ValueError("Project sources cannot be symbolic links")
+    resolved = candidate.resolve(strict=False)
+    if resolved.parent != root:
+        raise ValueError("A project source must reside inside the project folder")
+    return candidate
 
 
 class ProjectConflictError(Exception):
@@ -146,9 +163,10 @@ def probe_source_file(path: Path) -> VideoProjectSourceInfo:
 
     info = media_info(path, "video", mtime_ns, size)
     probe = probe_source(path)
-    width, height = (info.width, info.height)
-    if (width is None or height is None) and probe.size is not None:
+    if probe.size is not None:
         width, height = probe.size
+    else:
+        width, height = (info.width, info.height)
     has_audio = info.has_audio if info.has_audio is not None else media_has_audio(path)
     return VideoProjectSourceInfo(
         path=str(path),
@@ -182,7 +200,12 @@ def source_from_info(
 
 
 def source_state(folder: Path, source: VideoProjectSource) -> VideoProjectSourceStatus:
-    path = folder / source.name
+    try:
+        path = resolve_project_source_path(folder, source.name)
+    except ValueError:
+        return VideoProjectSourceStatus(
+            source_id=source.id, state="missing", path=str(folder / source.name)
+        )
     try:
         size, modified_us = _stat_pair(path) if path.is_file() else (None, None)
     except OSError:
@@ -294,16 +317,18 @@ def new_empty_project() -> VideoProject:
 
 def read_project_file(path: Path) -> VideoProject:
     """Raises ``ValueError`` for a file that is not a valid project, ``OSError`` if unreadable."""
+    if path.stat().st_size > MAX_PROJECT_FILE_BYTES:
+        raise ValueError(UNREADABLE_PROJECT_MESSAGE)
     raw = path.read_text(encoding="utf-8")
     try:
         return VideoProject.model_validate(json.loads(raw))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         logger.warning("Unreadable video project %s", path.name, exc_info=True)
         raise ValueError(UNREADABLE_PROJECT_MESSAGE) from exc
 
 
 def serialize_project(project: VideoProject) -> str:
-    return json.dumps(project.model_dump(mode="json"), indent=2)
+    return json.dumps(project.model_dump(mode="json"), indent=2, allow_nan=False)
 
 
 def document_for(path: Path | None, folder: Path, project: VideoProject) -> VideoProjectDocument:
@@ -335,10 +360,11 @@ _save_lock = threading.Lock()
 
 def _draft_stem(project: VideoProject) -> str:
     initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
-    if initial is not None:
-        return Path(initial.name).stem
-    cleaned = "".join(ch if ch.isalnum() or ch in "-_ " else "-" for ch in project.name).strip()
-    return cleaned or "project"
+    raw = Path(initial.name).stem if initial is not None else project.name
+    cleaned = "".join(ch if ch.isalnum() or ch in "-_ " else "-" for ch in raw).strip(" .")
+    if not cleaned:
+        return "project"
+    return sanitize_entry_name(cleaned) or "project"
 
 
 def checked_draft_path(folder: Path, path: Path) -> Path:
@@ -383,8 +409,14 @@ def thumbnail_path(folder: Path, project: VideoProject) -> str | None:
     )
     candidates += [sources.get(clip.source_id or "") for clip in pictured]
     for source in candidates:
-        if source is not None and (folder / source.name).is_file():
-            return str(folder / source.name)
+        if source is None:
+            continue
+        try:
+            candidate = resolve_project_source_path(folder, source.name)
+        except ValueError:
+            continue
+        if candidate.is_file():
+            return str(candidate)
     return None
 
 

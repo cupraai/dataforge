@@ -4,10 +4,14 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import struct
 import unittest
+from unittest.mock import patch
+
+from PIL import Image
 
 from caption_cache import clear_caption_cache_for_tests
-from media_dimensions import media_dimensions, media_info
+from media_dimensions import _image_dimensions, _track_dimensions, media_dimensions, media_info
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -229,6 +233,30 @@ class DimensionCacheTests(unittest.TestCase):
                     recovered = _info(path, media_type)
 
                     self.assertNotEqual(recovered, locked)
+
+    def test_mp4_tkhd_rotation_matrix_swaps_quarter_turn_dimensions(self) -> None:
+        def build_tkhd(a: int, b: int, c: int, d: int, width: int, height: int) -> bytes:
+            header = b"\x00\x00\x00\x03" + b"\x00" * 20 + b"\x00" * 16
+            matrix = struct.pack(">iiiiiiiii", a, b, 0, c, d, 0, 0, 0, 0x40000000)
+            dims = struct.pack(">II", width << 16, height << 16)
+            return header + matrix + dims
+
+        one = 0x00010000
+        upright = build_tkhd(one, 0, 0, one, 1920, 1080)
+        rot90 = build_tkhd(0, one, -one, 0, 1920, 1080)
+        rot270 = build_tkhd(0, -one, one, 0, 1920, 1080)
+
+        self.assertEqual(_track_dimensions(upright, 0, len(upright)), (1920, 1080))
+        self.assertEqual(_track_dimensions(rot90, 0, len(rot90)), (1080, 1920))
+        self.assertEqual(_track_dimensions(rot270, 0, len(rot270)), (1080, 1920))
+
+    def test_decompression_bomb_returns_none_for_image_dimensions(self) -> None:
+        with TempMediaFolder() as root:
+            img = write_image(root, "bomb.png", width=8, height=8)
+            with patch(
+                "media_dimensions.Image.open", side_effect=Image.DecompressionBombError("bomb")
+            ):
+                self.assertIsNone(_image_dimensions(img))
 
 
 if __name__ == "__main__":

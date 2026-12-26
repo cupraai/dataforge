@@ -24,6 +24,7 @@ from schemas import Thinking
 logger = logging.getLogger(__name__)
 
 PROBE_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
+MAX_PROPS_BYTES = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,9 @@ def _chat_template(client: Any, model: str, *, router: bool) -> str | None:
         cast_to=httpx.Response,
         options={"params": {"model": model} if router else {}, "timeout": PROBE_TIMEOUT},
     )
+    content = getattr(response, "content", None)
+    if isinstance(content, (bytes, bytearray)) and len(content) > MAX_PROPS_BYTES:
+        return None
     template = response.json().get("chat_template")
     return template if isinstance(template, str) and template.strip() else None
 

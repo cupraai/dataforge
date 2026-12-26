@@ -34,22 +34,37 @@ def _route_name(node: dict[str, Any]) -> str | None:
 
 
 def _inner_getter_names(
-    node_type: object, definitions: dict[str, dict[str, Any]], depth: int = 0
+    node_type: object,
+    definitions: dict[str, dict[str, Any]],
+    depth: int = 0,
+    *,
+    ancestors: frozenset[str] = frozenset(),
+    memo: dict[str, set[str]] | None = None,
 ) -> set[str]:
     """A Set node in the same scope wins."""
-    definition = definitions.get(node_type) if isinstance(node_type, str) else None
-    if definition is None or depth >= _MAX_SUBGRAPH_DEPTH:
+    if not isinstance(node_type, str):
+        return set()
+    if memo is not None and node_type in memo:
+        return set(memo[node_type])
+    definition = definitions.get(node_type)
+    if definition is None or node_type in ancestors or depth >= _MAX_SUBGRAPH_DEPTH:
         return set()
     names: set[str] = set()
     local: set[str] = set()
+    next_ancestors = ancestors | {node_type}
     for node in _dicts(definition.get("nodes")):
         name = _route_name(node)
         if node.get("type") == "GetNode" and name:
             names.add(name)
         elif node.get("type") == "SetNode" and name:
             local.add(name)
-        names |= _inner_getter_names(node.get("type"), definitions, depth + 1)
-    return names - local
+        names |= _inner_getter_names(
+            node.get("type"), definitions, depth + 1, ancestors=next_ancestors, memo=memo
+        )
+    result = names - local
+    if memo is not None and depth == 0:
+        memo[node_type] = set(result)
+    return result
 
 
 def _set_link_origin(link: object, origin: object, slot: object) -> None:
@@ -101,6 +116,10 @@ def _resolve_getters(
             output["links"] = []
 
 
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
 def _inside(group: dict[str, Any], node: dict[str, Any]) -> bool:
     bounding, pos = group.get("bounding"), node.get("pos")
     if not (isinstance(bounding, list) and len(bounding) == 4 and isinstance(pos, list)):
@@ -109,6 +128,8 @@ def _inside(group: dict[str, Any], node: dict[str, Any]) -> bool:
         return False
     x, y = pos[:2]
     left, top, width, height = bounding
+    if not all(_is_number(v) for v in (x, y, left, top, width, height)):
+        return False
     return left <= x <= left + width and top <= y <= top + height
 
 
@@ -151,7 +172,7 @@ def workflow_for_output(raw: str, node_id: str) -> str | None:
     """The workflow trimmed to what ``node_id`` needs; a ``parent:child`` id keeps its instance."""
     try:
         workflow = json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         return None
     if not isinstance(workflow, dict):
         return None
@@ -185,6 +206,7 @@ def workflow_for_output(raw: str, node_id: str) -> str | None:
 
     kept = {root}
     queue = [root]
+    getter_memo: dict[str, set[str]] = {}
     while queue:
         node = by_id[queue.pop()]
         sources = [
@@ -192,7 +214,7 @@ def workflow_for_output(raw: str, node_id: str) -> str | None:
             for entry in _dicts(node.get("inputs"))
             if str(entry.get("link")) in origins
         ]
-        names = _inner_getter_names(node.get("type"), subgraphs)
+        names = _inner_getter_names(node.get("type"), subgraphs, memo=getter_memo)
         if node.get("type") == "GetNode" and (name := _route_name(node)):
             names.add(name)
         sources += [setter for name in names for setter in setters.get(name, [])]

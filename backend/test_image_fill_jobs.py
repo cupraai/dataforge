@@ -450,9 +450,9 @@ class StaleResultTests(FillJobCase):
         with self.assertRaisesRegex(FillUnavailableError, "original changed"):
             image_edit.apply_image_edit(self.media, ImageEditSpec(fills=[operation.fill]))
 
-        # Adopted as the new original, and left exactly as the other program wrote it.
+        # Adopted as the new original, and left clean without an orphaned backup.
         self.assertEqual(self.media.read_bytes(), replacement)
-        self.assertEqual(edit_sidecars.backup_path_for(self.media).read_bytes(), replacement)
+        self.assertFalse(edit_sidecars.backup_path_for(self.media).exists())
 
     def test_the_source_is_not_held_while_the_model_runs(self) -> None:
         fake = FakeComfy(polls=10_000)

@@ -4,11 +4,21 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import io
 import sys
+import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 
-from ffmpeg_run import FfmpegCancelled, parse_progress_seconds, run_ffmpeg, stream_ffmpeg
+from ffmpeg_run import (
+    FfmpegCancelled,
+    _read_bounded,
+    _read_progress,
+    parse_progress_seconds,
+    run_ffmpeg,
+    stream_ffmpeg,
+)
 
 
 def _script(body: str) -> list[str]:
@@ -138,6 +148,41 @@ class StreamTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "bad input"):
             stream_ffmpeg(failing, 4, lambda _chunk: None)
+
+    def test_read_progress_keeps_draining_if_callback_raises(self) -> None:
+        lines = [b"out_time_us=1000000\n", b"out_time_us=2000000\n"]
+        calls = 0
+
+        def flaky(_seconds: float) -> None:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("boom")
+
+        with self.assertLogs("ffmpeg_run", level="WARNING"):
+            _read_progress(iter(lines), flaky)  # type: ignore[arg-type]
+        self.assertEqual(calls, 2)
+
+    def test_stream_ffmpeg_cancels_and_times_out_stalled_subprocess_and_bounds_stderr(self) -> None:
+        cancel_flag = threading.Event()
+        threading.Timer(0.08, cancel_flag.set).start()
+        started = time.monotonic()
+        with patch("ffmpeg_run.FFMPEG_POLL_SECONDS", 0.02):
+            with self.assertRaises(FfmpegCancelled):
+                stream_ffmpeg(SLEEP_FOREVER, 16, lambda _c: None, should_cancel=cancel_flag.is_set)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+        started = time.monotonic()
+        with patch("ffmpeg_run.FFMPEG_POLL_SECONDS", 0.02):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                stream_ffmpeg(SLEEP_FOREVER, 16, lambda _c: None, timeout=0.1)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+        payload = b"a" * 5000 + b"b" * 200_000
+        pipe = io.BytesIO(payload)
+        kept = _read_bounded(pipe, limit=4096)
+        self.assertEqual(len(kept), 4096)
+        self.assertEqual(kept, b"a" * 4096)
+        self.assertEqual(pipe.read(), b"")
 
 
 if __name__ == "__main__":

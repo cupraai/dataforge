@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import ImageFont
 
@@ -18,6 +18,9 @@ from schemas import (
     VideoProjectExportSettings,
     VideoProjectExportSpan,
     VideoProjectFont,
+    VideoProjectKeyframe,
+    VideoProjectKeyframes,
+    VideoProjectSource,
     VideoProjectTitle,
     VideoProjectTrack,
     VideoProjectTransform,
@@ -29,9 +32,12 @@ from video_edit import StreamColor
 from video_project import new_id, probe_source_file, source_from_info
 from video_project_render import (
     GRAPH_FILE_NAME,
+    MAX_RENDER_DIMENSION,
     audible_tracks,
+    build_frame,
     build_render,
     export_size,
+    placed_size,
     render_title_image,
     render_window,
 )
@@ -489,6 +495,99 @@ class RenderWindowTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "past the end"):
                 render_window(project, VideoProjectExportSpan(start=2, end=3))
+
+    def test_export_size_placed_size_and_audio_only_project_safety(self) -> None:
+        track = VideoProjectTrack(id="a1", kind="audio", name="A1")
+        src = VideoProjectSource(id="s1", name="tone.wav", kind="audio", size=10, modified_us=1)
+        clip = VideoProjectClip(
+            id="c1", track_id="a1", kind="audio", source_id="s1", start=0.0, duration=2.0
+        )
+        project = VideoProject(
+            id="p",
+            name="AudioOnly",
+            created_at="now",
+            updated_at="now",
+            width=7680,
+            height=16,
+            frame_rate=24,
+            sources=[src],
+            tracks=[track],
+            clips=[clip],
+        )
+        ew, eh = export_size(project, VideoProjectExportSettings(size="2160p"))
+        self.assertLessEqual(max(ew, eh), 7680)
+
+        pw, ph = placed_size((7680, 4320), (7680, 4320), clip, 8.0)
+        self.assertLessEqual(max(pw, ph), MAX_RENDER_DIMENSION)
+
+        win = render_window(project, None)
+        self.assertEqual(win.length, 2.0)
+        with TempMediaFolder() as root, tempfile.TemporaryDirectory() as ws:
+            cmd = build_frame(
+                project,
+                root,
+                root / "frame.png",
+                0.5,
+                executable="ffmpeg",
+                workspace=Path(ws),
+                probe_color=lambda _p: Mock(),
+            )
+            self.assertIn("-/filter_complex", cmd)
+
+    def test_animated_scale_filtergraph_guards_pad_against_bankers_rounding(self) -> None:
+        with TempMediaFolder() as root, tempfile.TemporaryDirectory() as ws:
+            img = write_image(root, "frame.png", width=1920, height=1080)
+            stat = img.stat()
+            src = VideoProjectSource(
+                id="s1",
+                name="frame.png",
+                kind="image",
+                size=stat.st_size,
+                modified_us=stat.st_mtime_ns // 1000,
+                width=1920,
+                height=1080,
+            )
+            clip_item = VideoProjectClip(
+                id="c1",
+                track_id="v1",
+                kind="image",
+                source_id="s1",
+                start=0.0,
+                duration=2.0,
+                keyframes=VideoProjectKeyframes(
+                    scale=[
+                        VideoProjectKeyframe(time=0.0, value=0.1875),
+                        VideoProjectKeyframe(time=2.0, value=0.5625),
+                    ]
+                ),
+            )
+            project = VideoProject(
+                id="p",
+                name="ScaleRounding",
+                created_at="now",
+                updated_at="now",
+                width=1920,
+                height=1080,
+                frame_rate=24,
+                sources=[src],
+                tracks=[VideoProjectTrack(id="v1", kind="video", name="V1")],
+                clips=[clip_item],
+            )
+            cmd = build_frame(
+                project,
+                root,
+                root / "out.png",
+                1.0,
+                executable="ffmpeg",
+                workspace=Path(ws),
+                probe_color=lambda _p: Mock(),
+            )
+            graph_text = (Path(ws) / cmd[cmd.index("-/filter_complex") + 1]).read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("pad=w='max(", graph_text)
+            self.assertIn(",iw)':h='max(", graph_text)
+            self.assertIn(",ih)'", graph_text)
 
 
 if __name__ == "__main__":

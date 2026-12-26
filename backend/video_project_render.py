@@ -23,8 +23,10 @@ from constants import (
     VIDEO_PROJECT_TIME_EPSILON,
 )
 from ffmpeg_run import FFMPEG_QUIET_ARGS
+from image_edit import adjusted_image
 from image_io import displayed_image
 from schemas import (
+    MAX_PROJECT_DIMENSION,
     VideoEditSpec,
     VideoProject,
     VideoProjectClip,
@@ -44,7 +46,7 @@ from video_edit import (
     build_adjust_stage,
     definition_links,
 )
-from video_project import project_duration
+from video_project import project_duration, resolve_project_source_path
 from video_project_animation import (
     duck_expression,
     is_animated,
@@ -62,6 +64,8 @@ COMMAND_INTERVAL_END = "86400"
 
 #: Line spacing of a multi-line title, as a fraction of its size.
 TITLE_LINE_SPACING = 0.2
+#: Bounds scaled/padded intermediate layers so huge canvases at 8x scale cannot OOM ffmpeg.
+MAX_RENDER_DIMENSION = MAX_PROJECT_DIMENSION * 2
 
 
 def _even(value: float) -> int:
@@ -89,6 +93,9 @@ def export_size(project: VideoProject, settings: VideoProjectExportSettings) -> 
         preset = VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES[settings.size]
         long_side = round(preset * long_side / short_side)
         short_side = preset
+        if long_side > MAX_PROJECT_DIMENSION:
+            short_side = round(short_side * MAX_PROJECT_DIMENSION / long_side)
+            long_side = MAX_PROJECT_DIMENSION
     if orientation == "landscape":
         return _even(long_side), _even(short_side)
     if orientation == "portrait":
@@ -225,7 +232,14 @@ def placed_size(
 ) -> tuple[int, int]:
     """Fit or fill, then ``scale``, the clip's own. The preview uses the same rule."""
     factor = fit_factor(frame, canvas, clip) * scale
-    return max(2, round(frame[0] * factor)), max(2, round(frame[1] * factor))
+    width = max(2, round(frame[0] * factor))
+    height = max(2, round(frame[1] * factor))
+    largest = max(width, height)
+    if largest > MAX_RENDER_DIMENSION:
+        clamp = MAX_RENDER_DIMENSION / largest
+        width = max(2, round(width * clamp))
+        height = max(2, round(height * clamp))
+    return width, height
 
 
 @dataclass(slots=True)
@@ -288,10 +302,11 @@ def render_window(project: VideoProject, span: VideoProjectExportSpan | None) ->
     shift = min(frame_index(earliest, rate), round(start * rate))
     kept = {clip.id for clip in near}
     head = start - shift / rate
+    fallback = _spacer(project, head + end - start)
     part = project.model_copy(
         update={
             "clips": [clip.model_copy(update={"start": clip.start - shift / rate}) for clip in near]
-            or [_spacer(project, head + end - start)],
+            or ([fallback] if fallback is not None else []),
             "transitions": [
                 transition
                 for transition in project.transitions
@@ -322,22 +337,24 @@ def _visual_chain(
     head.append(f"trim=duration={_seconds(clip.duration)}")
     head.append("setpts=PTS-STARTPTS")
 
-    if clip.kind != "title" and clip.crop is not None:
+    if clip.kind == "video" and clip.crop is not None:
         crop = clip.crop
         # Even on every edge: a yuv420p source has no half chroma sample to cut on.
         head.append(
-            f"crop=trunc(iw*{crop.width:.6f}/2)*2:trunc(ih*{crop.height:.6f}/2)*2:"
+            f"crop='max(2,trunc(iw*{crop.width:.6f}/2)*2)':'max(2,trunc(ih*{crop.height:.6f}/2)*2)':"
             f"trunc(iw*{crop.x:.6f}/2)*2:trunc(ih*{crop.y:.6f}/2)*2"
         )
 
     tail: list[str] = []
     stage_label = f"pre{index}"
-    adjusted = clip.kind != "title" and not is_adjust_identity(clip.adjust, clip.effect)
+    shown = cropped_size(frame, clip) if clip.kind == "video" else frame
+    # Image clips are adjusted in Pillow before writing the still, keeping alpha and luma intact.
+    adjusted = clip.kind == "video" and not is_adjust_identity(clip.adjust, clip.effect)
     if adjusted:
         cube = f"clip{index}.cube"
         stage = build_adjust_stage(
             VideoEditSpec(adjust=clip.adjust, effect=clip.effect),
-            cropped_size(frame, clip),
+            shown,
             color=color,
             cube_name=cube,
         )
@@ -347,7 +364,7 @@ def _visual_chain(
         if stage.definition is not None:
             links.append(f"[{input_label}]{','.join(head)}[{stage_label}]")
             links += definition_links(
-                stage.definition, cropped_size(frame, clip), stage_label, f"def{index}", f"c{index}"
+                stage.definition, shown, stage_label, f"def{index}", f"c{index}"
             )
             input_label = f"def{index}"
             head = []
@@ -356,15 +373,20 @@ def _visual_chain(
     canvas = (project.width, project.height)
     transform = clip.transform
     keys = clip.keyframes
-    shown = cropped_size(frame, clip)
     if is_animated(keys.scale):
-        factor = f"{fit_factor(shown, canvas, clip):.9f}*({keyframe_expression(keys.scale, 't')})"
-        box = placed_size(shown, canvas, clip, max(key.value for key in keys.scale))
+        raw_factor = (
+            f"{fit_factor(shown, canvas, clip):.9f}*({keyframe_expression(keys.scale, 't')})"
+        )
+        factor = f"min({raw_factor},{MAX_RENDER_DIMENSION}/max(iw,ih))"
+        peak = placed_size(shown, canvas, clip, max(key.value for key in keys.scale))
+        # +2 absorbs Python banker's rounding vs ffmpeg half-away-from-zero on .5 boundaries.
+        box = (peak[0] + 2, peak[1] + 2)
         tail += [
             "format=rgba",
             f"scale=w='max(2,round(iw*{factor}))':h='max(2,round(ih*{factor}))'"
             ":eval=frame:flags=lanczos",
-            f"pad=w={box[0]}:h={box[1]}:x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame",
+            f"pad=w='max({box[0]},iw)':h='max({box[1]},ih)'"
+            ":x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame",
             "format=rgba",
         ]
     else:
@@ -542,14 +564,32 @@ def _picture_links(
                 index = _still_input(inputs, still, clip, project)
             else:
                 source = sources[clip.source_id or ""]
-                path = folder / source.name
+                path = resolve_project_source_path(folder, source.name)
                 frame = _source_size(source, project)
                 if clip.kind == "image":
                     still = workspace / f"still{layer}.png"
-                    with Image.open(path) as opened:
-                        shown = displayed_image(opened)
-                        frame = shown.size
-                        shown.convert("RGBA").save(still)
+                    try:
+                        with Image.open(path) as opened:
+                            shown = displayed_image(opened).convert("RGBA")
+                    except (OSError, Image.DecompressionBombError) as exc:
+                        raise ValueError(f"{source.name} could not be read as an image") from exc
+                    if clip.crop is not None:
+                        crop = clip.crop
+                        left = min(
+                            math.trunc(shown.width * float(f"{crop.x:.6f}") / 2) * 2,
+                            max(0, shown.width - 1),
+                        )
+                        top = min(
+                            math.trunc(shown.height * float(f"{crop.y:.6f}") / 2) * 2,
+                            max(0, shown.height - 1),
+                        )
+                        crop_w = min(_even_part(shown.width, crop.width), shown.width - left)
+                        crop_h = min(_even_part(shown.height, crop.height), shown.height - top)
+                        shown = shown.crop((left, top, left + max(1, crop_w), top + max(1, crop_h)))
+                    if not is_adjust_identity(clip.adjust, clip.effect):
+                        shown = adjusted_image(shown, clip.adjust, clip.effect)
+                    frame = shown.size
+                    shown.save(still)
                     index = _still_input(inputs, still, clip, project)
                 else:
                     index = _video_input(inputs, path, clip, source)
@@ -605,7 +645,8 @@ def _mix_links(
             if clip.kind != "audio" or is_silent(clip):
                 continue
             source = sources[clip.source_id or ""]
-            index = _audio_input(inputs, sound_source(folder / source.name, clip), clip)
+            source_path = resolve_project_source_path(folder, source.name)
+            index = _audio_input(inputs, sound_source(source_path, clip), clip)
             fades = effective_fades(clip, overlaps)
             links.append(_audio_chain(clip, count, f"{index}:a", fades, workspace))
             voices.append(f"aud{count}")
@@ -804,14 +845,19 @@ def build_frame(
     ]
     names = {source.id: source.name for source in project.sources}
     for clip in near:
-        if clip.source_id is not None and not (folder / names[clip.source_id]).is_file():
-            raise ValueError(f"{names[clip.source_id]} is missing, so this frame cannot be drawn")
+        if clip.source_id is not None:
+            resolved = resolve_project_source_path(folder, names[clip.source_id])
+            if not resolved.is_file():
+                raise ValueError(
+                    f"{names[clip.source_id]} is missing, so this frame cannot be drawn"
+                )
     shift = frame_index(min((clip.start for clip in near), default=at), rate)
     kept = {clip.id for clip in near}
+    fallback = _spacer(project, (index - shift + 1) / rate)
     part = project.model_copy(
         update={
             "clips": [clip.model_copy(update={"start": clip.start - shift / rate}) for clip in near]
-            or [_spacer(project, (index - shift + 1) / rate)],
+            or ([fallback] if fallback is not None else []),
             "transitions": [
                 transition
                 for transition in project.transitions
@@ -834,9 +880,11 @@ def build_frame(
     ]
 
 
-def _spacer(project: VideoProject, duration: float) -> VideoProjectClip:
+def _spacer(project: VideoProject, duration: float) -> VideoProjectClip | None:
     """An empty title, so a frame in a gap still has a canvas to draw."""
-    track = next(track.id for track in project.tracks if track.kind == "video")
+    track = next((track.id for track in project.tracks if track.kind == "video"), None)
+    if track is None:
+        return None
     return VideoProjectClip(
         id="frame-spacer",
         track_id=track,

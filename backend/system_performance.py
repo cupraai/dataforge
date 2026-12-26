@@ -7,16 +7,18 @@ time since the previous read, so the page's polling cadence sets the window.
 
 from __future__ import annotations
 
+import math
 import platform
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 
 import psutil
 
 from gpu_process_memory import GpuProcessMemory, gpu_memory_by_process
-from system_specs import get_system_specs
+from system_specs import get_system_specs, parse_finite_float
 
 #: Drives past this many are left out; the page has room for one row of them.
 MAX_DISKS = 8
@@ -124,7 +126,9 @@ def _cpu_clock() -> tuple[float | None, bool]:
 
 def _core_loads() -> list[float]:
     try:
-        return [round(float(load), 1) for load in psutil.cpu_percent(percpu=True)]
+        with _cpu_lock:
+            loads = psutil.cpu_percent(percpu=True)
+        return [round(float(load), 1) for load in loads if math.isfinite(float(load))]
     except OSError, RuntimeError:
         return []
 
@@ -137,15 +141,8 @@ def _swap() -> tuple[int | None, int | None]:
     return int(swap.total), int(swap.used)
 
 
-def _optional_float(value: str) -> float | None:
-    try:
-        return float(value.strip())
-    except ValueError:
-        return None
-
-
 def _optional_int(value: str) -> int | None:
-    number = _optional_float(value)
+    number = parse_finite_float(value)
     return int(number) if number is not None else None
 
 
@@ -175,9 +172,9 @@ def gpu_details() -> GpuDetails:
     driver, clock, max_clock, memory_clock, gen, width = parts[:6]
     return GpuDetails(
         driver=driver if driver and not driver.startswith("[") else None,
-        clock_mhz=_optional_float(clock),
-        max_clock_mhz=_optional_float(max_clock),
-        memory_clock_mhz=_optional_float(memory_clock),
+        clock_mhz=parse_finite_float(clock),
+        max_clock_mhz=parse_finite_float(max_clock),
+        memory_clock_mhz=parse_finite_float(memory_clock),
         pcie_generation=_optional_int(gen),
         pcie_width=_optional_int(width),
     )
@@ -257,31 +254,34 @@ class _RateMeter:
     """Bytes per second for a pair of growing counters, since the previous read."""
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self._previous: tuple[tuple[int, int], float] | None = None
         self._last: tuple[float, float] | None = None
 
     def read(self, counters: tuple[int, int] | None) -> tuple[float | None, float | None]:
-        now = time.monotonic()
-        previous = self._previous
-        if counters is None:
-            self._previous = None
-            return None, None
-        if previous is None:
+        with self._lock:
+            now = time.monotonic()
+            previous = self._previous
+            if counters is None:
+                self._previous = None
+                return None, None
+            if previous is None:
+                self._previous = (counters, now)
+                return None, None
+            elapsed = now - previous[1]
+            # Counters tick coarsely, so reads milliseconds apart (two open pages, or a throttled
+            # tab catching up) would see no change and report zero; they repeat the last rates.
+            if elapsed < _MIN_RATE_WINDOW_SECONDS:
+                return self._last or (None, None)
+            # A counter that went backwards was reset (a drive or adapter came and went).
+            first = max(0, counters[0] - previous[0][0]) / elapsed
+            second = max(0, counters[1] - previous[0][1]) / elapsed
             self._previous = (counters, now)
-            return None, None
-        elapsed = now - previous[1]
-        # Counters tick coarsely, so reads milliseconds apart (two open pages, or a throttled
-        # tab catching up) would see no change and report zero; they repeat the last rates.
-        if elapsed < _MIN_RATE_WINDOW_SECONDS:
-            return self._last or (None, None)
-        # A counter that went backwards was reset (a drive or adapter came and went).
-        first = max(0, counters[0] - previous[0][0]) / elapsed
-        second = max(0, counters[1] - previous[0][1]) / elapsed
-        self._previous = (counters, now)
-        self._last = (round(first, 1), round(second, 1))
-        return self._last
+            self._last = (round(first, 1), round(second, 1))
+            return self._last
 
 
+_cpu_lock = threading.Lock()
 _disk_rates = _RateMeter()
 _network_rates = _RateMeter()
 _process = psutil.Process()
@@ -293,14 +293,14 @@ _process.cpu_percent()
 def _process_figures() -> tuple[float | None, int | None, int | None, float | None]:
     """The backend's CPU share of the whole machine, its memory, threads and age."""
     try:
-        with _process.oneshot():
+        with _cpu_lock, _process.oneshot():
             cpu = _process.cpu_percent() / (psutil.cpu_count() or 1)
             memory = int(_process.memory_info().rss)
             threads = _process.num_threads()
             age = max(0.0, time.time() - _process.create_time())
     except psutil.Error, OSError:
         return None, None, None, None
-    return round(cpu, 1), memory, threads, age
+    return round(cpu, 1) if math.isfinite(cpu) else None, memory, threads, age
 
 
 def reset_rates_for_tests() -> None:

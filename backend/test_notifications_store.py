@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from notifications_store import (
@@ -87,6 +88,25 @@ class NotificationsStoreTests(unittest.TestCase):
 
         self.assertEqual(delete_all_notifications(), 2)
         self.assertEqual(list_notifications(), [])
+
+    def test_survives_concurrent_inserts(self) -> None:
+        errors: list[Exception] = []
+
+        def worker(index: int) -> None:
+            try:
+                for step in range(5):
+                    insert_notification(
+                        message=f"msg-{index}-{step}", variant="success", source="client"
+                    )
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

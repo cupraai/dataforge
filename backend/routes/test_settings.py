@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import httpx
 
+from app_settings import effective_settings
 from routes._test_client import client
 from testing_fixtures import CacheFolderTestCase, forget_saved_settings
 
@@ -54,7 +55,7 @@ class AppSettingsEndpointTests(unittest.TestCase):
         self.assertEqual(body["thinking_temperature"]["minimum"], 0)
         self.assertEqual(body["thinking_temperature"]["maximum"], 2)
         self.assertEqual(body["instruct_top_p"]["minimum"], 0.01)
-        self.assertIsNone(body["vision_max_tokens"]["maximum"])
+        self.assertEqual(body["vision_max_tokens"]["maximum"], 1_000_000)
         self.assertNotIn("minimum", body["vision_model"])
 
     def test_an_unusable_value_is_refused_with_a_readable_reason(self) -> None:
@@ -99,6 +100,31 @@ class AppSettingsEndpointTests(unittest.TestCase):
         response = client.put("/api/settings", json={"reset": ["log_level"]})
 
         self.assertEqual(response.status_code, 422)
+
+    def test_changing_vision_origin_clears_key_and_keeps_explicit_new_key(self) -> None:
+        first = client.put(
+            "/api/settings",
+            json={
+                "vision_base_url": "http://127.0.0.1:8080/v1",
+                "vision_api_key": "first-secret",
+            },
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(effective_settings().vision_api_key, "first-secret")
+
+        changed = client.put("/api/settings", json={"vision_base_url": "http://127.0.0.1:8081/v1"})
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(effective_settings().vision_api_key, "EMPTY")
+
+        replaced = client.put(
+            "/api/settings",
+            json={
+                "vision_base_url": "http://127.0.0.1:8082/v1",
+                "vision_api_key": "second-secret",
+            },
+        )
+        self.assertEqual(replaced.status_code, 200)
+        self.assertEqual(effective_settings().vision_api_key, "second-secret")
 
 
 class ThumbnailCacheEndpointTests(CacheFolderTestCase):

@@ -6,7 +6,6 @@ import bisect
 import math
 import re
 import statistics
-from contextlib import suppress
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -16,8 +15,10 @@ from automation.selection import filter_media_list, list_folder_media, require_f
 from constants import CLIPS_DIR_NAME, VIDEO_EXTENSIONS
 from ffmpeg_bin import require_ffmpeg
 from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg, stream_ffmpeg
-from file_publish import publish_replacing, unlink_quietly
+from file_publish import publish_replacing, sweep_marker_leftovers, unlink_quietly
+from media_claims import MediaBusyError, claim
 from media_delete import delete_media_with_sidecars
+from media_group import media_group_paths
 from scene_detect import (
     ANALYSIS_FRAME_BYTES,
     ANALYSIS_HEIGHT,
@@ -185,7 +186,8 @@ def build_clip_command(
     start = max(0.0, piece.start - half_frame)
     if start > 0:
         command += ["-ss", f"{start:.6f}"]
-    command += ["-t", f"{piece.seconds - half_frame:.6f}"]
+    duration = piece.seconds - half_frame if piece.seconds > half_frame + 1e-3 else piece.seconds
+    command += ["-t", f"{max(duration, 0.001):.6f}"]
     command += ["-i", str(source), "-map", "0:v:0", "-map", "0:a:0?"]
 
     # yuv420p needs even sides; fps goes last.
@@ -213,16 +215,46 @@ def validate_split_video_folder(folder: Path, selected_paths: list[Path] | None 
         raise ValueError("No videos found in folder")
 
     output_dir = folder / CLIPS_DIR_NAME
+    if output_dir.is_symlink():
+        raise ValueError(
+            f'Cannot create the "{CLIPS_DIR_NAME}" folder: a symbolic link with that name '
+            "already exists."
+        )
     if output_dir.exists() and not output_dir.is_dir():
         raise ValueError(
             f'Cannot create the "{CLIPS_DIR_NAME}" folder: a file with that name already exists.'
         )
 
 
+def _clip_stems(videos: list[Path]) -> dict[Path, str]:
+    """Assign each video a unique case-insensitive clip stem."""
+    stem_counts: dict[str, int] = {}
+    for video in videos:
+        key = video.stem.lower()
+        stem_counts[key] = stem_counts.get(key, 0) + 1
+
+    used: set[str] = set()
+    assigned: dict[Path, str] = {}
+    for video in sorted(videos, key=lambda path: (path.name.lower(), path.name)):
+        base = (
+            f"{video.stem}_{video.suffix.lstrip('.').lower()}"
+            if stem_counts[video.stem.lower()] > 1
+            else video.stem
+        )
+        candidate = base
+        counter = 2
+        while candidate.lower() in used:
+            candidate = f"{base}_{counter}"
+            counter += 1
+        used.add(candidate.lower())
+        assigned[video] = candidate
+    return assigned
+
+
 def clip_stem(source: Path, videos: list[Path]) -> str:
-    """``walk_mkv`` when another video is ``walk.*``, so sources never clash."""
-    shared = any(other != source and other.stem.lower() == source.stem.lower() for other in videos)
-    return f"{source.stem}_{source.suffix.lstrip('.').lower()}" if shared else source.stem
+    """``walk_mkv`` when another video is ``walk.*``, disambiguating all collisions."""
+    all_videos = list(videos) if source in videos else [*videos, source]
+    return _clip_stems(all_videos)[source]
 
 
 def earlier_clips(output_dir: Path, stem: str) -> list[Path]:
@@ -235,10 +267,15 @@ def earlier_clips(output_dir: Path, stem: str) -> list[Path]:
 
 
 def _sweep_temp_files(output_dir: Path) -> None:
-    with suppress(OSError):
-        for marker in (SPLIT_TEMP_MARKER, SPLIT_STALE_MARKER):
-            for leftover in output_dir.glob(f"*{marker}*"):
-                leftover.unlink(missing_ok=True)
+    sweep_marker_leftovers(
+        output_dir, temp_marker=SPLIT_TEMP_MARKER, stale_marker=SPLIT_STALE_MARKER
+    )
+
+
+def recover_split_video_folder(folder: Path) -> None:
+    output_dir = folder / CLIPS_DIR_NAME
+    if output_dir.is_dir() and not output_dir.is_symlink():
+        _sweep_temp_files(output_dir)
 
 
 def split_file(
@@ -286,14 +323,23 @@ def split_file(
                 should_cancel=should_cancel,
             )
 
-        # A failed split leaves the earlier clips in place.
-        for clip in earlier_clips(output_dir, stem):
-            delete_media_with_sidecars(clip)
+        if should_cancel and should_cancel():
+            raise FfmpegCancelled
 
-        for number, temp in enumerate(temps, start=1):
-            final = output_dir / f"{stem}_{number:03d}{CLIP_EXTENSION}"
-            stale = final.with_name(f"{final.stem}{SPLIT_STALE_MARKER}{CLIP_EXTENSION}")
-            publish_replacing(temp, final, stale)
+        old_clips = earlier_clips(output_dir, stem)
+        finals = [
+            output_dir / f"{stem}_{number:03d}{CLIP_EXTENSION}"
+            for number in range(1, len(temps) + 1)
+        ]
+        claimed = [path for clip in old_clips for path in media_group_paths(clip)] + finals
+        # Claim every old clip and output atomically so a busy clip never loses half its siblings.
+        with claim(claimed, "export"):
+            for clip in old_clips:
+                delete_media_with_sidecars(clip)
+
+            for temp, final in zip(temps, finals, strict=True):
+                stale = final.with_name(f"{final.stem}{SPLIT_STALE_MARKER}{CLIP_EXTENSION}")
+                publish_replacing(temp, final, stale)
     finally:
         for temp in temps:
             unlink_quietly(temp)
@@ -334,6 +380,8 @@ def run_split_video_job(
             return FileOutcome(status="success", stats={"success": 1, "clips": clips})
         except FfmpegCancelled:
             return FileOutcome.cancelled()
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
         except NothingToKeepError as exc:
             return FileOutcome.counted("skipped", exc)
         except ValueError as exc:

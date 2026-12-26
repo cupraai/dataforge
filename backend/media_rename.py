@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import filecmp
 import logging
 import os
@@ -41,15 +42,21 @@ def rename_media_group(source_media: Path, target_media: Path) -> None:
     shared = shared_stem_paths(source_media)
     # (original, target, copied): a copy is undone by removing it.
     renamed: list[tuple[Path, Path, bool]] = []
+    # Identical sidecars already present at the target are unlinked only after all moves succeed.
+    merged_duplicates: list[Path] = []
     try:
         for path in media_group_paths(source_media):
             target = group_target(source_media, target_media, path)
+            if path != source_media and target.is_file() and filecmp.cmp(path, target, False):
+                # A sibling renamed earlier already carried this file here.
+                if path not in shared:
+                    merged_duplicates.append(path)
+                continue
+            if target.exists():
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
             if path in shared:
                 shutil.copy2(path, target)
                 renamed.append((path, target, True))
-            elif path != source_media and target.is_file() and filecmp.cmp(path, target, False):
-                # A sibling renamed earlier already carried this file here.
-                retry_while_locked(path.unlink)
             else:
                 retry_while_locked(partial(path.rename, target))
                 renamed.append((path, target, False))
@@ -64,6 +71,11 @@ def rename_media_group(source_media: Path, target_media: Path) -> None:
             except OSError:
                 logger.exception("Failed to restore %s from %s", original, target)
         raise
+    for duplicate in merged_duplicates:
+        try:
+            retry_while_locked(duplicate.unlink)
+        except OSError:
+            logger.warning("Failed to remove merged duplicate sidecar %s", duplicate, exc_info=True)
     move_star(source_media, target_media)
 
 

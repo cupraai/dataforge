@@ -10,7 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from file_publish import publish_replacing, sweep_publish_leftovers
+from file_publish import (
+    publish_replacing,
+    sweep_marker_leftovers,
+    sweep_publish_leftovers,
+)
 from testing_fixtures import TempMediaFolder
 
 
@@ -188,6 +192,25 @@ class SweepPublishLeftoversTests(unittest.TestCase):
     def test_survives_a_folder_that_is_not_there(self) -> None:
         with TempMediaFolder() as root:
             self._sweep(root / "missing")
+
+    def test_sweep_marker_leftovers_restores_missing_final_and_drops_temps(self) -> None:
+        with TempMediaFolder() as root:
+            stale_missing = root / "clip.__stale__.mp4"
+            stale_missing.write_bytes(b"restore-me")
+            live = root / "other.mp4"
+            live.write_bytes(b"live")
+            stale_extra = root / "other.__stale__.mp4"
+            stale_extra.write_bytes(b"old")
+            temp_file = root / "clip.__tmp__.mp4"
+            temp_file.write_bytes(b"partial")
+
+            sweep_marker_leftovers(root, temp_marker=".__tmp__", stale_marker=".__stale__")
+
+            self.assertEqual((root / "clip.mp4").read_bytes(), b"restore-me")
+            self.assertEqual(live.read_bytes(), b"live")
+            self.assertFalse(stale_missing.exists())
+            self.assertFalse(stale_extra.exists())
+            self.assertFalse(temp_file.exists())
 
 
 if __name__ == "__main__":

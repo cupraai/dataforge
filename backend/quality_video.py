@@ -6,6 +6,7 @@ sees; ffmpeg's stream summary adds what OpenCV never reports, such as colour and
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ from scene_detect import (
 )
 
 PROBE_TIMEOUT_SECONDS = 15
+#: Mirrors video_edit.MAX_PLAUSIBLE_FPS so corrupt containers cannot stall analysis.
+MAX_PLAUSIBLE_FPS = 1000.0
 #: Split video's middle setting, so a flagged cut is one Split video would cut at.
 CUT_SENSITIVITY = "medium"
 #: Leaves out the first and last stretch, where fades and title cards sit.
@@ -155,7 +158,8 @@ def open_clip(media: Path, sample_count: int) -> OpenCvClip | None:
             return None
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-        fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+        raw_fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+        fps = raw_fps if math.isfinite(raw_fps) and 0 < raw_fps <= MAX_PLAUSIBLE_FPS else 0.0
         frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         decodes, first = capture.read()
         frames: list[np.ndarray] = []
@@ -168,7 +172,9 @@ def open_clip(media: Path, sample_count: int) -> OpenCvClip | None:
                     frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
         elif decodes:
             frames.append(cv2.cvtColor(first, cv2.COLOR_BGR2RGB))
-        return OpenCvClip(width, height, fps, max(0, frame_count), bool(decodes), frames)
+        return OpenCvClip(
+            max(0, width), max(0, height), fps, max(0, frame_count), bool(decodes), frames
+        )
     finally:
         capture.release()
 

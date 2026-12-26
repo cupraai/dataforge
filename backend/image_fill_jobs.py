@@ -19,6 +19,7 @@ from comfy_settings import get_comfy_image_timeout, get_fill_settings
 from edit_sidecars import original_path_for
 from external.comfy_client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
+    ComfyDownloadCancelled,
     ComfyError,
     ComfyUnavailableError,
     download_view_to,
@@ -220,7 +221,7 @@ def _decoded_output(path: Path) -> Image.Image:
         with Image.open(path) as opened:
             opened.load()
             return opened.copy()
-    except (OSError, UnidentifiedImageError) as error:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as error:
         raise FillOutputError(
             f"ComfyUI returned something that is not an image: {error}"
         ) from error
@@ -265,7 +266,7 @@ def _generate(job: _Job, work: Path) -> FillAsset:
                 on_running=lambda: _set_status(operation, "running"),
             )
             output_path = work / "output.png"
-            download_view_to(client, ref, output_path)
+            download_view_to(client, ref, output_path, should_cancel=should_cancel)
 
     patch = generated_patch(_decoded_output(output_path), job.inputs)
     return FillAsset(fill=job.fill, generated=patch, blend=job.inputs.blend)
@@ -277,7 +278,7 @@ def _run(job: _Job) -> None:
     try:
         asset = _generate(job, work)
         save_result(operation.media, asset)
-    except ComfyRunCancelled:
+    except ComfyRunCancelled, ComfyDownloadCancelled:
         _set_status(operation, "cancelled")
     except ComfyUnavailableError as error:
         _set_status(operation, "failed", error=f"ComfyUI is not reachable: {error}")

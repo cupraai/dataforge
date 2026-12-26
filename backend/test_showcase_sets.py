@@ -3,10 +3,17 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 import showcase_sets
 from db import get_connection
 from routes._test_client import client
-from schemas import ComfyShowcaseSet
+from schemas import (
+    ComfyPresetSettings,
+    ComfyShowcaseItem,
+    ComfyShowcaseLora,
+    ComfyShowcaseSet,
+)
 from showcase_sets import (
     SHOWCASE_SETS_KEY,
     TooManyShowcaseSetsError,
@@ -93,6 +100,29 @@ class ShowcaseSetEndpointTests(unittest.TestCase):
 
     def test_a_blank_name_is_refused(self) -> None:
         self.assertEqual(self._put("  ").status_code, 422)
+
+    def test_non_finite_floats_are_refused_with_422_and_preserve_saved_sets(self) -> None:
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValidationError):
+                    ComfyPresetSettings(inputs={"cfg": bad})
+                with self.assertRaises(ValidationError):
+                    ComfyShowcaseLora(name="lora.safetensors", strength=bad)
+                with self.assertRaises(ValidationError):
+                    ComfyShowcaseSet(
+                        name="Bad",
+                        preset="demo",
+                        items=[ComfyShowcaseItem(inputs={"cfg": bad})],
+                    )
+
+        save_showcase_set(_set("ValidSet"))
+        response = client.put(
+            "/api/automation/comfy-showcase/sets",
+            content='{"name":"Bad","preset":"demo","items":[{"inputs":{"cfg":NaN}}]}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("ValidSet", [s.name for s in list_showcase_sets().sets])
 
 
 if __name__ == "__main__":

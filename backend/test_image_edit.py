@@ -629,7 +629,7 @@ class ApplyImageEditTests(unittest.TestCase):
                     image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
 
             self.assertEqual(media.read_bytes(), original)
-            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
+            self.assertFalse(edit_sidecars.backup_path_for(media).exists())
             self.assertEqual(list(root.glob("*.edit-tmp")), [])
             self.assertIsNone(image_edit.read_image_edit_spec(media))
 
@@ -894,6 +894,41 @@ class ExternalReplacementTests(unittest.TestCase):
             self.assertFalse(response.has_backup)
             with Image.open(media) as kept:
                 self.assertEqual(kept.convert("RGB").getpixel((0, 0)), BLUE)
+
+    def test_color_adjust_rejects_non_finite_floats(self) -> None:
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValidationError):
+                    ColorAdjust(exposure=bad)
+                with self.assertRaises(ValidationError):
+                    ColorAdjust(definition=bad)
+
+    def test_failed_first_edit_cleans_backup_while_second_preserves_existing_backup(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "photo.png", width=16, height=16, color=(10, 20, 30))
+            spec = ImageEditSpec(adjust=ColorAdjust(exposure=0.5))
+
+            with patch("image_edit.render_image_edit", side_effect=RuntimeError("render boom")):
+                with self.assertRaisesRegex(RuntimeError, "render boom"):
+                    image_edit.apply_image_edit(media, spec)
+
+            self.assertFalse(edit_sidecars.backup_path_for(media).exists())
+            self.assertFalse(edit_sidecars.has_backup(media))
+
+            write_image(root, "photo.png", width=16, height=16, color=(200, 100, 50))
+            image_edit.apply_image_edit(media, spec)
+            with Image.open(edit_sidecars.backup_path_for(media)) as backed:
+                self.assertEqual(backed.getpixel((0, 0))[:3], (200, 100, 50))
+
+            with patch("image_edit.render_image_edit", side_effect=RuntimeError("second boom")):
+                with self.assertRaisesRegex(RuntimeError, "second boom"):
+                    image_edit.apply_image_edit(
+                        media, ImageEditSpec(adjust=ColorAdjust(exposure=0.4))
+                    )
+
+            self.assertTrue(edit_sidecars.backup_path_for(media).is_file())
+            with Image.open(edit_sidecars.backup_path_for(media)) as backed:
+                self.assertEqual(backed.getpixel((0, 0))[:3], (200, 100, 50))
 
 
 if __name__ == "__main__":

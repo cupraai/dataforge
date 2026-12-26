@@ -59,6 +59,10 @@ class CutDetectorTests(unittest.TestCase):
 
         self.assertEqual(_cuts(frames), [30])
 
+    def test_cut_detector_clamps_absurd_fps(self) -> None:
+        detector = CutDetector("medium", 1e9)
+        self.assertLessEqual(detector._flash, 100)
+
 
 if __name__ == "__main__":
     unittest.main()

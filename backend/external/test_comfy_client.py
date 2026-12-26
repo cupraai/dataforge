@@ -12,6 +12,7 @@ import httpx
 
 from external.comfy_client import (
     COMFY_REQUEST_TIMEOUT_SECONDS,
+    ComfyDownloadCancelled,
     ComfyError,
     ComfyPromptError,
     ComfyUnavailableError,
@@ -365,6 +366,34 @@ class ComboOptionsTests(unittest.TestCase):
     def test_a_missing_or_free_input_has_no_options(self) -> None:
         self.assertIsNone(combo_options({"input": {"required": {}}}, "lora_name"))
         self.assertIsNone(combo_options({"input": {"required": {"x": ["FLOAT", {}]}}}, "x"))
+
+    def test_fetch_history_quotes_prompt_id_and_download_enforces_cancel_and_max_bytes(
+        self,
+    ) -> None:
+        seen_paths: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen_paths.append(request.url.raw_path.decode("ascii"))
+            if request.url.path == "/view":
+                return httpx.Response(200, content=b"x" * 2048)
+            return httpx.Response(200, json={})
+
+        with httpx.Client(
+            base_url="http://127.0.0.1:8188", transport=httpx.MockTransport(handler)
+        ) as client:
+            fetch_history(client, "../queue?foo=1")
+            self.assertEqual(seen_paths[0], "/history/..%2Fqueue%3Ffoo%3D1")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "out.png"
+                with self.assertRaises(ComfyDownloadCancelled):
+                    download_view_to(
+                        client, {"filename": "out.png"}, dest, should_cancel=lambda: True
+                    )
+                self.assertFalse(dest.exists())
+                with self.assertRaises(ComfyError):
+                    download_view_to(client, {"filename": "out.png"}, dest, max_bytes=100)
+                self.assertFalse(dest.exists())
 
 
 if __name__ == "__main__":

@@ -57,10 +57,11 @@ def _eased(easing: VideoProjectEasing, progress: str) -> str:
 
 
 def keyframe_expression(keys: Sequence[VideoProjectKeyframe], time: str) -> str:
-    """``keyframe_value`` for ffmpeg, on the clip's clock; it holds commas, so quote it."""
+    """``keyframe_value`` for ffmpeg, on the clip's clock; balanced to stay under depth limits."""
     assert keys, "a constant needs no expression"
-    expression = _number(keys[-1].value)
-    for before, after in reversed(list(pairwise(keys))):
+    segments: list[str] = []
+    boundaries: list[float] = []
+    for before, after in pairwise(keys):
         if before.easing == "hold" or abs(after.value - before.value) < 1e-12:
             segment = _number(before.value)
         else:
@@ -68,8 +69,20 @@ def keyframe_expression(keys: Sequence[VideoProjectKeyframe], time: str) -> str:
             progress = f"({time}-{_number(before.time)})/{_number(span)}"
             change = _number(after.value - before.value)
             segment = f"{_number(before.value)}+{change}*({_eased(before.easing, progress)})"
-        expression = f"if(lt({time},{_number(after.time)}),{segment},{expression})"
-    return expression
+        segments.append(segment)
+        boundaries.append(after.time)
+    segments.append(_number(keys[-1].value))
+
+    def build_tree(low: int, high: int) -> str:
+        if low == high:
+            return segments[low]
+        mid = (low + high) // 2
+        return (
+            f"if(lt({time},{_number(boundaries[mid])}),"
+            f"{build_tree(low, mid)},{build_tree(mid + 1, high)})"
+        )
+
+    return build_tree(0, len(segments) - 1)
 
 
 def is_animated(keys: Sequence[VideoProjectKeyframe]) -> bool:

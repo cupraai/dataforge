@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from chat_template import supported_thinking, template_thinking
+from chat_template import MAX_TEMPLATE_BYTES, supported_thinking, template_thinking
 
 PROMPT = "{% for m in messages %}<{{ m.role }}>{{ m.content }}{% endfor %}"
 
@@ -113,6 +113,17 @@ class SupportedThinkingTests(unittest.TestCase):
 
     def test_leaves_the_choice_alone_without_choices(self) -> None:
         self.assertEqual(supported_thinking("high", ()), "high")
+
+    def test_blocks_repetition_size_range_and_tojson_indent_bombs(self) -> None:
+        cases = (
+            "{% if enable_thinking %}{{ 'x' * 500000 }}{% else %}ok{% endif %}",
+            "a" * (MAX_TEMPLATE_BYTES + 10),
+            "{% if enable_thinking %}{% for i in range(100000000) %}x{% endfor %}{% endif %}",
+            "{% if enable_thinking %}{{ [1,2,3] | tojson(indent=999999) }}{% endif %}",
+        )
+        for template in cases:
+            with self.subTest(prefix=template[:40]):
+                self.assertIsNone(template_thinking(template))
 
 
 if __name__ == "__main__":

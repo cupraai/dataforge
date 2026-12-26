@@ -56,7 +56,7 @@ def _count_frames(path: Path) -> int | None:
                 return None
 
             frames = getattr(image, "n_frames", 1)
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         logger.debug("Frame count failed for %s", path, exc_info=exc)
         return None
 
@@ -135,7 +135,7 @@ def _read_animation_bytes(path: Path) -> bytes:
 def _open_animation(data: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(data))
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise AnimationFrameError(_READ_FAILED) from exc
 
     if image.format not in _ANIMATED_FORMATS:
@@ -154,7 +154,7 @@ def _walk_to_frame(path: Path, index: int) -> bytes:
             for position, frame in enumerate(ImageSequence.Iterator(image)):
                 if position == index:
                     return _encode_jpeg(_flatten(frame))
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise AnimationFrameError(_READ_FAILED) from exc
 
     raise AnimationFrameUnavailableError("Frame index is out of range")
@@ -174,7 +174,7 @@ def _decode_strip(path: Path) -> list[bytes] | None:
                 if total > ANIMATION_FRAME_CACHE_BUDGET_BYTES:
                     return None
                 strip.append(encoded)
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise AnimationFrameError(_READ_FAILED) from exc
 
     return strip
@@ -302,6 +302,11 @@ def extract_animation_first_frame(path: Path) -> Image.Image | None:
         data = _read_animation_bytes(path)
         with _open_animation(data) as image:
             return _flatten(image)
-    except (OSError, UnidentifiedImageError, AnimationFrameError) as exc:
+    except (
+        OSError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        AnimationFrameError,
+    ) as exc:
         logger.error("First frame read failed for %s: %s", path.name, exc)
         return None

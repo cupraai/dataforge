@@ -10,15 +10,18 @@ from typing import Any
 
 import httpx
 
+from app_settings import is_loopback_url
 from constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from external.ostris_jobs import (
     OSTRIS_REQUEST_TIMEOUT_SECONDS,
     fetch_ostris_job_by_name,
     fetch_ostris_training_folder,
+    get_ostris_base_url,
     job_sample_prompts,
     open_ostris_client,
 )
 from external.trainer_port import loss_points, loss_steps_per_point
+from path_resolve import is_unc_path
 from schemas import TrainingLossResponse, TrainingSample, TrainingSamplesResponse
 
 SAMPLES_DIR_NAME = "samples"
@@ -87,13 +90,23 @@ def list_training_samples(
     return samples, latest_step
 
 
+def _is_local_training_folder(training_folder: str | None) -> bool:
+    return (
+        isinstance(training_folder, str)
+        and bool(training_folder)
+        and not is_unc_path(training_folder)
+        and is_loopback_url(get_ostris_base_url())
+    )
+
+
 def fetch_training_samples(name: str) -> TrainingSamplesResponse:
     """Quiet when AI-Toolkit is offline."""
     try:
         with open_ostris_client(OSTRIS_REQUEST_TIMEOUT_SECONDS) as client:
             training_folder = fetch_ostris_training_folder(client)
-            if training_folder is None:
+            if not _is_local_training_folder(training_folder):
                 return TrainingSamplesResponse(available=True)
+            assert training_folder is not None
             raw_job = fetch_ostris_job_by_name(client, name)
     except httpx.HTTPError, ValueError, TypeError:
         return TrainingSamplesResponse(available=False)
@@ -113,7 +126,8 @@ def read_training_loss(log_path: Path) -> TrainingLossResponse:
     if not log_path.is_file():
         return TrainingLossResponse(available=True)
     try:
-        with closing(sqlite3.connect(f"{log_path.as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+        uri = f"{log_path.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1)) as db:
             (last_step,) = db.execute(
                 "SELECT MAX(step) FROM metrics WHERE key = ?", (LOSS_METRIC_KEY,)
             ).fetchone()
@@ -125,7 +139,7 @@ def read_training_loss(log_path: Path) -> TrainingLossResponse:
                 " GROUP BY (step - 1) / ? ORDER BY 1",
                 (LOSS_METRIC_KEY, loss_steps_per_point(int(last_step))),
             ).fetchall()
-    except sqlite3.Error:
+    except sqlite3.Error, ValueError, OSError:
         return TrainingLossResponse(available=True)
     return TrainingLossResponse(
         points=loss_points((int(step), float(loss)) for step, loss in rows), available=True
@@ -139,6 +153,7 @@ def fetch_training_loss(name: str) -> TrainingLossResponse:
             training_folder = fetch_ostris_training_folder(client)
     except httpx.HTTPError, ValueError, TypeError:
         return TrainingLossResponse(available=False)
-    if training_folder is None:
+    if not _is_local_training_folder(training_folder):
         return TrainingLossResponse(available=True)
+    assert training_folder is not None
     return read_training_loss(Path(training_folder) / name / LOSS_LOG_NAME)

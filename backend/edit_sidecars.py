@@ -6,7 +6,8 @@ import json
 import logging
 import os
 import shutil
-from contextlib import suppress
+from collections.abc import Generator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -256,6 +257,8 @@ class EditStart:
     source: Path
     #: Replaced outside DataForge and now the original.
     adopted: bool
+    #: True when this call created ``.bak`` for a previously unedited file.
+    created_backup: bool = False
 
 
 def begin_edit(media: Path) -> EditStart:
@@ -265,15 +268,58 @@ def begin_edit(media: Path) -> EditStart:
     adopted = adopt_if_replaced(media)
 
     backup = backup_path_for(media)
+    created_backup = False
     if not backup.exists():
         pending = backup.with_name(f"{backup.name}-tmp")
         try:
             shutil.copy2(media, pending)
             os.replace(pending, backup)
+            created_backup = True
         finally:
             unlink_quietly(pending)
 
-    return EditStart(source=backup, adopted=adopted)
+    return EditStart(source=backup, adopted=adopted, created_backup=created_backup)
+
+
+def rollback_edit(media: Path, start: EditStart) -> None:
+    """Remove a freshly created backup when a first-time edit fails before publishing."""
+    if start.created_backup:
+        unlink_quietly(backup_path_for(media))
+
+
+@dataclass
+class StagedEdit:
+    """State for one claimed edit render; call ``publish(spec)`` once the temp file is ready."""
+
+    media: Path
+    source: Path
+    temp_path: Path
+    adopted: bool
+    created_backup: bool
+    published: bool = False
+
+    def publish(self, spec: BaseModel) -> None:
+        publish_with_spec(self.media, spec)
+        self.published = True
+
+
+@contextmanager
+def staged_edit(media: Path) -> Generator[StagedEdit]:
+    """Own backup creation, temp cleanup, and first-edit rollback for one claimed edit."""
+    start = begin_edit(media)
+    edit = StagedEdit(
+        media=media,
+        source=start.source,
+        temp_path=temp_path_for(media),
+        adopted=start.adopted,
+        created_backup=start.created_backup,
+    )
+    try:
+        yield edit
+    finally:
+        unlink_quietly(edit.temp_path)
+        if not edit.published:
+            rollback_edit(media, start)
 
 
 def restore_backup(media: Path) -> bool:

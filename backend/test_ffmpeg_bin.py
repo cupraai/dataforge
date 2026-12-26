@@ -230,5 +230,70 @@ class FfmpegPatchLevelTests(unittest.TestCase):
         self.assertIn("9.0.0", logs.output[0])
 
 
+class WindowsPathHijackTests(unittest.TestCase):
+    def test_rejects_cwd_ffmpeg_and_falls_back_to_explicit_path_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cwd_dir = root / "cwd"
+            bin_dir = root / "bin"
+            cwd_dir.mkdir()
+            bin_dir.mkdir()
+            cwd_binary = cwd_dir / "ffmpeg.exe"
+            cwd_binary.write_bytes(b"")
+            real_binary = bin_dir / "ffmpeg.exe"
+            real_binary.write_bytes(b"")
+
+            with (
+                patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                patch.dict(os.environ, {"PATH": f".{os.pathsep}{bin_dir}"}),
+                patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+            ):
+                resolved = ffmpeg_bin._windows_path_ffmpeg(str(cwd_binary))
+
+            self.assertEqual(resolved, str(real_binary))
+
+    def test_rejects_bat_and_cmd_wrappers_even_outside_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cwd_dir = root / "cwd"
+            dir_one = root / "dir1"
+            dir_two = root / "dir2"
+            for folder in (cwd_dir, dir_one, dir_two):
+                folder.mkdir()
+            bat_wrapper = dir_one / "ffmpeg.bat"
+            bat_wrapper.write_text("@echo off\r\n", encoding="utf-8")
+            cmd_wrapper = dir_one / "ffmpeg.cmd"
+            cmd_wrapper.write_text("@echo off\r\n", encoding="utf-8")
+            real_exe = dir_two / "ffmpeg.exe"
+            real_exe.write_bytes(b"")
+
+            for rogue in (bat_wrapper, cmd_wrapper):
+                with self.subTest(rogue=rogue.name):
+                    with (
+                        patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                        patch.dict(os.environ, {"PATH": f"{dir_one}{os.pathsep}{dir_two}"}),
+                        patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+                    ):
+                        resolved = ffmpeg_bin._windows_path_ffmpeg(str(rogue))
+                    self.assertEqual(resolved, str(real_exe))
+
+    def test_returns_none_when_only_cwd_or_script_wrapper_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cwd_dir = root / "cwd"
+            empty_dir = root / "empty"
+            cwd_dir.mkdir()
+            empty_dir.mkdir()
+            rogue = cwd_dir / "ffmpeg.exe"
+            rogue.write_bytes(b"")
+
+            with (
+                patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                patch.dict(os.environ, {"PATH": f".{os.pathsep}{empty_dir}"}),
+                patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+            ):
+                self.assertIsNone(ffmpeg_bin._windows_path_ffmpeg(str(rogue)))
+
+
 if __name__ == "__main__":
     unittest.main()

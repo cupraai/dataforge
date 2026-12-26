@@ -70,7 +70,7 @@ def orientation_of(data: bytes) -> int:
     try:
         with Image.open(BytesIO(data)) as image:
             value = image.getexif().get(_ORIENTATION_TAG, 1)
-    except OSError, ValueError, SyntaxError:
+    except OSError, ValueError, SyntaxError, Image.DecompressionBombError:
         return 1
     return value if isinstance(value, int) and 1 <= value <= 8 else 1
 

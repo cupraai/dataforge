@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import struct
@@ -363,7 +364,8 @@ def _send_to_trash(path: Path) -> bool:
     if _trash_disabled():
         return False
     if sys.platform == "win32":
-        if not _has_recycle_bin(path):
+        # Never resolve a symlink into SHFileOperationW, which would delete its target.
+        if path.is_symlink() or not _has_recycle_bin(path):
             return False
         _send_to_recycle_bin(path)
         return True
@@ -384,7 +386,12 @@ def delete_path(path: Path) -> bool:
 
 
 def delete_empty_dir(path: Path) -> bool:
-    """Like ``delete_path``; without a trash, ``rmdir`` refuses a folder that gained an entry."""
+    """Like ``delete_path``; refuses non-empty folders and symlinks."""
+    if path.is_symlink():
+        raise OSError(errno.EINVAL, "Cannot delete a symbolic link as an empty folder", str(path))
+    with os.scandir(path) as entries:
+        if any(True for _ in entries):
+            raise OSError(errno.ENOTEMPTY, os.strerror(errno.ENOTEMPTY), str(path))
     if _send_to_trash(path):
         return True
     path.rmdir()
@@ -431,26 +438,36 @@ def parse_recycle_record(data: bytes) -> tuple[str, int] | None:
 
 def _recycled_copies(original: Path) -> list[tuple[int, Path]]:
     """Every `$I` record for ``original``, as (deleted_at, record)."""
-    root = Path(original.anchor) / "$Recycle.Bin"
-    wanted = os.path.normcase(str(original))
+    resolved = original.resolve(strict=False)
+    roots = list(
+        dict.fromkeys(
+            (Path(resolved.anchor) / "$Recycle.Bin", Path(original.anchor) / "$Recycle.Bin")
+        )
+    )
+    wanted = {os.path.normcase(str(resolved)), os.path.normcase(str(original))}
     found: list[tuple[int, Path]] = []
-    try:
-        # Other users' folders refuse a listing.
-        bins = [entry for entry in root.iterdir() if entry.is_dir()]
-    except OSError:
-        return found
-    for bin_dir in bins:
+    seen_records: set[Path] = set()
+    for root in roots:
         try:
-            records = list(bin_dir.glob("$I*"))
+            # Other users' folders refuse a listing.
+            bins = [entry for entry in root.iterdir() if entry.is_dir()]
         except OSError:
             continue
-        for record in records:
+        for bin_dir in bins:
             try:
-                parsed = parse_recycle_record(record.read_bytes())
+                records = list(bin_dir.glob("$I*"))
             except OSError:
                 continue
-            if parsed and os.path.normcase(parsed[0]) == wanted:
-                found.append((parsed[1], record))
+            for record in records:
+                if record in seen_records:
+                    continue
+                seen_records.add(record)
+                try:
+                    parsed = parse_recycle_record(record.read_bytes())
+                except OSError:
+                    continue
+                if parsed and os.path.normcase(parsed[0]) in wanted:
+                    found.append((parsed[1], record))
     return found
 
 

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
+import time
 import unittest
 from typing import ClassVar
 
 from comfy_prompts import (
     PROMPT_BOX_DETAIL,
     SOURCE_BOX_LABEL,
+    _scalar_at,
+    _subgraph_labels,
     extract_graph_branch,
     extract_workflow_prompts,
 )
@@ -2302,6 +2305,56 @@ class PresetGraphMapTests(unittest.TestCase):
 
                 labelled = {(p.label, p.value) for p in branch.parameters}
                 self.assertIn(("Sampler", expected), labelled)
+
+    def test_cyclic_subgraphs_malformed_types_and_diamond_dags_terminate_cleanly(self) -> None:
+        cyclic = {
+            "nodes": [{"id": 1, "type": "sub-a", "title": "Root"}],
+            "definitions": {
+                "subgraphs": [
+                    {
+                        "id": "sub-a",
+                        "name": "A",
+                        "nodes": [{"id": 2, "type": "sub-b"}],
+                        "links": [],
+                    },
+                    {
+                        "id": "sub-b",
+                        "name": "B",
+                        "nodes": [{"id": 3, "type": "sub-a"}],
+                        "links": [],
+                    },
+                ]
+            },
+        }
+        self.assertIsInstance(_subgraph_labels(cyclic), dict)
+
+        malformed = {
+            "nodes": [
+                {"id": 1, "type": 123, "pos": ["bad", None], "size": [None, "x"]},
+                {"id": 2, "type": None},
+                {"id": 3, "type": ["nested"]},
+            ],
+            "groups": [{"bounding": ["a", "b", "c", "d"], "title": "G"}],
+            "definitions": {"subgraphs": []},
+        }
+        self.assertIsInstance(_subgraph_labels(malformed), dict)
+
+        graph: dict[str, dict] = {
+            "n0": {"class_type": "FloatConstant", "inputs": {"value": 1.0}},
+        }
+        for i in range(1, 26):
+            prev = f"n{i - 1}"
+            graph[f"n{i}"] = {
+                "class_type": "ComfyMathExpression",
+                "inputs": {
+                    "expression": "a + b",
+                    "values.a": [prev, 0],
+                    "values.b": [prev, 0],
+                },
+            }
+        started = time.monotonic()
+        self.assertIsNone(_scalar_at(graph, ["n25", 0]))
+        self.assertLess(time.monotonic() - started, 1.0)
 
 
 if __name__ == "__main__":

@@ -64,6 +64,40 @@ class AppGuardTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_cross_site_get_to_api_is_blocked_even_on_navigate(self) -> None:
+        with TempMediaFolder() as root:
+            for headers in (
+                {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"},
+                {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"},
+                {"Origin": "https://attacker.example"},
+                {"Origin": "null"},
+            ):
+                with self.subTest(headers=headers):
+                    response = client.get(
+                        "/api/folders/contents",
+                        params={"path": str(root)},
+                        headers=headers,
+                    )
+                    self.assertEqual(response.status_code, 403)
+
+    def test_malformed_host_headers_are_refused(self) -> None:
+        for host in (
+            "127.0.0.1@evil.example:8000",
+            "127.0.0.1:8000:9000",
+            "[::1:8000",
+            "",
+        ):
+            with self.subTest(host=host):
+                response = _guarded().get("/read", headers={"Host": host})
+                self.assertEqual(response.status_code, 403)
+
+    def test_same_site_and_same_origin_get_requests_pass(self) -> None:
+        guarded = _guarded()
+        for site in ("same-origin", "same-site", "none"):
+            with self.subTest(site=site):
+                response = guarded.get("/read", headers={"Sec-Fetch-Site": site})
+                self.assertEqual(response.status_code, 200)
+
 
 class LocalRequestGuardTests(unittest.TestCase):
     def test_a_request_without_an_origin_passes(self) -> None:
@@ -77,12 +111,37 @@ class LocalRequestGuardTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_a_foreign_origin_may_read_but_not_write(self) -> None:
+    def test_a_foreign_origin_cannot_read_or_write(self) -> None:
         guarded = _guarded()
         foreign = {"Origin": "https://example.com"}
 
-        self.assertEqual(guarded.get("/read", headers=foreign).status_code, 200)
+        self.assertEqual(guarded.get("/read", headers=foreign).status_code, 403)
         self.assertEqual(guarded.post("/write", headers=foreign).status_code, 403)
+
+    def test_cross_site_fetch_metadata_is_refused_unless_origin_is_allowed(self) -> None:
+        guarded = _guarded()
+
+        self.assertEqual(
+            guarded.get("/read", headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403
+        )
+        self.assertEqual(
+            guarded.get(
+                "/read", headers={"Sec-Fetch-Site": "cross-site", "Origin": UI_ORIGIN}
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            guarded.get(
+                "/read", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
+            ).status_code,
+            200,
+        )
+
+    def test_api_responses_carry_same_site_corp_header(self) -> None:
+        response = client.get("/api/health")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("Cross-Origin-Resource-Policy"), "same-site")
 
     def test_a_sandboxed_page_counts_as_foreign(self) -> None:
         response = _guarded().post("/write", headers={"Origin": "null"})

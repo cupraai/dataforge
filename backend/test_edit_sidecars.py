@@ -473,5 +473,46 @@ class CreationTimeTests(unittest.TestCase):
             self.assertCreatedAt(media, created)
 
 
+class StagedEditTests(unittest.TestCase):
+    def test_failed_first_edit_cleans_temp_and_created_backup(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            with claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
+                with edit_sidecars.staged_edit(media) as edit:
+                    edit.temp_path.write_bytes(b"partial")
+                    self.assertTrue(edit.created_backup)
+                    raise RuntimeError("boom")
+
+            self.assertFalse(edit_sidecars.temp_path_for(media).exists())
+            self.assertFalse(edit_sidecars.backup_path_for(media).exists())
+
+    def test_failed_follow_up_edit_keeps_existing_backup(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            write_edit_backup(media, b"pristine")
+            with claim([media], "render"), self.assertRaisesRegex(RuntimeError, "boom"):
+                with edit_sidecars.staged_edit(media) as edit:
+                    edit.temp_path.write_bytes(b"partial")
+                    self.assertFalse(edit.created_backup)
+                    raise RuntimeError("boom")
+
+            self.assertFalse(edit_sidecars.temp_path_for(media).exists())
+            self.assertEqual(edit_sidecars.backup_path_for(media).read_bytes(), b"pristine")
+
+    def test_publish_commits_temp_and_preserves_backup(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            original = media.read_bytes()
+            spec = ImageEditSpec(rotate=90)
+            with claim([media], "render"):
+                with edit_sidecars.staged_edit(media) as edit:
+                    edit.temp_path.write_bytes(b"rendered")
+                    edit.publish(spec)
+
+            self.assertEqual(media.read_bytes(), b"rendered")
+            self.assertEqual(edit_sidecars.backup_path_for(media).read_bytes(), original)
+            self.assertEqual(edit_sidecars.read_spec(media, ImageEditSpec), spec)
+
+
 if __name__ == "__main__":
     unittest.main()

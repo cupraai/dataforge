@@ -15,12 +15,21 @@ from ffmpeg_bin import ffmpeg_path
 from ffmpeg_run import FfmpegCancelled
 from media_delete import delete_media_with_sidecars
 from media_transfer import transfer_media_batch
-from schemas import VideoProject, VideoProjectExportSpan, VideoProjectExportState
+from schemas import (
+    VideoProject,
+    VideoProjectClip,
+    VideoProjectExportSettings,
+    VideoProjectExportSpan,
+    VideoProjectExportState,
+    VideoProjectSource,
+    VideoProjectTrack,
+)
 from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image
 from video_project import new_project_for_video, snapshot_path_for
 from video_project_export import (
     ExportManager,
     allocate_output_name,
+    check_sources,
     default_output_stem,
     finished_notice,
     name_is_taken,
@@ -319,6 +328,46 @@ class SnapshotFollowsItsVideoTests(unittest.TestCase):
 
             self.assertTrue((root / "trip_001.mp4.video-project.json").is_file())
             self.assertFalse(snapshot_path_for(video).exists())
+
+    def test_check_sources_validates_unused_initial_source_when_copy_caption_enabled(self) -> None:
+        with TempMediaFolder() as root:
+            used_file = write_image(root, "used.png")
+            stat = used_file.stat()
+            used_src = VideoProjectSource(
+                id="s-used",
+                name="used.png",
+                kind="image",
+                size=stat.st_size,
+                modified_us=stat.st_mtime_ns // 1000,
+            )
+            evil_unused = VideoProjectSource.model_construct(
+                id="s-init", name="../escape.png", kind="image", size=10, modified_us=1
+            )
+            clip = VideoProjectClip(
+                id="c1", track_id="v1", kind="image", source_id="s-used", start=0.0, duration=1.0
+            )
+            base = VideoProject(
+                id="proj-1",
+                name="Demo",
+                created_at="2026-01-01T00:00:00Z",
+                updated_at="2026-01-01T00:00:00Z",
+                width=64,
+                height=64,
+                frame_rate=24,
+                sources=[used_src],
+                tracks=[VideoProjectTrack(id="v1", kind="video", name="V1")],
+                clips=[clip],
+                export=VideoProjectExportSettings(copy_caption=True),
+            )
+            project = VideoProject.model_construct(
+                **{
+                    **base.__dict__,
+                    "sources": [used_src, evil_unused],
+                    "initial_source_id": "s-init",
+                }
+            )
+            with self.assertRaises(ValueError):
+                check_sources(root, project)
 
 
 if __name__ == "__main__":

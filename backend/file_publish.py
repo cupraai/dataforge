@@ -168,3 +168,22 @@ def sweep_publish_leftovers(
                         os.replace(leftover, owner)
                     else:
                         leftover.unlink(missing_ok=True)
+
+
+def sweep_marker_leftovers(
+    directory: Path,
+    *,
+    temp_marker: str,
+    stale_marker: str,
+) -> None:
+    """Restore any stale output whose final file vanished mid-publish, then drop temp files."""
+    with suppress(OSError):
+        for stale in directory.glob(f"*{stale_marker}*"):
+            final_path = directory / stale.name.replace(stale_marker, "", 1)
+            if not final_path.exists():
+                with suppress(OSError):
+                    os.replace(stale, final_path)
+                    continue
+            stale.unlink(missing_ok=True)
+        for leftover in directory.glob(f"*{temp_marker}*"):
+            leftover.unlink(missing_ok=True)

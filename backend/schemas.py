@@ -1,4 +1,5 @@
 from itertools import pairwise
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -48,11 +49,22 @@ from constants import (
     MIN_QUALITY_RESOLUTION,
     MIN_SPLIT_CLIP_SECONDS,
     MIN_TRIM_LENGTH_SECONDS,
+    VIDEO_PROJECT_AUDIO_EXTENSIONS,
+    VIDEO_PROJECT_IMAGE_EXTENSIONS,
     VIDEO_PROJECT_MAX_KEYFRAMES,
     VIDEO_PROJECT_MAX_TRACKS,
     VIDEO_PROJECT_MIN_CLIP_SECONDS,
     VIDEO_PROJECT_TIME_EPSILON,
+    VIDEO_PROJECT_VIDEO_EXTENSIONS,
 )
+from path_resolve import is_plain_filename
+
+
+class _FiniteModel(BaseModel):
+    """Rejects NaN and Infinity in float fields across the wire."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
 
 # PEP 695 ``type`` aliases so pydantic emits named schemas, which become TS unions.
 
@@ -119,7 +131,7 @@ type ComfyMediaKind = Literal["image", "video", "audio"]
 type ComfyMatchProperty = Literal["size", "aspect_ratio", "length"]
 #: How the dialog edits a ``DataForge <name>`` node: a checkbox, whole number, number or text.
 type ComfyInputKind = Literal["boolean", "integer", "number", "text"]
-type ComfyInputValue = bool | int | float | str
+type ComfyInputValue = bool | int | Annotated[float, Field(allow_inf_nan=False)] | str
 #: What a preset's source loader takes: a still or a clip.
 type ComfySourceKind = Literal["image", "video"]
 #: Whether Run ComfyUI workflow edits the scope's files or makes new ones.
@@ -268,7 +280,7 @@ class FolderCountsResponse(BaseModel):
     folders: list[FolderCounts]
 
 
-class ModelInfoResponse(BaseModel):
+class ModelInfoResponse(_FiniteModel):
     """What a safetensors header says, read without loading the weights."""
 
     path: str
@@ -300,7 +312,7 @@ class QualityFinding(BaseModel):
     message: str
 
 
-class GalleryItem(BaseModel):
+class GalleryItem(_FiniteModel):
     name: str
     path: str
     description: str | None
@@ -489,7 +501,7 @@ class HealthResponse(BaseModel):
     status: str = "ok"
 
 
-class SystemSpecsResponse(BaseModel):
+class SystemSpecsResponse(_FiniteModel):
     cpu_name: str
     cpu_cores: int
     cpu_load_percent: float | None = None
@@ -526,7 +538,7 @@ class PerformanceDisk(BaseModel):
     used_bytes: int
 
 
-class SystemPerformanceResponse(BaseModel):
+class SystemPerformanceResponse(_FiniteModel):
     """Settings > About > Performance. Rates cover the time since the previous read."""
 
     os_name: str
@@ -801,7 +813,7 @@ class TextSettingState(BaseModel):
     fallback_source: FallbackSource
 
 
-class NumberSettingState(BaseModel):
+class NumberSettingState(_FiniteModel):
     value: int | float
     source: SettingSource
     fallback: int | float
@@ -856,7 +868,7 @@ class AppSettingsResponse(BaseModel):
     notification_history_days: NumberSettingState
 
 
-class AppSettingsOverrides(BaseModel):
+class AppSettingsOverrides(_FiniteModel):
     """``None`` means not saved, so the environment or the default applies."""
 
     vision_base_url: str | None = None
@@ -1380,7 +1392,7 @@ type SplitVideoMode = Literal["scenes", "interval"]
 type SceneSensitivity = Literal["low", "medium", "high"]
 
 
-class SplitVideoJobSettings(BaseModel):
+class SplitVideoJobSettings(_FiniteModel):
     mode: SplitVideoMode = "scenes"
     sensitivity: SceneSensitivity = "medium"
     interval_seconds: float = Field(
@@ -1412,7 +1424,7 @@ class SplitVideoStartRequest(JobSelectionRequest, SplitVideoJobSettings):
 type TrimVideoKeep = Literal["start", "middle", "end"]
 
 
-class TrimVideoJobSettings(BaseModel):
+class TrimVideoJobSettings(_FiniteModel):
     #: The played length, so a sped-up video keeps more of its source.
     max_seconds: float = Field(
         DEFAULT_TRIM_LENGTH_SECONDS, ge=MIN_TRIM_LENGTH_SECONDS, le=MAX_TRIM_LENGTH_SECONDS
@@ -1432,7 +1444,7 @@ class TrimVideoStartRequest(JobSelectionRequest, TrimVideoRunSettings):
     pass
 
 
-class CheckQualityJobSettings(BaseModel):
+class CheckQualityJobSettings(_FiniteModel):
     """What the files will be trained at, so a finding is judged at that size and rate."""
 
     resolution: int = Field(
@@ -1461,7 +1473,7 @@ class CheckQualityStartRequest(JobSelectionRequest, CheckQualityJobSettings):
 type ResizeMode = Literal["larger", "smaller", "both"]
 
 
-class ResizeJobSettings(BaseModel):
+class ResizeJobSettings(_FiniteModel):
     megapixels: float = Field(DEFAULT_RESIZE_MEGAPIXELS, gt=0, le=MAX_RESIZE_MEGAPIXELS)
     multiple: int = Field(DEFAULT_RESIZE_MULTIPLE, ge=1, le=MAX_RESIZE_MULTIPLE)
     mode: ResizeMode = "larger"
@@ -1485,7 +1497,7 @@ class ResizePreviewRequest(JobSelectionRequest):
     pass
 
 
-class ResizeSource(BaseModel):
+class ResizeSource(_FiniteModel):
     """What an edited file is resized from: its original, once cropped and turned."""
 
     #: ``None`` when the original could not be read.
@@ -1503,7 +1515,7 @@ class ResizePreviewResponse(BaseModel):
     sources: dict[str, ResizeSource] = Field(default_factory=dict)
 
 
-class ComfyPresetSettings(BaseModel):
+class ComfyPresetSettings(_FiniteModel):
     """What the dialog remembers for one workflow preset."""
 
     #: Empty runs the preset's own seeds.
@@ -1636,10 +1648,12 @@ class ComfyPresetsResponse(BaseModel):
     base_url: str = ""
 
 
-type LoraStrength = Annotated[float, Field(ge=-LORA_STRENGTH_LIMIT, le=LORA_STRENGTH_LIMIT)]
+type LoraStrength = Annotated[
+    float, Field(ge=-LORA_STRENGTH_LIMIT, le=LORA_STRENGTH_LIMIT, allow_inf_nan=False)
+]
 
 
-class ComfyShowcaseLora(BaseModel):
+class ComfyShowcaseLora(_FiniteModel):
     """One LoRA in an item's own stack, beside the one being showcased."""
 
     #: Exactly as ComfyUI lists it, subfolder and separator included.
@@ -1648,7 +1662,7 @@ class ComfyShowcaseLora(BaseModel):
     enabled: bool = True
 
 
-class ComfyShowcaseItem(BaseModel):
+class ComfyShowcaseItem(_FiniteModel):
     label: str = Field("", max_length=MAX_SHOWCASE_LABEL_LENGTH)
     #: Off keeps the item in the set without rendering it.
     enabled: bool = True
@@ -2071,7 +2085,7 @@ type ExternalJobStatus = Literal["queued", "running", "paused", "saving", "stopp
 type TrainingSampleUnit = Literal["step", "epoch"]
 
 
-class ExternalJobResponse(BaseModel):
+class ExternalJobResponse(_FiniteModel):
     """A run in an external trainer, in DataForge's terms rather than the trainer's."""
 
     provider: ExternalTrainer
@@ -2128,7 +2142,7 @@ class TrainingSamplesResponse(BaseModel):
     available: bool = False
 
 
-class TrainingLossPoint(BaseModel):
+class TrainingLossPoint(_FiniteModel):
     """The mean loss of the steps up to ``step`` since the point before."""
 
     step: int
@@ -2310,7 +2324,7 @@ class ComfyOutputBranch(BaseModel):
     generation: ComfyEmbeddedGeneration | None = None
 
 
-class ComfyWorkflowMapRequest(BaseModel):
+class ComfyWorkflowMapRequest(_FiniteModel):
     """A preset, or a file's own workflow, to draw as it would run with ``inputs``."""
 
     #: A stem, ignored when ``source`` is given.
@@ -2370,7 +2384,7 @@ class AnimationToMp4StateResponse(BaseModel):
     target_exists: bool
 
 
-class AnimationToMp4Response(BaseModel):
+class AnimationToMp4Response(_FiniteModel):
     path: str
     size: int
     modified_at: str
@@ -2476,9 +2490,11 @@ CROP_BOUNDS_EPSILON = 1e-6
 MAX_MASK_REGIONS = 24
 MIN_MASK_STRENGTH = 0.01
 MAX_MASK_STRENGTH = 0.2
+#: Upper bound on single-file and timeline time coordinates (24 hours).
+MAX_TIMELINE_SECONDS = 86400.0
 
 
-class SizeFit(BaseModel):
+class SizeFit(_FiniteModel):
     """A pixel budget at the frame's aspect, snapped to ``multiple``."""
 
     megapixels: float = Field(gt=0, le=MAX_RESIZE_MEGAPIXELS)
@@ -2486,7 +2502,7 @@ class SizeFit(BaseModel):
     mode: ResizeMode = "larger"
 
 
-class EditCropRect(BaseModel):
+class EditCropRect(_FiniteModel):
     """Fractions of the source frame so ffmpeg can use ``iw``/``ih`` without ffprobe."""
 
     x: float = Field(0.0, ge=0.0, lt=1.0)
@@ -2519,11 +2535,11 @@ class MaskRegion(EditCropRect):
     strength: float = Field(0.035, ge=MIN_MASK_STRENGTH, le=MAX_MASK_STRENGTH)
 
 
-type AdjustTone = Annotated[float, Field(ge=-1.0, le=1.0)]
-type AdjustDetail = Annotated[float, Field(ge=0.0, le=1.0)]
+type AdjustTone = Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]
+type AdjustDetail = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 
-class ColorAdjust(BaseModel):
+class ColorAdjust(_FiniteModel):
     """Adjust tool positions, each 0 at rest. Detail runs first, then everything else as one LUT."""
 
     exposure: AdjustTone = 0.0
@@ -2543,14 +2559,14 @@ class ColorAdjust(BaseModel):
     noise_reduction: AdjustDetail = 0.0
 
 
-class StyleEffect(BaseModel):
+class StyleEffect(_FiniteModel):
     preset: Literal[
         "vivid", "golden", "arctic", "glacier", "blue_hour", "moonlight", "faded", "cinema", "noir"
     ]
     strength: float = Field(1.0, ge=0.0, le=1.0)
 
 
-class AutoAdjust(BaseModel):
+class AutoAdjust(_FiniteModel):
     """What the wand last read, kept so its dial can rescale it after a reopen. Never rendered."""
 
     amount: float = Field(AUTO_ADJUST_DEFAULT_AMOUNT, ge=0.0, le=1.0)
@@ -2573,12 +2589,12 @@ def validated_masks(masks: list[MaskRegion]) -> list[MaskRegion]:
     return masks
 
 
-class VideoEditSpec(BaseModel):
+class VideoEditSpec(_FiniteModel):
     """Applied to the untouched original in one pass; every field defaults to identity."""
 
-    trim_start: float = Field(0.0, ge=0.0)
+    trim_start: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     #: ``None`` runs to the end, so the client need not be right about a duration of ``Infinity``.
-    trim_end: float | None = Field(None, gt=0.0)
+    trim_end: float | None = Field(None, gt=0.0, le=MAX_TIMELINE_SECONDS)
     masks: list[MaskRegion] = Field(default_factory=list, max_length=MAX_MASK_REGIONS)
     crop: EditCropRect | None = None
     speed: float = Field(1.0, ge=MIN_EDIT_SPEED, le=MAX_EDIT_SPEED)
@@ -2608,7 +2624,7 @@ class VideoEditSpec(BaseModel):
         return self
 
 
-class VideoEditStateResponse(BaseModel):
+class VideoEditStateResponse(_FiniteModel):
     path: str
     has_backup: bool
     #: None when no rate could be read; the editor then falls back to an assumed frame grid.
@@ -2677,7 +2693,7 @@ def validated_fills(fills: list[ImageFill]) -> list[ImageFill]:
     return fills
 
 
-class ImageEditSpec(BaseModel):
+class ImageEditSpec(_FiniteModel):
     """Order is fill, mask, crop, mirror, rotate, scale, adjust, as in the frontend overlay."""
 
     #: Generated before everything else, so later edits never get baked into fill pixels.
@@ -2767,7 +2783,7 @@ class FillPresetsResponse(BaseModel):
     presets: list[FillPresetState]
 
 
-class ComfyCandidateSidecar(BaseModel):
+class ComfyCandidateSidecar(_FiniteModel):
     source_name: str
     preset: str
     #: ComfyUI's queue id, not the text below.
@@ -2792,7 +2808,7 @@ class ComfyCandidateSidecar(BaseModel):
     created_at: str
 
 
-class ComfyCandidateStateResponse(BaseModel):
+class ComfyCandidateStateResponse(_FiniteModel):
     path: str
     candidate_path: str | None = None
     has_candidate: bool = False
@@ -2815,7 +2831,7 @@ class ComfyCandidateStateResponse(BaseModel):
     created_at: str | None = None
 
 
-class ComfyCandidateResponse(BaseModel):
+class ComfyCandidateResponse(_FiniteModel):
     path: str
     accepted: bool
     size: int
@@ -2867,21 +2883,29 @@ type VideoProjectEasing = Literal["linear", "ease_in", "ease_out", "ease_in_out"
 #: ``equal_power`` keeps the sum of a crossfade's two sides at a steady loudness.
 type VideoProjectFadeCurve = Literal["linear", "equal_power"]
 
+MAX_PROJECT_SOURCES = 500
 MAX_PROJECT_CLIPS = 1000
+MAX_PROJECT_TRANSITIONS = 1000
 MAX_PROJECT_DIMENSION = 7680
 MIN_PROJECT_DIMENSION = 16
 MAX_PROJECT_FRAME_RATE = 120.0
 MAX_TITLE_LENGTH = 500
 MAX_PROJECT_MARKERS = 500
 
+_PROJECT_SOURCE_EXTENSIONS: dict[str, set[str]] = {
+    "video": VIDEO_PROJECT_VIDEO_EXTENSIONS,
+    "image": VIDEO_PROJECT_IMAGE_EXTENSIONS,
+    "audio": VIDEO_PROJECT_AUDIO_EXTENSIONS,
+}
+
 type HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 type ProjectId = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
-type EqGain = Annotated[float, Field(ge=-AUDIO_EQ_MAX_DB, le=AUDIO_EQ_MAX_DB)]
+type EqGain = Annotated[float, Field(ge=-AUDIO_EQ_MAX_DB, le=AUDIO_EQ_MAX_DB, allow_inf_nan=False)]
 
 
-class AudioEffects(BaseModel):
+class AudioEffects(_FiniteModel):
     """Sound shaping, each 0 at rest. Noise reduction runs first, then the bands low to high."""
 
     #: Hz, 0 for off: a high-pass that removes rumble below it.
@@ -2907,17 +2931,17 @@ class AudioEffects(BaseModel):
         return self
 
 
-class AudioEditSpec(BaseModel):
+class AudioEditSpec(_FiniteModel):
     """Applied to the untouched original in one pass; extra fields are forbidden."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    trim_start: float = Field(0.0, ge=0.0)
+    trim_start: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     #: ``None`` runs to the end.
-    trim_end: float | None = Field(None, gt=0.0)
+    trim_end: float | None = Field(None, gt=0.0, le=MAX_TIMELINE_SECONDS)
     #: Seconds of the output, so a retime does not stretch them.
-    fade_in: float = Field(0.0, ge=0.0)
-    fade_out: float = Field(0.0, ge=0.0)
+    fade_in: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
+    fade_out: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     fade_curve: VideoProjectFadeCurve = "equal_power"
     #: Gain: 1 unchanged, up to 2 for a boost. A file of silence is not an edit worth having.
     volume: float = Field(1.0, gt=0.0, le=MAX_EDIT_VOLUME)
@@ -2941,7 +2965,7 @@ class AudioEditSpec(BaseModel):
         return self
 
 
-class AudioEditStateResponse(BaseModel):
+class AudioEditStateResponse(_FiniteModel):
     path: str
     has_backup: bool
     #: Of the original, which is what the editor plays and what a trim is measured against.
@@ -2949,7 +2973,7 @@ class AudioEditStateResponse(BaseModel):
     spec: AudioEditSpec | None
 
 
-class AudioEditResponse(BaseModel):
+class AudioEditResponse(_FiniteModel):
     path: str
     size: int
     modified_at: str
@@ -2959,12 +2983,12 @@ class AudioEditResponse(BaseModel):
     replaced_externally: bool = False
 
 
-class AudioLoudnessResponse(BaseModel):
+class AudioLoudnessResponse(_FiniteModel):
     #: ``None`` for silence, which loudness gating leaves out entirely.
     integrated_lufs: float | None
 
 
-class VideoProjectSource(BaseModel):
+class VideoProjectSource(_FiniteModel):
     """A file in the project's own folder, named rather than pathed so the folder can move."""
 
     id: ProjectId
@@ -2973,14 +2997,24 @@ class VideoProjectSource(BaseModel):
     #: Size and mtime when the source was added or accepted, in µs (2**53 safe in a browser).
     size: int = Field(ge=0)
     modified_us: int = Field(ge=0)
-    duration: float | None = Field(None, gt=0)
+    duration: float | None = Field(None, gt=0, le=MAX_TIMELINE_SECONDS)
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
     frame_rate: float | None = Field(None, gt=0)
     has_audio: bool = False
 
+    @model_validator(mode="after")
+    def _check_name(self) -> VideoProjectSource:
+        name = self.name
+        if not is_plain_filename(name):
+            raise ValueError("A source name must be a plain file name in the project folder")
+        suffix = Path(name).suffix.lower()
+        if suffix not in _PROJECT_SOURCE_EXTENSIONS[self.kind]:
+            raise ValueError(f"A {self.kind} source must name a supported {self.kind} file")
+        return self
 
-class VideoProjectTrack(BaseModel):
+
+class VideoProjectTrack(_FiniteModel):
     id: ProjectId
     kind: VideoProjectTrackKind
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -3000,7 +3034,7 @@ class VideoProjectTrack(BaseModel):
     collapsed: bool = False
 
 
-class VideoProjectTransform(BaseModel):
+class VideoProjectTransform(_FiniteModel):
     """Offsets are fractions of the canvas, measured from its center to the clip's center."""
 
     x: float = Field(0.0, ge=-2.0, le=2.0)
@@ -3012,7 +3046,7 @@ class VideoProjectTransform(BaseModel):
     opacity: float = Field(1.0, ge=0.0, le=1.0)
 
 
-class VideoProjectKeyframe(BaseModel):
+class VideoProjectKeyframe(_FiniteModel):
     """Timeline seconds from the clip's start; may lie outside the clip after a split or trim."""
 
     time: float = Field(ge=-86400.0, le=86400.0)
@@ -3075,7 +3109,7 @@ class VideoProjectFont(BaseModel):
     )
 
 
-class VideoProjectTitle(BaseModel):
+class VideoProjectTitle(_FiniteModel):
     """A static text layer drawn over the full canvas."""
 
     text: Annotated[str, StringConstraints(max_length=MAX_TITLE_LENGTH)] = "Title"
@@ -3093,7 +3127,7 @@ class VideoProjectTitle(BaseModel):
     font: VideoProjectFont | None = None
 
 
-class VideoProjectClip(BaseModel):
+class VideoProjectClip(_FiniteModel):
     """Timeline seconds; ``source_in`` begins the take, spanning ``duration * speed``."""
 
     id: ProjectId
@@ -3101,10 +3135,13 @@ class VideoProjectClip(BaseModel):
     kind: VideoProjectClipKind
     #: None for titles only.
     source_id: ProjectId | None = None
-    start: float = Field(ge=0.0)
+    start: float = Field(ge=0.0, le=MAX_TIMELINE_SECONDS)
     #: Whole frames subtracted from each other can end a hair under the shortest length.
-    duration: float = Field(ge=VIDEO_PROJECT_MIN_CLIP_SECONDS - VIDEO_PROJECT_TIME_EPSILON)
-    source_in: float = Field(0.0, ge=0.0)
+    duration: float = Field(
+        ge=VIDEO_PROJECT_MIN_CLIP_SECONDS - VIDEO_PROJECT_TIME_EPSILON,
+        le=MAX_TIMELINE_SECONDS,
+    )
+    source_in: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     speed: float = Field(1.0, ge=MIN_EDIT_SPEED, le=MAX_EDIT_SPEED)
     #: Clips sharing a link id move, trim, split and retime together.
     link_id: ProjectId | None = None
@@ -3117,8 +3154,8 @@ class VideoProjectClip(BaseModel):
     auto_adjust: AutoAdjust | None = None
     #: Audio clips only.
     gain: float = Field(1.0, ge=MIN_EDIT_VOLUME, le=MAX_EDIT_VOLUME)
-    fade_in: float = Field(0.0, ge=0.0)
-    fade_out: float = Field(0.0, ge=0.0)
+    fade_in: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
+    fade_out: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     #: Audio clips only: the shape of its fades and of the crossfades it takes part in.
     fade_curve: VideoProjectFadeCurve = "equal_power"
     #: Audio clips only.
@@ -3161,11 +3198,11 @@ class VideoProjectTransition(BaseModel):
     to_clip_id: ProjectId
 
 
-class VideoProjectMarker(BaseModel):
+class VideoProjectMarker(_FiniteModel):
     """A named point on the timeline, such as a beat or a shot note. Edits never move it."""
 
     id: ProjectId
-    time: float = Field(ge=0.0)
+    time: float = Field(ge=0.0, le=MAX_TIMELINE_SECONDS)
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     note: Annotated[str, StringConstraints(max_length=500)] = ""
 
@@ -3181,14 +3218,14 @@ class VideoProjectExportSettings(BaseModel):
     audio_level: AudioLevel = "limit"
 
 
-class VideoProjectMix(BaseModel):
+class VideoProjectMix(_FiniteModel):
     #: Multiplies the whole mix before the export's level stage.
     master_gain: float = Field(1.0, ge=MIN_EDIT_VOLUME, le=MAX_EDIT_VOLUME)
     #: What tracks other than speech are multiplied by while speech sounds; 1 turns it off.
     duck_gain: float = Field(0.25, ge=0.0, le=1.0)
 
 
-class VideoProject(BaseModel):
+class VideoProject(_FiniteModel):
     """Tracks top to bottom as displayed: a video track composites above those listed after it."""
 
     format_version: Literal[1] = 1
@@ -3205,10 +3242,12 @@ class VideoProject(BaseModel):
     background: HexColor = "#000000"
     #: The video the project was started from; its caption is the one an export may copy.
     initial_source_id: ProjectId | None = None
-    sources: list[VideoProjectSource] = Field(default_factory=list)
+    sources: list[VideoProjectSource] = Field(default_factory=list, max_length=MAX_PROJECT_SOURCES)
     tracks: list[VideoProjectTrack] = Field(min_length=1, max_length=VIDEO_PROJECT_MAX_TRACKS)
     clips: list[VideoProjectClip] = Field(default_factory=list, max_length=MAX_PROJECT_CLIPS)
-    transitions: list[VideoProjectTransition] = Field(default_factory=list)
+    transitions: list[VideoProjectTransition] = Field(
+        default_factory=list, max_length=MAX_PROJECT_TRANSITIONS
+    )
     mix: VideoProjectMix = Field(default_factory=VideoProjectMix)
     #: In time order.
     markers: list[VideoProjectMarker] = Field(default_factory=list, max_length=MAX_PROJECT_MARKERS)
@@ -3278,7 +3317,10 @@ def validate_project_structure(project: VideoProject) -> None:
             raise ValueError("A dissolve needs its second clip to overlap the end of the first")
         if second.end <= first.end:
             raise ValueError("A dissolve's second clip must run past the first")
-        paired.add(frozenset({first.id, second.id}))
+        pair = frozenset({first.id, second.id})
+        if pair in paired:
+            raise ValueError("Two dissolves join the same pair of clips")
+        paired.add(pair)
 
     by_track: dict[str, list[VideoProjectClip]] = {}
     for clip in project.clips:
@@ -3328,7 +3370,7 @@ class VideoProjectDocument(BaseModel):
     opened_from_export: str | None = None
 
 
-class VideoProjectSummary(BaseModel):
+class VideoProjectSummary(_FiniteModel):
     path: str
     name: str
     updated_at: str
@@ -3368,13 +3410,13 @@ class VideoProjectFontsResponse(BaseModel):
     families: list[VideoProjectFontFamily] = Field(default_factory=list)
 
 
-class VideoProjectAutoAdjustRequest(BaseModel):
+class VideoProjectAutoAdjustRequest(_FiniteModel):
     """The part of a source one clip shows: its take, and its crop."""
 
     path: str
-    start: float = Field(0.0, ge=0.0)
+    start: float = Field(0.0, ge=0.0, le=MAX_TIMELINE_SECONDS)
     #: None reads to the end of the source; a still has no time and ignores both.
-    end: float | None = Field(None, ge=0.0)
+    end: float | None = Field(None, ge=0.0, le=MAX_TIMELINE_SECONDS)
     crop: EditCropRect | None = None
 
     @model_validator(mode="after")
@@ -3383,7 +3425,7 @@ class VideoProjectAutoAdjustRequest(BaseModel):
         return self
 
 
-class VideoProjectSourceInfo(BaseModel):
+class VideoProjectSourceInfo(_FiniteModel):
     """What adding or relinking a file records about it."""
 
     path: str
@@ -3398,11 +3440,11 @@ class VideoProjectSourceInfo(BaseModel):
     has_audio: bool = False
 
 
-class VideoProjectExportSpan(BaseModel):
+class VideoProjectExportSpan(_FiniteModel):
     """Timeline seconds; an export of a span renders only that part of the edit."""
 
-    start: float = Field(ge=0.0)
-    end: float = Field(gt=0.0)
+    start: float = Field(ge=0.0, le=MAX_TIMELINE_SECONDS)
+    end: float = Field(gt=0.0, le=MAX_TIMELINE_SECONDS)
 
     @model_validator(mode="after")
     def _check(self) -> VideoProjectExportSpan:
@@ -3421,7 +3463,7 @@ class VideoProjectExportRequest(BaseModel):
     span: VideoProjectExportSpan | None = None
 
 
-class VideoProjectExportState(BaseModel):
+class VideoProjectExportState(_FiniteModel):
     id: str
     folder: str
     status: VideoProjectExportStatus
@@ -3443,13 +3485,13 @@ class VideoProjectExportsResponse(BaseModel):
     exports: list[VideoProjectExportState] = Field(default_factory=list)
 
 
-class VideoProjectFrameRequest(BaseModel):
+class VideoProjectFrameRequest(_FiniteModel):
     """One frame of the project as the export draws it, at the project's own size."""
 
     folder: str
     project: VideoProject
     #: Timeline seconds; the frame showing at that time is drawn.
-    time: float = Field(ge=0.0)
+    time: float = Field(ge=0.0, le=MAX_TIMELINE_SECONDS)
 
 
 class VideoProjectCompatibleCopyRequest(BaseModel):
@@ -3481,7 +3523,7 @@ class VideoProjectVersionRequest(BaseModel):
     label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
-class VideoProjectVersionSummary(BaseModel):
+class VideoProjectVersionSummary(_FiniteModel):
     id: str
     created_at: str
     #: None for an automatic checkpoint; a named version carries the name it was saved under.
@@ -3553,7 +3595,7 @@ class StarsEvent(BaseModel):
 
 
 #: Every event is a complete snapshot, never a delta.
-class VideoEditEvent(BaseModel):
+class VideoEditEvent(_FiniteModel):
     """Addressed to the tab that asked, not broadcast."""
 
     type: Literal["video_edit"] = "video_edit"
@@ -3564,7 +3606,7 @@ class VideoEditEvent(BaseModel):
     duration: float | None = None
 
 
-class AudioEditEvent(BaseModel):
+class AudioEditEvent(_FiniteModel):
     """Addressed to the tab that asked, not broadcast."""
 
     type: Literal["audio_edit"] = "audio_edit"

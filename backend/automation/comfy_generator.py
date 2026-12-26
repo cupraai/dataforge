@@ -23,6 +23,7 @@ from constants import (
     STAGING_DIR_NAME,
 )
 from external.comfy_client import (
+    ComfyDownloadCancelled,
     ComfyError,
     ComfyUnavailableError,
     download_view_to,
@@ -97,7 +98,7 @@ def _check_output(temp_path: Path, suffix: str) -> None:
     try:
         with Image.open(temp_path) as opened:
             opened.load()
-    except (OSError, UnidentifiedImageError) as exc:
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
         raise ComfyError(f"ComfyUI returned something that is not an image: {exc}") from exc
 
 
@@ -199,7 +200,7 @@ class Generator:
         self, client: httpx.Client, ref: dict[str, str], suffix: str, caption_text: str | None
     ) -> Path:
         with temporary_file(self.folder) as temp_path:
-            download_view_to(client, ref, temp_path)
+            download_view_to(client, ref, temp_path, should_cancel=self.should_cancel)
             _check_output(temp_path, suffix)
             destination = publish_numbered(
                 temp_path, self.folder, self.prefix, suffix, self.next_number, "generate"
@@ -223,7 +224,7 @@ class Generator:
         written: list[Path] = []
         try:
             self.run_once(client, index, run, written)
-        except ComfyRunCancelled:
+        except ComfyRunCancelled, ComfyDownloadCancelled:
             return RunOutcome(written, CANCELLED)
         except ComfyUnavailableError as exc:
             return RunOutcome(written, "comfy_error", f"ComfyUI is not reachable: {exc}")

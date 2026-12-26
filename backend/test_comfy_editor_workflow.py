@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
+from comfy_editor_graph import flatten_editor_graph
 from comfy_editor_workflow import workflow_for_output
 
 
@@ -167,6 +168,39 @@ class WorkflowForOutputTests(unittest.TestCase):
 
         self.assertIsNone(workflow_for_output(raw, "7"))
         self.assertIsNone(workflow_for_output("not json", "1"))
+
+    def test_cyclic_and_malformed_subgraphs_terminate_cleanly(self) -> None:
+        cyclic = {
+            "nodes": [{"id": 1, "type": "sub-a", "title": "Root"}],
+            "definitions": {
+                "subgraphs": [
+                    {
+                        "id": "sub-a",
+                        "name": "A",
+                        "nodes": [{"id": 2, "type": "sub-b"}],
+                        "links": [],
+                    },
+                    {
+                        "id": "sub-b",
+                        "name": "B",
+                        "nodes": [{"id": 3, "type": "sub-a"}],
+                        "links": [],
+                    },
+                ]
+            },
+        }
+        malformed = {
+            "nodes": [
+                {"id": 1, "type": 123, "pos": ["bad", None], "size": [None, "x"]},
+                {"id": 2, "type": None},
+                {"id": 3, "type": ["nested"]},
+            ],
+            "groups": [{"bounding": ["a", "b", "c", "d"], "title": "G"}],
+            "definitions": {"subgraphs": []},
+        }
+
+        self.assertIsInstance(flatten_editor_graph(cyclic), dict)
+        self.assertIsInstance(flatten_editor_graph(malformed), dict)
 
 
 if __name__ == "__main__":

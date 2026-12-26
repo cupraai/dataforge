@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -19,7 +21,7 @@ from constants import (
     AUDIO_EQ_TREBLE_HZ,
     AUDIO_NOISE_REDUCTION_MAX_DB,
 )
-from ffmpeg_run import run_ffmpeg
+from ffmpeg_run import ShouldCancel, run_ffmpeg, stream_ffmpeg
 from schemas import AudioEffects
 from thumbnails import ADTS_PLAYBACK_SUFFIX, AUDIO_PROXY_SUFFIX
 from video_edit import IDENTITY_EPSILON, atempo_chain
@@ -189,30 +191,48 @@ def denoise_delay(executable: str, sample_rate: int) -> int:
     return max(0, int(np.argmax(np.abs(samples))) - click)
 
 
-def quiet_stretch(executable: str, source: Path, sample_rate: int) -> tuple[int, int]:
+def quiet_stretch(
+    executable: str,
+    source: Path,
+    sample_rate: int,
+    *,
+    should_cancel: ShouldCancel | None = None,
+) -> tuple[int, int]:
     """``(start, length)`` of the quietest stretch that still holds sound, in samples."""
-    decoded = subprocess.run(
+    block = round(QUIET_SCAN_RATE * QUIET_BLOCK_SECONDS)
+    span = max(1, round(NOISE_SAMPLE_SECONDS / QUIET_BLOCK_SECONDS))
+    window: deque[float] = deque(maxlen=span)
+    blocks = 0
+    best_power = math.inf
+    best_index = 0
+
+    def on_block(chunk: bytes) -> None:
+        nonlocal blocks, best_power, best_index
+        samples = np.frombuffer(chunk, dtype="<f4").astype(np.float64)
+        power = float(np.mean(samples * samples))
+        window.append(power)
+        blocks += 1
+        if len(window) == span:
+            mean_power = sum(window) / span
+            if mean_power >= DIGITAL_SILENCE_POWER and mean_power < best_power:
+                best_power = mean_power
+                best_index = blocks - span
+
+    stream_ffmpeg(
         [
             *(executable, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(source)),
             *("-map", "0:a:0", "-ac", "1", "-ar", str(QUIET_SCAN_RATE), "-f", "f32le", "-"),
         ],
-        capture_output=True,
+        block * 4,
+        on_block,
+        should_cancel=should_cancel,
         timeout=AUDIO_PROXY_TIMEOUT_SECONDS,
-        check=True,
-    ).stdout
-    samples = np.frombuffer(decoded, dtype="<f4").astype(np.float64)
-    block = round(QUIET_SCAN_RATE * QUIET_BLOCK_SECONDS)
-    blocks = samples.size // block
-    span = max(1, round(NOISE_SAMPLE_SECONDS / QUIET_BLOCK_SECONDS))
-    if blocks <= span:
-        return 0, round(samples.size / QUIET_SCAN_RATE * sample_rate)
-    power = np.mean(samples[: blocks * block].reshape(blocks, block) ** 2, axis=1)
-    windows = np.convolve(power, np.ones(span) / span, mode="valid")
-    windows[windows < DIGITAL_SILENCE_POWER] = np.inf
-    first = int(np.argmin(windows)) if np.isfinite(windows).any() else 0
+    )
     seconds_per_block = block / QUIET_SCAN_RATE
+    if blocks <= span:
+        return 0, round(blocks * seconds_per_block * sample_rate)
     return (
-        round(first * seconds_per_block * sample_rate),
+        round(best_index * seconds_per_block * sample_rate),
         round(span * seconds_per_block * sample_rate),
     )
 
@@ -223,6 +243,8 @@ def denoise_links(
     """Learn the noise from the quiet stretch, then trim it and the filter delay back off."""
     reduction = max(MIN_NOISE_REDUCTION_DB, strength * AUDIO_NOISE_REDUCTION_MAX_DB)
     start, length = quiet
+    if length <= 0:
+        return [f"[0:a:0]anull[{output}]"]
     margin = min(NOISE_SAMPLE_MARGIN_SECONDS, length / sample_rate / 4)
     sampling = f"{margin:.6f} afftdn@dn sample_noise start"
     stop = f"{length / sample_rate - margin:.6f} afftdn@dn sample_noise stop"
@@ -308,7 +330,14 @@ def adts_playback_copy(executable: str, source: Path) -> Path:
     return cached_render(destination, build)
 
 
-def audio_proxy(executable: str, source: Path, *, noise_reduction: float, pitch: int = 0) -> Path:
+def audio_proxy(
+    executable: str,
+    source: Path,
+    *,
+    noise_reduction: float,
+    pitch: int = 0,
+    should_cancel: ShouldCancel | None = None,
+) -> Path:
     """The file with noise reduced and pitch moved, cached by stat; the preview plays it."""
     if not needs_proxy(noise_reduction, pitch):
         raise ValueError("This sound needs no proxy")
@@ -331,10 +360,15 @@ def audio_proxy(executable: str, source: Path, *, noise_reduction: float, pitch:
             pitch,
             rate,
             delay=denoise_delay(executable, rate) if denoised else 0,
-            quiet=quiet_stretch(executable, source, rate) if denoised else (0, 0),
+            quiet=(
+                quiet_stretch(executable, source, rate, should_cancel=should_cancel)
+                if denoised
+                else (0, 0)
+            ),
         )
         run_ffmpeg(
             audio_proxy_command(executable, source, partial, links),
+            should_cancel=should_cancel,
             timeout=AUDIO_PROXY_TIMEOUT_SECONDS,
         )
 

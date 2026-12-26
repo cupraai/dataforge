@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 import httpx
 
+from app_settings import update_app_settings
 from external.fizgig_client import forget_fizgig_tokens_for_tests
-from schemas import ServiceProbeRequest
+from schemas import AppSettingsUpdate, ServiceProbeRequest
 from service_probe import probe_service
 from testing_fixtures import forget_saved_settings, isolate_test_database
 
@@ -170,6 +171,55 @@ class ProbeTests(unittest.TestCase):
     def test_an_unusable_url_is_refused_before_any_request(self) -> None:
         with self.assertRaises(ValueError):
             probe_service(ServiceProbeRequest(service="comfy", base_url="localhost:9000"))
+
+    def test_saved_key_requires_matching_origin_and_base_path(self) -> None:
+        seen_auth: list[str | None] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen_auth.append(request.headers.get("Authorization"))
+            return httpx.Response(200, json={"data": [{"id": "demo-model"}]})
+
+        update_app_settings(
+            AppSettingsUpdate(
+                vision_base_url="http://127.0.0.1:8080/v1",
+                vision_api_key="top-secret",
+            )
+        )
+        with patch(
+            "service_probe.httpx.Client",
+            lambda **kwargs: _real_client(**kwargs, transport=httpx.MockTransport(handler)),
+        ):
+            probe_service(
+                ServiceProbeRequest(service="vision", base_url="http://127.0.0.1:8080/other")
+            )
+            probe_service(
+                ServiceProbeRequest(service="vision", base_url="http://127.0.0.1:8080/v1")
+            )
+
+        self.assertEqual(seen_auth, [None, "Bearer top-secret"])
+
+    def test_probe_does_not_follow_redirects(self) -> None:
+        def handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(302, headers={"Location": "http://127.0.0.1:9999/steal"})
+
+        with patch(
+            "service_probe.httpx.Client",
+            lambda **kwargs: _real_client(**kwargs, transport=httpx.MockTransport(handler)),
+        ):
+            result = probe_service(
+                ServiceProbeRequest(service="vision", base_url="http://127.0.0.1:8080/v1")
+            )
+
+        self.assertFalse(result.reachable)
+
+    def test_probe_rejects_userinfo_query_and_fragment_urls(self) -> None:
+        for service, url in (
+            ("vision", "http://user:pass@127.0.0.1:8080/v1"),
+            ("vision", "http://127.0.0.1:8080/v1?x=1"),
+            ("comfy", "http://127.0.0.1:9000#frag"),
+        ):
+            with self.subTest(service=service, url=url), self.assertRaises(ValueError):
+                probe_service(ServiceProbeRequest(service=service, base_url=url))  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

@@ -416,6 +416,13 @@ class ReplaceCaptionsPreviewTests(unittest.TestCase):
             self.assertEqual(preview["matched"], 5)
             self.assertEqual(len(preview["samples"]), 3)
 
+    def test_ideogram_replace_allows_empty_string_replacement(self) -> None:
+        caption = json.dumps({"description": "remove me", "style": {"type": "photo"}})
+        replacer = build_caption_replacer(mode="replace", search="remove me", replacement="")
+        updated = replacer(caption)
+        self.assertIsNotNone(updated)
+        self.assertEqual(json.loads(updated or "{}")["description"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

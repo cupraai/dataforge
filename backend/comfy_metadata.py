@@ -147,6 +147,7 @@ def _read_u32(data: bytes, pos: int) -> int:
 
 
 def _find_isobmff_box(data: bytes, start: int, end: int, box_type: bytes) -> tuple[int, int] | None:
+    end = min(end, len(data))
     pos = start
     while pos + 8 <= end:
         size = _read_u32(data, pos)
@@ -154,11 +155,11 @@ def _find_isobmff_box(data: bytes, start: int, end: int, box_type: bytes) -> tup
             pos += 1
             continue
 
-        if data[pos + 4 : pos + 8] == box_type:
-            return pos + 8, pos + size
-
         if pos + size > end:
             return None
+
+        if data[pos + 4 : pos + 8] == box_type:
+            return pos + 8, pos + size
 
         pos += size
 
@@ -347,7 +348,7 @@ def _json_value_has_comfy_workflow(value: object) -> bool:
         if isinstance(nested, str):
             try:
                 nested = json.loads(nested)
-            except json.JSONDecodeError:
+            except json.JSONDecodeError, RecursionError:
                 continue
         if _is_comfy_ui_workflow_json(nested):
             return True
@@ -361,7 +362,7 @@ def _raw_text_has_comfy_workflow(raw: str) -> bool:
 
     try:
         parsed = json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, RecursionError:
         return False
 
     return _json_value_has_comfy_workflow(parsed)
