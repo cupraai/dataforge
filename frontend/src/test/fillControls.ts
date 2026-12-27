@@ -1,7 +1,7 @@
 import { vi } from "vite-plus/test";
-import type { ImageFillControls } from "@/features/gallery/hooks/useImageFill";
-import { BRUSH_DEFAULT_FRACTION } from "@/features/gallery/lib/fillMask";
-import type { BrushMode, FillStroke } from "@/features/gallery/lib/fillMask";
+import type { ImageFillControls } from "@/features/editing/image/useImageFill";
+import { BRUSH_DEFAULT_FRACTION } from "@/features/editing/image/fillMask";
+import type { BrushMode, FillStroke } from "@/features/editing/image/fillMask";
 import type { FillPreset, ImageFill } from "@/shared/types";
 
 export function makeFillControls(overrides: Partial<ImageFillControls> = {}): ImageFillControls {

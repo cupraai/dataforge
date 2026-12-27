@@ -1,0 +1,499 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { HOME_PATH } from "@/test/fixtures";
+import { makeItem } from "@/test/galleryItemDialog";
+import { installMockBackend } from "@/test/mockBackend";
+import { renderWithProviders } from "@/test/renderWithProviders";
+import { stubImageElement } from "@/test/imageElement";
+import { stubVideoElement } from "@/test/videoElement";
+import type { CaptionSaveResponse, GalleryItem, ImageEditResponse } from "@/shared/types";
+import type * as imageEditApi from "@/features/editing/image/api/imageEdit";
+import {
+  applyImageEdit,
+  fetchImageEditState,
+  revertImageEdit,
+} from "@/features/editing/image/api/imageEdit";
+import { GalleryItemDialog } from "./GalleryItemDialog";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+
+vi.mock("@/shared/lib/defer", () => ({
+  deferNonCriticalWork: (callback: () => void) => {
+    callback();
+    return () => {};
+  },
+}));
+
+vi.mock("@/features/editing/image/api/imageEdit", async (importOriginal) => {
+  const actual = await importOriginal<typeof imageEditApi>();
+  return {
+    ...actual,
+    fetchImageEditState: vi.fn<typeof fetchImageEditState>(),
+    applyImageEdit: vi.fn<typeof applyImageEdit>(),
+    revertImageEdit: vi.fn<typeof revertImageEdit>(),
+  };
+});
+
+const fetchStateMock = vi.mocked(fetchImageEditState);
+const applyMock = vi.mocked(applyImageEdit);
+const revertMock = vi.mocked(revertImageEdit);
+
+const PHOTO = `${HOME_PATH}\\sunset.png`;
+
+const EDITED: ImageEditResponse = {
+  path: PHOTO,
+  size: 2048,
+  modified_at: "2026-03-15T15:00:00.000Z",
+  width: 1080,
+  height: 1920,
+  has_backup: true,
+  replaced_externally: false,
+};
+
+describe("GalleryItemDialog", () => {
+  describe("image editing", () => {
+    let restoreImage: (() => void) | undefined;
+    let restoreVideo: (() => void) | undefined;
+    let fetchMock: ReturnType<typeof installMockBackend>["fetchMock"];
+
+    beforeEach(() => {
+      ({ fetchMock } = installMockBackend());
+      restoreImage = stubImageElement({ width: 1920, height: 1080 });
+      restoreVideo = stubVideoElement({ duration: 12, width: 1920, height: 1080 });
+      fetchStateMock.mockReset().mockResolvedValue({ path: PHOTO, has_backup: false, spec: null });
+      applyMock.mockReset().mockResolvedValue(EDITED);
+      revertMock.mockReset().mockResolvedValue({ ...EDITED, has_backup: false });
+    });
+
+    afterEach(() => {
+      // `vi.restoreAllMocks()` does not undo `defineProperty`.
+      restoreImage?.();
+      restoreVideo?.();
+      restoreImage = undefined;
+      restoreVideo = undefined;
+    });
+
+    function renderDialog(item: GalleryItem, overrides: Record<string, unknown> = {}) {
+      const props = {
+        items: [item],
+        index: 0,
+        currentFolder: HOME_PATH,
+        onClose: vi.fn<() => void>(),
+        onPrevious: vi.fn<() => void>(),
+        onNext: vi.fn<() => void>(),
+        onCaptionSaved: vi.fn<(path: string, update: CaptionSaveResponse) => void>(),
+        onCopied: vi.fn<() => void | Promise<void>>(),
+        ...overrides,
+      };
+
+      const view = renderWithProviders(<GalleryItemDialog {...props} />);
+      return { ...view, props };
+    }
+
+    function imageItem(overrides: Partial<GalleryItem> = {}): GalleryItem {
+      return makeItem("sunset.png", overrides);
+    }
+
+    async function openEditMode(user: ReturnType<typeof userEvent.setup>, name = "sunset.png") {
+      const dialog = await screen.findByRole("dialog", { name: `Viewing ${name}` });
+      await user.click(within(dialog).getByRole("button", { name: `Edit ${name}` }));
+      // jsdom never fires `load`, and the panel stays locked until a size is known.
+      fireEvent.load(dialog.querySelector("img")!);
+      return dialog;
+    }
+
+    describe("the audio editor", () => {
+      const audioStateRequests = () =>
+        fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/media/audio-edit"));
+
+      it("asks nothing about an image being edited", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        await openEditMode(user);
+
+        await waitFor(() => expect(fetchStateMock).toHaveBeenCalled());
+        expect(audioStateRequests()).toHaveLength(0);
+      });
+
+      it("asks nothing about a video being edited", async () => {
+        const user = userEvent.setup();
+        renderDialog(makeItem("clip.mp4", { media_type: "video" }));
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
+        await user.click(within(dialog).getByRole("button", { name: "Edit clip.mp4" }));
+
+        await within(dialog).findByRole("group", { name: "Video editing" });
+        expect(audioStateRequests()).toHaveLength(0);
+      });
+    });
+
+    describe("the toggle", () => {
+      it("is offered for an editable image", async () => {
+        renderDialog(imageItem());
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        expect(within(dialog).getByRole("button", { name: "Edit sunset.png" })).toBeInTheDocument();
+      });
+
+      it("is withheld for a non-editable image", async () => {
+        renderDialog(makeItem("loop.gif", { media_type: "gif" }));
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
+        expect(
+          within(dialog).queryByRole("button", { name: "Edit loop.gif" }),
+        ).not.toBeInTheDocument();
+      });
+
+      it("opens the editor workspace and closes back to viewing", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        const dialog = await openEditMode(user);
+
+        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+        expect(
+          within(dialog).queryByRole("group", { name: "Image editing" }),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    describe("the stage", () => {
+      it("opens the panel and shows the stored original", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        const dialog = await openEditMode(user);
+
+        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
+        expect(dialog.querySelector("img")?.getAttribute("src")).toContain("original=1");
+      });
+
+      it("widens the stage so the crop handles clear the next and previous buttons", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        const dialog = await openEditMode(user);
+
+        expect(dialog.querySelector(".gallery-item-dialog__stage")).toHaveClass(
+          "gallery-item-dialog__stage--editing",
+        );
+      });
+
+      it("gives the stage its viewing width back on exit", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        const dialog = await openEditMode(user);
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+        expect(dialog.querySelector(".gallery-item-dialog__stage")).not.toHaveClass(
+          "gallery-item-dialog__stage--editing",
+        );
+      });
+
+      it("gives up zooming for the duration", async () => {
+        // The stage carries the rotation; two transforms would fight the overlay's measurements.
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        expect(within(dialog).getByRole("button", { name: /^Zoom in/ })).toBeInTheDocument();
+
+        await user.click(within(dialog).getByRole("button", { name: "Edit sunset.png" }));
+
+        expect(within(dialog).queryByRole("button", { name: /^Zoom in/ })).not.toBeInTheDocument();
+      });
+
+      it("turns the picture with the draft", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+
+        expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+          "--edit-rotate": "90deg",
+        });
+      });
+
+      it("says the picture is on its side, which is what swaps its size constraints", async () => {
+        // Stage measures nothing: a rotated img lays out upright, so sizing from that box loops.
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+        const stage = dialog.querySelector(".image-edit-stage")!;
+
+        expect(stage).not.toHaveClass("image-edit-stage--turned");
+
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        expect(stage).toHaveClass("image-edit-stage--turned");
+
+        // A half turn leaves the frame the way up it started.
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        expect(stage).not.toHaveClass("image-edit-stage--turned");
+      });
+
+      it("mirrors the picture with the draft", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("button", { name: "Flip horizontal" }));
+
+        expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+          "--edit-flip-x": "-1",
+        });
+      });
+
+      it("puts the caption and metadata away, and brings them back on exit", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        expect(within(dialog).queryByLabelText(/^Caption for/)).not.toBeInTheDocument();
+
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+        expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument();
+      });
+    });
+
+    describe("beside the gallery", () => {
+      it("expands only for the edit, without changing the saved viewing layout", async () => {
+        const user = userEvent.setup();
+        const onFocusViewChange = vi.fn<(focus: boolean) => void>();
+        renderDialog(imageItem(), { focusView: false, onFocusViewChange });
+        const docked = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+
+        await user.click(within(docked).getByRole("button", { name: "Edit sunset.png" }));
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        fireEvent.load(dialog.querySelector("img")!);
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+        expect(
+          await screen.findByRole("complementary", { name: "Viewing sunset.png" }),
+        ).toBeInTheDocument();
+        expect(onFocusViewChange).not.toHaveBeenCalled();
+      });
+
+      it("reports covering the gallery while the edit expands it, so thumbnails can pause", async () => {
+        const user = userEvent.setup();
+        const onEditExpandedChange = vi.fn<(expanded: boolean) => void>();
+        renderDialog(imageItem(), {
+          focusView: false,
+          onFocusViewChange: vi.fn<(focus: boolean) => void>(),
+          onEditExpandedChange,
+        });
+        const docked = await screen.findByRole("complementary", { name: "Viewing sunset.png" });
+        expect(onEditExpandedChange).not.toHaveBeenCalled();
+
+        await user.click(within(docked).getByRole("button", { name: "Edit sunset.png" }));
+        expect(onEditExpandedChange).toHaveBeenLastCalledWith(true);
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+        fireEvent.load(dialog.querySelector("img")!);
+        await user.click(within(dialog).getByRole("button", { name: "Close" }));
+        expect(onEditExpandedChange).toHaveBeenLastCalledWith(false);
+      });
+    });
+
+    describe("alongside the dialog's other modes", () => {
+      // The arrows have nowhere to go with a single item.
+      it.each([
+        ["Home", 0, 2],
+        ["End", 1, 2],
+        ["ArrowLeft", 0, 1],
+        ["ArrowRight", 0, 1],
+      ] as const)(
+        "%s leaves edits intact when already at its destination",
+        async (key, index, count) => {
+          const user = userEvent.setup();
+          const other = imageItem({ name: "other.png", path: `${HOME_PATH}\\other.png` });
+          const onGoTo = vi.fn<(index: number) => void>();
+          const { props } = renderDialog(imageItem(), {
+            items: [imageItem(), other].slice(0, count),
+            index,
+            onGoTo,
+          });
+          const dialog = await openEditMode(user, index === 0 ? "sunset.png" : "other.png");
+          await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+          await user.keyboard(`{${key}}`);
+          expect(onGoTo).not.toHaveBeenCalled();
+          expect(props.onPrevious).not.toHaveBeenCalled();
+          expect(props.onNext).not.toHaveBeenCalled();
+          expect(
+            screen.queryByRole("alertdialog", { name: "Discard changes?" }),
+          ).not.toBeInTheDocument();
+          expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+            "--edit-rotate": "90deg",
+          });
+        },
+      );
+
+      it.each(["Close", "Close editor", "Escape"])(
+        "protects unapplied image edits on %s",
+        async (exit) => {
+          const user = userEvent.setup();
+          const { props } = renderDialog(imageItem());
+          const dialog = await openEditMode(user);
+          await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+          const leave = async () => {
+            if (exit === "Escape") await user.keyboard("{Escape}");
+            else await user.click(within(dialog).getByRole("button", { name: exit }));
+          };
+          await leave();
+          await screen.findByRole("alertdialog", { name: "Discard changes?" });
+          expect(props.onClose).not.toHaveBeenCalled();
+          await user.keyboard("{Escape}");
+          expect(dialog.querySelector(".image-edit-stage__canvas")).toHaveStyle({
+            "--edit-rotate": "90deg",
+          });
+          await leave();
+          await user.click(await screen.findByRole("button", { name: "Discard" }));
+          await waitFor(() =>
+            expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument(),
+          );
+          expect(props.onClose).not.toHaveBeenCalled();
+        },
+      );
+
+      it("steps out of the mode on Escape before it closes the dialog", async () => {
+        const user = userEvent.setup();
+        const { props } = renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.keyboard("{Escape}");
+
+        expect(props.onClose).not.toHaveBeenCalled();
+        expect(within(dialog).getByLabelText(/^Caption for/)).toBeInTheDocument();
+      });
+
+      it("drops the mode when navigation lands on something it cannot edit", async () => {
+        const user = userEvent.setup();
+        const { rerender, props } = renderDialog(imageItem());
+        await openEditMode(user);
+
+        rerender(
+          <GalleryItemDialog {...props} items={[makeItem("loop.gif", { media_type: "gif" })]} />,
+        );
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing loop.gif" });
+        expect(
+          within(dialog).queryByRole("group", { name: "Image editing" }),
+        ).not.toBeInTheDocument();
+      });
+
+      it("keeps the mode across a swap onto another image", async () => {
+        const user = userEvent.setup();
+        const { rerender, props } = renderDialog(imageItem());
+        await openEditMode(user);
+
+        rerender(<GalleryItemDialog {...props} items={[makeItem("beach.jpg")]} />);
+
+        const dialog = await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+        expect(within(dialog).getByRole("group", { name: "Image editing" })).toBeInTheDocument();
+      });
+    });
+
+    describe("applying", () => {
+      it("applies with Ctrl+Enter instead of paging to the next file", async () => {
+        const user = userEvent.setup();
+        const { props } = renderDialog(imageItem(), {
+          items: [imageItem(), makeItem("beach.jpg")],
+        });
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        await user.keyboard("{Control>}{Enter}{/Control}");
+
+        await waitFor(() => expect(applyMock).toHaveBeenCalledOnce());
+        expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
+        expect(props.onNext).not.toHaveBeenCalled();
+      });
+
+      it("enters edit mode with E", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
+
+        await user.keyboard("e");
+
+        expect(
+          await within(dialog).findByRole("group", { name: "Image editing" }),
+        ).toBeInTheDocument();
+      });
+
+      it("steps edits back and forward with Ctrl+Z and Ctrl+Shift+Z before Apply", async () => {
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        expect(within(dialog).getByRole("button", { name: "Apply" })).toBeEnabled();
+
+        await user.keyboard("{Control>}z{/Control}");
+        expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+
+        await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+        await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+        await waitFor(() => expect(applyMock).toHaveBeenCalledOnce());
+        expect(applyMock.mock.calls[0][1]).toMatchObject({ rotate: 90 });
+      });
+
+      it("locks exit while a render is in flight", async () => {
+        let release!: (value: ImageEditResponse) => void;
+        applyMock.mockReturnValue(
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+        );
+        const user = userEvent.setup();
+        renderDialog(imageItem());
+        const dialog = await openEditMode(user);
+
+        await user.click(within(dialog).getByRole("button", { name: "Rotate right" }));
+        await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+        await waitFor(() =>
+          expect(within(dialog).getByRole("button", { name: "Close editor" })).toBeDisabled(),
+        );
+
+        release(EDITED);
+        await waitFor(() =>
+          expect(within(dialog).getByRole("button", { name: "Close editor" })).toBeEnabled(),
+        );
+      });
+    });
+
+    describe("reverting", () => {
+      it("confirms before restoring the original", async () => {
+        const user = userEvent.setup();
+        fetchStateMock.mockResolvedValue({
+          path: PHOTO,
+          has_backup: true,
+          spec: {
+            fills: [],
+            masks: [],
+            crop: null,
+            mirror_h: false,
+            mirror_v: false,
+            rotate: 90,
+            scale: 1,
+            adjust: { ...RESTING_ADJUST },
+          },
+        });
+        renderDialog(imageItem({ has_backup: true }));
+        const dialog = await openEditMode(user);
+
+        await user.click(await within(dialog).findByRole("button", { name: "Revert" }));
+        expect(revertMock).not.toHaveBeenCalled();
+
+        await user.click(await screen.findByRole("button", { name: "Restore" }));
+
+        await waitFor(() => expect(revertMock).toHaveBeenCalledWith(PHOTO));
+      });
+    });
+  });
+});

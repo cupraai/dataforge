@@ -1,0 +1,21 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchComfyWorkflow } from "@/entities/caption/api/captions";
+import { supportsComfyWorkflow } from "@/entities/comfy/comfyWorkflow";
+import { deferNonCriticalWork } from "@/shared/lib/defer";
+
+export function useComfyWorkflowFlag(path: string | undefined, cacheKey?: string): boolean {
+  const supported = Boolean(path) && supportsComfyWorkflow(path!);
+
+  const { data } = useQuery({
+    queryKey: ["comfy-workflow-flag", path, cacheKey ?? ""],
+    queryFn: async () => {
+      // The badge can wait; the image the dialog opened for cannot.
+      await new Promise<void>((resolve) => deferNonCriticalWork(resolve));
+      return (await fetchComfyWorkflow(path!)).has_workflow;
+    },
+    enabled: supported,
+    retry: false,
+  });
+
+  return supported && data === true;
+}

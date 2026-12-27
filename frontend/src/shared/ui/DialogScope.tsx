@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { iconCheck, iconFolder } from "@/shared/icons";
 import { Icon } from "./Icon";
-import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
+import type { BulkScopeKind } from "@/shared/lib/bulkScope";
 
 export interface DialogScopeInfo {
   itemCount: number;

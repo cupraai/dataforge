@@ -1,11 +1,7 @@
 import { useCallback, useState } from "react";
-import {
-  openMediaInViewer,
-  renameMedia,
-  type MediaTransferMode,
-} from "@/features/gallery/api/media";
-import type { GalleryItemOpenMode } from "@/features/gallery/hooks/useGalleryOverlays";
-import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
+import { openMediaInViewer, renameMedia, type MediaTransferMode } from "@/entities/asset/api/media";
+import type { GalleryItemOpenMode } from "@/workspaces/library/useGalleryOverlays";
+import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { formatApiError } from "@/shared/api/http";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotify } from "@/shared/notifications/notifications";

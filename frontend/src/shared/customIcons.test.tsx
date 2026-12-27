@@ -20,7 +20,7 @@ import {
   iconMessageSquareSquiggle,
   iconVae,
 } from "./icons";
-import { Icon } from "./ui/Icon";
+import { Icon } from "@/shared/ui/Icon";
 
 describe.each([
   ["Exposure", iconAdjustExposure],

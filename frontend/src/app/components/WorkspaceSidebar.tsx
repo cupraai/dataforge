@@ -1,21 +1,18 @@
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFavoriteDragOrder } from "@/features/folder/hooks/useFavoriteDragOrder";
-import {
-  useFolderFavorites,
-  useToggleFolderFavorite,
-} from "@/features/folder/hooks/useFolderFavorites";
-import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
-import { folderLeafName, folderPathsEqual, foldersMatch } from "@/features/folder/lib/folderPath";
+import { useFavoriteDragOrder } from "@/features/files/useFavoriteDragOrder";
+import { useFolderFavorites, useToggleFolderFavorite } from "@/entities/folder/useFolderFavorites";
+import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
+import { folderLeafName, folderPathsEqual, foldersMatch } from "@/shared/lib/folderPath";
 import {
   forgetRecentFolder,
   getRecentFoldersForPicker,
   touchRecentFolder,
-} from "@/features/folder/lib/folderPreferences";
-import { folderCountsQueryOptions, folderKeys } from "@/features/folder/lib/folderQuery";
-import { splitModels } from "@/features/gallery/lib/models";
-import { countCaptioned } from "@/features/gallery/lib/query";
-import { starredQueryOptions } from "@/features/starred/lib/starredQuery";
+} from "@/entities/folder/folderPreferences";
+import { folderCountsQueryOptions, folderKeys } from "@/entities/folder/folderQuery";
+import { splitModels } from "@/entities/asset/model/models";
+import { countCaptioned } from "@/entities/folder/query";
+import { starredQueryOptions } from "@/entities/folder/starredQuery";
 import type { AnvilBuddyAnimation } from "@/shared/anvilBuddy/plays";
 import { SIDEBAR_IDLES, SNOWFALL_IDLES } from "@/shared/anvilBuddy/scenes";
 import { useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
@@ -35,7 +32,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderResponse, Subfolder } from "@/shared/types";
 import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Icon } from "@/shared/ui/Icon";

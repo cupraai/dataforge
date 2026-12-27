@@ -1,9 +1,9 @@
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { getFilterEmptyState } from "@/features/gallery/lib/filters";
+import { getFilterEmptyState } from "@/entities/folder/filters";
 import {
   cacheGallerySessionQuery,
   readGallerySessionQuery,
-} from "@/features/gallery/lib/sessionPreferences";
+} from "@/entities/folder/sessionPreferences";
 import {
   applyAspectRatioFilter,
   applyExtensionFilter,
@@ -28,14 +28,14 @@ import {
   type MediaTypeFilter,
   type RangeAxis,
   type SortOption,
-} from "@/features/gallery/lib/query";
-import { regexSearchTexts } from "@/features/gallery/lib/regexSearch";
+} from "@/entities/folder/query";
+import { regexSearchTexts } from "@/shared/lib/regexSearch";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
-import type { FiltersUpdate } from "@/features/gallery/hooks/useGalleryView";
+import type { FiltersUpdate } from "@/entities/folder/useGalleryView";
 import {
   NO_GALLERY_FILTERS,
   type GalleryFilters,
-} from "@/features/gallery/preferences/galleryDisplayPreferences";
+} from "@/entities/folder/galleryDisplayPreferences";
 import type { GalleryItem } from "@/shared/types";
 
 /** The open folder's remembered choices; the caller owns them with its other view choices. */

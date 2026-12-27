@@ -1,6 +1,6 @@
 import { vi } from "vite-plus/test";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { clearFolderScrollMemory } from "@/features/folder/lib/folderScrollMemory";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { clearFolderScrollMemory } from "@/entities/folder/folderScrollMemory";
 import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY, WEBP_EXTENSION } from "@/shared/constants";
 import type {
   AppSettingKey,
@@ -23,7 +23,7 @@ import type {
   VideoProjectSummary,
   Workflow,
 } from "@/shared/types";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import {
   appSettings,
   emptyFolder,

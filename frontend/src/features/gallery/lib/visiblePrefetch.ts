@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
-import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
-import { galleryItemThumbnailFallbackUrl, galleryItemThumbnailPreviewUrl } from "./thumbnail";
-import { useThumbnailEpoch } from "./thumbnailEpoch";
-import type { ThumbnailDemand } from "./thumbnailStore";
+import { useThumbnailRuntime } from "@/entities/asset/thumbnails/thumbnailContext";
+import {
+  galleryItemThumbnailFallbackUrl,
+  galleryItemThumbnailPreviewUrl,
+} from "@/entities/asset/model/thumbnail";
+import { useThumbnailEpoch } from "@/entities/asset/thumbnails/thumbnailEpoch";
+import type { ThumbnailDemand } from "@/entities/asset/thumbnails/thumbnailStore";
 import type { GalleryItem } from "@/shared/types";
 
 export type RowAt = (index: number) => readonly GalleryItem[];

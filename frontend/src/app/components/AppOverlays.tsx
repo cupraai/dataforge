@@ -1,35 +1,35 @@
 import { lazy, Suspense } from "react";
-import { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
-import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
-import { QuickActionDialog } from "@/features/quickAction/components/QuickActionDialog";
-import { FileRenameDialog } from "@/features/gallery/components/FileRenameDialog";
-import { JOB_START_CONFIRM, jobTypeIconFor } from "@/features/jobs/lib/jobMeta";
-import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
-import { TrashNote } from "@/features/folder/components/TrashNote";
-import { SidecarSweepDialog } from "@/features/gallery/components/SidecarSweepDialog";
-import { SettleAllCandidatesDialog } from "@/features/gallery/components/SettleAllCandidatesDialog";
+import { CreateFolderDialog } from "@/features/files/CreateFolderDialog";
+import { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
+import { QuickActionDialog } from "@/features/command-palette/QuickActionDialog";
+import { FileRenameDialog } from "@/features/files/FileRenameDialog";
+import { JOB_START_CONFIRM, jobTypeIconFor } from "@/entities/operation/jobMeta";
+import { SelectionActionOverlays } from "@/features/files/SelectionActionOverlays";
+import { TrashNote } from "@/entities/folder/ui/TrashNote";
+import { SidecarSweepDialog } from "@/features/review/SidecarSweepDialog";
+import { SettleAllCandidatesDialog } from "@/features/review/SettleAllCandidatesDialog";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { RenameDialog } from "@/shared/ui/RenameDialog";
 import type { AppOverlaysProps } from "./overlays";
 import { trashName } from "@/shared/lib/platform";
 
 const JobSheet = lazy(() =>
-  import("@/features/automation/components/jobSheet/JobSheet").then((module) => ({
+  import("@/features/operations/sheet/JobSheet").then((module) => ({
     default: module.JobSheet,
   })),
 );
 const WorkflowOverlays = lazy(() =>
-  import("@/features/workflows/components/WorkflowOverlays").then((module) => ({
+  import("@/features/operations/workflows/WorkflowOverlays").then((module) => ({
     default: module.WorkflowOverlays,
   })),
 );
 const SettingsDialog = lazy(() =>
-  import("@/features/settings/components/SettingsDialog").then((module) => ({
+  import("@/features/settings/SettingsDialog").then((module) => ({
     default: module.SettingsDialog,
   })),
 );
 const ShortcutsDialog = lazy(() =>
-  import("@/features/shortcuts/components/ShortcutsDialog").then((module) => ({
+  import("@/features/shortcuts/ShortcutsDialog").then((module) => ({
     default: module.ShortcutsDialog,
   })),
 );

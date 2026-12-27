@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import {
   GallerySelectionProvider,
   type GallerySelectionValue,
-} from "@/features/gallery/context/GallerySelectionContext";
-import { SelectionActionOverlays } from "@/features/gallery/components/SelectionActionOverlays";
-import { useGallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
+} from "@/features/gallery/GallerySelectionContext";
+import { SelectionActionOverlays } from "@/features/files/SelectionActionOverlays";
+import { useGallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 
 interface GallerySelectionHarnessProps {
   value: GallerySelectionValue;

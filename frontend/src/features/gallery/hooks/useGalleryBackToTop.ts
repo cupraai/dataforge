@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { scrollContainerToTop } from "@/features/gallery/lib/scrollRoot";
+import { scrollContainerToTop } from "@/entities/asset/thumbnails/scrollRoot";
 
 export const GALLERY_BACK_TO_TOP_THRESHOLD_PX = 400;
 

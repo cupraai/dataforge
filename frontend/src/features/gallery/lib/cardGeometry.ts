@@ -1,5 +1,5 @@
-import { getCardCaptionDisplay } from "@/features/gallery/lib/captionStatus";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { getCardCaptionDisplay } from "@/entities/asset/model/captionStatus";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import type { GalleryItem } from "@/shared/types";
 
 const FALLBACK_ASPECT = 4 / 3;

@@ -1,4 +1,4 @@
-import { useJobs } from "@/features/jobs/context/JobsContext";
+import { useJobs } from "@/entities/operation/JobsContext";
 import { iconAnvilBuddy } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";

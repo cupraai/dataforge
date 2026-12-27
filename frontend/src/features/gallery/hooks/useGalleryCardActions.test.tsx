@@ -1,8 +1,8 @@
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type * as MediaApi from "@/features/gallery/api/media";
-import { openMediaInViewer, renameMedia } from "@/features/gallery/api/media";
-import type { WorkspaceAction } from "@/app/hooks/useWorkspaceTransitions";
+import type * as MediaApi from "@/entities/asset/api/media";
+import { openMediaInViewer, renameMedia } from "@/entities/asset/api/media";
+import type { WorkspaceAction } from "@/shared/hooks/useWorkspaceTransitions";
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
@@ -10,7 +10,7 @@ import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { useGalleryCardActions } from "./useGalleryCardActions";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/media", async (importOriginal) => ({
+vi.mock("@/entities/asset/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
   openMediaInViewer: vi.fn<typeof openMediaInViewer>(),
   renameMedia: vi.fn<typeof renameMedia>(),

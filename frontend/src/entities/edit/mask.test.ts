@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vite-plus/test";
+import { MIN_MASK_FRACTION } from "@/shared/geometry/crop";
+import {
+  DEFAULT_MASK_MODE,
+  DEFAULT_MASK_STRENGTH,
+  blurRadiusPx,
+  MASK_MODES,
+  maskDraftsFromSpec,
+  maskExtent,
+  masksEqual,
+  modeLabel,
+  newMaskDraft,
+  pixelBlockPx,
+  toMaskRegions,
+  type MaskDraft,
+} from "./mask";
+import type { MaskRegion } from "@/shared/types";
+
+const HD = { width: 1920, height: 1080 };
+
+function mask(overrides: Partial<MaskDraft> = {}): MaskDraft {
+  return {
+    id: "mask-test",
+    rect: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+    mode: DEFAULT_MASK_MODE,
+    strength: DEFAULT_MASK_STRENGTH,
+    ...overrides,
+  };
+}
+
+function region(overrides: Partial<MaskRegion> = {}): MaskRegion {
+  return {
+    x: 0.25,
+    y: 0.25,
+    width: 0.5,
+    height: 0.5,
+    mode: "blur",
+    strength: DEFAULT_MASK_STRENGTH,
+    ...overrides,
+  };
+}
+
+describe("newMaskDraft", () => {
+  it("gives every region an id of its own", () => {
+    const first = newMaskDraft("blur", 0.12, 0);
+    const second = newMaskDraft("blur", 0.12, 1);
+
+    expect(first.id).not.toEqual(second.id);
+  });
+
+  it("steps the next region off the last one so it is not hidden underneath", () => {
+    const first = newMaskDraft("blur", 0.12, 0);
+    const second = newMaskDraft("blur", 0.12, 1);
+
+    expect(second.rect.x).toBeGreaterThan(first.rect.x);
+    expect(second.rect.y).toBeGreaterThan(first.rect.y);
+  });
+
+  it("keeps the cascade inside the frame however many are placed", () => {
+    for (let placed = 0; placed < 24; placed += 1) {
+      const { rect } = newMaskDraft("blur", 0.035, placed);
+
+      expect(rect.x + rect.width).toBeLessThanOrEqual(1);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("carries the mode and strength it was given", () => {
+    const drafted = newMaskDraft("pixelate", 0.065, 0);
+
+    expect(drafted.mode).toBe("pixelate");
+    expect(drafted.strength).toBe(0.065);
+  });
+});
+
+describe("toMaskRegions", () => {
+  it("flattens the rectangle and drops the client-side id", () => {
+    const [wire] = toMaskRegions([mask({ mode: "pixelate", strength: 0.065 })]);
+
+    expect(wire).toEqual({
+      x: 0.25,
+      y: 0.25,
+      width: 0.5,
+      height: 0.5,
+      mode: "pixelate",
+      strength: 0.065,
+    });
+  });
+});
+
+describe("maskDraftsFromSpec", () => {
+  it("restores every region with an id to select it by", () => {
+    const drafts = maskDraftsFromSpec([region(), region({ x: 0.5, mode: "pixelate" })]);
+
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0].id).not.toEqual(drafts[1].id);
+    expect(drafts[1].mode).toBe("pixelate");
+  });
+
+  it("reads a spec from before regions existed as no regions at all", () => {
+    expect(maskDraftsFromSpec(undefined)).toEqual([]);
+  });
+
+  it("clamps a stored region to the minimum a region may be, not the crop's", () => {
+    const [drafted] = maskDraftsFromSpec([region({ width: 0.02, height: 0.02 })]);
+
+    expect(drafted.rect.width).toBeCloseTo(0.02);
+    expect(drafted.rect.width).toBeGreaterThanOrEqual(MIN_MASK_FRACTION);
+  });
+});
+
+describe("masksEqual", () => {
+  it("holds for the same regions in the same order", () => {
+    expect(masksEqual([region()], [region()])).toBe(true);
+  });
+
+  it("fails on a different count", () => {
+    expect(masksEqual([region()], [region(), region()])).toBe(false);
+  });
+
+  it("fails on a moved rectangle", () => {
+    expect(masksEqual([region()], [region({ x: 0.3 })])).toBe(false);
+  });
+
+  it("fails on a different mode or strength", () => {
+    expect(masksEqual([region()], [region({ mode: "pixelate" })])).toBe(false);
+    expect(masksEqual([region()], [region({ strength: 0.12 })])).toBe(false);
+  });
+
+  it("fails when the same regions arrive in another order", () => {
+    const first = region({ x: 0.1 });
+    const second = region({ x: 0.4 });
+
+    expect(masksEqual([first, second], [second, first])).toBe(false);
+  });
+});
+
+describe("preview measurements", () => {
+  it("measures strength against the frame's shorter side in source pixels", () => {
+    expect(maskExtent(HD)).toBe(1080);
+  });
+
+  it("turns a strength into a whole-pixel block size", () => {
+    expect(pixelBlockPx(mask({ strength: 0.05 }), HD)).toBe(54);
+  });
+
+  it("keeps a blur radius a quarter of that block, so one preset reads alike in both modes", () => {
+    expect(blurRadiusPx(mask({ strength: 0.05 }), HD)).toBeCloseTo(13.5);
+  });
+
+  it("keeps the same block and radius however small or large the region is drawn", () => {
+    const small = mask({ rect: { x: 0, y: 0, width: 0.1, height: 0.1 }, strength: 0.05 });
+    const large = mask({ rect: { x: 0, y: 0, width: 0.9, height: 0.6 }, strength: 0.05 });
+
+    expect(pixelBlockPx(small, HD)).toBe(pixelBlockPx(large, HD));
+    expect(blurRadiusPx(small, HD)).toBe(blurRadiusPx(large, HD));
+  });
+
+  it("leaves at least one pixel for a frame far too small to divide", () => {
+    const tiny = mask({ strength: 0.01 });
+    const thumb = { width: 40, height: 20 };
+
+    expect(blurRadiusPx(tiny, thumb)).toBe(1);
+    expect(pixelBlockPx(tiny, thumb)).toBe(1);
+  });
+});
+
+describe("labels", () => {
+  it("names each mode", () => {
+    expect(modeLabel("blur")).toBe("Blur");
+    expect(modeLabel("pixelate")).toBe("Pixelate");
+    expect(modeLabel("blackout")).toBe("Blackout");
+  });
+
+  it("offers every mode the wire accepts, so a panel cannot omit one", () => {
+    expect(MASK_MODES.map((entry) => entry.id)).toEqual(["blur", "pixelate", "blackout"]);
+    MASK_MODES.forEach((entry) => expect(entry.label).toBe(modeLabel(entry.id)));
+  });
+});

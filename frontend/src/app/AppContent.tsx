@@ -12,7 +12,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { ActivityButton } from "@/app/components/ActivityButton";
-import { AppFolderContent } from "@/app/components/AppFolderContent";
+import { AppFolderContent } from "@/workspaces/library/AppFolderContent";
 import { AppOverlays } from "@/app/components/AppOverlays";
 import { StatusBar } from "@/app/components/StatusBar";
 import { TopBar } from "@/app/components/TopBar";
@@ -20,55 +20,55 @@ import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
 import { useAppWorkspace } from "@/app/hooks/useAppWorkspace";
 import { useReviewEditReturn } from "@/app/hooks/useReviewEditReturn";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
-import { folderKey, foldersMatch, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
-import { GallerySelectionControls } from "@/features/gallery/components/GallerySelectionControls";
-import { GallerySnowfall } from "@/features/gallery/components/GallerySnowfall";
-import { Toolbar } from "@/features/gallery/components/Toolbar";
-import { GallerySelectionProvider } from "@/features/gallery/context/GallerySelectionContext";
-import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
+import { folderKey, foldersMatch, parentFolderPath } from "@/shared/lib/folderPath";
+import { FolderReviewView } from "@/workspaces/review/FolderReviewView";
+import { GallerySelectionControls } from "@/features/gallery/GallerySelectionControls";
+import { GallerySnowfall } from "@/features/gallery/GallerySnowfall";
+import { Toolbar } from "@/features/gallery/Toolbar";
+import { GallerySelectionProvider } from "@/features/gallery/GallerySelectionContext";
+import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
 import { useGalleryCardActions } from "@/features/gallery/hooks/useGalleryCardActions";
 import { usePictureSize } from "@/features/gallery/hooks/usePictureSize";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
-import { ActivityPanel } from "@/features/jobs/components/ActivityPanel";
-import { useJobsActions } from "@/features/jobs/context/jobsActions";
-import { useJobs } from "@/features/jobs/context/JobsContext";
-import { useJobOutcomeNotificationActions } from "@/features/jobs/hooks/useJobOutcomeNotificationActions";
-import { useJobUndoNotifications } from "@/features/jobs/hooks/useJobUndoNotifications";
-import { anvilBuddyWork } from "@/features/jobs/lib/anvilBuddyWork";
-import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
-import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
-import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
-import { useVideoEditorRoute } from "@/features/videoEditor/hooks/useVideoEditorRoute";
-import { VIDEO_PROJECTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoProjectList";
+import { ActivityPanel } from "@/features/activity/ActivityPanel";
+import { useJobsActions } from "@/entities/operation/jobsActions";
+import { useJobs } from "@/entities/operation/JobsContext";
+import { useJobOutcomeNotificationActions } from "@/features/activity/useJobOutcomeNotificationActions";
+import { useJobUndoNotifications } from "@/features/activity/useJobUndoNotifications";
+import { anvilBuddyWork } from "@/features/activity/anvilBuddyWork";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
+import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
+import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNotifications";
+import { useVideoEditorRoute } from "@/workspaces/timeline/hooks/useVideoEditorRoute";
+import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
 import { DEFAULT_STARRED_SORT } from "@/shared/constants";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { classNames } from "@/shared/lib/classNames";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { Strip } from "@/shared/ui/Strip";
 
 const GalleryItemDialog = lazy(() =>
-  import("@/features/gallery/components/GalleryItemDialog").then((module) => ({
+  import("@/workspaces/library/GalleryItemDialog").then((module) => ({
     default: module.GalleryItemDialog,
   })),
 );
 const FolderStatisticsView = lazy(() =>
-  import("@/features/gallery/components/FolderStatisticsView").then((module) => ({
+  import("@/workspaces/statistics/FolderStatisticsView").then((module) => ({
     default: module.FolderStatisticsView,
   })),
 );
 const FolderInstructionsView = lazy(() =>
-  import("@/features/gallery/components/FolderInstructionsView").then((module) => ({
+  import("@/workspaces/instructions/FolderInstructionsView").then((module) => ({
     default: module.FolderInstructionsView,
   })),
 );
 const VideoEditorWorkspace = lazy(() =>
-  import("@/features/videoEditor/components/VideoEditorWorkspace").then((module) => ({
+  import("@/workspaces/timeline/components/VideoEditorWorkspace").then((module) => ({
     default: module.VideoEditorWorkspace,
   })),
 );

@@ -1,6 +1,6 @@
-import { isGif } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings, qualitySummary } from "@/features/gallery/lib/quality";
-import { isStarred } from "@/features/starred/lib/starPatch";
+import { isGif } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings, qualitySummary } from "@/entities/asset/model/quality";
+import { isStarred } from "@/entities/asset/model/starPatch";
 import {
   iconFileImage,
   iconCopyCheck,

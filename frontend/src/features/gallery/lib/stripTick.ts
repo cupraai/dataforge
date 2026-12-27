@@ -1,8 +1,8 @@
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { captionLength } from "@/features/gallery/lib/captionLength";
-import { isAudio } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { captionLength } from "@/entities/asset/model/captionLength";
+import { isAudio } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { formatCount } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";
 import type { StripTick, StripTone } from "@/shared/ui/Strip";

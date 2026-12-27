@@ -1,18 +1,18 @@
-import type { WorkflowOverlaysState } from "@/features/workflows/hooks/useWorkflowHost";
-import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
-import type { ConfirmableJobType } from "@/features/jobs/lib/jobMeta";
-import type { SelectionActionOverlaysProps } from "@/features/gallery/components/SelectionActionOverlays";
-import type { SidecarSweepDialogProps } from "@/features/gallery/components/SidecarSweepDialog";
-import type { DeleteFolderOverlayState } from "@/features/folder/hooks/useDeleteFolderDialog";
-import type { RenameFolderOverlayState } from "@/features/folder/hooks/useRenameFolderDialog";
-import type { SettleAllCandidatesDialogProps } from "@/features/gallery/components/SettleAllCandidatesDialog";
-import type { QuickActionOverlayState } from "@/features/quickAction/hooks/useQuickActionHost";
+import type { WorkflowOverlaysState } from "@/features/operations/workflows/useWorkflowHost";
+import type { JobSheetProps } from "@/features/operations/sheet/JobSheet";
+import type { ConfirmableJobType } from "@/entities/operation/jobMeta";
+import type { SelectionActionOverlaysProps } from "@/features/files/SelectionActionOverlays";
+import type { SidecarSweepDialogProps } from "@/features/review/SidecarSweepDialog";
+import type { DeleteFolderOverlayState } from "@/features/files/useDeleteFolderDialog";
+import type { RenameFolderOverlayState } from "@/features/files/useRenameFolderDialog";
+import type { SettleAllCandidatesDialogProps } from "@/features/review/SettleAllCandidatesDialog";
+import type { QuickActionOverlayState } from "@/features/command-palette/useQuickActionHost";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { ComponentProps } from "react";
-import type { CreateFolderDialog } from "@/features/folder/components/CreateFolderDialog";
-import type { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
+import type { CreateFolderDialog } from "@/features/files/CreateFolderDialog";
+import type { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
 import type { useOpenState } from "@/shared/hooks/useOpenState";
-import type { SettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
+import type { SettingsDialogState } from "@/features/settings/useSettingsDialogState";
 
 type JobStartConfirmState = {
   pending: ConfirmableJobType | null;

@@ -2,14 +2,14 @@ import { useCallback, useState } from "react";
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { REGEX_SEARCH_BUDGET_MS } from "./useRegexSearch";
-import { FILTER_OPTIONS } from "@/features/gallery/lib/filters";
-import { DEFAULT_SORT, type SortOption } from "@/features/gallery/lib/query";
+import { FILTER_OPTIONS } from "@/entities/folder/filters";
+import { DEFAULT_SORT, type SortOption } from "@/entities/folder/query";
 import {
   NO_GALLERY_FILTERS,
   type GalleryFilters,
-} from "@/features/gallery/preferences/galleryDisplayPreferences";
+} from "@/entities/folder/galleryDisplayPreferences";
 import { useGalleryQuery } from "./useGalleryQuery";
-import type { FiltersUpdate } from "./useGalleryView";
+import type { FiltersUpdate } from "@/entities/folder/useGalleryView";
 import type { GalleryItem } from "@/shared/types";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 

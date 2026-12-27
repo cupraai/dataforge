@@ -11,9 +11,9 @@ import {
   isReviewQueue,
   STARRED_PATHNAME,
   type ReviewQueueId,
-} from "@/features/folder/lib/folderHistory";
-import { EDITOR_ROUTE, isEditorKind } from "@/features/videoEditor/lib/editorLocation";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+} from "@/entities/navigation/folderHistory";
+import { EDITOR_ROUTE, isEditorKind } from "@/entities/navigation/editorLocation";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { installHistoryPopGate } from "@/shared/lib/historyPopGate";
 
 /**
