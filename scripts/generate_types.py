@@ -1,4 +1,4 @@
-"""Generate frontend/src/shared/{types,constants,wireGuards}.ts and the color parity cases."""
+"""Generate frontend/src/shared/{types,constants,wireGuards}.ts and parity test cases."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ OUTPUT = SHARED / "types.ts"
 CONSTANTS_OUTPUT = SHARED / "constants.ts"
 GUARDS_OUTPUT = SHARED / "wireGuards.ts"
 COLOR_CASES_OUTPUT = ROOT / "frontend" / "src" / "test" / "colorAdjustCases.ts"
+PARITY_CASES_OUTPUT = ROOT / "frontend" / "src" / "test" / "parityCases.ts"
 
 #: FastAPI validation shapes and multipart bodies named after the route.
 SKIP_EXACT = frozenset({"HTTPValidationError", "ValidationError"})
@@ -518,6 +519,410 @@ def _triple(values: Any) -> str:
     return "[" + ", ".join(f"{float(value):.6f}" for value in values) + "]"
 
 
+#: Size-fit parity inputs: (width, height, megapixels, multiple, mode, even).
+SIZE_FIT_CASE_INPUTS: tuple[tuple[int, int, float, int, str, bool], ...] = (
+    (3840, 2160, 2, 32, "larger", False),
+    (2048, 1536, 2, 32, "larger", False),
+    (3840, 2160, 2, 8, "larger", False),
+    (2160, 3840, 2, 32, "larger", False),
+    (1920, 1080, 2, 32, "larger", False),
+    (1000, 1000, 4, 64, "larger", False),
+    (1919, 1081, 64, 1, "larger", False),
+    (1919, 1081, 64, 1, "larger", True),
+    (1920, 1080, 1, 5, "larger", True),
+    (1000, 20, 1, 32, "larger", False),
+    (1000, 1000, 2, 32, "larger", False),
+    (1000, 1000, 2, 32, "smaller", False),
+    (1000, 1000, 2, 32, "both", False),
+    (3840, 2160, 2, 32, "smaller", False),
+    (3840, 2160, 2, 32, "both", False),
+    (1000, 20, 1, 32, "smaller", False),
+    (1000, 20, 1, 32, "both", False),
+    (1000, 1000, 1, 5, "smaller", True),
+)
+
+#: Export-size parity inputs: (width, height, size_preset, orientation).
+EXPORT_SIZE_CASE_INPUTS: tuple[tuple[int, int, str, str | None], ...] = (
+    (1280, 720, "source", None),
+    (1280, 720, "source", "portrait"),
+    (1280, 720, "source", "square"),
+    (1080, 1920, "source", None),
+    (1000, 1000, "source", None),
+    (640, 480, "1080p", None),
+    (1080, 1350, "1080p", None),
+    (1920, 1080, "720p", "portrait"),
+    (1920, 1080, "480p", "square"),
+    (2582, 1080, "2160p", None),
+    (4000, 1000, "2160p", None),
+    (4000, 1000, "2160p", "portrait"),
+    (4000, 1000, "2160p", "square"),
+    (1346, 192, "2160p", None),
+    (7680, 16, "2160p", None),
+    (7680, 16, "1440p", "portrait"),
+)
+
+#: Crop-rounding inputs: (source_width, source_height, crop_width_frac, crop_height_frac).
+CROP_ROUNDING_CASE_INPUTS: tuple[tuple[int, int, float, float], ...] = (
+    (1920, 1080, 1.0, 1.0),
+    (1920, 1080, 0.5, 0.5),
+    (1920, 1080, 1 / 3, 1 / 3),
+    (1920, 1080, 0.333333, 0.333333),
+    (612, 478, 0.8, 0.75),
+    (1001, 751, 0.5005, 0.2505),
+    (20, 20, 0.05, 0.05),
+    (1280, 720, 0.1234567, 0.8765432),
+)
+
+#: Placement inputs: (frame_w, frame_h, canvas_w, canvas_h, fit, x, y, scale, rotation).
+PLACEMENT_CASE_INPUTS: tuple[
+    tuple[int, int, int, int, str, float, float, float, float], ...
+] = (
+    (1000, 1000, 1920, 1080, "fit", 0.0, 0.0, 1.0, 0.0),
+    (1000, 1000, 1920, 1080, "fill", 0.0, 0.0, 1.0, 0.0),
+    (1000, 1000, 1920, 1080, "fit", 0.25, -0.1, 0.5, 15.0),
+    (612, 478, 1920, 1080, "fit", 0.0, 0.0, 1.0, 0.0),
+    (100, 200, 100, 100, "fit", 0.0, 0.0, 0.25, 0.0),
+    (1920, 1080, 1920, 1080, "fit", -0.5, 0.5, 2.0, -90.0),
+    (3840, 2160, 3840, 2160, "fit", 0.0, 0.0, 8.0, 0.0),
+    (7680, 4320, 7680, 4320, "fill", 0.1, 0.2, 4.0, 45.0),
+    (16, 16, 16, 16, "fit", 0.0, 0.0, 0.05, 0.0),
+)
+
+#: Fade-level inputs: (duration, local_time, fade_in, fade_out, curve).
+FADE_CASE_INPUTS: tuple[tuple[float, float, float, float, str], ...] = (
+    (2.0, 0.0, 0.5, 0.5, "linear"),
+    (2.0, 0.25, 0.5, 0.5, "linear"),
+    (2.0, 1.0, 0.5, 0.5, "linear"),
+    (2.0, 1.75, 0.5, 0.5, "linear"),
+    (2.0, 2.0, 0.5, 0.5, "linear"),
+    (2.0, 0.25, 0.5, 0.5, "equal_power"),
+    (2.0, 1.75, 0.5, 0.5, "equal_power"),
+    (1.0, 0.2, 0.8, 0.8, "linear"),
+    (1.0, 0.5, 0.8, 0.8, "linear"),
+    (1.0, 0.8, 0.8, 0.8, "linear"),
+    (1.0, 0.2, 0.8, 0.8, "equal_power"),
+    (1.0, 0.5, 0.8, 0.8, "equal_power"),
+    (1.0, 0.8, 0.8, 0.8, "equal_power"),
+    (1.0, 0.5, 1.5, 1.5, "equal_power"),
+    (2.0, 0.5, 0.0, 0.0, "linear"),
+)
+
+#: All 5 easing curves sampled across interior and clamped endpoints.
+EASING_CASE_CURVES: tuple[str, ...] = ("linear", "ease_in", "ease_out", "ease_in_out", "hold")
+EASING_CASE_PROGRESSES: tuple[float, ...] = (-0.2, 0.0, 0.25, 0.5, 0.75, 1.0, 1.2)
+
+#: Keyframe track cases: (keys[(time, value, easing)], fallback, sample_times).
+KEYFRAME_CASE_INPUTS: tuple[
+    tuple[tuple[tuple[float, float, str], ...], float, tuple[float, ...]], ...
+] = (
+    ((), 0.75, (0.0, 1.0)),
+    (((1.0, 0.4, "linear"),), 0.75, (0.0, 1.0, 2.0)),
+    (((0.0, 0.5, "linear"), (2.0, 0.5, "linear")), 0.0, (0.0, 1.0, 2.0)),
+    (
+        (
+            (1.0, 0.2, "ease_in_out"),
+            (3.0, 0.6, "hold"),
+            (4.0, 1.0, "linear"),
+        ),
+        9.0,
+        (0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 3.9, 4.0, 5.0),
+    ),
+    (
+        (
+            (0.0, -0.5, "ease_in"),
+            (1.0, 0.5, "ease_out"),
+            (2.0, 0.0, "linear"),
+        ),
+        0.0,
+        (-0.5, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5),
+    ),
+)
+
+#: Ducking cases: (spans[(start, end)], duck_gain, sample_times).
+DUCKING_CASE_INPUTS: tuple[
+    tuple[tuple[tuple[float, float], ...], float, tuple[float, ...]], ...
+] = (
+    ((), 0.25, (0.0, 1.0)),
+    (((2.0, 3.0),), 0.25, (1.0, 1.7, 1.85, 2.0, 2.5, 3.0, 3.15, 3.3, 4.0)),
+    (((2.0, 3.0), (3.2, 4.0)), 0.25, (1.5, 1.85, 2.5, 3.05, 3.1, 3.5, 4.15, 4.5)),
+    (((1.0, 1.5), (1.7, 2.2)), 0.5, (0.6, 0.85, 1.25, 1.6, 2.0, 2.35, 2.6)),
+    (((0.1, 0.5),), 0.0, (0.0, 0.1, 0.3, 0.5, 0.65, 0.8, 1.0)),
+)
+
+
+def _fmt(value: float) -> str:
+    return f"{float(value):.9f}"
+
+
+def render_parity_cases() -> str:
+    from dataforge.modules.editing.wire import EditCropRect  # noqa: PLC0415
+    from dataforge.modules.timeline.rules import (  # noqa: PLC0415
+        cropped_dimensions,
+        duck_level,
+        duck_presence,
+        ease,
+        export_dimensions,
+        fade_curve_level,
+        fade_level,
+        is_animated,
+        keyframe_value,
+        placement_box,
+    )
+    from dataforge.modules.timeline.wire import (  # noqa: PLC0415
+        VideoProjectKeyframe,
+        VideoProjectTransform,
+    )
+    from dataforge.platform.imaging.size_fit import fitted_size  # noqa: PLC0415
+    from dataforge.platform.wire import SizeFit  # noqa: PLC0415
+
+    size_fit_rows: list[str] = []
+    for w, h, mp, mult, mode, even in SIZE_FIT_CASE_INPUTS:
+        fit = SizeFit.model_validate({"megapixels": mp, "multiple": mult, "mode": mode})
+        result = fitted_size((w, h), fit, even=even)
+        expected = "null" if result is None else f"{{ width: {result[0]}, height: {result[1]} }}"
+        size_fit_rows.append(
+            f"  {{ size: {{ width: {w}, height: {h} }}, "
+            f"fit: {{ megapixels: {mp}, multiple: {mult}, mode: {json.dumps(mode)} }}, "
+            f"even: {'true' if even else 'false'}, expected: {expected} }},"
+        )
+
+    export_rows: list[str] = []
+    for w, h, preset, orientation in EXPORT_SIZE_CASE_INPUTS:
+        ew, eh = export_dimensions(w, h, preset, orientation)  # type: ignore[arg-type]
+        orient_lit = "null" if orientation is None else json.dumps(orientation)
+        export_rows.append(
+            f"  {{ project: {{ width: {w}, height: {h} }}, "
+            f"size: {json.dumps(preset)}, orientation: {orient_lit}, "
+            f"expected: {{ width: {ew}, height: {eh} }} }},"
+        )
+
+    crop_rows: list[str] = []
+    for sw, sh, cw, ch in CROP_ROUNDING_CASE_INPUTS:
+        crop = EditCropRect(x=0.0, y=0.0, width=cw, height=ch)
+        out_w, out_h = cropped_dimensions((sw, sh), crop)
+        crop_rows.append(
+            f"  {{ source: {{ width: {sw}, height: {sh} }}, "
+            f"crop: {{ x: 0, y: 0, width: {cw!r}, height: {ch!r} }}, "
+            f"expected: {{ width: {out_w}, height: {out_h} }} }},"
+        )
+
+    placement_rows: list[str] = []
+    for fw, fh, cw, ch, fit_mode, x, y, scale, rot in PLACEMENT_CASE_INPUTS:
+        box = placement_box(
+            (fw, fh),
+            (cw, ch),
+            fit_mode,  # type: ignore[arg-type]
+            VideoProjectTransform(x=x, y=y, scale=scale, rotation=rot, opacity=1.0),
+        )
+        placement_rows.append(
+            f"  {{ frame: {{ width: {fw}, height: {fh} }}, "
+            f"canvas: {{ width: {cw}, height: {ch} }}, "
+            f"fit: {json.dumps(fit_mode)}, "
+            f"transform: {{ x: {x}, y: {y}, scale: {scale}, rotation: {rot} }}, "
+            f"expected: {{ centerX: {_fmt(box.center_x)}, centerY: {_fmt(box.center_y)}, "
+            f"width: {box.width}, height: {box.height}, rotation: {_fmt(box.rotation)} }} }},"
+        )
+
+    fade_curve_rows: list[str] = []
+    for curve in ("linear", "equal_power"):
+        for progress in (-0.1, 0.0, 0.25, 0.5, 0.75, 1.0, 1.2):
+            val = fade_curve_level(curve, progress)
+            fade_curve_rows.append(
+                f"  {{ curve: {json.dumps(curve)}, progress: {progress}, expected: {_fmt(val)} }},"
+            )
+
+    fade_level_rows: list[str] = []
+    for duration, local_time, fade_in, fade_out, curve in FADE_CASE_INPUTS:
+        val = fade_level(duration, local_time, fade_in, fade_out, curve=curve)  # type: ignore[arg-type]
+        fade_level_rows.append(
+            f"  {{ duration: {duration}, localTime: {local_time}, "
+            f"fadeIn: {fade_in}, fadeOut: {fade_out}, curve: {json.dumps(curve)}, "
+            f"expected: {_fmt(val)} }},"
+        )
+
+    easing_rows: list[str] = []
+    for curve in EASING_CASE_CURVES:
+        for progress in EASING_CASE_PROGRESSES:
+            val = ease(curve, progress)  # type: ignore[arg-type]
+            easing_rows.append(
+                f"  {{ easing: {json.dumps(curve)}, progress: {progress}, expected: {_fmt(val)} }},"
+            )
+
+    keyframe_rows: list[str] = []
+    for raw_keys, fallback, times in KEYFRAME_CASE_INPUTS:
+        keys = [
+            VideoProjectKeyframe(time=t, value=v, easing=e)  # type: ignore[arg-type]
+            for t, v, e in raw_keys
+        ]
+        animated = "true" if is_animated(keys) else "false"
+        keys_ts = (
+            "["
+            + ", ".join(
+                f"{{ time: {t}, value: {v}, easing: {json.dumps(e)} }}"
+                for t, v, e in raw_keys
+            )
+            + "]"
+        )
+        samples_ts = (
+            "["
+            + ", ".join(
+                f"{{ time: {t}, expected: {_fmt(keyframe_value(keys, t, fallback))} }}"
+                for t in times
+            )
+            + "]"
+        )
+        keyframe_rows.append(
+            f"  {{ keys: {keys_ts}, fallback: {fallback}, "
+            f"animated: {animated}, samples: {samples_ts} }},"
+        )
+
+    ducking_rows: list[str] = []
+    for spans, gain, times in DUCKING_CASE_INPUTS:
+        spans_ts = "[" + ", ".join(f"[{s}, {e}]" for s, e in spans) + "]"
+        samples_ts = (
+            "["
+            + ", ".join(
+                f"{{ time: {t}, presence: {_fmt(duck_presence(spans, t))}, "
+                f"level: {_fmt(duck_level(spans, gain, t))} }}"
+                for t in times
+            )
+            + "]"
+        )
+        ducking_rows.append(
+            f"  {{ spans: {spans_ts}, duckGain: {gain}, samples: {samples_ts} }},"
+        )
+
+    return "\n".join(
+        [
+            _banner(
+                "backend/dataforge/platform/imaging/size_fit.py and "
+                "backend/dataforge/modules/timeline/rules.py",
+                "Python's answers the TS parity rules must reproduce.",
+            ),
+            "import type {",
+            "  EditCropRect,",
+            "  SizeFit,",
+            "  VideoProjectEasing,",
+            "  VideoProjectFadeCurve,",
+            "  VideoProjectFitMode,",
+            "  VideoProjectKeyframe,",
+            "  VideoProjectOrientation,",
+            "  VideoProjectSizePreset,",
+            '} from "@/shared/types";',
+            "",
+            "export interface ParitySize {",
+            "  width: number;",
+            "  height: number;",
+            "}",
+            "",
+            "export interface SizeFitCase {",
+            "  size: ParitySize;",
+            "  fit: SizeFit;",
+            "  even: boolean;",
+            "  expected: ParitySize | null;",
+            "}",
+            "",
+            "export const SIZE_FIT_CASES: readonly SizeFitCase[] = [",
+            *size_fit_rows,
+            "];",
+            "",
+            "export interface ExportSizeCase {",
+            "  project: ParitySize;",
+            "  size: VideoProjectSizePreset;",
+            "  orientation: VideoProjectOrientation | null;",
+            "  expected: ParitySize;",
+            "}",
+            "",
+            "export const EXPORT_SIZE_CASES: readonly ExportSizeCase[] = [",
+            *export_rows,
+            "];",
+            "",
+            "export interface CropRoundingCase {",
+            "  source: ParitySize;",
+            "  crop: EditCropRect;",
+            "  expected: ParitySize;",
+            "}",
+            "",
+            "export const CROP_ROUNDING_CASES: readonly CropRoundingCase[] = [",
+            *crop_rows,
+            "];",
+            "",
+            "export interface PlacementCase {",
+            "  frame: ParitySize;",
+            "  canvas: ParitySize;",
+            "  fit: VideoProjectFitMode;",
+            "  transform: { x: number; y: number; scale: number; rotation: number };",
+            "  expected: {",
+            "    centerX: number;",
+            "    centerY: number;",
+            "    width: number;",
+            "    height: number;",
+            "    rotation: number;",
+            "  };",
+            "}",
+            "",
+            "export const PLACEMENT_CASES: readonly PlacementCase[] = [",
+            *placement_rows,
+            "];",
+            "",
+            "export interface FadeCurveCase {",
+            "  curve: VideoProjectFadeCurve;",
+            "  progress: number;",
+            "  expected: number;",
+            "}",
+            "",
+            "export const FADE_CURVE_CASES: readonly FadeCurveCase[] = [",
+            *fade_curve_rows,
+            "];",
+            "",
+            "export interface FadeLevelCase {",
+            "  duration: number;",
+            "  localTime: number;",
+            "  fadeIn: number;",
+            "  fadeOut: number;",
+            "  curve: VideoProjectFadeCurve;",
+            "  expected: number;",
+            "}",
+            "",
+            "export const FADE_LEVEL_CASES: readonly FadeLevelCase[] = [",
+            *fade_level_rows,
+            "];",
+            "",
+            "export interface EasingCase {",
+            "  easing: VideoProjectEasing;",
+            "  progress: number;",
+            "  expected: number;",
+            "}",
+            "",
+            "export const EASING_CASES: readonly EasingCase[] = [",
+            *easing_rows,
+            "];",
+            "",
+            "export interface KeyframeCase {",
+            "  keys: readonly VideoProjectKeyframe[];",
+            "  fallback: number;",
+            "  animated: boolean;",
+            "  samples: readonly { time: number; expected: number }[];",
+            "}",
+            "",
+            "export const KEYFRAME_CASES: readonly KeyframeCase[] = [",
+            *keyframe_rows,
+            "];",
+            "",
+            "export interface DuckingCase {",
+            "  spans: readonly [number, number][];",
+            "  duckGain: number;",
+            "  samples: readonly { time: number; presence: number; level: number }[];",
+            "}",
+            "",
+            "export const DUCKING_CASES: readonly DuckingCase[] = [",
+            *ducking_rows,
+            "];",
+            "",
+        ]
+    )
+
+
 def render(spec: dict[str, Any]) -> str:
     components: dict[str, Any] = spec["components"]["schemas"]
     responses, requests = _classify(spec)
@@ -562,6 +967,7 @@ def main() -> int:
         CONSTANTS_OUTPUT: render_constants(contract),
         GUARDS_OUTPUT: render_guards(spec, contract),
         COLOR_CASES_OUTPUT: render_color_cases(),
+        PARITY_CASES_OUTPUT: render_parity_cases(),
     }
 
     for path, generated in outputs.items():

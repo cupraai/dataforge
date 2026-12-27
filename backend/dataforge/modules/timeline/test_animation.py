@@ -16,14 +16,10 @@ isolate_test_database()
 
 from dataforge.modules.editing.constants import AUDIO_EQ_MID_HZ
 from dataforge.modules.editing.wire import AudioEffects
-from dataforge.modules.timeline.animation import (
-    duck_level,
-    ease,
-    keyframe_expression,
-    keyframe_value,
-)
+from dataforge.modules.timeline.animation import keyframe_expression
 from dataforge.modules.timeline.constants import VIDEO_PROJECT_DUCK_RAMP_SECONDS
 from dataforge.modules.timeline.project import probe_source_file, source_from_info
+from dataforge.modules.timeline.rules import duck_level, ease, keyframe_value
 from dataforge.modules.timeline.test_workflow import ffmpeg, generate, render_small, write_still
 from dataforge.modules.timeline.wire import (
     VideoProject,

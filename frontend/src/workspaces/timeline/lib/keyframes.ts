@@ -1,13 +1,13 @@
-import { VIDEO_PROJECT_DUCK_RAMP_SECONDS } from "@/shared/constants";
 import type { GainBand } from "@/entities/edit/audioEffects";
 import type {
   VideoProjectEasing,
   VideoProjectKeyframe,
   VideoProjectKeyframes,
 } from "@/shared/types";
+import { keyframeValue } from "./rules";
 import type { Clip } from "./timeline";
 
-/** The preview's half of `video_project_animation.py`; keyframes override the static value. */
+/** Clip-level keyframe editing; pure evaluation and ducking live in `./rules`. */
 
 export type AnimatedProperty = keyof VideoProjectKeyframes;
 export type TransformProperty = Exclude<AnimatedProperty, "gain" | GainBand>;
@@ -41,41 +41,9 @@ export function noKeyframes(): VideoProjectKeyframes {
   };
 }
 
-export function ease(easing: VideoProjectEasing, progress: number): number {
-  const u = Math.min(1, Math.max(0, progress));
-  if (easing === "ease_in") return u * u;
-  if (easing === "ease_out") return u * (2 - u);
-  if (easing === "ease_in_out") return u * u * (3 - 2 * u);
-  if (easing === "hold") return 0;
-  return u;
-}
-
-export function keyframeValue(
-  keys: readonly VideoProjectKeyframe[],
-  time: number,
-  fallback: number,
-): number {
-  if (keys.length === 0) return fallback;
-  if (time <= keys[0].time) return keys[0].value;
-  for (let index = 0; index + 1 < keys.length; index += 1) {
-    const before = keys[index];
-    const after = keys[index + 1];
-    if (time < after.time) {
-      const progress = (time - before.time) / (after.time - before.time);
-      return before.value + (after.value - before.value) * ease(before.easing, progress);
-    }
-  }
-  return keys[keys.length - 1].value;
-}
-
 function staticValue(clip: Clip, property: AnimatedProperty): number {
   if (property === "gain") return clip.gain;
   return isEq(property) ? clip.audio_effects[property] : clip.transform[property];
-}
-
-/** One distinct value is a constant, as `is_animated` in the export reads it. */
-export function isAnimated(keys: readonly VideoProjectKeyframe[]): boolean {
-  return keys.some((key) => key.value !== keys[0].value);
 }
 
 /** ``property`` at ``time`` on the timeline. */
@@ -282,26 +250,6 @@ function mapKeyframes(clip: Clip, map: (key: VideoProjectKeyframe) => VideoProje
     keyframes[property] = clip.keyframes[property].map(map);
   }
   return { ...clip, keyframes };
-}
-
-/** 0 away from speech, 1 while it sounds; ramps of nearby spans add up, as the export's. */
-export function duckPresence(spans: readonly [number, number][], time: number): number {
-  const ramp = VIDEO_PROJECT_DUCK_RAMP_SECONDS;
-  let total = 0;
-  for (const [start, end] of spans) {
-    const rise = Math.min(1, Math.max(0, (time - start + ramp) / ramp));
-    const fall = Math.min(1, Math.max(0, (end + ramp - time) / ramp));
-    total += Math.min(rise, fall);
-  }
-  return Math.min(1, total);
-}
-
-export function duckLevel(
-  spans: readonly [number, number][],
-  duckGain: number,
-  time: number,
-): number {
-  return 1 - (1 - duckGain) * duckPresence(spans, time);
 }
 
 /** Keyframes are set on the clip, so a playhead before or after it keys the nearest end. */

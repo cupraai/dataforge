@@ -1,44 +1,13 @@
-"""Keyframes and ducking as values and ffmpeg expressions; must match ``lib/keyframes.ts``."""
+"""FFmpeg filter expressions for timeline keyframes, ducking and overlapping fades."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from itertools import pairwise
 
+from dataforge.modules.editing.wire import VideoProjectFadeCurve
 from dataforge.modules.timeline.constants import VIDEO_PROJECT_DUCK_RAMP_SECONDS
-from dataforge.modules.timeline.wire import (
-    VideoProject,
-    VideoProjectClip,
-    VideoProjectEasing,
-    VideoProjectKeyframe,
-)
-
-
-def ease(easing: VideoProjectEasing, progress: float) -> float:
-    """How far along the way to the next value, for ``progress`` from 0 to 1."""
-    u = min(1.0, max(0.0, progress))
-    if easing == "ease_in":
-        return u * u
-    if easing == "ease_out":
-        return u * (2 - u)
-    if easing == "ease_in_out":
-        return u * u * (3 - 2 * u)
-    if easing == "hold":
-        return 0.0
-    return u
-
-
-def keyframe_value(keys: Sequence[VideoProjectKeyframe], time: float, fallback: float) -> float:
-    """The value at ``time`` from the clip's start; ``fallback`` when nothing is keyed."""
-    if not keys:
-        return fallback
-    if time <= keys[0].time:
-        return keys[0].value
-    for before, after in pairwise(keys):
-        if time < after.time:
-            progress = (time - before.time) / (after.time - before.time)
-            return before.value + (after.value - before.value) * ease(before.easing, progress)
-    return keys[-1].value
+from dataforge.modules.timeline.wire import VideoProjectEasing, VideoProjectKeyframe
 
 
 def _number(value: float) -> str:
@@ -85,42 +54,6 @@ def keyframe_expression(keys: Sequence[VideoProjectKeyframe], time: str) -> str:
     return build_tree(0, len(segments) - 1)
 
 
-def is_animated(keys: Sequence[VideoProjectKeyframe]) -> bool:
-    """One keyframe is a constant; two of the same value are too."""
-    return len({key.value for key in keys}) > 1
-
-
-def speech_spans(project: VideoProject, audible: set[str]) -> list[tuple[float, float]]:
-    """Where speech sounds: the clips on audible speech tracks, in timeline seconds."""
-    speech = {track.id for track in project.tracks if track.speech and track.id in audible}
-    return sorted(
-        (clip.start, clip.end)
-        for clip in project.clips
-        if clip.kind == "audio" and clip.track_id in speech and _sounds(clip)
-    )
-
-
-def _sounds(clip: VideoProjectClip) -> bool:
-    if clip.keyframes.gain:
-        return any(key.value > 0 for key in clip.keyframes.gain)
-    return clip.gain > 0
-
-
-def duck_presence(spans: Sequence[tuple[float, float]], time: float) -> float:
-    """0 away from speech, 1 while it sounds, ramped; close spans stay ducked."""
-    ramp = VIDEO_PROJECT_DUCK_RAMP_SECONDS
-    total = 0.0
-    for start, end in spans:
-        rise = min(1.0, max(0.0, (time - start + ramp) / ramp))
-        fall = min(1.0, max(0.0, (end + ramp - time) / ramp))
-        total += min(rise, fall)
-    return min(1.0, total)
-
-
-def duck_level(spans: Sequence[tuple[float, float]], duck_gain: float, time: float) -> float:
-    return 1 - (1 - duck_gain) * duck_presence(spans, time)
-
-
 def duck_expression(spans: Sequence[tuple[float, float]], duck_gain: float) -> str:
     """``duck_level`` of timeline time ``t``."""
     ramp = _number(VIDEO_PROJECT_DUCK_RAMP_SECONDS)
@@ -130,3 +63,40 @@ def duck_expression(spans: Sequence[tuple[float, float]], duck_gain: float) -> s
         for start, end in spans
     ]
     return f"1-{_number(1 - duck_gain)}*min(1,{'+'.join(terms)})"
+
+
+def overlap_audio_fade_expression(
+    duration: float,
+    fade_in: float,
+    fade_out: float,
+    curve: VideoProjectFadeCurve,
+) -> str:
+    """``min`` of overlapping audio fade-in and fade-out ramps on clip-local time ``t``."""
+    in_progress = f"clip(t/{_number(fade_in)},0,1)"
+    out_progress = f"clip(({_number(duration)}-t)/{_number(fade_out)},0,1)"
+    if curve == "equal_power":
+        return f"min(sin({in_progress}*PI/2),sin({out_progress}*PI/2))"
+    return f"min({in_progress},{out_progress})"
+
+
+def overlap_picture_fade_links(
+    source: str,
+    target: str,
+    index: int,
+    duration: float,
+    fade_in: float,
+    fade_out: float,
+    clip_start: float,
+) -> list[str]:
+    """Combine overlapping picture fade-in and fade-out with ``min`` on the alpha plane."""
+    out_start = max(0.0, duration - fade_out)
+    prefix = f"fade{index}"
+    return [
+        f"[{source}]split=3[{prefix}rgb][{prefix}in][{prefix}out]",
+        f"[{prefix}in]fade=t=in:st=0:d={_number(fade_in)}:alpha=1,alphaextract[{prefix}ain]",
+        f"[{prefix}out]fade=t=out:st={_number(out_start)}:d={_number(fade_out)}:alpha=1,"
+        f"alphaextract[{prefix}aout]",
+        f"[{prefix}ain][{prefix}aout]blend=all_mode=darken[{prefix}amin]",
+        f"[{prefix}rgb][{prefix}amin]alphamerge,"
+        f"setpts=PTS+round({_number(clip_start)}/TB)[{target}]",
+    ]

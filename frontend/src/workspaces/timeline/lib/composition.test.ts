@@ -2,16 +2,16 @@ import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { describe, expect, it } from "vite-plus/test";
 import {
   audibleTrackIds,
+  croppedSize,
   estimateExportBytes,
-  exportSize,
   fadeLevel,
-  frameFromShortSide,
   layersAt,
   pictureTime,
   placement,
   transitionFades,
   voicesAt,
 } from "./composition";
+import { exportSize, frameFromShortSide } from "./rules";
 import { type Clip, type Project } from "./timeline";
 import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
@@ -141,6 +141,22 @@ describe("exportSize", () => {
       height: 2160,
     });
   });
+
+  it("caps preset long sides at 7680 px and mirrors backend cap-before-square", () => {
+    const ultrawide = { width: 4000, height: 1000 };
+    expect(exportSize(ultrawide, { ...settings, size: "2160p" })).toEqual({
+      width: 7680,
+      height: 1920,
+    });
+    expect(exportSize(ultrawide, { ...settings, size: "2160p", orientation: "portrait" })).toEqual({
+      width: 1920,
+      height: 7680,
+    });
+    expect(exportSize(ultrawide, { ...settings, size: "2160p", orientation: "square" })).toEqual({
+      width: 1920,
+      height: 1920,
+    });
+  });
 });
 
 describe("frameFromShortSide", () => {
@@ -166,6 +182,12 @@ describe("estimateExportBytes", () => {
     expect(estimateExportBytes(picture, { ...settings, size: "720p" })).toBeLessThan(standard);
     const voiced = project([clip("v", "v1", 0, 10), clip("s", "a1", 0, 10)]);
     expect(estimateExportBytes(voiced, settings) - standard).toBeCloseTo((192_000 * 10) / 8);
+
+    const ultrawide = { ...project([clip("v", "v1", 0, 10)]), width: 4000, height: 1000 };
+    const cappedSource = { ...project([clip("v", "v1", 0, 10)]), width: 7680, height: 1920 };
+    expect(estimateExportBytes(ultrawide, { ...settings, size: "2160p" })).toBeCloseTo(
+      estimateExportBytes(cappedSource, settings),
+    );
   });
 });
 
@@ -317,5 +339,51 @@ describe("placement", () => {
     expect([fitted.width, fitted.height]).toEqual([1080, 1080]);
     expect([filled.width, filled.height]).toEqual([1920, 1920]);
     expect([moved.centerX, moved.width]).toEqual([960 + 480, 540]);
+  });
+
+  it("clamps oversized scaled layers to MAX_RENDER_DIMENSION (15360 px)", () => {
+    const fourK = {
+      ...project([]),
+      width: 3840,
+      height: 2160,
+      sources: [
+        {
+          id: "src",
+          name: "a.png",
+          kind: "image" as const,
+          size: 1,
+          modified_us: 1,
+          width: 3840,
+          height: 2160,
+          has_audio: false,
+        },
+      ],
+    };
+    const zoomed = clip("c", "v1", 0, 1, {
+      transform: { x: 0, y: 0, scale: 8, rotation: 0, opacity: 1 },
+    });
+    expect(placement(fourK, zoomed, 0)).toMatchObject({ width: 15360, height: 8640 });
+  });
+
+  it("quantizes crop fractions to 6 decimals to match ffmpeg and backend", () => {
+    const hd = {
+      ...project([]),
+      sources: [
+        {
+          id: "src",
+          name: "a.png",
+          kind: "image" as const,
+          size: 1,
+          modified_us: 1,
+          width: 1920,
+          height: 1080,
+          has_audio: false,
+        },
+      ],
+    };
+    const third = clip("c", "v1", 0, 1, {
+      crop: { x: 0, y: 0, width: 1 / 3, height: 1 / 3 },
+    });
+    expect(croppedSize(hd, third)).toEqual({ width: 638, height: 358 });
   });
 });

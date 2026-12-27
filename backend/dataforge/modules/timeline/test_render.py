@@ -14,14 +14,16 @@ from dataforge.modules.editing.wire import AudioEffects
 from dataforge.modules.timeline.project import new_id, probe_source_file, source_from_info
 from dataforge.modules.timeline.render import (
     GRAPH_FILE_NAME,
-    MAX_RENDER_DIMENSION,
     audible_tracks,
     build_frame,
     build_render,
-    export_size,
-    placed_size,
     render_title_image,
     render_window,
+)
+from dataforge.modules.timeline.rules import (
+    MAX_RENDER_DIMENSION,
+    export_size,
+    placed_size,
 )
 from dataforge.modules.timeline.wire import (
     VideoProject,
@@ -202,6 +204,18 @@ class ExportSizeTests(unittest.TestCase):
         settings = VideoProjectExportSettings(size="720p", orientation="portrait")
 
         self.assertEqual(export_size(self.project(1920, 1080), settings), (720, 1280))
+
+    def test_capped_export_size_and_placed_size_use_half_up_rounding(self) -> None:
+        # 2160 * 1346 / 192 = 15142.5; half-up rounds to 15143 -> short side 1094.
+        self.assertEqual(
+            export_size(self.project(1346, 192), VideoProjectExportSettings(size="2160p")),
+            (7680, 1094),
+        )
+        # 100 * 0.5 * 0.25 = 12.5; half-up rounds to 13, matching Math.round and ffmpeg.
+        dummy = VideoProjectClip(
+            id="c", track_id="v", kind="image", source_id="s", start=0, duration=1, fit="fit"
+        )
+        self.assertEqual(placed_size((100, 200), (100, 100), dummy, 0.25), (13, 25))
 
 
 class AudibleTrackTests(unittest.TestCase):
@@ -405,6 +419,94 @@ class CompositeTests(unittest.TestCase):
             middle = pixel(video, 1.5)
             self.assertTrue(80 < middle[0] < 180 and 80 < middle[2] < 180, middle)
             self.assertTrue(close(pixel(video, 2.5), BLUE))
+
+    def test_overlapping_picture_fades_take_the_lower_level_like_the_preview(self) -> None:
+        with TempMediaFolder() as root:
+            write_image(root, "black.png", color=(0, 0, 0))
+            write_image(root, "white.png", color=(255, 255, 255))
+            # A 0.8s dissolve fade-in overlaps the incoming clip's 0.8s fade-out on a 1.0s clip.
+            first = still("black.png", "v1", 0.0, 1.0)
+            second = still("white.png", "v1", 0.2, 1.0, fade_out=0.8)
+            dissolve = VideoProjectTransition(id="d", from_clip_id=first.id, to_clip_id=second.id)
+            project = project_with(
+                root,
+                [first, second],
+                sources=["black.png", "white.png"],
+                transitions=[dissolve],
+            )
+
+            video = render(root, project)
+
+            # At 0.7s (0.5s into second): min(0.5/0.8, 0.5/0.8) = 0.625 (~159); multiply was ~100.
+            mid = pixel(video, 0.7)[0]
+            self.assertAlmostEqual(mid, round(255 * 0.625), delta=12)
+
+    def test_overlapping_audio_fades_take_the_lower_level_for_linear_and_equal_power(
+        self,
+    ) -> None:
+        import math
+        import struct
+
+        executable = ffmpeg_path()
+        assert executable
+        with TempMediaFolder() as root:
+            tone = root / "tone.wav"
+            subprocess.run(
+                [
+                    *(executable, "-v", "error", "-y"),
+                    *(
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "aevalsrc=0.5*sin(2*PI*440*t)|0.5*sin(2*PI*440*t):s=48000:d=1.5",
+                    ),
+                    str(tone),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            for curve, expected_mid in (
+                ("linear", 0.625),
+                ("equal_power", math.sin(0.625 * math.pi / 2)),
+            ):
+                with self.subTest(curve=curve):
+                    # Silent lead clip overlaps second by 0.8s -> effective_fades = (0.8, 0.8).
+                    lead = VideoProjectClip(
+                        id="lead",
+                        track_id="a1",
+                        kind="audio",
+                        source_id="tone.wav",
+                        start=0.0,
+                        duration=1.0,
+                        gain=0.0,
+                    )
+                    sound = VideoProjectClip(
+                        id="s",
+                        track_id="a1",
+                        kind="audio",
+                        source_id="tone.wav",
+                        start=0.2,
+                        duration=1.0,
+                        fade_out=0.8,
+                        fade_curve=curve,
+                    )
+                    project = project_with(root, [spacer(1.2), lead, sound], sources=["tone.wav"])
+                    video = render(root, project, audio_level="unchanged")
+                    raw = subprocess.run(
+                        [
+                            *(executable, "-v", "error", "-i", str(video)),
+                            *("-map", "0:a:0", "-f", "f32le", "-"),
+                        ],
+                        capture_output=True,
+                        check=True,
+                    ).stdout
+                    values = struct.unpack(f"<{len(raw) // 4}f", raw)[0::2]
+                    # 0.7s timeline time is 0.5s into `sound`; unity sine RMS is 0.5 / sqrt(2).
+                    window = values[round(0.675 * 48000) : round(0.725 * 48000)]
+                    measured = math.sqrt(sum(v * v for v in window) / len(window)) / (
+                        0.5 / math.sqrt(2)
+                    )
+                    self.assertAlmostEqual(measured, expected_mid, delta=0.04)
 
     def test_audio_plays_only_where_it_is_placed_and_a_muted_track_is_silent(self) -> None:
         with TempMediaFolder() as root:

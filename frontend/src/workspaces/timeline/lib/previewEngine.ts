@@ -14,7 +14,8 @@ import {
   type Layer,
 } from "./composition";
 import type { VideoProjectTitle } from "@/shared/types";
-import { effectsAt, EQ_PROPERTIES, isAnimated } from "./keyframes";
+import { effectsAt, EQ_PROPERTIES } from "./keyframes";
+import { isAnimated } from "./rules";
 import {
   clipEnd,
   projectDuration,

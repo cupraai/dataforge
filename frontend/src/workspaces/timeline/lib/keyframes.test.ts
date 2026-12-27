@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
 import { moveClipsFlush, setClipSpeed, splitClips, trimClip } from "./timeline";
-import { clipValueAt } from "./keyframes";
 import {
-  duckLevel,
-  ease,
+  clipValueAt,
   easingAt,
   effectsAt,
-  isAnimated,
-  keyframeValue,
   moveKeyframes,
   setValueAt,
   shiftGain,
@@ -16,6 +12,7 @@ import {
   toggleKeyframe,
   transformPatchAt,
 } from "./keyframes";
+import { duckLevel, ease, isAnimated, keyframeValue } from "./rules";
 import { VIDEO_PROJECT_DUCK_RAMP_SECONDS } from "@/shared/constants";
 import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 

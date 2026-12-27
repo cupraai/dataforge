@@ -217,6 +217,15 @@ describe("ExportDialog", () => {
     expect(screen.getByText(/^MP4, 1720 × 720/)).toBeInTheDocument();
   });
 
+  it("caps preset export dimensions at 7680 px and updates the size estimate", async () => {
+    const { user } = open({ project: { ...project, width: 4000, height: 1000 } });
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Size" }), "2160p");
+
+    expect(screen.getByRole("option", { name: "2160p (7680 × 1920)" })).toBeInTheDocument();
+    expect(screen.getByText(/^MP4, 7680 × 1920/)).toBeInTheDocument();
+  });
+
   it("limits the mix's peaks unless asked to normalize or leave it as mixed", async () => {
     const { user, onExport, start } = open();
     expect(screen.getByRole("radio", { name: "Limit peaks" })).toBeChecked();

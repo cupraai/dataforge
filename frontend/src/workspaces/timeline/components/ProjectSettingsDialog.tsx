@@ -8,11 +8,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { DialogActions } from "@/shared/ui/Dialog";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogSelect } from "@/shared/ui/DialogSelect";
-import {
-  even,
-  frameFromShortSide,
-  projectOrientation,
-} from "@/workspaces/timeline/lib/composition";
+import { even, frameFromShortSide, projectOrientation } from "@/workspaces/timeline/lib/rules";
 import {
   ASPECT_PRESETS,
   aspectLabel,

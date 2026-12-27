@@ -1,9 +1,5 @@
-import {
-  VIDEO_PROJECT_QUALITY_PRESETS,
-  VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES,
-} from "@/shared/constants";
-import { fadeCurveLevel } from "@/entities/edit/audioEffects";
-import type { VideoProjectExportSettings, VideoProjectOrientation } from "@/shared/types";
+import { VIDEO_PROJECT_QUALITY_PRESETS } from "@/shared/constants";
+import type { VideoProjectExportSettings } from "@/shared/types";
 import {
   clipEnd,
   EPSILON,
@@ -13,51 +9,18 @@ import {
   type Project,
   type Track,
 } from "./timeline";
-import { clipValueAt, duckLevel, transformAt } from "./keyframes";
+import { clipValueAt, transformAt } from "./keyframes";
+import {
+  computePlacement,
+  croppedDimensions,
+  duckLevel,
+  exportSize,
+  fadeLevelAt,
+  type Placement,
+  type Size,
+} from "./rules";
 
-/** The preview's half of `video_project_render.py`; both must agree. */
-
-export function even(value: number): number {
-  return Math.max(2, Math.floor(Math.round(value) / 2) * 2);
-}
-
-/** An evened frame whose short side is `shortSide` and whose long side is `ratio` times it. */
-export function frameFromShortSide(
-  shortSide: number,
-  ratio: number,
-  orientation: VideoProjectOrientation,
-): { width: number; height: number } {
-  const short = even(shortSide);
-  const long = orientation === "square" ? short : even(shortSide * ratio);
-  return orientation === "portrait"
-    ? { width: short, height: long }
-    : { width: long, height: short };
-}
-
-export function projectOrientation(width: number, height: number): VideoProjectOrientation {
-  if (width > height) return "landscape";
-  if (width < height) return "portrait";
-  return "square";
-}
-
-export function exportSize(
-  project: Pick<Project, "width" | "height">,
-  settings: VideoProjectExportSettings,
-): { width: number; height: number } {
-  const orientation = settings.orientation ?? projectOrientation(project.width, project.height);
-  const longSide = Math.max(project.width, project.height);
-  const shortSide = Math.min(project.width, project.height);
-  if (settings.size === "source") {
-    const sides = { width: even(longSide), height: even(shortSide) };
-    if (orientation === "portrait") return { width: sides.height, height: sides.width };
-    return orientation === "square" ? { width: sides.height, height: sides.height } : sides;
-  }
-  return frameFromShortSide(
-    VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES[settings.size],
-    longSide / shortSide,
-    orientation,
-  );
-}
+/** Project-level composition built over pure `./rules` so preview and export agree. */
 
 /** The frame size the presets' bits-per-pixel figures were read at. */
 const ESTIMATE_REFERENCE_PIXELS = 1920 * 1080;
@@ -114,21 +77,12 @@ export function transitionFades(project: Project): {
 
 export type Fades = ReturnType<typeof transitionFades>;
 
-/** Pictures fade linearly; sound takes its clip's curve. */
-function fadeShape(clip: Clip, progress: number): number {
-  return fadeCurveLevel(clip.kind === "audio" ? clip.fade_curve : "linear", progress);
-}
-
 /** 0..1 at ``time``: the fade in and out ramps, a dissolve or crossfade counted as a fade. */
 export function fadeLevel(clip: Clip, time: number, fades: Fades): number {
-  const fadeIn = Math.min(clip.duration, Math.max(clip.fade_in, fades.fadeIn.get(clip.id) ?? 0));
-  const fadeOut = Math.min(clip.duration, Math.max(clip.fade_out, fades.fadeOut.get(clip.id) ?? 0));
-  const into = time - clip.start;
-  const left = clipEnd(clip) - time;
-  let level = 1;
-  if (fadeIn > EPSILON) level = Math.min(level, fadeShape(clip, into / fadeIn));
-  if (fadeOut > EPSILON) level = Math.min(level, fadeShape(clip, left / fadeOut));
-  return level;
+  const fadeIn = Math.max(clip.fade_in, fades.fadeIn.get(clip.id) ?? 0);
+  const fadeOut = Math.max(clip.fade_out, fades.fadeOut.get(clip.id) ?? 0);
+  const curve = clip.kind === "audio" ? clip.fade_curve : "linear";
+  return fadeLevelAt(clip.duration, time - clip.start, fadeIn, fadeOut, curve);
 }
 
 /** The instant shown at ``time``; at the very end the last frame holds. */
@@ -228,22 +182,13 @@ export function voicesAt(
     });
 }
 
-export interface Size {
-  width: number;
-  height: number;
-}
-
 /** The picture a clip shows before placement: its source, less the crop. */
 export function croppedSize(project: Project, clip: Clip): Size {
   if (clip.kind === "title") return { width: project.width, height: project.height };
   const source = sourceById(project, clip.source_id);
   const width = source?.width ?? project.width;
   const height = source?.height ?? project.height;
-  if (!clip.crop) return { width, height };
-  return {
-    width: Math.max(2, Math.trunc((width * clip.crop.width) / 2) * 2),
-    height: Math.max(2, Math.trunc((height * clip.crop.height) / 2) * 2),
-  };
+  return croppedDimensions({ width, height }, clip.crop);
 }
 
 export interface Box {
@@ -265,26 +210,9 @@ export function wholeFileBox(project: Project, clip: Clip, time: number): Box {
   };
 }
 
-export interface Placement {
-  /** Center of the layer in canvas pixels. */
-  centerX: number;
-  centerY: number;
-  width: number;
-  height: number;
-  rotation: number;
-}
-
 /** Fit or fill the canvas, then the clip's own transform; titles fit the canvas exactly. */
 export function placement(project: Project, clip: Clip, time: number): Placement {
   const transform = transformAt(clip, time);
   const frame = croppedSize(project, clip);
-  const pick = clip.fit === "fit" ? Math.min : Math.max;
-  const factor = pick(project.width / frame.width, project.height / frame.height) * transform.scale;
-  return {
-    centerX: project.width / 2 + transform.x * project.width,
-    centerY: project.height / 2 + transform.y * project.height,
-    width: Math.max(2, Math.round(frame.width * factor)),
-    height: Math.max(2, Math.round(frame.height * factor)),
-    rotation: transform.rotation,
-  };
+  return computePlacement(frame, project, clip.fit, transform);
 }
