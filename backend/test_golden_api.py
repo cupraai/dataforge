@@ -261,12 +261,17 @@ def _make_probe_client(
     )
 
 
-def _copy_sample_media(destination: Path) -> Path:
-    """Copy ``sample_media/`` with deterministic mtimes so sidecars stay valid."""
-    shutil.copytree(SAMPLE_MEDIA_DIR, destination)
+def _copy_sample_media(destination: Path, source: Path = SAMPLE_MEDIA_DIR) -> Path:
+    """Copy ``sample_media/`` with LF text sidecars and deterministic mtimes."""
+    shutil.copytree(source, destination)
     for item in sorted(destination.rglob("*")):
         if not item.is_file():
             continue
+        if _is_sidecar(item):
+            raw = item.read_bytes()
+            normalized = raw.replace(b"\r\n", b"\n")
+            if normalized != raw:
+                item.write_bytes(normalized)
         rel = item.relative_to(destination).as_posix()
         mtime_us = SAMPLE_MTIME_US.get(rel)
         mtime_ns = mtime_us * 1000 if mtime_us is not None else DEFAULT_FILE_MTIME_NS
@@ -330,7 +335,7 @@ def _copy_tracked_comfy_workflows(destination: Path) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
     for preset in sorted(DEFAULT_WORKFLOWS_DIR.glob("example_*.json")):
         target = destination / preset.name
-        target.write_bytes(preset.read_bytes())
+        target.write_bytes(preset.read_bytes().replace(b"\r\n", b"\n"))
         os.utime(target, ns=(DEFAULT_FILE_MTIME_NS, DEFAULT_FILE_MTIME_NS))
     return destination
 
@@ -2350,6 +2355,45 @@ class GoldenApiTests(unittest.TestCase):
         with _isolated_golden_environment() as paths:
             self._compare_golden("write_routes.json", write_results, paths)
             self._compare_golden("folder_snapshots.json", folder_snapshots, paths)
+
+    def test_copy_sample_media_normalizes_crlf_for_caption_revision(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="dataforge-golden-eol-") as raw_root:
+            root = Path(raw_root)
+            crlf_source = root / "crlf_source"
+            shutil.copytree(SAMPLE_MEDIA_DIR, crlf_source)
+            for item in sorted(crlf_source.rglob("*")):
+                if item.is_file() and _is_sidecar(item):
+                    raw = item.read_bytes().replace(b"\r\n", b"\n")
+                    item.write_bytes(raw.replace(b"\n", b"\r\n"))
+
+            self.assertIn(b"\r\n", (crlf_source / "beach_rays.txt").read_bytes())
+            self.assertIn(b"\r\n", (crlf_source / "test.txt").read_bytes())
+
+            lf_dest = _copy_sample_media(root / "lf_dest")
+            crlf_dest = _copy_sample_media(root / "crlf_dest", source=crlf_source)
+
+            for item in sorted(crlf_dest.rglob("*")):
+                if item.is_file() and _is_sidecar(item):
+                    rel = item.relative_to(crlf_dest)
+                    crlf_bytes = item.read_bytes()
+                    self.assertNotIn(b"\r\n", crlf_bytes, f"Unnormalized CRLF in {rel}")
+                    self.assertEqual(crlf_bytes, (lf_dest / rel).read_bytes(), str(rel))
+
+            def revisions_for(folder: Path) -> dict[str, str | None]:
+                resp = client.get(_query("/api/folders/contents", path=folder, tab="eol-tab"))
+                self.assertEqual(resp.status_code, 200, resp.text)
+                return {item["name"]: item["caption_revision"] for item in resp.json()["items"]}
+
+            with _isolated_golden_environment():
+                raw_crlf_revs = revisions_for(crlf_source)
+                norm_crlf_revs = revisions_for(crlf_dest)
+                lf_revs = revisions_for(lf_dest)
+
+            self.assertEqual(norm_crlf_revs, lf_revs)
+            self.assertNotEqual(raw_crlf_revs["beach_rays.mp4"], norm_crlf_revs["beach_rays.mp4"])
+            self.assertNotEqual(raw_crlf_revs["test.wav"], norm_crlf_revs["test.wav"])
+            self.assertEqual(norm_crlf_revs["beach_rays.mp4"], "ae08d089a1a11d1b")
+            self.assertEqual(norm_crlf_revs["test.wav"], "ef5eb2fa264d76b0")
 
     def test_leak_guard_rejects_machine_paths(self) -> None:
         fake_root = Path(tempfile.gettempdir()) / "dataforge-golden-check"
