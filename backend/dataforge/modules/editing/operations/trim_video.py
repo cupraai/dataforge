@@ -5,24 +5,61 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from dataforge.assets.edit_state import original_path_for
+from dataforge.assets.edit_state import original_path_for, sweep_edit_temp_files
 from dataforge.assets.probe.video import SourceProbe, probe_source
-from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
-from dataforge.engine.runner import ProgressCallback
-from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunStats,
+    Scope,
+    SettingsMemory,
+    Verdict,
+    build_plan,
+    per_file,
+)
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, finished_cleanly
+from dataforge.engine.runner import FileOutcome, ProgressCallback
+from dataforge.engine.wire import OperationPlan
+from dataforge.modules.editing.constants import (
+    MAX_TRIM_LENGTH_SECONDS,
+    MIN_TRIM_LENGTH_SECONDS,
+    VIDEO_EDIT_EXTENSIONS,
+)
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
+from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     run_edit_spec_job,
     save_video_spec,
 )
 from dataforge.modules.editing.video import IDENTITY_EPSILON, read_edit_spec
-from dataforge.modules.editing.wire import TrimVideoKeep, VideoEditSpec
+from dataforge.modules.editing.wire import (
+    TrimVideoJobSettings,
+    TrimVideoKeep,
+    TrimVideoRunSettings,
+    VideoEditSpec,
+)
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
-from dataforge.platform.ffmpeg.run import ShouldCancel
+from dataforge.platform.ffmpeg.run import FfmpegCancelled, ShouldCancel
+from dataforge.platform.imaging.io import ImageReadError
 
 #: Float noise must not drop a whole frame.
 _FRAME_EPSILON = 1e-6
+
+_TRIM_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Shorten", active=True),
+    PlanOutcome(key="keep", tone="dim", label="Short enough"),
+    PlanOutcome(key="skip", tone="dim", label="Not a video"),
+)
+
+_RESET_TRIM_OUTCOMES: tuple[PlanOutcome, ...] = (
+    PlanOutcome(key="write", tone="run", label="Clear trim", active=True),
+    PlanOutcome(key="keep", tone="dim", label="Not trimmed"),
+    PlanOutcome(key="skip", tone="dim", label="Not a video"),
+)
 
 
 class AlreadyTrimmedError(Exception):
@@ -148,3 +185,139 @@ def trim_video_error_message(stats: dict[str, int]) -> str | None:
 
 
 OUTCOME_RULES = NO_WARNING_OUTCOME_RULES
+
+
+def _trim_video_problem(settings: TrimVideoRunSettings) -> str | None:
+    if settings.reset_trim:
+        return None
+    if (
+        not math.isfinite(settings.max_seconds)
+        or settings.max_seconds < MIN_TRIM_LENGTH_SECONDS
+        or settings.max_seconds > MAX_TRIM_LENGTH_SECONDS
+    ):
+        return (
+            f"Longest length must be {MIN_TRIM_LENGTH_SECONDS:g} to {MAX_TRIM_LENGTH_SECONDS:g} s."
+        )
+    return None
+
+
+def plan_trim_video(
+    ctx: PlanContext, scope: Scope, settings: TrimVideoRunSettings
+) -> OperationPlan:
+    """Classify scoped files without writing or calling external services."""
+    problem = _trim_video_problem(settings)
+    items = ctx.folder_view.files(scope)
+    outcomes = _RESET_TRIM_OUTCOMES if settings.reset_trim else _TRIM_OUTCOMES
+
+    def classify(item: FolderFile) -> str:
+        if item.path.suffix.lower() not in VIDEO_EDIT_EXTENSIONS:
+            return "skip"
+        if settings.reset_trim:
+            return "write" if item.has_backup else "keep"
+        duration = ctx.folder_view.duration_of(item)
+        return "write" if (duration or 0.0) > settings.max_seconds else "keep"
+
+    return build_plan(items, outcomes, classify, problem=problem)
+
+
+def prepare_trim_video(
+    _ctx: RunContext, scope: Scope, _settings: TrimVideoRunSettings
+) -> str | None:
+    validate_trim_video_folder(scope.folder, scope.files)
+    return ffmpeg_path()
+
+
+def _select_trim_files(
+    _ctx: RunContext, scope: Scope, _settings: TrimVideoRunSettings
+) -> list[Path]:
+    return _trim_video_files(scope.folder, scope.files)
+
+
+def _apply_trim_file(
+    ctx: RunContext,
+    media: Path,
+    settings: TrimVideoRunSettings,
+    prepared: object,
+) -> FileOutcome:
+    resolved_ffmpeg = prepared if isinstance(prepared, str) else ffmpeg_path()
+    try:
+        trim_video(
+            media,
+            settings.max_seconds,
+            settings.keep,
+            reset=settings.reset_trim,
+            ffmpeg=resolved_ffmpeg,
+            should_cancel=ctx.should_cancel,
+        )
+    except AlreadyTrimmedError:
+        return FileOutcome.counted("unchanged")
+    except FfmpegCancelled:
+        return FileOutcome.cancelled()
+    except (ImageReadError, ValueError) as exc:
+        return FileOutcome.counted("read_error", exc)
+    except RuntimeError as exc:
+        return FileOutcome.counted("ffmpeg_error", exc)
+    except OSError as exc:
+        return FileOutcome.counted("write_error", exc)
+    return FileOutcome(status="success", stats={"success": 1})
+
+
+def _trim_initial_stats(total: int) -> dict[str, int]:
+    return {
+        "total": total,
+        "success": 0,
+        "unchanged": 0,
+        "busy": 0,
+        "read_error": 0,
+        "write_error": 0,
+        "ffmpeg_error": 0,
+        "cancelled": 0,
+    }
+
+
+def verdict_trim_video(stats: RunStats, _generates: bool) -> Verdict:
+    error = trim_video_error_message(stats)
+    if error is not None:
+        return Verdict(status="failed", error=error, lets_next_start=False)
+    clean = finished_cleanly("trim_video", "completed", stats, rules={"trim_video": OUTCOME_RULES})
+    return Verdict(status="completed", lets_next_start=clean)
+
+
+def _save_trim_memory(folder_key: str, settings: TrimVideoRunSettings) -> None:
+    SETTINGS_STORES["trim_video"].save(
+        folder_key,
+        TrimVideoJobSettings(max_seconds=settings.max_seconds, keep=settings.keep),
+    )
+
+
+TRIM_VIDEO_MEMORY: SettingsMemory[TrimVideoRunSettings] = SettingsMemory(
+    response=TrimVideoJobSettings,
+    load=lambda folder_key: SETTINGS_STORES["trim_video"].get(folder_key),
+    save=_save_trim_memory,
+    folder_keys=lambda: SETTINGS_STORES["trim_video"].folder_keys(),
+    forget_folders=lambda: SETTINGS_STORES["trim_video"].forget_folders(),
+)
+
+
+TRIM_VIDEO_OPERATION: Operation[TrimVideoRunSettings] = Operation(
+    id="trim_video",
+    label="Trim to length",
+    settings=TrimVideoRunSettings,
+    plan=plan_trim_video,
+    prepare=prepare_trim_video,
+    run=per_file(
+        _select_trim_files,
+        _apply_trim_file,
+        activity="render",
+        before=lambda _ctx, scope, _s: sweep_edit_temp_files(scope.folder),
+        initial_stats=_trim_initial_stats,
+    ),
+    verdict=verdict_trim_video,
+    memory=TRIM_VIDEO_MEMORY,
+    step_settings=TrimVideoRunSettings,
+    undo_kind="originals",
+    slot="cpu",
+    recover=sweep_edit_temp_files,
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="trim-video",
+)

@@ -1,0 +1,109 @@
+"""Central operation catalog registering all 19 operations (pilot + adapted legacy jobs)."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterable
+from typing import Any
+
+from dataforge.app.legacy_operations import build_legacy_operations
+from dataforge.engine.model import JOB_TYPES, stored_literal
+from dataforge.engine.operation import Catalog, Operation, undo_note_for
+from dataforge.engine.outcome import OutcomeRules, OutcomeRulesMap
+from dataforge.engine.wire import OperationCatalogEntry, OperationCatalogResponse
+from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
+
+#: Canonical display and generation order for the 19 queued operations.
+OPERATION_ORDER: tuple[str, ...] = (
+    "auto_caption",
+    "set_captions",
+    "replace_captions",
+    "edit_captions",
+    "check_caption_rules",
+    "verify_captions",
+    "find_duplicates",
+    "check_quality",
+    "auto_adjust",
+    "resize",
+    "trim_video",
+    "split_video",
+    "watermark",
+    "batch_rename",
+    "strip_metadata",
+    "backup_captions",
+    "restore_captions",
+    "comfy_run",
+    "comfy_showcase",
+)
+
+
+class OperationCatalog:
+    """Registry of :class:`Operation` definitions implementing :class:`Catalog`."""
+
+    def __init__(self, operations: Iterable[Operation[Any]] = ()) -> None:
+        self._operations: dict[str, Operation[Any]] = {}
+        for operation in operations:
+            self.register(operation)
+
+    def register(self, operation: Operation[Any]) -> None:
+        self._operations[operation.id] = operation
+
+    def get(self, operation_id: str) -> Operation[Any]:
+        op = self._operations.get(operation_id)
+        if op is None:
+            raise KeyError(f"Unknown operation: {operation_id}")
+        return op
+
+    def maybe_get(self, operation_id: str) -> Operation[Any] | None:
+        return self._operations.get(operation_id)
+
+    def all(self) -> tuple[Operation[Any], ...]:
+        return tuple(self._operations.values())
+
+    def queued_operations(self) -> tuple[Operation[Any], ...]:
+        return tuple(op for op in self._operations.values() if op.direct is None)
+
+    def outcome_rules(self) -> OutcomeRulesMap:
+        rules: dict[str, OutcomeRules] = {}
+        for op in self._operations.values():
+            rules[op.id] = op.outcome_rules
+        return rules
+
+
+def create_catalog() -> OperationCatalog:
+    """Build a fresh catalog containing ``trim_video`` natively and the 18 adapted jobs."""
+    by_id: dict[str, Operation[Any]] = {op.id: op for op in build_legacy_operations()}
+    by_id[TRIM_VIDEO_OPERATION.id] = TRIM_VIDEO_OPERATION
+    ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
+    return OperationCatalog(ordered)
+
+
+_default_lock = threading.Lock()
+_default_catalog: OperationCatalog | None = None
+
+
+def get_default_catalog() -> OperationCatalog:
+    global _default_catalog
+    with _default_lock:
+        if _default_catalog is None:
+            _default_catalog = create_catalog()
+        return _default_catalog
+
+
+def catalog_response(catalog: Catalog | None = None) -> OperationCatalogResponse:
+    resolved: Catalog = catalog if catalog is not None else get_default_catalog()
+    return OperationCatalogResponse(
+        operations=[
+            OperationCatalogEntry(
+                id=stored_literal({"id": op.id}, "id", JOB_TYPES),
+                label=op.label,
+                undo_kind=op.undo_kind,
+                undo_note=undo_note_for(op.undo_kind),
+                needs=op.needs,
+                step_eligible=op.step_settings is not None,
+                step_last=op.step_last,
+                has_sample=op.sample is not None,
+            )
+            for op in resolved.queued_operations()
+        ]
+    )

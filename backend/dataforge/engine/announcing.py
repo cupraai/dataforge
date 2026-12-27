@@ -1,0 +1,90 @@
+"""Throttled SSE event publishing and outcome notifications for jobs."""
+
+from __future__ import annotations
+
+from contextlib import suppress
+from time import monotonic
+
+from dataforge.engine import notifications
+from dataforge.engine import outcome as job_outcome
+from dataforge.engine.outcome import OutcomeRulesMap
+from dataforge.engine.wire import JobEvent, JobsRemovedEvent
+from dataforge.platform import events
+from dataforge.platform.files.paths import path_leaf_name
+from dataforge.platform.revisions import next_revision
+
+# Mid-run frames go out at most this often; a status change always goes out.
+JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
+
+
+class JobAnnouncer:
+    """Tracks published job status frames, thins progress bursts, and records notifications."""
+
+    def __init__(self) -> None:
+        self.published: dict[str, tuple[float, str]] = {}
+
+    def is_thinned(self, job_id: str, snapshot: dict[str, object]) -> bool:
+        """A same-status frame goes out only after the minimum interval."""
+        published = self.published.get(job_id)
+        return (
+            published is not None
+            and published[1] == str(snapshot.get("status") or "")
+            and monotonic() - published[0] < JOB_EVENT_MIN_INTERVAL_SECONDS
+        )
+
+    def publish_snapshot(
+        self,
+        job_id: str,
+        snapshot: dict[str, object],
+        *,
+        rules: OutcomeRulesMap,
+        notify: bool = True,
+    ) -> None:
+        status = str(snapshot.get("status") or "")
+        published = self.published.get(job_id)
+        previous_status = published[1] if published is not None else ""
+
+        self.published[job_id] = (monotonic(), status)
+        events.publish(JobEvent(job=job_outcome.job_response(snapshot, rules=rules)).model_dump())
+
+        if notify and previous_status and previous_status != status:
+            self.notify_outcome(snapshot, rules=rules)
+
+    def publish_removed(self, job_ids: list[str]) -> None:
+        """Caller holds ``JobManager._lock``, so the revision orders against concurrent saves."""
+        events.publish(JobsRemovedEvent(ids=job_ids, revision=next_revision()).model_dump())
+
+    def notify_queue_cancelled(
+        self,
+        folder: str,
+        finished_id: str,
+        count: int,
+        reason: str,
+        workflow_run: dict[str, object] | None,
+    ) -> None:
+        jobs = "1 queued job" if count == 1 else f"{count} queued jobs"
+        detail = reason.removeprefix("Not run: ").rstrip(".")
+        place = f'"{path_leaf_name(folder)}"'
+        if workflow_run is not None:
+            place = f'{place} (workflow "{workflow_run.get("name")}")'
+        message = f"{jobs} in {place} cancelled: {detail}."
+        with suppress(Exception):
+            notifications.record_notification(message, "warning", source="job", job_id=finished_id)
+
+    def notify_outcome(self, snapshot: dict[str, object], *, rules: OutcomeRulesMap) -> None:
+        outcome = job_outcome.completion_notification(snapshot, rules=rules)
+        if outcome is None:
+            return
+
+        variant, message = outcome
+        # A finished job must not fail because its notification could not be stored.
+        with suppress(Exception):
+            notifications.record_notification(
+                message, variant, source="job", job_id=str(snapshot.get("id") or "")
+            )
+
+    def forget(self, job_id: str) -> bool:
+        return self.published.pop(job_id, None) is not None
+
+    def clear(self) -> None:
+        self.published.clear()

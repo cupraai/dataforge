@@ -4,12 +4,12 @@ import unittest
 import uuid
 from contextlib import suppress
 from dataclasses import replace
-from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
-from dataforge.engine.manager import JOB_SPECS, Job, job_manager
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.engine.manager import Job, job_manager
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.store import save_job
 from dataforge.modules.captions.files import journal_caption_writes, restore_caption
@@ -437,8 +437,12 @@ class JobUndoTests(unittest.TestCase):
                 landed.append(path)
                 write_bytes_atomic(path, data)
 
+            from dataforge.modules.captions.undo import undo_record
+
             with (
-                journal_caption_writes(partial(job_manager._journal_caption_write, job.id)),
+                journal_caption_writes(
+                    lambda undo: job_manager._journal_undo_record(job.id, undo_record(undo))
+                ),
                 patch(
                     "dataforge.modules.captions.files.write_bytes_atomic", die_on_the_second_write
                 ),

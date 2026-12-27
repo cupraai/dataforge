@@ -1,8 +1,8 @@
 import unittest
 from typing import get_args
 
+from dataforge.app.legacy_operations import OUTCOME_RULES
 from dataforge.engine.constants import JOB_TYPE_LABELS
-from dataforge.engine.manager import OUTCOME_RULES
 from dataforge.engine.outcome import (
     OutcomeRules,
     completion_notification,

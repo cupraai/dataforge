@@ -4,24 +4,36 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+import json
 import subprocess
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import quote
 
+from dataforge.app.api._test_client import client
+from dataforge.assets import stat_cache
 from dataforge.assets.edit_state import backup_path_for, edit_spec_path
+from dataforge.assets.probe.dimensions import MediaInfo
 from dataforge.assets.probe.video import SourceProbe
+from dataforge.engine.operation import FolderFile, PlanContext, Scope
 from dataforge.modules.editing.operations.trim_video import (
+    TRIM_VIDEO_OPERATION,
     AlreadyTrimmedError,
+    plan_trim_video,
     run_trim_video_job,
     trimmed_spec,
     validate_trim_video_folder,
 )
 from dataforge.modules.editing.video import read_edit_spec, revert_video_edit
-from dataforge.modules.editing.wire import EditCropRect, VideoEditSpec
+from dataforge.modules.editing.wire import EditCropRect, TrimVideoRunSettings, VideoEditSpec
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.settings import effective_settings
 from testing_fixtures import (
     TempMediaFolder,
+    reset_job_manager,
+    wait_for_job,
     write_edit_backup,
     write_edit_spec,
     write_image,
@@ -223,6 +235,225 @@ class ValidationTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 validate_trim_video_folder(root)
+
+
+class _StubFolderView:
+    """In-memory ``FolderView`` for verifying golden plan scenarios."""
+
+    def __init__(self, folder: Path, items: list[FolderFile]) -> None:
+        self._folder = folder
+        self._items = items
+
+    @property
+    def folder(self) -> Path:
+        return self._folder
+
+    def files(self, _scope: Scope) -> list[FolderFile]:
+        return list(self._items)
+
+    def resolve_paths(self, _requested: list[str] | None) -> list[Path] | None:
+        return None
+
+    def duration_of(self, item: FolderFile) -> float | None:
+        return item.duration
+
+    def dimensions_of(self, item: FolderFile) -> tuple[int, int] | None:
+        if item.width is None or item.height is None:
+            return None
+        return (item.width, item.height)
+
+
+class TrimVideoGoldenPlanTests(unittest.TestCase):
+    def test_server_plan_matches_every_golden_trim_video_scenario(self) -> None:
+        golden_path = Path(__file__).resolve().parents[4] / "testdata" / "golden_job_plans.json"
+        golden = json.loads(golden_path.read_text(encoding="utf-8"))
+        files_by_key = golden["files"]
+        file_sets = golden["file_sets"]
+        scenarios = [s for s in golden["scenarios"] if s["job_type"] == "trim_video"]
+        self.assertEqual(len(scenarios), 8)
+
+        folder = Path("/dataset")
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario["id"]):
+                raw_items = [files_by_key[key] for key in file_sets[scenario["input"]["file_set"]]]
+                folder_files = [
+                    FolderFile(
+                        name=item["name"],
+                        path=folder / item["name"],
+                        media_type=item["media_type"],
+                        mtime=0.0,
+                        mtime_ns=0,
+                        size=item["size"],
+                        has_backup=item["has_backup"],
+                        duration=item["duration"],
+                        width=item["width"],
+                        height=item["height"],
+                    )
+                    for item in raw_items
+                ]
+                raw_settings = scenario["input"]["settings"]
+                # Construct directly so out-of-range golden scenarios also exercise plan().
+                typed = TrimVideoRunSettings.model_construct(**raw_settings)
+                ctx = PlanContext(
+                    folder_view=_StubFolderView(folder, folder_files),
+                    settings=effective_settings(),
+                )
+                plan = plan_trim_video(ctx, Scope(folder=folder), typed)
+                expected = scenario["expected"]
+
+                expected_problem = (
+                    expected["problems"][0]["message"] if expected["problems"] else None
+                )
+                self.assertEqual(plan.problem, expected_problem)
+                self.assertEqual(plan.action_count, expected["action_count"])
+                self.assertEqual(plan.makes, expected["makes"])
+                self.assertEqual(plan.generates, expected["generates"])
+                self.assertEqual(plan.verb, expected["verb"])
+                self.assertEqual(plan.note, expected["note"])
+
+                self.assertEqual(
+                    [
+                        {
+                            "key": entry.key,
+                            "tone": entry.tone,
+                            "label": entry.label,
+                            "count": entry.count,
+                        }
+                        for entry in plan.legend
+                    ],
+                    expected["legend"],
+                )
+
+                legend_by_key = {entry.key: entry for entry in plan.legend}
+                ticks = [
+                    {
+                        "name": entry.name,
+                        "tone": legend_by_key[entry.effect].tone,
+                        "active": legend_by_key[entry.effect].active,
+                        "height": 0.95 if legend_by_key[entry.effect].active else 0.35,
+                        "detail": entry.text or legend_by_key[entry.effect].label,
+                    }
+                    for entry in plan.files
+                ]
+                self.assertEqual(ticks, expected["ticks"])
+                active_files = [
+                    entry.name for entry in plan.files if legend_by_key[entry.effect].active
+                ]
+                self.assertEqual(active_files, expected["active_files"])
+
+    def test_generic_plan_route_refuses_out_of_range_settings_before_planning(self) -> None:
+        with TempMediaFolder() as root:
+            write_mp4_video(root, "clip.mp4")
+            for bad_max in (0.25, 3601):
+                with self.subTest(max_seconds=bad_max):
+                    resp = client.post(
+                        f"/api/operations/trim_video/plan?path={quote(str(root))}",
+                        json={"settings": {"max_seconds": bad_max, "keep": "start"}},
+                    )
+                    self.assertEqual(resp.status_code, 422)
+
+    def test_generic_start_and_catalog_routes_run_trim_video_natively(self) -> None:
+        reset_job_manager()
+        catalog_resp = client.get("/api/operations/catalog")
+        self.assertEqual(catalog_resp.status_code, 200)
+        by_id = {entry["id"]: entry for entry in catalog_resp.json()["operations"]}
+        self.assertEqual(len(by_id), 19)
+        self.assertEqual(by_id["trim_video"]["label"], TRIM_VIDEO_OPERATION.label)
+        self.assertEqual(by_id["trim_video"]["undo_kind"], "originals")
+        self.assertEqual(by_id["trim_video"]["undo_note"], "Originals are kept")
+
+        with TempMediaFolder() as root:
+            media = write_mp4_video(root, "long.mp4", sample_count=300)
+            plan_resp = client.post(
+                f"/api/operations/trim_video/plan?path={quote(str(root))}",
+                json={
+                    "paths": [str(media)],
+                    "settings": {"max_seconds": 5.0, "keep": "start", "reset_trim": False},
+                },
+            )
+            self.assertEqual(plan_resp.status_code, 200, plan_resp.text)
+            self.assertEqual(plan_resp.json()["action_count"], 1)
+
+            with (
+                patch(
+                    "dataforge.modules.editing.operations.trim_video.probe_source",
+                    return_value=PROBE,
+                ),
+                patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply,
+            ):
+                start_resp = client.post(
+                    f"/api/operations/trim_video/start?path={quote(str(root))}",
+                    json={
+                        "paths": [str(media)],
+                        "settings": {"max_seconds": 4.0, "keep": "end", "reset_trim": False},
+                    },
+                )
+                self.assertEqual(start_resp.status_code, 200, start_resp.text)
+                finished = wait_for_job(start_resp.json()["id"])
+
+            self.assertEqual(finished.status, "completed")
+            self.assertEqual(finished.stats["success"], 1)
+            apply.assert_called_once()
+            remembered = client.get(f"/api/preferences/automation?path={quote(str(root))}").json()[
+                "trim_video"
+            ]
+            self.assertEqual(remembered, {"max_seconds": 4.0, "keep": "end"})
+
+
+class TrimVideoScalePerformanceTests(unittest.TestCase):
+    def test_plan_for_10000_files_in_already_listed_folder_answers_under_200ms(self) -> None:
+        stat_cache.clear_caption_cache_for_tests()
+        self.addCleanup(stat_cache.clear_caption_cache_for_tests)
+
+        with TempMediaFolder() as root:
+            resolved_root = root.resolve()
+            selected_paths: list[str] = []
+            # 10,000 files: 2,000 MP4s (1,000 over 5s, 1,000 under 5s) + 8,000 PNGs.
+            for index in range(10_000):
+                if index < 2_000:
+                    name = f"clip_{index:05d}.mp4"
+                    path = resolved_root / name
+                    path.write_bytes(b"")
+                    stat = path.stat()
+                    duration = 8.0 if index < 1_000 else 3.0
+                    stat_cache.cached_by_stat(
+                        "media-info",
+                        path,
+                        stat.st_mtime_ns,
+                        stat.st_size,
+                        lambda d=duration: MediaInfo(width=640, height=360, duration=d),
+                        MediaInfo,
+                    )
+                else:
+                    name = f"img_{index:05d}.png"
+                    path = resolved_root / name
+                    path.write_bytes(b"")
+                selected_paths.append(str(path))
+
+            # Warm up once (matching an already-listed folder), then time selected 10k plan.
+            url = f"/api/operations/trim_video/plan?path={quote(str(resolved_root))}"
+            payload = {
+                "paths": selected_paths,
+                "settings": {"max_seconds": 5.0, "keep": "start", "reset_trim": False},
+            }
+            warmup = client.post(url, json=payload)
+            self.assertEqual(warmup.status_code, 200, warmup.text)
+
+            started = time.perf_counter()
+            response = client.post(url, json=payload)
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(len(body["files"]), 10_000)
+        self.assertEqual(body["action_count"], 1_000)
+        legend_counts = {entry["key"]: entry["count"] for entry in body["legend"]}
+        self.assertEqual(legend_counts, {"write": 1_000, "keep": 1_000, "skip": 8_000})
+        self.assertLess(
+            elapsed_ms,
+            200.0,
+            f"10,000-file plan took {elapsed_ms:.1f} ms (budget: < 200 ms)",
+        )
 
 
 if __name__ == "__main__":

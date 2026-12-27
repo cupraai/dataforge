@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastapi import Depends, Request
 
 from dataforge.assets.claims import ClaimRegistry
+from dataforge.engine.catalog_slot import (
+    register_default_catalog_factory,
+    set_default_catalog,
+)
 from dataforge.platform.context import current_context, fallback_service, set_current_context
 from dataforge.platform.data_dir import data_dir
 from dataforge.platform.db import Database, current_db
@@ -21,6 +25,7 @@ from dataforge.platform.settings import SettingsStore, current_settings_store
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
+    from dataforge.engine.operation import Catalog
 
 _default_lock = threading.Lock()
 _default_context: AppContext | None = None
@@ -45,11 +50,18 @@ def register_all_tables(db: Database) -> None:
     timeline_index.register_tables(db)
 
 
+def _default_catalog_factory() -> Catalog:
+    from dataforge.app.catalog import get_default_catalog
+
+    return get_default_catalog()
+
+
 def initialize_database(
     db: Database | None = None,
     settings: SettingsStore | None = None,
 ) -> None:
-    """Register tables, initialize SQLite schema, and load saved settings."""
+    """Register tables, bind lazy catalog factory, initialize schema, and load settings."""
+    register_default_catalog_factory(_default_catalog_factory)
     target_db = db if db is not None else current_db()
     target_settings = settings if settings is not None else current_settings_store()
     register_all_tables(target_db)
@@ -145,6 +157,7 @@ class AppContext:
         events: EventHub,
         settings: SettingsStore,
         claims: ClaimRegistry,
+        catalog: Catalog,
         engine: JobManager,
         feeds: AppFeeds,
     ) -> None:
@@ -152,6 +165,7 @@ class AppContext:
         self.events = events
         self.settings = settings
         self.claims = claims
+        self.catalog = catalog
         self.engine = engine
         self.feeds = feeds
 
@@ -178,6 +192,7 @@ def create_context(
     events: EventHub | None = None,
     settings: SettingsStore | None = None,
     claims: ClaimRegistry | None = None,
+    catalog: Catalog | None = None,
     engine: JobManager | None = None,
     feeds: AppFeeds | None = None,
 ) -> AppContext:
@@ -187,10 +202,16 @@ def create_context(
     event_hub = events if events is not None else EventHub()
     settings_store = settings if settings is not None else SettingsStore(db=database)
     claim_registry = claims if claims is not None else ClaimRegistry()
+    if catalog is None:
+        from dataforge.app.catalog import create_catalog
+
+        op_catalog: Catalog = create_catalog()
+    else:
+        op_catalog = catalog
     if engine is None:
         from dataforge.engine.manager import JobManager
 
-        job_engine = JobManager()
+        job_engine = JobManager(catalog=op_catalog)
     else:
         job_engine = engine
     app_feeds = feeds if feeds is not None else AppFeeds()
@@ -199,6 +220,7 @@ def create_context(
         events=event_hub,
         settings=settings_store,
         claims=claim_registry,
+        catalog=op_catalog,
         engine=job_engine,
         feeds=app_feeds,
     )
@@ -209,7 +231,13 @@ def get_default_context() -> AppContext:
     global _default_context
     with _default_lock:
         if _default_context is None:
+            from dataforge.app.catalog import get_default_catalog
             from dataforge.engine.manager import job_manager
+
+            register_default_catalog_factory(_default_catalog_factory)
+            op_catalog = get_default_catalog()
+            set_default_catalog(op_catalog)
+            job_manager.bind_catalog(op_catalog)
 
             # Adopt services already touched before main.py imported (e.g. isolate_test_database).
             existing_db = fallback_service("db")
@@ -231,6 +259,7 @@ def get_default_context() -> AppContext:
                 events=event_hub,
                 settings=settings_store,
                 claims=claim_registry,
+                catalog=op_catalog,
                 engine=job_manager,
             )
             if current_context() is None:

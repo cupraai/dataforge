@@ -15,8 +15,11 @@ from urllib.parse import quote
 from PIL import Image
 
 from dataforge.app.api._test_client import client
+from dataforge.app.catalog import get_default_catalog
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
-from dataforge.engine.manager import JOB_SPECS, job_manager
+from dataforge.engine.manager import job_manager
+from dataforge.engine.operation import RunResult
 from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
 from dataforge.modules.editing.image import apply_image_edit
 from dataforge.modules.editing.operations.watermark import watermark_image_path
@@ -66,7 +69,27 @@ def tearDownModule() -> None:
 
 @contextmanager
 def _patched_job_runner(job_type: str, run: Callable[..., object]) -> Generator[None]:
-    """JOB_SPECS holds the function, so patching the module cannot swap it."""
+    """Intercept the registered runner for both native and legacy-adapted operations."""
+    catalog = get_default_catalog()
+    op = catalog.get(job_type)
+    if job_type == "trim_video":
+
+        def native_run(_ctx, scope, settings, _prepared):
+            raw = run(scope.folder, selected_paths=scope.files, **settings.model_dump())
+            if isinstance(raw, dict):
+                return RunResult(
+                    total=int(raw.get("total", 0) or 0),
+                    processed=int(raw.get("processed", 0) or 0),
+                    stats=dict(raw.get("stats") or {}),
+                    results=list(raw.get("results") or []),
+                )
+            return RunResult()
+
+        patched_op = replace(op, run=native_run)
+        with patch.dict(catalog._operations, {job_type: patched_op}):
+            yield
+        return
+
     patched = replace(JOB_SPECS[job_type], run=run)
     with patch.dict(JOB_SPECS, {job_type: patched}):
         yield

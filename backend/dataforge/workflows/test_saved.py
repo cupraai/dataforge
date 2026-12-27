@@ -6,8 +6,9 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.app.operation_settings import get_automation_settings
-from dataforge.engine.manager import JOB_SPECS, JobStep, job_manager
+from dataforge.engine.manager import JobStep, job_manager
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.platform.db import get_connection
 from dataforge.workflows import saved as job_workflows

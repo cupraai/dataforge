@@ -13,9 +13,10 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
+from dataforge.app.catalog import get_default_catalog
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.engine import store as jobs_store
 from dataforge.engine.manager import (
-    JOB_SPECS,
     Job,
     JobManager,
     JobSpec,
@@ -29,6 +30,7 @@ from dataforge.engine.notifications_store import (
     init_notifications_table,
     list_notifications,
 )
+from dataforge.engine.operation import Scope
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.platform.files.paths import normalize_user_path
 from dataforge.platform.model_server.served_model import ServedModel
@@ -613,7 +615,7 @@ class JobRevisionTests(unittest.TestCase):
         self.job = Job(id=uuid.uuid4().hex, folder=r"C:\Photos", job_type="resize")
         with job_manager._lock:
             job_manager._jobs[self.job.id] = self.job
-        publish = patch("dataforge.engine.manager.events.publish")
+        publish = patch("dataforge.engine.announcing.events.publish")
         self.published = publish.start()
         self.addCleanup(publish.stop)
 
@@ -650,7 +652,7 @@ class JobRevisionTests(unittest.TestCase):
         self._save(status="running", processed=0)
         pushed_before = len(self._pushed("job"))
 
-        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
+        with patch("dataforge.engine.announcing.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
             self._save(processed=5)
 
         stored = get_job_from_store(self.job.id)
@@ -664,7 +666,7 @@ class JobRevisionTests(unittest.TestCase):
     def test_a_status_change_is_stored_inside_the_thinning_interval(self) -> None:
         self._save(status="running")
 
-        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
+        with patch("dataforge.engine.announcing.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
             self._save(status="completed")
 
         stored = get_job_from_store(self.job.id)
@@ -762,7 +764,7 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         self._publish("running")
         self._publish("completed")
 
-        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 0):
+        with patch("dataforge.engine.announcing.JOB_EVENT_MIN_INTERVAL_SECONDS", 0):
             self._publish("completed")
             self._publish("completed")
 
@@ -884,9 +886,24 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             manager._jobs = {"r1": running, "s1": step1, "s2": step2}
             manager._cancel_flags = {"r1": threading.Event(), "s1": e1, "s2": e2}
             manager._active_worker[folder_key] = "r1"
+            set_op = get_default_catalog().get("set_captions")
             manager._queues[folder_key] = [
-                _QueuedRun(JOB_SPECS["set_captions"], "s1", root.resolve(), e1, {}),
-                _QueuedRun(JOB_SPECS["set_captions"], "s2", root.resolve(), e2, {}),
+                _QueuedRun(
+                    set_op,
+                    "s1",
+                    root.resolve(),
+                    e1,
+                    Scope(folder=root.resolve()),
+                    set_op.settings(),
+                ),
+                _QueuedRun(
+                    set_op,
+                    "s2",
+                    root.resolve(),
+                    e2,
+                    Scope(folder=root.resolve()),
+                    set_op.settings(),
+                ),
             ]
 
             manager.cancel_job("s1")

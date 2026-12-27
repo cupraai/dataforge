@@ -1166,6 +1166,203 @@
     },
     "status": 200
   },
+  "GET /api/operations/catalog": {
+    "body": {
+      "operations": [
+        {
+          "has_sample": false,
+          "id": "auto_caption",
+          "label": "Auto-caption",
+          "needs": "vision",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "has_sample": false,
+          "id": "set_captions",
+          "label": "Set captions",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "has_sample": false,
+          "id": "replace_captions",
+          "label": "Find & replace",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "has_sample": true,
+          "id": "edit_captions",
+          "label": "Edit captions",
+          "needs": "vision",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "has_sample": false,
+          "id": "check_caption_rules",
+          "label": "Lint captions",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "verify_captions",
+          "label": "Verify captions",
+          "needs": "vision",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "find_duplicates",
+          "label": "Find duplicates",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "check_quality",
+          "label": "Check quality",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "auto_adjust",
+          "label": "Auto-adjust",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "has_sample": false,
+          "id": "resize",
+          "label": "Resize",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "has_sample": false,
+          "id": "trim_video",
+          "label": "Trim to length",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "originals",
+          "undo_note": "Originals are kept"
+        },
+        {
+          "has_sample": false,
+          "id": "split_video",
+          "label": "Split into clips",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "watermark",
+          "label": "Watermark",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "batch_rename",
+          "label": "Rename",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": true,
+          "undo_kind": "irreversible",
+          "undo_note": "Cannot be undone"
+        },
+        {
+          "has_sample": false,
+          "id": "strip_metadata",
+          "label": "Strip metadata",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "irreversible",
+          "undo_note": "Cannot be undone"
+        },
+        {
+          "has_sample": false,
+          "id": "backup_captions",
+          "label": "Backup captions",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "restore_captions",
+          "label": "Restore captions",
+          "needs": null,
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "undo",
+          "undo_note": "Can be undone from Activity"
+        },
+        {
+          "has_sample": false,
+          "id": "comfy_run",
+          "label": "Run ComfyUI workflow",
+          "needs": "comfy",
+          "step_eligible": true,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        },
+        {
+          "has_sample": false,
+          "id": "comfy_showcase",
+          "label": "LoRA showcase",
+          "needs": "comfy",
+          "step_eligible": false,
+          "step_last": false,
+          "undo_kind": "none",
+          "undo_note": "Captions and media stay as they are"
+        }
+      ]
+    },
+    "status": 200
+  },
   "GET /api/preferences/automation": {
     "body": {
       "auto_caption": {
