@@ -9,11 +9,14 @@ import { StartFilePicker } from "@/features/operations/StartFilePicker";
 import { JobBeforeAfterTable, JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
 import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
 import { parseInput } from "@/entities/operation/comfyInputs";
+import type {
+  ComfyRunSheetDraft,
+  OperationDrafts,
+  PickedWatermarkPng,
+} from "@/features/operations/defineOperation";
 import {
   hasAnyExtension,
   resizeFrame,
-  type ComfyRunSheetDraft,
-  type JobDraftMap,
   type ResizeSources,
   createBlankShowcaseItem,
 } from "@/features/operations/jobSheetRegistry";
@@ -31,9 +34,7 @@ import {
   MAX_SHOWCASE_ITEMS,
   MAX_SHOWCASE_LABEL_LENGTH,
   MAX_SPLIT_CLIP_SECONDS,
-  MAX_TRIM_LENGTH_SECONDS,
   MIN_SPLIT_CLIP_SECONDS,
-  MIN_TRIM_LENGTH_SECONDS,
   VIDEO_EDIT_EXTENSIONS,
   VIDEO_FRAME_RATES,
   WATERMARK_IMAGE_SCALES,
@@ -64,7 +65,6 @@ import type {
   ResizeMode,
   SceneSensitivity,
   SplitVideoMode,
-  TrimVideoKeep,
   VideoFrameRate,
   WatermarkImageInfo,
   WatermarkOpacity,
@@ -86,12 +86,6 @@ const RESIZE_MODE_OPTIONS: readonly SegmentOption<ResizeMode>[] = [
   { value: "larger", label: "Only larger" },
   { value: "smaller", label: "Only smaller" },
   { value: "both", label: "Both" },
-];
-
-const TRIM_KEEP_OPTIONS: readonly SegmentOption<TrimVideoKeep>[] = [
-  { value: "start", label: "Start" },
-  { value: "middle", label: "Middle" },
-  { value: "end", label: "End" },
 ];
 
 const SPLIT_MODE_OPTIONS: readonly SegmentOption<SplitVideoMode>[] = [
@@ -139,8 +133,8 @@ export function AutoAdjustForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["auto_adjust"];
-  onChange: (patch: Partial<JobDraftMap["auto_adjust"]>) => void;
+  value: OperationDrafts["auto_adjust"];
+  onChange: (patch: Partial<OperationDrafts["auto_adjust"]>) => void;
   disabled?: boolean;
 }) {
   return (
@@ -209,8 +203,8 @@ export function ResizeForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["resize"];
-  onChange: (patch: Partial<JobDraftMap["resize"]>) => void;
+  value: OperationDrafts["resize"];
+  onChange: (patch: Partial<OperationDrafts["resize"]>) => void;
   disabled?: boolean;
 }) {
   const modeLabelId = useId();
@@ -320,7 +314,7 @@ export function ResizeSample({
   sources,
 }: {
   activeItems: readonly GalleryItem[];
-  value: JobDraftMap["resize"];
+  value: OperationDrafts["resize"];
   sources?: ResizeSources;
 }) {
   if (value.reset_size) return null;
@@ -350,89 +344,6 @@ export function ResizeSample({
   return <JobBeforeAfterTable rows={rows} headers={["From", "To"]} />;
 }
 
-/* ---------- 15. Trim to length ---------- */
-
-export function TrimVideoForm({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: JobDraftMap["trim_video"];
-  onChange: (patch: Partial<JobDraftMap["trim_video"]>) => void;
-  disabled?: boolean;
-}) {
-  const keepLabelId = useId();
-  const locked = disabled || Boolean(value.reset_trim);
-  return (
-    <>
-      <NumberField
-        above
-        label="Longest length"
-        unit="s"
-        min={MIN_TRIM_LENGTH_SECONDS}
-        max={MAX_TRIM_LENGTH_SECONDS}
-        step={0.5}
-        value={value.max_seconds}
-        disabled={locked}
-        onChange={(max_seconds) => onChange({ max_seconds: max_seconds ?? 5 })}
-      />
-      <div className="field">
-        <span id={keepLabelId} className="field__label">
-          Keep
-        </span>
-        <SegmentedControl
-          labelledBy={keepLabelId}
-          value={value.keep}
-          options={TRIM_KEEP_OPTIONS}
-          stretch
-          disabled={locked}
-          onChange={(keep) => onChange({ keep })}
-        />
-      </div>
-      <Checkbox
-        label="Clear the trim"
-        hint="Restores each video's full length instead. All other edits are kept."
-        checked={Boolean(value.reset_trim)}
-        disabled={disabled}
-        onChange={(reset_trim) => onChange({ reset_trim })}
-      />
-    </>
-  );
-}
-
-export function TrimVideoSample({
-  activeItems,
-  value,
-}: {
-  activeItems: readonly GalleryItem[];
-  value: JobDraftMap["trim_video"];
-}) {
-  if (value.reset_trim) return null;
-  const videos = activeItems.filter((item) => (item.duration ?? 0) > value.max_seconds).slice(0, 6);
-  if (videos.length === 0) return null;
-  return (
-    <div className="job-cuts">
-      {videos.map((item) => {
-        const dur = item.duration ?? value.max_seconds;
-        const pct = Math.min(100, Math.max(4, (value.max_seconds / dur) * 100));
-        const left =
-          value.keep === "start" ? 0 : value.keep === "end" ? 100 - pct : (100 - pct) / 2;
-        return (
-          <div key={item.path} className="job-cut">
-            <b className="job-cut__name">{item.name}</b>
-            <span className="job-cut__dur">
-              {dur.toFixed(2)} s &rarr; {value.max_seconds.toFixed(2)} s
-            </span>
-            <div className="job-cut__track" aria-hidden="true">
-              <span className="job-cut__kept" style={{ left: `${left}%`, width: `${pct}%` }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /* ---------- 16. Split into clips ---------- */
 
 export function SplitVideoForm({
@@ -440,8 +351,8 @@ export function SplitVideoForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["split_video"];
-  onChange: (patch: Partial<JobDraftMap["split_video"]>) => void;
+  value: OperationDrafts["split_video"];
+  onChange: (patch: Partial<OperationDrafts["split_video"]>) => void;
   disabled?: boolean;
 }) {
   const cutLabelId = useId();
@@ -549,13 +460,6 @@ export function SplitVideoForm({
 
 /* ---------- 17. Watermark ---------- */
 
-export interface PickedWatermarkPng {
-  file: File;
-  url: string;
-  width: number;
-  height: number;
-}
-
 function WatermarkPlaceControls({
   size,
   opacity,
@@ -646,8 +550,8 @@ export function WatermarkForm({
   onClearPickedPng,
   disabled,
 }: {
-  value: JobDraftMap["watermark"];
-  onChange: (patch: Partial<JobDraftMap["watermark"]>) => void;
+  value: OperationDrafts["watermark"];
+  onChange: (patch: Partial<OperationDrafts["watermark"]>) => void;
   storedImage: WatermarkImageInfo | undefined;
   pickedPng: PickedWatermarkPng | null;
   onPickPng: (file: File) => void;
@@ -819,7 +723,7 @@ function WatermarkedPreviewBox({
   imageUrl,
 }: {
   item: GalleryItem;
-  value: JobDraftMap["watermark"];
+  value: OperationDrafts["watermark"];
   imageUrl: string | null;
 }) {
   const thumb = optionalThumbnailUrl(item.path, 480, mediaCacheKey(item.modified_at, item.size));
@@ -881,7 +785,7 @@ export function WatermarkSample({
   pickedPng,
 }: {
   activeItems: readonly GalleryItem[];
-  value: JobDraftMap["watermark"];
+  value: OperationDrafts["watermark"];
   storedImage: WatermarkImageInfo | undefined;
   pickedPng: PickedWatermarkPng | null;
 }) {
@@ -1251,8 +1155,8 @@ export function ComfyShowcaseForm({
   folderItems,
   disabled,
 }: {
-  value: JobDraftMap["comfy_showcase"];
-  onChange: (patch: Partial<JobDraftMap["comfy_showcase"]>) => void;
+  value: OperationDrafts["comfy_showcase"];
+  onChange: (patch: Partial<OperationDrafts["comfy_showcase"]>) => void;
   presets: readonly ComfyPresetSummary[];
   loras: ShowcaseLoras;
   folderItems: readonly GalleryItem[];
@@ -1680,7 +1584,7 @@ export function ComfyShowcaseForm({
   );
 }
 
-export function ComfyShowcaseSample({ value }: { value: JobDraftMap["comfy_showcase"] }) {
+export function ComfyShowcaseSample({ value }: { value: OperationDrafts["comfy_showcase"] }) {
   const enabled = value.items.filter((item) => item.enabled);
   if (enabled.length === 0) return null;
   // Before a LoRA is chosen the sheet stands empty, with a column to show where it goes.

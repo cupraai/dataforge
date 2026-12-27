@@ -1,29 +1,29 @@
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWatermarkImageInfo } from "@/entities/operation/api/startJob";
-import { JobFormSwitch } from "@/features/operations/sheet/JobFormSwitch";
 import { JobList } from "@/features/operations/sheet/JobList";
+import { OperationFormHost } from "@/features/operations/sheet/OperationFormHost";
 import {
   comfyPresetsQueryOptions,
   visionModelQueryOptions,
 } from "@/entities/service/automationQueries";
-import { parseInput } from "@/entities/operation/comfyInputs";
+import type { OperationDrafts, OperationFormContext } from "@/features/operations/defineOperation";
+import { createInitialJobDrafts } from "@/features/operations/jobSheetRegistry";
 import {
-  JOB_SHEET_META,
-  createInitialJobDrafts,
-  validateJobDraft,
-  type JobDraftMap,
-} from "@/features/operations/jobSheetRegistry";
+  OPERATIONS,
+  operationProblem,
+  operationSummary,
+  operationToStep,
+} from "@/features/operations/registry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import type { BulkScopeKind } from "@/shared/lib/bulkScope";
-import { jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import {
   deleteWorkflow,
   saveWorkflow,
   WORKFLOWS_QUERY_KEY,
 } from "@/entities/operation/api/workflows";
 import { useThinkingChoices } from "@/features/operations/workflows/useThinkingChoices";
-import { stepSummary } from "@/entities/operation/stepSummary";
 import {
   WORKFLOW_STEP_GROUPS,
   addStepBlock,
@@ -41,7 +41,6 @@ import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
 import { iconPlay, iconPlus, iconWorkflow, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type {
-  ComfyInputValue,
   ComfyPresetSummary,
   JobType,
   Workflow,
@@ -130,48 +129,6 @@ function defaultStepFor(
   }
 }
 
-function stepSettingsFromDraft(
-  type: WorkflowJobType,
-  drafts: JobDraftMap,
-  selectedPreset: ComfyPresetSummary | null,
-): unknown {
-  switch (type) {
-    case "comfy_run": {
-      const v = drafts.comfy_run;
-      const parsedInputs: Record<string, ComfyInputValue> = {};
-      if (selectedPreset) {
-        for (const input of selectedPreset.inputs) {
-          const parsed = parseInput(input, v.inputs[input.name] ?? "");
-          if (parsed !== null && parsed !== undefined) parsedInputs[input.name] = parsed;
-        }
-      }
-      const parsedSeed =
-        v.seed.trim() && /^\d+$/.test(v.seed.trim()) ? Number(v.seed.trim()) : null;
-      return {
-        preset: v.preset,
-        seed: parsedSeed,
-        prompt_text: v.prompt_text,
-        inputs: parsedInputs,
-        overwrite_candidates: v.overwrite_candidates,
-      };
-    }
-    case "auto_adjust": {
-      const v = drafts.auto_adjust;
-      return {
-        replace_adjustments: !v.reset_adjustments && v.replace_adjustments,
-        reset_adjustments: v.reset_adjustments,
-      };
-    }
-    case "strip_metadata":
-    case "check_caption_rules":
-    case "backup_captions":
-    case "restore_captions":
-      return {};
-    default:
-      return drafts[type];
-  }
-}
-
 export function WorkflowEditorDialog({
   workflows,
   initialName,
@@ -245,7 +202,7 @@ export function WorkflowEditorDialog({
     onSuccess: store,
   });
 
-  const stepDrafts = useMemo<JobDraftMap>(() => {
+  const stepDrafts = useMemo<OperationDrafts>(() => {
     const base = emptyAutomationSettings(stepDialogs.folderPath);
     if (!activeStep) return createInitialJobDrafts(base);
     return createInitialJobDrafts(base, undefined, {
@@ -269,28 +226,14 @@ export function WorkflowEditorDialog({
 
   const activeStepProblem = useMemo(() => {
     if (!activeStep) return null;
-    return validateJobDraft(activeStep.job_type, stepDrafts, {
-      folderName: stepDialogs.folderLabel,
-      syspromptReady: true,
-      rulesReady: true,
-      hasCaptionBackup: true,
-      visionReady: true,
-      visionUnreachable: false,
-      comfyReady: true,
+    return operationProblem(activeStep.job_type, stepDrafts, {
       comfyPreset: selectedComfyPreset,
-      comfyEmbedded: false,
       comfyGenerating: false,
       comfyPresetMissing: false,
       watermarkImageReady: Boolean(watermarkInfoQuery.data?.available),
       editingStep: true,
     });
-  }, [
-    activeStep,
-    selectedComfyPreset,
-    stepDialogs.folderLabel,
-    stepDrafts,
-    watermarkInfoQuery.data?.available,
-  ]);
+  }, [activeStep, selectedComfyPreset, stepDrafts, watermarkInfoQuery.data?.available]);
 
   const problem = !trimmedName
     ? "Name the workflow to save it"
@@ -311,10 +254,10 @@ export function WorkflowEditorDialog({
 
   const { reset: resetSave } = save;
   const handlePatchStepDraft = useCallback(
-    <K extends JobType>(jobType: K, patch: Partial<JobDraftMap[K]>) => {
+    <K extends JobType>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
       if (!activeStep || activeStep.job_type !== jobType) return;
       resetSave();
-      const nextDrafts: JobDraftMap = {
+      const nextDrafts: OperationDrafts = {
         ...stepDrafts,
         [jobType]: { ...stepDrafts[jobType], ...patch },
       };
@@ -322,16 +265,51 @@ export function WorkflowEditorDialog({
         jobType === "comfy_run"
           ? (editPresets.find((preset) => preset.name === nextDrafts.comfy_run.preset) ?? null)
           : null;
-      const body = stepSettingsFromDraft(activeStep.job_type, nextDrafts, nextPreset);
+      const body = operationToStep(activeStep.job_type, nextDrafts, {
+        comfyPreset: nextPreset,
+        editingStep: true,
+      });
       setSteps((steps) =>
         steps.map((step, index) =>
           index === clampedIndex
-            ? stepFromBody(activeStep.job_type, body, step.on_failed_files)
+            ? stepFromBody(activeStep.job_type, body ?? {}, step.on_failed_files)
             : step,
         ),
       );
     },
     [activeStep, clampedIndex, editPresets, resetSave, setSteps, stepDrafts],
+  );
+
+  const stepFormContext = useMemo<OperationFormContext>(
+    () => ({
+      folderPath: stepDialogs.folderPath,
+      folderItems: [],
+      scopeItemCount: stepDialogs.itemCount,
+      visionInfo: visionQuery.data ?? null,
+      visionReady: !visionQuery.isPending,
+      syspromptReady: true,
+      rulesReady: true,
+      hasCaptionBackup: true,
+      backupPreview: undefined,
+      watermarkStoredImage: watermarkInfoQuery.data,
+      pickedPng: null,
+      onPickPng: () => {},
+      onClearPickedPng: () => {},
+      comfyPresets: editPresets,
+      selectedComfyPreset,
+      comfyPresetMissing: false,
+      showcaseLoras: EMPTY_LORAS,
+      editingStep: true,
+    }),
+    [
+      editPresets,
+      selectedComfyPreset,
+      stepDialogs.folderPath,
+      stepDialogs.itemCount,
+      visionQuery.data,
+      visionQuery.isPending,
+      watermarkInfoQuery.data,
+    ],
   );
 
   const discard = useDiscardChanges({
@@ -555,10 +533,12 @@ export function WorkflowEditorDialog({
                         setAddingStep(false);
                       }}
                     >
-                      <Icon icon={jobTypeIconFor(step.job_type)} className="wf-steps__icon" />
+                      <Icon icon={OPERATIONS[step.job_type].icon} className="wf-steps__icon" />
                       <span className="wf-steps__copy">
                         <b>{label}</b>
-                        <small>{stepSummary(step, thinkingChoices)}</small>
+                        <small>
+                          {operationSummary(step, { thinkingChoices: thinkingChoices ?? [] })}
+                        </small>
                       </span>
                     </button>
 
@@ -637,32 +617,15 @@ export function WorkflowEditorDialog({
             <>
               <div className="wf-set__head">
                 <h3 className="wf-set__title">{jobTypeLabelFor(activeStep.job_type)}</h3>
-                <p className="wf-set__desc">{JOB_SHEET_META[activeStep.job_type].description}</p>
+                <p className="wf-set__desc">{OPERATIONS[activeStep.job_type].description}</p>
               </div>
               <div className="wf-set__form">
-                <JobFormSwitch
-                  jobType={activeStep.job_type}
+                <OperationFormHost
+                  id={activeStep.job_type}
                   drafts={stepDrafts}
                   onPatchDraft={handlePatchStepDraft}
-                  folderPath={stepDialogs.folderPath}
-                  folderItems={[]}
-                  scopeItemCount={stepDialogs.itemCount}
-                  visionInfo={visionQuery.data ?? null}
-                  visionReady={!visionQuery.isPending}
-                  syspromptReady
-                  rulesReady
-                  hasCaptionBackup
-                  backupPreview={undefined}
-                  watermarkStoredImage={watermarkInfoQuery.data}
-                  pickedPng={null}
-                  onPickPng={() => {}}
-                  onClearPickedPng={() => {}}
-                  comfyPresets={editPresets}
-                  selectedComfyPreset={selectedComfyPreset}
-                  comfyPresetMissing={false}
-                  showcaseLoras={EMPTY_LORAS}
-                  editingStep
                   disabled={busy}
+                  context={stepFormContext}
                 />
               </div>
             </>

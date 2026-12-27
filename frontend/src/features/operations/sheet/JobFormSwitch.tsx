@@ -19,26 +19,27 @@ import {
   ComfyShowcaseForm,
   ResizeForm,
   SplitVideoForm,
-  TrimVideoForm,
   WatermarkForm,
-  type PickedWatermarkPng,
 } from "@/features/operations/sheet/JobFormsGroupB";
 import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
-import type { JobDraftMap } from "@/features/operations/jobSheetRegistry";
+import type { OperationDrafts, PickedWatermarkPng } from "@/features/operations/defineOperation";
+import type { LegacyOperationId } from "@/features/operations/jobSheetRegistry";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type {
   ComfyPresetSummary,
   GalleryItem,
-  JobType,
   RestoreCaptionsPreviewResponse,
   WatermarkImageInfo,
 } from "@/shared/types";
 
 export interface JobFormSwitchProps {
-  jobType: JobType;
-  drafts: JobDraftMap;
-  onPatchDraft: <K extends JobType>(jobType: K, patch: Partial<JobDraftMap[K]>) => void;
+  jobType: LegacyOperationId;
+  drafts: OperationDrafts;
+  onPatchDraft: <K extends LegacyOperationId>(
+    jobType: K,
+    patch: Partial<OperationDrafts[K]>,
+  ) => void;
   folderPath: string;
   folderItems: readonly GalleryItem[];
   scopeItemCount: number;
@@ -192,14 +193,6 @@ export function JobFormSwitch({
         <ResizeForm
           value={drafts.resize}
           onChange={(patch) => onPatchDraft("resize", patch)}
-          disabled={disabled}
-        />
-      );
-    case "trim_video":
-      return (
-        <TrimVideoForm
-          value={drafts.trim_video}
-          onChange={(patch) => onPatchDraft("trim_video", patch)}
           disabled={disabled}
         />
       );

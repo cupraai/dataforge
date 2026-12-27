@@ -43,7 +43,7 @@ const DEFAULT_RESIZE_MULTIPLE = 32;
 const DEFAULT_SPLIT_INTERVAL_SECONDS = 5;
 const DEFAULT_SPLIT_LONGEST_SECONDS = 5;
 const DEFAULT_SPLIT_SHORTEST_SECONDS = 1;
-const DEFAULT_TRIM_LENGTH_SECONDS = 5;
+export const DEFAULT_TRIM_LENGTH_SECONDS = 5;
 
 export function emptyAutomationSettings(folderPath: string): AutomationSettings {
   return {

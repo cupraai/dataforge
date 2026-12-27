@@ -4,8 +4,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vite-plus/test";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vite-plus/test";
+import type { OperationDrafts } from "@/features/operations/defineOperation";
+import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
+import { operationPlanToOutcomePlan, type LegendTone } from "@/features/operations/operationPlan";
 import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import {
   JOB_SHEET_META,
@@ -16,11 +19,9 @@ import {
   renamePreviewOrder,
   undoKindNote,
   validateJobDraft,
-  type JobDraftMap,
   type JobPlanSources,
   type JobUndoKind,
   type JobValidationContext,
-  type LegendTone,
 } from "@/features/operations/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
@@ -32,6 +33,7 @@ import type {
   ComfyShowcaseItem,
   GalleryItem,
   JobType,
+  OperationPlan,
   QualityFinding,
   ResizeSource,
   SizeFit,
@@ -221,7 +223,7 @@ interface ScenarioSpec<K extends JobType = JobType> {
   job_type: K;
   description: string;
   file_set: string;
-  settings?: Partial<JobDraftMap[K]>;
+  settings?: Partial<OperationDrafts[K]>;
   context?: Partial<GoldenContextInput>;
   preview?: GoldenPreviewInput;
 }
@@ -2133,7 +2135,7 @@ function buildDrafts(
   folderPath: string,
   items: readonly GalleryItem[],
   patch?: Record<string, unknown>,
-): JobDraftMap {
+): OperationDrafts {
   const base = createInitialJobDrafts(emptyAutomationSettings(folderPath), items);
   if (!patch) return base;
   return {
@@ -2241,13 +2243,52 @@ function buildPlanSources(
   };
 }
 
+function validateScenarioDraft(
+  jobType: JobType,
+  drafts: OperationDrafts,
+  ctx: JobValidationContext,
+): string | null {
+  if (jobType === "trim_video") {
+    return trimVideoOperation.problem(drafts.trim_video, { editingStep: ctx.editingStep });
+  }
+  return validateJobDraft(jobType, drafts, ctx);
+}
+
+/** Rebuilds a server `OperationPlan` wire payload (legend sent once) from a golden scenario. */
+function goldenServerPlan(expected: GoldenScenarioExpected): OperationPlan {
+  const activeByFile = new Set(expected.active_files);
+  const legendByDetail = new Map(expected.legend.map((entry) => [entry.label, entry]));
+  const legend = expected.legend.map((entry) => ({
+    ...entry,
+    active: expected.ticks.some((tick) => tick.detail === entry.label && tick.active),
+  }));
+  const files = expected.ticks.map((tick) => {
+    const matched = legendByDetail.get(tick.detail);
+    return {
+      name: tick.name,
+      effect: matched?.key ?? (activeByFile.has(tick.name) ? "write" : "skip"),
+      text: matched ? null : tick.detail,
+    };
+  });
+  return {
+    problem: expected.problems.find((entry) => entry.source === "server")?.message ?? null,
+    files,
+    legend,
+    action_count: expected.action_count,
+    makes: expected.makes,
+    generates: expected.generates,
+    verb: expected.verb,
+    note: expected.note,
+  };
+}
+
 /**
  * Classifies a validation message as "local" (form-only) or "server" (folder/files/service).
  * A healthy server context strips every server check; any remaining error is local.
  */
 function classifyProblemSource(
   jobType: JobType,
-  drafts: JobDraftMap,
+  drafts: OperationDrafts,
   ctx: JobValidationContext,
   message: string,
 ): ProblemSource {
@@ -2265,14 +2306,17 @@ function classifyProblemSource(
     replacePreviewError: null,
     editingStep: true,
   };
-  return validateJobDraft(jobType, drafts, healthyServerCtx) === message ? "local" : "server";
+  return validateScenarioDraft(jobType, drafts, healthyServerCtx) === message ? "local" : "server";
 }
 
 function pluralFiles(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "file" : "files"}`;
 }
 
-function evaluateScenario(spec: ScenarioSpec): GoldenScenario {
+function evaluateScenario(
+  spec: ScenarioSpec,
+  storedById: ReadonlyMap<string, GoldenScenario>,
+): GoldenScenario {
   const ctx: GoldenContextInput = { ...BASE_CONTEXT, ...spec.context };
   const folderPath = virtualFolderPath(ctx.folder_name);
   const fileIds = FILE_SETS[spec.file_set];
@@ -2288,7 +2332,7 @@ function evaluateScenario(spec: ScenarioSpec): GoldenScenario {
   const drafts = buildDrafts(spec.job_type, folderPath, items, spec.settings);
   const preview = spec.preview ?? null;
   const validationCtx = buildValidationContext(ctx, preview);
-  const validationError = validateJobDraft(spec.job_type, drafts, validationCtx);
+  const validationError = validateScenarioDraft(spec.job_type, drafts, validationCtx);
   const problems: GoldenProblem[] = validationError
     ? [
         {
@@ -2298,12 +2342,18 @@ function evaluateScenario(spec: ScenarioSpec): GoldenScenario {
       ]
     : [];
 
-  const plan = planJob(
-    spec.job_type,
-    items,
-    drafts,
-    buildPlanSources(ctx.folder_name, ctx, preview),
-  );
+  // `trim_video` is planned on the server (verified in Python test_trim_video.py); the frontend
+  // verifies local validation and adaptation of the server's `OperationPlan` wire payload.
+  const storedScenario = storedById.get(spec.id);
+  const plan =
+    spec.job_type === "trim_video" && storedScenario
+      ? operationPlanToOutcomePlan(goldenServerPlan(storedScenario.expected), items, false)
+      : planJob(
+          spec.job_type as Exclude<JobType, "trim_video">,
+          items,
+          drafts,
+          buildPlanSources(ctx.folder_name, ctx, preview),
+        );
   const ticks: GoldenTick[] = items.map((item, index) => {
     const tick = plan.tick(item, index);
     return {
@@ -2394,7 +2444,13 @@ function evaluateScenario(spec: ScenarioSpec): GoldenScenario {
   };
 }
 
-function buildGoldenDocument(): GoldenJobPlansDocument {
+function loadStoredGolden(): { raw: string; doc: GoldenJobPlansDocument } {
+  const raw = readFileSync(GOLDEN_PATH, "utf8").replace(/\r\n/g, "\n");
+  return { raw, doc: JSON.parse(raw) as GoldenJobPlansDocument };
+}
+
+function buildGoldenDocument(stored: GoldenJobPlansDocument): GoldenJobPlansDocument {
+  const storedById = new Map(stored.scenarios.map((scenario) => [scenario.id, scenario]));
   return {
     schema_version: 1,
     description:
@@ -2402,7 +2458,7 @@ function buildGoldenDocument(): GoldenJobPlansDocument {
     files: FILES,
     file_sets: FILE_SETS,
     comfy_presets: COMFY_PRESETS,
-    scenarios: SCENARIO_SPECS.map(evaluateScenario),
+    scenarios: SCENARIO_SPECS.map((spec) => evaluateScenario(spec, storedById)),
   };
 }
 
@@ -2411,7 +2467,8 @@ function serializeCanonical(doc: GoldenJobPlansDocument): string {
 }
 
 describe("golden job plans", () => {
-  const computed = buildGoldenDocument();
+  const storedGolden = loadStoredGolden();
+  const computed = buildGoldenDocument(storedGolden.doc);
   const computedJson = serializeCanonical(computed);
 
   it("covers all 19 job types with unique scenario ids", () => {
@@ -2444,7 +2501,7 @@ describe("golden job plans", () => {
       const items = FILE_SETS[spec.file_set].map((id) => toGalleryItem(FILES[id], ctx.folder_name));
       const drafts = buildDrafts(spec.job_type, folderPath, items, spec.settings);
       const validationCtx = buildValidationContext(ctx, spec.preview ?? null);
-      const actualError = validateJobDraft(spec.job_type, drafts, validationCtx);
+      const actualError = validateScenarioDraft(spec.job_type, drafts, validationCtx);
       const scenario = computed.scenarios.find((entry) => entry.id === spec.id);
       expect(scenario).toBeDefined();
       const recorded = scenario?.expected.problems ?? [];
@@ -2460,18 +2517,38 @@ describe("golden job plans", () => {
       writeFileSync(GOLDEN_PATH, computedJson, "utf8");
     }
 
-    const storedRaw = readFileSync(GOLDEN_PATH, "utf8").replace(/\r\n/g, "\n");
-    const stored = JSON.parse(storedRaw) as GoldenJobPlansDocument;
-    expect(computed).toEqual(stored);
-    expect(computedJson).toBe(storedRaw);
+    expect(computed).toEqual(storedGolden.doc);
+    expect(computedJson).toBe(storedGolden.raw);
   });
 
-  it("agrees with the live JobSheet component on primary button and footer states", () => {
-    installMockBackend();
-
-    const checkRendered = (scenarioId: string, overrides: Partial<JobSheetProps> = {}) => {
+  it("agrees with the live JobSheet component on primary button and footer states", async () => {
+    const checkRendered = async (scenarioId: string, overrides: Partial<JobSheetProps> = {}) => {
       const scenario = computed.scenarios.find((entry) => entry.id === scenarioId);
       if (!scenario) throw new Error(`Missing scenario ${scenarioId}`);
+      const { fetchMock } = installMockBackend();
+      let planCalls = 0;
+      if (scenario.job_type === "trim_video") {
+        const baseFetch = fetchMock.getMockImplementation();
+        const serverPlan = goldenServerPlan(scenario.expected);
+        vi.stubGlobal(
+          "fetch",
+          vi.fn<typeof fetch>(async (input, init) => {
+            const url = new URL(
+              typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+              "http://localhost",
+            );
+            if (url.pathname === "/api/operations/trim_video/plan") {
+              planCalls += 1;
+              return new Response(JSON.stringify(serverPlan), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
+          }),
+        );
+      }
+
       const folderPath = virtualFolderPath(scenario.input.context.folder_name);
       const items = FILE_SETS[scenario.input.file_set].map((id) =>
         toGalleryItem(FILES[id], scenario.input.context.folder_name),
@@ -2499,28 +2576,87 @@ describe("golden job plans", () => {
       );
 
       const dialog = screen.getByRole("dialog");
-      const button = within(dialog).getByRole("button", {
-        name: scenario.expected.primary_button.label,
-      });
-      expect((button as HTMLButtonElement).disabled).toBe(
-        !scenario.expected.primary_button.enabled,
-      );
-      expect(button.classList.contains("button--danger-solid")).toBe(
-        scenario.expected.primary_button.destructive,
-      );
       const expectedFooterText =
         scenario.expected.problems[0]?.message ?? scenario.expected.footer_summary ?? "";
-      expect(within(dialog).getByText(expectedFooterText)).toBeInTheDocument();
+      await waitFor(() => {
+        const button = within(dialog).getByRole("button", {
+          name: scenario.expected.primary_button.label,
+        });
+        expect((button as HTMLButtonElement).disabled).toBe(
+          !scenario.expected.primary_button.enabled,
+        );
+        expect(button.classList.contains("button--danger-solid")).toBe(
+          scenario.expected.primary_button.destructive,
+        );
+        expect(within(dialog).getByText(expectedFooterText)).toBeInTheDocument();
+      });
+      const expectedPlanCalls =
+        scenario.job_type === "trim_video" &&
+        !scenario.expected.problems.some((problem) => problem.source === "local")
+          ? 1
+          : 0;
+      expect(planCalls).toBe(expectedPlanCalls);
       unmount();
     };
 
-    checkRendered("trim_video/default_5s_mixed");
-    checkRendered("trim_video/long_limit_nothing_to_do");
-    checkRendered("set_captions/clear_single_caption");
-    checkRendered("watermark/queued_after_active_job");
-    checkRendered("strip_metadata/default");
-    checkRendered("batch_rename/default_mixed");
-    checkRendered("batch_rename/invalid_empty_stem");
-    checkRendered("find_duplicates/empty_scope");
+    await checkRendered("trim_video/default_5s_mixed");
+    await checkRendered("trim_video/long_limit_nothing_to_do");
+    await checkRendered("set_captions/clear_single_caption");
+    await checkRendered("watermark/queued_after_active_job");
+    await checkRendered("strip_metadata/default");
+    await checkRendered("batch_rename/default_mixed");
+    await checkRendered("batch_rename/invalid_empty_stem");
+    await checkRendered("find_duplicates/empty_scope");
+  });
+
+  it("refuses out-of-range trim_video settings locally before requesting a server plan", () => {
+    const scenario = computed.scenarios.find(
+      (entry) => entry.id === "trim_video/invalid_max_too_low",
+    );
+    if (!scenario) throw new Error("Missing trim_video/invalid_max_too_low");
+    const { fetchMock } = installMockBackend();
+    const baseFetch = fetchMock.getMockImplementation();
+    let planCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+          "http://localhost",
+        );
+        if (url.pathname === "/api/operations/trim_video/plan") {
+          planCalls += 1;
+        }
+        return baseFetch ? baseFetch(input, init) : new Response("Not found", { status: 404 });
+      }),
+    );
+
+    const folderPath = virtualFolderPath(scenario.input.context.folder_name);
+    const items = FILE_SETS[scenario.input.file_set].map((id) =>
+      toGalleryItem(FILES[id], scenario.input.context.folder_name),
+    );
+    renderWithQueryClient(
+      createElement(JobSheet, {
+        folderPath,
+        folderLabel: scenario.input.context.folder_name,
+        folderItems: items,
+        viewItems: items,
+        selectedItems: [],
+        initialJob: "trim_video",
+        initialSettings: scenario.input.settings,
+        settings: emptyAutomationSettings(folderPath),
+        syspromptApplies: true,
+        hasCaptionBackup: true,
+        startingJobType: null,
+        estimate: () => null,
+        onStartJob: async () => true,
+        onClose: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(scenario.expected.problems[0].message)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /^Run on/ })).toBeDisabled();
+    expect(planCalls).toBe(0);
   });
 });

@@ -43,7 +43,7 @@ const JOB_GROUP_DEFINITIONS = [
   { id: "integrations", label: "Integrations" },
 ] as const;
 
-type JobGroup = (typeof JOB_GROUP_DEFINITIONS)[number]["id"];
+export type JobGroup = (typeof JOB_GROUP_DEFINITIONS)[number]["id"];
 
 interface JobTypeMeta {
   type: JobType;

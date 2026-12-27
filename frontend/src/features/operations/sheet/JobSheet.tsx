@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { planOperation } from "@/entities/operation/api/operations";
 import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/entities/operation/api/startJob";
+import { useOperationCatalog } from "@/entities/operation/operationCatalog";
 import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
 import { visionModelLabel } from "@/entities/service/visionLlm";
 import {
@@ -15,14 +17,15 @@ import {
   ComfyRunSample,
   ComfyShowcaseSample,
   ResizeSample,
-  TrimVideoSample,
   WatermarkSample,
-  type PickedWatermarkPng,
 } from "@/features/operations/sheet/JobFormsGroupB";
-import { JobFormSwitch } from "@/features/operations/sheet/JobFormSwitch";
 import { JobList } from "@/features/operations/sheet/JobList";
 import { JobOutcome } from "@/features/operations/sheet/JobOutcome";
 import { JobServiceLine } from "@/features/operations/sheet/JobSheetPrimitives";
+import {
+  OperationFormHost,
+  OperationSampleHost,
+} from "@/features/operations/sheet/OperationFormHost";
 import type { ServiceState } from "@/features/operations/ServiceStatus";
 import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
 import {
@@ -35,7 +38,12 @@ import {
   resizePreviewOptions,
   restorePreviewOptions,
 } from "@/features/operations/jobPreviews";
-import { parseInput } from "@/entities/operation/comfyInputs";
+import type {
+  DraftContext,
+  OperationDrafts,
+  OperationFormContext,
+  PickedWatermarkPng,
+} from "@/features/operations/defineOperation";
 import {
   JOB_SHEET_META,
   comfyDraftFromSaved,
@@ -44,12 +52,21 @@ import {
   planJob,
   undoKindNote,
   validateJobDraft,
-  type JobDraftMap,
-  type JobOutcomePlan,
+  type LegacyOperationId,
 } from "@/features/operations/jobSheetRegistry";
-import { showcaseBody } from "@/features/operations/showcase";
+import {
+  emptyOutcomePlan,
+  operationPlanToOutcomePlan,
+  type JobOutcomePlan,
+} from "@/features/operations/operationPlan";
+import {
+  OPERATIONS,
+  isOperationId,
+  operationProblem,
+  operationToSettings,
+} from "@/features/operations/registry";
 import { SERVICE_POLL_MS } from "@/entities/service/servicePoll";
-import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
+import { UNKNOWN_THINKING_CHOICES } from "@/entities/service/thinking";
 import type { AutomationSettings } from "@/entities/operation/automationPreferences";
 import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import { folderLeafName } from "@/shared/lib/folderPath";
@@ -70,10 +87,10 @@ import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { SHORTCUTS, matchesShortcut } from "@/shared/lib/shortcuts";
 import type {
-  ComfyInputValue,
   ComfyLora,
   GalleryItem,
   JobType,
+  OperationSettings,
   ReplaceCaptionsPreviewRequest,
 } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
@@ -88,8 +105,8 @@ type ScopeChoice = "selected" | "view" | "folder";
 const LAST_JOB_KEY = "last-job";
 
 function lastUsedJob(): JobType {
-  const stored = readStored(LAST_JOB_KEY) as JobType | null;
-  return stored !== null && Object.hasOwn(JOB_SHEET_META, stored) ? stored : "auto_caption";
+  const stored = readStored(LAST_JOB_KEY);
+  return stored !== null && isOperationId(stored) ? stored : "auto_caption";
 }
 
 const WATERMARK_IMAGE_INFO_KEY = ["watermark-image-info"] as const;
@@ -171,7 +188,7 @@ export function JobSheet({
     return "folder";
   });
 
-  const [initialDrafts] = useState<JobDraftMap>(() => {
+  const [initialDrafts] = useState<OperationDrafts>(() => {
     const base = createInitialJobDrafts(
       settings,
       folderItems,
@@ -186,7 +203,7 @@ export function JobSheet({
     }
     return base;
   });
-  const [drafts, setDrafts] = useState<JobDraftMap>(() => initialDrafts);
+  const [drafts, setDrafts] = useState<OperationDrafts>(() => initialDrafts);
 
   const [pickedPng, setPickedPng] = useState<PickedWatermarkPng | null>(null);
   const [uploadingPng, setUploadingPng] = useState(false);
@@ -200,12 +217,12 @@ export function JobSheet({
   }, []);
 
   const patchDraft = useCallback(
-    <K extends JobType>(jobType: K, patch: Partial<JobDraftMap[K]>) => {
+    <K extends JobType>(jobType: K, patch: Partial<OperationDrafts[K]>) => {
       setSubmitError(null);
       setDrafts((current) => {
         // Switching ComfyUI presets loads that preset's remembered values cleanly.
         if (jobType === "comfy_run" && "preset" in patch) {
-          const nextPreset = (patch as Partial<JobDraftMap["comfy_run"]>).preset;
+          const nextPreset = (patch as Partial<OperationDrafts["comfy_run"]>).preset;
           if (nextPreset && nextPreset !== current.comfy_run.preset) {
             const loaded = comfyDraftFromSaved(settings.comfy_run, nextPreset, folderItems);
             return {
@@ -213,7 +230,7 @@ export function JobSheet({
               comfy_run: {
                 ...current.comfy_run,
                 ...loaded,
-                ...(patch as Partial<JobDraftMap["comfy_run"]>),
+                ...(patch as Partial<OperationDrafts["comfy_run"]>),
                 preset: nextPreset,
               },
             };
@@ -225,9 +242,18 @@ export function JobSheet({
     [folderItems, settings.comfy_run],
   );
 
-  const meta = JOB_SHEET_META[activeJob];
-  const needsVision = meta.needs === "vision";
-  const needsComfy = meta.needs === "comfy";
+  const catalog = useOperationCatalog();
+  const operation = OPERATIONS[activeJob];
+  const catalogEntry = catalog.byId[activeJob];
+  const activeLabel = catalogEntry?.label ?? jobTypeLabelFor(activeJob);
+  const activeNeeds = catalogEntry
+    ? (catalogEntry.needs ?? undefined)
+    : JOB_SHEET_META[activeJob].needs;
+  const activeUndoKind = catalogEntry?.undo_kind ?? JOB_SHEET_META[activeJob].undoKind;
+  const activeUndoNote = catalogEntry?.undo_note ?? undoKindNote(activeUndoKind);
+  const usesServerPlan = Boolean(operation.usesServerPlan);
+  const needsVision = activeNeeds === "vision";
+  const needsComfy = activeNeeds === "comfy";
 
   /* ---------- Scope resolution ---------- */
 
@@ -361,7 +387,7 @@ export function JobSheet({
       ? Boolean(drafts.comfy_showcase.preset) && selectedShowcasePreset === null
       : !embedded && Boolean(drafts.comfy_run.preset) && selectedComfyRunPreset === null);
 
-  const resolvedDrafts = useMemo<JobDraftMap>(
+  const resolvedDrafts = useMemo<OperationDrafts>(
     () => ({
       ...drafts,
       comfy_run:
@@ -449,73 +475,186 @@ export function JobSheet({
     enabled: activeJob === "resize" && activeItems.some((item) => item.has_backup),
   });
 
-  /* ---------- Outcome plan + Live sample ---------- */
+  /* ---------- Draft context, server plan & outcome plan ---------- */
 
-  const plan = useMemo<JobOutcomePlan>(
-    () =>
-      planJob(activeJob, activeItems, resolvedDrafts, {
-        autoCaption: autoCaptionPreviewQuery.data,
-        replace: replaceHasQuery ? replacePreviewQuery.data : undefined,
-        restore: restorePreviewQuery.data,
-        resize: resizePreviewQuery.data,
-        loading: replacePreviewQuery.isFetching || restorePreviewQuery.isFetching,
-        comfyPreset: selectedComfyRunPreset,
-        comfyGenerates: comfyRunGenerating,
-      }),
-    [
-      activeItems,
-      activeJob,
-      autoCaptionPreviewQuery.data,
-      comfyRunGenerating,
-      replaceHasQuery,
-      replacePreviewQuery.data,
-      replacePreviewQuery.isFetching,
-      resizePreviewQuery.data,
-      resolvedDrafts,
-      restorePreviewQuery.data,
-      restorePreviewQuery.isFetching,
-      selectedComfyRunPreset,
-    ],
-  );
-
-  /* ---------- Validation, time estimate & submit ---------- */
-
-  const validationError = useMemo(
-    () =>
-      validateJobDraft(activeJob, resolvedDrafts, {
-        folderName: folderLeafName(folderPath),
-        syspromptReady,
-        rulesReady,
-        hasCaptionBackup,
-        visionReady,
-        visionUnreachable,
-        comfyReady,
-        comfyPreset: selectedComfyRunPreset,
-        comfyEmbedded: Boolean(embedded),
-        comfyGenerating: comfyRunGenerating,
-        comfyPresetMissing,
-        watermarkImageReady,
-        replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
-      }),
-    [
-      activeJob,
+  const draftContext = useMemo<DraftContext>(
+    () => ({
+      saved: settings,
+      thinkingChoices: visionInfo?.thinkingChoices ?? UNKNOWN_THINKING_CHOICES,
+      folderItems,
+      comfyPreset: selectedComfyRunPreset,
+      comfyEmbedded: embedded,
+      comfyGenerating: comfyRunGenerating,
       comfyPresetMissing,
-      comfyReady,
+      showcasePreset: selectedShowcasePreset,
+      watermarkImageReady,
+    }),
+    [
+      comfyPresetMissing,
       comfyRunGenerating,
       embedded,
-      folderPath,
-      hasCaptionBackup,
-      replaceHasQuery,
-      replacePreviewQuery.data?.error,
-      resolvedDrafts,
-      rulesReady,
+      folderItems,
       selectedComfyRunPreset,
-      syspromptReady,
-      visionReady,
-      visionUnreachable,
+      selectedShowcasePreset,
+      settings,
+      visionInfo?.thinkingChoices,
       watermarkImageReady,
     ],
   );
+
+  const localProblem = useMemo(
+    () => (usesServerPlan ? operationProblem(activeJob, resolvedDrafts, draftContext) : null),
+    [activeJob, draftContext, resolvedDrafts, usesServerPlan],
+  );
+
+  const serverPlanSettings = useMemo(
+    () =>
+      usesServerPlan && localProblem === null
+        ? operationToSettings(activeJob, resolvedDrafts, draftContext)
+        : null,
+    [activeJob, draftContext, localProblem, resolvedDrafts, usesServerPlan],
+  );
+
+  // Scoped plan requests include audio so the server classifies skipped audio in its legend.
+  const serverPlanPaths = useMemo<string[] | undefined>(() => {
+    if (pinnedPaths) return [...pinnedPaths];
+    if (effectiveScope === "folder") return undefined;
+    return activeItems.map((item) => item.path);
+  }, [activeItems, effectiveScope, pinnedPaths]);
+
+  const serverPlanHasScope = effectiveScope === "folder" || activeItems.length > 0;
+  const serverPlanEnabled = Boolean(
+    usesServerPlan && localProblem === null && serverPlanSettings !== null && serverPlanHasScope,
+  );
+
+  const serverPlanQuery = useQuery({
+    queryKey: [
+      "operations",
+      "plan",
+      activeJob,
+      folderPath,
+      serverPlanPaths ?? null,
+      serverPlanSettings,
+    ] as const,
+    queryFn: ({ signal }) =>
+      planOperation(
+        activeJob,
+        folderPath,
+        serverPlanSettings as OperationSettings[typeof activeJob],
+        serverPlanPaths,
+        signal,
+      ),
+    enabled: serverPlanEnabled,
+    staleTime: 0,
+    placeholderData: (previousData, previousQuery) => {
+      const prevKey = previousQuery?.queryKey;
+      if (
+        Array.isArray(prevKey) &&
+        prevKey[0] === "operations" &&
+        prevKey[1] === "plan" &&
+        prevKey[2] === activeJob &&
+        prevKey[3] === folderPath
+      ) {
+        return previousData;
+      }
+      return undefined;
+    },
+  });
+
+  const plan = useMemo<JobOutcomePlan>(() => {
+    if (usesServerPlan) {
+      if (!serverPlanHasScope) return emptyOutcomePlan(false);
+      if (serverPlanQuery.data) {
+        return operationPlanToOutcomePlan(
+          serverPlanQuery.data,
+          activeItems,
+          serverPlanQuery.isFetching,
+        );
+      }
+      return emptyOutcomePlan(serverPlanEnabled && serverPlanQuery.isPending);
+    }
+    return planJob(activeJob as LegacyOperationId, activeItems, resolvedDrafts, {
+      autoCaption: autoCaptionPreviewQuery.data,
+      replace: replaceHasQuery ? replacePreviewQuery.data : undefined,
+      restore: restorePreviewQuery.data,
+      resize: resizePreviewQuery.data,
+      loading: replacePreviewQuery.isFetching || restorePreviewQuery.isFetching,
+      comfyPreset: selectedComfyRunPreset,
+      comfyGenerates: comfyRunGenerating,
+    });
+  }, [
+    activeItems,
+    activeJob,
+    autoCaptionPreviewQuery.data,
+    comfyRunGenerating,
+    replaceHasQuery,
+    replacePreviewQuery.data,
+    replacePreviewQuery.isFetching,
+    resizePreviewQuery.data,
+    resolvedDrafts,
+    restorePreviewQuery.data,
+    restorePreviewQuery.isFetching,
+    selectedComfyRunPreset,
+    serverPlanEnabled,
+    serverPlanHasScope,
+    serverPlanQuery.data,
+    serverPlanQuery.isFetching,
+    serverPlanQuery.isPending,
+    usesServerPlan,
+  ]);
+
+  /* ---------- Validation, time estimate & submit ---------- */
+
+  const serverPlanData = serverPlanQuery.data;
+  const serverPlanProblem = serverPlanData?.problem ?? null;
+  const serverPlanErrorMessage =
+    serverPlanEnabled && serverPlanQuery.isError && !serverPlanQuery.isFetching
+      ? formatApiError(serverPlanQuery.error)
+      : null;
+
+  const validationError = useMemo(() => {
+    if (usesServerPlan) {
+      if (localProblem !== null) return localProblem;
+      if (serverPlanProblem) return serverPlanProblem;
+      return serverPlanErrorMessage;
+    }
+    return validateJobDraft(activeJob as LegacyOperationId, resolvedDrafts, {
+      folderName: folderLeafName(folderPath),
+      syspromptReady,
+      rulesReady,
+      hasCaptionBackup,
+      visionReady,
+      visionUnreachable,
+      comfyReady,
+      comfyPreset: selectedComfyRunPreset,
+      comfyEmbedded: Boolean(embedded),
+      comfyGenerating: comfyRunGenerating,
+      comfyPresetMissing,
+      watermarkImageReady,
+      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
+    });
+  }, [
+    activeJob,
+    comfyPresetMissing,
+    comfyReady,
+    comfyRunGenerating,
+    embedded,
+    folderPath,
+    hasCaptionBackup,
+    localProblem,
+    replaceHasQuery,
+    replacePreviewQuery.data?.error,
+    resolvedDrafts,
+    rulesReady,
+    selectedComfyRunPreset,
+    serverPlanErrorMessage,
+    serverPlanProblem,
+    syspromptReady,
+    usesServerPlan,
+    visionReady,
+    visionUnreachable,
+    watermarkImageReady,
+  ]);
 
   const busy = startingJobType === activeJob || uploadingPng;
   const allowRestoreOnError =
@@ -576,177 +715,35 @@ export function JobSheet({
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
     setSubmitError(null);
-    const choices = visionInfo?.thinkingChoices ?? UNKNOWN_THINKING_CHOICES;
 
-    let body: JobStartBody = {};
     let paths: string[] | undefined = activePaths;
 
-    switch (activeJob) {
-      case "auto_caption": {
-        const v = resolvedDrafts.auto_caption;
-        body = {
-          ...v,
-          thinking: supportedThinking(v.thinking, choices),
-        };
-        break;
+    if (activeJob === "watermark" && resolvedDrafts.watermark.image_enabled && pickedPng) {
+      setUploadingPng(true);
+      try {
+        const uploaded = await uploadWatermarkImage(pickedPng.file);
+        queryClient.setQueryData(WATERMARK_IMAGE_INFO_KEY, uploaded);
+      } catch (err) {
+        setSubmitError(formatApiError(err));
+        setUploadingPng(false);
+        return;
       }
-      case "set_captions": {
-        const v = resolvedDrafts.set_captions;
-        body = {
-          caption: v.caption,
-          overwrite: Boolean(v.overwrite),
-          caption_format: v.caption_format,
-        };
-        break;
-      }
-      case "replace_captions": {
-        const v = resolvedDrafts.replace_captions;
-        body = {
-          mode: v.mode,
-          search: v.search,
-          replacement: v.replacement,
-          use_regex: v.use_regex,
-          case_sensitive: v.case_sensitive,
-          backup: v.backup ?? true,
-        };
-        break;
-      }
-      case "edit_captions": {
-        const v = resolvedDrafts.edit_captions;
-        body = {
-          ...v,
-          thinking: supportedThinking(v.thinking, choices),
-          instruction: v.instruction.trim(),
-          backup: v.backup ?? true,
-        };
-        break;
-      }
-      case "check_caption_rules":
-      case "strip_metadata":
-      case "backup_captions":
-      case "restore_captions":
-        body = {};
-        break;
-      case "verify_captions": {
-        const v = resolvedDrafts.verify_captions;
-        body = {
-          ...v,
-          thinking: supportedThinking(v.thinking, choices),
-        };
-        break;
-      }
-      case "find_duplicates":
-        body = { threshold: resolvedDrafts.find_duplicates.threshold };
-        break;
-      case "check_quality":
-        body = { ...resolvedDrafts.check_quality };
-        break;
-      case "auto_adjust": {
-        const v = resolvedDrafts.auto_adjust;
-        body = {
-          replace_adjustments: !v.reset_adjustments && v.replace_adjustments,
-          reset_adjustments: v.reset_adjustments,
-        };
-        break;
-      }
-      case "resize": {
-        const v = resolvedDrafts.resize;
-        body = v.reset_size
-          ? {
-              megapixels: settings.resize.megapixels,
-              multiple: settings.resize.multiple,
-              mode: settings.resize.mode,
-              frame_rate: settings.resize.frame_rate ?? null,
-              reset_size: true,
-            }
-          : { ...v, reset_size: false };
-        break;
-      }
-      case "trim_video": {
-        const v = resolvedDrafts.trim_video;
-        body = v.reset_trim
-          ? {
-              max_seconds: settings.trim_video.max_seconds,
-              keep: settings.trim_video.keep,
-              reset_trim: true,
-            }
-          : { ...v, reset_trim: false };
-        break;
-      }
-      case "split_video": {
-        const v = resolvedDrafts.split_video;
-        body = {
-          ...v,
-          longest_seconds:
-            v.mode === "scenes" ? v.longest_seconds : settings.split_video.longest_seconds,
-          interval_seconds:
-            v.mode === "interval" ? v.interval_seconds : settings.split_video.interval_seconds,
-        };
-        break;
-      }
-      case "watermark": {
-        const v = resolvedDrafts.watermark;
-        if (v.image_enabled && pickedPng) {
-          setUploadingPng(true);
-          try {
-            const uploaded = await uploadWatermarkImage(pickedPng.file);
-            queryClient.setQueryData(WATERMARK_IMAGE_INFO_KEY, uploaded);
-          } catch (err) {
-            setSubmitError(formatApiError(err));
-            setUploadingPng(false);
-            return;
-          }
-          setUploadingPng(false);
-        }
-        body = { ...v, text: v.text.trim() };
-        break;
-      }
-      case "batch_rename": {
-        const v = resolvedDrafts.batch_rename;
-        body = { stem: v.stem.trim(), start_number: v.start_number };
-        break;
-      }
-      case "comfy_run": {
-        const v = resolvedDrafts.comfy_run;
-        const parsedInputs: Record<string, ComfyInputValue> = {};
-        if (selectedComfyRunPreset) {
-          for (const input of selectedComfyRunPreset.inputs) {
-            const parsed = parseInput(input, v.inputs[input.name] ?? "");
-            if (parsed !== null && parsed !== undefined) parsedInputs[input.name] = parsed;
-          }
-        }
-        const parsedSeed =
-          v.seed.trim() && /^\d+$/.test(v.seed.trim()) ? Number(v.seed.trim()) : null;
-        if (comfyRunGenerating) {
-          paths = undefined;
-        } else {
-          const eligible = jobEligibleItems(activeItems);
-          const loadable = eligible.filter((item) =>
-            comfyPresetLoads(selectedComfyRunPreset, item),
-          );
-          if (loadable.length < eligible.length) paths = loadable.map((item) => item.path);
-        }
-        body = {
-          preset: embedded ? "" : v.preset,
-          ...(embedded && { source: { path: embedded.mediaPath, node_id: embedded.nodeId } }),
-          seed: parsedSeed,
-          prompt_text: v.prompt_text,
-          inputs: parsedInputs,
-          overwrite_candidates: v.overwrite_candidates,
-          mode: comfyRunGenerating ? "generate" : "edit",
-          start_path: comfyRunGenerating ? v.start_path : null,
-          count: v.count,
-          name_prefix: v.name_prefix.trim(),
-          caption_from_prompt: v.caption_from_prompt,
-        };
-        break;
-      }
-      case "comfy_showcase": {
-        paths = undefined;
-        body = showcaseBody(resolvedDrafts.comfy_showcase, selectedShowcasePreset);
-        break;
-      }
+      setUploadingPng(false);
     }
+
+    if (activeJob === "comfy_run") {
+      if (comfyRunGenerating) {
+        paths = undefined;
+      } else {
+        const eligible = jobEligibleItems(activeItems);
+        const loadable = eligible.filter((item) => comfyPresetLoads(selectedComfyRunPreset, item));
+        if (loadable.length < eligible.length) paths = loadable.map((item) => item.path);
+      }
+    } else if (activeJob === "comfy_showcase") {
+      paths = undefined;
+    }
+
+    const body = operationToSettings(activeJob, resolvedDrafts, draftContext) as JobStartBody;
 
     writeStored(LAST_JOB_KEY, activeJob);
     const accepted = await onStartJob(activeJob, body, paths);
@@ -757,24 +754,29 @@ export function JobSheet({
     activePaths,
     canSubmit,
     comfyRunGenerating,
-    embedded,
+    draftContext,
     onClose,
     onStartJob,
     pickedPng,
     queryClient,
     resolvedDrafts,
     selectedComfyRunPreset,
-    selectedShowcasePreset,
-    settings.resize,
-    settings.split_video,
-    settings.trim_video,
-    visionInfo?.thinkingChoices,
   ]);
 
   /* ---------- Right-column sample ---------- */
 
   let sample: ReactNode = null;
-  if (activeJob === "auto_caption" && plan.actionCount > 0) {
+  if (operation.Sample) {
+    if (plan.actionCount > 0) {
+      sample = (
+        <OperationSampleHost
+          id={activeJob}
+          drafts={resolvedDrafts}
+          activeItems={plan.activeItems}
+        />
+      );
+    }
+  } else if (activeJob === "auto_caption" && plan.actionCount > 0) {
     sample = <AutoCaptionSample activeItems={plan.activeItems} />;
   } else if (activeJob === "replace_captions" && plan.actionCount > 0) {
     sample = <ReplaceCaptionsSample preview={replacePreviewQuery.data} />;
@@ -804,8 +806,6 @@ export function JobSheet({
         sources={resizePreviewQuery.data?.sources}
       />
     );
-  } else if (activeJob === "trim_video" && plan.actionCount > 0) {
-    sample = <TrimVideoSample activeItems={plan.activeItems} value={resolvedDrafts.trim_video} />;
   } else if (activeJob === "watermark" && plan.actionCount > 0) {
     sample = (
       <WatermarkSample
@@ -891,6 +891,66 @@ export function JobSheet({
     void discard.request(onClose);
   }, [discard, onClose]);
 
+  const formContext = useMemo<OperationFormContext>(
+    () => ({
+      folderPath,
+      folderItems,
+      scopeItemCount: jobEligibleItems(activeItems).length,
+      visionInfo,
+      visionReady,
+      syspromptReady,
+      syspromptPath: syspromptFile?.state.relative_path ?? null,
+      rulesReady,
+      rulesText: rulesFile?.text ?? null,
+      rulesPath: rulesFile?.state.relative_path ?? null,
+      hasCaptionBackup,
+      backupPreview: restorePreviewQuery.data,
+      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
+      watermarkStoredImage: watermarkInfoQuery.data,
+      pickedPng,
+      onPickPng: handlePickPng,
+      onClearPickedPng: handleClearPickedPng,
+      comfyPresets: allComfyPresets,
+      selectedComfyPreset: selectedComfyRunPreset,
+      comfyPresetMissing,
+      embedded,
+      showcaseLoras,
+      onOpenInstructions: onOpenInstructions
+        ? (kind) => {
+            onClose();
+            onOpenInstructions(kind);
+          }
+        : undefined,
+    }),
+    [
+      activeItems,
+      allComfyPresets,
+      comfyPresetMissing,
+      embedded,
+      folderItems,
+      folderPath,
+      handleClearPickedPng,
+      handlePickPng,
+      hasCaptionBackup,
+      onClose,
+      onOpenInstructions,
+      pickedPng,
+      replaceHasQuery,
+      replacePreviewQuery.data?.error,
+      restorePreviewQuery.data,
+      rulesFile?.state.relative_path,
+      rulesFile?.text,
+      rulesReady,
+      selectedComfyRunPreset,
+      showcaseLoras,
+      syspromptFile?.state.relative_path,
+      syspromptReady,
+      visionInfo,
+      visionReady,
+      watermarkInfoQuery.data,
+    ],
+  );
+
   const footerError = submitError ?? validationError;
   const serviceLabel = needsVision
     ? (visionInfo ? visionModelLabel(visionInfo) : "") || "Vision server"
@@ -918,7 +978,7 @@ export function JobSheet({
       >
         <header className="job-sheet__header">
           <h2 id={titleId} className="job-sheet__title">
-            {picking ? "Run a job" : jobTypeLabelFor(activeJob)}
+            {picking ? "Run a job" : activeLabel}
           </h2>
           <div className="job-sheet__header-actions">
             {!picking && !embedded && (
@@ -944,6 +1004,7 @@ export function JobSheet({
               value={activeJob}
               filter={filter}
               onFilterChange={setFilter}
+              catalogById={catalog.byId}
               onPick={(next) => {
                 setActiveJob(next);
                 setSubmitError(null);
@@ -953,8 +1014,8 @@ export function JobSheet({
 
           <div className="job-sheet__main">
             <div className="job-sheet__head">
-              <h3 className="job-sheet__job-name">{jobTypeLabelFor(activeJob)}</h3>
-              <p className="job-sheet__desc">{meta.description}</p>
+              <h3 className="job-sheet__job-name">{activeLabel}</h3>
+              <p className="job-sheet__desc">{operation.description}</p>
             </div>
 
             <div className="job-sheet__scope">
@@ -985,7 +1046,7 @@ export function JobSheet({
             </div>
 
             <div className="job-sheet__form">
-              {meta.needs && (
+              {activeNeeds && (
                 <JobServiceLine
                   state={needsVision ? visionServiceState : comfyServiceState}
                   label={serviceLabel}
@@ -1005,43 +1066,12 @@ export function JobSheet({
                 />
               )}
 
-              <JobFormSwitch
-                jobType={activeJob}
+              <OperationFormHost
+                id={activeJob}
                 drafts={resolvedDrafts}
                 onPatchDraft={patchDraft}
-                folderPath={folderPath}
-                folderItems={folderItems}
-                scopeItemCount={jobEligibleItems(activeItems).length}
-                visionInfo={visionInfo}
-                visionReady={visionReady}
-                syspromptReady={syspromptReady}
-                syspromptPath={syspromptFile?.state.relative_path ?? null}
-                rulesReady={rulesReady}
-                rulesText={rulesFile?.text ?? null}
-                rulesPath={rulesFile?.state.relative_path ?? null}
-                hasCaptionBackup={hasCaptionBackup}
-                backupPreview={restorePreviewQuery.data}
-                replacePreviewError={
-                  replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null
-                }
-                watermarkStoredImage={watermarkInfoQuery.data}
-                pickedPng={pickedPng}
-                onPickPng={handlePickPng}
-                onClearPickedPng={handleClearPickedPng}
-                comfyPresets={allComfyPresets}
-                selectedComfyPreset={selectedComfyRunPreset}
-                comfyPresetMissing={comfyPresetMissing}
-                embedded={embedded}
-                showcaseLoras={showcaseLoras}
                 disabled={busy}
-                onOpenInstructions={
-                  onOpenInstructions
-                    ? (kind) => {
-                        onClose();
-                        onOpenInstructions(kind);
-                      }
-                    : undefined
-                }
+                context={formContext}
               />
             </div>
           </div>
@@ -1067,8 +1097,10 @@ export function JobSheet({
                         ? `Creates ${pluralFiles(plan.makes)}`
                         : `Ready for ${pluralFiles(plan.actionCount)}`}
                 </b>
-                <span className="job-sheet__est-sub">{undoKindNote(meta.undoKind)}</span>
+                <span className="job-sheet__est-sub">{activeUndoNote}</span>
               </>
+            ) : usesServerPlan && serverPlanEnabled && serverPlanQuery.isPending ? (
+              <span className="job-sheet__est-sub">Checking files...</span>
             ) : (
               <span className="job-sheet__est-sub">Nothing to do for these files.</span>
             )}
@@ -1078,7 +1110,7 @@ export function JobSheet({
             Cancel
           </Button>
           <Button
-            variant={meta.undoKind === "irreversible" ? "danger-solid" : "primary"}
+            variant={activeUndoKind === "irreversible" ? "danger-solid" : "primary"}
             className="job-sheet__run-btn"
             shortcut={SHORTCUTS.runJob}
             busy={busy}
