@@ -21,9 +21,11 @@ from dataforge.assets.probe.scene_detect import (
 )
 from dataforge.assets.probe.video_frames import VideoFrames, read_video_frames
 from dataforge.assets.wire import SceneSensitivity
+from dataforge.engine.outcome import OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.editing.constants import CLIPS_DIR_NAME
+from dataforge.modules.editing.messages import ffmpeg_job_error_message
 from dataforge.modules.editing.video import AAC_OUTPUT_ARGS, H264_OUTPUT_ARGS
 from dataforge.modules.editing.wire import SplitVideoJobSettings
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
@@ -361,3 +363,25 @@ def run_split_video_job(
             "ffmpeg_error",
         ),
     )
+
+
+def split_video_error_message(stats: dict[str, int]) -> str | None:
+    return ffmpeg_job_error_message(
+        stats,
+        "split",
+        kept_one=" Its earlier clips were kept.",
+        kept_many=" Their earlier clips were kept.",
+    )
+
+
+def _no_clips_warning(count: int) -> str | None:
+    if count == 0:
+        return None
+    if count == 1:
+        return "1 video had no piece as long as the shortest clip, so it gave no clips."
+    return f"{count} videos had no piece as long as the shortest clip, so they gave no clips."
+
+
+OUTCOME_RULES = OutcomeRules(
+    warning_rules=(("skipped", _no_clips_warning),),
+)

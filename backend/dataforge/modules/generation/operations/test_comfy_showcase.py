@@ -8,9 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import httpx
 
-from dataforge.engine.messages import comfy_showcase_error_message
 from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
-from dataforge.modules.generation.operations.comfy_showcase import run_comfy_showcase_job
+from dataforge.modules.generation.operations.comfy_showcase import (
+    comfy_showcase_error_message,
+    run_comfy_showcase_job,
+)
 from dataforge.modules.generation.operations.test_generate import (
     PLAIN_WORKFLOW,
     Workspace,

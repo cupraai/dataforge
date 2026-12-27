@@ -9,6 +9,8 @@ from dataforge.assets.constants import (
     CAPTION_SIDECAR_EXTENSIONS,
     MEDIA_EXTENSIONS,
 )
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES, OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.batch import run_caption_job
@@ -290,3 +292,39 @@ def run_restore_captions_job(
         should_cancel=should_cancel,
         processed_stat_keys=("success", "orphaned", "busy", "write_error"),
     )
+
+
+def backup_captions_error_message(stats: dict[str, int]) -> str | None:
+    write_errors = count_stats(stats, "write_error")
+    if write_errors == 0:
+        return None
+    return plural_message(
+        write_errors,
+        "Failed to back up the caption for 1 file.",
+        "Failed to back up captions for {n} files.",
+    )
+
+
+def restore_captions_error_message(stats: dict[str, int]) -> str | None:
+    write_errors = count_stats(stats, "write_error", "busy")
+    if write_errors == 0:
+        return None
+    return plural_message(
+        write_errors,
+        "Failed to restore 1 caption file.",
+        "Failed to restore {n} caption files.",
+    )
+
+
+def _orphaned_backup_warning(count: int) -> str | None:
+    if count == 0:
+        return None
+    if count == 1:
+        return "1 backed up caption had no matching media file and was skipped."
+    return f"{count} backed up captions had no matching media file and were skipped."
+
+
+BACKUP_OUTCOME_RULES = NO_WARNING_OUTCOME_RULES
+RESTORE_OUTCOME_RULES = OutcomeRules(
+    warning_rules=(("orphaned", _orphaned_backup_warning),),
+)

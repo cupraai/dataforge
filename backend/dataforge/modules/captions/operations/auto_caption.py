@@ -8,6 +8,8 @@ from typing import get_args
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import NO_CAPTION_WARNING, OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.batch import run_caption_job
@@ -618,3 +620,59 @@ def run_auto_caption_job(
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
         )
+
+
+def _auto_caption_server_message(count: int) -> str:
+    return plural_message(
+        count,
+        "Failed auto-caption for 1 file. Check that the local model server is running.",
+        "Failed auto-caption for {n} files. Check that the local model server is running.",
+    )
+
+
+def auto_caption_failure_message(stats: dict[str, int]) -> str | None:
+    """Decode failures never reached the model server; bad replies came from a running one."""
+    api_errors = count_stats(stats, "api_error")
+    if api_errors:
+        return _auto_caption_server_message(api_errors)
+
+    media_errors = count_stats(stats, "read_error", "frame_error")
+    if media_errors:
+        return plural_message(
+            media_errors,
+            "Failed auto-caption for 1 file. It could not be read or decoded into frames.",
+            "Failed auto-caption for {n} files. They could not be read or decoded into frames.",
+        )
+
+    reply_errors = count_stats(stats, "parse_error", "too_short")
+    if reply_errors:
+        return plural_message(
+            reply_errors,
+            "Failed auto-caption for 1 file. The model's reply was too short or not in the "
+            "requested format, so its caption was left unchanged.",
+            "Failed auto-caption for {n} files. The model's replies were too short or not in the "
+            "requested format, so their captions were left unchanged.",
+        )
+
+    write_errors = count_stats(stats, "write_error", "busy")
+    if write_errors == 0:
+        return None
+    return plural_message(
+        write_errors,
+        "Failed auto-caption for 1 file. Its caption could not be written.",
+        "Failed auto-caption for {n} files. Their captions could not be written.",
+    )
+
+
+def _no_audio_warning(count: int) -> str | None:
+    if count == 0:
+        return None
+    if count == 1:
+        return "1 video had no audio track and was captioned without it."
+    return f"{count} videos had no audio track and were captioned without them."
+
+
+OUTCOME_RULES = OutcomeRules(
+    failure_keys=("api_error", "read_error", "frame_error", "parse_error", "too_short"),
+    warning_rules=(NO_CAPTION_WARNING, ("audio_error", _no_audio_warning)),
+)

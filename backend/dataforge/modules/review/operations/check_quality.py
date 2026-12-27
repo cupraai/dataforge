@@ -9,6 +9,8 @@ import numpy as np
 
 from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from dataforge.assets.probe.video_frames import read_video_frames
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.review.quality_checks import (
@@ -144,3 +146,26 @@ def run_check_quality_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
     )
+
+
+def check_quality_error_message(stats: dict[str, int]) -> str | None:
+    """Flagged files are the job's result, never a failure."""
+    write_errors = count_stats(stats, "write_error")
+    if write_errors:
+        return plural_message(
+            write_errors,
+            "Failed to save the quality findings for 1 file.",
+            "Failed to save the quality findings for {n} files.",
+        )
+
+    read_errors = count_stats(stats, "read_error")
+    if read_errors == 0:
+        return None
+    return plural_message(
+        read_errors,
+        "Failed to check 1 file. It could not be opened.",
+        "Failed to check {n} files. They could not be opened.",
+    )
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

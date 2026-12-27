@@ -15,7 +15,6 @@ from PIL import Image
 
 from dataforge.assets.constants import VIDEO_KEYFRAME_COUNT
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames
-from dataforge.engine.messages import auto_caption_failure_message
 from dataforge.modules.captions.model_media import load_media_images
 from dataforge.modules.captions.operations.auto_caption import (
     AUDIO_OBJECTIVE_SENTENCE,
@@ -23,6 +22,7 @@ from dataforge.modules.captions.operations.auto_caption import (
     MOTION_OBJECTIVE_SENTENCE,
     CaptionPrompts,
     _build_user_text,
+    auto_caption_failure_message,
     build_system_prompt,
     complete_caption,
     list_auto_caption_media,

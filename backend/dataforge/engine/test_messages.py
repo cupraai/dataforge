@@ -3,13 +3,13 @@ from __future__ import annotations
 import unittest
 
 from dataforge.engine.manager import JOB_SPECS, Job
-from dataforge.engine.messages import (
-    auto_caption_failure_message,
+from dataforge.modules.captions.operations.auto_caption import auto_caption_failure_message
+from dataforge.modules.captions.operations.check_caption_rules import (
     check_caption_rules_error_message,
-    edit_captions_failure_message,
-    verify_captions_failure_message,
-    watermark_error_message,
 )
+from dataforge.modules.captions.operations.edit_captions import edit_captions_failure_message
+from dataforge.modules.captions.operations.verify_captions import verify_captions_failure_message
+from dataforge.modules.editing.operations.watermark import watermark_error_message
 from dataforge.platform.model_server.settings import get_openai_model
 
 

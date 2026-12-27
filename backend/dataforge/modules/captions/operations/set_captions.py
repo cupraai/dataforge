@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.batch import run_caption_job
@@ -116,3 +118,24 @@ def run_set_captions_job(
             CAPTION_CHANGED_STATUS,
         ),
     )
+
+
+def set_captions_error_message(stats: dict[str, int]) -> str | None:
+    write_errors = count_stats(stats, "write_error")
+    if write_errors:
+        return plural_message(
+            write_errors,
+            "Failed to write caption for 1 file.",
+            "Failed to write caption for {n} files.",
+        )
+    read_errors = count_stats(stats, "read_error")
+    if read_errors:
+        return plural_message(
+            read_errors,
+            "Left 1 caption unchanged because it could not be read.",
+            "Left {n} captions unchanged because they could not be read.",
+        )
+    return None
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

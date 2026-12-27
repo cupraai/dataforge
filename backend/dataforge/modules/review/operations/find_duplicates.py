@@ -9,6 +9,8 @@ from PIL import Image
 
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import extract_video_keyframes, load_image_rgb, media_kind_for
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.review.duplicates import (
@@ -226,3 +228,25 @@ def run_find_duplicates_job(
     stats["duplicate"] = len(findings)
     stats["group"] = len(groups)
     return result
+
+
+def find_duplicates_error_message(stats: dict[str, int]) -> str | None:
+    write_errors = count_stats(stats, "write_error")
+    if write_errors:
+        return plural_message(
+            write_errors,
+            "Failed to flag 1 file as a duplicate.",
+            "Failed to flag {n} files as duplicates.",
+        )
+
+    read_errors = count_stats(stats, "read_error")
+    if read_errors == 0:
+        return None
+    return plural_message(
+        read_errors,
+        "1 file could not be read and was left out of the comparison.",
+        "{n} files could not be read and were left out of the comparison.",
+    )
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

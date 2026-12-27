@@ -14,6 +14,8 @@ from typing import Any
 import httpx
 
 from dataforge.assets.numbered_files import NameConflict, sweep_temporary_files
+from dataforge.engine.messages import count_stats
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.modules.generation.generator import (
     PROCESSED_STAT_KEYS,
@@ -23,6 +25,7 @@ from dataforge.modules.generation.generator import (
     caption_text_for,
 )
 from dataforge.modules.generation.loras import describe_lora
+from dataforge.modules.generation.operations.comfy_run import comfy_generate_error_message
 from dataforge.modules.generation.showcase_plan import (
     ShowcaseEntry,
     ShowcasePlan,
@@ -318,3 +321,12 @@ def run_comfy_showcase_job(
         "stats": stats,
         "results": showcase.results,
     }
+
+
+def comfy_showcase_error_message(stats: dict[str, int]) -> str | None:
+    """A failed sheet leaves every result it would have shown."""
+    sheet = "The showcase sheet could not be made." if count_stats(stats, "sheet_error") else None
+    return " ".join(filter(None, (comfy_generate_error_message(stats), sheet))) or None
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

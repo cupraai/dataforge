@@ -11,6 +11,8 @@ from dataforge.assets.claims import claim, is_claimed
 from dataforge.assets.companions import media_group_paths
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.rename import RENAME_TEMP_PREFIX, check_rename_conflicts, rename_media_group
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.platform.files.paths import is_plain_filename, resolve_path
@@ -392,3 +394,21 @@ def _rename_planned(
         "stats": stats,
         "results": file_results,
     }
+
+
+def rename_media_error_message(stats: dict[str, int]) -> str | None:
+    rename_errors = count_stats(stats, "rename_error")
+    if rename_errors == 0:
+        return None
+    return plural_message(
+        rename_errors,
+        "Failed to rename 1 file. "
+        "A target filename may already exist (including sidecar), "
+        "or the file could not be moved due to permissions or other OS error.",
+        "Failed to rename {n} files. "
+        "Some target filenames may already exist (including sidecars), "
+        "or files could not be moved due to permissions or other OS error.",
+    )
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

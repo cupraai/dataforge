@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import ProgressCallback, ShouldCancel
 from dataforge.modules.generation.operations.generate import (
     run_comfy_generate_job,
@@ -136,3 +138,57 @@ def run_comfy_run_job(
         overwrite_candidates=overwrite_candidates,
         selected_paths=selected_paths,
     )
+
+
+def comfy_process_error_message(stats: dict[str, int]) -> str | None:
+    """Read/write failures never reached the graph."""
+    comfy_errors = count_stats(stats, "comfy_error")
+    read_errors = count_stats(stats, "read_error")
+    error_count = count_stats(stats, "comfy_error", "read_error", "write_error", "busy")
+    if error_count == 0:
+        return None
+
+    if comfy_errors == error_count:
+        return plural_message(
+            comfy_errors,
+            "ComfyUI could not process 1 file. Check that it is running and that the "
+            "preset's nodes can read it.",
+            "ComfyUI could not process {n} files. Check that it is running and "
+            "that the preset's nodes can read them.",
+        )
+    if read_errors == error_count:
+        return plural_message(
+            read_errors,
+            "1 file could not be read, so it was never sent to ComfyUI.",
+            "{n} files could not be read, so they were never sent to ComfyUI.",
+        )
+    return plural_message(
+        error_count,
+        "Failed to stage 1 file. The original was not changed.",
+        "Failed to stage {n} files. The originals were not changed.",
+    )
+
+
+def comfy_generate_error_message(stats: dict[str, int]) -> str | None:
+    """Per run: one run of a batch preset writes several files."""
+    comfy_errors = count_stats(stats, "comfy_error")
+    error_count = count_stats(stats, "comfy_error", "write_error")
+    if error_count == 0:
+        return None
+
+    if comfy_errors == error_count:
+        return plural_message(
+            comfy_errors,
+            "ComfyUI could not finish 1 generation. Check that it is running and that the "
+            "preset's models are installed.",
+            "ComfyUI could not finish {n} generations. Check that it is running and that the "
+            "preset's models are installed.",
+        )
+    return plural_message(
+        error_count,
+        "1 generation could not be saved. Files already written by it were kept.",
+        "{n} generations could not be saved. Files already written by them were kept.",
+    )
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

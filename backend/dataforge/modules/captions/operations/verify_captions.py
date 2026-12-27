@@ -8,6 +8,8 @@ from pathlib import Path
 
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.constants import MAX_ISSUE_FIXES
@@ -19,6 +21,7 @@ from dataforge.modules.captions.files import (
     save_issue_findings,
 )
 from dataforge.modules.captions.ideogram import ideogram_outline, is_ideogram_caption
+from dataforge.modules.captions.messages import model_server_hint
 from dataforge.modules.captions.model_media import (
     MediaLoadError,
     keyframe_sentence,
@@ -497,3 +500,55 @@ def run_verify_captions_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
         )
+
+
+def verify_captions_failure_message(stats: dict[str, int]) -> str | None:
+    api_errors = count_stats(stats, "api_error")
+    parse_errors = count_stats(stats, "parse_error")
+    read_errors = count_stats(stats, "read_error")
+    frame_errors = count_stats(stats, "frame_error")
+    if api_errors + parse_errors + read_errors + frame_errors == 0:
+        return None
+
+    parts = [
+        plural_message(count, one, many)
+        for count, one, many in (
+            (
+                parse_errors,
+                "1 file had a model response that was not valid JSON",
+                "{n} files had model responses that were not valid JSON",
+            ),
+            (
+                api_errors,
+                "1 file failed its model request or returned no content",
+                "{n} files failed their model requests or returned no content",
+            ),
+            (read_errors, "1 file could not be read", "{n} files could not be read"),
+            (
+                frame_errors,
+                "1 video could not yield keyframes",
+                "{n} videos could not yield keyframes",
+            ),
+        )
+        if count
+    ]
+    summary = "; ".join(parts) + "."
+
+    if parse_errors and not api_errors and not frame_errors:
+        return (
+            f"{summary} The model server may be running, but the vision model did not follow "
+            "the required JSON output format."
+        )
+    if api_errors and not parse_errors and not frame_errors:
+        return f"{summary} {model_server_hint('vision model')}"
+    if frame_errors and not api_errors and not parse_errors:
+        return f"{summary} The files may be corrupt or unreadable by the frame extractor."
+    return (
+        f"{summary} Check that the vision model is loaded and returns the JSON format from "
+        "the system prompt."
+    )
+
+
+OUTCOME_RULES = OutcomeRules(
+    failure_keys=("api_error", "parse_error", "read_error", "frame_error"),
+)

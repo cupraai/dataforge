@@ -801,7 +801,9 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 patch("dataforge.platform.comfy.client.open_comfy_client", comfy_factory)
             )
             stack.enter_context(patch.object(comfy_loras, "open_comfy_client", comfy_factory))
-            stack.enter_context(patch("dataforge.app.api.media.open_comfy_client", comfy_factory))
+            stack.enter_context(
+                patch("dataforge.app.api.image_fills.open_comfy_client", comfy_factory)
+            )
             stack.enter_context(
                 patch("dataforge.modules.editing.fill.operations.open_comfy_client", comfy_factory)
             )
@@ -827,7 +829,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 )
             )
             stack.enter_context(patch("dataforge.app.api.folders.open_folder_in_file_manager"))
-            stack.enter_context(patch("dataforge.app.api.media.open_file_in_default_viewer"))
+            stack.enter_context(patch("dataforge.app.api.media_files.open_file_in_default_viewer"))
             stack.enter_context(trainers_replaced(ai_toolkit_trainer, fizgig_trainer))
 
             try:

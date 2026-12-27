@@ -180,7 +180,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
         _clear()
         # No preset files exist here; a name containing "txt2img" stands for a generation one.
         patcher = patch(
-            "dataforge.app.operation_settings.comfy_run_generates",
+            "dataforge.modules.generation.operation_settings.comfy_run_generates",
             side_effect=lambda preset, source, mode=None: (
                 mode == "generate" if mode else "txt2img" in preset
             ),
