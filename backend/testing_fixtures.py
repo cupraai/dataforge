@@ -171,6 +171,10 @@ def isolate_test_database(*, allow_requests: bool = False) -> Path:
 
     os.environ["DATAFORGE_DISABLE_DOTENV"] = "1"
     os.environ[TRASH_DISABLED_ENV] = "1"
+    from dataforge.platform.compute import COMPUTE_MODE_ENV, InlineComputePool, set_compute_pool
+
+    os.environ[COMPUTE_MODE_ENV] = "inline"
+    set_compute_pool(InlineComputePool())
     if not allow_requests:
         _refuse_real_requests()
 

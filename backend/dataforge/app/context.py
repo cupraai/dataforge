@@ -12,6 +12,13 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastapi import Depends, Request
 
 from dataforge.assets.claims import ClaimRegistry
+from dataforge.modules.editing.color.auto import warm_auto_adjust_worker
+from dataforge.platform.compute import (
+    ComputeExecutor,
+    ComputePool,
+    InlineComputePool,
+    default_compute_pool,
+)
 from dataforge.platform.context import current_context, fallback_service, set_current_context
 from dataforge.platform.data_dir import data_dir
 from dataforge.platform.db import Database, current_db
@@ -147,6 +154,7 @@ class AppContext:
         claims: ClaimRegistry,
         engine: JobManager,
         feeds: AppFeeds,
+        compute: ComputeExecutor,
     ) -> None:
         self.db = db
         self.events = events
@@ -154,6 +162,7 @@ class AppContext:
         self.claims = claims
         self.engine = engine
         self.feeds = feeds
+        self.compute = compute
 
     def init_storage(self) -> None:
         """Create database tables and load persisted settings into memory."""
@@ -164,11 +173,13 @@ class AppContext:
         write_logs_to(data_dir() / LOG_DIR_NAME)
         set_current_context(self)
         self.init_storage()
+        self.compute.warm()
         self.engine.initialize()
         self.feeds.start()
 
     async def shutdown(self) -> None:
         await self.feeds.stop()
+        await asyncio.to_thread(self.compute.shutdown)
 
 
 def create_context(
@@ -180,6 +191,7 @@ def create_context(
     claims: ClaimRegistry | None = None,
     engine: JobManager | None = None,
     feeds: AppFeeds | None = None,
+    compute: ComputeExecutor | None = None,
 ) -> AppContext:
     """Build an isolated ``AppContext`` with all package tables registered."""
     database = db if db is not None else Database(path=db_path)
@@ -194,6 +206,9 @@ def create_context(
     else:
         job_engine = engine
     app_feeds = feeds if feeds is not None else AppFeeds()
+    compute_pool = (
+        compute if compute is not None else default_compute_pool(warmup=warm_auto_adjust_worker)
+    )
     return AppContext(
         db=database,
         events=event_hub,
@@ -201,6 +216,7 @@ def create_context(
         claims=claim_registry,
         engine=job_engine,
         feeds=app_feeds,
+        compute=compute_pool,
     )
 
 
@@ -216,6 +232,7 @@ def get_default_context() -> AppContext:
             existing_events = fallback_service("events")
             existing_settings = fallback_service("settings")
             existing_claims = fallback_service("claims")
+            existing_compute = fallback_service("compute")
             database = existing_db if isinstance(existing_db, Database) else Database()
             event_hub = existing_events if isinstance(existing_events, EventHub) else EventHub()
             settings_store = (
@@ -226,12 +243,18 @@ def get_default_context() -> AppContext:
             claim_registry = (
                 existing_claims if isinstance(existing_claims, ClaimRegistry) else ClaimRegistry()
             )
+            compute_pool = (
+                existing_compute
+                if isinstance(existing_compute, (ComputePool, InlineComputePool))
+                else default_compute_pool(warmup=warm_auto_adjust_worker)
+            )
             _default_context = create_context(
                 db=database,
                 events=event_hub,
                 settings=settings_store,
                 claims=claim_registry,
                 engine=job_manager,
+                compute=compute_pool,
             )
             if current_context() is None:
                 set_current_context(_default_context)
