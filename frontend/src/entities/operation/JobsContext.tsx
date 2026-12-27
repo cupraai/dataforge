@@ -66,6 +66,12 @@ import {
   type LiveJobs,
 } from "@/entities/operation/jobsCache";
 import { JobsActionsContext, type ActivityTab, type JobsActionsContextValue } from "./jobsActions";
+import {
+  useActivityOpen,
+  useActivityPanelStore,
+  useActivityTab,
+  useFocusedJobId,
+} from "./activityPanelStore";
 
 export type { ActivityTab };
 
@@ -193,8 +199,16 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const notify = useNotify();
   const queryClient = useQueryClient();
   const streamConnected = useStreamConnected();
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activityTab, setActivityTab] = useState<ActivityTab>("jobs");
+  const drawerOpen = useActivityOpen();
+  const activityTab = useActivityTab();
+  const focusedJobId = useFocusedJobId();
+  const setActivityTab = useActivityPanelStore((state) => state.setTab);
+  const openActivity = useActivityPanelStore((state) => state.openActivity);
+  const openDrawer = useActivityPanelStore((state) => state.openDrawer);
+  const closeDrawer = useActivityPanelStore((state) => state.closeDrawer);
+  const toggleDrawer = useActivityPanelStore((state) => state.toggleDrawer);
+  const showJob = useActivityPanelStore((state) => state.showJob);
+  const clearFocusedJob = useActivityPanelStore((state) => state.clearFocusedJob);
   const [seenAtMs, setSeenAtMs] = useState(() => readJobsSeenAt());
 
   const liveQuery = useQuery({
@@ -451,21 +465,6 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     [removeAsync],
   );
 
-  const openActivity = useCallback((tab: ActivityTab = "jobs") => {
-    setActivityTab(tab);
-    setDrawerOpen(true);
-  }, []);
-  const openDrawer = useCallback(() => openActivity("jobs"), [openActivity]);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-  const toggleDrawer = useCallback(() => setDrawerOpen((current) => !current), []);
-  const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
-  const showJob = useCallback((jobId: string) => {
-    setFocusedJobId(jobId);
-    setActivityTab("jobs");
-    setDrawerOpen(true);
-  }, []);
-  const clearFocusedJob = useCallback(() => setFocusedJobId(null), []);
-
   const actionsValue = useMemo<JobsActionsContextValue>(
     () => ({
       openDrawer,
@@ -552,6 +551,7 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       unseenWarning,
       drawerOpen,
       activityTab,
+      setActivityTab,
       startingJob,
       cancellingJobId,
       stoppingExternalJobKey,

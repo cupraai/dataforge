@@ -3,6 +3,7 @@ import "./nativeDialog";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vite-plus/test";
+import { resetAllStores } from "@/shared/stores/storeRegistry";
 
 // An App-level step re-renders the whole tree: ~300ms here, past the 1s default on CI runners.
 configure({ asyncUtilTimeout: 3000 });
@@ -293,6 +294,7 @@ afterEach(() => {
     .mockResolvedValue(undefined);
   window.localStorage.clear();
   window.sessionStorage.clear();
+  resetAllStores();
   // Push, not replace: only a push cancels a queued back/forward, which would land in the next test.
   window.history.pushState(null, "", "/");
   const made = unmockedRequests.splice(0);

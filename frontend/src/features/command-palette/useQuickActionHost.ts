@@ -27,9 +27,9 @@ import {
   buildSettingsPageItems,
   buildSubfolderItems,
   buildViewCommandItems,
-  folderPathFromQuickActionId,
   folderQuickAction,
 } from "./buildQuickActionItems";
+import { folderPathFromQuickActionId } from "./navigationCommands";
 import type { FilterCommandOptions } from "./buildQuickActionItems";
 import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
 import { orderQuickActionItems, resolveRecentActions } from "./quickActionResults";

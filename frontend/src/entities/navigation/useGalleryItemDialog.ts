@@ -1,22 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 import { isModel } from "@/entities/asset/model/itemKind";
+import {
+  successorPath,
+  UNSET_VIEWER_RESET_TOKEN,
+  useViewerStore,
+} from "@/entities/navigation/viewerStore";
 import type { GalleryItem } from "@/shared/types";
-import { useChanged } from "@/shared/hooks/useChanged";
-
-/** The item taking over from `removedPath`: the next survivor, else the nearest one before it. */
-function successorPath(
-  paths: readonly string[],
-  removedPath: string,
-  isPresent: (path: string) => boolean,
-): string | null {
-  const index = paths.indexOf(removedPath);
-  const after = paths.slice(index + 1).find(isPresent);
-  if (after !== undefined) return after;
-  for (let before = index - 1; before >= 0; before--) {
-    if (isPresent(paths[before])) return paths[before];
-  }
-  return null;
-}
 
 /** Only a visible item opens: the dialog pages through the visible ones. */
 export type GalleryItemOpenOutcome = "opened" | "hidden" | "missing";
@@ -35,13 +24,40 @@ export function useGalleryItemDialog(
   filteredItems: GalleryItem[],
   resetToken?: unknown,
 ) {
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [dialogNavigationPaths, setDialogNavigationPaths] = useState<string[] | null>(null);
+  const storedSelectedPath = useViewerStore((state) => state.selectedPath);
+  const storedNavigationPaths = useViewerStore((state) => state.navigationPaths);
+  const storedResetToken = useViewerStore((state) => state.resetToken);
+  const openInStore = useViewerStore((state) => state.open);
+  const setSelectedPath = useViewerStore((state) => state.setSelectedPath);
+  const setAfterMissing = useViewerStore((state) => state.setAfterMissing);
+  const syncResetToken = useViewerStore((state) => state.syncResetToken);
+  const closeGalleryItem = useViewerStore((state) => state.close);
+  const removeGalleryItems = useViewerStore((state) => state.removePaths);
+  const renameGalleryItem = useViewerStore((state) => state.renamePath);
 
-  if (useChanged(resetToken)) {
-    setSelectedPath(null);
-    setDialogNavigationPaths(null);
-  }
+  const isResetting =
+    storedResetToken !== UNSET_VIEWER_RESET_TOKEN && !Object.is(storedResetToken, resetToken);
+
+  useLayoutEffect(() => {
+    syncResetToken(resetToken);
+  }, [resetToken, syncResetToken]);
+
+  const rawSelectedPath = isResetting ? null : storedSelectedPath;
+  const rawNavigationPaths = isResetting ? null : storedNavigationPaths;
+
+  const present = useMemo(() => new Set(images.map((item) => item.path)), [images]);
+  const missingSelected = Boolean(rawSelectedPath && !present.has(rawSelectedPath));
+
+  // A folder push can drop the open item before its delete request returns: advance, never close.
+  const selectedPath = missingSelected
+    ? successorPath(rawNavigationPaths ?? [], rawSelectedPath!, (path) => present.has(path))
+    : rawSelectedPath;
+  const dialogNavigationPaths = missingSelected && !selectedPath ? null : rawNavigationPaths;
+
+  useLayoutEffect(() => {
+    if (!missingSelected) return;
+    setAfterMissing(selectedPath);
+  }, [missingSelected, selectedPath, setAfterMissing]);
 
   const dialogItems = useMemo(() => {
     if (!dialogNavigationPaths) return [];
@@ -57,83 +73,44 @@ export function useGalleryItemDialog(
     return dialogItems.findIndex((item) => item.path === selectedPath);
   }, [dialogItems, selectedPath]);
 
-  // A folder push can drop the open item before its delete request returns: advance, never close.
-  if (selectedPath && !images.some((item) => item.path === selectedPath)) {
-    const present = new Set(images.map((item) => item.path));
-    const successor = successorPath(dialogNavigationPaths ?? [], selectedPath, (path) =>
-      present.has(path),
-    );
-    setSelectedPath(successor);
-    if (!successor) setDialogNavigationPaths(null);
-  }
-
   const openGalleryItem = useCallback(
     (path: string) => {
       // A path outside the listing would read as a just-deleted item and open its neighbour.
       if (galleryItemOpenOutcome(images, filteredItems, path) !== "opened") return;
       // Media and model files sit in separate sections, so paging stays within the opened one's.
       const opensModel = isModel(filteredItems.find((item) => item.path === path)!);
-      setDialogNavigationPaths(
+      openInStore(
+        path,
         filteredItems.filter((item) => isModel(item) === opensModel).map((item) => item.path),
       );
-      setSelectedPath(path);
     },
-    [images, filteredItems],
+    [images, filteredItems, openInStore],
   );
-
-  const closeGalleryItem = useCallback(() => {
-    setSelectedPath(null);
-    setDialogNavigationPaths(null);
-  }, []);
 
   const goToPrevious = useCallback(() => {
     if (!selectedPath || selectedIndex < 0 || dialogItems.length === 0) return;
     const nextIndex = (selectedIndex - 1 + dialogItems.length) % dialogItems.length;
     setSelectedPath(dialogItems[nextIndex].path);
-  }, [dialogItems, selectedIndex, selectedPath]);
+  }, [dialogItems, selectedIndex, selectedPath, setSelectedPath]);
 
   const goToNext = useCallback(() => {
     if (!selectedPath || selectedIndex < 0 || dialogItems.length === 0) return;
     const nextIndex = (selectedIndex + 1) % dialogItems.length;
     setSelectedPath(dialogItems[nextIndex].path);
-  }, [dialogItems, selectedIndex, selectedPath]);
+  }, [dialogItems, selectedIndex, selectedPath, setSelectedPath]);
 
   const goToIndex = useCallback(
     (index: number) => {
       const target = dialogItems[index];
       if (target) setSelectedPath(target.path);
     },
-    [dialogItems],
-  );
-
-  const removeGalleryItems = useCallback(
-    (deletedPaths: readonly string[]) => {
-      if (deletedPaths.length === 0) return;
-      const removed = new Set(deletedPaths);
-      setDialogNavigationPaths((paths) => {
-        if (!paths) return null;
-        return paths.filter((path) => !removed.has(path));
-      });
-
-      setSelectedPath((current) => {
-        if (!current || !removed.has(current)) return current;
-        return successorPath(dialogNavigationPaths ?? [], current, (path) => !removed.has(path));
-      });
-    },
-    [dialogNavigationPaths],
+    [dialogItems, setSelectedPath],
   );
 
   const removeGalleryItem = useCallback(
     (deletedPath: string) => removeGalleryItems([deletedPath]),
     [removeGalleryItems],
   );
-
-  const renameGalleryItem = useCallback((path: string, renamedPath: string) => {
-    setDialogNavigationPaths(
-      (paths) => paths && paths.map((entry) => (entry === path ? renamedPath : entry)),
-    );
-    setSelectedPath((current) => (current === path ? renamedPath : current));
-  }, []);
 
   return {
     selectedPath,

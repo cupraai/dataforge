@@ -1,17 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import {
   galleryItemOpenOutcome,
   useGalleryItemDialog,
   type GalleryItemOpenOutcome,
 } from "@/entities/navigation/useGalleryItemDialog";
+import {
+  useViewerEditExpanded,
+  useViewerFocusView,
+  useViewerOpenIntent,
+  useViewerStore,
+  type GalleryItemOpenMode,
+} from "@/entities/navigation/viewerStore";
 import type { GalleryItem } from "@/shared/types";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
-import { readStored, writeStored } from "@/shared/lib/storage";
-
-export type GalleryItemOpenMode = "edit" | "frame";
-
-/** A new object per request, so asking again for the same mode is seen as a new request. */
-export type GalleryItemOpenIntent = { mode: GalleryItemOpenMode };
 
 type UseGalleryOverlaysArgs = {
   images: GalleryItem[];
@@ -26,16 +27,12 @@ export function useGalleryOverlays({
   folderResetToken,
   requestTransition,
 }: UseGalleryOverlaysArgs) {
-  const [focusView, setFocusViewState] = useState(
-    () => readStored("gallery-focus-view") === "true",
-  );
-  const setFocusView = useCallback((expanded: boolean) => {
-    setFocusViewState(expanded);
-    writeStored("gallery-focus-view", String(expanded));
-  }, []);
-  // Editing or capture expands a docked view for its duration without saving that layout.
-  const [editExpanded, setEditExpanded] = useState(false);
-  const [openIntent, setOpenIntent] = useState<GalleryItemOpenIntent | null>(null);
+  const focusView = useViewerFocusView();
+  const setFocusView = useViewerStore((state) => state.setFocusView);
+  const editExpanded = useViewerEditExpanded();
+  const setEditExpanded = useViewerStore((state) => state.setEditExpanded);
+  const openIntent = useViewerOpenIntent();
+  const setOpenIntent = useViewerStore((state) => state.setOpenIntent);
 
   const {
     selectedPath,
@@ -64,7 +61,7 @@ export function useGalleryOverlays({
       else open();
       return outcome;
     },
-    [filteredItems, images, openGalleryItemBase, requestTransition],
+    [filteredItems, images, openGalleryItemBase, requestTransition, setOpenIntent],
   );
 
   return {

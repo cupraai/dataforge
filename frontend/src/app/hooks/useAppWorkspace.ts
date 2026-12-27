@@ -39,10 +39,10 @@ import { countCandidates, isCandidateItem } from "@/entities/asset/model/candida
 import { countResolvableIssues, isResolvableIssueItem } from "@/entities/asset/model/issues";
 import { useQuickActionHost } from "@/features/command-palette/useQuickActionHost";
 import { useSettingsDialogState } from "@/features/settings/useSettingsDialogState";
+import { openShortcutsDialog } from "@/features/shortcuts/openShortcutsDialog";
 import { sortGalleryItems } from "@/entities/folder/query";
 import { reviewScopeFor } from "@/entities/folder/reviewScope";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
-import { useOpenState } from "@/shared/hooks/useOpenState";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { pathBaseName } from "@/entities/asset/mediaActionMessages";
@@ -275,8 +275,10 @@ export function useAppWorkspace() {
     },
     [notify, openGalleryItem],
   );
-  const shortcuts = useOpenState();
-  useGlobalShortcut(SHORTCUTS.shortcuts, shortcuts.show);
+  const openShortcuts = useCallback(() => {
+    openShortcutsDialog();
+  }, []);
+  useGlobalShortcut(SHORTCUTS.shortcuts, openShortcuts);
   // Dialogs and editors hold the scroll lock, so their own Ctrl+Z wins.
   const undoLast = useUndoLast();
   useGlobalShortcut(SHORTCUTS.undoLast, () => undoLast());
@@ -526,7 +528,7 @@ export function useAppWorkspace() {
     filters: quickActionFilters,
     onOpenSettings: settings.show,
     onOpenSettingsPage: settings.showPage,
-    onOpenShortcuts: shortcuts.show,
+    onOpenShortcuts: openShortcuts,
     displayMode: gallery.displayMode,
     onDisplayModeChange: gallery.setDisplayMode,
     sort: gallery.query.sort,
@@ -586,6 +588,5 @@ export function useAppWorkspace() {
     automation,
     quickAction,
     settings,
-    shortcuts,
   };
 }

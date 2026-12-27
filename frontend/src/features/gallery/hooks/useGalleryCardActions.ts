@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { openMediaInViewer, renameMedia, type MediaTransferMode } from "@/entities/asset/api/media";
-import type { GalleryItemOpenMode } from "@/workspaces/library/useGalleryOverlays";
+import type { GalleryItemOpenMode } from "@/entities/navigation/viewerStore";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { formatApiError } from "@/shared/api/http";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";

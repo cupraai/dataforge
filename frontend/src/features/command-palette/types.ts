@@ -1,18 +1,8 @@
+import type { CommandSection } from "@/shared/commands/command";
 import type { AppIcon } from "@/shared/icons";
 import type { ShortcutId } from "@/shared/lib/shortcuts";
 
-export const QUICK_ACTION_SECTIONS = [
-  { id: "run", label: "Run a job" },
-  { id: "workflows", label: "Workflows" },
-  { id: "review", label: "Review" },
-  { id: "goTo", label: "Go to" },
-  { id: "filters", label: "Filter" },
-  { id: "view", label: "View" },
-  { id: "app", label: "App" },
-  { id: "settings", label: "Settings" },
-] as const;
-
-export type QuickActionSection = (typeof QUICK_ACTION_SECTIONS)[number]["id"];
+export type QuickActionSection = CommandSection;
 
 export interface QuickActionItem {
   id: string;
