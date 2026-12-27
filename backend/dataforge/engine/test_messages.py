@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from dataforge.engine.manager import JOB_SPECS, Job
+from dataforge.app.catalog import get_default_catalog
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.engine.catalog_slot import set_default_catalog
+from dataforge.engine.manager import Job
 from dataforge.modules.captions.operations.auto_caption import auto_caption_failure_message
 from dataforge.modules.captions.operations.check_caption_rules import (
     check_caption_rules_error_message,
@@ -92,6 +95,9 @@ class JobMessagesTests(unittest.TestCase):
 
 
 class JobErrorResolutionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        set_default_catalog(get_default_catalog())
+
     def test_a_stored_error_wins_over_the_stats(self) -> None:
         job = Job(id="job-1", folder="/tmp/folder", job_type="verify_captions")
         job.stats = {"parse_error": 3}

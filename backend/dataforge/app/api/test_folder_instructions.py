@@ -6,8 +6,10 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
+from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from dataforge.engine.manager import JOB_SPECS, Job, JobStep, JobType, job_manager
+from dataforge.engine.manager import Job, JobStep, job_manager
+from dataforge.engine.wire import JobType
 from dataforge.modules.captions.rules import STARTER_CAPTION_RULES
 from testing_fixtures import TempMediaFolder, write_sysprompt
 

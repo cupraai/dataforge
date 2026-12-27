@@ -34,8 +34,10 @@ from dataforge.modules.editing.wire import (
     WatermarkJobSettings,
 )
 from dataforge.modules.generation.wire import (
+    ComfyEmbeddedSource,
     ComfyGenerateOutputSettings,
     ComfyPresetsEvent,
+    ComfyRunJobSettings,
     ComfyRunPresetSettings,
     ComfyShowcaseJobSettings,
 )
@@ -210,6 +212,13 @@ class GalleryDisplaySettingsUpdate(BaseModel):
     #: The whole set: an axis left out is cleared.
     ranges: GalleryRanges | None = None
     folder_path: str
+
+
+class ComfyRunRunSettings(ComfyRunJobSettings):
+    """Run ComfyUI workflow settings without ``paths``, for the generic operations contract."""
+
+    source: ComfyEmbeddedSource | None = None
+    start_path: str | None = None
 
 
 class ComfyRunSettingsResponse(ComfyGenerateOutputSettings):

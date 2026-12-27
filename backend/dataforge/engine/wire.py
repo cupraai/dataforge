@@ -194,3 +194,78 @@ class NotificationEvent(BaseModel):
 
     type: Literal["notification"] = "notification"
     notification: NotificationRecord
+
+
+type OperationId = JobType
+
+type UndoKind = Literal["undo", "originals", "none", "irreversible"]
+
+type ServiceNeed = Literal["vision", "comfy"]
+
+type PlanTone = Literal["run", "attn", "dim", "bad"]
+
+
+class PlanLegendEntry(BaseModel):
+    """One outcome category in an operation plan, sent once rather than per file."""
+
+    key: str
+    tone: PlanTone
+    label: str
+    count: int
+    active: bool = False
+
+
+class PlanFileEntry(BaseModel):
+    """One file in an operation plan, referencing ``OperationPlan.legend`` by ``effect``."""
+
+    name: str
+    effect: str
+    #: Set only when this file's text differs from the legend entry's label.
+    text: str | None = None
+
+
+class OperationPlan(BaseModel):
+    """What an operation will do to the scoped files before it runs."""
+
+    problem: str | None = None
+    files: list[PlanFileEntry] = Field(default_factory=list)
+    legend: list[PlanLegendEntry] = Field(default_factory=list)
+    action_count: int = 0
+    makes: int = 0
+    generates: bool = False
+    verb: str | None = None
+    note: str | None = None
+
+
+class OperationRequest(BaseModel):
+    """Body accepted by generic ``POST /operations/{id}/{plan,start,sample}`` routes."""
+
+    paths: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Absolute media paths to limit the operation to. Omit to process the full folder; "
+            "an empty list is refused."
+        ),
+    )
+    settings: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Operation-specific settings validated against the operation's schema.",
+    )
+
+
+class OperationCatalogEntry(BaseModel):
+    """Server-owned metadata for one registered operation."""
+
+    id: OperationId
+    label: str
+    undo_kind: UndoKind
+    undo_note: str
+    needs: ServiceNeed | None = None
+    step_eligible: bool = True
+    step_last: bool = False
+    has_sample: bool = False
+
+
+class OperationCatalogResponse(BaseModel):
+    operations: list[OperationCatalogEntry] = Field(default_factory=list)

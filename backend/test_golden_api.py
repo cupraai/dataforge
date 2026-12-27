@@ -1083,6 +1083,9 @@ class GoldenApiTests(unittest.TestCase):
 
             # Health & system
             results["GET /api/health"] = self._json_entry(get("/api/health", "/api/health"), norm)
+            results["GET /api/operations/catalog"] = self._json_entry(
+                get("/api/operations/catalog", "/api/operations/catalog"), norm
+            )
 
             specs_resp = get("/api/system/specs", "/api/system/specs")
             results["GET /api/system/specs"] = {

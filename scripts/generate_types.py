@@ -60,7 +60,17 @@ def _load_backend() -> tuple[dict[str, Any], Any]:
     spec = app.openapi()
     components: dict[str, Any] = spec["components"]["schemas"]
 
-    for model in contract.EXTRA_WIRE_MODELS:
+    extra_models: list[Any] = list(contract.EXTRA_WIRE_MODELS)
+    if hasattr(contract, "operation_catalog_type_maps"):
+        _ids, settings_models, remembered_models, step_models = (
+            contract.operation_catalog_type_maps()
+        )
+        for mapping in (settings_models, remembered_models, step_models):
+            for model in mapping.values():
+                if model is not None and model not in extra_models:
+                    extra_models.append(model)
+
+    for model in extra_models:
         rendered = TypeAdapter(model).json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -923,7 +933,31 @@ def render_parity_cases() -> str:
     )
 
 
-def render(spec: dict[str, Any]) -> str:
+def _render_operation_maps(contract: Any) -> list[str]:
+    """Emit catalog-derived TS maps: OperationSettings, RememberedSettings, and StepSettings."""
+    if not hasattr(contract, "operation_catalog_type_maps"):
+        return []
+    ids, settings_models, remembered_models, step_models = contract.operation_catalog_type_maps()
+    if not ids:
+        return []
+
+    def render_map(name: str, mapping: dict[str, Any], empty_value: str) -> str:
+        rows = [f"export interface {name} {{"]
+        for op_id in ids:
+            model = mapping.get(op_id)
+            ts_type = _ts_name(model.__name__) if model is not None else empty_value
+            rows.append(f"  {op_id}: {ts_type};")
+        rows.append("}")
+        return "\n".join(rows)
+
+    return [
+        render_map("OperationSettings", settings_models, "Record<string, never>"),
+        render_map("RememberedSettings", remembered_models, "Record<string, never>"),
+        render_map("StepSettings", step_models, "never"),
+    ]
+
+
+def render(spec: dict[str, Any], contract: Any = None) -> str:
     components: dict[str, Any] = spec["components"]["schemas"]
     responses, requests = _classify(spec)
 
@@ -942,16 +976,18 @@ def render(spec: dict[str, Any]) -> str:
         else:
             response_types.append(_render_interface(name, schema, is_response=True))
 
+    operation_maps = _render_operation_maps(contract) if contract is not None else []
     sections = [
         _banner(
             "backend/dataforge/app/contract.py",
             "Frontend-only shapes belong in the module that uses them, never here.",
         ),
         *aliases,
+        *operation_maps,
         *response_types,
         "/**\n * Request bodies.\n *\n"
         " * Optional wherever the backend declares a default, so omitting a field is the\n"
-        " * same \"use the default\" the API already means. Field names stay snake_case:\n"
+        ' * same "use the default" the API already means. Field names stay snake_case:\n'
         " * these cross the wire verbatim.\n */",
         *request_types,
     ]
@@ -963,7 +999,7 @@ def main() -> int:
 
     spec, contract = _load_backend()
     outputs = {
-        OUTPUT: render(spec),
+        OUTPUT: render(spec, contract),
         CONSTANTS_OUTPUT: render_constants(contract),
         GUARDS_OUTPUT: render_guards(spec, contract),
         COLOR_CASES_OUTPUT: render_color_cases(),

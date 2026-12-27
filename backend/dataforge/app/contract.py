@@ -1,7 +1,10 @@
 """Wire models and shared constants collected for frontend type generation."""
 
+from pydantic import BaseModel
+
+from dataforge.app.catalog import get_default_catalog
 from dataforge.app.constants import DEFAULT_GALLERY_CARD_ACTIONS
-from dataforge.app.wire import ServerEvent
+from dataforge.app.wire import ComfyRunRunSettings, ServerEvent
 from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     CAPTION_BACKUP_DIR_NAME,
@@ -18,7 +21,7 @@ from dataforge.assets.constants import (
     WEBP_EXTENSION,
 )
 from dataforge.engine.constants import JOB_TYPE_LABELS
-from dataforge.engine.wire import JobStatus, JobType
+from dataforge.engine.wire import JobStatus, JobType, OperationId
 from dataforge.library.constants import DEFAULT_GALLERY_SORT, DEFAULT_STARRED_SORT, STARRED_VIEW_KEY
 from dataforge.modules.captions.constants import (
     CAPTION_EDIT_PREVIEW_LIMIT,
@@ -210,7 +213,33 @@ SHARED_CONSTANTS: dict[str, object] = {
 }
 
 #: Types no route mentions, so generate_types.py merges them in by hand.
-EXTRA_WIRE_MODELS = (ServerEvent, JobType, JobStatus, ApiErrorResponse, SnippetBook)
+EXTRA_WIRE_MODELS = (
+    ServerEvent,
+    JobType,
+    OperationId,
+    JobStatus,
+    ApiErrorResponse,
+    SnippetBook,
+    ComfyRunRunSettings,
+)
+
+
+def operation_catalog_type_maps() -> tuple[
+    tuple[str, ...],
+    dict[str, type[BaseModel]],
+    dict[str, type[BaseModel] | None],
+    dict[str, type[BaseModel] | None],
+]:
+    """Return ``(ids, settings_models, remembered_models, step_models)`` for TS map generation."""
+    ops = get_default_catalog().queued_operations()
+    ids = tuple(op.id for op in ops)
+    settings_models: dict[str, type[BaseModel]] = {op.id: op.settings for op in ops}
+    remembered_models: dict[str, type[BaseModel] | None] = {
+        op.id: (op.memory.response if op.memory is not None else None) for op in ops
+    }
+    step_models: dict[str, type[BaseModel] | None] = {op.id: op.step_settings for op in ops}
+    return ids, settings_models, remembered_models, step_models
+
 
 #: Runtime-checked on the client. Only unvalidated arrivals belong here; event frames are pushed.
 GUARDED_WIRE_MODELS = (ServerEvent,)

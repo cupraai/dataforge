@@ -22,6 +22,7 @@ from dataforge.app.api import (
     notifications,
     operation_previews,
     operation_starts,
+    operations,
     preferences,
     quality,
     settings,
@@ -37,6 +38,7 @@ from dataforge.app.api import (
 router = APIRouter(prefix="/api")
 
 for module in (
+    operations,
     operation_starts,
     operation_previews,
     comfy_presets,

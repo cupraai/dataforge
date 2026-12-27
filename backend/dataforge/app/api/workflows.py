@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from dataforge.app.api.resolve import job_response, resolve_folder
-from dataforge.engine.manager import job_manager, workflow_job_step
+from dataforge.app.legacy_operations import workflow_job_step
+from dataforge.engine.manager import job_manager
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.wire import WorkflowRunResponse
 from dataforge.workflows import saved as job_workflows
