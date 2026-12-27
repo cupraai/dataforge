@@ -48,7 +48,7 @@ def plan_operation(
     context: AppContext = Depends(get_context),
 ) -> Response:
     op = context.catalog.maybe_get(operation_id)
-    if op is None:
+    if op is None or op.direct is not None:
         raise HTTPException(status_code=404, detail=f"Unknown operation: {operation_id}")
 
     validated = _validated_settings(op, body.settings)
@@ -74,7 +74,7 @@ def start_operation(
     context: AppContext = Depends(get_context),
 ) -> JobResponse:
     op = context.catalog.maybe_get(operation_id)
-    if op is None:
+    if op is None or op.direct is not None:
         raise HTTPException(status_code=404, detail=f"Unknown operation: {operation_id}")
 
     validated = _validated_settings(op, body.settings)
@@ -105,7 +105,7 @@ def sample_operation(
     context: AppContext = Depends(get_context),
 ) -> dict[str, object]:
     op = context.catalog.maybe_get(operation_id)
-    if op is None:
+    if op is None or op.direct is not None:
         raise HTTPException(status_code=404, detail=f"Unknown operation: {operation_id}")
     if op.sample is None:
         raise HTTPException(

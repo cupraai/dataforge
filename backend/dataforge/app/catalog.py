@@ -12,6 +12,7 @@ from dataforge.engine.operation import Catalog, Operation, undo_note_for
 from dataforge.engine.outcome import OutcomeRules, OutcomeRulesMap
 from dataforge.engine.wire import OperationCatalogEntry, OperationCatalogResponse
 from dataforge.modules.editing.operations.trim_video import TRIM_VIDEO_OPERATION
+from dataforge.modules.timeline.export import TIMELINE_EXPORT_OPERATION
 
 #: Canonical display and generation order for the 19 queued operations.
 OPERATION_ORDER: tuple[str, ...] = (
@@ -71,10 +72,11 @@ class OperationCatalog:
 
 
 def create_catalog() -> OperationCatalog:
-    """Build a fresh catalog containing ``trim_video`` natively and the 18 adapted jobs."""
+    """Build a fresh catalog: 19 queued operations plus direct operations (e.g. export)."""
     by_id: dict[str, Operation[Any]] = {op.id: op for op in build_legacy_operations()}
     by_id[TRIM_VIDEO_OPERATION.id] = TRIM_VIDEO_OPERATION
     ordered = [by_id[op_id] for op_id in OPERATION_ORDER]
+    ordered.append(TIMELINE_EXPORT_OPERATION)
     return OperationCatalog(ordered)
 
 

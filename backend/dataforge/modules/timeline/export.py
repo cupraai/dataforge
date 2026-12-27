@@ -1,4 +1,4 @@
-"""Exports run on their own thread, outside the job queue, and never replace anything."""
+"""Timeline exports run as isolated direct operations through ``engine.start_direct``."""
 
 from __future__ import annotations
 
@@ -7,19 +7,32 @@ import math
 import os
 import re
 import tempfile
-import threading
-import uuid
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel
 
 from dataforge.assets.claims import claim
 from dataforge.assets.companions import media_group_paths
 from dataforge.assets.constants import GALLERY_EXTENSIONS
 from dataforge.assets.probe.video import probe_stream_color
 from dataforge.engine import notifications
-from dataforge.engine.wire import NotificationVariant
+from dataforge.engine.direct import DirectPrepared, DirectRunContext
+from dataforge.engine.operation import (
+    DirectLimits,
+    Operation,
+    PlanContext,
+    Run,
+    RunContext,
+    RunResult,
+    RunStats,
+    Scope,
+    Verdict,
+)
+from dataforge.engine.wire import NotificationVariant, OperationPlan
 from dataforge.modules.captions.files import caption_path_for
 from dataforge.modules.editing.audio_effects import audio_proxy, needs_proxy
 from dataforge.modules.timeline.constants import (
@@ -54,7 +67,47 @@ from dataforge.platform.files.publish import unlink_quietly
 from dataforge.platform.files.write import copy_file_atomic, write_text_atomic
 from dataforge.platform.files.write import publish_new_file as _publish_new_file
 
+if TYPE_CHECKING:
+    from dataforge.engine.manager import JobManager
+
 logger = logging.getLogger(__name__)
+
+TIMELINE_EXPORT_OPERATION_ID = "timeline_export"
+FFMPEG_MISSING_MESSAGE = "ffmpeg is required to export a video"
+EXPORT_TIMEOUT_SECONDS = 6 * 3600
+EVENT_MIN_INTERVAL_SECONDS = 0.25
+#: Finished exports kept for a tab that comes back to ask how they went.
+MAX_FINISHED_EXPORTS = 20
+
+_PROGRESS_SCALE = 10_000
+_UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+class TimelineExportSettings(BaseModel):
+    """Settings carried by the direct ``timeline_export`` operation."""
+
+    project: VideoProject
+    project_path: str | None = None
+    span: VideoProjectExportSpan | None = None
+
+
+class TimelineExportDetails(BaseModel):
+    """Export-specific facts stored on ``Run.details`` for listing and completion."""
+
+    output_path: str
+    output_name: str
+    project_name: str
+    project_path: str | None = None
+    loudness_lufs: float | None = None
+    true_peak_db: float | None = None
+
+
+@dataclass(frozen=True)
+class _PreparedExport:
+    executable: str
+    frozen: VideoProject
+    details: TimelineExportDetails
+    started_at: str
 
 
 def clip_sound_source(executable: str, *, should_cancel: ShouldCancel | None = None) -> SoundSource:
@@ -67,22 +120,6 @@ def clip_sound_source(executable: str, *, should_cancel: ShouldCancel | None = N
         return audio_proxy(executable, path, noise_reduction=strength, should_cancel=should_cancel)
 
     return sound
-
-
-FFMPEG_MISSING_MESSAGE = "ffmpeg is required to export a video"
-EXPORT_TIMEOUT_SECONDS = 6 * 3600
-EVENT_MIN_INTERVAL_SECONDS = 0.25
-#: Finished exports kept for a tab that comes back to ask how they went.
-MAX_FINISHED_EXPORTS = 20
-
-_UNSAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-
-
-@dataclass
-class _Export:
-    state: VideoProjectExportState
-    cancel: threading.Event = field(default_factory=threading.Event)
-    published_at: float = 0.0
 
 
 def sanitize_output_stem(requested: str, fallback: str) -> str:
@@ -177,215 +214,6 @@ def publish_new_file(temp_path: Path, final_path: Path) -> None:
         temp_path.unlink()
 
 
-class ExportManager:
-    def __init__(self) -> None:
-        self._exports: dict[str, _Export] = {}
-        self._lock = threading.Lock()
-
-    def start(
-        self,
-        folder: Path,
-        project: VideoProject,
-        project_path: Path | None,
-        span: VideoProjectExportSpan | None = None,
-    ) -> VideoProjectExportState:
-        executable = ffmpeg_path()
-        if not executable:
-            raise RuntimeError(FFMPEG_MISSING_MESSAGE)
-        if not project.clips:
-            raise ValueError("The timeline is empty, so there is nothing to export")
-        check_sources(folder, project)
-
-        stem = sanitize_output_stem(project.export.filename, default_output_stem(project, span))
-        with self._lock:
-            sweep_export_leftovers(folder, self._running_outputs())
-            reserved = {
-                os.path.normcase(record.state.output_name)
-                for record in self._exports.values()
-                if record.state.status == "running" and record.state.folder == str(folder)
-            }
-            name = allocate_output_name(folder, stem, reserved)
-            state = VideoProjectExportState(
-                id=uuid.uuid4().hex,
-                folder=str(folder),
-                status="running",
-                output_path=str(folder / name),
-                output_name=name,
-                project_name=project.name,
-                project_path=str(project_path) if project_path else None,
-                started_at=now_iso(),
-            )
-            record = _Export(state=state)
-            self._exports[state.id] = record
-            self._prune_finished()
-
-        frozen = project.model_copy(
-            deep=True, update={"export": project.export.model_copy(update={"filename": name})}
-        )
-        self._publish(record, force=True)
-        threading.Thread(
-            target=self._run,
-            args=(record, folder, frozen, executable, span),
-            name=f"video-export-{state.id[:8]}",
-            daemon=True,
-        ).start()
-        return state.model_copy()
-
-    def _running_outputs(self) -> set[str]:
-        return {
-            os.path.normcase(record.state.output_path)
-            for record in self._exports.values()
-            if record.state.status == "running"
-        }
-
-    def list_exports(self, folder: Path | None = None) -> list[VideoProjectExportState]:
-        with self._lock:
-            states = [record.state.model_copy() for record in self._exports.values()]
-        if folder is not None:
-            states = [state for state in states if state.folder == str(folder)]
-        return sorted(states, key=lambda state: state.started_at, reverse=True)
-
-    def cancel(self, export_id: str) -> VideoProjectExportState | None:
-        with self._lock:
-            record = self._exports.get(export_id)
-        if record is None:
-            return None
-        record.cancel.set()
-        return record.state.model_copy()
-
-    def _prune_finished(self) -> None:
-        finished = [r for r in self._exports.values() if r.state.status != "running"]
-        finished.sort(key=lambda r: r.state.started_at)
-        for record in finished[: max(0, len(finished) - MAX_FINISHED_EXPORTS)]:
-            self._exports.pop(record.state.id, None)
-
-    def _publish(self, record: _Export, *, force: bool = False) -> None:
-        now = monotonic()
-        if not force and now - record.published_at < EVENT_MIN_INTERVAL_SECONDS:
-            return
-        record.published_at = now
-        events.publish(VideoProjectExportEvent(export=record.state.model_copy()).model_dump())
-
-    def _finish(
-        self, record: _Export, status: VideoProjectExportStatus, error: str | None = None
-    ) -> None:
-        with self._lock:
-            record.state.status = status
-            record.state.error = error
-            record.state.finished_at = now_iso()
-            if status == "completed":
-                record.state.progress = 1.0
-        self._publish(record, force=True)
-
-        # A cancel was the user's own doing, so it is not announced.
-        name = record.state.output_name
-        outcome: tuple[str, NotificationVariant] | None = None
-        if status == "completed":
-            outcome = finished_notice(record.state)
-        elif status == "failed":
-            outcome = (f"Export of {name} failed: {error}", "danger")
-        if outcome is not None:
-            with suppress(Exception):
-                notifications.record_notification(*outcome, source="job", job_id=record.state.id)
-
-    def _measure(self, record: _Export, executable: str, media: Path) -> None:
-        """What the delivered file measures; an unmeasurable file is still a finished export."""
-        try:
-            loudness = parse_loudness(
-                run_ffmpeg(
-                    build_file_measure(executable, media),
-                    should_cancel=record.cancel.is_set,
-                    timeout=EXPORT_TIMEOUT_SECONDS,
-                )
-            )
-        except FfmpegCancelled:
-            raise
-        except Exception:
-            logger.warning("Could not measure the loudness of %s", media.name, exc_info=True)
-            return
-        if loudness is None:
-            return
-        with self._lock:
-            record.state.loudness_lufs = _finite(loudness.integrated_lufs)
-            record.state.true_peak_db = _finite(loudness.true_peak_db)
-
-    def _run(
-        self,
-        record: _Export,
-        folder: Path,
-        project: VideoProject,
-        executable: str,
-        span: VideoProjectExportSpan | None,
-    ) -> None:
-        output = Path(record.state.output_path)
-        temp_path = output.with_name(f"{output.name}{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}")
-
-        def on_progress(seconds: float) -> None:
-            duration = max(plan_duration[0], 1e-6)
-            record.state.progress = min(0.99, max(0.0, seconds / duration))
-            self._publish(record)
-
-        plan_duration = [0.0]
-        sound_source = clip_sound_source(executable, should_cancel=record.cancel.is_set)
-        try:
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
-                measured = None
-                if project.export.audio_level == "normalize":
-                    log = run_ffmpeg(
-                        build_mix_measure(
-                            project,
-                            folder,
-                            executable=executable,
-                            workspace=Path(workspace),
-                            span=span,
-                            sound_source=sound_source,
-                        ),
-                        should_cancel=record.cancel.is_set,
-                        timeout=EXPORT_TIMEOUT_SECONDS,
-                        cwd=Path(workspace),
-                    )
-                    loudness = parse_loudness(log)
-                    if loudness is None:
-                        raise RuntimeError("The mix's loudness could not be measured")
-                    measured = loudness.integrated_lufs
-                plan = build_render(
-                    project,
-                    folder,
-                    temp_path,
-                    settings=project.export,
-                    executable=executable,
-                    workspace=Path(workspace),
-                    probe_color=lambda path: probe_stream_color(executable, path),
-                    measured_lufs=measured,
-                    span=span,
-                    sound_source=sound_source,
-                )
-                plan_duration[0] = plan.duration
-                run_ffmpeg(
-                    plan.command,
-                    should_cancel=record.cancel.is_set,
-                    on_progress=on_progress,
-                    timeout=EXPORT_TIMEOUT_SECONDS,
-                    cwd=Path(workspace),
-                )
-            if record.cancel.is_set():
-                raise FfmpegCancelled
-            self._measure(record, executable, temp_path)
-            if span is None:
-                publish_export(folder, project, temp_path, output)
-            else:
-                publish_new_file(temp_path, output)
-        except FfmpegCancelled:
-            self._finish(record, "cancelled")
-        except Exception as exc:
-            logger.warning("Export of %s failed", output.name, exc_info=True)
-            self._finish(record, "failed", str(exc) or exc.__class__.__name__)
-        else:
-            self._finish(record, "completed")
-        finally:
-            unlink_quietly(temp_path)
-
-
 def _finite(value: float) -> float | None:
     """Silence measures -inf, which JSON cannot carry; it reads as no measurement."""
     return value if math.isfinite(value) else None
@@ -432,4 +260,346 @@ def _publish_claimed(
         raise
 
 
-export_manager = ExportManager()
+def _publish_export_event(state: VideoProjectExportState) -> None:
+    events.publish(VideoProjectExportEvent(export=state.model_copy()).model_dump())
+
+
+def export_state_from_run(run: Run) -> VideoProjectExportState:
+    """Project a direct ``timeline_export`` ``Run`` onto ``VideoProjectExportState``."""
+    if not isinstance(run.details, TimelineExportDetails):
+        raise TypeError(f"Run {run.id} does not carry TimelineExportDetails")
+    if run.status in ("queued", "running"):
+        status: VideoProjectExportStatus = "running"
+    elif run.status == "completed":
+        status = "completed"
+    elif run.status == "cancelled":
+        status = "cancelled"
+    else:
+        status = "failed"
+    if status == "completed":
+        progress = 1.0
+    elif run.total > 0:
+        progress = min(0.99, max(0.0, run.processed / run.total))
+    else:
+        progress = 0.0
+    return VideoProjectExportState(
+        id=run.id,
+        folder=run.folder,
+        status=status,
+        progress=progress,
+        output_path=run.details.output_path,
+        output_name=run.details.output_name,
+        project_name=run.details.project_name,
+        project_path=run.details.project_path,
+        error=run.error,
+        started_at=run.started_at or run.created_at,
+        finished_at=run.finished_at,
+        loudness_lufs=run.details.loudness_lufs,
+        true_peak_db=run.details.true_peak_db,
+    )
+
+
+def _measure_output(
+    executable: str, media: Path, *, should_cancel: ShouldCancel
+) -> tuple[float | None, float | None]:
+    """What the delivered file measures; an unmeasurable file is still a finished export."""
+    try:
+        loudness = parse_loudness(
+            run_ffmpeg(
+                build_file_measure(executable, media),
+                should_cancel=should_cancel,
+                timeout=EXPORT_TIMEOUT_SECONDS,
+            )
+        )
+    except FfmpegCancelled:
+        raise
+    except Exception:
+        logger.warning("Could not measure the loudness of %s", media.name, exc_info=True)
+        return None, None
+    if loudness is None:
+        return None, None
+    return _finite(loudness.integrated_lufs), _finite(loudness.true_peak_db)
+
+
+def _timeline_export_plan(
+    _ctx: PlanContext, _scope: Scope, _settings: TimelineExportSettings
+) -> OperationPlan:
+    return OperationPlan()
+
+
+def _timeline_export_verdict(_stats: RunStats, _generates: bool) -> Verdict:
+    return Verdict(status="completed", lets_next_start=True)
+
+
+def _prepare_timeline_export(
+    ctx: RunContext, scope: Scope, settings: TimelineExportSettings
+) -> DirectPrepared:
+    """Validate sources and atomically reserve an unused output filename inside the request."""
+    executable = ffmpeg_path()
+    if not executable:
+        raise RuntimeError(FFMPEG_MISSING_MESSAGE)
+    if not settings.project.clips:
+        raise ValueError("The timeline is empty, so there is nothing to export")
+    check_sources(scope.folder, settings.project)
+
+    active = ctx.active_runs() if isinstance(ctx, DirectRunContext) else []
+    running_outputs: set[str] = set()
+    reserved: set[str] = set()
+    folder_key = os.path.normcase(str(scope.folder))
+    for run in active:
+        if isinstance(run.details, TimelineExportDetails):
+            running_outputs.add(os.path.normcase(run.details.output_path))
+            if os.path.normcase(run.folder) == folder_key:
+                reserved.add(os.path.normcase(run.details.output_name))
+
+    sweep_export_leftovers(scope.folder, running_outputs)
+    stem = sanitize_output_stem(
+        settings.project.export.filename,
+        default_output_stem(settings.project, settings.span),
+    )
+    name = allocate_output_name(scope.folder, stem, reserved)
+    frozen = settings.project.model_copy(
+        deep=True,
+        update={"export": settings.project.export.model_copy(update={"filename": name})},
+    )
+    details = TimelineExportDetails(
+        output_path=str(scope.folder / name),
+        output_name=name,
+        project_name=settings.project.name,
+        project_path=settings.project_path,
+    )
+    payload = _PreparedExport(
+        executable=executable,
+        frozen=frozen,
+        details=details,
+        started_at=now_iso(),
+    )
+    return DirectPrepared(payload=payload, details=details)
+
+
+def _run_timeline_export(
+    ctx: RunContext,
+    scope: Scope,
+    settings: TimelineExportSettings,
+    prepared: object,
+) -> RunResult:
+    if not isinstance(prepared, _PreparedExport):
+        raise TypeError("timeline_export requires prepared export state")
+
+    folder = scope.folder
+    project = prepared.frozen
+    executable = prepared.executable
+    span = settings.span
+    details = prepared.details
+    output = Path(details.output_path)
+    temp_path = output.with_name(f"{output.name}{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}")
+    published_at = 0.0
+    plan_duration = [0.0]
+
+    def build_state(
+        status: VideoProjectExportStatus,
+        *,
+        progress: float = 0.0,
+        error: str | None = None,
+        finished_at: str | None = None,
+    ) -> VideoProjectExportState:
+        return VideoProjectExportState(
+            id=ctx.run_id,
+            folder=str(folder),
+            status=status,
+            progress=progress,
+            output_path=details.output_path,
+            output_name=details.output_name,
+            project_name=details.project_name,
+            project_path=details.project_path,
+            error=error,
+            started_at=prepared.started_at,
+            finished_at=finished_at,
+            loudness_lufs=details.loudness_lufs,
+            true_peak_db=details.true_peak_db,
+        )
+
+    def on_progress(seconds: float) -> None:
+        nonlocal published_at
+        if ctx.should_cancel():
+            return
+        duration = max(plan_duration[0], 1e-6)
+        progress = min(0.99, max(0.0, seconds / duration))
+        if ctx.on_progress is not None:
+            ctx.on_progress(
+                str(output),
+                output.name,
+                round(progress * _PROGRESS_SCALE),
+                _PROGRESS_SCALE,
+                {},
+            )
+        now = monotonic()
+        if now - published_at >= EVENT_MIN_INTERVAL_SECONDS:
+            published_at = now
+            _publish_export_event(build_state("running", progress=progress))
+
+    published_at = monotonic()
+    _publish_export_event(build_state("running", progress=0.0))
+
+    sound_source = clip_sound_source(executable, should_cancel=ctx.should_cancel)
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
+            measured = None
+            if project.export.audio_level == "normalize":
+                log = run_ffmpeg(
+                    build_mix_measure(
+                        project,
+                        folder,
+                        executable=executable,
+                        workspace=Path(workspace),
+                        span=span,
+                        sound_source=sound_source,
+                    ),
+                    should_cancel=ctx.should_cancel,
+                    timeout=EXPORT_TIMEOUT_SECONDS,
+                    cwd=Path(workspace),
+                )
+                loudness = parse_loudness(log)
+                if loudness is None:
+                    raise RuntimeError("The mix's loudness could not be measured")
+                measured = loudness.integrated_lufs
+            plan = build_render(
+                project,
+                folder,
+                temp_path,
+                settings=project.export,
+                executable=executable,
+                workspace=Path(workspace),
+                probe_color=lambda path: probe_stream_color(executable, path),
+                measured_lufs=measured,
+                span=span,
+                sound_source=sound_source,
+            )
+            plan_duration[0] = plan.duration
+            run_ffmpeg(
+                plan.command,
+                should_cancel=ctx.should_cancel,
+                on_progress=on_progress,
+                timeout=EXPORT_TIMEOUT_SECONDS,
+                cwd=Path(workspace),
+            )
+        if ctx.should_cancel():
+            raise FfmpegCancelled
+        loudness_lufs, true_peak_db = _measure_output(
+            executable, temp_path, should_cancel=ctx.should_cancel
+        )
+        details = details.model_copy(
+            update={"loudness_lufs": loudness_lufs, "true_peak_db": true_peak_db}
+        )
+        if isinstance(ctx, DirectRunContext):
+            ctx.update_details(details)
+        if span is None:
+            publish_export(folder, project, temp_path, output)
+        else:
+            publish_new_file(temp_path, output)
+    except FfmpegCancelled:
+        unlink_quietly(temp_path)
+        _publish_export_event(build_state("cancelled", finished_at=now_iso()))
+        # A cancel was the user's own doing, so it is not announced.
+        raise
+    except Exception as exc:
+        unlink_quietly(temp_path)
+        error_text = str(exc) or exc.__class__.__name__
+        logger.warning("Export of %s failed", output.name, exc_info=True)
+        _publish_export_event(build_state("failed", error=error_text, finished_at=now_iso()))
+        with suppress(Exception):
+            notifications.record_notification(
+                f"Export of {details.output_name} failed: {error_text}",
+                "danger",
+                source="job",
+                job_id=ctx.run_id,
+            )
+        raise
+    finally:
+        unlink_quietly(temp_path)
+
+    completed = build_state("completed", progress=1.0, finished_at=now_iso())
+    _publish_export_event(completed)
+    with suppress(Exception):
+        notifications.record_notification(
+            *finished_notice(completed), source="job", job_id=ctx.run_id
+        )
+    return RunResult(
+        total=_PROGRESS_SCALE,
+        processed=_PROGRESS_SCALE,
+        stats={"success": 1},
+        details=details,
+    )
+
+
+TIMELINE_EXPORT_OPERATION: Operation[TimelineExportSettings] = Operation(
+    id=TIMELINE_EXPORT_OPERATION_ID,
+    label="Export video",
+    settings=TimelineExportSettings,
+    plan=_timeline_export_plan,
+    prepare=_prepare_timeline_export,
+    run=_run_timeline_export,
+    verdict=_timeline_export_verdict,
+    direct=DirectLimits(active=None, per_target=None, remembered=MAX_FINISHED_EXPORTS),
+    thread_prefix="video-export",
+)
+
+
+def _resolve_engine(engine: JobManager | None) -> JobManager:
+    if engine is not None:
+        return engine
+    from dataforge.engine.manager import job_manager
+
+    return job_manager
+
+
+def start_export(
+    folder: Path,
+    project: VideoProject,
+    project_path: Path | None,
+    span: VideoProjectExportSpan | None = None,
+    *,
+    engine: JobManager | None = None,
+) -> VideoProjectExportState:
+    """Start a timeline export via ``engine.start_direct`` and return its initial state."""
+    settings = TimelineExportSettings(
+        project=project,
+        project_path=str(project_path) if project_path else None,
+        span=span,
+    )
+    run = _resolve_engine(engine).start_direct(TIMELINE_EXPORT_OPERATION_ID, folder, settings)
+    return export_state_from_run(run)
+
+
+def list_exports(
+    folder: Path | None = None,
+    *,
+    engine: JobManager | None = None,
+) -> list[VideoProjectExportState]:
+    """List active and remembered timeline exports newest first."""
+    runs = _resolve_engine(engine).list_direct(TIMELINE_EXPORT_OPERATION_ID, folder=folder)
+    return [export_state_from_run(run) for run in runs]
+
+
+def cancel_export(
+    export_id: str,
+    *,
+    engine: JobManager | None = None,
+) -> VideoProjectExportState | None:
+    """Request cancellation of a timeline export, returning None if unknown."""
+    resolved = _resolve_engine(engine)
+    existing = resolved.get(export_id)
+    if (
+        existing is None
+        or not existing.direct
+        or existing.operation != TIMELINE_EXPORT_OPERATION_ID
+    ):
+        return None
+    cancelled = resolved.cancel(export_id)
+    if cancelled is None:
+        return None
+    state = export_state_from_run(cancelled)
+    if existing.status == "queued" and cancelled.status == "cancelled":
+        # Thread had not entered _run_timeline_export yet; broadcast the terminal event here.
+        _publish_export_event(state)
+    return state

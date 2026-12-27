@@ -266,6 +266,10 @@ class JobManager:
         """List active and remembered direct runs for ``operation_id``, newest first."""
         return self._direct.list_runs(operation_id, folder=folder)
 
+    def clear_direct_runs(self) -> None:
+        """Cancel active direct runs and drop remembered entries (for test isolation)."""
+        self._direct.clear()
+
     def get(self, run_id: str) -> Run | None:
         direct = self._direct.get(run_id)
         if direct is not None:
