@@ -23,6 +23,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -432,12 +433,32 @@ class FileFingerprint:
     mp4_valid: bool = False
 
 
-def _is_valid_mp4(path: Path) -> bool:
-    try:
-        head = path.read_bytes()[:12]
-    except OSError:
+def _is_valid_mp4_bytes(raw: bytes) -> bool:
+    """Verify non-truncated ISO BMFF top-level box framing with both ftyp and moov atoms."""
+    total = len(raw)
+    if total < 16:
         return False
-    return len(head) >= 8 and head[4:8] == b"ftyp"
+    offset = 0
+    seen_boxes: set[bytes] = set()
+    while offset < total:
+        if total - offset < 8:
+            return False
+        box_size, box_type = struct.unpack_from(">I4s", raw, offset)
+        if box_size == 1:
+            if total - offset < 16:
+                return False
+            (box_size,) = struct.unpack_from(">Q", raw, offset + 8)
+            if box_size < 16:
+                return False
+        elif box_size == 0:
+            box_size = total - offset
+        elif box_size < 8:
+            return False
+        if offset + box_size > total:
+            return False
+        seen_boxes.add(box_type)
+        offset += box_size
+    return offset == total and b"ftyp" in seen_boxes and b"moov" in seen_boxes
 
 
 def _fingerprint_file(path: Path) -> FileFingerprint:
@@ -455,7 +476,7 @@ def _fingerprint_file(path: Path) -> FileFingerprint:
         sha256=hashlib.sha256(hashed).hexdigest(),
         size=len(raw),
         is_mp4=is_mp4,
-        mp4_valid=_is_valid_mp4(path) if is_mp4 else False,
+        mp4_valid=_is_valid_mp4_bytes(raw) if is_mp4 else False,
     )
 
 
@@ -500,10 +521,18 @@ def _states_match(
         want = expected[key]
         if got.sha256 == want.sha256:
             continue
-        if allow_mp4_reencode_variance and got.is_mp4 and want.is_mp4 and got.mp4_valid:
+        if (
+            allow_mp4_reencode_variance
+            and got.is_mp4
+            and want.is_mp4
+            and got.mp4_valid
+            and want.mp4_valid
+        ):
             # Allow tiny x264 multithread bitstream drift on newly encoded MP4s only.
             old_fp = None if old_state is None else old_state.get(key)
-            if old_fp is None or got.sha256 != old_fp.sha256:
+            size_delta = abs(got.size - want.size)
+            max_delta = max(2048, int(want.size * 0.15))
+            if (old_fp is None or got.sha256 != old_fp.sha256) and size_delta <= max_delta:
                 continue
         mismatched.append(key)
     if mismatched:
@@ -1295,6 +1324,7 @@ def _run_worker_cli(config_path: Path) -> int:
     os.environ["DATAFORGE_DISABLE_TRASH"] = "1"
     os.environ["DATAFORGE_DATA_DIR"] = str(data_dir)
     os.environ["DATAFORGE_DB_PATH"] = str(db_path)
+    os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(data_dir / "thumbnails")
 
     from db import init_db
     from testing_fixtures import _refuse_real_requests
@@ -1373,6 +1403,7 @@ def _restart_and_recover_in_process(
     env = {
         "DATAFORGE_DATA_DIR": str(data_dir),
         "DATAFORGE_DB_PATH": str(db_path),
+        "DATAFORGE_THUMBNAIL_CACHE": str(data_dir / "thumbnails"),
     }
     with patch.dict(os.environ, env):
         close_all_connections()
@@ -1649,6 +1680,33 @@ class CrashRecoveryTests(unittest.TestCase):
         self.assertEqual(_describe_failure(stray, old, new)[0], "stray_files")
         partial = {"a.png": FileFingerprint("bbb", 12, False)}
         self.assertEqual(_describe_failure(partial, old, new)[0], "partial_state")
+
+        # ISO BMFF framing checks reject truncated ftyp-only and truncated-box MP4s.
+        ftyp_only = struct.pack(">I4s", 16, b"ftyp") + b"isom\x00\x00\x02\x00"
+        self.assertFalse(_is_valid_mp4_bytes(ftyp_only))
+        truncated_moov = ftyp_only + struct.pack(">I4s", 64, b"moov") + b"\x00" * 8
+        self.assertFalse(_is_valid_mp4_bytes(truncated_moov))
+        valid_mp4 = ftyp_only + struct.pack(">I4s", 16, b"moov") + b"\x00" * 8
+        self.assertTrue(_is_valid_mp4_bytes(valid_mp4))
+        ext_ftyp = struct.pack(">I4sQ", 1, b"ftyp", 24) + b"isom\x00\x00\x02\x00"
+        eof_moov = struct.pack(">I4s", 0, b"moov") + b"\x00" * 12
+        self.assertTrue(_is_valid_mp4_bytes(ext_ftyp + eof_moov))
+
+        with tempfile.TemporaryDirectory(prefix="dataforge-mp4-check-") as raw_dir:
+            tmp_root = Path(raw_dir)
+            (tmp_root / "trunc.mp4").write_bytes(ftyp_only)
+            trunc_fp = _fingerprint_file(tmp_root / "trunc.mp4")
+            self.assertFalse(trunc_fp.mp4_valid)
+
+        old_vid = {"clip.mp4": FileFingerprint("old-sha", 50000, True, True)}
+        new_vid = {"clip.mp4": FileFingerprint("new-sha", 40000, True, True)}
+        self.assertEqual(
+            _describe_failure({"clip.mp4": trunc_fp}, old_vid, new_vid)[0], "partial_state"
+        )
+        too_small = {"clip.mp4": FileFingerprint("other-sha", 5000, True, True)}
+        self.assertEqual(_describe_failure(too_small, old_vid, new_vid)[0], "partial_state")
+        small_drift = {"clip.mp4": FileFingerprint("drift-sha", 40500, True, True)}
+        self.assertEqual(_describe_failure(small_drift, old_vid, new_vid), ("ok", "matches new"))
 
     def test_crash_image_edit(self) -> None:
         self._run_writer_crash_matrix("image_edit")
