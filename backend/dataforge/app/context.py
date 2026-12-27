@@ -12,6 +12,11 @@ from typing import TYPE_CHECKING, Annotated, Any
 from fastapi import Depends, Request
 
 from dataforge.assets.claims import ClaimRegistry
+from dataforge.assets.companions import (
+    CompanionRegistry,
+    register_default_companions_factory,
+    set_default_companions,
+)
 from dataforge.engine.catalog_slot import (
     register_default_catalog_factory,
     set_default_catalog,
@@ -63,11 +68,18 @@ def _default_catalog_factory() -> Catalog:
     return get_default_catalog()
 
 
+def _default_companions_factory() -> CompanionRegistry:
+    from dataforge.app.companions import get_default_companions
+
+    return get_default_companions()
+
+
 def initialize_database(
     db: Database | None = None,
     settings: SettingsStore | None = None,
 ) -> None:
-    """Register tables, bind lazy catalog factory, initialize schema, and load settings."""
+    """Register tables, bind lazy factories, initialize schema, and load settings."""
+    register_default_companions_factory(_default_companions_factory)
     register_default_catalog_factory(_default_catalog_factory)
     target_db = db if db is not None else current_db()
     target_settings = settings if settings is not None else current_settings_store()
@@ -164,6 +176,7 @@ class AppContext:
         events: EventHub,
         settings: SettingsStore,
         claims: ClaimRegistry,
+        companions: CompanionRegistry,
         catalog: Catalog,
         engine: JobManager,
         feeds: AppFeeds,
@@ -173,6 +186,7 @@ class AppContext:
         self.events = events
         self.settings = settings
         self.claims = claims
+        self.companions = companions
         self.catalog = catalog
         self.engine = engine
         self.feeds = feeds
@@ -203,6 +217,7 @@ def create_context(
     events: EventHub | None = None,
     settings: SettingsStore | None = None,
     claims: ClaimRegistry | None = None,
+    companions: CompanionRegistry | None = None,
     catalog: Catalog | None = None,
     engine: JobManager | None = None,
     feeds: AppFeeds | None = None,
@@ -214,6 +229,12 @@ def create_context(
     event_hub = events if events is not None else EventHub()
     settings_store = settings if settings is not None else SettingsStore(db=database)
     claim_registry = claims if claims is not None else ClaimRegistry()
+    if companions is None:
+        from dataforge.app.companions import create_companions
+
+        companion_registry = create_companions()
+    else:
+        companion_registry = companions
     if catalog is None:
         from dataforge.app.catalog import create_catalog
 
@@ -235,6 +256,7 @@ def create_context(
         events=event_hub,
         settings=settings_store,
         claims=claim_registry,
+        companions=companion_registry,
         catalog=op_catalog,
         engine=job_engine,
         feeds=app_feeds,
@@ -248,7 +270,12 @@ def get_default_context() -> AppContext:
     with _default_lock:
         if _default_context is None:
             from dataforge.app.catalog import get_default_catalog
+            from dataforge.app.companions import get_default_companions
             from dataforge.engine.manager import job_manager
+
+            register_default_companions_factory(_default_companions_factory)
+            companion_registry = get_default_companions()
+            set_default_companions(companion_registry)
 
             register_default_catalog_factory(_default_catalog_factory)
             op_catalog = get_default_catalog()
@@ -281,6 +308,7 @@ def get_default_context() -> AppContext:
                 events=event_hub,
                 settings=settings_store,
                 claims=claim_registry,
+                companions=companion_registry,
                 catalog=op_catalog,
                 engine=job_manager,
                 compute=compute_pool,

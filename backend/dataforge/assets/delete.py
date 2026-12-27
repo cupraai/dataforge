@@ -6,8 +6,11 @@ import os
 from pathlib import Path
 
 from dataforge.assets.claims import claim
-from dataforge.assets.companions import media_group_paths, shared_stem_paths
-from dataforge.assets.constants import COMFY_STALE_SUFFIX, EDIT_STALE_SUFFIX
+from dataforge.assets.companions import (
+    media_group_paths,
+    publish_leftover_paths,
+    shared_stem_paths,
+)
 from dataforge.assets.stars import forget_star, restore_star, starred_at_text
 from dataforge.platform.files.trash import delete_path, restore_from_trash
 
@@ -18,11 +21,7 @@ class MediaReappearedError(ValueError):
 
 def _publish_leftovers(media: Path) -> list[Path]:
     """A later sweep would move it back onto the name."""
-    stale = (
-        media.with_name(f"{media.name}{suffix}")
-        for suffix in (EDIT_STALE_SUFFIX, COMFY_STALE_SUFFIX)
-    )
-    return [path for path in stale if path.is_file()]
+    return publish_leftover_paths(media)
 
 
 def _delete_each(

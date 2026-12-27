@@ -10,9 +10,13 @@ from pathlib import Path
 
 from dataforge.assets.candidate_pairing import candidate_path_for
 from dataforge.assets.claims import claim
-from dataforge.assets.companions import group_target, media_group_paths, shared_stem_paths
+from dataforge.assets.companions import (
+    group_target,
+    media_group_paths,
+    repoint_renamed_group,
+    shared_stem_paths,
+)
 from dataforge.assets.stars import move_star
-from dataforge.modules.generation.candidates import read_candidate_sidecar, write_candidate_sidecar
 from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import resolve_path, sanitize_entry_name
 from dataforge.platform.files.write import retry_while_locked
@@ -21,15 +25,6 @@ logger = logging.getLogger(__name__)
 
 #: So no listing mistakes it for a media file.
 RENAME_TEMP_PREFIX = ".__df_rename_media_"
-
-
-def _repoint_candidate_record(source_media: Path, target_media: Path) -> None:
-    """Processing refuses a candidate whose name disagrees."""
-    candidate = candidate_path_for(target_media)
-    record = read_candidate_sidecar(candidate) if candidate is not None else None
-    if candidate is None or record is None or record.source_name != source_media.name:
-        return
-    write_candidate_sidecar(candidate, record.model_copy(update={"source_name": target_media.name}))
 
 
 def rename_media_group(source_media: Path, target_media: Path) -> None:
@@ -58,7 +53,7 @@ def rename_media_group(source_media: Path, target_media: Path) -> None:
             else:
                 retry_while_locked(partial(path.rename, target))
                 renamed.append((path, target, False))
-        _repoint_candidate_record(source_media, target_media)
+        repoint_renamed_group(source_media, target_media)
     except OSError:
         for original, target, copied in reversed(renamed):
             try:

@@ -6,18 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
-from dataforge.assets.candidate_pairing import (
-    candidate_name_for,
-    candidate_preset_from_sidecar,
-    candidate_sidecar_name,
-)
-from dataforge.assets.constants import (
-    CAPTION_SIDECAR_EXTENSIONS,
-    DUPLICATE_SIDECAR_SUFFIX,
-    EDIT_BACKUP_SUFFIX,
-    ISSUE_SIDECAR_SUFFIX,
-    QUALITY_SIDECAR_SUFFIX,
-)
+from dataforge.assets.candidate_pairing import candidate_preset_from_sidecar
+from dataforge.assets.companions import current_companions
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.scan import (
     FolderScan,
@@ -103,31 +93,41 @@ def _caption_sidecar(scan: FolderScan, media: ScannedEntry) -> ScannedEntry | No
     return scan.files.get(name)
 
 
+def _companion_entry(
+    scan: FolderScan, media: ScannedEntry, companion_id: str
+) -> ScannedEntry | None:
+    registry = current_companions()
+    companion = registry.maybe_get(companion_id)
+    if companion is None:
+        return None
+    return registry.resolve_from_scan(companion, media, scan)
+
+
 def _issue_sidecar(scan: FolderScan, media: ScannedEntry) -> ScannedEntry | None:
-    return scan.sidecar(media.name, ISSUE_SIDECAR_SUFFIX)
+    return _companion_entry(scan, media, "caption_issue")
 
 
 def _duplicate_sidecar(scan: FolderScan, media: ScannedEntry) -> ScannedEntry | None:
-    return scan.sidecar(media.name, DUPLICATE_SIDECAR_SUFFIX)
+    return _companion_entry(scan, media, "duplicate_finding")
 
 
 def _summary_signature(scan: FolderScan) -> bytes:
     """A child directory leaves this folder's counts alone."""
+    registry = current_companions()
+    tracked = [
+        companion
+        for companion_id in ("caption_txt", "caption_json", "caption_issue", "duplicate_finding")
+        if (companion := registry.maybe_get(companion_id)) is not None
+    ]
     signatures: list[tuple[str, int, int]] = []
 
     for media in scan.media:
         signatures.append((media.name, media.mtime_ns, media.size))
 
-        for extension in CAPTION_SIDECAR_EXTENSIONS:
-            sidecar = scan.sidecar(media.path.stem, extension)
+        for companion in tracked:
+            sidecar = registry.resolve_from_scan(companion, media, scan)
             if sidecar is not None:
                 signatures.append((sidecar.name, sidecar.mtime_ns, sidecar.size))
-
-        # Otherwise a findings-only job leaves stale counts.
-        for suffix in (ISSUE_SIDECAR_SUFFIX, DUPLICATE_SIDECAR_SUFFIX):
-            finding = scan.sidecar(media.name, suffix)
-            if finding is not None:
-                signatures.append((finding.name, finding.mtime_ns, finding.size))
 
     digest = hashlib.sha256()
     for name, mtime_ns, size in sorted(signatures):
@@ -304,7 +304,7 @@ def _build_media_item(
         )
     )
 
-    quality_sidecar = scan.sidecar(media.name, QUALITY_SIDECAR_SUFFIX)
+    quality_sidecar = _companion_entry(scan, media, "quality_finding")
     quality_findings = (
         []
         if quality_sidecar is None
@@ -321,10 +321,9 @@ def _build_media_item(
     )
 
     info = media_info(media.path, media_type, media.mtime_ns, media.size)
-    candidate_name = candidate_name_for(media.name, scan.candidates, scan.files)
-    candidate_record = (
-        scan.candidates.get(candidate_sidecar_name(candidate_name)) if candidate_name else None
-    )
+    candidate_entry = _companion_entry(scan, media, "comfy_candidate")
+    candidate_name = None if candidate_entry is None else candidate_entry.name
+    candidate_record = _companion_entry(scan, media, "comfy_candidate_record")
 
     return {
         "name": media.name,
@@ -349,7 +348,7 @@ def _build_media_item(
                 candidate_record.path, candidate_record.mtime_ns, candidate_record.size
             )
         ),
-        "has_watermarked_copy": media.name in scan.watermarked,
+        "has_watermarked_copy": _companion_entry(scan, media, "watermarked_copy") is not None,
         "caption_status": caption.status,
         "caption_revision": caption.revision,
         "caption_read_error": caption.read_error,
@@ -361,7 +360,7 @@ def _build_media_item(
         "size": media.size,
         "created_at": optional_iso_timestamp(media.birthtime),
         "modified_at": format_iso_timestamp(media.mtime),
-        "has_backup": f"{media.name}{EDIT_BACKUP_SUFFIX}" in scan.files,
+        "has_backup": _companion_entry(scan, media, "edit_backup") is not None,
         # Audio cards draw a waveform, never a picture for a colour to stand in for.
         "placeholder_color": (
             None if media_type == "audio" else _placeholder_color(colors.get(media.name), media)

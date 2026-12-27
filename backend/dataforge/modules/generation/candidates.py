@@ -16,6 +16,7 @@ from dataforge.assets.candidate_pairing import (
     candidate_sidecar_path,
 )
 from dataforge.assets.claims import claim, is_claimed
+from dataforge.assets.companions import current_companions
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIX,
     COMFY_CANDIDATE_SUFFIXES,
@@ -28,7 +29,6 @@ from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video_frames import validate_candidate_media
 from dataforge.assets.scan import get_media_type
 from dataforge.assets.stars import move_star
-from dataforge.modules.captions.files import issue_file_path
 from dataforge.modules.generation.candidate_metadata import write_with_source_metadata
 from dataforge.modules.generation.constants import COMFY_TEMP_SUFFIX
 from dataforge.modules.generation.wire import (
@@ -36,8 +36,6 @@ from dataforge.modules.generation.wire import (
     ComfyCandidateSidecar,
     ComfyCandidateStateResponse,
 )
-from dataforge.modules.review.duplicates import duplicate_file_path
-from dataforge.modules.review.quality_findings import delete_quality_file
 from dataforge.platform.files.publish import (
     publish_replacing,
     sweep_publish_leftovers,
@@ -199,14 +197,35 @@ def describe_candidate_state(media: Path) -> ComfyCandidateStateResponse:
     )
 
 
-def _migrate_finding_sidecars(media: Path, target: Path) -> None:
-    """The stem's caption already matches."""
-    for source_finding, target_finding in (
-        (issue_file_path(media), issue_file_path(target)),
-        (duplicate_file_path(media), duplicate_file_path(target)),
+#: Companions whose replacement lifecycle is handled explicitly by ``accept_candidate``.
+_MANAGED_REPLACE_COMPANIONS = frozenset(
+    {
+        "edit_backup",
+        "edit_record",
+        "edit_fills",
+        "comfy_candidate",
+        "comfy_candidate_record",
+    }
+)
+
+
+def _drop_replaced_companions(media: Path) -> None:
+    """Drop stale pixel findings; trash authored companions so nothing is lost silently."""
+    for companion, path in current_companions().drop_on_replace(
+        media, exclude_ids=_MANAGED_REPLACE_COMPANIONS
     ):
-        if not source_finding.is_file():
-            continue
+        try:
+            if companion.in_fingerprint:
+                path.unlink(missing_ok=True)
+            else:
+                delete_path(path)
+        except OSError as error:
+            logger.warning("Failed to drop %s after accept: %s", path.name, error)
+
+
+def _migrate_finding_sidecars(media: Path, target: Path) -> None:
+    """Carry ``on_replaced == "carry"`` companions (issues, duplicates); caption stays on stem."""
+    for source_finding, target_finding in current_companions().carry_on_replace(media, target):
         try:
             os.replace(source_finding, target_finding)
         except OSError as error:
@@ -265,8 +284,8 @@ def accept_candidate(
         if discard_edit:
             _discard_edit(media)
 
-        # Its findings describe the replaced pixels.
-        delete_quality_file(media)
+        # Drop findings tied to the replaced pixels and trash obsolete authored companions.
+        _drop_replaced_companions(media)
         if target != media:
             _migrate_finding_sidecars(media, target)
             move_star(media, target)

@@ -9,14 +9,9 @@ from collections.abc import Mapping
 from dataclasses import astuple, dataclass
 from pathlib import Path
 
-from dataforge.assets.candidate_pairing import candidate_name_for, candidate_sidecar_name
+from dataforge.assets.companions import Companion, PairedNameRule, current_companions
 from dataforge.assets.constants import (
     CAPTION_RULES_FILENAME,
-    CAPTION_SIDECAR_EXTENSIONS,
-    DUPLICATE_SIDECAR_SUFFIX,
-    EDIT_BACKUP_SUFFIX,
-    ISSUE_SIDECAR_SUFFIX,
-    QUALITY_SIDECAR_SUFFIX,
     STAGING_DIR_NAME,
     SYSPROMPT_FILENAME,
     WATERMARK_DIR_NAME,
@@ -32,16 +27,6 @@ EntrySignature = tuple[str, str, int, int]
 ItemSignature = tuple[tuple[int, int], ...]
 FileIdentity = tuple[str, int, int]
 
-_SIDECAR_EXTENSIONS = CAPTION_SIDECAR_EXTENSIONS
-
-#: Every suffix must appear in the fingerprint and the item signature.
-_FINDING_SIDECAR_SUFFIXES = (
-    ISSUE_SIDECAR_SUFFIX,
-    DUPLICATE_SIDECAR_SUFFIX,
-    QUALITY_SIDECAR_SUFFIX,
-    EDIT_BACKUP_SUFFIX,
-)
-
 MAX_REMEMBERED_SIGNATURES = 16
 
 
@@ -54,6 +39,16 @@ def _signed(kind: str, entry: ScannedEntry | None) -> EntrySignature | None:
     return None if entry is None else (kind, entry.name, entry.mtime_ns, entry.size)
 
 
+def _companion_signature_kind(companion: Companion) -> str:
+    if companion.folder == WATERMARK_DIR_NAME:
+        return "watermarked"
+    if companion.folder == STAGING_DIR_NAME:
+        if isinstance(companion.name, PairedNameRule) and companion.name.suffix:
+            return "candidate_record"
+        return "candidate"
+    return "sidecar"
+
+
 def _media_dependents(
     scan: FolderScan, media: ScannedEntry, stars: Mapping[str, int]
 ) -> list[EntrySignature | None]:
@@ -62,27 +57,17 @@ def _media_dependents(
     The folder fingerprint and the per-item signature both read this, so they cannot disagree.
     ``stars`` comes from ``folder_star_times``: a star lives in the database, not beside the file.
     """
-    name = media.name
-    slots = [
-        _signed("sidecar", scan.files.get(f"{media.path.stem}{extension}"))
-        for extension in _SIDECAR_EXTENSIONS
-    ]
-    slots.extend(
-        _signed("sidecar", scan.files.get(f"{name}{suffix}"))
-        for suffix in _FINDING_SIDECAR_SUFFIXES
-    )
-    # A non-PNG source's candidate is staged as ``<stem>.png``.
-    candidate_name = candidate_name_for(name, scan.candidates, scan.files)
-    slots.append(
-        _signed("candidate", scan.candidates.get(candidate_name) if candidate_name else None)
-    )
-    record_name = candidate_sidecar_name(candidate_name) if candidate_name else None
-    slots.append(
-        _signed("candidate_record", scan.candidates.get(record_name) if record_name else None)
-    )
-    slots.append(_signed("watermarked", scan.watermarked.get(name)))
-    starred_us = star_time(stars, name)
-    slots.append(None if starred_us is None else ("star", name, starred_us, 0))
+    registry = current_companions()
+    slots: list[EntrySignature | None] = []
+    for companion in registry.fingerprint_companions():
+        if not companion.applies_to(media.path):
+            # Keep positional ItemSignature slots stable while skipping inapplicable kinds.
+            slots.append(None)
+            continue
+        entry = registry.resolve_from_scan(companion, media, scan)
+        slots.append(_signed(_companion_signature_kind(companion), entry))
+    starred_us = star_time(stars, media.name)
+    slots.append(None if starred_us is None else ("star", media.name, starred_us, 0))
     return slots
 
 
