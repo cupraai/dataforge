@@ -40,7 +40,7 @@ The lead asks for the open one in time and records the answer here.
 | 3 | May the frontend add Zustand for UI state? | Yes. The alternative is a small in-house store with the same shape | **Approved** 2026-12-27 |
 | 4 | Vision jobs in different folders run at the same time today. Should they stay unlimited? | Yes, unchanged. The engine makes a limit possible later | **Yes, unlimited** 2026-12-27 |
 | 5 | May other work land on `main` meanwhile? | Urgent fixes only. The lead merges `main` in at each gate | **Urgent fixes only** 2026-12-27 |
-| 6 | CI tests Linux only for `main` and pull requests into it, and nothing is pushed. How is Linux tested? | A local run in WSL or a container at gates 2 to 5, which the user installs first. Without one, a draft pull request, approved each time | **Open**; ask the user before gate 2 |
+| 6 | CI tests Linux only for `main` and pull requests into it, and nothing is pushed. How is Linux tested? | A local run in WSL or a container at gates 2 to 5, which the user installs first. Without one, a draft pull request, approved each time | **Draft PR #4** (user pushes at gates; agents never push) 2026-12-27 |
 | 7 | The video editor's preview and export differ in two known ways, described in T2.6. Which side is right? | The preview for overlapping fades, the export for the size limit | **As recommended** 2026-12-27 |
 
 **What the Git approval covers.** It is an exception to the staging rule in `AGENTS.md`, for this plan only:
