@@ -30,26 +30,10 @@
     "dataforge.engine.manager -> dataforge.modules.review.operations.find_duplicates",
     "dataforge.engine.manager -> dataforge.workflows.wire",
     "dataforge.modules.generation.candidates -> dataforge.modules.review.duplicates",
-    "dataforge.modules.generation.candidates -> dataforge.modules.review.quality_findings",
-    "dataforge.platform.db -> dataforge.assets.stars",
-    "dataforge.platform.db -> dataforge.engine.notifications_store",
-    "dataforge.platform.db -> dataforge.engine.store",
-    "dataforge.platform.db -> dataforge.library.colors",
-    "dataforge.platform.db -> dataforge.modules.timeline.grades",
-    "dataforge.platform.db -> dataforge.modules.timeline.index",
-    "dataforge.platform.db -> dataforge.modules.timeline.versions"
+    "dataforge.modules.generation.candidates -> dataforge.modules.review.quality_findings"
   ],
-  "backend_http": [
-    "dataforge.assets.errors -> fastapi",
-    "dataforge.assets.folders -> fastapi",
-    "dataforge.assets.rename -> fastapi",
-    "dataforge.assets.transfer -> fastapi",
-    "dataforge.library.contents -> fastapi",
-    "dataforge.library.folders -> fastapi"
-  ],
-  "backend_cycles": [
-    "dataforge.assets.stars <-> dataforge.engine.notifications_store <-> dataforge.engine.store <-> dataforge.library.colors <-> dataforge.modules.timeline.grades <-> dataforge.modules.timeline.index <-> dataforge.modules.timeline.versions <-> dataforge.platform.db <-> dataforge.platform.preferences <-> dataforge.platform.settings"
-  ],
+  "backend_http": [],
+  "backend_cycles": [],
   "frontend": [
     "entities/asset/frameCapture.ts -> entities/folder/api/files.ts",
     "entities/asset/model/models.ts -> entities/folder/query.ts",
