@@ -1,9 +1,5 @@
-import {
-  QUICK_ACTION_SECTIONS,
-  type QuickActionGroup,
-  type QuickActionItem,
-  type QuickActionSection,
-} from "./types";
+import { COMMAND_SECTIONS } from "@/shared/commands/command";
+import type { QuickActionGroup, QuickActionItem, QuickActionSection } from "./types";
 
 /** The best matches of a search; past these, another letter helps more than another row. */
 export const MAX_RESULT_ROWS = 24;
@@ -25,7 +21,7 @@ const NON_WORD = /[^\p{L}\p{N}]+/gu;
 const MAX_WORD_STARTS_NEEDLE = 24;
 
 const SECTION_INDEX = new Map<QuickActionSection, number>(
-  QUICK_ACTION_SECTIONS.map((section, index) => [section.id, index]),
+  COMMAND_SECTIONS.map((section, index) => [section.id, index]),
 );
 const sectionIndex = (item: QuickActionItem) => SECTION_INDEX.get(item.section) ?? 0;
 
@@ -118,7 +114,7 @@ export function browseGroups(
   );
   return [
     { id: "recent", label: "Recent", items: [...recent] },
-    ...QUICK_ACTION_SECTIONS.map(({ id, label }) => ({
+    ...COMMAND_SECTIONS.map(({ id, label }) => ({
       id,
       label,
       items: shown.filter((item) => item.section === id),

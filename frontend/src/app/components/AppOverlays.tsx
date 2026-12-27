@@ -28,11 +28,6 @@ const SettingsDialog = lazy(() =>
     default: module.SettingsDialog,
   })),
 );
-const ShortcutsDialog = lazy(() =>
-  import("@/features/shortcuts/ShortcutsDialog").then((module) => ({
-    default: module.ShortcutsDialog,
-  })),
-);
 
 export function AppOverlays({
   quickAction,
@@ -48,7 +43,6 @@ export function AppOverlays({
   renameFolder,
   deleteFolder,
   settings,
-  shortcuts,
 }: AppOverlaysProps) {
   const hasOpenWorkflowOverlay = Boolean(workflows.run || workflows.editor);
 
@@ -148,11 +142,6 @@ export function AppOverlays({
       {settings.open && (
         <Suspense fallback={null}>
           <SettingsDialog onClose={settings.close} initialPage={settings.target} />
-        </Suspense>
-      )}
-      {shortcuts.open && (
-        <Suspense fallback={null}>
-          <ShortcutsDialog onClose={shortcuts.close} />
         </Suspense>
       )}
     </>

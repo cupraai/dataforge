@@ -50,6 +50,8 @@ import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type { GalleryItem } from "@/shared/types";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { OverlayHost } from "@/shared/overlays/OverlayHost";
+import { useHasOpenOverlay } from "@/shared/overlays/overlayStore";
 import { Strip } from "@/shared/ui/Strip";
 
 const GalleryItemDialog = lazy(() =>
@@ -143,7 +145,6 @@ export function AppContent() {
     automation,
     quickAction,
     settings,
-    shortcuts,
     sidecarSweep,
     settleAllCandidates,
   } = useAppWorkspace();
@@ -306,10 +307,11 @@ export function AppContent() {
     goBack: () => router.history.back(),
   });
 
+  const hasOpenOverlay = useHasOpenOverlay();
   const reviewSuspended =
     quickAction.open ||
     settings.open ||
-    shortcuts.open ||
+    hasOpenOverlay ||
     Boolean(automation.jobSheet) ||
     Boolean(automation.jobStartConfirm.pending) ||
     Boolean(automation.workflowOverlays.editor || automation.workflowOverlays.run) ||
@@ -728,8 +730,9 @@ export function AppContent() {
               renameFolder={renameFolder.overlay}
               deleteFolder={deleteFolder.overlay}
               settings={settings}
-              shortcuts={shortcuts}
             />
+
+            <OverlayHost />
 
             {editorRequest && (
               <ErrorBoundary

@@ -27,7 +27,6 @@ import {
   buildSettingsPageItems,
   buildSubfolderItems,
   buildViewCommandItems,
-  quickActionJobFolderId,
   type ViewCommandOptions,
   type SettleAllCandidatesOptions,
   type CommandOptions,
@@ -35,6 +34,7 @@ import {
   type SelectionCommandOptions,
   type SidecarSweepOptions,
 } from "./buildQuickActionItems";
+import { quickActionJobFolderId } from "./navigationCommands";
 import { orderQuickActionItems, rankQuickActionItems } from "./quickActionResults";
 import {
   SORT_OPTIONS,

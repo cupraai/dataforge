@@ -11,7 +11,6 @@ import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { ComponentProps } from "react";
 import type { CreateFolderDialog } from "@/features/files/CreateFolderDialog";
 import type { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
-import type { useOpenState } from "@/shared/hooks/useOpenState";
 import type { SettingsDialogState } from "@/features/settings/useSettingsDialogState";
 
 type JobStartConfirmState = {
@@ -29,8 +28,6 @@ type RenameFileOverlayState = {
   onCancel: () => void;
 };
 
-type OpenOverlayState = Pick<ReturnType<typeof useOpenState>, "open" | "close">;
-
 export type AppOverlaysProps = {
   quickAction: QuickActionOverlayState;
   selectionActions: SelectionActionOverlaysProps;
@@ -45,5 +42,4 @@ export type AppOverlaysProps = {
   renameFolder: RenameFolderOverlayState | null;
   deleteFolder: DeleteFolderOverlayState | null;
   settings: SettingsDialogState;
-  shortcuts: OpenOverlayState;
 };

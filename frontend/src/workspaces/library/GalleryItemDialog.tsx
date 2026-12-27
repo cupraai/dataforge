@@ -97,7 +97,7 @@ import {
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
 } from "@/entities/asset/mediaActionMessages";
-import type { GalleryItemOpenIntent } from "@/workspaces/library/useGalleryOverlays";
+import type { GalleryItemOpenIntent } from "@/entities/navigation/viewerStore";
 import {
   collectAdjacentDialogMediaTargets,
   schedulePrefetchDialogMedia,

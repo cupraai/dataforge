@@ -1,11 +1,4 @@
-import {
-  folderLeafName,
-  folderPathsEqual,
-  parentFolderPath,
-  normalizeFolderPath,
-} from "@/shared/lib/folderPath";
-import { jobState } from "@/entities/operation/jobInsights";
-import { jobIcon, jobTypeLabel } from "@/entities/operation/jobs";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
 import {
   JOB_TYPE_META,
   JOB_TYPES,
@@ -16,7 +9,6 @@ import {
   type JobStartContext,
 } from "@/entities/operation/jobMeta";
 import { candidateCountPhrase } from "@/features/review/settleAllCandidates";
-import { EXTERNAL_TRAINER_LABELS, externalJobStatusLabel } from "@/entities/operation/externalJobs";
 import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/review/sidecarSweep";
 import {
   FILE_FILTER_CHOICES,
@@ -39,9 +31,7 @@ import {
 } from "@/entities/preferences/settingsSections";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import {
-  iconActivity,
   iconArrowLeftRight,
-  iconArrowUp,
   iconArrowUpRight,
   iconArrowDownWideNarrow,
   iconAnvilBuddy,
@@ -55,12 +45,10 @@ import {
   iconEyeOff,
   iconCopyCheck,
   iconOctagonAlert,
-  iconFolder,
   iconListFilter,
   iconFilterX,
   iconFolderInput,
   iconFolderPlus,
-  iconHome,
   iconKeyboard,
   iconListChecks,
   iconMessageSquareWarning,
@@ -70,7 +58,6 @@ import {
   iconSquareSplitHorizontal,
   iconSettings,
   iconStar,
-  iconHeart,
   iconHeartMinus,
   iconHeartPlus,
   iconSun,
@@ -93,27 +80,23 @@ import type {
   Workflow,
 } from "@/shared/types";
 import type { ResolvedTheme } from "@/entities/preferences/theme";
+import {
+  NAVIGATION_COMMANDS,
+  commandToQuickActionItem,
+  createFavoriteCommands,
+  createFolderCommand,
+  createJobNavigationCommands,
+  createRecentFolderCommands,
+  createSubfolderCommands,
+  resolveQuickActionCommands,
+  type NavigationCommandContext,
+} from "./navigationCommands";
 import type { QuickActionItem } from "./types";
 import { reviewScopeSuffix, type ReviewScope } from "@/entities/folder/reviewScope";
 import { fileManagerName } from "@/shared/lib/platform";
 
-export function quickActionFolderId(path: string): string {
-  return `folder:${normalizeFolderPath(path)}`;
-}
-
-export function quickActionJobFolderId(path: string): string {
-  return `job-folder:${normalizeFolderPath(path)}`;
-}
-
 export function quickActionRunJobId(type: JobType): string {
   return `run:${type}`;
-}
-
-export function folderPathFromQuickActionId(id: string): string | null {
-  if (!id.startsWith("folder:")) return null;
-
-  const path = id.slice("folder:".length);
-  return path.length > 0 ? path : null;
 }
 
 export function folderQuickAction(
@@ -121,26 +104,14 @@ export function folderQuickAction(
   onNavigate: (path: string) => void,
   options: { name?: string; icon?: AppIcon } = {},
 ): QuickActionItem {
-  const normalized = normalizeFolderPath(path);
-
-  return {
-    id: quickActionFolderId(normalized),
-    section: "goTo",
-    label: options.name ?? folderLeafName(normalized),
-    end: parentFolderPath(normalized),
-    detail: normalized,
-    icon: options.icon ?? iconFolder,
-    run: () => onNavigate(normalized),
-  };
+  return commandToQuickActionItem(createFolderCommand(path, options), { onNavigate })!;
 }
 
 export function buildSubfolderItems(
   subfolders: Subfolder[],
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
-  return subfolders.map((subfolder) =>
-    folderQuickAction(subfolder.path, onNavigate, { name: subfolder.name }),
-  );
+  return resolveQuickActionCommands(createSubfolderCommands(subfolders), { onNavigate });
 }
 
 export function buildRecentFolderItems(
@@ -149,57 +120,27 @@ export function buildRecentFolderItems(
   favoritePaths: string[],
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
-  return recentPaths
-    .filter((path) => !currentFolder || !folderPathsEqual(path, currentFolder))
-    .filter((path) => !favoritePaths.some((favorite) => folderPathsEqual(favorite, path)))
-    .map((path) => folderQuickAction(path, onNavigate));
+  return resolveQuickActionCommands(
+    createRecentFolderCommands(recentPaths, currentFolder, favoritePaths),
+    { onNavigate },
+  );
 }
 
 export function buildFavoriteItems(
   favorites: FolderFavorite[],
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
-  return favorites.map((favorite) =>
-    folderQuickAction(favorite.path, onNavigate, {
-      name: favorite.name,
-      icon: iconHeart,
-    }),
-  );
+  return resolveQuickActionCommands(createFavoriteCommands(favorites), { onNavigate });
 }
 
-/**
- * Collapses a folder's job history to its newest/live run while keeping a distinct id from
- * plain folder rows so job status, type, and trainer stay searchable for visited/favorite folders.
- * No keywords: matching the full path showed rows with nothing to highlight.
- */
 export function buildJobItems(
   jobs: Job[],
   externalJobs: ExternalJob[],
   onNavigate: (path: string) => void,
 ): QuickActionItem[] {
-  const externalItems = externalJobs
-    .filter((job): job is ExternalJob & { dataset_folder: string } => Boolean(job.dataset_folder))
-    .map<QuickActionItem>((job) => ({
-      id: quickActionJobFolderId(job.dataset_folder),
-      section: "goTo",
-      label: job.dataset_folder_name || folderLeafName(job.dataset_folder),
-      end: `${EXTERNAL_TRAINER_LABELS[job.provider]} · ${externalJobStatusLabel(job)}`,
-      searchOnly: true,
-      icon: iconActivity,
-      run: () => onNavigate(job.dataset_folder),
-    }));
-
-  const localItems = jobs.map<QuickActionItem>((job) => ({
-    id: quickActionJobFolderId(job.folder),
-    section: "goTo",
-    label: job.folder_name || folderLeafName(job.folder),
-    end: `${jobTypeLabel(job)} · ${jobState(job).label}`,
-    searchOnly: true,
-    icon: jobIcon(job),
-    run: () => onNavigate(job.folder),
-  }));
-
-  return [...externalItems, ...localItems];
+  return resolveQuickActionCommands(createJobNavigationCommands(jobs, externalJobs), {
+    onNavigate,
+  });
 }
 
 export interface RunJobOptions {
@@ -250,66 +191,10 @@ export function buildRunJobItems({
   return [...jobItems, ...workflowItems];
 }
 
-export interface NavigationCommandOptions {
-  parentPath: string | null;
-  atHome: boolean;
-  onGoHome: () => void;
-  onNavigate: (path: string) => void;
-  /** The Starred gallery is open, so the row that opens it is off. */
-  starredView?: boolean;
-  onOpenStarred?: () => void;
-}
+export type NavigationCommandOptions = NavigationCommandContext;
 
-export function buildNavigationCommandItems({
-  parentPath,
-  atHome,
-  onGoHome,
-  onNavigate,
-  starredView = false,
-  onOpenStarred,
-}: NavigationCommandOptions): QuickActionItem[] {
-  const starred: QuickActionItem[] = onOpenStarred
-    ? [
-        {
-          id: "cmd:starred",
-          section: "goTo",
-          label: "Go to starred files",
-          detail: "Starred files from every folder",
-          icon: iconStar,
-          keywords: "star stars favorite favourites bookmarks marked gallery",
-          disabled: starredView,
-          run: onOpenStarred,
-        },
-      ]
-    : [];
-  return [
-    {
-      id: "cmd:home-folder",
-      section: "goTo",
-      label: "Home",
-      detail: "Go to your home folder",
-      icon: iconHome,
-      keywords: "root start base top go home",
-      shortcut: "homeFolder",
-      disabled: atHome,
-      run: onGoHome,
-    },
-    {
-      id: "cmd:parent-folder",
-      section: "goTo",
-      label: "Go to parent folder",
-      end: parentPath ?? undefined,
-      detail: parentPath ?? "No parent folder",
-      icon: iconArrowUp,
-      keywords: "up back level higher directory",
-      shortcut: "parentFolder",
-      disabled: !parentPath,
-      run: () => {
-        if (parentPath) onNavigate(parentPath);
-      },
-    },
-    ...starred,
-  ];
+export function buildNavigationCommandItems(options: NavigationCommandOptions): QuickActionItem[] {
+  return resolveQuickActionCommands(NAVIGATION_COMMANDS, options);
 }
 
 export interface FolderCommandOptions {
