@@ -23,7 +23,7 @@ import sys
 import threading
 import uuid
 from collections.abc import Callable, Iterable, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -426,7 +426,16 @@ class FileChange:
         self._steps: list[dict[str, Any]] = []
         self._closed = False
 
+    def _ensure_folder(self, folder: Path) -> None:
+        resolved = resolve_path(folder)
+        key = _norm_key(resolved)
+        if any(_norm_key(existing) == key for existing in self.folders):
+            return
+        self.folders.append(resolved)
+        self.volumes[str(resolved)] = self._manager._volume_id(resolved) or "unknown"
+
     def _record_initial(self, path: Path, *, force_hash: bool = False) -> FileStamp:
+        self._ensure_folder(path.parent)
         key = str(path)
         existing = self._initial.get(key)
         if existing is not None:
@@ -434,6 +443,23 @@ class FileChange:
         stamp = stamp_file(path, force_hash=force_hash)
         self._initial[key] = stamp.to_dict()
         return stamp
+
+    def _is_clean_for_close(self) -> bool:
+        """True if no step mutated disk or every touched path still matches initial state."""
+        if not self._steps:
+            return True
+        if any(
+            step.get("status") == "done"
+            and (step.get("kind") == "replace" or step.get("commit_point"))
+            for step in self._steps
+        ):
+            return False
+        for path_str, stamp_raw in self._initial.items():
+            expected = FileStamp.from_dict(stamp_raw)
+            actual = stamp_file(Path(path_str), force_hash=expected.sha256 is not None)
+            if not stamps_match(actual, expected, cross_volume=False):
+                return False
+        return True
 
     def _payload(self) -> dict[str, Any]:
         return {
@@ -792,8 +818,50 @@ class Changes:
         self._volume_id_fn = volume_id_of if volume_id_of is not None else os_volume_id
         self._on_warning = on_warning
         self._recover_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._active_ids: set[str] = set()
+        self._folder_locks: dict[str, threading.Lock] = {}
         self._active_recovery_threads: list[threading.Thread] = []
         self._in_settlement = threading.local()
+
+    def _is_active(self, change_id: str) -> bool:
+        with self._state_lock:
+            return change_id in self._active_ids
+
+    def _active_snapshot(self) -> frozenset[str]:
+        with self._state_lock:
+            return frozenset(self._active_ids)
+
+    def _folder_lock(self, folder: Path) -> threading.Lock:
+        key = _norm_key(resolve_path(folder))
+        with self._state_lock:
+            lock = self._folder_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._folder_locks[key] = lock
+            return lock
+
+    @contextmanager
+    def _lock_folders(self, folders: Iterable[Path]):
+        """Acquire per-folder recovery locks in deterministic sorted order."""
+        unique = sorted(
+            {_norm_key(resolve_path(folder)): resolve_path(folder) for folder in folders}.items()
+        )
+        with ExitStack() as stack:
+            for _key, folder in unique:
+                stack.enter_context(self._folder_lock(folder))
+            yield
+
+    def _get_open_row(self, change_id: str) -> dict[str, Any] | None:
+        try:
+            with self._database().get_connection() as conn:
+                row = conn.execute(
+                    f"SELECT {_SELECT_COLUMNS} FROM file_changes WHERE id = ? AND status = 'open'",
+                    (change_id,),
+                ).fetchone()
+        except Exception:
+            return None
+        return _row_to_dict(row) if row is not None else None
 
     def _database(self) -> Database:
         return self._db if self._db is not None else current_db()
@@ -965,24 +1033,32 @@ class Changes:
                 direction=direction,
                 run_id=run_id,
             )
-            self._insert_row(
-                change_id,
-                primary_folder,
-                primary_volume,
-                activity,
-                direction,
-                run_id,
-                change._payload(),
-            )
+            with self._state_lock:
+                self._active_ids.add(change_id)
             try:
-                yield change
-            except BaseException:
-                # Normal Python exception: clean up the journal row (caller's rollback runs too).
-                with suppress(Exception):
+                self._insert_row(
+                    change_id,
+                    primary_folder,
+                    primary_volume,
+                    activity,
+                    direction,
+                    run_id,
+                    change._payload(),
+                )
+                try:
+                    yield change
+                except BaseException:
+                    # Only close if no steps mutated disk or caller rolled back cleanly;
+                    # otherwise keep the row open so recovery finishes or rolls back later.
+                    if change._is_clean_for_close():
+                        with suppress(Exception):
+                            change.close()
+                    raise
+                else:
                     change.close()
-                raise
-            else:
-                change.close()
+            finally:
+                with self._state_lock:
+                    self._active_ids.discard(change_id)
 
     def _sweep_disk_marks(
         self,
@@ -1004,6 +1080,14 @@ class Changes:
         )
         return finished, swept
 
+    def _row_folders(self, row: dict[str, Any]) -> list[Path]:
+        try:
+            payload = json.loads(row["payload"])
+            raw_folders = payload.get("folders") or [row["folder"]]
+        except ValueError:
+            raw_folders = [row["folder"]]
+        return [Path(item) for item in raw_folders]
+
     def sweep(self, folder: Path) -> SweepOutcome:
         """Repair ``folder`` from disk marks alone and close any open journal rows it settled."""
         folder = resolve_path(folder)
@@ -1011,25 +1095,39 @@ class Changes:
         if not folder.is_dir():
             return outcome
 
-        # Protect staged files referenced by open replace rows until row settlement inspects them.
-        open_rows = self._list_open_rows(folder=folder)
-        protected = self._protected_staged_paths(open_rows)
-        finished, swept = self._sweep_disk_marks(folder, protected_staged=protected)
-        outcome.finished_publishes.extend(finished)
-        outcome.restored.extend(swept.restored)
-        outcome.discarded.extend(swept.discarded)
-        outcome.kept.extend(swept.kept)
+        # Discover all folders involved in crashed rows here so locks are taken in canonical order.
+        initial_open = self._list_open_rows(folder=folder)
+        active_now = self._active_snapshot()
+        lock_targets: list[Path] = [folder]
+        for row in initial_open:
+            if row["id"] not in active_now:
+                lock_targets.extend(self._row_folders(row))
 
-        for row in open_rows:
-            if self._recover_row(row, already_swept=True) == "settled":
-                outcome.closed_changes += 1
+        with self._lock_folders(lock_targets):
+            open_rows = self._list_open_rows(folder=folder)
+            active_ids = self._active_snapshot()
+            crashed_rows = [row for row in open_rows if row["id"] not in active_ids]
+            active_rows = [row for row in open_rows if row["id"] in active_ids]
 
-        if protected:
-            # Sweep any leftovers freed after settling rows.
-            _, swept_after = self._sweep_disk_marks(folder)
-            outcome.restored.extend(swept_after.restored)
-            outcome.discarded.extend(swept_after.discarded)
-            outcome.kept.extend(swept_after.kept)
+            # Protect staged files of BOTH live in-process changes and crashed replace rows.
+            protected = self._protected_staged_paths(open_rows)
+            finished, swept = self._sweep_disk_marks(folder, protected_staged=protected)
+            outcome.finished_publishes.extend(finished)
+            outcome.restored.extend(swept.restored)
+            outcome.discarded.extend(swept.discarded)
+            outcome.kept.extend(swept.kept)
+
+            for row in crashed_rows:
+                if self._recover_row_locked(row, already_swept=True) == "settled":
+                    outcome.closed_changes += 1
+
+            if crashed_rows and protected:
+                # Sweep any leftovers freed after settling rows while still protecting live ops.
+                live_protected = self._protected_staged_paths(active_rows)
+                _, swept_after = self._sweep_disk_marks(folder, protected_staged=live_protected)
+                outcome.restored.extend(swept_after.restored)
+                outcome.discarded.extend(swept_after.discarded)
+                outcome.kept.extend(swept_after.kept)
 
         return outcome
 
@@ -1038,8 +1136,11 @@ class Changes:
         if getattr(self._in_settlement, "active", False):
             return 0
         folder = resolve_path(folder)
-        open_rows = self._list_open_rows(folder=folder)
-        if not open_rows:
+        active_ids = self._active_snapshot()
+        crashed = [
+            row for row in self._list_open_rows(folder=folder) if row["id"] not in active_ids
+        ]
+        if not crashed:
             return 0
         self._in_settlement.active = True
         try:
@@ -1050,7 +1151,8 @@ class Changes:
 
     def recover(self, *, wait: bool = False) -> list[threading.Thread]:
         """Recover all open ``file_changes`` rows with one worker thread per volume."""
-        open_rows = self._list_open_rows()
+        active_ids = self._active_snapshot()
+        open_rows = [row for row in self._list_open_rows() if row["id"] not in active_ids]
         if not open_rows:
             return []
 
@@ -1110,6 +1212,21 @@ class Changes:
 
     def _recover_row(self, row: dict[str, Any], *, already_swept: bool) -> str:
         change_id = str(row["id"])
+        if self._is_active(change_id):
+            return "active"
+        folders = self._row_folders(row)
+        with self._lock_folders(folders):
+            return self._recover_row_locked(row, already_swept=already_swept)
+
+    def _recover_row_locked(self, row: dict[str, Any], *, already_swept: bool) -> str:
+        change_id = str(row["id"])
+        if self._is_active(change_id):
+            return "active"
+        # Re-check SQLite inside the folder lock so concurrent settlement never double-recovers.
+        fresh = self._get_open_row(change_id)
+        if fresh is None:
+            return "already_settled"
+        row = fresh
         direction: str = str(row["direction"])
         already_notified = bool(row.get("notified", 0))
         try:
@@ -1150,12 +1267,19 @@ class Changes:
             for path_str, stamp_raw in (payload.get("initial") or {}).items()
         }
 
-        # 2. Run disk-mark sweep first (protecting our own staged files until we check them).
+        # 2. Run disk-mark sweep first (protecting our staged files and any live changes).
         if not already_swept:
+            active_ids = self._active_snapshot()
             protected = self._protected_staged_paths([row])
             for folder in folders:
                 if folder.is_dir():
-                    self._sweep_disk_marks(folder, protected_staged=protected)
+                    live_rows = [
+                        item
+                        for item in self._list_open_rows(folder=folder)
+                        if item["id"] in active_ids
+                    ]
+                    folder_protected = protected | self._protected_staged_paths(live_rows)
+                    self._sweep_disk_marks(folder, protected_staged=folder_protected)
 
         # 3. No steps recorded yet: nothing was committed, just sweep leftovers and close.
         if not steps:
@@ -1233,9 +1357,15 @@ class Changes:
             stale = step.get("stale")
             if isinstance(stale, str):
                 unlink_quietly(Path(stale))
+        active_ids = self._active_snapshot()
         for folder in folders:
             if folder.is_dir():
-                self._sweep_disk_marks(folder)
+                live_rows = [
+                    item for item in self._list_open_rows(folder=folder) if item["id"] in active_ids
+                ]
+                self._sweep_disk_marks(
+                    folder, protected_staged=self._protected_staged_paths(live_rows)
+                )
 
     def _recover_undo(
         self,

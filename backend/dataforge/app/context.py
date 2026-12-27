@@ -68,7 +68,7 @@ def register_all_tables(db: Database) -> None:
 def _record_recovery_warning(message: str) -> None:
     from dataforge.engine.notifications import record_notification
 
-    record_notification(message, "warning", source="client")
+    record_notification(message, "warning", source="job")
 
 
 def _default_catalog_factory() -> Catalog:

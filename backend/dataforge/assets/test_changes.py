@@ -860,7 +860,223 @@ class ChangesEdgeCaseTests(unittest.TestCase):
                 notes = list_notifications()
                 self.assertEqual(len(notes), 1)
                 self.assertEqual(notes[0].variant, "warning")
+                self.assertEqual(notes[0].source, "job")
+                self.assertIsNone(notes[0].job_id)
                 self.assertIn("dataset", notes[0].message)
+
+    def test_concurrent_settle_sweep_and_sibling_begin_preserve_live_edit_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            ctx = create_context(db_path=root / "concurrent.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+
+            photo_a = write_image(dataset, "a.png", width=24, height=16, color=(200, 10, 10))
+            photo_b = write_image(dataset, "b.png", width=24, height=16, color=(10, 10, 200))
+            orig_a = photo_a.read_bytes()
+            orig_b = photo_b.read_bytes()
+
+            entered_render = threading.Event()
+            release_render = threading.Event()
+            from dataforge.modules.editing.image import render_image_edit as real_render
+
+            def paused_render(img, spec):
+                if spec.mirror_h and not entered_render.is_set():
+                    entered_render.set()
+                    release_render.wait(timeout=5.0)
+                return real_render(img, spec)
+
+            errors: list[BaseException] = []
+
+            def run_edit_a() -> None:
+                try:
+                    with use_context(ctx):
+                        apply_image_edit(photo_a, ImageEditSpec(mirror_h=True))
+                except BaseException as exc:
+                    errors.append(exc)
+
+            with (
+                use_context(ctx),
+                patch("dataforge.modules.editing.image.render_image_edit", paused_render),
+            ):
+                t1 = threading.Thread(target=run_edit_a)
+                t1.start()
+                self.assertTrue(entered_render.wait(timeout=5.0))
+
+                # Thread 1 now holds an open row with a newly created `.bak` (rollback_remove=True).
+                self.assertTrue(backup_path_for(photo_a).is_file())
+                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+
+                # Concurrent folder open, sweep, AND sibling edit must NEVER destroy photo_a.bak!
+                build_folder_response(dataset, remember_last=False)
+                ctx.changes.sweep(dataset)
+                apply_image_edit(photo_b, ImageEditSpec(mirror_v=True))
+
+                self.assertTrue(backup_path_for(photo_a).is_file())
+                self.assertEqual(backup_path_for(photo_a).read_bytes(), orig_a)
+
+                release_render.set()
+                t1.join(timeout=5.0)
+
+            self.assertEqual(errors, [])
+            self.assertTrue(backup_path_for(photo_a).is_file())
+            self.assertEqual(backup_path_for(photo_a).read_bytes(), orig_a)
+            self.assertTrue(backup_path_for(photo_b).is_file())
+            self.assertEqual(backup_path_for(photo_b).read_bytes(), orig_b)
+            self.assertEqual(ctx.changes.list_rows(), [])
+
+    def test_concurrent_recover_and_settle_folder_serialize_without_false_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            warnings: list[str] = []
+            changes, db = _isolated_changes(root, on_warning=warnings.append)
+            self.addCleanup(db.close_all_connections)
+
+            src = dataset / "orig.txt"
+            dst = dataset / "moved.txt"
+            dst.write_bytes(b"serialize-me")
+            dst_stamp = stamp_file(dst)
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="undo",
+                initial={str(src): dst_stamp, str(dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(src),
+                        "target": str(dst),
+                        "after_target": dst_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            move_started = threading.Event()
+            release_move = threading.Event()
+
+            def slow_move(s: Path, d: Path, *, overwrite: bool) -> None:
+                move_started.set()
+                release_move.wait(timeout=5.0)
+                _move_file_raw(s, d, overwrite=overwrite)
+
+            settle_finished = threading.Event()
+
+            def run_settle() -> None:
+                changes.settle_folder(dataset)
+                settle_finished.set()
+
+            with patch("dataforge.assets.changes._move_file_raw", side_effect=slow_move):
+                threads = changes.recover(wait=False)
+                self.assertTrue(move_started.wait(timeout=2.0))
+
+                t_settle = threading.Thread(target=run_settle)
+                t_settle.start()
+                # settle_folder must wait on the folder lock rather than racing recovery.
+                self.assertFalse(settle_finished.wait(timeout=0.08))
+
+                release_move.set()
+                for thread in threads:
+                    thread.join(timeout=2.0)
+                t_settle.join(timeout=2.0)
+
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"serialize-me")
+            self.assertFalse(dst.exists())
+            self.assertEqual(warnings, [])
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_post_replace_permission_error_keeps_row_open_and_recovery_finishes_revert(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            ctx = create_context(db_path=root / "revert_err.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+
+            media = write_image(dataset, "photo.png", width=24, height=16, color=(200, 10, 10))
+            original_bytes = media.read_bytes()
+
+            with use_context(ctx):
+                apply_image_edit(media, ImageEditSpec(rotate=90))
+                backup = backup_path_for(media)
+                spec = edit_spec_path(media)
+                self.assertTrue(backup.is_file())
+                self.assertTrue(spec.is_file())
+
+                orig_unlink = Path.unlink
+
+                def fail_backup_unlink(path_obj: Path, *args, **kwargs):
+                    if path_obj.resolve(strict=False) == backup.resolve(strict=False):
+                        raise PermissionError("backup temporarily locked")
+                    return orig_unlink(path_obj, *args, **kwargs)
+
+                with (
+                    patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
+                    patch.object(Path, "unlink", fail_backup_unlink),
+                    self.assertRaises(PermissionError),
+                ):
+                    revert_image_edit(media)
+
+                # Live file was already reverted; row MUST stay open so recovery finishes cleanup!
+                self.assertEqual(media.read_bytes(), original_bytes)
+                self.assertTrue(backup.is_file())
+                self.assertTrue(spec.is_file())
+                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+
+                # Once the lock clears, settle_folder finishes removing .bak and .edit.json.
+                settled = ctx.changes.settle_folder(dataset)
+                self.assertEqual(settled, 1)
+                self.assertEqual(media.read_bytes(), original_bytes)
+                self.assertFalse(backup.exists())
+                self.assertFalse(spec.exists())
+                self.assertEqual(ctx.changes.list_rows(), [])
+
+    def test_move_registers_destination_folder_and_volume_not_passed_to_begin(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            src_dir = root / "src"
+            dst_dir = root / "dst"
+            src_dir.mkdir()
+            dst_dir.mkdir()
+
+            def two_volumes(path: Path) -> str:
+                return "vol-DST" if str(path).startswith(str(dst_dir)) else "vol-SRC"
+
+            changes, db = _isolated_changes(root, volume_id_of=two_volumes)
+            self.addCleanup(db.close_all_connections)
+
+            src = src_dir / "item.txt"
+            dst = dst_dir / "item.txt"
+            src.write_bytes(b"move-me")
+
+            with self.assertRaises(RuntimeError):
+                with changes.begin([src], "move", direction="undo") as change:
+                    change.move(src, dst)
+                    # Crash/exception after moving into dst_dir (which was NOT passed to begin!).
+                    raise RuntimeError("boom after move")
+
+            # Row stayed open AND recorded dst_dir + vol-DST, so settle_folder(dst_dir) finds it!
+            rows = changes.list_rows(status="open")
+            self.assertEqual(len(rows), 1)
+            payload = json.loads(rows[0]["payload"])
+            self.assertIn(str(dst_dir), payload["folders"])
+            self.assertEqual(payload["volumes"][str(dst_dir)], "vol-DST")
+
+            settled = changes.settle_folder(dst_dir)
+            self.assertEqual(settled, 1)
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"move-me")
+            self.assertFalse(dst.exists())
+            self.assertEqual(changes.list_rows(), [])
 
     def test_os_volume_id_returns_stable_identifier_for_existing_folder(self) -> None:
         with TempMediaFolder() as root:
