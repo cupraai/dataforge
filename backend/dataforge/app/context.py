@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, Request
 
+from dataforge.assets.changes import Changes, set_default_changes
 from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.companions import (
     CompanionRegistry,
@@ -45,6 +46,7 @@ _default_context: AppContext | None = None
 
 def register_all_tables(db: Database) -> None:
     """Register every package's SQLite table hook on ``db`` in canonical order."""
+    from dataforge.assets import changes as file_changes
     from dataforge.assets import stars as media_stars
     from dataforge.engine import notifications_store
     from dataforge.engine import store as jobs_store
@@ -53,6 +55,7 @@ def register_all_tables(db: Database) -> None:
     from dataforge.modules.timeline import index as timeline_index
     from dataforge.modules.timeline import versions as timeline_versions
 
+    file_changes.register_tables(db)
     jobs_store.register_tables(db)
     media_colors.register_tables(db)
     media_stars.register_tables(db)
@@ -60,6 +63,12 @@ def register_all_tables(db: Database) -> None:
     timeline_versions.register_tables(db)
     timeline_grades.register_tables(db)
     timeline_index.register_tables(db)
+
+
+def _record_recovery_warning(message: str) -> None:
+    from dataforge.engine.notifications import record_notification
+
+    record_notification(message, "warning", source="job")
 
 
 def _default_catalog_factory() -> Catalog:
@@ -177,6 +186,7 @@ class AppContext:
         settings: SettingsStore,
         claims: ClaimRegistry,
         companions: CompanionRegistry,
+        changes: Changes,
         catalog: Catalog,
         engine: JobManager,
         feeds: AppFeeds,
@@ -187,6 +197,7 @@ class AppContext:
         self.settings = settings
         self.claims = claims
         self.companions = companions
+        self.changes = changes
         self.catalog = catalog
         self.engine = engine
         self.feeds = feeds
@@ -204,6 +215,8 @@ class AppContext:
         self.compute.warm()
         self.engine.initialize()
         self.feeds.start()
+        # Non-blocking per-volume recovery starts after the app is up.
+        self.changes.recover()
 
     async def shutdown(self) -> None:
         await self.feeds.stop()
@@ -218,6 +231,7 @@ def create_context(
     settings: SettingsStore | None = None,
     claims: ClaimRegistry | None = None,
     companions: CompanionRegistry | None = None,
+    changes: Changes | None = None,
     catalog: Catalog | None = None,
     engine: JobManager | None = None,
     feeds: AppFeeds | None = None,
@@ -235,6 +249,16 @@ def create_context(
         companion_registry = create_companions()
     else:
         companion_registry = companions
+    file_changes = (
+        changes
+        if changes is not None
+        else Changes(
+            db=database,
+            claims=claim_registry,
+            companions=companion_registry,
+            on_warning=_record_recovery_warning,
+        )
+    )
     if catalog is None:
         from dataforge.app.catalog import create_catalog
 
@@ -257,6 +281,7 @@ def create_context(
         settings=settings_store,
         claims=claim_registry,
         companions=companion_registry,
+        changes=file_changes,
         catalog=op_catalog,
         engine=job_engine,
         feeds=app_feeds,
@@ -303,12 +328,20 @@ def get_default_context() -> AppContext:
                 if isinstance(existing_compute, (ComputePool, InlineComputePool))
                 else default_compute_pool(warmup=warm_auto_adjust_worker)
             )
+            file_changes = Changes(
+                db=database,
+                claims=claim_registry,
+                companions=companion_registry,
+                on_warning=_record_recovery_warning,
+            )
+            set_default_changes(file_changes)
             _default_context = create_context(
                 db=database,
                 events=event_hub,
                 settings=settings_store,
                 claims=claim_registry,
                 companions=companion_registry,
+                changes=file_changes,
                 catalog=op_catalog,
                 engine=job_manager,
                 compute=compute_pool,

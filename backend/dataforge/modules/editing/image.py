@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import FileChange, current_changes
 from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.modules.editing.color.adjust import (
@@ -234,16 +234,18 @@ def describe_edited(
 
 def apply_image_edit(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
     """On failure the live file is left byte-identical."""
-    with claim([media], "render"):
-        return _apply_claimed(media, spec)
+    with current_changes().begin([media], "render", direction="replace") as change:
+        return _apply_claimed(media, spec, change=change)
 
 
-def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
+def _apply_claimed(
+    media: Path, spec: ImageEditSpec, *, change: FileChange | None = None
+) -> ImageEditResponse:
     suffix = resolve_image_format(media)
     # Before `staged_edit`, which would keep a backup of a file that is never edited.
     refuse_animated_webp(original_path_for(media))
 
-    with staged_edit(media) as edit:
+    with staged_edit(media, change=change) as edit:
         # An adopted replacement has no saved fills left.
         saved = read_image_edit_spec(media)
         # The live file, not the original, so metadata stripped since the last edit stays gone.
@@ -274,7 +276,7 @@ def _apply_claimed(media: Path, spec: ImageEditSpec) -> ImageEditResponse:
 
 
 def revert_image_edit(media: Path) -> ImageEditResponse:
-    with claim([media], "render"):
-        reverted = restore_backup(media)
+    with current_changes().begin([media], "render", direction="replace") as change:
+        reverted = restore_backup(media, change=change)
 
     return describe_edited(media, has_backup=False, replaced_externally=not reverted)

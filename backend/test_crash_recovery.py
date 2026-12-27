@@ -83,24 +83,6 @@ class KnownCrashFailure:
 #: Never treat these as targets: Wave 2/3 tasks clear entries as writers move onto Changes,
 #: until this dict is empty at Gate 3/Wave 5 (plan.md section 8).
 KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
-    # Image edit (T2.4 pilot)
-    ("image_edit", "copy2:photo.png.bak-tmp#1"): KnownCrashFailure(
-        "stray_files", "T2.4", "No startup sweep removes stray .bak-tmp."
-    ),
-    ("image_edit", "replace:photo.png.bak#1"): KnownCrashFailure(
-        "partial_state", "T2.4", "Unreferenced .bak kept on restart without an edit record."
-    ),
-    ("image_edit", "render:photo.png.edit-tmp#1"): KnownCrashFailure(
-        "stray_files", "T2.4", "No startup sweep cleans direct-edit .edit-tmp or unused .bak."
-    ),
-    ("image_edit", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T2.4", "No startup sweep cleans stray .write-*.tmp or .edit-tmp."
-    ),
-    ("image_edit", "replace:photo.png.edit.json#1"): KnownCrashFailure(
-        "stray_files",
-        "T2.4",
-        "Restart does not run sweep_edit_temp_files to finish a recorded direct-edit publish.",
-    ),
     # Video edit (T3.7)
     ("video_edit", "copy2:clip.mp4.bak-tmp#1"): KnownCrashFailure(
         "stray_files", "T3.7", "No startup sweep removes stray .bak-tmp."
@@ -136,16 +118,6 @@ KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
         "stray_files",
         "T3.7",
         "Restart does not run sweep_edit_temp_files to finish a recorded audio-edit publish.",
-    ),
-    # Revert (T2.4 pilot)
-    ("revert", "copy2:photo.png.edit-tmp#1"): KnownCrashFailure(
-        "stray_files", "T2.4", "No startup sweep cleans revert .edit-tmp."
-    ),
-    ("revert", "replace:photo.png#1"): KnownCrashFailure(
-        "partial_state", "T2.4", "Live file reverted while .bak and .edit.json remain."
-    ),
-    ("revert", "unlink:photo.png.bak#1"): KnownCrashFailure(
-        "partial_state", "T2.4", "Backup removed while .edit.json remains."
     ),
     # Strip metadata (T3.7; cuts 1, 2, and 4 already recover via sweep_strip_leftovers)
     ("strip_metadata", "write:.write-tmp#1"): KnownCrashFailure(
@@ -1411,6 +1383,7 @@ def _restart_and_recover_in_process(
 ) -> dict[str, FileFingerprint]:
     """Runs today's server startup recovery + folder open against a crashed child's DB/folder."""
     from dataforge.app.context import initialize_database
+    from dataforge.assets.changes import current_changes
     from dataforge.engine.manager import job_manager
     from dataforge.library import fingerprint as folder_fingerprint
     from dataforge.library import listing as media_listing
@@ -1439,6 +1412,7 @@ def _restart_and_recover_in_process(
         try:
             initialize_database()
             job_manager.initialize()
+            current_changes().recover(wait=True)
             for folder in watched.values():
                 if folder.is_dir():
                     build_folder_response(folder, remember_last=False)

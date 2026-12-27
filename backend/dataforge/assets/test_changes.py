@@ -1,0 +1,1090 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
+from PIL import Image
+
+from dataforge.app.companions import create_companions
+from dataforge.app.context import create_context
+from dataforge.assets.changes import (
+    Changes,
+    FileStamp,
+    _move_file_raw,
+    os_volume_id,
+    register_tables,
+    stamp_file,
+    stamps_match,
+)
+from dataforge.assets.claims import ClaimRegistry, claim
+from dataforge.assets.edit_state import (
+    backup_path_for,
+    edit_spec_path,
+    staged_edit,
+    temp_path_for,
+)
+from dataforge.engine.notifications import clear_notifications, list_notifications
+from dataforge.library.contents import build_folder_response
+from dataforge.modules.editing.image import (
+    apply_image_edit,
+    read_image_edit_spec,
+    revert_image_edit,
+)
+from dataforge.modules.editing.wire import ImageEditSpec
+from dataforge.platform.context import use_context
+from dataforge.platform.db import Database
+from testing_fixtures import TempMediaFolder, write_image
+
+
+def _isolated_changes(
+    tmp: Path,
+    *,
+    volume_id_of=None,
+    on_warning=None,
+) -> tuple[Changes, Database]:
+    db = Database(path=tmp / "changes.db")
+    register_tables(db)
+    db.init_db()
+    changes = Changes(
+        db=db,
+        claims=ClaimRegistry(),
+        companions=create_companions(),
+        volume_id_of=volume_id_of,
+        on_warning=on_warning,
+    )
+    return changes, db
+
+
+def _insert_crashed_row(
+    changes: Changes,
+    *,
+    folder: Path,
+    direction: str,
+    steps: list[dict[str, object]],
+    initial: dict[str, FileStamp],
+    volumes: dict[str, str] | None = None,
+    change_id: str = "crashed-1",
+) -> None:
+    resolved = folder.resolve()
+    vol_map = (
+        volumes
+        if volumes is not None
+        else {str(resolved): changes._volume_id(resolved) or "vol-default"}
+    )
+    primary_vol = next(iter(vol_map.values()))
+    payload = {
+        "folders": list(vol_map.keys()),
+        "volumes": vol_map,
+        "initial": {k: v.to_dict() for k, v in initial.items()},
+        "steps": steps,
+    }
+    changes._insert_row(
+        change_id,
+        resolved,
+        primary_vol,
+        "render",
+        direction,  # type: ignore[arg-type]
+        None,
+        payload,
+    )
+
+
+class ChangesCoreOperationsTests(unittest.TestCase):
+    def test_create_refuses_overwrite_and_create_direction_keeps_finished_drops_unfinished(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            changes, db = _isolated_changes(root)
+            self.addCleanup(db.close_all_connections)
+
+            existing = dataset / "exists.txt"
+            existing.write_bytes(b"original")
+            staged = dataset / "exists.txt.tmp"
+            staged.write_bytes(b"new")
+
+            with self.assertRaises(FileExistsError):
+                with changes.begin([existing], "render", direction="create") as change:
+                    change.create(existing, staged)
+            self.assertEqual(existing.read_bytes(), b"original")
+
+            # Crashed create change: file 1 finished, file 2 still staged -> keep 1, drop 2's temp.
+            done_file = dataset / "clip_001.mp4"
+            done_file.write_bytes(b"finished-clip")
+            unfinished_staged = dataset / "clip_002.mp4.tmp"
+            unfinished_staged.write_bytes(b"partial-clip")
+            unfinished_target = dataset / "clip_002.mp4"
+
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="create",
+                initial={
+                    str(done_file): FileStamp(exists=False),
+                    str(unfinished_target): FileStamp(exists=False),
+                },
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "done",
+                        "target": str(done_file),
+                        "staged": str(dataset / "clip_001.mp4.tmp"),
+                        "after_target": stamp_file(done_file).to_dict(),
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "create",
+                        "status": "started",
+                        "target": str(unfinished_target),
+                        "staged": str(unfinished_staged),
+                        "staged_stamp": stamp_file(unfinished_staged).to_dict(),
+                        "after_target": None,
+                    },
+                ],
+            )
+
+            changes.recover(wait=True)
+
+            self.assertTrue(done_file.is_file())
+            self.assertEqual(done_file.read_bytes(), b"finished-clip")
+            self.assertFalse(unfinished_staged.exists())
+            self.assertFalse(unfinished_target.exists())
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_delete_direction_stops_where_it_was_without_deleting_rest(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            changes, db = _isolated_changes(root)
+            self.addCleanup(db.close_all_connections)
+
+            first = dataset / "one.png"
+            second = dataset / "two.png"
+            second.write_bytes(b"untouched")
+
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="delete",
+                initial={
+                    str(first): FileStamp(exists=True, size=5, mtime_ns=100, sha256="abc"),
+                    str(second): stamp_file(second),
+                },
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "trash",
+                        "status": "done",
+                        "target": str(first),
+                        "after_target": FileStamp(exists=False).to_dict(),
+                    },
+                    {
+                        "seq": 1,
+                        "kind": "trash",
+                        "status": "planned",
+                        "target": str(second),
+                        "after_target": FileStamp(exists=False).to_dict(),
+                    },
+                ],
+            )
+
+            changes.recover(wait=True)
+
+            self.assertFalse(first.exists())
+            self.assertTrue(second.is_file())
+            self.assertEqual(second.read_bytes(), b"untouched")
+            self.assertEqual(changes.list_rows(), [])
+
+
+class ChangesEdgeCaseTests(unittest.TestCase):
+    """Covers all 8 mandatory T2.4 failure-mode edge cases."""
+
+    def test_1_failure_inside_recovery_preserves_files_and_row_and_does_not_block_others(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dir_bad = root / "bad"
+            dir_good = root / "good"
+            dir_bad.mkdir()
+            dir_good.mkdir()
+            changes, db = _isolated_changes(root)
+            self.addCleanup(db.close_all_connections)
+
+            # Crashed undo move in dir_bad (a -> b) and dir_good (x -> y).
+            a_src, b_dst = dir_bad / "a.txt", dir_bad / "b.txt"
+            b_dst.write_bytes(b"payload-a")
+            b_stamp = stamp_file(b_dst)
+            _insert_crashed_row(
+                changes,
+                folder=dir_bad,
+                direction="undo",
+                change_id="bad-change",
+                initial={str(a_src): b_stamp, str(b_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(a_src),
+                        "target": str(b_dst),
+                        "cross_volume": False,
+                        "after_target": b_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            x_src, y_dst = dir_good / "x.txt", dir_good / "y.txt"
+            y_dst.write_bytes(b"payload-x")
+            y_stamp = stamp_file(y_dst)
+            _insert_crashed_row(
+                changes,
+                folder=dir_good,
+                direction="undo",
+                change_id="good-change",
+                initial={str(x_src): y_stamp, str(y_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(x_src),
+                        "target": str(y_dst),
+                        "cross_volume": False,
+                        "after_target": y_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            def flaky_move(src: Path, dst: Path, *, overwrite: bool) -> None:
+                if src == b_dst:
+                    raise PermissionError("transient recovery error")
+                _move_file_raw(src, dst, overwrite=overwrite)
+
+            with patch("dataforge.assets.changes._move_file_raw", side_effect=flaky_move):
+                changes.recover(wait=True)
+
+            # Good folder recovered cleanly; bad folder kept its file & open row intact.
+            self.assertTrue(x_src.is_file())
+            self.assertEqual(x_src.read_bytes(), b"payload-x")
+            self.assertFalse(y_dst.exists())
+            self.assertTrue(b_dst.is_file())
+            self.assertEqual(b_dst.read_bytes(), b"payload-a")
+            remaining = changes.list_rows(status="open")
+            self.assertEqual([r["id"] for r in remaining], ["bad-change"])
+
+            # Once the fault clears, the next recovery settles bad-change cleanly.
+            changes.recover(wait=True)
+            self.assertTrue(a_src.is_file())
+            self.assertEqual(a_src.read_bytes(), b"payload-a")
+            self.assertFalse(b_dst.exists())
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_2_file_changed_by_another_program_after_crash_kept_and_notified_once(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            warnings: list[str] = []
+            changes, db = _isolated_changes(root, on_warning=warnings.append)
+            self.addCleanup(db.close_all_connections)
+
+            photo = dataset / "photo.png"
+            backup = dataset / "photo.png.bak"
+            photo.write_bytes(b"original-photo-bytes")
+            initial_photo = stamp_file(photo)
+            shutil.copy2(photo, backup)
+            bak_stamp = stamp_file(backup)
+
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="replace",
+                initial={str(photo): initial_photo, str(backup): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "done",
+                        "target": str(backup),
+                        "staged": str(dataset / "photo.png.bak-tmp"),
+                        "rollback_remove": True,
+                        "after_target": bak_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            # Another program overwrites photo.png before DataForge restarts.
+            photo.write_bytes(b"edited-by-external-app!!")
+
+            changes.recover(wait=True)
+            # Second recovery pass must not spam a second notification or touch files.
+            changes.recover(wait=True)
+
+            self.assertEqual(photo.read_bytes(), b"edited-by-external-app!!")
+            self.assertTrue(backup.is_file())
+            self.assertEqual(backup.read_bytes(), b"original-photo-bytes")
+            self.assertEqual(len(warnings), 1)
+            rows = changes.list_rows(status="needs_attention")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["notified"], 1)
+
+    def test_3_missing_drive_slow_drive_and_different_drive_under_same_letter(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            missing_dir = root / "missing_drive"
+            slow_dir = root / "slow_drive"
+            fast_dir = root / "fast_drive"
+            swapped_dir = root / "swapped_drive"
+            for folder in (missing_dir, slow_dir, fast_dir, swapped_dir):
+                folder.mkdir()
+
+            # (a) Missing drive keeps its rows without notifying, then recovers when reconnected.
+            missing_mounted = [False]
+            missing_warnings: list[str] = []
+            changes_m, db_m = _isolated_changes(
+                root,
+                volume_id_of=lambda _p: "win32:Z:\\:11111111" if missing_mounted[0] else None,
+                on_warning=missing_warnings.append,
+            )
+            self.addCleanup(db_m.close_all_connections)
+            m_src, m_dst = missing_dir / "a.txt", missing_dir / "b.txt"
+            m_dst.write_bytes(b"on-usb")
+            m_stamp = stamp_file(m_dst)
+            _insert_crashed_row(
+                changes_m,
+                folder=missing_dir,
+                direction="undo",
+                volumes={str(missing_dir): "win32:Z:\\:11111111"},
+                initial={str(m_src): m_stamp, str(m_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(m_src),
+                        "target": str(m_dst),
+                        "after_target": m_stamp.to_dict(),
+                    }
+                ],
+            )
+            changes_m.recover(wait=True)
+            self.assertEqual(len(changes_m.list_rows(status="open")), 1)
+            self.assertEqual(missing_warnings, [])
+            self.assertTrue(m_dst.is_file())
+
+            missing_mounted[0] = True
+            changes_m.recover(wait=True)
+            self.assertTrue(m_src.is_file())
+            self.assertFalse(m_dst.exists())
+            self.assertEqual(changes_m.list_rows(), [])
+
+            # (b) Slow drive does not block startup or recovery of fast volumes.
+            slow_entered = threading.Event()
+            release_slow = threading.Event()
+
+            def volume_slow_fast(path: Path) -> str:
+                if str(path).startswith(str(slow_dir)):
+                    slow_entered.set()
+                    release_slow.wait(timeout=5.0)
+                    return "vol-slow"
+                return "vol-fast"
+
+            changes_sf, db_sf = _isolated_changes(root, volume_id_of=volume_slow_fast)
+            self.addCleanup(db_sf.close_all_connections)
+
+            s_src, s_dst = slow_dir / "s1.txt", slow_dir / "s2.txt"
+            s_dst.write_bytes(b"slow-data")
+            s_stamp = stamp_file(s_dst)
+            _insert_crashed_row(
+                changes_sf,
+                folder=slow_dir,
+                direction="undo",
+                change_id="slow-row",
+                volumes={str(slow_dir): "vol-slow"},
+                initial={str(s_src): s_stamp, str(s_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(s_src),
+                        "target": str(s_dst),
+                        "after_target": s_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            f_src, f_dst = fast_dir / "f1.txt", fast_dir / "f2.txt"
+            f_dst.write_bytes(b"fast-data")
+            f_stamp = stamp_file(f_dst)
+            _insert_crashed_row(
+                changes_sf,
+                folder=fast_dir,
+                direction="undo",
+                change_id="fast-row",
+                volumes={str(fast_dir): "vol-fast"},
+                initial={str(f_src): f_stamp, str(f_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(f_src),
+                        "target": str(f_dst),
+                        "after_target": f_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            started = time.perf_counter()
+            threads = changes_sf.recover(wait=False)
+            startup_elapsed = time.perf_counter() - started
+            self.assertLess(startup_elapsed, 0.5)
+            self.assertEqual(len(threads), 2)
+            self.assertTrue(slow_entered.wait(timeout=2.0))
+
+            # Fast volume finishes while slow volume is still blocked!
+            deadline = time.perf_counter() + 2.0
+            while not f_src.is_file() and time.perf_counter() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(f_src.is_file())
+            self.assertFalse(f_dst.exists())
+            self.assertTrue(s_dst.is_file())
+
+            release_slow.set()
+            for thread in threads:
+                thread.join(timeout=2.0)
+            self.assertTrue(s_src.is_file())
+            self.assertEqual(changes_sf.list_rows(), [])
+
+            # (c) Another drive mounted under the same letter refuses recovery and notifies once.
+            swap_warnings: list[str] = []
+            changes_sw, db_sw = _isolated_changes(
+                root,
+                volume_id_of=lambda _p: "win32:E:\\:BBBB2222",
+                on_warning=swap_warnings.append,
+            )
+            self.addCleanup(db_sw.close_all_connections)
+            sw_src, sw_dst = swapped_dir / "doc.txt", swapped_dir / "moved.txt"
+            sw_dst.write_bytes(b"different-usb-file")
+            sw_stamp = stamp_file(sw_dst)
+            _insert_crashed_row(
+                changes_sw,
+                folder=swapped_dir,
+                direction="undo",
+                volumes={str(swapped_dir): "win32:E:\\:AAAA1111"},
+                initial={str(sw_src): sw_stamp, str(sw_dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(sw_src),
+                        "target": str(sw_dst),
+                        "after_target": sw_stamp.to_dict(),
+                    }
+                ],
+            )
+            changes_sw.recover(wait=True)
+            self.assertTrue(sw_dst.is_file())
+            self.assertFalse(sw_src.exists())
+            self.assertEqual(len(swap_warnings), 1)
+            self.assertIn("different drive", swap_warnings[0])
+
+    def test_4_lost_database_repairs_folder_from_disk_marks_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+
+            # Disk marks left after a crash with NO database row at all:
+            # 1) .edit.json already names .edit-tmp (cut-off edit publish)
+            media = write_image(dataset, "photo.png", width=16, height=16, color=(200, 10, 10))
+            backup_path_for(media).write_bytes(media.read_bytes())
+            temp = temp_path_for(media)
+            Image.new("RGB", (16, 16), (10, 200, 10)).save(temp, format="PNG")
+            st = temp.stat()
+            edit_spec_path(media).write_text(
+                json.dumps(
+                    {
+                        "spec": ImageEditSpec(mirror_h=True).model_dump(),
+                        "published": {"size": st.st_size, "modified_us": st.st_mtime_ns // 1000},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            expected_edited = temp.read_bytes()
+
+            # 2) orphan stale file (put_back), stray .write-*.tmp (discard), transfer backup (keep)
+            orphan_stale = dataset / "lost.png.edit-stale"
+            orphan_stale.write_bytes(b"restored-from-stale")
+            write_tmp = dataset / ".write-orphan.tmp"
+            write_tmp.write_bytes(b"partial")
+            transfer_bak = dataset / ".transfer-backup-precious"
+            transfer_bak.write_bytes(b"only-copy")
+
+            # Brand-new empty DB (simulating a completely lost database).
+            changes, db = _isolated_changes(root / "fresh_db")
+            self.addCleanup(db.close_all_connections)
+
+            outcome = changes.sweep(dataset)
+
+            self.assertEqual(media.read_bytes(), expected_edited)
+            self.assertEqual(outcome.finished_publishes, [media])
+            self.assertFalse(temp.exists())
+            self.assertEqual((dataset / "lost.png").read_bytes(), b"restored-from-stale")
+            self.assertFalse(write_tmp.exists())
+            self.assertTrue(transfer_bak.is_file())
+            self.assertIn(transfer_bak, outcome.kept)
+
+    def test_5_reused_name_renumbering_stopped_at_every_step_recovers_completely(self) -> None:
+        # Both cyclic 2-pass renumbering (a->b->c->a via hops) AND direct reused-name chain
+        # (c->d, b->c, a->b where b and c are used twice), stopped at EVERY step and BOTH
+        # mark states ("done" vs "started" where the last SQLite mark was lost).
+        scenarios: list[tuple[str, dict[str, bytes], list[tuple[str, str]]]] = [
+            (
+                "cyclic_two_pass",
+                {"a.png": b"AAA", "b.png": b"BBB", "c.png": b"CCC"},
+                [
+                    ("a.png", ".hop_0.png"),
+                    ("b.png", ".hop_1.png"),
+                    ("c.png", ".hop_2.png"),
+                    (".hop_0.png", "b.png"),
+                    (".hop_1.png", "c.png"),
+                    (".hop_2.png", "a.png"),
+                ],
+            ),
+            (
+                "direct_reused_chain",
+                {"a.png": b"AAA", "b.png": b"BBB", "c.png": b"CCC"},
+                [
+                    ("c.png", "d.png"),
+                    ("b.png", "c.png"),
+                    ("a.png", "b.png"),
+                ],
+            ),
+        ]
+
+        for label, originals, moves in scenarios:
+            for cut_after in range(1, len(moves) + 1):
+                for last_mark_missing in (False, True):
+                    with (
+                        self.subTest(
+                            scenario=label,
+                            cut_after=cut_after,
+                            last_mark_missing=last_mark_missing,
+                        ),
+                        tempfile.TemporaryDirectory() as raw,
+                    ):
+                        root = Path(raw).resolve()
+                        dataset = root / "dataset"
+                        dataset.mkdir()
+                        changes, db = _isolated_changes(root)
+                        self.addCleanup(db.close_all_connections)
+
+                        for name, body in originals.items():
+                            (dataset / name).write_bytes(body)
+
+                        # Snapshot initial state of every touched path before any move.
+                        touched = {dataset / name for pair in moves for name in pair}
+                        initial = {str(p): stamp_file(p) for p in touched}
+
+                        steps: list[dict[str, object]] = []
+                        for idx, (src_name, dst_name) in enumerate(moves[:cut_after]):
+                            src_path = dataset / src_name
+                            dst_path = dataset / dst_name
+                            os.replace(src_path, dst_path)
+                            is_last = idx == cut_after - 1
+                            status = "started" if (is_last and last_mark_missing) else "done"
+                            steps.append(
+                                {
+                                    "seq": idx,
+                                    "kind": "move",
+                                    "status": status,
+                                    "source": str(src_path),
+                                    "target": str(dst_path),
+                                    "cross_volume": False,
+                                    "after_target": None
+                                    if status == "started"
+                                    else stamp_file(dst_path).to_dict(),
+                                }
+                            )
+
+                        _insert_crashed_row(
+                            changes,
+                            folder=dataset,
+                            direction="undo",
+                            initial=initial,
+                            steps=steps,
+                        )
+
+                        changes.recover(wait=True)
+
+                        present = {p.name: p.read_bytes() for p in dataset.iterdir() if p.is_file()}
+                        self.assertEqual(present, originals)
+                        self.assertEqual(changes.list_rows(), [])
+
+    def test_6_cross_drive_move_by_content_and_two_second_rounding_drive(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            src_dir = root / "drive_a"
+            dst_dir = root / "drive_b"
+            src_dir.mkdir()
+            dst_dir.mkdir()
+
+            def two_volumes(path: Path) -> str:
+                return "vol-B" if str(path).startswith(str(dst_dir)) else "vol-A"
+
+            warnings: list[str] = []
+            changes, db = _isolated_changes(
+                root, volume_id_of=two_volumes, on_warning=warnings.append
+            )
+            self.addCleanup(db.close_all_connections)
+
+            # (a) Cross-drive half-step: copy landed with a totally different mtime before unlink.
+            src = src_dir / "clip.png"
+            dst = dst_dir / "clip.png"
+            src.write_bytes(b"cross-drive-content-12345")
+            src_stamp = stamp_file(src, force_hash=True)
+            dst.write_bytes(b"cross-drive-content-12345")
+            # Shift destination mtime by 1 hour to prove mtime is ignored on cross-drive moves.
+            os.utime(dst, ns=(1_600_000_000_000_000_000, 1_600_000_000_000_000_000))
+
+            _insert_crashed_row(
+                changes,
+                folder=src_dir,
+                direction="undo",
+                change_id="cross-half",
+                volumes={str(src_dir): "vol-A", str(dst_dir): "vol-B"},
+                initial={str(src): src_stamp, str(dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "started",
+                        "source": str(src),
+                        "target": str(dst),
+                        "cross_volume": True,
+                        "before_source": src_stamp.to_dict(),
+                        "after_target": None,
+                    }
+                ],
+            )
+            changes.recover(wait=True)
+            self.assertTrue(src.is_file())
+            self.assertFalse(dst.exists())
+            self.assertEqual(warnings, [])
+
+            # (b) Cross-drive completed move with different mtime rolls back cleanly.
+            os.replace(src, dst)
+            os.utime(dst, ns=(1_600_003_600_000_000_000, 1_600_003_600_000_000_000))
+            _insert_crashed_row(
+                changes,
+                folder=src_dir,
+                direction="undo",
+                change_id="cross-full",
+                volumes={str(src_dir): "vol-A", str(dst_dir): "vol-B"},
+                initial={str(src): src_stamp, str(dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "started",
+                        "source": str(src),
+                        "target": str(dst),
+                        "cross_volume": True,
+                        "before_source": src_stamp.to_dict(),
+                        "after_target": None,
+                    }
+                ],
+            )
+            changes.recover(wait=True)
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"cross-drive-content-12345")
+            self.assertFalse(dst.exists())
+
+            # (c) Two-second timestamp rounding drive (FAT32): 1.75s mtime drift still matches.
+            fat_file = src_dir / "fat32.png"
+            fat_file.write_bytes(b"fat32-image-bytes")
+            os.utime(fat_file, ns=(1_700_000_001_750_000_000, 1_700_000_001_750_000_000))
+            recorded = stamp_file(fat_file)
+            os.utime(fat_file, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+            rounded = stamp_file(fat_file)
+            self.assertTrue(stamps_match(rounded, recorded, cross_volume=False))
+
+            # Same-length different content within 2s is still rejected.
+            fat_file.write_bytes(b"FAT32-CHANGED-BYT")
+            os.utime(fat_file, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+            self.assertFalse(stamps_match(stamp_file(fat_file), recorded, cross_volume=False))
+
+    def test_7_begin_settles_open_rows_before_starting_new_change(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            changes, db = _isolated_changes(root)
+            self.addCleanup(db.close_all_connections)
+
+            media = write_image(dataset, "photo.png", width=16, height=16, color=(200, 0, 0))
+            original_bytes = media.read_bytes()
+            backup = backup_path_for(media)
+            shutil.copy2(media, backup)
+            stray_tmp = temp_path_for(media)
+            stray_tmp.write_bytes(b"incomplete-render")
+
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="replace",
+                change_id="prior-crash",
+                initial={str(media): stamp_file(media), str(backup): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "create",
+                        "status": "done",
+                        "target": str(backup),
+                        "staged": str(dataset / "photo.png.bak-tmp"),
+                        "rollback_remove": True,
+                        "after_target": stamp_file(backup).to_dict(),
+                    }
+                ],
+            )
+
+            # Starting a new change on this folder settles the open row BEFORE yielding!
+            with changes.begin([media], "render", direction="replace") as change:
+                self.assertFalse(backup.exists())
+                self.assertFalse(stray_tmp.exists())
+                self.assertEqual(media.read_bytes(), original_bytes)
+                open_ids = [r["id"] for r in changes.list_rows(status="open")]
+                self.assertEqual(open_ids, [change.id])
+
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_8_old_version_running_in_between_and_opening_folder_afterwards(self) -> None:
+        with TempMediaFolder() as root:
+            media = write_image(root, "photo.png", width=24, height=16, color=(255, 0, 0))
+            original_bytes = media.read_bytes()
+
+            # 1. New version edits photo.png through Changes.
+            apply_image_edit(media, ImageEditSpec(rotate=90))
+            self.assertTrue(backup_path_for(media).is_file())
+            self.assertEqual(read_image_edit_spec(media), ImageEditSpec(rotate=90))
+
+            # 2. Old version runs in between (change=None, no file_changes rows) and edits again.
+            with claim([media], "render"), staged_edit(media, change=None) as old_edit:
+                Image.new("RGB", (24, 16), (0, 0, 255)).save(old_edit.temp_path, format="PNG")
+                old_edit.publish(ImageEditSpec(mirror_h=True))
+
+            # 3. Opening the folder in the new version sees the old version's edit intact.
+            listing = build_folder_response(root, remember_last=False)
+            self.assertEqual(len(listing.items), 1)
+            self.assertTrue(listing.items[0].has_backup)
+            self.assertEqual(read_image_edit_spec(media), ImageEditSpec(mirror_h=True))
+
+            # 4. Old version crashes right after writing .edit.json (disk mark only, no DB row).
+            temp = temp_path_for(media)
+            Image.new("RGB", (24, 16), (0, 255, 0)).save(temp, format="PNG")
+            st = temp.stat()
+            edit_spec_path(media).write_text(
+                json.dumps(
+                    {
+                        "spec": ImageEditSpec(mirror_v=True).model_dump(),
+                        "published": {"size": st.st_size, "modified_us": st.st_mtime_ns // 1000},
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            # New version finishes the cut-off publish instead of adopting it as external!
+            reverted = revert_image_edit(media)
+            self.assertFalse(reverted.replaced_externally)
+            self.assertFalse(reverted.has_backup)
+            self.assertEqual(media.read_bytes(), original_bytes)
+            self.assertFalse(temp.exists())
+            self.assertFalse(backup_path_for(media).exists())
+            self.assertFalse(edit_spec_path(media).exists())
+
+    def test_app_context_wires_changes_table_and_warning_notification(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            ctx = create_context(db_path=root / "app.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+
+            with use_context(ctx):
+                clear_notifications()
+                photo = dataset / "photo.png"
+                backup = dataset / "photo.png.bak"
+                photo.write_bytes(b"v1")
+                initial_photo = stamp_file(photo)
+                backup.write_bytes(b"v1")
+                _insert_crashed_row(
+                    ctx.changes,
+                    folder=dataset,
+                    direction="replace",
+                    initial={str(photo): initial_photo, str(backup): FileStamp(exists=False)},
+                    steps=[
+                        {
+                            "seq": 0,
+                            "kind": "create",
+                            "status": "done",
+                            "target": str(backup),
+                            "rollback_remove": True,
+                            "after_target": stamp_file(backup).to_dict(),
+                        }
+                    ],
+                )
+                photo.write_bytes(b"external-change")
+
+                ctx.changes.recover(wait=True)
+
+                notes = list_notifications()
+                self.assertEqual(len(notes), 1)
+                self.assertEqual(notes[0].variant, "warning")
+                self.assertEqual(notes[0].source, "job")
+                self.assertIsNone(notes[0].job_id)
+                self.assertIn("dataset", notes[0].message)
+
+    def test_concurrent_settle_sweep_and_sibling_begin_preserve_live_edit_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            ctx = create_context(db_path=root / "concurrent.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+
+            photo_a = write_image(dataset, "a.png", width=24, height=16, color=(200, 10, 10))
+            photo_b = write_image(dataset, "b.png", width=24, height=16, color=(10, 10, 200))
+            orig_a = photo_a.read_bytes()
+            orig_b = photo_b.read_bytes()
+
+            entered_render = threading.Event()
+            release_render = threading.Event()
+            from dataforge.modules.editing.image import render_image_edit as real_render
+
+            def paused_render(img, spec):
+                if spec.mirror_h and not entered_render.is_set():
+                    entered_render.set()
+                    release_render.wait(timeout=5.0)
+                return real_render(img, spec)
+
+            errors: list[BaseException] = []
+
+            def run_edit_a() -> None:
+                try:
+                    with use_context(ctx):
+                        apply_image_edit(photo_a, ImageEditSpec(mirror_h=True))
+                except BaseException as exc:
+                    errors.append(exc)
+
+            with (
+                use_context(ctx),
+                patch("dataforge.modules.editing.image.render_image_edit", paused_render),
+            ):
+                t1 = threading.Thread(target=run_edit_a)
+                t1.start()
+                self.assertTrue(entered_render.wait(timeout=5.0))
+
+                # Thread 1 now holds an open row with a newly created `.bak` (rollback_remove=True).
+                self.assertTrue(backup_path_for(photo_a).is_file())
+                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+
+                # Concurrent folder open, sweep, AND sibling edit must NEVER destroy photo_a.bak!
+                build_folder_response(dataset, remember_last=False)
+                ctx.changes.sweep(dataset)
+                apply_image_edit(photo_b, ImageEditSpec(mirror_v=True))
+
+                self.assertTrue(backup_path_for(photo_a).is_file())
+                self.assertEqual(backup_path_for(photo_a).read_bytes(), orig_a)
+
+                release_render.set()
+                t1.join(timeout=5.0)
+
+            self.assertEqual(errors, [])
+            self.assertTrue(backup_path_for(photo_a).is_file())
+            self.assertEqual(backup_path_for(photo_a).read_bytes(), orig_a)
+            self.assertTrue(backup_path_for(photo_b).is_file())
+            self.assertEqual(backup_path_for(photo_b).read_bytes(), orig_b)
+            self.assertEqual(ctx.changes.list_rows(), [])
+
+    def test_concurrent_recover_and_settle_folder_serialize_without_false_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            warnings: list[str] = []
+            changes, db = _isolated_changes(root, on_warning=warnings.append)
+            self.addCleanup(db.close_all_connections)
+
+            src = dataset / "orig.txt"
+            dst = dataset / "moved.txt"
+            dst.write_bytes(b"serialize-me")
+            dst_stamp = stamp_file(dst)
+            _insert_crashed_row(
+                changes,
+                folder=dataset,
+                direction="undo",
+                initial={str(src): dst_stamp, str(dst): FileStamp(exists=False)},
+                steps=[
+                    {
+                        "seq": 0,
+                        "kind": "move",
+                        "status": "done",
+                        "source": str(src),
+                        "target": str(dst),
+                        "after_target": dst_stamp.to_dict(),
+                    }
+                ],
+            )
+
+            move_started = threading.Event()
+            release_move = threading.Event()
+
+            def slow_move(s: Path, d: Path, *, overwrite: bool) -> None:
+                move_started.set()
+                release_move.wait(timeout=5.0)
+                _move_file_raw(s, d, overwrite=overwrite)
+
+            settle_finished = threading.Event()
+
+            def run_settle() -> None:
+                changes.settle_folder(dataset)
+                settle_finished.set()
+
+            with patch("dataforge.assets.changes._move_file_raw", side_effect=slow_move):
+                threads = changes.recover(wait=False)
+                self.assertTrue(move_started.wait(timeout=2.0))
+
+                t_settle = threading.Thread(target=run_settle)
+                t_settle.start()
+                # settle_folder must wait on the folder lock rather than racing recovery.
+                self.assertFalse(settle_finished.wait(timeout=0.08))
+
+                release_move.set()
+                for thread in threads:
+                    thread.join(timeout=2.0)
+                t_settle.join(timeout=2.0)
+
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"serialize-me")
+            self.assertFalse(dst.exists())
+            self.assertEqual(warnings, [])
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_post_replace_permission_error_keeps_row_open_and_recovery_finishes_revert(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+            ctx = create_context(db_path=root / "revert_err.db")
+            self.addCleanup(ctx.db.close_all_connections)
+            ctx.init_storage()
+
+            media = write_image(dataset, "photo.png", width=24, height=16, color=(200, 10, 10))
+            original_bytes = media.read_bytes()
+
+            with use_context(ctx):
+                apply_image_edit(media, ImageEditSpec(rotate=90))
+                backup = backup_path_for(media)
+                spec = edit_spec_path(media)
+                self.assertTrue(backup.is_file())
+                self.assertTrue(spec.is_file())
+
+                orig_unlink = Path.unlink
+
+                def fail_backup_unlink(path_obj: Path, *args, **kwargs):
+                    if path_obj.resolve(strict=False) == backup.resolve(strict=False):
+                        raise PermissionError("backup temporarily locked")
+                    return orig_unlink(path_obj, *args, **kwargs)
+
+                with (
+                    patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
+                    patch.object(Path, "unlink", fail_backup_unlink),
+                    self.assertRaises(PermissionError),
+                ):
+                    revert_image_edit(media)
+
+                # Live file was already reverted; row MUST stay open so recovery finishes cleanup!
+                self.assertEqual(media.read_bytes(), original_bytes)
+                self.assertTrue(backup.is_file())
+                self.assertTrue(spec.is_file())
+                self.assertEqual(len(ctx.changes.list_rows(status="open")), 1)
+
+                # Once the lock clears, settle_folder finishes removing .bak and .edit.json.
+                settled = ctx.changes.settle_folder(dataset)
+                self.assertEqual(settled, 1)
+                self.assertEqual(media.read_bytes(), original_bytes)
+                self.assertFalse(backup.exists())
+                self.assertFalse(spec.exists())
+                self.assertEqual(ctx.changes.list_rows(), [])
+
+    def test_move_registers_destination_folder_and_volume_not_passed_to_begin(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            src_dir = root / "src"
+            dst_dir = root / "dst"
+            src_dir.mkdir()
+            dst_dir.mkdir()
+
+            def two_volumes(path: Path) -> str:
+                return "vol-DST" if str(path).startswith(str(dst_dir)) else "vol-SRC"
+
+            changes, db = _isolated_changes(root, volume_id_of=two_volumes)
+            self.addCleanup(db.close_all_connections)
+
+            src = src_dir / "item.txt"
+            dst = dst_dir / "item.txt"
+            src.write_bytes(b"move-me")
+
+            with self.assertRaises(RuntimeError):
+                with changes.begin([src], "move", direction="undo") as change:
+                    change.move(src, dst)
+                    # Crash/exception after moving into dst_dir (which was NOT passed to begin!).
+                    raise RuntimeError("boom after move")
+
+            # Row stayed open AND recorded dst_dir + vol-DST, so settle_folder(dst_dir) finds it!
+            rows = changes.list_rows(status="open")
+            self.assertEqual(len(rows), 1)
+            payload = json.loads(rows[0]["payload"])
+            self.assertIn(str(dst_dir), payload["folders"])
+            self.assertEqual(payload["volumes"][str(dst_dir)], "vol-DST")
+
+            settled = changes.settle_folder(dst_dir)
+            self.assertEqual(settled, 1)
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"move-me")
+            self.assertFalse(dst.exists())
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_os_volume_id_returns_stable_identifier_for_existing_folder(self) -> None:
+        with TempMediaFolder() as root:
+            vol_a = os_volume_id(root)
+            vol_b = os_volume_id(root / "not-yet-created" / "file.png")
+            self.assertIsNotNone(vol_a)
+            self.assertEqual(vol_a, vol_b)
+
+
+if __name__ == "__main__":
+    unittest.main()

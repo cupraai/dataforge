@@ -10,11 +10,14 @@ from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError
 
 from dataforge.assets.claims import MediaBusyError, claim, holds_claim, is_claimed
+
+if TYPE_CHECKING:
+    from dataforge.assets.changes import FileChange
 from dataforge.assets.constants import (
     EDIT_BACKUP_SUFFIX,
     EDIT_SIDECAR_SUFFIX,
@@ -166,7 +169,7 @@ def _keep_creation_time(media: Path, temp_path: Path) -> None:
         logger.warning("Could not keep the creation date of %s", media.name, exc_info=True)
 
 
-def _publish_recorded(media: Path, record: EditRecord) -> None:
+def _publish_recorded(media: Path, record: EditRecord, *, change: FileChange | None = None) -> None:
     """Publish ``temp_path_for(media)``, whose fingerprint ``record`` holds.
 
     The record goes first, so a failure leaves either the old or the new pair, and a process
@@ -174,14 +177,31 @@ def _publish_recorded(media: Path, record: EditRecord) -> None:
     """
     temp_path = temp_path_for(media)
     spec_path = edit_spec_path(media)
+    stale_path = stale_path_for(media)
     try:
         previous = spec_path.read_text(encoding="utf-8")
     except OSError, UnicodeDecodeError:
         previous = None
 
-    _write_record(media, record)
+    encoded = json.dumps(record.model_dump(), indent=2)
+    if change is not None:
+        # Plan write then replace in execution order so crash recovery sees the full sequence.
+        change.plan_write(spec_path, encoded, commit_point=True)
+        change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
+        change.write(spec_path, encoded, commit_point=True)
+    else:
+        _write_record(media, record)
     try:
-        publish_replacing(temp_path, media, stale_path_for(media))
+        if change is not None:
+            change.replace(
+                media,
+                temp_path,
+                keep_created=True,
+                stale_path=stale_path,
+                publish=publish_replacing,
+            )
+        else:
+            publish_replacing(temp_path, media, stale_path)
     except Exception:
         with suppress(OSError):
             if previous is None:
@@ -191,13 +211,15 @@ def _publish_recorded(media: Path, record: EditRecord) -> None:
         raise
 
 
-def publish_with_spec(media: Path, spec: BaseModel) -> None:
+def publish_with_spec(media: Path, spec: BaseModel, *, change: FileChange | None = None) -> None:
     """Publish the render waiting at ``temp_path_for(media)``, the name a sweep can finish."""
     _require_claim(media)
     temp_path = temp_path_for(media)
     _keep_creation_time(media, temp_path)
     _publish_recorded(
-        media, EditRecord(spec=spec.model_dump(), published=fingerprint_of(temp_path))
+        media,
+        EditRecord(spec=spec.model_dump(), published=fingerprint_of(temp_path)),
+        change=change,
     )
 
 
@@ -261,7 +283,7 @@ class EditStart:
     created_backup: bool = False
 
 
-def begin_edit(media: Path) -> EditStart:
+def begin_edit(media: Path, *, change: FileChange | None = None) -> EditStart:
     """The backup is a copy, never a rename, so a streamed path never vanishes."""
     # Sweep first: a publish cut off by a crash is finished here, never adopted.
     sweep_edit_temp_files(media.parent)
@@ -273,7 +295,10 @@ def begin_edit(media: Path) -> EditStart:
         pending = backup.with_name(f"{backup.name}-tmp")
         try:
             shutil.copy2(media, pending)
-            os.replace(pending, backup)
+            if change is not None:
+                change.create(backup, pending, rollback_on_abort=True)
+            else:
+                os.replace(pending, backup)
             created_backup = True
         finally:
             unlink_quietly(pending)
@@ -297,22 +322,24 @@ class StagedEdit:
     adopted: bool
     created_backup: bool
     published: bool = False
+    change: FileChange | None = None
 
     def publish(self, spec: BaseModel) -> None:
-        publish_with_spec(self.media, spec)
+        publish_with_spec(self.media, spec, change=self.change)
         self.published = True
 
 
 @contextmanager
-def staged_edit(media: Path) -> Generator[StagedEdit]:
+def staged_edit(media: Path, *, change: FileChange | None = None) -> Generator[StagedEdit]:
     """Own backup creation, temp cleanup, and first-edit rollback for one claimed edit."""
-    start = begin_edit(media)
+    start = begin_edit(media, change=change)
     edit = StagedEdit(
         media=media,
         source=start.source,
         temp_path=temp_path_for(media),
         adopted=start.adopted,
         created_backup=start.created_backup,
+        change=change,
     )
     try:
         yield edit
@@ -322,7 +349,7 @@ def staged_edit(media: Path) -> Generator[StagedEdit]:
             rollback_edit(media, start)
 
 
-def restore_backup(media: Path) -> bool:
+def restore_backup(media: Path, *, change: FileChange | None = None) -> bool:
     """False when the live file was replaced outside DataForge and adopted."""
     sweep_edit_temp_files(media.parent)
     if adopt_if_replaced(media):
@@ -333,15 +360,33 @@ def restore_backup(media: Path) -> bool:
         raise ValueError(NO_BACKUP_MESSAGE)
 
     temp_path = temp_path_for(media)
+    spec_path = edit_spec_path(media)
+    fills_path = fill_assets_path(media)
+    stale_path = stale_path_for(media)
 
     try:
         shutil.copy2(backup, temp_path)
         _keep_creation_time(media, temp_path)
-        publish_replacing(temp_path, media, stale_path_for(media))
+        if change is not None:
+            # Plan replace then post-replace removals in execution order before touching disk.
+            cleanup = [path for path in (backup, spec_path, fills_path) if path.is_file()]
+            change.plan_replace(media, temp_path, keep_created=True, stale_path=stale_path)
+            change.plan_remove(*cleanup)
+            change.replace(
+                media,
+                temp_path,
+                keep_created=True,
+                stale_path=stale_path,
+                publish=publish_replacing,
+            )
+            for path in cleanup:
+                change.remove(path)
+            return True
+        publish_replacing(temp_path, media, stale_path)
     finally:
         unlink_quietly(temp_path)
 
     unlink_quietly(backup)
-    unlink_quietly(edit_spec_path(media))
-    unlink_quietly(fill_assets_path(media))
+    unlink_quietly(spec_path)
+    unlink_quietly(fills_path)
     return True
