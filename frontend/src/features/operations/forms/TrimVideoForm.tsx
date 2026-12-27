@@ -59,8 +59,8 @@ export function TrimVideoForm({ value, onChange, disabled }: OperationFormProps<
   );
 }
 
-export function TrimVideoSample({ activeItems, value }: OperationSampleProps<"trim_video">) {
-  if (value.reset_trim) return null;
+export function TrimVideoSample({ activeItems, value, plan }: OperationSampleProps<"trim_video">) {
+  if (value.reset_trim || plan.actionCount === 0) return null;
   const videos = activeItems.filter((item) => (item.duration ?? 0) > value.max_seconds).slice(0, 6);
   if (videos.length === 0) return null;
 

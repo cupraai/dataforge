@@ -1,6 +1,7 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { resolveCommands } from "@/shared/commands/command";
+import { resolveCommands, type Command } from "@/shared/commands/command";
+import { iconStar, iconTrash2 } from "@/shared/icons";
 import { externalJob as makeExternalJob, job as makeJob } from "@/test/fixtures";
 import {
   NAVIGATION_COMMANDS,
@@ -149,5 +150,61 @@ describe("navigationCommands", () => {
     fireEvent.keyDown(window, { key: "Home", altKey: true });
     expect(disabledCtx.onNavigate).not.toHaveBeenCalled();
     expect(disabledCtx.onGoHome).not.toHaveBeenCalled();
+  });
+
+  it("preserves disabledReason, danger, and shortcutScope across palette adapters", () => {
+    const onGlobalRun = vi.fn<() => void>();
+    const onLocalRun = vi.fn<() => void>();
+    const commands: readonly Command<Record<string, never>>[] = [
+      {
+        id: "cmd:blocked-job",
+        title: () => "Auto-caption",
+        section: "run",
+        icon: iconStar,
+        end: () => "Captions",
+        detail: () => "Write missing captions.",
+        showDisabledReasonInEnd: true,
+        state: () => ({ disabled: "Add a system prompt first." }),
+        run: () => {},
+      },
+      {
+        id: "cmd:global-key",
+        title: () => "Settings",
+        section: "app",
+        icon: iconStar,
+        shortcut: "settings",
+        shortcutScope: "global",
+        state: () => "enabled",
+        run: onGlobalRun,
+      },
+      {
+        id: "cmd:local-danger",
+        title: () => "Delete selected",
+        section: "app",
+        icon: iconTrash2,
+        shortcut: "newFolder",
+        shortcutScope: "local",
+        danger: true,
+        state: () => "enabled",
+        run: onLocalRun,
+      },
+    ];
+
+    const items = resolveQuickActionCommands(commands, {});
+    expect(items[0].disabled).toBe(true);
+    expect(items[0].disabledReason).toBe("Add a system prompt first.");
+    expect(items[0].end).toBe("Add a system prompt first.");
+    expect(items[0].detail).toBe("Write missing captions.");
+    expect(items[1].shortcutScope).toBe("global");
+    expect(items[2].danger).toBe(true);
+    expect(items[2].shortcutScope).toBe("local");
+
+    renderHook(() => useCommandShortcuts(items));
+    // Global command fires even though `settings` is not in legacy PALETTE_BOUND_SHORTCUTS.
+    fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    expect(onGlobalRun).toHaveBeenCalledOnce();
+    // Local command is ignored by global palette shortcut handler even if in legacy allowlist.
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true, shiftKey: true });
+    expect(onLocalRun).not.toHaveBeenCalled();
   });
 });

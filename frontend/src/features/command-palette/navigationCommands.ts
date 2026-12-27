@@ -68,7 +68,10 @@ export function resolvedCommandToQuickActionItem(command: ResolvedCommand): Quic
   if (command.keywords !== undefined) item.keywords = command.keywords;
   if (command.searchOnly !== undefined) item.searchOnly = command.searchOnly;
   if (command.shortcut !== undefined) item.shortcut = command.shortcut;
+  if (command.shortcutScope !== undefined) item.shortcutScope = command.shortcutScope;
+  if (command.danger) item.danger = true;
   if (command.disabled) item.disabled = true;
+  if (command.disabledReason !== undefined) item.disabledReason = command.disabledReason;
   return item;
 }
 
@@ -97,6 +100,7 @@ export const NAVIGATION_COMMANDS: readonly Command<NavigationCommandContext>[] =
     detail: () => "Go to your home folder",
     keywords: "root start base top go home",
     shortcut: "homeFolder",
+    shortcutScope: "global",
     state: (context) => (context.atHome ? { disabled: "Already in your home folder" } : "enabled"),
     run: (context) => context.onGoHome(),
   },
@@ -109,6 +113,7 @@ export const NAVIGATION_COMMANDS: readonly Command<NavigationCommandContext>[] =
     detail: (context) => context.parentPath ?? "No parent folder",
     keywords: "up back level higher directory",
     shortcut: "parentFolder",
+    shortcutScope: "global",
     state: (context) => (context.parentPath ? "enabled" : { disabled: "No parent folder" }),
     run: (context) => {
       if (context.parentPath) context.onNavigate(context.parentPath);
