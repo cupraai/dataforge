@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from openai_settings import (
+from dataforge.platform.model_server.settings import (
     DEFAULT_PRESERVE_THINKING,
     DEFAULT_THINKING,
     assistant_message_text,

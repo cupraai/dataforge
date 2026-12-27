@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-from db import get_preference, set_preference
+from dataforge.platform.db import get_preference, set_preference
 
 
 def validated_or_default[T: BaseModel](

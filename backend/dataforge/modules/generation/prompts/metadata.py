@@ -6,7 +6,7 @@ import threading
 import zlib
 from pathlib import Path
 
-from constants import COMFY_WORKFLOW_EXTENSIONS
+from dataforge.modules.generation.constants import COMFY_WORKFLOW_EXTENSIONS
 
 _MAX_COMFY_WORKFLOW_CACHE = 512
 _comfy_workflow_cache: dict[str, tuple[tuple[int, int], bool]] = {}

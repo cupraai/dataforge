@@ -6,9 +6,9 @@ from itertools import chain, repeat
 from pathlib import Path
 from unittest.mock import patch
 
-import events
-from comfy_preset_watch import run_comfy_preset_feed
-from external.comfy_workflows import comfy_presets_fingerprint
+from dataforge.modules.generation.preset_watch import run_comfy_preset_feed
+from dataforge.platform import events
+from dataforge.platform.comfy.workflows import comfy_presets_fingerprint
 
 
 class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
@@ -19,8 +19,8 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(temp.cleanup)
         self.presets = Path(temp.name)
         self.enterContext(patch.dict(os.environ, {"COMFY_WORKFLOWS_DIR": temp.name}))
-        self.enterContext(patch("comfy_preset_watch.SCAN_SECONDS", 0.01))
-        self.enterContext(patch("comfy_preset_watch.IDLE_SECONDS", 0.01))
+        self.enterContext(patch("dataforge.modules.generation.preset_watch.SCAN_SECONDS", 0.01))
+        self.enterContext(patch("dataforge.modules.generation.preset_watch.IDLE_SECONDS", 0.01))
 
     def _run_feed(self) -> None:
         task = asyncio.create_task(run_comfy_preset_feed())
@@ -70,7 +70,7 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
             await self._announced(subscriber)
 
     async def test_nothing_is_scanned_without_a_tab(self) -> None:
-        with patch("comfy_preset_watch.comfy_presets_fingerprint") as scan:
+        with patch("dataforge.modules.generation.preset_watch.comfy_presets_fingerprint") as scan:
             self._run_feed()
             await asyncio.sleep(0.1)
 
@@ -80,7 +80,7 @@ class ComfyPresetFeedTests(unittest.IsolatedAsyncioTestCase):
         with (
             events.subscribe() as subscriber,
             patch(
-                "comfy_preset_watch.comfy_presets_fingerprint",
+                "dataforge.modules.generation.preset_watch.comfy_presets_fingerprint",
                 side_effect=chain([OSError("drive gone")], repeat("a")),
             ),
         ):

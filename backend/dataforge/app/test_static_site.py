@@ -11,7 +11,13 @@ from unittest.mock import patch
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
-from static_site import IMMUTABLE_CACHE_CONTROL, INDEX_CACHE_CONTROL, mount_ui
+from dataforge.app.about import PYPROJECT, app_version
+from dataforge.app.static_site import (
+    DIST_DIR,
+    IMMUTABLE_CACHE_CONTROL,
+    INDEX_CACHE_CONTROL,
+    mount_ui,
+)
 
 INDEX_BODY = "<!doctype html><title>DataForge</title>"
 ASSET_BODY = "console.log('bundle');"
@@ -46,6 +52,13 @@ class StaticSiteTests(unittest.TestCase):
         self.dist = Path(self._tmp.name)
         self.addCleanup(self._tmp.cleanup)
         self.app = _build_app()
+
+    def test_anchored_app_paths_resolve_from_repo_root(self) -> None:
+        backend = Path(__file__).resolve().parents[2]
+        self.assertEqual(DIST_DIR, backend.parent / "frontend" / "dist")
+        self.assertEqual(PYPROJECT, backend / "pyproject.toml")
+        self.assertTrue(PYPROJECT.is_file())
+        self.assertTrue(app_version())
 
     def test_not_mounted_without_the_flag(self) -> None:
         _write_dist(self.dist)

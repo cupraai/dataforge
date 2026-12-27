@@ -10,11 +10,11 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-import edit_sidecars
-import image_edit
-from media_claims import MediaBusyError, cancel, claim, holds_claim, is_claimed
-from routes._test_client import client
-from schemas import ImageEditSpec
+from dataforge.app.api._test_client import client
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.claims import MediaBusyError, cancel, claim, holds_claim, is_claimed
+from dataforge.modules.editing import image as image_edit
+from dataforge.modules.editing.wire import ImageEditSpec
 from testing_fixtures import TempMediaFolder, claimed_elsewhere, write_image, write_media
 
 
@@ -139,7 +139,7 @@ class DeleteDuringRenderTests(unittest.TestCase):
             def render() -> None:
                 results.append(image_edit.apply_image_edit(media, ImageEditSpec(rotate=90)))
 
-            with patch("edit_sidecars.publish_with_spec", paused_publish):
+            with patch("dataforge.assets.edit_state.publish_with_spec", paused_publish):
                 worker = threading.Thread(target=render)
                 worker.start()
                 self.assertTrue(publishing.wait(timeout=5))

@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 import yaml
 
-import ffmpeg_bin
+from dataforge.platform.ffmpeg import binary as ffmpeg_bin
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("check_ffmpeg", ROOT / "scripts" / "check_ffmpeg.py")
 if spec is None or spec.loader is None:
     raise RuntimeError("Cannot load the FFmpeg verification script")
@@ -94,7 +94,7 @@ class CheckFfmpegTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, stdout=listings[command[-1]], stderr="")
 
         with (
-            patch("ffmpeg_bin.ffmpeg_path", return_value="/tools/ffmpeg"),
+            patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value="/tools/ffmpeg"),
             patch("check_ffmpeg.subprocess.run", side_effect=run) as fake,
         ):
             output = check_ffmpeg.verify_ffmpeg(expected_version)
@@ -169,14 +169,14 @@ class CheckFfmpegTests(unittest.TestCase):
 
     def test_rejects_a_missing_binary(self) -> None:
         with (
-            patch("ffmpeg_bin.ffmpeg_path", return_value=None),
+            patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None),
             self.assertRaisesRegex(RuntimeError, "could not locate FFmpeg"),
         ):
             check_ffmpeg.verify_ffmpeg("9.0.3")
 
     def test_a_nonzero_version_command_is_not_accepted(self) -> None:
         with (
-            patch("ffmpeg_bin.ffmpeg_path", return_value="/tools/ffmpeg"),
+            patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value="/tools/ffmpeg"),
             patch("check_ffmpeg.subprocess.run", side_effect=subprocess.CalledProcessError(1, [])),
             self.assertRaises(subprocess.CalledProcessError),
         ):

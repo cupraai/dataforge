@@ -9,12 +9,18 @@ from urllib.parse import quote, urlencode
 import httpx
 from PIL import Image
 
-import image_fill_jobs
-from image_fill import file_digest, save_result
-from routes._test_client import client
-from schemas import FillBox
-from test_image_fill import ResultsFolder, make_fill, mask_png, painted, solid_asset
-from test_image_fill_workflow import DEFAULT_MODELS, object_info
+from dataforge.app.api._test_client import client
+from dataforge.modules.editing.fill import operations as image_fill_jobs
+from dataforge.modules.editing.fill.chain import file_digest, save_result
+from dataforge.modules.editing.fill.test_chain import (
+    ResultsFolder,
+    make_fill,
+    mask_png,
+    painted,
+    solid_asset,
+)
+from dataforge.modules.editing.fill.test_workflow import DEFAULT_MODELS, object_info
+from dataforge.modules.editing.wire import FillBox
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
@@ -37,7 +43,10 @@ class FillRouteCase(ResultsFolder):
     def setUp(self) -> None:
         super().setUp()
         # The worker opens its client after the start request answers.
-        comfy = patch("image_fill_jobs.open_comfy_client", lambda _t: mock_comfy_client(refused))
+        comfy = patch(
+            "dataforge.modules.editing.fill.operations.open_comfy_client",
+            lambda _t: mock_comfy_client(refused),
+        )
         comfy.start()
         self.addCleanup(comfy.stop)
         with image_fill_jobs._lock:
@@ -129,7 +138,7 @@ class OperationTests(FillRouteCase):
 class PresetTests(FillRouteCase):
     def test_presets_report_their_availability(self) -> None:
         with patch(
-            "routes.media.open_comfy_client",
+            "dataforge.app.api.media.open_comfy_client",
             lambda _timeout: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
         ):
             response = client.get(url("/presets"))

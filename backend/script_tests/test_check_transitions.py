@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from types import ModuleType
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 CHECK_TRANSITIONS_PATH = ROOT / "scripts" / "check_transitions.py"
 
 

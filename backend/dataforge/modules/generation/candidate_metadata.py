@@ -7,18 +7,17 @@ from pathlib import Path
 
 from PIL import Image
 
-from automation.strip_metadata import (
-    EXIF_HEADER,
+from dataforge.assets.constants import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, run_ffmpeg
+from dataforge.platform.imaging.exif import EXIF_HEADER, upright_exif
+from dataforge.platform.imaging.png_chunks import (
     PNG_PROVENANCE_CHUNKS,
     PNG_SIGNATURE,
     iter_png_chunks,
     png_chunk,
     strip_png_chunks,
-    upright_exif,
 )
-from constants import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, run_ffmpeg
 
 _PNG_IHDR = b"IHDR"
 _XMP_KEYWORD = b"XML:com.adobe.xmp"

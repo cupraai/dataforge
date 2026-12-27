@@ -11,10 +11,10 @@ from typing import BinaryIO
 
 from PIL import Image, UnidentifiedImageError
 
-from audio_info import audio_duration
-from caption_cache import cached_by_stat
-from constants import ISOBMFF_EXTENSIONS
-from image_io import displayed_size
+from dataforge.assets.constants import ISOBMFF_EXTENSIONS
+from dataforge.assets.probe.audio_info import audio_duration
+from dataforge.assets.stat_cache import cached_by_stat
+from dataforge.platform.imaging.io import displayed_size
 
 __all__ = ["MediaInfo", "media_dimensions", "media_info"]
 

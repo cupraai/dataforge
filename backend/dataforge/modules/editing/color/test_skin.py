@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from color_skin import _detector, skin_map
+from dataforge.modules.editing.color.skin import _detector, skin_map
 
 SKIN = np.array([0.86, 0.64, 0.53])
 BOX = (16, 16, 64, 64)
@@ -27,7 +27,7 @@ def framed(face: np.ndarray | list[float], *, eyes: bool) -> np.ndarray:
 
 class SkinMapTests(unittest.TestCase):
     def mapped(self, rgb: np.ndarray) -> np.ndarray:
-        with patch("color_skin.face_boxes", return_value=[BOX]):
+        with patch("dataforge.modules.editing.color.skin.face_boxes", return_value=[BOX]):
             return skin_map(rgb)
 
     def test_a_face_marks_the_skin_inside_it(self) -> None:
@@ -58,11 +58,11 @@ class SkinMapTests(unittest.TestCase):
         self.assertIsNot(detectors[0], detectors[1])
 
     def test_worker_thread_detection_disables_opencl_and_exits_cleanly(self) -> None:
-        backend_dir = Path(__file__).resolve().parent
+        backend_dir = Path(__file__).resolve().parents[4]
         script = "\n".join(
             [
                 "import threading, cv2, numpy as np",
-                "from color_skin import skin_map",
+                "from dataforge.modules.editing.color.skin import skin_map",
                 "seen = []",
                 "def run():",
                 "    skin_map(np.full((64, 64, 3), 0.5))",

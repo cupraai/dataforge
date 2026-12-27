@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-from external.ostris_jobs import fetch_active_ostris_jobs, stop_ostris_job_with_checkpoint
-from external.ostris_training import fetch_training_loss, fetch_training_samples
-from external.trainer_port import TrainerSnapshot
-from schemas import ExternalJobStopResponse, TrainingLossResponse, TrainingSamplesResponse
+from dataforge.modules.training.ostris import (
+    fetch_active_ostris_jobs,
+    stop_ostris_job_with_checkpoint,
+)
+from dataforge.modules.training.ostris_history import fetch_training_loss, fetch_training_samples
+from dataforge.modules.training.port import TrainerSnapshot
+from dataforge.modules.training.wire import (
+    ExternalJobStopResponse,
+    TrainingLossResponse,
+    TrainingSamplesResponse,
+)
 
 
 class OstrisTrainer:

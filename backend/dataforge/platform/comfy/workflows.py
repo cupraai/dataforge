@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from comfy_settings import get_comfy_workflows_dir
-from filesystem import sanitize_entry_name
-from schemas import ComfyInputKind, ComfyInputValue, ComfySourceKind
+from dataforge.platform.comfy.settings import get_comfy_workflows_dir
+from dataforge.platform.files.paths import sanitize_entry_name
+from dataforge.platform.wire import ComfyInputKind, ComfyInputValue, ComfySourceKind
 
 WORKFLOW_EXTENSION = ".json"
 

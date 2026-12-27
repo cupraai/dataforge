@@ -1,26 +1,25 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from file_trash import trash_available
-from filesystem import (
+from dataforge.app.api.resolve import resolve_folder
+from dataforge.assets.folders import (
     FolderExplorerError,
-    create_subfolder,
     delete_empty_folder,
     get_home_folder,
     list_child_folders,
     list_folder_roots,
-    normalize_user_path,
     open_folder_in_file_manager,
     rename_empty_folder,
 )
-from folder_favorites import (
+from dataforge.assets.wire import RenameResponse
+from dataforge.library.favorites import (
     add_folder_favorite,
     list_folder_favorites,
     remove_folder_favorite,
     rename_folder_favorite,
     reorder_folder_favorites,
 )
-from routes._helpers import resolve_folder
-from schemas import (
+from dataforge.library.folders import create_subfolder
+from dataforge.library.wire import (
     FolderChildrenResponse,
     FolderCreateResponse,
     FolderDeleteResponse,
@@ -29,8 +28,9 @@ from schemas import (
     FolderOpenResponse,
     FolderRootsResponse,
     FolderTrashResponse,
-    RenameResponse,
 )
+from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.files.trash import trash_available
 
 router = APIRouter()
 

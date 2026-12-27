@@ -11,8 +11,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from app_settings import SETTING_DEFAULTS
-from automation.llm import (
+from dataforge.platform.model_server.client import (
     _STRIPPED_PREFIXES,
     API_ERROR,
     CANCEL_POLL_SECONDS,
@@ -31,6 +30,7 @@ from automation.llm import (
     run_chat_completion,
     strip_code_fences,
 )
+from dataforge.platform.settings import SETTING_DEFAULTS
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -120,7 +120,7 @@ class CancelWhileWaitingTests(unittest.TestCase):
             self.assertEqual(stats["success"], 0)
 
     def test_auto_caption_cancels_without_waiting_for_the_model(self) -> None:
-        from automation.auto_caption import run_auto_caption_job
+        from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
 
         def folder_setup(root) -> None:
             write_sysprompt(root, "# Describe the scene.")
@@ -129,11 +129,11 @@ class CancelWhileWaitingTests(unittest.TestCase):
         self._assert_drops_in_flight_request(
             lambda root, should_cancel: run_auto_caption_job(root, should_cancel=should_cancel),
             folder_setup,
-            "automation.llm.create_openai_client",
+            "dataforge.platform.model_server.client.create_openai_client",
         )
 
     def test_verify_captions_cancels_without_waiting_for_the_model(self) -> None:
-        from automation.verify_captions import run_verify_captions_job
+        from dataforge.modules.captions.operations.verify_captions import run_verify_captions_job
 
         def folder_setup(root) -> None:
             write_txt_caption(write_media(root, "photo.png"), "A caption to verify.")
@@ -141,11 +141,11 @@ class CancelWhileWaitingTests(unittest.TestCase):
         self._assert_drops_in_flight_request(
             lambda root, should_cancel: run_verify_captions_job(root, should_cancel=should_cancel),
             folder_setup,
-            "automation.llm.create_openai_client",
+            "dataforge.platform.model_server.client.create_openai_client",
         )
 
     def test_abandoned_caption_leaves_the_draft_sidecar_untouched(self) -> None:
-        from automation.auto_caption import run_auto_caption_job
+        from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
 
         with TempMediaFolder() as root:
             write_sysprompt(root, "# Describe the scene.")
@@ -164,7 +164,9 @@ class CancelWhileWaitingTests(unittest.TestCase):
                 finally:
                     job_finished.set()
 
-            with patch("automation.llm.create_openai_client", return_value=client):
+            with patch(
+                "dataforge.platform.model_server.client.create_openai_client", return_value=client
+            ):
                 worker = threading.Thread(target=run, daemon=True)
                 worker.start()
                 self.assertTrue(request_started.wait(timeout=CANCEL_DEADLINE_SECONDS))
@@ -181,9 +183,9 @@ class CancelWhileWaitingTests(unittest.TestCase):
 
 class UnreadableCaptionTests(unittest.TestCase):
     def test_every_model_job_counts_an_unreadable_caption_as_a_read_error(self) -> None:
-        from automation.auto_caption import run_auto_caption_job
-        from automation.edit_captions import run_edit_captions_job
-        from automation.verify_captions import run_verify_captions_job
+        from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
+        from dataforge.modules.captions.operations.edit_captions import run_edit_captions_job
+        from dataforge.modules.captions.operations.verify_captions import run_verify_captions_job
 
         jobs = {
             "auto_caption": run_auto_caption_job,
@@ -194,7 +196,7 @@ class UnreadableCaptionTests(unittest.TestCase):
             with (
                 self.subTest(job=name),
                 TempMediaFolder() as root,
-                patch("automation.llm.create_openai_client"),
+                patch("dataforge.platform.model_server.client.create_openai_client"),
             ):
                 write_sysprompt(root, "# Describe the scene.")
                 caption = write_txt_caption(write_media(root, "photo.png"), "Draft.")
@@ -355,7 +357,9 @@ class ModelClientScopeTests(unittest.TestCase):
     def test_closes_the_client_when_the_run_ends(self) -> None:
         client = self._SpyClient()
 
-        with patch("automation.llm.create_openai_client", return_value=client):
+        with patch(
+            "dataforge.platform.model_server.client.create_openai_client", return_value=client
+        ):
             with model_client() as scoped:
                 self.assertIs(scoped, client)
                 self.assertEqual(client.close_count, 0)
@@ -365,26 +369,37 @@ class ModelClientScopeTests(unittest.TestCase):
     def test_closes_the_client_when_the_run_raises(self) -> None:
         client = self._SpyClient()
 
-        with patch("automation.llm.create_openai_client", return_value=client):
+        with patch(
+            "dataforge.platform.model_server.client.create_openai_client", return_value=client
+        ):
             with self.assertRaises(ValueError), model_client():
                 raise ValueError("job blew up")
 
         self.assertEqual(client.close_count, 1)
 
     def test_a_completed_job_does_not_keep_its_client(self) -> None:
-        from automation.auto_caption import run_auto_caption_job
-        from automation.verify_captions import run_verify_captions_job
+        from dataforge.modules.captions.operations.auto_caption import run_auto_caption_job
+        from dataforge.modules.captions.operations.verify_captions import run_verify_captions_job
 
         jobs = (
-            (run_auto_caption_job, "automation.auto_caption.complete_caption"),
-            (run_verify_captions_job, "automation.verify_captions.verify_caption"),
+            (
+                run_auto_caption_job,
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+            ),
+            (
+                run_verify_captions_job,
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
+            ),
         )
         for run, model_call in jobs:
             client = self._SpyClient()
             with (
                 self.subTest(job=run.__name__),
                 TempMediaFolder() as root,
-                patch("automation.llm.create_openai_client", return_value=client),
+                patch(
+                    "dataforge.platform.model_server.client.create_openai_client",
+                    return_value=client,
+                ),
                 patch(model_call, return_value=None),
             ):
                 write_sysprompt(root, "# Describe the scene.")
@@ -502,7 +517,7 @@ class EmptyCompletionDiagnosticsTests(unittest.TestCase):
             chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **_kwargs: response))
         )
 
-        with self.assertLogs("automation.llm", level="ERROR") as logs:
+        with self.assertLogs("dataforge.platform.model_server.client", level="ERROR") as logs:
             self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
 
         self.assertIn("finish_reason=stop", logs.output[0])
@@ -538,7 +553,7 @@ class DescribeExceptionTests(unittest.TestCase):
     def test_run_chat_completion_logs_the_failure(self) -> None:
         client = FakeChatClient(raises=RuntimeError("boom"))
 
-        with self.assertLogs("automation.llm", level="ERROR") as logs:
+        with self.assertLogs("dataforge.platform.model_server.client", level="ERROR") as logs:
             self.assertIsNone(run_chat_completion(client, [], ModelSettings()))
 
         self.assertIn("RuntimeError: boom", logs.output[0])

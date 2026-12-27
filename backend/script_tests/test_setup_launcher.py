@@ -9,7 +9,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SETUP_BAT = ROOT / "setup.bat"
 SETUP_PS1 = ROOT / "scripts" / "setup.ps1"
 START_BAT = ROOT / "start.bat"

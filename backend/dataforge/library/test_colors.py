@@ -11,11 +11,16 @@ from testing_fixtures import CacheFolderTestCase, TempMediaFolder, isolate_test_
 
 isolate_test_database()
 
-from db import get_connection
-from folder_scan import scan_folder
-from media_colors import average_color, folder_color_rows, folder_key, remember_thumbnail_color
-from media_listing import list_media_from_scan
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.scan import scan_folder
+from dataforge.library.colors import (
+    average_color,
+    folder_color_rows,
+    folder_key,
+    remember_thumbnail_color,
+)
+from dataforge.library.listing import list_media_from_scan
+from dataforge.platform.db import get_connection
 
 
 def _solid(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (40, 30)) -> Path:

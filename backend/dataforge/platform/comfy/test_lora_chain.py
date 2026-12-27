@@ -2,16 +2,16 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from external.comfy_lora_chain import (
+from dataforge.platform.comfy.lora_chain import (
     LoraRef,
     model_output_index,
     require_model_nodes,
     with_loras,
 )
-from external.comfy_workflows import ComfyWorkflowError, build_comfy_prompt
-from external.test_comfy_workflows import graph, model_graph, node, parse_t2i
+from dataforge.platform.comfy.test_workflows import graph, model_graph, node, parse_t2i
+from dataforge.platform.comfy.workflows import ComfyWorkflowError, build_comfy_prompt
 
 
 class LoraInjectionTests(unittest.TestCase):

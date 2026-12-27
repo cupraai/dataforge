@@ -2,40 +2,47 @@
 
 from __future__ import annotations
 
-import bisect
 import math
 import re
-import statistics
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from constants import CLIPS_DIR_NAME, VIDEO_EXTENSIONS
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg, stream_ffmpeg
-from file_publish import publish_replacing, sweep_marker_leftovers, unlink_quietly
-from media_claims import MediaBusyError, claim
-from media_delete import delete_media_with_sidecars
-from media_group import media_group_paths
-from scene_detect import (
+from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.companions import media_group_paths
+from dataforge.assets.constants import VIDEO_EXTENSIONS
+from dataforge.assets.delete import delete_media_with_sidecars
+from dataforge.assets.probe.scene_detect import (
     ANALYSIS_FRAME_BYTES,
     ANALYSIS_HEIGHT,
     ANALYSIS_WIDTH,
     CutDetector,
     frame_features,
 )
-from schemas import SceneSensitivity, SplitVideoJobSettings
-from video_edit import AAC_OUTPUT_ARGS, H264_OUTPUT_ARGS
+from dataforge.assets.probe.video_frames import VideoFrames, read_video_frames
+from dataforge.assets.wire import SceneSensitivity
+from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.editing.constants import CLIPS_DIR_NAME
+from dataforge.modules.editing.video import AAC_OUTPUT_ARGS, H264_OUTPUT_ARGS
+from dataforge.modules.editing.wire import SplitVideoJobSettings
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.run import (
+    FFMPEG_QUIET_ARGS,
+    FfmpegCancelled,
+    ShouldCancel,
+    run_ffmpeg,
+    stream_ffmpeg,
+)
+from dataforge.platform.files.publish import (
+    publish_replacing,
+    sweep_marker_leftovers,
+    unlink_quietly,
+)
 
 CLIP_EXTENSION = ".mp4"
 SPLIT_TEMP_MARKER = ".split-tmp"
 SPLIT_STALE_MARKER = ".split-stale"
-
-_TIMEBASE = re.compile(r"^#tb 0: (\d+)/(\d+)", re.MULTILINE)
-#: stream, dts, pts, duration, size, checksum.
-_PACKET = re.compile(r"^0,\s*-?\d+,\s*(-?\d+),\s*(\d+),", re.MULTILINE)
 
 
 class NothingToKeepError(Exception):
@@ -50,53 +57,6 @@ class ClipPiece:
     @property
     def seconds(self) -> float:
         return self.end - self.start
-
-
-@dataclass(frozen=True)
-class VideoFrames:
-    """Frame starts in display order, plus the end of the last."""
-
-    starts: list[float]
-    end: float
-
-    @property
-    def frame_seconds(self) -> float:
-        if len(self.starts) < 2:
-            return self.end - (self.starts[0] if self.starts else 0.0)
-        return statistics.median(b - a for a, b in pairwise(self.starts))
-
-    @property
-    def frame_rate(self) -> float:
-        return 1 / self.frame_seconds if self.frame_seconds > 0 else 0.0
-
-    def snap(self, seconds: float) -> float:
-        """So a clip holds whole frames."""
-        index = bisect.bisect_left(self.starts, seconds)
-        nearby = self.starts[max(0, index - 1) : index + 1]
-        return min(nearby, key=lambda start: abs(start - seconds)) if nearby else seconds
-
-
-def parse_video_frames(log: str) -> VideoFrames | None:
-    """``None`` without a single frame."""
-    timebase = _TIMEBASE.search(log)
-    if timebase is None:
-        return None
-    unit = int(timebase.group(1)) / int(timebase.group(2))
-    # Packets arrive in decode order.
-    packets = sorted(
-        (int(pts), int(duration))
-        for pts, duration in _PACKET.findall(log)
-        # The lowest 64-bit integer means no timestamp.
-        if int(pts) > -(2**62)
-    )
-    if not packets:
-        return None
-    end = max(pts + duration for pts, duration in packets) * unit
-    starts = [pts * unit for pts, _ in packets]
-    # Without packet durations the last frame lasts like the others.
-    if end <= starts[-1] and len(starts) > 1:
-        end = starts[-1] + statistics.median(b - a for a, b in pairwise(starts))
-    return VideoFrames(starts=starts, end=end)
 
 
 def plan_pieces(
@@ -123,15 +83,6 @@ def interval_cuts(frames: VideoFrames, interval: float) -> list[float]:
     return [first + interval * index for index in range(1, count)]
 
 
-def _frames_command(executable: str, source: Path) -> list[str]:
-    """On stderr, which is what run_ffmpeg keeps."""
-    return [
-        executable,
-        *FFMPEG_QUIET_ARGS,
-        *("-i", str(source), "-map", "0:v:0", "-c", "copy", "-f", "framecrc", "pipe:2"),
-    ]
-
-
 def _analysis_command(executable: str, source: Path) -> list[str]:
     """``passthrough`` so no frame is dropped or repeated."""
     return [
@@ -141,16 +92,6 @@ def _analysis_command(executable: str, source: Path) -> list[str]:
         *("-vf", f"scale={ANALYSIS_WIDTH}:{ANALYSIS_HEIGHT}:flags=area"),
         *("-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"),
     ]
-
-
-def read_video_frames(
-    executable: str, source: Path, should_cancel: ShouldCancel | None = None
-) -> VideoFrames:
-    log = run_ffmpeg(_frames_command(executable, source), should_cancel=should_cancel)
-    frames = parse_video_frames(log)
-    if frames is None:
-        raise ValueError("The video has no frames that could be read")
-    return frames
 
 
 def detect_scene_cuts(

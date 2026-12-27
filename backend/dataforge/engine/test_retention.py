@@ -7,12 +7,12 @@ from testing_fixtures import forget_saved_settings, isolate_test_database
 
 isolate_test_database()
 
-from app_settings import update_app_settings
-from automation.jobs import job_manager
-from db import get_connection
-from history_retention import prune_history
-from notifications_store import clear_notifications_for_tests
-from schemas import AppSettingsUpdate
+from dataforge.engine.manager import job_manager
+from dataforge.engine.notifications_store import clear_notifications_for_tests
+from dataforge.engine.retention import prune_history
+from dataforge.platform.db import get_connection
+from dataforge.platform.settings import update_app_settings
+from dataforge.platform.wire import AppSettingsUpdate
 
 FOLDER = r"C:\datasets\sample"
 

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from constants import MAX_WORKFLOWS
-from preferences import JsonPreference
-from schemas import Workflow, WorkflowsResponse
+from dataforge.platform.preferences import JsonPreference
+from dataforge.workflows.constants import MAX_WORKFLOWS
+from dataforge.workflows.wire import Workflow, WorkflowsResponse
 
 WORKFLOWS_KEY = "workflows"
 

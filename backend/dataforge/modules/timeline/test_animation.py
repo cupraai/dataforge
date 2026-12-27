@@ -14,9 +14,18 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from constants import AUDIO_EQ_MID_HZ, VIDEO_PROJECT_DUCK_RAMP_SECONDS
-from schemas import (
-    AudioEffects,
+from dataforge.modules.editing.constants import AUDIO_EQ_MID_HZ
+from dataforge.modules.editing.wire import AudioEffects
+from dataforge.modules.timeline.animation import (
+    duck_level,
+    ease,
+    keyframe_expression,
+    keyframe_value,
+)
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_DUCK_RAMP_SECONDS
+from dataforge.modules.timeline.project import probe_source_file, source_from_info
+from dataforge.modules.timeline.test_workflow import ffmpeg, generate, render_small, write_still
+from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
     VideoProjectKeyframe,
@@ -26,10 +35,7 @@ from schemas import (
     VideoProjectTrack,
     VideoProjectTransform,
 )
-from test_video_project_workflow import ffmpeg, generate, render_small, write_still
 from testing_fixtures import TempMediaFolder
-from video_project import probe_source_file, source_from_info
-from video_project_animation import duck_level, ease, keyframe_expression, keyframe_value
 
 RATE = 24
 WIDTH = 320

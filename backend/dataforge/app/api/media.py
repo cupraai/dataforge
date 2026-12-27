@@ -8,85 +8,7 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
-import events
-from animation_frames import (
-    AnimationFrameError,
-    AnimationFrameUnavailableError,
-    animation_frame_count,
-    extract_animation_frame,
-)
-from animation_to_mp4 import (
-    FFMPEG_MISSING_MESSAGE as ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE,
-)
-from animation_to_mp4 import (
-    convert_animation_to_mp4,
-    mp4_target_for,
-    read_animation_to_mp4_state,
-)
-from audio_edit import FFMPEG_MISSING_MESSAGE as AUDIO_FFMPEG_MISSING_MESSAGE
-from audio_edit import apply_audio_edit, measure_loudness, read_audio_edit_spec, revert_audio_edit
-from audio_edit import expected_output_seconds as expected_audio_seconds
-from audio_edit import is_identity_spec as is_identity_audio_spec
-from audio_effects import (
-    ADTS_PLAYBACK_SUFFIX,
-    adts_playback_copy,
-    audio_proxy,
-    needs_proxy,
-    probe_audio,
-)
-from audio_info import audio_duration, is_adts
-from color_auto import image_analysis_pixels, suggest_adjust, video_analysis_pixels
-from comfy_candidates import (
-    NoCandidateError,
-    accept_candidate,
-    describe_candidate_state,
-    reject_candidate,
-)
-from constants import (
-    AUDIO_EXTENSIONS,
-    AUDIO_PITCH_MAX_SEMITONES,
-    DISPLAY_RENDITION_EXTENSIONS,
-    GALLERY_EXTENSIONS,
-    MAX_IMAGE_FILLS,
-    MEDIA_MIME_TYPES,
-)
-from edit_sidecars import has_backup, original_path_for
-from external.comfy_client import COMFY_REQUEST_TIMEOUT_SECONDS, open_comfy_client
-from external.comfy_workflows import ComfyWorkflowError
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled
-from filesystem import MediaPreviewError, normalize_user_path, open_file_in_default_viewer
-from image_edit import apply_image_edit, read_image_edit_spec, revert_image_edit
-from image_edit import is_identity_spec as is_identity_image_spec
-from image_fill import (
-    FillMaskError,
-    apply_fill_chain,
-    discard_result,
-    file_digest,
-    preview_png_bytes,
-    resolve_fill_ids,
-)
-from image_fill_jobs import cancel_fill_operation, get_fill_operation, start_fill
-from image_fill_workflow import describe_fill_presets
-from image_io import (
-    AnimatedImageError,
-    ImageReadError,
-    load_image_for_edit,
-    refuse_animated_webp,
-)
-from media_claims import MediaBusyError, cancel
-from media_colors import remember_thumbnail_color
-from media_delete import (
-    MediaReappearedError,
-    delete_leftovers,
-    delete_media_with_sidecars,
-    restore_media_with_sidecars,
-)
-from media_file_response import MediaFileResponse
-from media_rename import rename_media_file
-from media_stars import starred_us_from_text
-from media_transfer import TransferMode, preview_media_transfer, transfer_media_batch
-from routes._helpers import (
+from dataforge.app.api.resolve import (
     resolve_animated_file,
     resolve_candidate_media,
     resolve_candidate_source,
@@ -102,28 +24,43 @@ from routes._helpers import (
     resolve_optional_media_file,
     resolve_sounding_file,
 )
-from safetensors_header import model_info
-from schemas import (
+from dataforge.app.file_response import MediaFileResponse
+from dataforge.assets.claims import MediaBusyError, cancel
+from dataforge.assets.constants import (
+    AUDIO_EXTENSIONS,
+    DISPLAY_RENDITION_EXTENSIONS,
+    GALLERY_EXTENSIONS,
+    MEDIA_MIME_TYPES,
+)
+from dataforge.assets.delete import (
+    MediaReappearedError,
+    delete_leftovers,
+    delete_media_with_sidecars,
+    restore_media_with_sidecars,
+)
+from dataforge.assets.edit_state import has_backup, original_path_for
+from dataforge.assets.folders import MediaPreviewError, open_file_in_default_viewer
+from dataforge.assets.media_cache import ThumbnailError, ThumbnailUnavailableError
+from dataforge.assets.probe.animation_frames import (
+    AnimationFrameError,
+    AnimationFrameUnavailableError,
+    animation_frame_count,
+    extract_animation_frame,
+)
+from dataforge.assets.probe.audio_info import audio_duration, is_adts
+from dataforge.assets.probe.video import probe_source
+from dataforge.assets.rename import rename_media_file
+from dataforge.assets.stars import starred_us_from_text
+from dataforge.assets.thumbnails import (
+    DEFAULT_THUMBNAIL_WIDTH,
+    MAX_THUMBNAIL_WIDTH,
+    MIN_THUMBNAIL_WIDTH,
+    get_or_create_display_image,
+    get_or_create_thumbnail,
+)
+from dataforge.assets.transfer import TransferMode, preview_media_transfer, transfer_media_batch
+from dataforge.assets.wire import (
     AnimationInfoResponse,
-    AnimationToMp4Response,
-    AnimationToMp4StateResponse,
-    AudioEditEvent,
-    AudioEditResponse,
-    AudioEditSpec,
-    AudioEditStateResponse,
-    AudioLoudnessResponse,
-    AutoAdjustResponse,
-    ComfyCandidateBatchRequest,
-    ComfyCandidateBatchResponse,
-    ComfyCandidateFailure,
-    ComfyCandidateResponse,
-    ComfyCandidateStateResponse,
-    FillPresetsResponse,
-    ImageEditResponse,
-    ImageEditSpec,
-    ImageEditStateResponse,
-    ImageFillOperationResponse,
-    ImageFillRequest,
     MediaCleanupRequest,
     MediaDeleteResponse,
     MediaOpenResponse,
@@ -133,30 +70,113 @@ from schemas import (
     MediaTransferPreviewResponse,
     MediaTransferRequest,
     MediaTransferResponse,
-    ModelInfoResponse,
     RenameResponse,
+)
+from dataforge.library.colors import remember_thumbnail_color
+from dataforge.modules.editing.animation_to_mp4 import (
+    FFMPEG_MISSING_MESSAGE as ANIMATION_TO_MP4_FFMPEG_MISSING_MESSAGE,
+)
+from dataforge.modules.editing.animation_to_mp4 import (
+    convert_animation_to_mp4,
+    mp4_target_for,
+    read_animation_to_mp4_state,
+)
+from dataforge.modules.editing.audio import FFMPEG_MISSING_MESSAGE as AUDIO_FFMPEG_MISSING_MESSAGE
+from dataforge.modules.editing.audio import (
+    apply_audio_edit,
+    measure_loudness,
+    read_audio_edit_spec,
+    revert_audio_edit,
+)
+from dataforge.modules.editing.audio import expected_output_seconds as expected_audio_seconds
+from dataforge.modules.editing.audio import is_identity_spec as is_identity_audio_spec
+from dataforge.modules.editing.audio_effects import (
+    ADTS_PLAYBACK_SUFFIX,
+    adts_playback_copy,
+    audio_proxy,
+    needs_proxy,
+    probe_audio,
+)
+from dataforge.modules.editing.color.auto import (
+    image_analysis_pixels,
+    suggest_adjust,
+    video_analysis_pixels,
+)
+from dataforge.modules.editing.constants import AUDIO_PITCH_MAX_SEMITONES, MAX_IMAGE_FILLS
+from dataforge.modules.editing.fill.chain import (
+    FillMaskError,
+    apply_fill_chain,
+    discard_result,
+    file_digest,
+    preview_png_bytes,
+    resolve_fill_ids,
+)
+from dataforge.modules.editing.fill.operations import (
+    cancel_fill_operation,
+    get_fill_operation,
+    start_fill,
+)
+from dataforge.modules.editing.fill.workflow import describe_fill_presets
+from dataforge.modules.editing.image import (
+    apply_image_edit,
+    read_image_edit_spec,
+    revert_image_edit,
+)
+from dataforge.modules.editing.image import is_identity_spec as is_identity_image_spec
+from dataforge.modules.editing.video import (
+    FFMPEG_MISSING_MESSAGE,
+    apply_video_edit,
+    expected_output_seconds,
+    is_identity_spec,
+    read_edit_spec,
+    revert_video_edit,
+)
+from dataforge.modules.editing.wire import (
+    AnimationToMp4Response,
+    AnimationToMp4StateResponse,
+    AudioEditEvent,
+    AudioEditResponse,
+    AudioEditSpec,
+    AudioEditStateResponse,
+    AudioLoudnessResponse,
+    AutoAdjustResponse,
+    FillPresetsResponse,
+    ImageEditResponse,
+    ImageEditSpec,
+    ImageEditStateResponse,
+    ImageFillOperationResponse,
+    ImageFillRequest,
     VideoEditEvent,
     VideoEditResponse,
     VideoEditSpec,
     VideoEditStateResponse,
 )
-from thumbnails import (
-    DEFAULT_THUMBNAIL_WIDTH,
-    MAX_THUMBNAIL_WIDTH,
-    MIN_THUMBNAIL_WIDTH,
-    ThumbnailError,
-    ThumbnailUnavailableError,
-    get_or_create_display_image,
-    get_or_create_thumbnail,
+from dataforge.modules.generation.candidates import (
+    NoCandidateError,
+    accept_candidate,
+    describe_candidate_state,
+    reject_candidate,
 )
-from video_edit import (
-    FFMPEG_MISSING_MESSAGE,
-    apply_video_edit,
-    expected_output_seconds,
-    is_identity_spec,
-    probe_source,
-    read_edit_spec,
-    revert_video_edit,
+from dataforge.modules.generation.wire import (
+    ComfyCandidateBatchRequest,
+    ComfyCandidateBatchResponse,
+    ComfyCandidateFailure,
+    ComfyCandidateResponse,
+    ComfyCandidateStateResponse,
+)
+from dataforge.modules.models.header import model_info
+from dataforge.modules.models.wire import ModelInfoResponse
+from dataforge.platform import events
+from dataforge.platform.comfy.client import COMFY_REQUEST_TIMEOUT_SECONDS, open_comfy_client
+from dataforge.platform.comfy.workflows import ComfyWorkflowError
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.imaging.io import (
+    AnimatedImageError,
+    ImageReadError,
+    load_image_for_edit,
+    refuse_animated_webp,
 )
 
 logger = logging.getLogger(__name__)

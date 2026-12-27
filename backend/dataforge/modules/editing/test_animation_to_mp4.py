@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import animation_to_mp4
-from constants import ANIMATION_MP4_FRAME_RATE, EDIT_TEMP_SUFFIX
-from ffmpeg_bin import ffmpeg_path
+from dataforge.assets.constants import EDIT_TEMP_SUFFIX
+from dataforge.modules.editing import animation_to_mp4
+from dataforge.modules.editing.constants import ANIMATION_MP4_FRAME_RATE
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import TempMediaFolder, write_animated_webp, write_gif
 
 SOURCE = Path("loop.gif")
@@ -129,7 +130,9 @@ class ConvertTests(unittest.TestCase):
             media = write_gif(root, "loop.gif")
             original = media.read_bytes()
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=encode_into
+            ):
                 response = animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
 
             target = root / "loop.mp4"
@@ -146,7 +149,10 @@ class ConvertTests(unittest.TestCase):
             target.write_bytes(b"previous")
 
             with (
-                patch("animation_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")),
+                patch(
+                    "dataforge.modules.editing.animation_to_mp4.run_ffmpeg",
+                    side_effect=RuntimeError("Invalid filter"),
+                ),
                 self.assertRaises(RuntimeError),
             ):
                 animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
@@ -162,7 +168,9 @@ class ConvertTests(unittest.TestCase):
                 raise RuntimeError("ffmpeg failed")
 
             with (
-                patch("animation_to_mp4.run_ffmpeg", side_effect=half_encode),
+                patch(
+                    "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=half_encode
+                ),
                 self.assertRaises(RuntimeError),
             ):
                 animation_to_mp4.convert_animation_to_mp4(media, ffmpeg="ffmpeg")
@@ -174,7 +182,7 @@ class ConvertTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
+            with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaises(RuntimeError) as raised:
                     animation_to_mp4.convert_animation_to_mp4(media)
 

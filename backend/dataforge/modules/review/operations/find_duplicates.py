@@ -7,11 +7,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.vision import extract_video_keyframes, load_image_rgb, media_kind_for
-from constants import MEDIA_EXTENSIONS
-from duplicates import DuplicateFinding, group_id_for, save_duplicate_finding
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.probe.stills import extract_video_keyframes, load_image_rgb, media_kind_for
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.review.duplicates import (
+    DuplicateFinding,
+    group_id_for,
+    save_duplicate_finding,
+)
+from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +25,6 @@ THRESHOLD_DISTANCES = {"exact": 0, "near": 5, "loose": 10}
 
 DEFAULT_THRESHOLD = "near"
 
-HASH_SIZE = 8
 
 # dHash sees only luminance, so Exact also compares small RGB copies.
 COLOUR_SIGNATURE_SIZE = 16
@@ -29,22 +33,6 @@ EXACT_COLOUR_TOLERANCE = 6.0
 _POPCOUNT_LUT = np.array([value.bit_count() for value in range(256)], dtype=np.uint8)
 #: Bounds temporary XOR buffer size while staying vectorised and responsive to cancellation.
 _HAMMING_BLOCK_SIZE = 256
-
-
-def difference_hash(image: Image.Image, size: int = HASH_SIZE) -> int:
-    small = image.convert("L").resize((size + 1, size), Image.Resampling.LANCZOS)
-    pixels = small.tobytes()
-
-    bits = 0
-    for row in range(size):
-        offset = row * (size + 1)
-        for column in range(size):
-            bits = (bits << 1) | int(pixels[offset + column] > pixels[offset + column + 1])
-    return bits
-
-
-def hamming_distance(left: int, right: int) -> int:
-    return (left ^ right).bit_count()
 
 
 def colour_signature(image: Image.Image) -> bytes:

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from external.fizgig_jobs import FizgigTrainer
-from external.ostris_trainer import OstrisTrainer
-from external.trainer_port import ExternalTrainerAdapter
-from schemas import ExternalTrainer
+from dataforge.modules.training.fizgig import FizgigTrainer
+from dataforge.modules.training.ostris_trainer import OstrisTrainer
+from dataforge.modules.training.port import ExternalTrainerAdapter
+from dataforge.modules.training.wire import ExternalTrainer
 
 TRAINERS: dict[ExternalTrainer, ExternalTrainerAdapter] = {
     "ai_toolkit": OstrisTrainer(),

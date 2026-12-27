@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from audio_effects import (
+from dataforge.modules.editing.audio_effects import (
     audio_proxy,
     denoise_delay,
     denoise_links,
@@ -20,15 +20,15 @@ from audio_effects import (
     probe_audio,
     quiet_stretch,
 )
-from constants import (
+from dataforge.modules.editing.constants import (
     AUDIO_EQ_BASS_HZ,
     AUDIO_EQ_MID_HZ,
     AUDIO_EQ_MID_Q,
     AUDIO_EQ_TREBLE_HZ,
     AUDIO_NOISE_REDUCTION_MAX_DB,
 )
-from ffmpeg_bin import ffmpeg_path
-from schemas import AudioEffects
+from dataforge.modules.editing.wire import AudioEffects
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import CacheFolderTestCase, TempMediaFolder
 
 RATE = 48000

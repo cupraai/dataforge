@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from external.ostris_jobs import (
+from dataforge.modules.training.ostris import (
     OstrisJobStopError,
     _get_dict,
     _ostris_job_path,
@@ -24,7 +24,7 @@ from external.ostris_jobs import (
     stop_ostris_job_with_checkpoint,
     wait_for_save_next_step,
 )
-from external.trainer_port import ExternalJobStopError, TrainerSnapshot
+from dataforge.modules.training.port import ExternalJobStopError, TrainerSnapshot
 
 
 def _response(payload: object) -> Mock:
@@ -33,7 +33,7 @@ def _response(payload: object) -> Mock:
 
 @contextlib.contextmanager
 def _patched_client(client: Mock) -> Generator[None]:
-    with patch("external.ostris_jobs.httpx.Client") as client_cls:
+    with patch("dataforge.modules.training.ostris.httpx.Client") as client_cls:
         client_cls.return_value.__enter__.return_value = client
         yield
 
@@ -325,8 +325,8 @@ class StopOstrisJobTests(unittest.TestCase):
 
         with (
             _patched_client(client),
-            patch("external.ostris_jobs.resolve_sqlite_db_path", return_value=db_path),
-            patch("external.ostris_jobs.request_graceful_stop") as stop_mock,
+            patch("dataforge.modules.training.ostris.resolve_sqlite_db_path", return_value=db_path),
+            patch("dataforge.modules.training.ostris.request_graceful_stop") as stop_mock,
         ):
             result = stop_ostris_job_with_checkpoint("job-1")
 
@@ -347,9 +347,15 @@ class StopOstrisJobTests(unittest.TestCase):
 
         with (
             _patched_client(client),
-            patch("external.ostris_jobs.time.sleep", side_effect=AssertionError("kept waiting")),
-            patch("external.ostris_jobs.resolve_sqlite_db_path", return_value=Path("aitk_db.db")),
-            patch("external.ostris_jobs.request_graceful_stop"),
+            patch(
+                "dataforge.modules.training.ostris.time.sleep",
+                side_effect=AssertionError("kept waiting"),
+            ),
+            patch(
+                "dataforge.modules.training.ostris.resolve_sqlite_db_path",
+                return_value=Path("aitk_db.db"),
+            ),
+            patch("dataforge.modules.training.ostris.request_graceful_stop"),
         ):
             result = stop_ostris_job_with_checkpoint("job-1")
 

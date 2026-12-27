@@ -2,9 +2,9 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from external.comfy_logs import assemble_log_lines
+from dataforge.platform.comfy.logs import assemble_log_lines
 
 
 def writes(*fragments: str) -> list[dict[str, str]]:

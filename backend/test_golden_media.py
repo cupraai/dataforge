@@ -28,34 +28,27 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image, ImageDraw, ImageSequence
 
-import animation_to_mp4
-import audio_edit
-import audio_effects
-import candidate_metadata
-import comfy_candidates
-import ffmpeg_run
-import file_import
-import image_edit
-import media_rename
-import media_transfer
-import video_edit
-import video_project_compat
-import video_project_export
-import video_project_render
-from automation import (
+from dataforge.assets import importing as file_import
+from dataforge.assets import rename as media_rename
+from dataforge.assets import transfer as media_transfer
+from dataforge.assets.constants import WATERMARK_DIR_NAME
+from dataforge.assets.probe import video_frames
+from dataforge.library.operations import batch_rename as rename_media
+from dataforge.modules.captions.files import read_caption, save_caption
+from dataforge.modules.editing import animation_to_mp4, audio_effects
+from dataforge.modules.editing import audio as audio_edit
+from dataforge.modules.editing import image as image_edit
+from dataforge.modules.editing import video as video_edit
+from dataforge.modules.editing.constants import CLIPS_DIR_NAME
+from dataforge.modules.editing.operations import (
     auto_adjust,
-    rename_media,
     resize,
-    showcase_sheet,
     split_video,
     strip_metadata,
     trim_video,
     watermark,
 )
-from captions import read_caption, save_caption
-from constants import CLIPS_DIR_NAME, WATERMARK_DIR_NAME
-from ffmpeg_bin import ffmpeg_path
-from schemas import (
+from dataforge.modules.editing.wire import (
     AudioEditSpec,
     AudioEffects,
     ColorAdjust,
@@ -63,8 +56,17 @@ from schemas import (
     ImageEditSpec,
     MaskRegion,
     VideoEditSpec,
-    VideoProject,
 )
+from dataforge.modules.generation import candidate_metadata, showcase_sheet
+from dataforge.modules.generation import candidates as comfy_candidates
+from dataforge.modules.timeline import compatible_copy as video_project_compat
+from dataforge.modules.timeline import export as video_project_export
+from dataforge.modules.timeline import render as video_project_render
+from dataforge.modules.timeline.project import read_project_file
+from dataforge.modules.timeline.wire import VideoProject
+from dataforge.platform.ffmpeg import run as ffmpeg_run
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.imaging.png_chunks import PNG_SIGNATURE, iter_png_chunks
 from testing_fixtures import (
     TempMediaFolder,
     playable_video_bytes,
@@ -72,7 +74,6 @@ from testing_fixtures import (
     write_animated_webp,
     write_gif,
 )
-from video_project import read_project_file
 
 BACKEND_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BACKEND_DIR.parent
@@ -144,6 +145,7 @@ _RUN_FFMPEG_MODULES = (
     showcase_sheet,
     split_video,
     strip_metadata,
+    video_frames,
     watermark,
 )
 _STREAM_FFMPEG_MODULES = (ffmpeg_run, audio_effects, split_video)
@@ -362,8 +364,8 @@ def _write_rich_png(path: Path, *, orientation: int = 6) -> Path:
         png_chunk(b"tIME", time_payload),
     ]
 
-    parts = [strip_metadata.PNG_SIGNATURE]
-    for chunk_type, chunk in strip_metadata.iter_png_chunks(base_bytes):
+    parts = [PNG_SIGNATURE]
+    for chunk_type, chunk in iter_png_chunks(base_bytes):
         parts.append(chunk)
         if chunk_type == b"IHDR":
             parts.extend(extra_chunks)
@@ -967,13 +969,13 @@ def _fingerprint_audio_file(executable: str, path: Path) -> dict[str, Any]:
 
 def _extract_image_metadata(path: Path) -> dict[str, Any]:
     raw = path.read_bytes()
-    is_png = raw.startswith(strip_metadata.PNG_SIGNATURE)
+    is_png = raw.startswith(PNG_SIGNATURE)
     png_text: list[list[str]] = []
     has_png_time = False
     xmp_text: str | None = None
 
     if is_png:
-        for chunk_type, chunk in strip_metadata.iter_png_chunks(raw):
+        for chunk_type, chunk in iter_png_chunks(raw):
             payload = chunk[8:-4]
             if chunk_type == b"tIME":
                 has_png_time = True
@@ -1914,8 +1916,8 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
 
             manager = video_project_export.ExportManager()
             with (
-                patch("video_project_export.events.publish"),
-                patch("video_project_export.notifications.record_notification"),
+                patch("dataforge.modules.timeline.export.events.publish"),
+                patch("dataforge.modules.timeline.export.notifications.record_notification"),
                 _capture_ffmpeg(root, self.cache_dir) as export_commands,
             ):
                 started = manager.start(root, project, root / "sample.video-project.json")

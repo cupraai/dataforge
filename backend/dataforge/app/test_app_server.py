@@ -12,9 +12,9 @@ import unittest
 import uvicorn
 from fastapi import FastAPI
 
-import events
-from app_server import AppServer
-from routes.events import router
+from dataforge.app.api.events import router
+from dataforge.app.app_server import AppServer
+from dataforge.platform import events
 
 GRACEFUL_SECONDS = 5
 

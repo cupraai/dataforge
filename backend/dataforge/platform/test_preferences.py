@@ -9,8 +9,8 @@ isolate_test_database()
 
 from pydantic import BaseModel, Field
 
-from db import get_connection, set_preference
-from preferences import FolderScopedPreference, JsonPreference
+from dataforge.platform.db import get_connection, set_preference
+from dataforge.platform.preferences import FolderScopedPreference, JsonPreference
 
 TEST_KEY = "test_preferences_settings"
 
@@ -119,7 +119,7 @@ class FolderScopedPreferenceTests(unittest.TestCase):
         self.assertEqual(self.store.get("A"), Sample(name="kept"))
 
     def test_json_preference_isolates_corrupt_list_item(self) -> None:
-        from schemas import SavedSnippet, SavedSnippetsResponse
+        from dataforge.modules.captions.wire import SavedSnippet, SavedSnippetsResponse
 
         pref = JsonPreference(
             "test_snippets_isolation",

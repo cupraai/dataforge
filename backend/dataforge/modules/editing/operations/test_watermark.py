@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 from PIL import Image, ImageChops, ImageDraw
 
-import automation.watermark as watermark_module
-from automation.strip_metadata import iter_webp_chunks
-from automation.watermark import (
+from dataforge.assets.constants import WATERMARK_DIR_NAME
+from dataforge.modules.editing.operations import watermark as watermark_module
+from dataforge.modules.editing.operations.strip_metadata import iter_webp_chunks
+from dataforge.modules.editing.operations.watermark import (
     FONT_MISSING_MESSAGE,
     IMAGE_MISSING_MESSAGE,
     MAX_WATERMARK_TEXT_LENGTH,
@@ -40,9 +41,8 @@ from automation.watermark import (
     validate_watermark_folder,
     watermark_image_path,
 )
-from constants import WATERMARK_DIR_NAME
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
     write_animated_webp,
@@ -270,7 +270,10 @@ class WatermarkValidationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
 
-            with patch("automation.watermark.resolve_watermark_font", return_value=None):
+            with patch(
+                "dataforge.modules.editing.operations.watermark.resolve_watermark_font",
+                return_value=None,
+            ):
                 with self.assertRaisesRegex(ValueError, "No usable system font"):
                     validate_watermark_folder(root, text="Sample")
 
@@ -461,7 +464,7 @@ class WatermarkVideoTests(unittest.TestCase):
             write_media(root, "photo.png")
             write_mp4_video(root, "clip.mp4")
 
-            with patch("automation.watermark.watermark_video") as encode:
+            with patch("dataforge.modules.editing.operations.watermark.watermark_video") as encode:
                 encode.side_effect = lambda source, destination, **_: destination.write_bytes(b"x")
                 result = run_watermark_job(root, text="Sample Studio")
 
@@ -478,8 +481,10 @@ class WatermarkVideoTests(unittest.TestCase):
             write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.watermark.ffmpeg_path", return_value=None),
-                patch("ffmpeg_bin.ffmpeg_path", return_value=None),
+                patch(
+                    "dataforge.modules.editing.operations.watermark.ffmpeg_path", return_value=None
+                ),
+                patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None),
             ):
                 result = run_watermark_job(root, text="Sample Studio")
 
@@ -494,7 +499,10 @@ class WatermarkVideoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_mp4_video(root, "clip.mp4")
 
-            with patch("automation.watermark.watermark_video", side_effect=RuntimeError("boom")):
+            with patch(
+                "dataforge.modules.editing.operations.watermark.watermark_video",
+                side_effect=RuntimeError("boom"),
+            ):
                 result = run_watermark_job(root, text="Sample Studio")
 
             stats = result["stats"]
@@ -516,7 +524,9 @@ class WatermarkVideoTests(unittest.TestCase):
                     raise FfmpegCancelled
                 destination.write_bytes(b"x")
 
-            with patch("automation.watermark.watermark_video", side_effect=encode):
+            with patch(
+                "dataforge.modules.editing.operations.watermark.watermark_video", side_effect=encode
+            ):
                 result = run_watermark_job(root, text="Sample Studio")
 
             stats = result["stats"]
@@ -535,7 +545,7 @@ class WatermarkVideoTests(unittest.TestCase):
         commands: list[list[str]] = []
 
         with patch(
-            "automation.watermark.run_ffmpeg",
+            "dataforge.modules.editing.operations.watermark.run_ffmpeg",
             side_effect=lambda command, **_: commands.append(command),
         ):
             watermark_module.watermark_video(
@@ -1179,7 +1189,10 @@ class WatermarkPngTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png", width=200, height=150)
 
-            with patch("automation.watermark.resolve_watermark_font", return_value=None):
+            with patch(
+                "dataforge.modules.editing.operations.watermark.resolve_watermark_font",
+                return_value=None,
+            ):
                 result = run_watermark_job(root, text_enabled=False, text="", image_enabled=True)
 
             self.assertEqual(result["processed"], 1)
@@ -1433,7 +1446,7 @@ class WatermarkGraphTests(unittest.TestCase):
         commands: list[list[str]] = []
 
         with patch(
-            "automation.watermark.run_ffmpeg",
+            "dataforge.modules.editing.operations.watermark.run_ffmpeg",
             side_effect=lambda command, **_: commands.append(command),
         ):
             watermark_module.watermark_video(
@@ -1767,8 +1780,10 @@ class WatermarkTiledTextEncodeTests(unittest.TestCase):
             write_media(root, "bomb.png")
             bomb = Image.DecompressionBombError("exceeds limit")
             with (
-                patch("image_io.Image.open", side_effect=bomb),
-                patch("automation.watermark.Image.open", side_effect=bomb),
+                patch("dataforge.platform.imaging.io.Image.open", side_effect=bomb),
+                patch(
+                    "dataforge.modules.editing.operations.watermark.Image.open", side_effect=bomb
+                ),
             ):
                 result = run_watermark_job(root, text="Demo")
             self.assertEqual(result["stats"]["read_error"], 1)  # type: ignore[index]

@@ -7,9 +7,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app_settings import effective_settings, url_origin, validate_url
-from external.fizgig_client import FizgigUnavailable, probe_fizgig
-from schemas import ServiceProbeRequest, ServiceProbeResponse
+from dataforge.app.wire import ServiceProbeRequest, ServiceProbeResponse
+from dataforge.modules.training.fizgig_client import FizgigUnavailable, probe_fizgig
+from dataforge.platform.settings import effective_settings, url_origin, validate_url
 
 PROBE_TIMEOUT_SECONDS = 5.0
 MAX_PROBE_RESPONSE_BYTES = 2 * 1024 * 1024

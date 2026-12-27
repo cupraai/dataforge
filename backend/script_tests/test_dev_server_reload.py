@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch
 
 import uvicorn
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DEV_SERVER_PATH = ROOT / "scripts" / "dev_server.py"
 
 

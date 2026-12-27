@@ -1,7 +1,7 @@
 import threading
 import unittest
 
-from notifications_store import (
+from dataforge.engine.notifications_store import (
     MAX_NOTIFICATIONS,
     clear_notifications_for_tests,
     delete_all_notifications,

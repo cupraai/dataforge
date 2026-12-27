@@ -6,9 +6,9 @@ isolate_test_database()
 
 import unittest
 
-from automation.edit_spec_job import run_edit_spec_job
-from edit_sidecars import EditRecord, edit_spec_path, fingerprint_of, temp_path_for
-from schemas import ImageEditSpec
+from dataforge.assets.edit_state import EditRecord, edit_spec_path, fingerprint_of, temp_path_for
+from dataforge.modules.editing.operations.spec_batch import run_edit_spec_job
+from dataforge.modules.editing.wire import ImageEditSpec
 from testing_fixtures import TempMediaFolder, write_edit_backup, write_media
 
 
@@ -32,7 +32,7 @@ class CutOffPublishTests(unittest.TestCase):
             def already_done(_media):
                 raise _Unchanged
 
-            with self.assertLogs("edit_sidecars", "WARNING"):
+            with self.assertLogs("dataforge.assets.edit_state", "WARNING"):
                 result = run_edit_spec_job(root, [media], already_done, unchanged=_Unchanged)
 
             self.assertEqual(media.read_bytes(), b"render the server died publishing")

@@ -11,23 +11,38 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from audio_effects import EQ_BAND_FILTERS, eq_filters
-from audio_level import MEASURE_FILTER, audio_level_filters
-from automation.watermark import resolve_watermark_font
-from color_adjust import adjust_lut, is_adjust_identity, is_global_identity, write_cube
-from constants import (
+from dataforge.assets.probe.video import StreamColor
+from dataforge.modules.editing.audio_effects import EQ_BAND_FILTERS, FADE_CURVES, eq_filters
+from dataforge.modules.editing.color.adjust import (
+    adjust_lut,
+    is_adjust_identity,
+    is_global_identity,
+    write_cube,
+)
+from dataforge.modules.editing.constants import VIDEO_PROJECT_TIME_EPSILON
+from dataforge.modules.editing.image import adjusted_image
+from dataforge.modules.editing.video import (
+    IDENTITY_EPSILON,
+    atempo_chain,
+    build_adjust_stage,
+    definition_links,
+)
+from dataforge.modules.editing.wire import VideoEditSpec
+from dataforge.modules.timeline.animation import (
+    duck_expression,
+    is_animated,
+    keyframe_expression,
+    speech_spans,
+)
+from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_DUCK_RAMP_SECONDS,
     VIDEO_PROJECT_MIN_CLIP_SECONDS,
     VIDEO_PROJECT_QUALITY_PRESETS,
     VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES,
-    VIDEO_PROJECT_TIME_EPSILON,
 )
-from ffmpeg_run import FFMPEG_QUIET_ARGS
-from image_edit import adjusted_image
-from image_io import displayed_image
-from schemas import (
+from dataforge.modules.timeline.project import project_duration, resolve_project_source_path
+from dataforge.modules.timeline.wire import (
     MAX_PROJECT_DIMENSION,
-    VideoEditSpec,
     VideoProject,
     VideoProjectClip,
     VideoProjectExportSettings,
@@ -38,21 +53,10 @@ from schemas import (
     VideoProjectTitle,
     VideoProjectTrack,
 )
-from system_fonts import find_face
-from video_edit import (
-    IDENTITY_EPSILON,
-    StreamColor,
-    atempo_chain,
-    build_adjust_stage,
-    definition_links,
-)
-from video_project import project_duration, resolve_project_source_path
-from video_project_animation import (
-    duck_expression,
-    is_animated,
-    keyframe_expression,
-    speech_spans,
-)
+from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS
+from dataforge.platform.fonts import find_face, resolve_watermark_font
+from dataforge.platform.imaging.io import displayed_image
 
 AUDIO_SAMPLE_RATE = 48000
 GRAPH_FILE_NAME = "graph.txt"
@@ -443,10 +447,6 @@ def _overlay_position(clip: VideoProjectClip) -> tuple[str, str]:
         f"(W-w)/2+{offset(keys.x, clip.transform.x, 'W')}",
         f"(H-h)/2+{offset(keys.y, clip.transform.y, 'H')}",
     )
-
-
-#: ``qsin`` is a quarter sine; faded out it is a quarter cosine, so the two sides keep power.
-FADE_CURVES = {"linear": "tri", "equal_power": "qsin"}
 
 
 def is_silent(clip: VideoProjectClip) -> bool:

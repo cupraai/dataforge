@@ -10,7 +10,28 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from ffmpeg_bin import ffmpeg_path
+from dataforge.assets.media_cache import (
+    ADTS_PLAYBACK_SUFFIX,
+    PARTIAL_SUFFIX,
+    ThumbnailError,
+    ThumbnailUnavailableError,
+    get_thumbnail_cache_dir,
+    prune_thumbnail_cache,
+)
+from dataforge.assets.thumbnails import (
+    _GENERATION_LOCK_STRIPES,
+    WAVEFORM_ASPECT,
+    _generation_lock,
+    _render_display_image,
+    _render_image_thumbnail,
+    _video_thumbnail_commands,
+    clear_thumbnail_cache,
+    get_or_create_display_image,
+    get_or_create_thumbnail,
+    thumbnail_cache_path,
+    thumbnail_cache_stats,
+)
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
@@ -23,25 +44,6 @@ from testing_fixtures import (
     write_mp4_video,
     write_safetensors,
     write_wav,
-)
-from thumbnails import (
-    _GENERATION_LOCK_STRIPES,
-    ADTS_PLAYBACK_SUFFIX,
-    PARTIAL_SUFFIX,
-    WAVEFORM_ASPECT,
-    ThumbnailError,
-    ThumbnailUnavailableError,
-    _generation_lock,
-    _render_display_image,
-    _render_image_thumbnail,
-    _video_thumbnail_commands,
-    clear_thumbnail_cache,
-    get_or_create_display_image,
-    get_or_create_thumbnail,
-    get_thumbnail_cache_dir,
-    prune_thumbnail_cache,
-    thumbnail_cache_path,
-    thumbnail_cache_stats,
 )
 
 
@@ -115,7 +117,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
             media = write_gif(root, "loop.gif", frames=8)
 
             # If a GIF ever reached the video branch this would raise instead.
-            with patch("thumbnails.ffmpeg_path", return_value=None):
+            with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                 thumbnail = get_or_create_thumbnail(media, 200)
 
             self.assertEqual(thumbnail.suffix, ".webp")
@@ -128,7 +130,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                     media = write_image(root, name, width=640, height=480)
 
                     # Reaching the video branch would raise without ffmpeg.
-                    with patch("thumbnails.ffmpeg_path", return_value=None):
+                    with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                         thumbnail = get_or_create_thumbnail(media, 200)
 
                     with Image.open(thumbnail) as image:
@@ -141,7 +143,7 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
                 with self.subTest(name=name):
                     video = write_mp4_video(root, name)
 
-                    with patch("thumbnails.ffmpeg_path", return_value=None):
+                    with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                         with self.assertRaisesRegex(Exception, "ffmpeg"):
                             get_or_create_thumbnail(video, 200)
 
@@ -161,7 +163,9 @@ class ThumbnailGenerationTests(CacheFolderTestCase):
             def _fake_render(_source: Path, destination: Path, _width: int) -> None:
                 destination.write_bytes(b"\xff\xd8" + b"\x00" * 64)
 
-            with patch("thumbnails._render_video_thumbnail", side_effect=_fake_render):
+            with patch(
+                "dataforge.assets.thumbnails._render_video_thumbnail", side_effect=_fake_render
+            ):
                 thumbnail = get_or_create_thumbnail(video, 200)
 
             self.assertTrue(thumbnail.is_file())
@@ -216,7 +220,7 @@ class ModelThumbnailTests(CacheFolderTestCase):
     def test_a_model_has_no_thumbnail_and_never_reaches_ffmpeg(self) -> None:
         with TempMediaFolder() as root:
             model = write_safetensors(root)
-            with patch("thumbnails._render_video_thumbnail") as render:
+            with patch("dataforge.assets.thumbnails._render_video_thumbnail") as render:
                 with self.assertRaises(ThumbnailUnavailableError):
                     get_or_create_thumbnail(model, 200)
 
@@ -228,7 +232,7 @@ class AudioWaveformThumbnailTests(CacheFolderTestCase):
         with TempMediaFolder() as root:
             for media in (write_wav(root), write_mp3(root)):
                 with self.subTest(name=media.name):
-                    with patch("thumbnails.ffmpeg_path", return_value=None):
+                    with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                         with self.assertRaisesRegex(Exception, "ffmpeg"):
                             get_or_create_thumbnail(media, 200)
 
@@ -324,7 +328,10 @@ class ThumbnailCacheClearTests(CacheFolderTestCase):
     def test_decompression_bomb_raises_thumbnail_error(self) -> None:
         with TempMediaFolder() as root:
             img = write_image(root, "bomb.png", width=8, height=8)
-            with patch("thumbnails.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+            with patch(
+                "dataforge.assets.thumbnails.Image.open",
+                side_effect=Image.DecompressionBombError("bomb"),
+            ):
                 with self.assertRaises(ThumbnailError):
                     _render_image_thumbnail(img, root / "thumb.webp", 64)
                 with self.assertRaises(ThumbnailError):

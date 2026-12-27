@@ -10,7 +10,7 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image
 
-from color_adjust import (
+from dataforge.modules.editing.color.adjust import (
     GLOBAL_TOOLS,
     LUMA,
     adjust_pixels,
@@ -20,10 +20,14 @@ from color_adjust import (
     tone_curve,
     white_balance_gains,
 )
-from color_skin import skin_map
-from constants import ADJUST_MAX_HUE, AUTO_ADJUST_DEFAULT_AMOUNT, COLOR_ADJUST
-from image_io import load_image_for_edit
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
+from dataforge.modules.editing.color.skin import skin_map
+from dataforge.modules.editing.constants import (
+    ADJUST_MAX_HUE,
+    AUTO_ADJUST_DEFAULT_AMOUNT,
+    COLOR_ADJUST,
+)
+from dataforge.modules.editing.wire import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
+from dataforge.platform.imaging.io import load_image_for_edit
 
 #: Statistics settle long before full resolution.
 ANALYSIS_SIDE = 512

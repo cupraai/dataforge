@@ -11,12 +11,15 @@ isolate_test_database()
 
 from PIL import Image
 
-from automation.check_quality import run_check_quality_job, validate_check_quality_folder
-from folder_scan import scan_folder
-from media_listing import list_media_from_scan
-from media_rename import rename_media_file
-from quality_findings import quality_file_path
-from test_quality_checks import textured
+from dataforge.assets.rename import rename_media_file
+from dataforge.assets.scan import scan_folder
+from dataforge.library.listing import list_media_from_scan
+from dataforge.modules.review.operations.check_quality import (
+    run_check_quality_job,
+    validate_check_quality_folder,
+)
+from dataforge.modules.review.quality_findings import quality_file_path
+from dataforge.modules.review.test_quality_checks import textured
 from testing_fixtures import TempMediaFolder, playable_video_bytes, write_media
 
 

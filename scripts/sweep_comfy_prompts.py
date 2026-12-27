@@ -20,7 +20,7 @@ type Record = dict[str, Any]
 def _measure(path: str) -> Record | None:
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
-    from comfy_prompts import extract_workflow_prompts
+    from dataforge.modules.generation.prompts.extract import extract_workflow_prompts
 
     try:
         result = extract_workflow_prompts(Path(path))
@@ -39,7 +39,7 @@ def _measure(path: str) -> Record | None:
 
 def sweep(folder: Path) -> dict[str, Record]:
     sys.path.insert(0, str(BACKEND))
-    from constants import COMFY_WORKFLOW_EXTENSIONS
+    from dataforge.modules.generation.constants import COMFY_WORKFLOW_EXTENSIONS
 
     paths = sorted(
         path

@@ -1,12 +1,16 @@
 from fastapi import APIRouter
 
-from api_errors import folder_not_found
-from captions import is_blank_caption_file, resolve_caption_file_name
-from constants import DUPLICATE_SIDECAR_SUFFIX, ISSUE_SIDECAR_SUFFIX, QUALITY_SIDECAR_SUFFIX
-from file_trash import delete_path, trash_available
-from folder_scan import FolderScan, scan_folder
-from routes._helpers import resolve_folder
-from schemas import SidecarDeleteRequest, SidecarDeleteResponse, SidecarKind
+from dataforge.app.api.resolve import resolve_folder
+from dataforge.assets.constants import (
+    DUPLICATE_SIDECAR_SUFFIX,
+    ISSUE_SIDECAR_SUFFIX,
+    QUALITY_SIDECAR_SUFFIX,
+)
+from dataforge.assets.errors import folder_not_found
+from dataforge.assets.scan import FolderScan, scan_folder
+from dataforge.library.wire import SidecarDeleteRequest, SidecarDeleteResponse, SidecarKind
+from dataforge.modules.captions.files import is_blank_caption_file, resolve_caption_file_name
+from dataforge.platform.files.trash import delete_path, trash_available
 
 router = APIRouter()
 

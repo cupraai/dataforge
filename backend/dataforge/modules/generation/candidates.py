@@ -10,31 +10,43 @@ from pathlib import Path
 
 from PIL import Image
 
-from automation.find_duplicates import difference_hash, hamming_distance
-from candidate_metadata import write_with_source_metadata
-from candidate_pairing import candidate_name_for, candidate_path_for, candidate_sidecar_path
-from captions import issue_file_path
-from constants import (
+from dataforge.assets.candidate_pairing import (
+    candidate_name_for,
+    candidate_path_for,
+    candidate_sidecar_path,
+)
+from dataforge.assets.claims import claim, is_claimed
+from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIX,
     COMFY_CANDIDATE_SUFFIXES,
     COMFY_STALE_SUFFIX,
-    COMFY_TEMP_SUFFIX,
     MEDIA_EXTENSIONS,
     STAGING_DIR_NAME,
 )
-from duplicates import duplicate_file_path
-from edit_sidecars import backup_path_for, discard_edit_state
-from file_publish import publish_replacing, sweep_publish_leftovers, unlink_quietly
-from file_trash import delete_path
-from file_write import write_text_atomic
-from folder_scan import get_media_type
-from media_claims import claim, is_claimed
-from media_dimensions import media_info
-from media_stars import move_star
-from quality_findings import delete_quality_file
-from schemas import ComfyCandidateResponse, ComfyCandidateSidecar, ComfyCandidateStateResponse
-from time_format import format_iso_timestamp
-from video_frames import validate_candidate_media
+from dataforge.assets.edit_state import backup_path_for, discard_edit_state
+from dataforge.assets.probe.dimensions import media_info
+from dataforge.assets.probe.video_frames import validate_candidate_media
+from dataforge.assets.scan import get_media_type
+from dataforge.assets.stars import move_star
+from dataforge.modules.captions.files import issue_file_path
+from dataforge.modules.generation.candidate_metadata import write_with_source_metadata
+from dataforge.modules.generation.constants import COMFY_TEMP_SUFFIX
+from dataforge.modules.generation.wire import (
+    ComfyCandidateResponse,
+    ComfyCandidateSidecar,
+    ComfyCandidateStateResponse,
+)
+from dataforge.modules.review.duplicates import duplicate_file_path
+from dataforge.modules.review.quality_findings import delete_quality_file
+from dataforge.platform.files.publish import (
+    publish_replacing,
+    sweep_publish_leftovers,
+    unlink_quietly,
+)
+from dataforge.platform.files.trash import delete_path
+from dataforge.platform.files.write import write_text_atomic
+from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
+from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
 

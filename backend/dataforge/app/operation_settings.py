@@ -4,29 +4,35 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from automation.comfy_run import comfy_run_generates
-from filesystem import preference_folder_key
-from preferences import FolderScopedPreference, JsonPreference, validated_or_default
-from schemas import (
+from dataforge.app.wire import AutomationSettingsResponse, ComfyRunSettingsResponse
+from dataforge.library.wire import BatchRenameJobSettings
+from dataforge.modules.captions.wire import (
     AutoCaptionJobSettings,
-    AutomationSettingsResponse,
     BackupCaptionsJobSettings,
-    BatchRenameJobSettings,
-    CheckQualityJobSettings,
+    EditCaptionsJobSettings,
+    ReplaceCaptionsJobSettings,
+    SetCaptionsJobSettings,
+    VerifyCaptionsJobSettings,
+)
+from dataforge.modules.editing.wire import (
+    ResizeJobSettings,
+    SplitVideoJobSettings,
+    TrimVideoJobSettings,
+    WatermarkJobSettings,
+)
+from dataforge.modules.generation.operations.comfy_run import comfy_run_generates
+from dataforge.modules.generation.wire import (
     ComfyGenerateOutputSettings,
     ComfyRunJobSettings,
     ComfyRunPresetSettings,
-    ComfyRunSettingsResponse,
     ComfyShowcaseJobSettings,
-    EditCaptionsJobSettings,
-    FindDuplicatesJobSettings,
-    ReplaceCaptionsJobSettings,
-    ResizeJobSettings,
-    SetCaptionsJobSettings,
-    SplitVideoJobSettings,
-    TrimVideoJobSettings,
-    VerifyCaptionsJobSettings,
-    WatermarkJobSettings,
+)
+from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
+from dataforge.platform.files.paths import preference_folder_key
+from dataforge.platform.preferences import (
+    FolderScopedPreference,
+    JsonPreference,
+    validated_or_default,
 )
 
 AUTOMATION_SETTINGS_KEY_PREFIX = "automation_settings"

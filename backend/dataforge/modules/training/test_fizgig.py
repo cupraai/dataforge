@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from external._test_fizgig import FakeFizgig, serving
-from external.fizgig_jobs import (
+from dataforge.modules.training._test_fizgig import FakeFizgig, serving
+from dataforge.modules.training.fizgig import (
     GONE_MESSAGE,
     SAVE_MISSED_MESSAGE,
     FizgigTrainer,
@@ -15,7 +15,7 @@ from external.fizgig_jobs import (
     latest_samples,
     seconds_per_step,
 )
-from external.trainer_port import ExternalJobStopError
+from dataforge.modules.training.port import ExternalJobStopError
 
 TRAINER = FizgigTrainer()
 
@@ -230,7 +230,7 @@ class TrainingRun:
             fake.save_requested = False
 
 
-@patch("external.fizgig_jobs.STOP_POLL_INTERVAL_SECONDS", 0)
+@patch("dataforge.modules.training.fizgig.STOP_POLL_INTERVAL_SECONDS", 0)
 class StopJobTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()

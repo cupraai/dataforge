@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from file_publish import (
+from dataforge.platform.files.publish import (
     publish_replacing,
     sweep_marker_leftovers,
     sweep_publish_leftovers,
@@ -70,7 +70,9 @@ class PublishReplacingTests(unittest.TestCase):
             final_path.write_bytes(b"old")
             temp_path.write_bytes(b"new")
 
-            with patch("file_publish.os.replace", side_effect=_denying_replace(1)):
+            with patch(
+                "dataforge.platform.files.publish.os.replace", side_effect=_denying_replace(1)
+            ):
                 publish_replacing(temp_path, final_path, stale_path)
 
             self.assertEqual(final_path.read_bytes(), b"new")
@@ -84,7 +86,9 @@ class PublishReplacingTests(unittest.TestCase):
             temp_path.write_bytes(b"new")
 
             # Call 1 is the direct attempt, call 2 parks the destination, call 3 installs.
-            with patch("file_publish.os.replace", side_effect=_denying_replace(1, 3)):
+            with patch(
+                "dataforge.platform.files.publish.os.replace", side_effect=_denying_replace(1, 3)
+            ):
                 with self.assertRaises(OSError):
                     publish_replacing(temp_path, final_path, stale_path)
 
@@ -98,7 +102,9 @@ class PublishReplacingTests(unittest.TestCase):
             temp_path, final_path, stale_path = _names(root, "photo.png")
             temp_path.write_bytes(b"new")
 
-            with patch("file_publish.os.replace", side_effect=_denying_replace(1)):
+            with patch(
+                "dataforge.platform.files.publish.os.replace", side_effect=_denying_replace(1)
+            ):
                 with self.assertRaises(PermissionError):
                     publish_replacing(temp_path, final_path, stale_path)
 
@@ -111,7 +117,9 @@ class PublishReplacingTests(unittest.TestCase):
             temp_path.write_bytes(b"new")
             stale_path.write_bytes(b"leftover")
 
-            with patch("file_publish.os.replace", side_effect=_denying_replace(1)):
+            with patch(
+                "dataforge.platform.files.publish.os.replace", side_effect=_denying_replace(1)
+            ):
                 publish_replacing(temp_path, final_path, stale_path)
 
             self.assertEqual(final_path.read_bytes(), b"new")
@@ -120,7 +128,7 @@ class PublishReplacingTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "FILE_SHARE_DELETE is a Windows concern")
     def test_replaces_a_destination_open_for_shared_read(self) -> None:
         """Matches a gallery video still streaming the file being replaced."""
-        from media_file_response import open_shared_read
+        from dataforge.app.file_response import open_shared_read
 
         with TempMediaFolder() as root:
             temp_path, final_path, stale_path = _names(root, "clip.mp4")
@@ -178,7 +186,9 @@ class SweepPublishLeftoversTests(unittest.TestCase):
             temp_path.write_bytes(b"new")
 
             # 1: direct attempt, 2: park the original, 3: install, 4: roll back.
-            with patch("file_publish.os.replace", side_effect=_denying_replace(1, 3, 4)):
+            with patch(
+                "dataforge.platform.files.publish.os.replace", side_effect=_denying_replace(1, 3, 4)
+            ):
                 with self.assertRaises(OSError):
                     publish_replacing(temp_path, final_path, stale_path)
             self.assertFalse(final_path.exists())

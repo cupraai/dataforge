@@ -5,22 +5,22 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-import showcase_sets
-from db import get_connection
-from routes._test_client import client
-from schemas import (
-    ComfyPresetSettings,
-    ComfyShowcaseItem,
-    ComfyShowcaseLora,
-    ComfyShowcaseSet,
-)
-from showcase_sets import (
+from dataforge.app.api._test_client import client
+from dataforge.modules.generation import showcase_sets
+from dataforge.modules.generation.showcase_sets import (
     SHOWCASE_SETS_KEY,
     TooManyShowcaseSetsError,
     delete_showcase_set,
     list_showcase_sets,
     save_showcase_set,
 )
+from dataforge.modules.generation.wire import (
+    ComfyPresetSettings,
+    ComfyShowcaseItem,
+    ComfyShowcaseLora,
+    ComfyShowcaseSet,
+)
+from dataforge.platform.db import get_connection
 
 
 def _set(name: str, prompt: str = "a beach") -> ComfyShowcaseSet:

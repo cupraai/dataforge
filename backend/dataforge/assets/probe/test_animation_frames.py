@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
-import animation_frames
-from animation_frames import (
+from dataforge.assets.probe import animation_frames
+from dataforge.assets.probe.animation_frames import (
     AnimationFrameError,
     AnimationFrameUnavailableError,
     _walk_to_frame,
@@ -199,16 +199,22 @@ class GifFrameCacheTests(unittest.TestCase):
             media = write_gif(root, frames=16)
             self.assertTrue(warm_animation_frames(media))
 
-            with patch("animation_frames.Image.open", side_effect=AssertionError("decoded again")):
+            with patch(
+                "dataforge.assets.probe.animation_frames.Image.open",
+                side_effect=AssertionError("decoded again"),
+            ):
                 self.assertTrue(extract_animation_frame(media, 9))
 
     def test_the_first_request_answers_without_waiting_for_the_full_decode(self) -> None:
         with TempMediaFolder() as root:
             media = write_gif(root, frames=16)
 
-            with patch("animation_frames._decode_strip", side_effect=AssertionError("blocked")):
+            with patch(
+                "dataforge.assets.probe.animation_frames._decode_strip",
+                side_effect=AssertionError("blocked"),
+            ):
                 # The warm runs on its own thread; the request itself must not join it.
-                with patch("animation_frames._schedule_warm"):
+                with patch("dataforge.assets.probe.animation_frames._schedule_warm"):
                     self.assertTrue(extract_animation_frame(media, 3))
 
     def test_a_rewritten_gif_is_decoded_again(self) -> None:
@@ -235,12 +241,15 @@ class GifFrameCacheTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, frames=12)
 
-            with patch("animation_frames.ANIMATION_FRAME_CACHE_BUDGET_BYTES", 1):
+            with patch(
+                "dataforge.assets.probe.animation_frames.ANIMATION_FRAME_CACHE_BUDGET_BYTES", 1
+            ):
                 self.assertFalse(warm_animation_frames(media))
                 self.assertTrue(extract_animation_frame(media, 6))
 
                 with patch(
-                    "animation_frames._decode_strip", side_effect=AssertionError("re-decoded")
+                    "dataforge.assets.probe.animation_frames._decode_strip",
+                    side_effect=AssertionError("re-decoded"),
                 ):
                     self.assertTrue(extract_animation_frame(media, 7))
 
@@ -252,7 +261,10 @@ class GifFrameCacheTests(unittest.TestCase):
             self.assertTrue(warm_animation_frames(first))
             resident = get_animation_frame_cache_bytes_for_tests()
 
-            with patch("animation_frames.ANIMATION_FRAME_CACHE_BUDGET_BYTES", resident + 1):
+            with patch(
+                "dataforge.assets.probe.animation_frames.ANIMATION_FRAME_CACHE_BUDGET_BYTES",
+                resident + 1,
+            ):
                 self.assertTrue(warm_animation_frames(second))
 
             # Both cannot fit, so the older strip is the one that goes.
@@ -345,7 +357,9 @@ class GifFileHandleTests(unittest.TestCase):
                 release.wait(5)
                 return original(frame)
 
-            with patch("animation_frames._encode_jpeg", side_effect=blocking_encode):
+            with patch(
+                "dataforge.assets.probe.animation_frames._encode_jpeg", side_effect=blocking_encode
+            ):
                 warm = threading.Thread(target=warm_animation_frames, args=(media,), daemon=True)
                 warm.start()
                 self.assertTrue(started.wait(5))
@@ -372,9 +386,10 @@ class GifFileHandleTests(unittest.TestCase):
             media = write_gif(root, frames=2)
             with (
                 patch(
-                    "animation_frames.Image.open", side_effect=Image.DecompressionBombError("bomb")
+                    "dataforge.assets.probe.animation_frames.Image.open",
+                    side_effect=Image.DecompressionBombError("bomb"),
                 ),
-                self.assertLogs("animation_frames", level="WARNING"),
+                self.assertLogs("dataforge.assets.probe.animation_frames", level="WARNING"),
             ):
                 self.assertIsNone(animation_frame_count(media))
                 self.assertIsNone(extract_animation_first_frame(media))

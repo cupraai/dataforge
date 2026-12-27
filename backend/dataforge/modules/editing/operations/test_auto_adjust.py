@@ -10,11 +10,19 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from automation.auto_adjust import run_auto_adjust_job
-from color_auto import suggest_adjust
-from edit_sidecars import backup_path_for, edit_spec_path
-from image_edit import apply_image_edit, read_image_edit_spec
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, MaskRegion, VideoEditSpec
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.modules.editing.color.auto import suggest_adjust
+from dataforge.modules.editing.image import apply_image_edit, read_image_edit_spec
+from dataforge.modules.editing.operations.auto_adjust import run_auto_adjust_job
+from dataforge.modules.editing.wire import (
+    AutoAdjust,
+    ColorAdjust,
+    EditCropRect,
+    ImageEditSpec,
+    MaskRegion,
+    VideoEditSpec,
+)
 from testing_fixtures import (
     TempMediaFolder,
     write_animated_webp,
@@ -22,7 +30,6 @@ from testing_fixtures import (
     write_image,
     write_mp4_video,
 )
-from video_edit import SourceProbe
 
 DARK = (40, 32, 28)
 DARK_PIXELS = np.full((64, 3), 0.15)
@@ -51,7 +58,9 @@ class ImageTests(unittest.TestCase):
             )
             apply_image_edit(media, earlier)
 
-            with patch("automation.auto_adjust.image_analysis_pixels") as analyse:
+            with patch(
+                "dataforge.modules.editing.operations.auto_adjust.image_analysis_pixels"
+            ) as analyse:
                 result = run_auto_adjust_job(root, reset_adjustments=True, replace_adjustments=True)
 
             self.assertEqual(result["stats"]["image_success"], 1)
@@ -206,8 +215,14 @@ class ImageTests(unittest.TestCase):
             self.assertEqual(result["stats"]["success"], 1)
 
 
-@patch("automation.auto_adjust.probe_source", return_value=SourceProbe(seconds=10.0))
-@patch("automation.auto_adjust.video_analysis_pixels", return_value=(DARK_PIXELS, np.ones(64)))
+@patch(
+    "dataforge.modules.editing.operations.auto_adjust.probe_source",
+    return_value=SourceProbe(seconds=10.0),
+)
+@patch(
+    "dataforge.modules.editing.operations.auto_adjust.video_analysis_pixels",
+    return_value=(DARK_PIXELS, np.ones(64)),
+)
 class VideoTests(unittest.TestCase):
     def test_reset_keeps_all_other_video_edits_and_skips_analysis(self, analyse, probe) -> None:
         with TempMediaFolder() as root:
@@ -225,7 +240,7 @@ class VideoTests(unittest.TestCase):
             )
             write_edit_spec(media, earlier)
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 result = run_auto_adjust_job(root, reset_adjustments=True, ffmpeg="ffmpeg")
 
             self.assertEqual(result["stats"]["video_success"], 1)
@@ -242,7 +257,7 @@ class VideoTests(unittest.TestCase):
             media = write_mp4_video(root)
             write_edit_spec(media, VideoEditSpec(trim_start=2.0, trim_end=6.0))
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 result = run_auto_adjust_job(root, ffmpeg="ffmpeg")
 
             self.assertEqual(result["stats"]["video_success"], 1)

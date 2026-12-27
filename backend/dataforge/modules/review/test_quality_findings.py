@@ -4,12 +4,12 @@ import json
 import os
 import unittest
 
-from quality_findings import (
+from dataforge.modules.review.quality_findings import (
     current_quality_findings,
     quality_file_path,
     save_quality_findings,
 )
-from schemas import QualityFinding
+from dataforge.modules.review.wire import QualityFinding
 from testing_fixtures import TempMediaFolder, write_media
 
 SOFT = QualityFinding(check="soft", severity="warning", message="Soft at training size.")

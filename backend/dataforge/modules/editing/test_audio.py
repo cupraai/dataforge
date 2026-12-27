@@ -10,14 +10,14 @@ import mutagen
 import numpy as np
 from pydantic import ValidationError
 
-import audio_edit
-import edit_sidecars
-from audio_effects import AudioProbe, probe_audio
-from audio_level import build_file_measure, parse_loudness
-from constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled, run_ffmpeg
-from schemas import AudioEditSpec, AudioEffects, VideoEditSpec
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.modules.editing import audio as audio_edit
+from dataforge.modules.editing.audio_effects import AudioProbe, probe_audio
+from dataforge.modules.editing.wire import AudioEditSpec, AudioEffects, VideoEditSpec
+from dataforge.platform.constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
+from dataforge.platform.ffmpeg.run import FfmpegCancelled, run_ffmpeg
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
@@ -369,7 +369,9 @@ class ApplyAudioEditTests(CacheFolderTestCase):
         """The proxy is what the preview played, so the file must be made from the same one."""
         with TempMediaFolder() as root:
             media = tone(root, "voice.wav")
-            with patch("audio_edit.audio_proxy", wraps=audio_edit.audio_proxy) as proxy:
+            with patch(
+                "dataforge.modules.editing.audio.audio_proxy", wraps=audio_edit.audio_proxy
+            ) as proxy:
                 audio_edit.apply_audio_edit(
                     media, AudioEditSpec(pitch=2, effects=AudioEffects(noise_reduction=0.4))
                 )
@@ -385,7 +387,9 @@ class ApplyAudioEditTests(CacheFolderTestCase):
             media = tone(root, "voice.wav")
             before = media.read_bytes()
             with (
-                patch("audio_edit.run_ffmpeg", side_effect=RuntimeError("boom")),
+                patch(
+                    "dataforge.modules.editing.audio.run_ffmpeg", side_effect=RuntimeError("boom")
+                ),
                 self.assertRaises(RuntimeError),
             ):
                 audio_edit.apply_audio_edit(media, AudioEditSpec(volume=0.5))
@@ -404,7 +408,7 @@ class ApplyAudioEditTests(CacheFolderTestCase):
     def test_cancelled_first_audio_edit_removes_created_backup(self) -> None:
         with TempMediaFolder() as root:
             sound = tone(root, "tone.wav")
-            with patch("audio_edit.run_ffmpeg", side_effect=FfmpegCancelled):
+            with patch("dataforge.modules.editing.audio.run_ffmpeg", side_effect=FfmpegCancelled):
                 with self.assertRaises(FfmpegCancelled):
                     audio_edit.apply_audio_edit(sound, AudioEditSpec(fade_in=0.1))
             self.assertFalse(edit_sidecars.backup_path_for(sound).exists())

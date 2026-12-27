@@ -5,37 +5,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import get_args
 
-from app_settings import effective_settings
-from automation.audio import AUDIO_MAX_SECONDS, extract_audio_wav
-from automation.ideogram_auto_caption import (
-    aspect_ratio,
-    build_ideogram_system_prompt,
-    build_ideogram_user_text,
-    fill_ideogram_caption,
-    needs_ideogram_fields,
-    parse_ideogram_reply,
-)
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
-from automation.llm import (
-    DEFAULT_MODEL_SETTINGS,
-    ModelOutcome,
-    ModelSettings,
-    call_with_retries,
-    clean_model_text,
-    close_model_client,
-)
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.served_model import model_session
-from automation.vision import (
-    MediaFrames,
-    MediaKind,
-    MediaLoadError,
-    keyframe_sentence,
-    load_media_images,
-    media_kind_for,
-    request_vision_text,
-)
-from captions import (
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
+from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
     NO_CAPTION_STATUS,
     CaptionConflictError,
@@ -45,9 +21,7 @@ from captions import (
     load_reference_caption,
     save_caption_undoably,
 )
-from constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
-from ffmpeg_bin import ffmpeg_path
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     JSON_ERROR,
     IdeogramCaptionError,
     ideogram_description,
@@ -56,13 +30,35 @@ from ideogram_caption import (
     with_ideogram_description,
     writes_ideogram,
 )
-from media_claims import MediaBusyError
-from openai_settings import (
-    DEFAULT_PRESERVE_THINKING,
-    DEFAULT_THINKING,
+from dataforge.modules.captions.model_audio import extract_audio_wav
+from dataforge.modules.captions.model_media import (
+    MediaLoadError,
+    keyframe_sentence,
+    load_media_images,
+    request_vision_text,
 )
-from schemas import CaptionFormat
-from sysprompt import load_sysprompt
+from dataforge.modules.captions.operations.ideogram_auto_caption import (
+    aspect_ratio,
+    build_ideogram_system_prompt,
+    build_ideogram_user_text,
+    fill_ideogram_caption,
+    needs_ideogram_fields,
+    parse_ideogram_reply,
+)
+from dataforge.modules.captions.sysprompt import load_sysprompt
+from dataforge.modules.captions.wire import CaptionFormat
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.model_server.client import (
+    DEFAULT_MODEL_SETTINGS,
+    ModelOutcome,
+    ModelSettings,
+    call_with_retries,
+    clean_model_text,
+    close_model_client,
+)
+from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.settings import effective_settings
 
 
 def get_draft_caption_threshold() -> int:

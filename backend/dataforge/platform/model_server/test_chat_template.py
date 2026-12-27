@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import unittest
 
-from chat_template import MAX_TEMPLATE_BYTES, supported_thinking, template_thinking
+from dataforge.platform.model_server.chat_template import (
+    MAX_TEMPLATE_BYTES,
+    supported_thinking,
+    template_thinking,
+)
 
 PROMPT = "{% for m in messages %}<{{ m.role }}>{{ m.content }}{% endfor %}"
 

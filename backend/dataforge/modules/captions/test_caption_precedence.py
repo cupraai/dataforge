@@ -8,7 +8,8 @@ isolate_test_database()
 
 import unittest
 
-from captions import (
+from dataforge.assets.importing import is_importable_filename
+from dataforge.modules.captions.files import (
     _caption_bytes,
     build_caption_response,
     caption_path_for,
@@ -20,7 +21,6 @@ from captions import (
     save_caption,
     save_caption_undoably,
 )
-from file_import import is_importable_filename
 from testing_fixtures import (
     TempMediaFolder,
     write_json_caption,

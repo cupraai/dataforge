@@ -12,39 +12,40 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from candidate_pairing import candidate_sidecar_path
-from caption_cache import clear_caption_cache_for_tests
-from captions import (
-    IssueSummary,
-    caption_from_sidecar,
-    issue_file_path,
-    issue_summary_from_sidecar,
-)
-from constants import STAGING_DIR_NAME, WATERMARK_DIR_NAME
-from duplicates import (
-    DuplicateFinding,
-    duplicate_file_path,
-    duplicate_finding_from_sidecar,
-    save_duplicate_finding,
-)
-from ffmpeg_bin import ffmpeg_path
-from folder_fingerprint import compute_folder_fingerprint
-from folder_scan import (
+from dataforge.assets.candidate_pairing import candidate_sidecar_path
+from dataforge.assets.constants import STAGING_DIR_NAME, WATERMARK_DIR_NAME
+from dataforge.assets.scan import (
     ScannedEntry,
     _entry_from_dir_entry,
     _is_hidden_dir,
     get_media_type,
     scan_folder,
 )
-from media_listing import (
+from dataforge.assets.stars import star_name_key
+from dataforge.assets.stat_cache import clear_caption_cache_for_tests
+from dataforge.assets.wire import FolderCoverOrder
+from dataforge.library.fingerprint import compute_folder_fingerprint
+from dataforge.library.listing import (
     FOLDER_COVER_SIZE,
     clear_folder_summary_cache_for_tests,
     folder_cover,
     list_media_from_scan,
     summarize_folder_contents,
 )
-from media_stars import star_name_key
-from schemas import ComfyCandidateSidecar, FolderCoverOrder
+from dataforge.modules.captions.files import (
+    IssueSummary,
+    caption_from_sidecar,
+    issue_file_path,
+    issue_summary_from_sidecar,
+)
+from dataforge.modules.generation.wire import ComfyCandidateSidecar
+from dataforge.modules.review.duplicates import (
+    DuplicateFinding,
+    duplicate_file_path,
+    duplicate_finding_from_sidecar,
+    save_duplicate_finding,
+)
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -205,8 +206,10 @@ class FolderScanTests(unittest.TestCase):
         for flags, hidden in ((stat.UF_HIDDEN, True), (0, False)):
             with (
                 self.subTest(flags=flags),
-                patch("folder_scan.sys.platform", "darwin"),
-                patch("folder_scan.os.lstat", return_value=SimpleNamespace(st_flags=flags)),
+                patch("dataforge.assets.scan.sys.platform", "darwin"),
+                patch(
+                    "dataforge.assets.scan.os.lstat", return_value=SimpleNamespace(st_flags=flags)
+                ),
             ):
                 self.assertIs(_is_hidden_dir("/Volumes/Data/album", "album"), hidden)
 

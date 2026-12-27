@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from constants import NOTE_FILENAME
-from folder_note import save_folder_note
-from routes._helpers import resolve_folder
-from schemas import FolderNoteResponse, FolderNoteUpdate
+from dataforge.app.api.resolve import resolve_folder
+from dataforge.assets.constants import NOTE_FILENAME
+from dataforge.modules.captions.note import save_folder_note
+from dataforge.modules.captions.wire import FolderNoteResponse, FolderNoteUpdate
 
 router = APIRouter()
 

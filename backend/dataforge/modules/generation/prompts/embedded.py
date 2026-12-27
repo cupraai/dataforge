@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from copy import deepcopy
 from typing import Any
 
-from external.comfy_workflows import (
+from dataforge.platform.comfy.workflows import (
     OUTPUT_NODE_TITLE,
     PROMPT_NODE_TITLE,
     ComfyWorkflow,

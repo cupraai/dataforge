@@ -9,11 +9,22 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from automation.resize import preview_resize, run_resize_job, validate_resize_folder
-from edit_sidecars import backup_path_for, edit_spec_path
-from ffmpeg_run import FfmpegCancelled
-from image_edit import apply_image_edit, read_image_edit_spec, revert_image_edit
-from schemas import EditCropRect, ImageEditSpec, ResizeSource, SizeFit, VideoEditSpec
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.modules.editing.image import (
+    apply_image_edit,
+    read_image_edit_spec,
+    revert_image_edit,
+)
+from dataforge.modules.editing.operations.resize import (
+    preview_resize,
+    run_resize_job,
+    validate_resize_folder,
+)
+from dataforge.modules.editing.video import read_edit_spec
+from dataforge.modules.editing.wire import EditCropRect, ImageEditSpec, ResizeSource, VideoEditSpec
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from dataforge.platform.wire import SizeFit
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
@@ -23,7 +34,6 @@ from testing_fixtures import (
     write_image,
     write_mp4_video,
 )
-from video_edit import SourceProbe, read_edit_spec
 
 
 class ImageTests(unittest.TestCase):
@@ -282,7 +292,10 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual((source.width, source.height, source.scale), (None, None, 0.5))
 
 
-@patch("automation.resize.probe_source", return_value=SourceProbe(size=(3840, 2160)))
+@patch(
+    "dataforge.modules.editing.operations.resize.probe_source",
+    return_value=SourceProbe(size=(3840, 2160)),
+)
 class VideoTests(unittest.TestCase):
     def test_the_preview_reads_the_cropped_frame_and_the_stored_rate(self, _probe) -> None:
         with TempMediaFolder() as root:
@@ -301,7 +314,7 @@ class VideoTests(unittest.TestCase):
             media = write_mp4_video(root)
             write_edit_spec(media, VideoEditSpec(trim_start=1.0, scale=0.5))
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
 
             self.assertEqual(result["stats"]["video_success"], 1)
@@ -314,7 +327,7 @@ class VideoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_mp4_video(root)
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 run_resize_job(root, megapixels=2.0, multiple=32, mode="both", ffmpeg="ffmpeg")
 
             self.assertEqual(
@@ -325,7 +338,7 @@ class VideoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_mp4_video(root)
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 run_resize_job(root, megapixels=2.0, multiple=32, frame_rate=16, ffmpeg="ffmpeg")
 
             self.assertEqual(apply.call_args.args[1].frame_rate, 16)
@@ -336,7 +349,7 @@ class VideoTests(unittest.TestCase):
             fit = SizeFit(megapixels=2.0, multiple=32)
             write_edit_spec(media, VideoEditSpec(fit=fit, frame_rate=24))
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 changed = run_resize_job(
                     root, megapixels=2.0, multiple=32, frame_rate=16, ffmpeg="ffmpeg"
                 )
@@ -354,7 +367,7 @@ class VideoTests(unittest.TestCase):
             fit = SizeFit(megapixels=2.0, multiple=32)
             write_edit_spec(media, VideoEditSpec(fit=fit, frame_rate=16))
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 run_resize_job(root, megapixels=2.0, multiple=32, reset_size=True, ffmpeg="ffmpeg")
 
             self.assertEqual(
@@ -366,7 +379,7 @@ class VideoTests(unittest.TestCase):
             media = write_mp4_video(root)
 
             with patch(
-                "automation.edit_spec_job.apply_video_edit",
+                "dataforge.modules.editing.operations.spec_batch.apply_video_edit",
                 side_effect=RuntimeError("ffmpeg failed"),
             ):
                 result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
@@ -379,7 +392,10 @@ class VideoTests(unittest.TestCase):
             write_mp4_video(root, "first.mp4")
             write_mp4_video(root, "second.mp4")
 
-            with patch("automation.edit_spec_job.apply_video_edit", side_effect=FfmpegCancelled):
+            with patch(
+                "dataforge.modules.editing.operations.spec_batch.apply_video_edit",
+                side_effect=FfmpegCancelled,
+            ):
                 result = run_resize_job(root, megapixels=2.0, multiple=32, ffmpeg="ffmpeg")
 
             self.assertEqual(result["stats"]["cancelled"], 2)
@@ -391,7 +407,7 @@ class VideoTests(unittest.TestCase):
             fit = SizeFit(megapixels=2.0, multiple=32)
             write_edit_spec(media, VideoEditSpec(trim_start=1.0, fit=fit))
 
-            with patch("automation.edit_spec_job.apply_video_edit") as apply:
+            with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
                 result = run_resize_job(
                     root, megapixels=2.0, multiple=32, reset_size=True, ffmpeg="ffmpeg"
                 )

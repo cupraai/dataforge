@@ -8,11 +8,11 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
-import events
-from external.trainer_port import ExternalTrainerAdapter, TrainerSnapshot
-from external.trainers import TRAINERS
-from revisions import next_revision
-from schemas import ExternalJobsEvent, ExternalTrainerState
+from dataforge.modules.training.port import ExternalTrainerAdapter, TrainerSnapshot
+from dataforge.modules.training.trainers import TRAINERS
+from dataforge.modules.training.wire import ExternalJobsEvent, ExternalTrainerState
+from dataforge.platform import events
+from dataforge.platform.revisions import next_revision
 
 logger = logging.getLogger(__name__)
 

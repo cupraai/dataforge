@@ -12,11 +12,12 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from server_settings import serve_ui_enabled
+from dataforge.app.server_settings import serve_ui_enabled
+from dataforge.platform.data_dir import REPO_ROOT
 
 logger = logging.getLogger(__name__)
 
-DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+DIST_DIR = REPO_ROOT / "frontend" / "dist"
 
 INDEX_FILE = "index.html"
 

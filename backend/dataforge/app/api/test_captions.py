@@ -9,9 +9,9 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from automation.backup_captions import run_backup_captions_job
-from constants import CAPTION_BACKUP_DIR_NAME
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME
+from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
 from testing_fixtures import (
     TempMediaFolder,
     write_gif,

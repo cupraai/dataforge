@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
     "dataforge_py_version", ROOT / "scripts" / "py_version.py"
 )

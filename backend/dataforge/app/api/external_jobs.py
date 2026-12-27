@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException
 
-from external.trainer_port import ExternalJobStopError, validate_lora_name
-from external.trainers import TRAINERS
-from external_jobs_feed import read_external_jobs
-from schemas import (
+from dataforge.modules.training.feed import read_external_jobs
+from dataforge.modules.training.port import ExternalJobStopError, validate_lora_name
+from dataforge.modules.training.trainers import TRAINERS
+from dataforge.modules.training.wire import (
     ExternalJobsResponse,
     ExternalJobStopResponse,
     ExternalTrainer,

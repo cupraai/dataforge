@@ -5,10 +5,11 @@ from unittest.mock import patch
 
 import httpx
 
-from app_settings import update_app_settings
-from external.fizgig_client import forget_fizgig_tokens_for_tests
-from schemas import AppSettingsUpdate, ServiceProbeRequest
-from service_probe import probe_service
+from dataforge.app.service_probe import probe_service
+from dataforge.app.wire import ServiceProbeRequest
+from dataforge.modules.training.fizgig_client import forget_fizgig_tokens_for_tests
+from dataforge.platform.settings import update_app_settings
+from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings, isolate_test_database
 
 isolate_test_database()
@@ -26,7 +27,7 @@ def serving(handler):
             transport=httpx.MockTransport(handler),
         )
 
-    return patch("service_probe.httpx.Client", make_client)
+    return patch("dataforge.app.service_probe.httpx.Client", make_client)
 
 
 def serving_fizgig(handler):
@@ -35,7 +36,7 @@ def serving_fizgig(handler):
     def make_client(*_args: object, base_url: str = "", **_kwargs: object) -> httpx.Client:
         return _real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
-    return patch("external.fizgig_client.httpx.Client", make_client)
+    return patch("dataforge.modules.training.fizgig_client.httpx.Client", make_client)
 
 
 class ProbeTests(unittest.TestCase):
@@ -186,7 +187,7 @@ class ProbeTests(unittest.TestCase):
             )
         )
         with patch(
-            "service_probe.httpx.Client",
+            "dataforge.app.service_probe.httpx.Client",
             lambda **kwargs: _real_client(**kwargs, transport=httpx.MockTransport(handler)),
         ):
             probe_service(
@@ -203,7 +204,7 @@ class ProbeTests(unittest.TestCase):
             return httpx.Response(302, headers={"Location": "http://127.0.0.1:9999/steal"})
 
         with patch(
-            "service_probe.httpx.Client",
+            "dataforge.app.service_probe.httpx.Client",
             lambda **kwargs: _real_client(**kwargs, transport=httpx.MockTransport(handler)),
         ):
             result = probe_service(

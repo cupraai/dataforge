@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import unittest
 
-from external._test_trainers import fake_trainer, trainers_replaced
-from external.trainer_port import ExternalJobStopError
-from external_jobs_feed import reset_external_jobs_for_tests
-from routes._test_client import client
-from schemas import (
+from dataforge.app.api._test_client import client
+from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
+from dataforge.modules.training.feed import reset_external_jobs_for_tests
+from dataforge.modules.training.port import ExternalJobStopError
+from dataforge.modules.training.wire import (
     ExternalJobResponse,
     ExternalJobStopResponse,
     TrainingLossPoint,

@@ -12,17 +12,16 @@ from urllib.parse import quote
 
 import httpx
 
-from app_settings import effective_settings, is_loopback_url
-from external.trainer_port import (
+from dataforge.modules.training.port import (
     SAVE_MAX_WAIT_SECONDS,
     STOP_MAX_WAIT_SECONDS,
     STOP_POLL_INTERVAL_SECONDS,
     ExternalJobStopError,
     TrainerSnapshot,
 )
-from filesystem import path_leaf_name
-from path_resolve import is_unc_path
-from schemas import ExternalJobResponse, ExternalJobStatus
+from dataforge.modules.training.wire import ExternalJobResponse, ExternalJobStatus
+from dataforge.platform.files.paths import is_unc_path, path_leaf_name
+from dataforge.platform.settings import effective_settings, is_loopback_url
 
 OSTRIS_JOBS_PATH = "/api/jobs"
 OSTRIS_SETTINGS_PATH = "/api/settings"

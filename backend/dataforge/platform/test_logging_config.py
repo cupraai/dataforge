@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import logging_config
-from logging_config import (
+from dataforge.platform import logging_config
+from dataforge.platform.logging_config import (
     CRASH_FILE_NAME,
     LOG_FILE_NAME,
     configure_logging,
@@ -107,7 +107,7 @@ class LogFileTests(unittest.TestCase):
     def test_what_the_console_logs_also_lands_in_the_data_folder(self) -> None:
         write_logs_to(self.folder)
 
-        logging.getLogger("automation.jobs").error("Could not repair the folder")
+        logging.getLogger("dataforge.engine.manager").error("Could not repair the folder")
         logging.getLogger("uvicorn.error").error("Exception in ASGI application")
 
         logged = self._logged()

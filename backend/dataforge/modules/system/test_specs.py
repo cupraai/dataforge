@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import system_specs
-from system_specs import (
+from dataforge.modules.system import specs as system_specs
+from dataforge.modules.system.specs import (
     _cpu_name,
     _gpu_from_nvidia_smi,
     _json_number,
@@ -21,7 +21,7 @@ from system_specs import (
 
 
 class NvidiaSmiGpuTests(unittest.TestCase):
-    @patch("system_specs.subprocess.run")
+    @patch("dataforge.modules.system.specs.subprocess.run")
     def test_parses_name_total_and_used(self, run_mock: MagicMock) -> None:
         run_mock.return_value = MagicMock(
             returncode=0,
@@ -41,7 +41,7 @@ class NvidiaSmiGpuTests(unittest.TestCase):
         self.assertEqual(info.power_limit_watts, 450.0)
         self.assertEqual(info.fan_percent, 61.0)
 
-    @patch("system_specs.subprocess.run")
+    @patch("dataforge.modules.system.specs.subprocess.run")
     def test_queries_only_the_fields_the_panel_shows(self, run_mock: MagicMock) -> None:
         run_mock.return_value = MagicMock(returncode=0, stdout="GPU, 100, 40, 5, 44, 30, 200, 0\n")
 
@@ -54,7 +54,7 @@ class NvidiaSmiGpuTests(unittest.TestCase):
             "power.draw,power.limit,fan.speed",
         )
 
-    @patch("system_specs.subprocess.run")
+    @patch("dataforge.modules.system.specs.subprocess.run")
     def test_leaves_load_unknown_when_the_card_reports_na(self, run_mock: MagicMock) -> None:
         # A passively cooled card has no fan, and some report no power sensor.
         run_mock.return_value = MagicMock(
@@ -71,7 +71,7 @@ class NvidiaSmiGpuTests(unittest.TestCase):
         self.assertIsNone(info.fan_percent)
         self.assertEqual(info.memory_used_bytes, 40 * 1024 * 1024)
 
-    @patch("system_specs.subprocess.run", side_effect=FileNotFoundError)
+    @patch("dataforge.modules.system.specs.subprocess.run", side_effect=FileNotFoundError)
     def test_returns_none_when_smi_missing(self, _run_mock: MagicMock) -> None:
         self.assertIsNone(_gpu_from_nvidia_smi())
 
@@ -86,17 +86,17 @@ class CpuUsageTests(unittest.TestCase):
 
     def test_measures_busy_share_since_the_previous_sample(self) -> None:
         # 400 of the 1000 ticks since the last sample were idle.
-        with patch("system_specs._cpu_times", return_value=(500, 2000)):
+        with patch("dataforge.modules.system.specs._cpu_times", return_value=(500, 2000)):
             self.assertEqual(system_specs._cpu_load_percent(), 60.0)
 
     def test_repeats_the_last_reading_when_no_time_has_passed(self) -> None:
-        with patch("system_specs._cpu_times", return_value=(500, 2000)):
+        with patch("dataforge.modules.system.specs._cpu_times", return_value=(500, 2000)):
             system_specs._cpu_load_percent()
             # A second request in the same tick must not blank the readout.
             self.assertEqual(system_specs._cpu_load_percent(), 60.0)
 
     def test_is_none_without_a_counter(self) -> None:
-        with patch("system_specs._cpu_times", return_value=None):
+        with patch("dataforge.modules.system.specs._cpu_times", return_value=None):
             self.assertIsNone(system_specs._cpu_load_percent())
 
 
@@ -113,8 +113,11 @@ class CpuTemperatureTests(unittest.TestCase):
             (cpu / "temp1_input").write_text("54321", encoding="utf-8")
 
             with (
-                patch("system_specs.sys.platform", "linux"),
-                patch("system_specs.glob.glob", return_value=[str(unrelated), str(cpu)]),
+                patch("dataforge.modules.system.specs.sys.platform", "linux"),
+                patch(
+                    "dataforge.modules.system.specs.glob.glob",
+                    return_value=[str(unrelated), str(cpu)],
+                ),
             ):
                 self.assertEqual(system_specs._board_sensors().cpu_temperature_celsius, 54.321)
 
@@ -125,15 +128,15 @@ class CpuTemperatureTests(unittest.TestCase):
             (other / "name").write_text("nvme", encoding="utf-8")
 
             with (
-                patch("system_specs.sys.platform", "linux"),
-                patch("system_specs.glob.glob", return_value=[str(other)]),
+                patch("dataforge.modules.system.specs.sys.platform", "linux"),
+                patch("dataforge.modules.system.specs.glob.glob", return_value=[str(other)]),
             ):
                 self.assertIsNone(system_specs._board_sensors().cpu_temperature_celsius)
 
     def test_reads_no_sensor_on_macos(self) -> None:
         with (
-            patch("system_specs.sys.platform", "darwin"),
-            patch("system_specs.glob.glob") as glob_mock,
+            patch("dataforge.modules.system.specs.sys.platform", "darwin"),
+            patch("dataforge.modules.system.specs.glob.glob") as glob_mock,
         ):
             self.assertIsNone(system_specs._board_sensors().cpu_temperature_celsius)
 
@@ -185,8 +188,8 @@ class AppleGpuTests(unittest.TestCase):
 
     def test_asks_ioreg_only_on_macos(self) -> None:
         with (
-            patch("system_specs.sys.platform", "linux"),
-            patch("system_specs.subprocess.run") as run_mock,
+            patch("dataforge.modules.system.specs.sys.platform", "linux"),
+            patch("dataforge.modules.system.specs.subprocess.run") as run_mock,
         ):
             self.assertIsNone(system_specs._gpu_from_ioreg(1))
 
@@ -197,15 +200,20 @@ class MacCpuLoadTests(unittest.TestCase):
     def test_reads_idle_and_total_ticks_from_mach(self) -> None:
         # user, system, idle, nice
         with (
-            patch("system_specs.sys.platform", "darwin"),
-            patch("system_specs._macos_cpu_ticks", return_value=(200, 100, 650, 50)),
+            patch("dataforge.modules.system.specs.sys.platform", "darwin"),
+            patch(
+                "dataforge.modules.system.specs._macos_cpu_ticks", return_value=(200, 100, 650, 50)
+            ),
         ):
             self.assertEqual(system_specs._cpu_times(), (650, 1000))
 
     def test_a_failed_read_leaves_the_load_unknown(self) -> None:
         with (
-            patch("system_specs.sys.platform", "darwin"),
-            patch("system_specs._macos_cpu_ticks", side_effect=OSError("host_statistics failed")),
+            patch("dataforge.modules.system.specs.sys.platform", "darwin"),
+            patch(
+                "dataforge.modules.system.specs._macos_cpu_ticks",
+                side_effect=OSError("host_statistics failed"),
+            ),
         ):
             self.assertIsNone(system_specs._cpu_times())
 
@@ -220,20 +228,20 @@ class LinuxCpuPowerTests(unittest.TestCase):
 
     def test_averages_package_energy_since_the_previous_sample(self) -> None:
         # 130 J over two seconds.
-        with patch("system_specs._rapl_sample", return_value=(131_000_000, 12.0)):
+        with patch("dataforge.modules.system.specs._rapl_sample", return_value=(131_000_000, 12.0)):
             self.assertEqual(system_specs._linux_cpu_power_watts(), 65.0)
 
     def test_survives_the_counter_wrapping(self) -> None:
         with (
             patch.object(system_specs, "_previous_rapl_sample", (95_000_000, 10.0)),
-            patch("system_specs._rapl_sample", return_value=(3_000_000, 12.0)),
-            patch("system_specs._read_int", return_value=100_000_000),
+            patch("dataforge.modules.system.specs._rapl_sample", return_value=(3_000_000, 12.0)),
+            patch("dataforge.modules.system.specs._read_int", return_value=100_000_000),
         ):
             # (100 - 95 + 3) J over two seconds.
             self.assertEqual(system_specs._linux_cpu_power_watts(), 4.0)
 
     def test_is_none_when_the_counter_is_root_only(self) -> None:
-        with patch("system_specs._rapl_sample", return_value=None):
+        with patch("dataforge.modules.system.specs._rapl_sample", return_value=None):
             self.assertIsNone(system_specs._linux_cpu_power_watts())
 
 
@@ -254,7 +262,7 @@ class WindowsSensorFileTests(unittest.TestCase):
         os.utime(self.sensor_file, (written_at, written_at))
 
     def read_on_windows(self) -> system_specs._BoardSensors:
-        with patch("system_specs.sys.platform", "win32"):
+        with patch("dataforge.modules.system.specs.sys.platform", "win32"):
             return system_specs._board_sensors()
 
     def write_readings(self, age_seconds: float = 0, **readings: object) -> None:
@@ -300,8 +308,10 @@ class WindowsSensorFileTests(unittest.TestCase):
 
 
 class SystemMemoryTests(unittest.TestCase):
-    @patch("system_specs._gpu_from_nvidia_smi", return_value=None)
-    @patch("system_specs._memory_bytes", return_value=(32 * 1024**3, 24 * 1024**3))
+    @patch("dataforge.modules.system.specs._gpu_from_nvidia_smi", return_value=None)
+    @patch(
+        "dataforge.modules.system.specs._memory_bytes", return_value=(32 * 1024**3, 24 * 1024**3)
+    )
     def test_reports_used_memory_rather_than_available(
         self,
         _memory_mock: MagicMock,
@@ -317,21 +327,27 @@ class SystemMemoryTests(unittest.TestCase):
         completed = MagicMock(
             returncode=0, stdout="RTX Demo, [N/A], [N/A], [N/A], 40, 10, 200, 30\n"
         )
-        with patch("system_specs.subprocess.run", return_value=completed):
+        with patch("dataforge.modules.system.specs.subprocess.run", return_value=completed):
             self.assertIsNone(_gpu_from_nvidia_smi())
         self.assertIsNone(_json_number(float("nan")))
         self.assertIsNone(parse_finite_float("inf"))
 
         with (
             patch.object(sys, "platform", "darwin"),
-            patch("system_specs.subprocess.check_output", side_effect=FileNotFoundError("no bin")),
+            patch(
+                "dataforge.modules.system.specs.subprocess.check_output",
+                side_effect=FileNotFoundError("no bin"),
+            ),
         ):
             self.assertEqual(_macos_memory_bytes(), (0, 0))
             self.assertIsInstance(_cpu_name(), str)
 
         with (
             patch.object(sys, "platform", "darwin"),
-            patch("system_specs.subprocess.check_output", side_effect=TimeoutError("hung")),
+            patch(
+                "dataforge.modules.system.specs.subprocess.check_output",
+                side_effect=TimeoutError("hung"),
+            ),
         ):
             self.assertEqual(_macos_memory_bytes(), (0, 0))
 

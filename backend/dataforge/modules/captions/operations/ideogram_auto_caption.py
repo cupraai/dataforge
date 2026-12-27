@@ -11,7 +11,7 @@ from __future__ import annotations
 import textwrap
 from math import gcd
 
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     DESCRIPTION_KEY,
     LAYOUT_KEY,
     STYLE_KEY,

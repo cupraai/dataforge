@@ -7,13 +7,10 @@ isolate_test_database()
 import os
 import unittest
 
-from captions import save_issue_findings
-from constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX, WATERMARK_DIR_NAME
-from duplicates import DuplicateFinding, save_duplicate_finding
-from folder_fingerprint import (
-    compute_folder_fingerprint,
-    recall_folder_signature,
-)
+from dataforge.assets.constants import STAGING_DIR_NAME, VIDEO_PROJECT_SUFFIX, WATERMARK_DIR_NAME
+from dataforge.library.fingerprint import compute_folder_fingerprint, recall_folder_signature
+from dataforge.modules.captions.files import save_issue_findings
+from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
 from testing_fixtures import (
     TempMediaFolder,
     write_media,
@@ -175,8 +172,8 @@ class FolderFingerprintTests(unittest.TestCase):
             self.assertIsNotNone(recalled)
 
     def test_video_project_draft_changes_invalidate_shell_signature(self) -> None:
-        from folder_fingerprint import folder_signature_from_scan
-        from folder_scan import scan_folder
+        from dataforge.assets.scan import scan_folder
+        from dataforge.library.fingerprint import folder_signature_from_scan
 
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")

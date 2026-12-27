@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image
 
-from color_detail import (
+from dataforge.modules.editing.color.detail import (
     apply_detail,
     definition_params,
     guided_filter,
@@ -16,8 +16,8 @@ from color_detail import (
     rgb_to_ycbcr,
     ycbcr_to_rgb,
 )
-from ffmpeg_bin import ffmpeg_path
-from schemas import ColorAdjust
+from dataforge.modules.editing.wire import ColorAdjust
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
 
 def noisy_step(noise: float = 0.03, seed: int = 4) -> np.ndarray:

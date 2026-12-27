@@ -5,13 +5,13 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from automation.backup_captions import run_backup_captions_job
-from constants import LAST_FOLDER_KEY
-from db import get_preference, set_preference
-from duplicates import DuplicateFinding, save_duplicate_finding
-from media_listing import clear_folder_summary_cache_for_tests
-from routes._test_client import client
-from schemas import SubfolderStatsResponse
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import LAST_FOLDER_KEY
+from dataforge.library.listing import clear_folder_summary_cache_for_tests
+from dataforge.library.wire import SubfolderStatsResponse
+from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
+from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
+from dataforge.platform.db import get_preference, set_preference
 from testing_fixtures import (
     TempMediaFolder,
     write_caption_rules,
@@ -124,7 +124,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_gif(root, "loop.gif", frames=8)
 
-            with patch("animation_frames.animation_frame_count") as count:
+            with patch("dataforge.assets.probe.animation_frames.animation_frame_count") as count:
                 by_name = _items_by_name(root)
 
         count.assert_not_called()
@@ -164,7 +164,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as opened, TempMediaFolder() as hovered:
             _listing(opened)
 
-            with patch("routes.folder_contents.folder_watch.touch") as touch:
+            with patch("dataforge.app.api.folder_contents.folder_watch.touch") as touch:
                 response = client.get(
                     f"/api/folders/contents?path={quote(str(hovered))}&tab=tab-1&prefetch=true"
                 )
@@ -223,7 +223,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "alpha.png")
 
-            with patch("folder_contents.scan_folder", return_value=None):
+            with patch("dataforge.library.contents.scan_folder", return_value=None):
                 for route in ("contents", "changes"):
                     with self.subTest(route=route):
                         response = client.get(
@@ -277,7 +277,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
             clear_folder_summary_cache_for_tests()
             self.addCleanup(clear_folder_summary_cache_for_tests)
             with patch(
-                "media_listing._count_scan_uncached",
+                "dataforge.library.listing._count_scan_uncached",
                 side_effect=AssertionError("a folder listing must not count subfolder contents"),
             ):
                 payload = _listing(root)
@@ -288,7 +288,8 @@ class FolderContentsEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             empty = SubfolderStatsResponse(folder=str(root.resolve()), subfolders=[])
             with patch(
-                "routes.folder_contents.build_subfolder_stats_response", return_value=empty
+                "dataforge.app.api.folder_contents.build_subfolder_stats_response",
+                return_value=empty,
             ) as build:
                 for params, expected in (
                     ({"path": str(root)}, "oldest"),
@@ -306,9 +307,10 @@ class FolderContentsEndpointTests(unittest.TestCase):
             self.assertEqual(refused.status_code, 422)
 
     def test_folder_contents_survive_out_of_range_mtimes(self) -> None:
+        from dataforge.assets.scan import scan_folder as real_scan
+
         with TempMediaFolder() as root:
             write_media(root, "ancient.png")
-            real_scan = __import__("folder_scan").scan_folder
 
             def scan_with_pre_1970(folder: Path):
                 scanned = real_scan(folder)
@@ -318,7 +320,7 @@ class FolderContentsEndpointTests(unittest.TestCase):
                     object.__setattr__(item, "ctime", -1e12)
                 return scanned
 
-            with patch("folder_contents.scan_folder", side_effect=scan_with_pre_1970):
+            with patch("dataforge.library.contents.scan_folder", side_effect=scan_with_pre_1970):
                 response = client.get("/api/folders/contents", params={"path": str(root)})
 
             self.assertEqual(response.status_code, 200)

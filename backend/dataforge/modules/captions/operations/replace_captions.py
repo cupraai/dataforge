@@ -7,10 +7,13 @@ from time import monotonic
 
 import regex
 
-from automation.backup_captions import back_up_caption, ensure_backup_dir
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from captions import (
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.constants import CAPTION_REGEX_TIMEOUT_SECONDS
+from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
     CAPTION_READ_ERROR,
     CaptionConflictError,
@@ -19,15 +22,17 @@ from captions import (
     load_reference_caption,
     save_caption_undoably,
 )
-from constants import CAPTION_REGEX_TIMEOUT_SECONDS, MEDIA_EXTENSIONS
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     DESCRIPTION_KEY,
     ideogram_prose_strings,
     is_ideogram_caption,
     map_ideogram_prose,
     with_ideogram_prose,
 )
-from media_claims import MediaBusyError
+from dataforge.modules.captions.operations.backup_captions import (
+    back_up_caption,
+    ensure_backup_dir,
+)
 
 REPLACE_MODES = ("replace", "prepend", "append")
 

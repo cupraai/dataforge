@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-import env_file
+from dataforge.platform import env_file
 
 _TEST_KEY = "DATAFORGE_ENV_FILE_TEST"
 

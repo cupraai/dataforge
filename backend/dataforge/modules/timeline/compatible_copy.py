@@ -8,11 +8,11 @@ import threading
 from contextlib import suppress
 from pathlib import Path
 
-from constants import VIDEO_PROJECT_COMPATIBLE_TAG
-from ffmpeg_run import FFMPEG_QUIET_ARGS, run_ffmpeg
-from file_publish import unlink_quietly
-from media_claims import claim
-from video_project_export import allocate_output_name, publish_new_file
+from dataforge.assets.claims import claim
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_COMPATIBLE_TAG
+from dataforge.modules.timeline.export import allocate_output_name, publish_new_file
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, run_ffmpeg
+from dataforge.platform.files.publish import unlink_quietly
 
 COMPATIBLE_COPY_TIMEOUT_SECONDS = 1800
 #: Visually lossless for generated footage; the copy stands in for the original in the export.

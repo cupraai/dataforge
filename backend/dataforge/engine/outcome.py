@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from constants import CAPTION_SIDECAR_EXTENSIONS, JOB_TYPE_LABELS
-from filesystem import path_leaf_name
-from schemas import JobResponse, NotificationVariant
+from dataforge.assets.constants import CAPTION_SIDECAR_EXTENSIONS
+from dataforge.engine.constants import JOB_TYPE_LABELS
+from dataforge.engine.wire import JobResponse, NotificationVariant
+from dataforge.platform.files.paths import path_leaf_name
 
 TERMINAL_STATUSES: frozenset[str] = frozenset({"completed", "failed", "cancelled", "interrupted"})
 

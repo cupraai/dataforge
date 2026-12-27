@@ -9,7 +9,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.edit_captions import (
+from dataforge.modules.captions.operations.edit_captions import (
     MAX_VISION_EDIT_CHARS,
     MIN_EDITED_CAPTION_CHARS,
     build_edit_system_prompt,
@@ -22,8 +22,8 @@ from automation.edit_captions import (
     strip_wrapping_quotes,
     validate_edit_captions_folder,
 )
-from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
-from automation.served_model import ServedModel
+from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
+from dataforge.platform.model_server.served_model import ServedModel
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -214,7 +214,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=EDITED,
+            ):
                 result = _run(root)
 
             self.assertEqual(_caption_text(media), EDITED)
@@ -229,7 +232,9 @@ class EditCaptionsJobRunTests(unittest.TestCase):
                 media.with_suffix(".txt").write_text("Typed by hand meanwhile.", encoding="utf-8")
                 return EDITED
 
-            with patch("automation.edit_captions.edit_caption", side_effect=edit):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption", side_effect=edit
+            ):
                 result = _run(root)
 
             self.assertEqual(_caption_text(media), "Typed by hand meanwhile.")
@@ -240,7 +245,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
             media = _captioned(root, "photo.png")
             before = media.with_suffix(".txt").stat().st_mtime_ns
 
-            with patch("automation.edit_captions.edit_caption", return_value=f"  {ORIGINAL}  "):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=f"  {ORIGINAL}  ",
+            ):
                 result = _run(root)
 
             self.assertEqual(result["stats"]["unchanged"], 1)
@@ -251,7 +259,7 @@ class EditCaptionsJobRunTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
 
-            with patch("automation.edit_captions.edit_caption") as model:
+            with patch("dataforge.modules.captions.operations.edit_captions.edit_caption") as model:
                 result = _run(root)
 
             model.assert_not_called()
@@ -261,7 +269,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value="Yes.") as model:
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value="Yes.",
+            ) as model:
                 result = _run(root)
 
             self.assertEqual(_caption_text(media), ORIGINAL)
@@ -273,7 +284,7 @@ class EditCaptionsJobRunTests(unittest.TestCase):
             media = _captioned(root, "photo.png")
 
             with patch(
-                "automation.edit_captions.edit_caption",
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
                 side_effect=["Yes.", "No.", EDITED],
             ) as model:
                 result = _run(root)
@@ -286,7 +297,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value=None) as model:
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=None,
+            ) as model:
                 result = _run(root)
 
             self.assertEqual(_caption_text(media), ORIGINAL)
@@ -301,7 +315,7 @@ class EditCaptionsJobRunTests(unittest.TestCase):
             write_media(root, "d.png")
 
             with patch(
-                "automation.edit_captions.edit_caption",
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
                 side_effect=[EDITED, ORIGINAL, "Yes.", "Yes.", "Yes."],
             ):
                 result = _run(root)
@@ -320,10 +334,13 @@ class EditCaptionsJobRunTests(unittest.TestCase):
 
             with (
                 patch(
-                    "automation.edit_captions.build_edit_system_prompt",
+                    "dataforge.modules.captions.operations.edit_captions.build_edit_system_prompt",
                     return_value="SYSTEM",
                 ) as build,
-                patch("automation.edit_captions.edit_caption", return_value=EDITED),
+                patch(
+                    "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                    return_value=EDITED,
+                ),
             ):
                 _run(root)
 
@@ -343,7 +360,10 @@ class EditCaptionsJobRunTests(unittest.TestCase):
                 if has_file:
                     (root / ".sysprompt").write_text(SYSPROMPT, encoding="utf-8")
 
-                with patch("automation.edit_captions.edit_caption", return_value=EDITED) as edit:
+                with patch(
+                    "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                    return_value=EDITED,
+                ) as edit:
                     _run(root, sysprompt_placement=placement)
 
                 system_prompt = edit.call_args.args[1]
@@ -355,7 +375,10 @@ class EditCaptionsBackupTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=EDITED,
+            ):
                 _run(root, backup=True)
 
             self.assertEqual(_caption_text(media), EDITED)
@@ -367,7 +390,10 @@ class EditCaptionsBackupTests(unittest.TestCase):
             media = _captioned(root, "scene.jpg")
             write_media(root, "scene.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED) as edit:
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=EDITED,
+            ) as edit:
                 result = _run(root, backup=True)
 
             self.assertEqual(edit.call_count, 1)
@@ -383,7 +409,10 @@ class EditCaptionsBackupTests(unittest.TestCase):
             earlier = root / ".backup" / "photo.txt"
             earlier.write_text("An earlier caption backup.", encoding="utf-8")
 
-            with patch("automation.edit_captions.edit_caption", return_value=EDITED):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=EDITED,
+            ):
                 result = _run(root, backup=False)
 
             self.assertEqual(result["stats"]["success"], 1)
@@ -405,8 +434,11 @@ class EditCaptionsBackupTests(unittest.TestCase):
                 return real_copy(src, dst, *args, **kwargs)
 
             with (
-                patch("file_write.shutil.copy2", side_effect=flaky_copy),
-                patch("automation.edit_captions.edit_caption", return_value=EDITED),
+                patch("dataforge.platform.files.write.shutil.copy2", side_effect=flaky_copy),
+                patch(
+                    "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                    return_value=EDITED,
+                ),
             ):
                 result = _run(root, backup=True)
 
@@ -420,7 +452,10 @@ class EditCaptionsBackupTests(unittest.TestCase):
             _captioned(root, "a.png")
             write_media(root, "b.png")
 
-            with patch("automation.edit_captions.edit_caption", return_value=ORIGINAL):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=ORIGINAL,
+            ):
                 _run(root, backup=True)
 
             self.assertEqual(list((root / ".backup").glob("*.txt")), [])
@@ -450,7 +485,10 @@ class EditCaptionsCancellationTests(unittest.TestCase):
                 cancelled.append(1)
                 return EDITED
 
-            with patch("automation.edit_captions.edit_caption", side_effect=model):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                side_effect=model,
+            ):
                 _run(root, backup=True, should_cancel=cancel_once_the_model_answered)
 
             self.assertEqual(_caption_text(media), ORIGINAL)
@@ -482,9 +520,9 @@ class EditCaptionsRequestTests(unittest.TestCase):
                 client = FakeChatClient(EDITED)
 
                 with (
-                    patch("automation.served_model.model_client") as factory,
+                    patch("dataforge.platform.model_server.served_model.model_client") as factory,
                     patch(
-                        "automation.served_model.read_served_model",
+                        "dataforge.platform.model_server.served_model.read_served_model",
                         return_value=ServedModel("served", offered),
                     ),
                 ):
@@ -520,7 +558,7 @@ class EditCaptionsVisionTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _captioned(root, "photo.png")
 
-            with patch("automation.served_model.model_client") as factory:
+            with patch("dataforge.platform.model_server.served_model.model_client") as factory:
                 factory.return_value.__enter__.return_value = client
                 result = _run(root, vision=True)
 
@@ -536,7 +574,7 @@ class EditCaptionsVisionTests(unittest.TestCase):
         with TempMediaFolder() as root:
             _captioned(root, "photo.png")
 
-            with patch("automation.served_model.model_client") as factory:
+            with patch("dataforge.platform.model_server.served_model.model_client") as factory:
                 factory.return_value.__enter__.return_value = client
                 _run(root)
 
@@ -547,8 +585,11 @@ class EditCaptionsVisionTests(unittest.TestCase):
             media = _captioned(root, "clip.mp4")
 
             with (
-                patch("automation.vision.extract_video_keyframes", return_value=None),
-                patch("automation.edit_captions.edit_caption") as model,
+                patch(
+                    "dataforge.modules.captions.model_media.extract_video_keyframes",
+                    return_value=None,
+                ),
+                patch("dataforge.modules.captions.operations.edit_captions.edit_caption") as model,
             ):
                 result = _run(root, vision=True)
 
@@ -596,7 +637,10 @@ class EditCaptionsIdeogramTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = self._media(root)
 
-            with patch("automation.edit_captions.edit_caption", return_value=reply) as mock_edit:
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=reply,
+            ) as mock_edit:
                 result = _run(root)
 
             text = media.with_suffix(".json").read_text(encoding="utf-8").rstrip("\n")
@@ -626,7 +670,10 @@ class EditCaptionsIdeogramTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = self._media(root)
 
-            with patch("automation.edit_captions.edit_caption", return_value=reply):
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value=reply,
+            ):
                 result = _run(root)
 
             text = media.with_suffix(".json").read_text(encoding="utf-8")

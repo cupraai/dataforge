@@ -9,10 +9,10 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import events
-from filesystem import looks_like_windows_path, preference_folder_key
-from folder_fingerprint import compute_folder_fingerprint
-from schemas import FolderEvent
+from dataforge.library.fingerprint import compute_folder_fingerprint
+from dataforge.library.wire import FolderEvent
+from dataforge.platform import events
+from dataforge.platform.files.paths import looks_like_windows_path, preference_folder_key
 
 logger = logging.getLogger(__name__)
 

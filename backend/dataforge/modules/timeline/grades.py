@@ -5,8 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from db import get_connection
-from schemas import ColorAdjust, VideoProjectGrade
+from dataforge.modules.editing.wire import ColorAdjust
+from dataforge.modules.timeline.wire import VideoProjectGrade
+from dataforge.platform.db import get_connection
 
 
 def init_video_project_grades_table() -> None:

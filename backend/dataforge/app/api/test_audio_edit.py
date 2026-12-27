@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
-import edit_sidecars
-from constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS
-from ffmpeg_bin import ffmpeg_path
-from routes._test_client import client
-from schemas import AudioEditSpec
+from dataforge.app.api._test_client import client
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.modules.editing.wire import AudioEditSpec
+from dataforge.platform.constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,

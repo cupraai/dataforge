@@ -11,9 +11,9 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
-from server_settings import DEFAULT_UI_PORT
+from dataforge.app.server_settings import DEFAULT_UI_PORT
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 PROD_SERVER_PATH = ROOT / "scripts" / "prod_server.py"
 
 

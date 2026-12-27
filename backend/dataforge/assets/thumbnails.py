@@ -7,23 +7,30 @@ import subprocess
 import tempfile
 import threading
 from collections.abc import Callable
-from itertools import chain
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from app_settings import effective_settings
-from constants import (
+from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     DISPLAY_RENDITION_EXTENSIONS,
     GALLERY_EXTENSIONS,
     MODEL_EXTENSIONS,
     PILLOW_EXTENSIONS,
 )
-from data_dir import data_path
-from ffmpeg_bin import ffmpeg_path
-from image_io import displayed_image
-from schemas import ThumbnailCacheCleared, ThumbnailCacheStats
+from dataforge.assets.media_cache import (
+    PARTIAL_SUFFIX,
+    THUMBNAIL_SUFFIX,
+    ThumbnailError,
+    ThumbnailUnavailableError,
+    _cached_thumbnails,
+    _evict,
+    _prune_thumbnail_cache_periodically,
+    get_thumbnail_cache_dir,
+)
+from dataforge.assets.wire import ThumbnailCacheCleared, ThumbnailCacheStats
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.imaging.io import displayed_image
 
 logger = logging.getLogger(__name__)
 
@@ -39,33 +46,12 @@ VIDEO_THUMBNAIL_TIMEOUT_SECONDS = 30
 #: A waveform decodes the whole file, not one frame.
 AUDIO_THUMBNAIL_TIMEOUT_SECONDS = 120
 
-#: A prune walks the whole cache tree; a gallery scrolling a new folder generates in bursts.
-PRUNE_EVERY_N_THUMBNAILS = 200
 
 #: Striped lock table so concurrent renders of the same key serialize without unbounded RAM.
 _GENERATION_LOCK_STRIPES = 256
 _generation_locks: tuple[threading.Lock, ...] = tuple(
     threading.Lock() for _ in range(_GENERATION_LOCK_STRIPES)
 )
-
-THUMBNAIL_SUFFIX = ".webp"
-#: Sound rendered for the preview to play (``audio_effects.audio_proxy``); evicted with the rest.
-AUDIO_PROXY_SUFFIX = ".flac"
-#: ADTS AAC remuxed to MP4 for accurate browser seeking; evicted with the rest.
-ADTS_PLAYBACK_SUFFIX = ".m4a"
-# In-progress renders share the shard folder; a different suffix keeps eviction off them.
-PARTIAL_SUFFIX = ".partial"
-
-_prune_guard = threading.Lock()
-_thumbnails_since_prune = 0
-
-
-class ThumbnailError(Exception):
-    pass
-
-
-class ThumbnailUnavailableError(ThumbnailError):
-    """Raised when a thumbnail cannot be produced (for example, ffmpeg missing)."""
 
 
 #: Part of the cache key; bump when rendering changes. 3: preserve alpha in WebP thumbnails.
@@ -76,15 +62,6 @@ _DISPLAY_RENDITION_KEY = 0
 DISPLAY_RENDITION_QUALITY = 92
 #: WebP's limit per side.
 DISPLAY_RENDITION_MAX_SIDE = 16383
-
-
-def get_thumbnail_cache_dir() -> Path:
-    return data_path("thumbnails", "DATAFORGE_THUMBNAIL_CACHE")
-
-
-def get_thumbnail_cache_budget_bytes() -> int:
-    """``0`` turns pruning off."""
-    return effective_settings().thumbnail_cache_max_mb * 1024 * 1024
 
 
 def normalize_thumbnail_width(width: int) -> int:
@@ -282,59 +259,6 @@ def _render_audio_thumbnail(source: Path, destination: Path, width: int) -> None
     )
 
 
-def _cached_thumbnails() -> list[tuple[float, int, Path]]:
-    """``(last use, size, path)``, oldest first; max(atime, mtime), as mounts may be noatime."""
-    entries: list[tuple[float, int, Path]] = []
-
-    root = get_thumbnail_cache_dir()
-    for path in chain(
-        root.rglob(f"*{THUMBNAIL_SUFFIX}"),
-        root.rglob(f"*{AUDIO_PROXY_SUFFIX}"),
-        root.rglob(f"*{ADTS_PLAYBACK_SUFFIX}"),
-    ):
-        try:
-            stat = path.stat()
-        except OSError:
-            continue
-        entries.append((max(stat.st_atime, stat.st_mtime), stat.st_size, path))
-
-    entries.sort(key=lambda entry: entry[0])
-    return entries
-
-
-def _evict(entries: list[tuple[float, int, Path]], keep_bytes: int) -> tuple[int, int]:
-    """Deletes oldest first until at most ``keep_bytes`` remain; returns ``(files, bytes)``."""
-    remaining = sum(size for _, size, _ in entries)
-    removed = 0
-    freed = 0
-    for _, size, path in entries:
-        if remaining - freed <= keep_bytes:
-            break
-        try:
-            path.unlink()
-        except OSError:
-            continue
-        removed += 1
-        freed += size
-    return removed, freed
-
-
-def prune_thumbnail_cache(budget_bytes: int | None = None) -> int:
-    """Returns bytes reclaimed."""
-    budget = get_thumbnail_cache_budget_bytes() if budget_bytes is None else budget_bytes
-    if budget <= 0:
-        return 0
-
-    _, reclaimed = _evict(_cached_thumbnails(), budget)
-    if reclaimed:
-        logger.info(
-            "Pruned %.1f MB from the thumbnail cache (budget %.0f MB)",
-            reclaimed / (1024 * 1024),
-            budget / (1024 * 1024),
-        )
-    return reclaimed
-
-
 def thumbnail_cache_stats() -> ThumbnailCacheStats:
     entries = _cached_thumbnails()
     return ThumbnailCacheStats(
@@ -348,21 +272,6 @@ def clear_thumbnail_cache() -> ThumbnailCacheCleared:
     removed, freed = _evict(_cached_thumbnails(), 0)
     logger.info("Cleared %d thumbnails (%.1f MB)", removed, freed / (1024 * 1024))
     return ThumbnailCacheCleared(removed_files=removed, freed_bytes=freed)
-
-
-def _prune_thumbnail_cache_periodically() -> None:
-    global _thumbnails_since_prune
-
-    with _prune_guard:
-        _thumbnails_since_prune += 1
-        if _thumbnails_since_prune < PRUNE_EVERY_N_THUMBNAILS:
-            return
-        _thumbnails_since_prune = 0
-
-    try:
-        prune_thumbnail_cache()
-    except OSError:
-        logger.debug("Thumbnail cache prune failed", exc_info=True)
 
 
 def get_or_create_thumbnail(source: Path, width: int) -> Path:

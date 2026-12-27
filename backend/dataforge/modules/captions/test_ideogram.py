@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     IdeogramCaptionError,
     dump_ideogram_caption,
     ideogram_description,

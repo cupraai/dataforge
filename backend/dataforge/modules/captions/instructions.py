@@ -7,8 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from file_write import write_text_atomic
-from schemas import InstructionFileResponse, InstructionFileState
+from dataforge.modules.captions.wire import InstructionFileResponse, InstructionFileState
+from dataforge.platform.files.write import write_text_atomic
 
 
 def find_instruction_file(folder: Path, filename: str) -> Path | None:

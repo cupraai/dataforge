@@ -8,20 +8,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import httpx
 from PIL import Image
 
-from automation.comfy_process import (
+from dataforge.assets.constants import STAGING_DIR_NAME
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.modules.generation.candidates import candidate_write_path, read_candidate_sidecar
+from dataforge.modules.generation.operations.process import (
     run_comfy_process_job,
     validate_comfy_process_folder,
 )
-from comfy_candidates import candidate_write_path, read_candidate_sidecar
-from constants import STAGING_DIR_NAME
-from external import comfy_execution
+from dataforge.platform.comfy import execution as comfy_execution
 from testing_fixtures import COMFY_TEST_URL, playable_video_bytes, write_gif
-from video_edit import SourceProbe
 
 WORKFLOW = {
     "1": {"class_type": "LoadImage", "inputs": {"image": "example.png"}},
@@ -246,7 +246,7 @@ def run_with(handler, folder: Path, *, preset: str = "upscale", **kwargs: object
     ) -> httpx.Client:
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
-    with patch("automation.comfy_process.httpx.Client", make_client):
+    with patch("dataforge.modules.generation.operations.process.httpx.Client", make_client):
         return run_comfy_process_job(folder, preset=preset, **kwargs)
 
 
@@ -550,7 +550,10 @@ class VideoJobTests(unittest.TestCase):
         produced = produced or SourceProbe(frame_rate=48.0, size=(1920, 1080), seconds=10.0)
         original = original or SourceProbe(frame_rate=24.0, size=(960, 540), seconds=10.0)
 
-        with patch("automation.comfy_process.probe_source", probes(produced, original)):
+        with patch(
+            "dataforge.modules.generation.operations.process.probe_source",
+            probes(produced, original),
+        ):
             return run_with(handler or video_handler(), workspace.folder, preset="vfi", **kwargs)
 
     def test_a_clip_is_staged_under_the_container_comfyui_produced(self) -> None:

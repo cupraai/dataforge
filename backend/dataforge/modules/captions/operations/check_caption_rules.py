@@ -2,17 +2,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from caption_rules import CaptionRuleChecker, cap_rule_findings, load_caption_rules_for
-from captions import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.files import (
     CAPTION_READ_ERROR,
     NO_CAPTION_STATUS,
     load_reference_caption,
     save_issue_findings,
 )
-from constants import MEDIA_EXTENSIONS
-from ideogram_caption import DESCRIPTION_KEY, ideogram_prose_strings, is_ideogram_caption
+from dataforge.modules.captions.ideogram import (
+    DESCRIPTION_KEY,
+    ideogram_prose_strings,
+    is_ideogram_caption,
+)
+from dataforge.modules.captions.rules import (
+    CaptionRuleChecker,
+    cap_rule_findings,
+    load_caption_rules_for,
+)
 
 
 def list_check_caption_rules_media(folder: Path) -> list[Path]:

@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import unittest
 
-from comfy_editor_graph import flatten_editor_graph
-from comfy_editor_workflow import workflow_for_output
+from dataforge.modules.generation.prompts.editor_graph import flatten_editor_graph
+from dataforge.modules.generation.prompts.editor_workflow import workflow_for_output
 
 
 def _node(node_id: int, node_type: str, inputs=(), outputs=(), **extra) -> dict:

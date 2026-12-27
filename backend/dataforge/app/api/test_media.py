@@ -12,11 +12,11 @@ from urllib.parse import quote
 import mutagen
 from PIL import Image
 
-from animation_frames import clear_animation_caches_for_tests
-from audio_info import adts_duration
-from constants import EDIT_BACKUP_SUFFIX
-from ffmpeg_bin import ffmpeg_path
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import EDIT_BACKUP_SUFFIX
+from dataforge.assets.probe.animation_frames import clear_animation_caches_for_tests
+from dataforge.assets.probe.audio_info import adts_duration
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     CacheFolderTestCase,
     TempMediaFolder,
@@ -208,7 +208,7 @@ class MediaEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with patch("routes.media.open_file_in_default_viewer") as open_viewer:
+            with patch("dataforge.app.api.media.open_file_in_default_viewer") as open_viewer:
                 response = client.post(f"/api/media/open?path={quote(str(media))}")
 
             self.assertEqual(response.status_code, 200)
@@ -232,13 +232,13 @@ class MediaEndpointTests(unittest.TestCase):
                     )
 
     def test_open_returns_500_when_viewer_fails(self) -> None:
-        from filesystem import MediaPreviewError
+        from dataforge.assets.folders import MediaPreviewError
 
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
             with patch(
-                "routes.media.open_file_in_default_viewer",
+                "dataforge.app.api.media.open_file_in_default_viewer",
                 side_effect=MediaPreviewError("Default viewer is not available on this system"),
             ):
                 response = client.post(f"/api/media/open?path={quote(str(media))}")
@@ -577,7 +577,7 @@ class ThumbnailEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             video = write_mp4_video(root)
 
-            with patch("thumbnails.ffmpeg_path", return_value=None):
+            with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                 response = client.get(f"/api/thumbnail?path={quote(str(video))}")
 
             self.assertEqual(response.status_code, 404)
@@ -597,7 +597,7 @@ class ThumbnailEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             video = write_mp4_video(root)
 
-            with patch("thumbnails.ffmpeg_path", return_value=None):
+            with patch("dataforge.assets.thumbnails.ffmpeg_path", return_value=None):
                 response = client.get(f"/api/thumbnail?path={quote(str(video))}&optional=1")
 
             self.assertEqual(response.status_code, 204)
@@ -748,7 +748,7 @@ class AnimationFrameEndpointTests(unittest.TestCase):
 
 class ComfyCandidateEndpointTests(unittest.TestCase):
     def test_every_candidate_endpoint_answers_for_a_clip(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
         from testing_fixtures import playable_video_bytes
 
         with TempMediaFolder() as root:
@@ -766,7 +766,7 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertEqual(accepted.json()["width"], 64)
 
     def test_accept_refuses_an_edited_source_until_the_caller_says_to_discard(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
 
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -786,7 +786,7 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertFalse((root / f"{media.name}.bak").exists())
 
     def test_rejecting_a_clips_candidate_leaves_the_clip(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
 
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
@@ -800,7 +800,7 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertTrue(media.is_file())
 
     def test_batch_reject_discards_a_candidate_whose_source_is_gone(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
 
         with TempMediaFolder() as root:
             media = write_jpeg(root, "photo.jpg")
@@ -820,7 +820,7 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertFalse(candidate.is_file())
 
     def test_batch_accept_publishes_every_candidate(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
 
         with TempMediaFolder() as root:
             first = write_media(root, "first.png")
@@ -850,8 +850,8 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
     def test_batch_accept_discards_an_unreverted_edit_and_publishes_the_candidate(self) -> None:
         from PIL import Image
 
-        from constants import STAGING_DIR_NAME
-        from edit_sidecars import backup_path_for, edit_spec_path
+        from dataforge.assets.constants import STAGING_DIR_NAME
+        from dataforge.assets.edit_state import backup_path_for, edit_spec_path
 
         with TempMediaFolder() as root:
             edited = write_media(root, "edited.png")
@@ -874,7 +874,7 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
                 self.assertEqual(published.size, (64, 48))
 
     def test_batch_accept_fails_a_source_that_is_gone(self) -> None:
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
 
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png")
@@ -894,8 +894,8 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertTrue(candidate.is_file())
 
     def test_accept_keeps_the_originals_metadata_when_asked(self) -> None:
-        from comfy_metadata import read_media_metadata_values
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
+        from dataforge.modules.generation.prompts.metadata import read_media_metadata_values
 
         with TempMediaFolder() as root:
             media = write_media(root, "photo.png", text_chunks={"parameters": "a lake"})
@@ -910,8 +910,8 @@ class ComfyCandidateEndpointTests(unittest.TestCase):
             self.assertEqual(read_media_metadata_values(media), {"parameters": "a lake"})
 
     def test_batch_accept_keeps_metadata_and_fails_a_file_it_cannot_carry_over(self) -> None:
-        from comfy_metadata import read_media_metadata_values
-        from constants import STAGING_DIR_NAME
+        from dataforge.assets.constants import STAGING_DIR_NAME
+        from dataforge.modules.generation.prompts.metadata import read_media_metadata_values
 
         with TempMediaFolder() as root:
             kept = write_media(root, "kept.png", text_chunks={"parameters": "a lake"})

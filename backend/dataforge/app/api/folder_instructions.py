@@ -2,16 +2,25 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from automation.jobs import Job, job_manager
-from caption_rules import STARTER_CAPTION_RULES, parse_caption_rules, save_caption_rules
-from constants import CAPTION_RULES_FILENAME, JOB_TYPE_LABELS, SYSPROMPT_FILENAME
-from folder_instructions import (
+from dataforge.app.api.resolve import resolve_folder
+from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
+from dataforge.engine.constants import JOB_TYPE_LABELS
+from dataforge.engine.manager import Job, job_manager
+from dataforge.modules.captions.instructions import (
     describe_instruction_file,
     instruction_file_reaches,
 )
-from routes._helpers import resolve_folder
-from schemas import FolderInstructionsResponse, InstructionFileResponse, InstructionFileUpdate
-from sysprompt import save_sysprompt, validate_sysprompt
+from dataforge.modules.captions.rules import (
+    STARTER_CAPTION_RULES,
+    parse_caption_rules,
+    save_caption_rules,
+)
+from dataforge.modules.captions.sysprompt import save_sysprompt, validate_sysprompt
+from dataforge.modules.captions.wire import (
+    FolderInstructionsResponse,
+    InstructionFileResponse,
+    InstructionFileUpdate,
+)
 
 router = APIRouter()
 

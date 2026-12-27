@@ -4,10 +4,12 @@ import logging
 import os
 from pathlib import Path
 
+from dataforge.platform.data_dir import BACKEND_ROOT, REPO_ROOT
+
 logger = logging.getLogger(__name__)
 
-_BACKEND_DIR = Path(__file__).resolve().parent
-_PROJECT_ROOT = _BACKEND_DIR.parent
+_BACKEND_DIR = BACKEND_ROOT
+_PROJECT_ROOT = REPO_ROOT
 
 # First existing file wins.
 _ENV_CANDIDATES = (

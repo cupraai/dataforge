@@ -151,3 +151,30 @@ def find_face(family: str, style: str) -> FontFace | None:
             if face.style.casefold() == candidate.casefold():
                 return face
     return min(matches, key=lambda face: _style_key(face.style))
+
+
+_WINDOWS_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+
+
+FONT_CANDIDATES: tuple[str, ...] = (
+    *(
+        (str(_WINDOWS_FONTS / "segoeui.ttf"), str(_WINDOWS_FONTS / "arial.ttf"))
+        if sys.platform == "win32"
+        else ()
+    ),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+)
+
+
+def resolve_watermark_font() -> Path | None:
+    for candidate in FONT_CANDIDATES:
+        path = Path(candidate)
+        with suppress(OSError):
+            if path.is_file():
+                return path
+    return None

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-import events
-import notifications_store
-from schemas import NotificationEvent, NotificationRecord, NotificationSource, NotificationVariant
+from dataforge.engine import notifications_store
+from dataforge.engine.wire import (
+    NotificationEvent,
+    NotificationRecord,
+    NotificationSource,
+    NotificationVariant,
+)
+from dataforge.platform import events
 
 
 def record_notification(

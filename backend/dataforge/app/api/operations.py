@@ -4,46 +4,56 @@ from dataclasses import asdict, replace
 
 from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 
-import showcase_sets
-from automation.auto_caption import preview_auto_caption
-from automation.backup_captions import preview_restore_captions
-from automation.comfy_generate import load_generation
-from automation.edit_captions import preview_caption_edits
-from automation.jobs import JobType, job_manager
-from automation.replace_captions import preview_caption_replacements
-from automation.resize import preview_resize
-from automation.selection import resolve_selected_media
-from automation.watermark import (
-    read_watermark_image_info,
-    save_watermark_image,
-    watermark_image_path,
-)
-from automation_settings import remember_job_settings
-from comfy_loras import list_comfy_loras
-from comfy_prompts import extract_graph_branch
-from comfy_settings import get_comfy_base_url
-from external.comfy_client import probe_available, read_log_lines
-from external.comfy_workflows import (
-    ComfyWorkflow,
-    ComfyWorkflowError,
-    generation_seed_nodes,
-    list_comfy_presets,
-    parse_comfy_workflow,
-    read_comfy_preset_text,
-    resolve_custom_inputs,
-    with_run_values,
-)
-from filesystem import path_leaf_name
-from routes._helpers import job_response, resolve_folder
-from schemas import (
-    AutoAdjustStartRequest,
+from dataforge.app.api.resolve import job_response, resolve_folder
+from dataforge.app.operation_settings import remember_job_settings
+from dataforge.engine.manager import JobType, job_manager
+from dataforge.engine.scope import resolve_selected_media
+from dataforge.engine.wire import JobResponse, JobSelectionRequest
+from dataforge.library.wire import BatchRenameStartRequest
+from dataforge.modules.captions.operations.auto_caption import preview_auto_caption
+from dataforge.modules.captions.operations.backup_captions import preview_restore_captions
+from dataforge.modules.captions.operations.edit_captions import preview_caption_edits
+from dataforge.modules.captions.operations.replace_captions import preview_caption_replacements
+from dataforge.modules.captions.wire import (
     AutoCaptionPreviewRequest,
     AutoCaptionPreviewResponse,
     AutoCaptionStartRequest,
     BackupCaptionsStartRequest,
-    BatchRenameStartRequest,
     CheckCaptionRulesStartRequest,
-    CheckQualityStartRequest,
+    EditCaptionsPreviewRequest,
+    EditCaptionsPreviewResponse,
+    EditCaptionsStartRequest,
+    ReplaceCaptionsPreviewRequest,
+    ReplaceCaptionsPreviewResponse,
+    ReplaceCaptionsStartRequest,
+    RestoreCaptionsPreviewRequest,
+    RestoreCaptionsPreviewResponse,
+    RestoreCaptionsStartRequest,
+    SetCaptionsStartRequest,
+    VerifyCaptionsStartRequest,
+)
+from dataforge.modules.editing.operations.resize import preview_resize
+from dataforge.modules.editing.operations.watermark import (
+    read_watermark_image_info,
+    save_watermark_image,
+    watermark_image_path,
+)
+from dataforge.modules.editing.wire import (
+    AutoAdjustStartRequest,
+    ResizePreviewRequest,
+    ResizePreviewResponse,
+    ResizeStartRequest,
+    SplitVideoStartRequest,
+    StripMetadataStartRequest,
+    TrimVideoStartRequest,
+    WatermarkImageInfo,
+    WatermarkStartRequest,
+)
+from dataforge.modules.generation import showcase_sets
+from dataforge.modules.generation.loras import list_comfy_loras
+from dataforge.modules.generation.operations.generate import load_generation
+from dataforge.modules.generation.prompts.extract import extract_graph_branch
+from dataforge.modules.generation.wire import (
     ComfyLogsResponse,
     ComfyLorasResponse,
     ComfyOutputBranch,
@@ -57,30 +67,22 @@ from schemas import (
     ComfyShowcaseSetsResponse,
     ComfyShowcaseStartRequest,
     ComfyWorkflowMapRequest,
-    EditCaptionsPreviewRequest,
-    EditCaptionsPreviewResponse,
-    EditCaptionsStartRequest,
-    FindDuplicatesStartRequest,
-    JobResponse,
-    JobSelectionRequest,
-    ReplaceCaptionsPreviewRequest,
-    ReplaceCaptionsPreviewResponse,
-    ReplaceCaptionsStartRequest,
-    ResizePreviewRequest,
-    ResizePreviewResponse,
-    ResizeStartRequest,
-    RestoreCaptionsPreviewRequest,
-    RestoreCaptionsPreviewResponse,
-    RestoreCaptionsStartRequest,
-    SetCaptionsStartRequest,
-    SplitVideoStartRequest,
-    StripMetadataStartRequest,
-    TrimVideoStartRequest,
-    VerifyCaptionsStartRequest,
-    WatermarkImageInfo,
-    WatermarkStartRequest,
 )
-from time_format import format_iso_timestamp
+from dataforge.modules.review.wire import CheckQualityStartRequest, FindDuplicatesStartRequest
+from dataforge.platform.comfy.client import probe_available, read_log_lines
+from dataforge.platform.comfy.settings import get_comfy_base_url
+from dataforge.platform.comfy.workflows import (
+    ComfyWorkflow,
+    ComfyWorkflowError,
+    generation_seed_nodes,
+    list_comfy_presets,
+    parse_comfy_workflow,
+    read_comfy_preset_text,
+    resolve_custom_inputs,
+    with_run_values,
+)
+from dataforge.platform.files.paths import path_leaf_name
+from dataforge.platform.time_format import format_iso_timestamp
 
 router = APIRouter()
 

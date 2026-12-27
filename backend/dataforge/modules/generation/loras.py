@@ -6,14 +6,14 @@ import math
 import re
 from collections.abc import Sequence
 
-from external.comfy_client import (
+from dataforge.modules.generation.wire import ComfyLora, ComfyLorasResponse
+from dataforge.platform.comfy.client import (
     COMFY_REQUEST_TIMEOUT_SECONDS,
     ComfyError,
     ComfyUnavailableError,
     fetch_lora_names,
     open_comfy_client,
 )
-from schemas import ComfyLora, ComfyLorasResponse
 
 #: AI-Toolkit saves ``<run>_000001500.safetensors`` every few steps and ``<run>.safetensors`` last.
 _NUMBERED_SAVE = re.compile(r"^(?P<run>.+)_(?P<step>\d{9})$")

@@ -6,12 +6,30 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
-from candidate_pairing import (
+from dataforge.assets.candidate_pairing import (
     candidate_name_for,
     candidate_preset_from_sidecar,
     candidate_sidecar_name,
 )
-from captions import (
+from dataforge.assets.constants import (
+    CAPTION_SIDECAR_EXTENSIONS,
+    DUPLICATE_SIDECAR_SUFFIX,
+    EDIT_BACKUP_SUFFIX,
+    ISSUE_SIDECAR_SUFFIX,
+    QUALITY_SIDECAR_SUFFIX,
+)
+from dataforge.assets.probe.dimensions import media_info
+from dataforge.assets.scan import (
+    FolderScan,
+    ScannedEntry,
+    get_media_type,
+    is_model_path,
+    scan_folder,
+)
+from dataforge.assets.stars import folder_star_times, star_time, starred_at_text
+from dataforge.assets.wire import FolderCoverOrder
+from dataforge.library.colors import ColorRow, folder_color_rows, forget_media_colors
+from dataforge.modules.captions.files import (
     NO_CAPTION_FILE,
     IssueSummary,
     caption_extension,
@@ -19,28 +37,10 @@ from captions import (
     issue_summary_from_sidecar,
     resolve_caption_file_name,
 )
-from constants import (
-    CAPTION_SIDECAR_EXTENSIONS,
-    DUPLICATE_SIDECAR_SUFFIX,
-    EDIT_BACKUP_SUFFIX,
-    ISSUE_SIDECAR_SUFFIX,
-    QUALITY_SIDECAR_SUFFIX,
-)
-from duplicates import duplicate_finding_from_sidecar
-from folder_scan import (
-    FolderScan,
-    ScannedEntry,
-    get_media_type,
-    is_model_path,
-    scan_folder,
-)
-from media_colors import ColorRow, folder_color_rows, forget_media_colors
-from media_dimensions import media_info
-from media_stars import folder_star_times, star_time, starred_at_text
-from quality_findings import current_quality_findings
-from safetensors_header import model_info
-from schemas import FolderCoverOrder
-from time_format import format_iso_timestamp, optional_iso_timestamp
+from dataforge.modules.models.header import model_info
+from dataforge.modules.review.duplicates import duplicate_finding_from_sidecar
+from dataforge.modules.review.quality_findings import current_quality_findings
+from dataforge.platform.time_format import format_iso_timestamp, optional_iso_timestamp
 
 
 class FolderCoverEntry(TypedDict):

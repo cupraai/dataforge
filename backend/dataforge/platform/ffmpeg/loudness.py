@@ -7,8 +7,11 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from constants import VIDEO_PROJECT_LOUDNESS_TARGET_LUFS, VIDEO_PROJECT_TRUE_PEAK_CEILING_DB
-from schemas import AudioLevel
+from dataforge.platform.constants import (
+    VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,
+    VIDEO_PROJECT_TRUE_PEAK_CEILING_DB,
+)
+from dataforge.platform.wire import AudioLevel
 
 #: Oversampled so it sees inter-sample peaks.
 LIMITER_OVERSAMPLING = 4

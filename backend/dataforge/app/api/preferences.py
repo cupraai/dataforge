@@ -1,25 +1,23 @@
 from fastapi import APIRouter, HTTPException, Query
 
-import automation_settings
-import gallery_display_settings
-import saved_snippets
-from automation_settings import get_automation_settings
-from gallery_display_settings import (
-    get_gallery_display_settings,
-    update_gallery_display_settings,
-)
-from schemas import (
+from dataforge.app import operation_settings as automation_settings
+from dataforge.app.operation_settings import get_automation_settings
+from dataforge.app.ui_settings import get_ui_settings, update_ui_settings
+from dataforge.app.wire import (
     AutomationSettingsResponse,
-    GalleryDisplaySettingsResponse,
     GalleryDisplaySettingsUpdate,
     RememberedDataResponse,
-    SavedSnippet,
-    SavedSnippetsResponse,
-    SnippetBook,
     UiSettingsResponse,
     UiSettingsUpdate,
 )
-from ui_settings import get_ui_settings, update_ui_settings
+from dataforge.library import display_settings as gallery_display_settings
+from dataforge.library.display_settings import (
+    get_gallery_display_settings,
+    update_gallery_display_settings,
+)
+from dataforge.library.wire import GalleryDisplaySettingsResponse
+from dataforge.modules.captions import snippets as saved_snippets
+from dataforge.modules.captions.wire import SavedSnippet, SavedSnippetsResponse, SnippetBook
 
 router = APIRouter()
 

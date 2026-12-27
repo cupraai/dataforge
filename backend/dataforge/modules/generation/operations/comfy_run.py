@@ -11,11 +11,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from automation.comfy_generate import run_comfy_generate_job, validate_comfy_generate_folder
-from automation.comfy_process import run_comfy_process_job, validate_comfy_process_folder
-from automation.job_runner import ProgressCallback, ShouldCancel
-from external.comfy_workflows import ComfyWorkflowError, load_comfy_workflow
-from schemas import ComfyRunMode
+from dataforge.engine.runner import ProgressCallback, ShouldCancel
+from dataforge.modules.generation.operations.generate import (
+    run_comfy_generate_job,
+    validate_comfy_generate_folder,
+)
+from dataforge.modules.generation.operations.process import (
+    run_comfy_process_job,
+    validate_comfy_process_folder,
+)
+from dataforge.modules.generation.wire import ComfyRunMode
+from dataforge.platform.comfy.workflows import ComfyWorkflowError, load_comfy_workflow
 
 
 def comfy_run_generates(

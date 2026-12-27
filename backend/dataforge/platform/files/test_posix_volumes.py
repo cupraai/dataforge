@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from posix_volumes import Volume, list_posix_volumes
+from dataforge.platform.files.posix_volumes import Volume, list_posix_volumes
 
 
 def _partition(mountpoint: str, fstype: str = "ext4", device: str = "/dev/sdb1") -> SimpleNamespace:

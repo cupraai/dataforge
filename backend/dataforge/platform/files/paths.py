@@ -68,3 +68,98 @@ def resolve_path(path: Path) -> Path:
     target = Path(f"{drive}\\").resolve()
     remapped = remap_to_drive(PureWindowsPath(resolved), drive, PureWindowsPath(target))
     return Path(remapped) if remapped is not None else resolved
+
+
+_INVALID_FOLDER_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+_WINDOWS_DRIVE_ROOT = re.compile(r"^([A-Za-z]:)[\\/]*$")
+
+
+_WINDOWS_ABS_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def looks_like_windows_path(path: str) -> bool:
+    """``C:\\...`` or ``C:/...``."""
+    text = path.strip()
+    if not text:
+        return False
+    if _WINDOWS_DRIVE_ROOT.fullmatch(text.replace("/", "\\")):
+        return True
+    return bool(_WINDOWS_ABS_PATH.match(text))
+
+
+def normalize_user_path(path: str) -> Path:
+    """POSIX never converts ``/`` to ``\\``."""
+    text = path.strip()
+    if not text:
+        return Path.cwd().resolve()
+
+    if os.name == "nt":
+        text = text.replace("/", "\\")
+        drive_root = re.fullmatch(r"([A-Za-z]:)(?:\\)?", text)
+        if drive_root:
+            return Path(f"{drive_root.group(1).upper()}\\")
+
+    return resolve_path(Path(text).expanduser())
+
+
+def path_leaf_name(path: str | Path) -> str:
+    """``Path(r"C:\\a\\b").name`` is wrong on POSIX."""
+    text = str(path).strip()
+    if not text:
+        return ""
+
+    if looks_like_windows_path(text) or "\\" in text:
+        name = PureWindowsPath(text).name
+        if name:
+            return name
+
+    name = Path(text).name
+    return name or text
+
+
+def preference_folder_key(path: str) -> str:
+    """Windows-style strings keep their shape so keys match on Linux."""
+    text = path.strip()
+    if not text:
+        return text
+
+    drive_root = _WINDOWS_DRIVE_ROOT.fullmatch(text.replace("/", "\\"))
+    if drive_root:
+        return f"{drive_root.group(1).upper()}\\"
+
+    if os.name == "nt" or looks_like_windows_path(text):
+        win = PureWindowsPath(text)
+        if os.name == "nt":
+            try:
+                return str(resolve_path(Path(str(win)).expanduser()))
+            except OSError:
+                pass
+        return str(win)
+
+    try:
+        return str(normalize_user_path(text))
+    except OSError:
+        return text.rstrip("/")
+
+
+def folder_display_name(path: str | Path) -> str:
+    if isinstance(path, Path):
+        resolved = path
+        if resolved.drive and resolved == Path(resolved.anchor):
+            return resolved.drive
+        return resolved.name or str(resolved)
+    return path_leaf_name(path)
+
+
+def sanitize_entry_name(name: str) -> str | None:
+    """``name`` if a folder or file stem may carry it on every platform; else ``None``."""
+    # Surrounding whitespace is refused rather than trimmed.
+    if name != name.strip() or name in {"", ".", ".."} or name.endswith("."):
+        return None
+
+    if _INVALID_FOLDER_NAME_RE.search(name) or is_windows_reserved_name(name):
+        return None
+
+    return name

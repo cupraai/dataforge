@@ -9,8 +9,9 @@ from typing import Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from constants import CAPTION_RULES_FILENAME, MAX_RULE_FINDINGS
-from folder_instructions import (
+from dataforge.assets.constants import CAPTION_RULES_FILENAME
+from dataforge.modules.captions.constants import MAX_RULE_FINDINGS
+from dataforge.modules.captions.instructions import (
     find_instruction_file,
     read_instruction_file,
     save_instruction_file,

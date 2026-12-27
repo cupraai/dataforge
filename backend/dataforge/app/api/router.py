@@ -1,7 +1,6 @@
 from fastapi import APIRouter
 
-from routes import (
-    automation,
+from dataforge.app.api import (
     captions,
     duplicates,
     events,
@@ -24,6 +23,7 @@ from routes import (
     video_projects,
     workflows,
 )
+from dataforge.app.api import operations as automation
 
 router = APIRouter(prefix="/api")
 

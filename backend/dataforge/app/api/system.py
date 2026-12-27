@@ -2,18 +2,18 @@ from dataclasses import asdict
 
 from fastapi import APIRouter
 
-from about import describe_installation
-from automation.llm import model_client
-from automation.served_model import read_served_model
-from openai_settings import get_openai_base_url, get_openai_model
-from schemas import (
-    AboutResponse,
+from dataforge.app.about import describe_installation
+from dataforge.app.wire import AboutResponse
+from dataforge.modules.system.performance import get_system_performance
+from dataforge.modules.system.specs import get_system_specs
+from dataforge.modules.system.wire import (
     SystemPerformanceResponse,
     SystemSpecsResponse,
     VisionLlmInfoResponse,
 )
-from system_performance import get_system_performance
-from system_specs import get_system_specs
+from dataforge.platform.model_server.client import model_client
+from dataforge.platform.model_server.served_model import read_served_model
+from dataforge.platform.model_server.settings import get_openai_base_url, get_openai_model
 
 router = APIRouter()
 

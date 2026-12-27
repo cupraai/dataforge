@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from math import floor, lcm, sqrt
 
-from constants import MEGAPIXEL
-from schemas import SizeFit
+from dataforge.platform.constants import MEGAPIXEL
+from dataforge.platform.wire import SizeFit
 
 
 def _round_half_up(value: float) -> int:

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from captions import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
     CAPTION_READ_ERROR,
     CaptionConflictError,
@@ -12,15 +14,14 @@ from captions import (
     load_reference_caption,
     save_caption_undoably,
 )
-from constants import MEDIA_EXTENSIONS
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     JSON_ERROR,
     IdeogramCaptionError,
     ideogram_description,
     is_ideogram_caption,
     with_ideogram_description,
 )
-from schemas import CaptionFormat
+from dataforge.modules.captions.wire import CaptionFormat
 
 
 def list_set_captions_media(folder: Path) -> list[Path]:

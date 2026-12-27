@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from app_settings import effective_settings
+from dataforge.platform.settings import effective_settings
 
 FIZGIG_READ_TIMEOUT_SECONDS = 3.0
 FIZGIG_CONTROL_TIMEOUT_SECONDS = 10.0

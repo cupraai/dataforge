@@ -21,12 +21,12 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
 
-from api_errors import ConflictError
-from data_dir import data_path
-from edit_sidecars import fill_assets_path
-from file_publish import unlink_quietly
-from file_write import retry_while_locked, write_bytes_atomic
-from schemas import FillBox, ImageFill
+from dataforge.assets.edit_state import fill_assets_path
+from dataforge.modules.editing.wire import FillBox, ImageFill
+from dataforge.platform.data_dir import data_path
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.files.publish import unlink_quietly
+from dataforge.platform.files.write import retry_while_locked, write_bytes_atomic
 
 logger = logging.getLogger(__name__)
 

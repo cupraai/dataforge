@@ -8,15 +8,20 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageCms
 
-from constants import QUALITY_CHECK_LABELS
-from quality_checks import (
+from dataforge.modules.review.constants import QUALITY_CHECK_LABELS
+from dataforge.modules.review.quality_checks import (
     FrameRhythm,
     QualityTarget,
     check_image_file,
     check_video_parts,
     jpeg_quality,
 )
-from quality_video import OpenCvClip, Timeline, VideoProbe, parse_video_probe
+from dataforge.modules.review.quality_video import (
+    OpenCvClip,
+    Timeline,
+    VideoProbe,
+    parse_video_probe,
+)
 from testing_fixtures import TempMediaFolder
 
 TARGET = QualityTarget(
@@ -408,7 +413,7 @@ class LabelTests(unittest.TestCase):
     def test_every_check_has_a_label(self) -> None:
         from typing import get_args
 
-        from schemas import QualityCheck
+        from dataforge.modules.review.wire import QualityCheck
 
         self.assertEqual(list(get_args(QualityCheck.__value__)), list(QUALITY_CHECK_LABELS))
 

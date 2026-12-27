@@ -1,17 +1,16 @@
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from app_settings import InvalidSettingError, describe_app_settings, update_app_settings
-from history_retention import prune_history
-from schemas import (
-    AppSettingsResponse,
-    AppSettingsUpdate,
-    ServiceProbeRequest,
-    ServiceProbeResponse,
-    ThumbnailCacheCleared,
-    ThumbnailCacheStats,
+from dataforge.app.service_probe import probe_service
+from dataforge.app.wire import ServiceProbeRequest, ServiceProbeResponse
+from dataforge.assets.thumbnails import clear_thumbnail_cache, thumbnail_cache_stats
+from dataforge.assets.wire import ThumbnailCacheCleared, ThumbnailCacheStats
+from dataforge.engine.retention import prune_history
+from dataforge.platform.settings import (
+    InvalidSettingError,
+    describe_app_settings,
+    update_app_settings,
 )
-from service_probe import probe_service
-from thumbnails import clear_thumbnail_cache, thumbnail_cache_stats
+from dataforge.platform.wire import AppSettingsResponse, AppSettingsUpdate
 
 _RETENTION_KEYS = frozenset({"job_history_days", "notification_history_days"})
 

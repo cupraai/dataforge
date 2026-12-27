@@ -11,20 +11,21 @@ from unittest.mock import patch
 from PIL import Image, ImageStat, PngImagePlugin
 from pydantic import ValidationError
 
-import edit_sidecars
-import image_edit
-import schemas
-from automation.strip_metadata import iter_png_chunks, strip_file_metadata
-from media_claims import claim
-from schemas import (
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.claims import claim
+from dataforge.modules.editing import image as image_edit
+from dataforge.modules.editing import wire as schemas
+from dataforge.modules.editing.operations.strip_metadata import strip_file_metadata
+from dataforge.modules.editing.wire import (
     AutoAdjust,
     ColorAdjust,
     EditCropRect,
     ImageEditSpec,
     MaskRegion,
-    SizeFit,
     StyleEffect,
 )
+from dataforge.platform.imaging.png_chunks import iter_png_chunks
+from dataforge.platform.wire import SizeFit
 from testing_fixtures import (
     TempMediaFolder,
     make_png_bytes,
@@ -624,7 +625,10 @@ class ApplyImageEditTests(unittest.TestCase):
             media = write_image(root, "photo.png")
             original = media.read_bytes()
 
-            with patch("image_edit.save_image_preserving_format", side_effect=OSError("denied")):
+            with patch(
+                "dataforge.modules.editing.image.save_image_preserving_format",
+                side_effect=OSError("denied"),
+            ):
                 with self.assertRaises(OSError):
                     image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
 
@@ -871,7 +875,7 @@ class ExternalReplacementTests(unittest.TestCase):
             image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
             self._replace(media, BLUE)
 
-            with patch("edit_sidecars.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
                 response = image_edit.apply_image_edit(media, ImageEditSpec(mirror_v=True))
 
             self.assertTrue(response.replaced_externally)
@@ -887,7 +891,7 @@ class ExternalReplacementTests(unittest.TestCase):
             image_edit.apply_image_edit(media, ImageEditSpec(mirror_h=True))
             self._replace(media, BLUE)
 
-            with patch("edit_sidecars.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
                 response = image_edit.revert_image_edit(media)
 
             self.assertTrue(response.replaced_externally)
@@ -908,7 +912,10 @@ class ExternalReplacementTests(unittest.TestCase):
             media = write_image(root, "photo.png", width=16, height=16, color=(10, 20, 30))
             spec = ImageEditSpec(adjust=ColorAdjust(exposure=0.5))
 
-            with patch("image_edit.render_image_edit", side_effect=RuntimeError("render boom")):
+            with patch(
+                "dataforge.modules.editing.image.render_image_edit",
+                side_effect=RuntimeError("render boom"),
+            ):
                 with self.assertRaisesRegex(RuntimeError, "render boom"):
                     image_edit.apply_image_edit(media, spec)
 
@@ -920,7 +927,10 @@ class ExternalReplacementTests(unittest.TestCase):
             with Image.open(edit_sidecars.backup_path_for(media)) as backed:
                 self.assertEqual(backed.getpixel((0, 0))[:3], (200, 100, 50))
 
-            with patch("image_edit.render_image_edit", side_effect=RuntimeError("second boom")):
+            with patch(
+                "dataforge.modules.editing.image.render_image_edit",
+                side_effect=RuntimeError("second boom"),
+            ):
                 with self.assertRaisesRegex(RuntimeError, "second boom"):
                     image_edit.apply_image_edit(
                         media, ImageEditSpec(adjust=ColorAdjust(exposure=0.4))

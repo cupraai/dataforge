@@ -14,40 +14,42 @@ isolate_test_database()
 import numpy
 from PIL import Image
 
-from app_settings import SETTING_DEFAULTS
-from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
-from automation.vision import (
-    FRAME_ERROR,
-    JPEG_QUALITY,
+from dataforge.assets.constants import VIDEO_KEYFRAME_COUNT
+from dataforge.assets.probe.stills import (
     QWEN_MIN_SIDE_PX,
-    READ_ERROR,
     TAIL_SEEK_LIMIT,
     VIDEO_FRAME_SCALE_END_SECONDS,
     VIDEO_FRAME_SCALE_START_SECONDS,
-    VIDEO_KEYFRAME_COUNT,
     VIDEO_MAX_SECONDS,
     MediaFrames,
-    MediaLoadError,
     extract_video_keyframes,
-    get_image_max_pixels,
     get_keyframes_per_second,
     get_max_video_keyframes,
     get_qwen_min_side_px,
     get_video_frame_max_pixels,
     get_video_frame_min_pixels,
     keyframe_count_for_seconds,
-    keyframe_sentence,
     load_image_rgb,
-    load_media_images,
     media_kind_for,
+    resize_for_qwen,
+    video_frame_max_pixels_for_seconds,
+)
+from dataforge.modules.captions.model_media import (
+    FRAME_ERROR,
+    JPEG_QUALITY,
+    READ_ERROR,
+    MediaLoadError,
+    get_image_max_pixels,
+    keyframe_sentence,
+    load_media_images,
     media_kind_max_pixels,
     request_vision_text,
-    resize_for_qwen,
     retry_jpeg_quality,
-    video_frame_max_pixels_for_seconds,
     vision_messages,
 )
-from ffmpeg_bin import ffmpeg_path
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
+from dataforge.platform.settings import SETTING_DEFAULTS
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -104,7 +106,7 @@ class LoadImageRgbTests(unittest.TestCase):
             opened.append(image.fp)
             return image
 
-        with patch("automation.vision.Image.open", spy):
+        with patch("dataforge.modules.captions.model_media.Image.open", spy):
             images, error = load_image_rgb(path)
 
         self.assertIsNone(error)

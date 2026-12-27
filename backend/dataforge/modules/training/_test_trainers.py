@@ -6,9 +6,9 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
-from external.trainer_port import TrainerSnapshot
-from external.trainers import TRAINERS
-from schemas import ExternalJobResponse, ExternalTrainer
+from dataforge.modules.training.port import TrainerSnapshot
+from dataforge.modules.training.trainers import TRAINERS
+from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
 
 
 def fake_trainer(

@@ -5,16 +5,16 @@ import shutil
 import unittest
 from urllib.parse import quote
 
-from automation.backup_captions import run_backup_captions_job
-from constants import (
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_RULES_FILENAME,
     STAGING_DIR_NAME,
     SYSPROMPT_FILENAME,
     WATERMARK_DIR_NAME,
 )
-from folder_fingerprint import clear_remembered_signatures_for_tests
-from routes._test_client import client
+from dataforge.library.fingerprint import clear_remembered_signatures_for_tests
+from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
 from testing_fixtures import (
     TempMediaFolder,
     write_media,

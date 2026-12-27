@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from external.comfy_workflows import (
+from dataforge.platform.comfy.workflows import (
     MODEL_LOADER_CLASSES,
     MODEL_NODE_TITLE,
     ComfyWorkflow,

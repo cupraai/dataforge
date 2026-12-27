@@ -6,10 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-import edit_sidecars
-from ffmpeg_run import FfmpegCancelled
-from routes._test_client import client
-from schemas import VideoEditSpec
+from dataforge.app.api._test_client import client
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.modules.editing.wire import VideoEditSpec
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
     write_edit_backup,
@@ -18,7 +19,6 @@ from testing_fixtures import (
     write_media,
     write_mp4_video,
 )
-from video_edit import SourceProbe
 
 EDIT_URL = "/api/media/video-edit"
 
@@ -63,7 +63,9 @@ class VideoEditStateTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("routes.media.probe_source", return_value=SourceProbe(frame_rate=25.0)):
+            with patch(
+                "dataforge.app.api.media.probe_source", return_value=SourceProbe(frame_rate=25.0)
+            ):
                 payload = client.get(edit_url(media)).json()
 
             self.assertEqual(payload["frame_rate"], 25.0)
@@ -75,7 +77,7 @@ class VideoEditStateTests(unittest.TestCase):
             backup = edit_sidecars.backup_path_for(media)
             backup.write_bytes(b"original")
 
-            with patch("routes.media.probe_source", return_value=SourceProbe()) as probe:
+            with patch("dataforge.app.api.media.probe_source", return_value=SourceProbe()) as probe:
                 payload = client.get(edit_url(media)).json()
 
             probe.assert_called_once_with(backup)
@@ -101,7 +103,7 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("video_edit.run_ffmpeg", side_effect=render_into):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=render_into):
                 response = client.post(
                     edit_url(media), json={"trim_start": 1.0, "trim_end": 4.0, "speed": 2.0}
                 )
@@ -117,7 +119,7 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("video_edit.run_ffmpeg") as runner:
+            with patch("dataforge.modules.editing.video.run_ffmpeg") as runner:
                 response = client.post(edit_url(media), json={})
 
             self.assertEqual(response.status_code, 400)
@@ -133,7 +135,7 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
+            with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 response = client.post(edit_url(media), json={"scale": 0.5})
 
             self.assertEqual(response.status_code, 503)
@@ -142,7 +144,10 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("video_edit.run_ffmpeg", side_effect=RuntimeError("Invalid filter")):
+            with patch(
+                "dataforge.modules.editing.video.run_ffmpeg",
+                side_effect=RuntimeError("Invalid filter"),
+            ):
                 response = client.post(edit_url(media), json={"scale": 0.5})
 
             self.assertEqual(response.status_code, 500)
@@ -152,7 +157,7 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("video_edit.run_ffmpeg", side_effect=FfmpegCancelled):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=FfmpegCancelled):
                 response = client.post(edit_url(media), json={"scale": 0.5})
 
             self.assertEqual(response.status_code, 409)
@@ -174,7 +179,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 second["status"] = client.post(edit_url(media), json={"speed": 2.0}).status_code
                 release.set()
 
-            with patch("video_edit.run_ffmpeg", side_effect=blocking_render):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=blocking_render):
                 worker = threading.Thread(target=post_second)
                 worker.start()
                 first = client.post(edit_url(media), json={"scale": 0.5})
@@ -194,9 +199,11 @@ class ApplyVideoEditTests(unittest.TestCase):
                 on_progress(1.25)
                 render_into(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=render_with_progress):
+            with patch(
+                "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
+            ):
                 with patch(
-                    "routes.media.events.publish_to_tabs",
+                    "dataforge.app.api.media.events.publish_to_tabs",
                     side_effect=lambda tabs, event: published.append((list(tabs), event)),
                 ):
                     client.post(
@@ -222,10 +229,14 @@ class ApplyVideoEditTests(unittest.TestCase):
                 kwargs["on_progress"](1.0)
                 render_into(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=render_with_progress):
-                with patch("routes.media.probe_source", return_value=SourceProbe(seconds=10.0)):
+            with patch(
+                "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
+            ):
+                with patch(
+                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=10.0)
+                ):
                     with patch(
-                        "routes.media.events.publish_to_tabs",
+                        "dataforge.app.api.media.events.publish_to_tabs",
                         side_effect=lambda tabs, event: published.append(event),
                     ):
                         client.post(edit_url(media, tab="tab-9"), json={"speed": 2.0})
@@ -242,7 +253,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 reported.append(kwargs.get("on_progress"))
                 render_into(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=render):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=render):
                 client.post(edit_url(media), json={"scale": 0.5})
 
             self.assertEqual(reported, [None])
@@ -275,7 +286,7 @@ class CancelVideoEditTests(unittest.TestCase):
                 started.wait(timeout=5)
                 client.post(edit_url(media, "/cancel"))
 
-            with patch("video_edit.run_ffmpeg", side_effect=watch_for_cancel):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=watch_for_cancel):
                 worker = threading.Thread(target=cancel_once_started)
                 worker.start()
                 response = client.post(edit_url(media), json={"scale": 0.5})
@@ -316,8 +327,12 @@ class AutoAdjustVideoTests(unittest.TestCase):
             body = {"trim_start": 1.0, "trim_end": 3.0, "crop": {"width": 0.5}}
 
             with (
-                patch("routes.media.probe_source", return_value=SourceProbe(seconds=8.0)),
-                patch("routes.media.video_analysis_pixels", side_effect=ValueError("read")) as read,
+                patch(
+                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=8.0)
+                ),
+                patch(
+                    "dataforge.app.api.media.video_analysis_pixels", side_effect=ValueError("read")
+                ) as read,
             ):
                 response = client.post(edit_url(media, "/auto"), json=body)
 
@@ -337,8 +352,13 @@ class AutoAdjustVideoTests(unittest.TestCase):
             dark[::2] = 0.3
 
             with (
-                patch("routes.media.probe_source", return_value=SourceProbe(seconds=4.0)),
-                patch("routes.media.video_analysis_pixels", return_value=(dark, np.ones(100))),
+                patch(
+                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=4.0)
+                ),
+                patch(
+                    "dataforge.app.api.media.video_analysis_pixels",
+                    return_value=(dark, np.ones(100)),
+                ),
             ):
                 response = client.post(edit_url(media, "/auto"), json={})
 

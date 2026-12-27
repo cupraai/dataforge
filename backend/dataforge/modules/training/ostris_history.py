@@ -10,9 +10,8 @@ from typing import Any
 
 import httpx
 
-from app_settings import is_loopback_url
-from constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
-from external.ostris_jobs import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
+from dataforge.modules.training.ostris import (
     OSTRIS_REQUEST_TIMEOUT_SECONDS,
     fetch_ostris_job_by_name,
     fetch_ostris_training_folder,
@@ -20,9 +19,14 @@ from external.ostris_jobs import (
     job_sample_prompts,
     open_ostris_client,
 )
-from external.trainer_port import loss_points, loss_steps_per_point
-from path_resolve import is_unc_path
-from schemas import TrainingLossResponse, TrainingSample, TrainingSamplesResponse
+from dataforge.modules.training.port import loss_points, loss_steps_per_point
+from dataforge.modules.training.wire import (
+    TrainingLossResponse,
+    TrainingSample,
+    TrainingSamplesResponse,
+)
+from dataforge.platform.files.paths import is_unc_path
+from dataforge.platform.settings import is_loopback_url
 
 SAMPLES_DIR_NAME = "samples"
 # AI-Toolkit's own loss graph reads this log (toolkit/logging_aitk.py).

@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from image_resample import fitted_image
+from dataforge.platform.imaging.resample import fitted_image
 
 
 def striped(width: int = 64, height: int = 16) -> Image.Image:

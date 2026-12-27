@@ -14,19 +14,19 @@ from typing import Literal
 
 from fastapi import HTTPException
 
-from candidate_pairing import candidate_path_for
-from file_import import _existing_file_names
-from file_write import retry_while_locked
-from media_claims import MediaBusyError, claim
-from media_group import (
+from dataforge.assets.candidate_pairing import candidate_path_for
+from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.companions import (
     group_target,
     media_group_paths,
     shared_stem_paths,
     stem_keyed_paths,
     stem_siblings,
 )
-from media_stars import forget_star, move_star
-from path_resolve import resolve_path
+from dataforge.assets.importing import _existing_file_names
+from dataforge.assets.stars import forget_star, move_star
+from dataforge.platform.files.paths import resolve_path
+from dataforge.platform.files.write import retry_while_locked
 
 logger = logging.getLogger(__name__)
 

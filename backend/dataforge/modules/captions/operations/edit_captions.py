@@ -6,30 +6,14 @@ import json
 import textwrap
 from pathlib import Path
 
-from automation.backup_captions import back_up_caption, ensure_backup_dir
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_caption_job
-from automation.llm import (
-    ModelOutcome,
-    ModelSettings,
-    call_with_retries,
-    clean_model_text,
-    close_model_client,
-    run_chat_completion,
-    strip_code_fences,
-)
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.served_model import model_session
-from automation.vision import (
-    FRAME_ERROR,
-    MediaFrames,
-    MediaKind,
-    MediaLoadError,
-    keyframe_sentence,
-    load_media_images,
-    media_kind_for,
-    request_vision_text,
-)
-from captions import (
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.constants import CAPTION_EDIT_PREVIEW_LIMIT
+from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
     NO_CAPTION_STATUS,
     CaptionConflictError,
@@ -38,8 +22,7 @@ from captions import (
     load_reference_caption,
     save_caption_undoably,
 )
-from constants import CAPTION_EDIT_PREVIEW_LIMIT, MEDIA_EXTENSIONS
-from ideogram_caption import (
+from dataforge.modules.captions.ideogram import (
     JsonString,
     ideogram_description,
     ideogram_prose_fields,
@@ -47,15 +30,35 @@ from ideogram_caption import (
     parse_prose_fields,
     with_ideogram_prose,
 )
-from media_claims import MediaBusyError
-from openai_settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
-from schemas import (
+from dataforge.modules.captions.model_media import (
+    FRAME_ERROR,
+    MediaLoadError,
+    keyframe_sentence,
+    load_media_images,
+    request_vision_text,
+)
+from dataforge.modules.captions.operations.backup_captions import (
+    back_up_caption,
+    ensure_backup_dir,
+)
+from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.modules.captions.wire import (
     CaptionEditPreviewSample,
     EditCaptionsPreviewResponse,
     SyspromptPlacement,
-    Thinking,
 )
-from sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.platform.model_server.client import (
+    ModelOutcome,
+    ModelSettings,
+    call_with_retries,
+    clean_model_text,
+    close_model_client,
+    run_chat_completion,
+    strip_code_fences,
+)
+from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.wire import Thinking
 
 REJECTED = "rejected"
 UNCHANGED = "unchanged"

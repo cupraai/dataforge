@@ -4,12 +4,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from captions import issue_file_path
-from duplicates import DuplicateFinding, duplicate_file_path, save_duplicate_finding
-from file_trash import delete_path
-from quality_findings import quality_file_path, save_quality_findings
-from routes._test_client import client
-from schemas import QualityFinding
+from dataforge.app.api._test_client import client
+from dataforge.modules.captions.files import issue_file_path
+from dataforge.modules.review.duplicates import (
+    DuplicateFinding,
+    duplicate_file_path,
+    save_duplicate_finding,
+)
+from dataforge.modules.review.quality_findings import quality_file_path, save_quality_findings
+from dataforge.modules.review.wire import QualityFinding
+from dataforge.platform.files.trash import delete_path
 from testing_fixtures import (
     TempMediaFolder,
     write_issue_sidecar,
@@ -142,7 +146,7 @@ class DeleteSidecarsTests(unittest.TestCase):
             write_media(root, "one.png")
 
             for recoverable in (True, False):
-                with patch("routes.sidecars.trash_available", return_value=recoverable):
+                with patch("dataforge.app.api.sidecars.trash_available", return_value=recoverable):
                     self.assertIs(delete_sidecars(root, "issue")["deletes_to_trash"], recoverable)
 
     def test_a_locked_file_is_reported_rather_than_aborting(self) -> None:
@@ -158,7 +162,7 @@ class DeleteSidecarsTests(unittest.TestCase):
                     raise OSError("in use")
                 delete_path(path)
 
-            with patch("routes.sidecars.delete_path", side_effect=delete_or_lock):
+            with patch("dataforge.app.api.sidecars.delete_path", side_effect=delete_or_lock):
                 payload = delete_sidecars(root, "issue")
 
             self.assertCountEqual(payload["deleted"], ["two.png.issue.json"])

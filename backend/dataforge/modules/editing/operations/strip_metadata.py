@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
-import zlib
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
-from typing import Literal
 
 from PIL import Image, UnidentifiedImageError
 
-from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
-from edit_sidecars import publish_rewrite, sweep_edit_temp_files
-from ffmpeg_bin import ffmpeg_path, require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
-from image_io import JPEG_SUFFIXES
+from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
+from dataforge.assets.edit_state import publish_rewrite, sweep_edit_temp_files
+from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
+from dataforge.platform.ffmpeg.run import (
+    FFMPEG_QUIET_ARGS,
+    FfmpegCancelled,
+    ShouldCancel,
+    run_ffmpeg,
+)
+from dataforge.platform.imaging.exif import _ORIENTATION_TAG, EXIF_HEADER, orientation_exif
+from dataforge.platform.imaging.io import JPEG_SUFFIXES
+from dataforge.platform.imaging.png_chunks import strip_png_chunks
 
 # BMP is listed so the job does not skip it in silence.
 STRIP_BMP_SUFFIX = ".bmp"
@@ -45,24 +50,10 @@ _WEBP_VP8X_METADATA_FLAGS = 0x08 | 0x04
 #: What a rewrite carries over, with the VP8X flag that announces each.
 _WEBP_CARRIED_FLAGS = {_WEBP_ICC_CHUNK: 0x20, b"EXIF": 0x08, b"XMP ": 0x04}
 
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-_PNG_IHDR = b"IHDR"
-_PNG_IEND = b"IEND"
-# Only provenance chunks go; the rest affect rendering.
-PNG_PROVENANCE_CHUNKS = frozenset({b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"})
 
-
-#: PNG eXIf and WebP EXIF carry the TIFF block bare.
-EXIF_HEADER = b"Exif\x00\x00"
 _JPEG_APP0 = 0xE0
 _JPEG_APP1 = 0xE1
 _WEBP_VP8X_EXIF_FLAG = 0x08
-_ORIENTATION_TAG = 0x0112
-
-
-def png_chunk(chunk_type: bytes, data: bytes) -> bytes:
-    crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
-    return len(data).to_bytes(4, "big") + chunk_type + data + crc.to_bytes(4, "big")
 
 
 def orientation_of(data: bytes) -> int:
@@ -73,38 +64,6 @@ def orientation_of(data: bytes) -> int:
     except OSError, ValueError, SyntaxError, Image.DecompressionBombError:
         return 1
     return value if isinstance(value, int) and 1 <= value <= 8 else 1
-
-
-def orientation_exif(orientation: int) -> bytes:
-    """What stripping keeps so the pixels still turn."""
-    exif = Image.Exif()
-    exif[_ORIENTATION_TAG] = orientation
-    return exif.tobytes().removeprefix(EXIF_HEADER)
-
-
-def upright_exif(tiff: bytes) -> bytes:
-    """Orientation set to 1, patched in place so no other tag is re-encoded."""
-    endian: Literal["little", "big"]
-    if tiff[:2] == b"II":
-        endian = "little"
-    elif tiff[:2] == b"MM":
-        endian = "big"
-    else:
-        return tiff
-    if len(tiff) < 8:
-        return tiff
-    ifd = int.from_bytes(tiff[4:8], endian)
-    if ifd + 2 > len(tiff):
-        return tiff
-    for index in range(int.from_bytes(tiff[ifd : ifd + 2], endian)):
-        entry = ifd + 2 + 12 * index
-        if entry + 12 > len(tiff):
-            break
-        if int.from_bytes(tiff[entry : entry + 2], endian) == _ORIENTATION_TAG:
-            # A SHORT sits left-justified in the 4-byte value field.
-            value = entry + 8
-            return tiff[:value] + (1).to_bytes(2, endian) + tiff[value + 2 :]
-    return tiff
 
 
 def list_strip_metadata_files(folder: Path) -> list[Path]:
@@ -143,41 +102,6 @@ def sweep_strip_leftovers(folder: Path) -> None:
     for leftover in leftovers:
         with suppress(OSError):
             leftover.unlink(missing_ok=True)
-
-
-def iter_png_chunks(data: bytes) -> Iterator[tuple[bytes, bytes]]:
-    """Whole chunks keep their CRC valid."""
-    if not data.startswith(PNG_SIGNATURE):
-        raise UnidentifiedImageError("Not a PNG file")
-
-    index = len(PNG_SIGNATURE)
-    while index + 8 <= len(data):
-        length = int.from_bytes(data[index : index + 4], "big")
-        chunk_type = data[index + 4 : index + 8]
-        # Length, type, payload and the 4-byte CRC.
-        end = index + 12 + length
-        if end > len(data):
-            raise UnidentifiedImageError("Truncated PNG chunk")
-
-        yield chunk_type, data[index:end]
-        index = end
-
-        if chunk_type == _PNG_IEND:
-            return
-
-    raise UnidentifiedImageError("PNG ended before the IEND chunk")
-
-
-def strip_png_chunks(data: bytes, *, orientation: int = 1) -> bytes:
-    """Drop text, EXIF and time chunks; a Pillow re-save would lose iCCP/gAMA and APNG frames."""
-    kept: list[bytes] = []
-    for chunk_type, chunk in iter_png_chunks(data):
-        if chunk_type in PNG_PROVENANCE_CHUNKS:
-            continue
-        kept.append(chunk)
-        if chunk_type == _PNG_IHDR and orientation != 1:
-            kept.append(png_chunk(b"eXIf", orientation_exif(orientation)))
-    return PNG_SIGNATURE + b"".join(kept)
 
 
 def strip_jpeg_segments(data: bytes, *, orientation: int = 1) -> bytes:

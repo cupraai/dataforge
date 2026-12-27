@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from constants import MAX_SHOWCASE_SETS
-from preferences import JsonPreference
-from schemas import ComfyShowcaseSet, ComfyShowcaseSetsResponse
+from dataforge.modules.generation.constants import MAX_SHOWCASE_SETS
+from dataforge.modules.generation.wire import ComfyShowcaseSet, ComfyShowcaseSetsResponse
+from dataforge.platform.preferences import JsonPreference
 
 SHOWCASE_SETS_KEY = "comfy_showcase_sets"
 

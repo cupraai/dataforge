@@ -10,9 +10,22 @@ isolate_test_database()
 
 from PIL import Image
 
-from automation.auto_caption import complete_caption
-from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
-from automation.verify_captions import (
+from dataforge.assets.constants import VIDEO_KEYFRAME_COUNT
+from dataforge.assets.probe.stills import MediaFrames
+from dataforge.modules.captions.constants import MAX_ISSUE_FIXES
+from dataforge.modules.captions.files import (
+    IssueSummary,
+    issue_file_path,
+    load_issue_summary,
+    read_caption,
+)
+from dataforge.modules.captions.model_media import (
+    FRAME_ERROR,
+    MediaLoadError,
+    load_media_images,
+)
+from dataforge.modules.captions.operations.auto_caption import complete_caption
+from dataforge.modules.captions.operations.verify_captions import (
     _response_preview,
     build_verification_system_prompt,
     build_verification_user_text,
@@ -25,15 +38,7 @@ from automation.verify_captions import (
     verification_caption,
     verify_caption,
 )
-from automation.vision import (
-    FRAME_ERROR,
-    VIDEO_KEYFRAME_COUNT,
-    MediaFrames,
-    MediaLoadError,
-    load_media_images,
-)
-from captions import IssueSummary, issue_file_path, load_issue_summary, read_caption
-from constants import MAX_ISSUE_FIXES
+from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -456,7 +461,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             write_txt_caption(media, "A blue car in the rain.")
 
             with patch(
-                "automation.verify_captions.verify_caption",
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json('Replace "blue" with "red".', 'Remove "in the rain".'),
             ):
                 result = run_verify_captions_job(root)
@@ -484,7 +489,8 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 )
 
                 with patch(
-                    "automation.verify_captions.verify_caption", return_value=_fixes_json()
+                    "dataforge.modules.captions.operations.verify_captions.verify_caption",
+                    return_value=_fixes_json(),
                 ) as verify:
                     run_verify_captions_job(root, sysprompt_placement=placement)
 
@@ -497,7 +503,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             write_txt_caption(media, "A red car.")
 
             with patch(
-                "automation.verify_captions.verify_caption",
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
                 result = run_verify_captions_job(root)
@@ -514,7 +520,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             issue_file_path(media).write_text('{"fixes":["old"]}', encoding="utf-8")
 
             with patch(
-                "automation.verify_captions.verify_caption",
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
                 run_verify_captions_job(root)
@@ -528,7 +534,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             write_issue_sidecar(media, "old", rules=('Flagged "floating".',))
 
             with patch(
-                "automation.verify_captions.verify_caption",
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
                 return_value=_fixes_json(),
             ):
                 run_verify_captions_job(root)
@@ -550,7 +556,10 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     return _fixes_json("The caption omits the mountains.")
                 return _fixes_json()
 
-            with patch("automation.verify_captions.verify_caption", side_effect=verdict):
+            with patch(
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
+                side_effect=verdict,
+            ):
                 run_verify_captions_job(root)
 
             self.assertEqual(load_issue_summary(flagged)[0], ["The caption omits the mountains."])
@@ -562,7 +571,8 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 self.subTest(status=status),
                 TempMediaFolder() as root,
                 patch(
-                    "automation.verify_captions.verify_caption", return_value=response
+                    "dataforge.modules.captions.operations.verify_captions.verify_caption",
+                    return_value=response,
                 ) as mock_verify,
             ):
                 write_txt_caption(write_media(root, "photo.png"), "Draft.")
@@ -580,7 +590,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                 self.subTest(failures=failures),
                 TempMediaFolder() as root,
                 patch(
-                    "automation.verify_captions.verify_caption",
+                    "dataforge.modules.captions.operations.verify_captions.verify_caption",
                     side_effect=[*failures, _fixes_json()],
                 ) as mock_verify,
             ):
@@ -624,7 +634,10 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
                     return _fixes_json(DEFAULT_FIX)
                 return _fixes_json()
 
-            with patch("automation.verify_captions.verify_caption", side_effect=fake_verify):
+            with patch(
+                "dataforge.modules.captions.operations.verify_captions.verify_caption",
+                side_effect=fake_verify,
+            ):
                 result = run_verify_captions_job(
                     root, thinking="medium", instruction="Test instruction."
                 )
@@ -647,11 +660,11 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
 
             with (
                 patch(
-                    "automation.verify_captions.load_media_images",
+                    "dataforge.modules.captions.operations.verify_captions.load_media_images",
                     side_effect=lambda _path: MediaFrames(images=frames),
                 ),
                 patch(
-                    "automation.verify_captions.verify_caption",
+                    "dataforge.modules.captions.operations.verify_captions.verify_caption",
                     return_value=_fixes_json(),
                 ) as mock_verify,
             ):
@@ -670,7 +683,7 @@ class VerifyCaptionsJobRunTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             with patch(
-                "automation.verify_captions.load_media_images",
+                "dataforge.modules.captions.operations.verify_captions.load_media_images",
                 return_value=MediaLoadError(FRAME_ERROR),
             ):
                 result = run_verify_captions_job(root)

@@ -5,7 +5,7 @@ import time
 import unittest
 from typing import ClassVar
 
-from comfy_prompts import (
+from dataforge.modules.generation.prompts.extract import (
     PROMPT_BOX_DETAIL,
     SOURCE_BOX_LABEL,
     _scalar_at,
@@ -13,8 +13,8 @@ from comfy_prompts import (
     extract_graph_branch,
     extract_workflow_prompts,
 )
-from external.comfy_lora_chain import LoraRef, with_loras
-from external.comfy_workflows import build_comfy_prompt, parse_comfy_workflow
+from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
+from dataforge.platform.comfy.workflows import build_comfy_prompt, parse_comfy_workflow
 from testing_fixtures import TempMediaFolder, write_media, write_mp4_video
 
 LOADER = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "landscape.safetensors"}}

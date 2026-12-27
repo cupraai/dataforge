@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from testing_fixtures import isolate_test_database
 
@@ -14,7 +14,11 @@ isolate_test_database()
 
 from PIL import Image
 
-from comfy_candidates import (
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import COMFY_STALE_SUFFIX, MEDIA_EXTENSIONS, STAGING_DIR_NAME
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path
+from dataforge.assets.stars import folder_star_times, set_star_times, star_name_key
+from dataforge.modules.generation.candidates import (
     NoCandidateError,
     accept_candidate,
     candidate_sidecar_path,
@@ -27,16 +31,8 @@ from comfy_candidates import (
     sweep_comfy_temp_files,
     write_candidate_sidecar,
 )
-from constants import (
-    COMFY_STALE_SUFFIX,
-    COMFY_TEMP_SUFFIX,
-    MEDIA_EXTENSIONS,
-    STAGING_DIR_NAME,
-)
-from edit_sidecars import backup_path_for, edit_spec_path
-from media_claims import MediaBusyError
-from media_stars import folder_star_times, set_star_times, star_name_key
-from schemas import ComfyCandidateSidecar
+from dataforge.modules.generation.constants import COMFY_TEMP_SUFFIX
+from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from testing_fixtures import (
     claimed_elsewhere,
     make_png_bytes,
@@ -342,7 +338,7 @@ class DiscardEditOnAcceptTests(unittest.TestCase):
             live = fixture.media.read_bytes()
 
             with patch(
-                "comfy_candidates.write_with_source_metadata",
+                "dataforge.modules.generation.candidates.write_with_source_metadata",
                 side_effect=ValueError("Could not keep the original metadata"),
             ):
                 with self.assertRaises(ValueError):

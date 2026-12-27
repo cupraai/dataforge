@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from constants import COLOR_DETAIL
-from schemas import ColorAdjust
+from dataforge.modules.editing.constants import COLOR_DETAIL
+from dataforge.modules.editing.wire import ColorAdjust
 
 IDENTITY_EPSILON = 1e-9
 

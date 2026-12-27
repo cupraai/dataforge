@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from server_settings import (
+from dataforge.app.server_settings import (
     DEFAULT_API_PORT,
     DEFAULT_UI_PORT,
     get_api_port,

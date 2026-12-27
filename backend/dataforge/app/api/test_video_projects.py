@@ -6,10 +6,13 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from edit_sidecars import backup_path_for
-from ffmpeg_bin import ffmpeg_path
-from routes._test_client import client
-from schemas import MAX_TIMELINE_SECONDS
+from dataforge.app.api._test_client import client
+from dataforge.assets.edit_state import backup_path_for
+from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS
+from dataforge.modules.timeline.index import known_draft_paths
+from dataforge.modules.timeline.media import waveform
+from dataforge.modules.timeline.project import new_empty_project, save_project
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import (
     TempMediaFolder,
     playable_video_bytes,
@@ -17,9 +20,6 @@ from testing_fixtures import (
     write_mp4_video,
     write_wav,
 )
-from video_project import new_empty_project, save_project
-from video_project_index import known_draft_paths
-from video_project_media import waveform
 
 
 def write_video(root: Path, name: str = "clip.mp4") -> Path:
@@ -130,7 +130,7 @@ class ProjectEndpointTests(unittest.TestCase):
             write_wav(root, "long.wav", seconds=3).replace(backup_path_for(sound))
             query = f"path={quote(str(sound))}&start=0&duration=3&width=300&height=40"
 
-            with patch("routes.video_projects.waveform", wraps=waveform) as drawn:
+            with patch("dataforge.app.api.video_projects.waveform", wraps=waveform) as drawn:
                 live = client.get(f"/api/video-projects/waveform?{query}")
                 original = client.get(f"/api/video-projects/waveform?{query}&original=1")
 
@@ -145,7 +145,7 @@ class ProjectEndpointTests(unittest.TestCase):
             write_video(root, "before.mp4").replace(backup_path_for(clip))
             query = f"path={quote(str(clip))}&end=1&count=2&height=32"
 
-            with patch("routes.video_projects.filmstrip", return_value=clip) as drawn:
+            with patch("dataforge.app.api.video_projects.filmstrip", return_value=clip) as drawn:
                 client.get(f"/api/video-projects/filmstrip?{query}")
                 client.get(f"/api/video-projects/filmstrip?{query}&original=1")
 
@@ -174,7 +174,7 @@ class TitleEndpointTests(unittest.TestCase):
 class FontEndpointTests(unittest.TestCase):
     def test_installed_families_are_listed_with_their_styles(self) -> None:
         families = [("Display", ["Regular", "Bold"]), ("Mono", ["Regular"])]
-        with patch("routes.video_projects.installed_families", return_value=families):
+        with patch("dataforge.app.api.video_projects.installed_families", return_value=families):
             response = client.get("/api/video-projects/fonts")
 
         self.assertEqual(response.status_code, 200)

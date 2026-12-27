@@ -7,22 +7,28 @@ from pathlib import Path
 
 import numpy as np
 
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.split_video import read_video_frames
-from constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FfmpegCancelled
-from quality_checks import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
+from dataforge.assets.probe.video_frames import read_video_frames
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.review.quality_checks import (
     VIDEO_SAMPLE_FRAMES,
     FrameRhythm,
     QualityTarget,
     check_image_file,
     check_video_parts,
 )
-from quality_findings import save_quality_findings
-from quality_video import SAMPLE_SPAN, ffmpeg_frames, open_clip, probe_video, read_timeline
-from schemas import CheckQualityJobSettings, QualityFinding
+from dataforge.modules.review.quality_findings import save_quality_findings
+from dataforge.modules.review.quality_video import (
+    SAMPLE_SPAN,
+    ffmpeg_frames,
+    open_clip,
+    probe_video,
+    read_timeline,
+)
+from dataforge.modules.review.wire import CheckQualityJobSettings, QualityFinding
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 
 FFMPEG_MISSING_MESSAGE = "FFmpeg was not found, so videos cannot be checked"
 

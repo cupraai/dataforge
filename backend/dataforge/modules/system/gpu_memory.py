@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
-from app_settings import effective_settings
+from dataforge.platform.settings import effective_settings
 
 #: Smaller holders are left to "other": a browser tab's few megabytes say nothing.
 MIN_PROCESS_BYTES = 16 * 1024 * 1024

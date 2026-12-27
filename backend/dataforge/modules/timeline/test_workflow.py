@@ -20,19 +20,23 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from audio_effects import audio_proxy, eq_filters
-from audio_level import build_file_measure, parse_loudness
-from constants import (
-    VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,
-    VIDEO_PROJECT_MAX_CHECKPOINTS,
-    VIDEO_PROJECT_TRUE_PEAK_CEILING_DB,
+from dataforge.app.api.router import router
+from dataforge.assets.probe.video import StreamColor
+from dataforge.modules.editing.audio_effects import audio_proxy, eq_filters
+from dataforge.modules.editing.wire import AudioEffects, ColorAdjust
+from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_MAX_CHECKPOINTS
+from dataforge.modules.timeline.export import ExportManager
+from dataforge.modules.timeline.project import probe_source_file, source_from_info
+from dataforge.modules.timeline.render import build_frame, build_mix_measure, build_render
+from dataforge.modules.timeline.versions import (
+    delete_project_versions,
+    list_versions,
+    read_version,
+    record_checkpoint,
+    save_named_version,
 )
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import run_ffmpeg
-from routes import router
-from schemas import (
-    AudioEffects,
-    ColorAdjust,
+from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
     VideoProjectExportSettings,
@@ -42,19 +46,14 @@ from schemas import (
     VideoProjectTransform,
     VideoProjectTransition,
 )
-from testing_fixtures import TempMediaFolder
-from video_edit import StreamColor
-from video_project import probe_source_file, source_from_info
-from video_project_compat import make_compatible_copy
-from video_project_export import ExportManager
-from video_project_render import build_frame, build_mix_measure, build_render
-from video_project_versions import (
-    delete_project_versions,
-    list_versions,
-    read_version,
-    record_checkpoint,
-    save_named_version,
+from dataforge.platform.constants import (
+    VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,
+    VIDEO_PROJECT_TRUE_PEAK_CEILING_DB,
 )
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
+from dataforge.platform.ffmpeg.run import run_ffmpeg
+from testing_fixtures import TempMediaFolder
 
 RATE = 24
 FRAME = 1 / RATE

@@ -5,8 +5,8 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from captions import CaptionUndo, restore_caption
-from media_claims import MediaBusyError
+from dataforge.assets.claims import MediaBusyError
+from dataforge.modules.captions.files import CaptionUndo, restore_caption
 
 
 def undo_record(undo: CaptionUndo) -> dict[str, object]:

@@ -108,7 +108,7 @@ class BoundedReload(ChangeReload):
 def serve(kwargs: dict[str, Any]) -> None:
     """``uvicorn.run`` on ``AppServer``, with ``BoundedReload`` in place of its reloader."""
     # backend/ is on sys.path by now; spawn copies it, so the reload worker can unpickle AppServer.
-    from app_server import AppServer, run_app_server
+    from dataforge.app.app_server import AppServer, run_app_server
 
     if not kwargs["reload"]:
         run_app_server(kwargs)
@@ -175,13 +175,13 @@ def build_uvicorn_kwargs(*, host: str, port: int, reload: bool, log_level: int) 
 if __name__ == "__main__":
     os.chdir(BACKEND)
     sys.path.insert(0, str(BACKEND))
-    from env_file import load_env_file
-    from logging_config import configure_logging, resolve_log_level
+    from dataforge.platform.env_file import load_env_file
+    from dataforge.platform.logging_config import configure_logging, resolve_log_level
 
     load_env_file()
     configure_logging()
 
-    from server_settings import get_api_port, reload_enabled
+    from dataforge.app.server_settings import get_api_port, reload_enabled
 
     # Parsed after .env so DATAFORGE_API_PORT can come from there.
     options = _parse_args(None, default_port=get_api_port(), default_reload=reload_enabled())

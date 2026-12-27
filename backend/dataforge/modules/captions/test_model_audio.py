@@ -10,8 +10,8 @@ isolate_test_database()
 import unittest
 from unittest.mock import patch
 
-from automation.audio import (
-    AUDIO_MAX_SECONDS,
+from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS
+from dataforge.modules.captions.model_audio import (
     AUDIO_SAMPLE_RATE,
     MIN_WAV_BYTES,
     extract_audio_wav,
@@ -40,9 +40,10 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
                 patch(
-                    "automation.audio.subprocess.run", side_effect=_writes(WAV_BYTES)
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    side_effect=_writes(WAV_BYTES),
                 ) as run_ffmpeg,
             ):
                 self.assertEqual(extract_audio_wav(video), WAV_BYTES)
@@ -67,9 +68,10 @@ class ExtractAudioTests(unittest.TestCase):
             before = {path.name for path in root.iterdir()}
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
                 patch(
-                    "automation.audio.subprocess.run", side_effect=_writes(WAV_BYTES)
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    side_effect=_writes(WAV_BYTES),
                 ) as run_ffmpeg,
             ):
                 extract_audio_wav(video)
@@ -84,8 +86,8 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value=None),
-                patch("automation.audio.subprocess.run") as run_ffmpeg,
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value=None),
+                patch("dataforge.modules.captions.model_audio.subprocess.run") as run_ffmpeg,
             ):
                 self.assertIsNone(extract_audio_wav(video))
 
@@ -96,9 +98,9 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
                 patch(
-                    "automation.audio.subprocess.run",
+                    "dataforge.modules.captions.model_audio.subprocess.run",
                     return_value=_completed(1, b"Stream map '0:a:0' matches no streams."),
                 ),
             ):
@@ -109,8 +111,11 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run", side_effect=_writes(b"RIFF")),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
+                patch(
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    side_effect=_writes(b"RIFF"),
+                ),
             ):
                 self.assertIsNone(extract_audio_wav(video))
 
@@ -119,8 +124,11 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run", return_value=_completed(0)),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
+                patch(
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    return_value=_completed(0),
+                ),
             ):
                 self.assertIsNone(extract_audio_wav(video))
 
@@ -129,9 +137,9 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
                 patch(
-                    "automation.audio.subprocess.run",
+                    "dataforge.modules.captions.model_audio.subprocess.run",
                     side_effect=subprocess.TimeoutExpired(cmd="ffmpeg", timeout=60),
                 ),
             ):
@@ -142,8 +150,11 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run", side_effect=OSError("not executable")),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
+                patch(
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    side_effect=OSError("not executable"),
+                ),
             ):
                 self.assertIsNone(extract_audio_wav(video))
 
@@ -152,8 +163,8 @@ class ExtractAudioTests(unittest.TestCase):
             media = write_gif(root, "loop.gif")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run") as run_ffmpeg,
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.subprocess.run") as run_ffmpeg,
             ):
                 self.assertIsNone(extract_audio_wav(media))
 
@@ -164,8 +175,8 @@ class ExtractAudioTests(unittest.TestCase):
             media = write_media(root, "photo.png")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.audio.subprocess.run") as run_ffmpeg,
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value="ffmpeg"),
+                patch("dataforge.modules.captions.model_audio.subprocess.run") as run_ffmpeg,
             ):
                 self.assertIsNone(extract_audio_wav(media))
 
@@ -176,9 +187,10 @@ class ExtractAudioTests(unittest.TestCase):
             video = write_mp4_video(root, "clip.mp4")
 
             with (
-                patch("automation.audio.ffmpeg_path", return_value=None),
+                patch("dataforge.modules.captions.model_audio.ffmpeg_path", return_value=None),
                 patch(
-                    "automation.audio.subprocess.run", side_effect=_writes(WAV_BYTES)
+                    "dataforge.modules.captions.model_audio.subprocess.run",
+                    side_effect=_writes(WAV_BYTES),
                 ) as run_ffmpeg,
             ):
                 self.assertEqual(extract_audio_wav(video, ffmpeg="/opt/ffmpeg"), WAV_BYTES)

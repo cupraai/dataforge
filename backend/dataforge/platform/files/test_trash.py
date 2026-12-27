@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import ANY, patch
 
-from file_trash import (
+from dataforge.platform.files.trash import (
     delete_empty_dir,
     delete_path,
     format_trashinfo,
@@ -126,7 +126,7 @@ class DriveWithoutRecycleBinTests(unittest.TestCase):
             with (
                 self.subTest(kind=kind),
                 TempMediaFolder() as root,
-                patch("file_trash.drive_kind", return_value=kind),
+                patch("dataforge.platform.files.trash.drive_kind", return_value=kind),
             ):
                 media = write_media(root, "sunset.png")
 
@@ -135,7 +135,7 @@ class DriveWithoutRecycleBinTests(unittest.TestCase):
                 self.assertFalse(media.exists())
 
     def test_a_fixed_drive_has_one(self) -> None:
-        with patch("file_trash.drive_kind", return_value="fixed") as asked:
+        with patch("dataforge.platform.files.trash.drive_kind", return_value="fixed") as asked:
             self.assertTrue(trash_available(Path("C:\\Data\\set")))
         asked.assert_called_once_with("C:\\")
 

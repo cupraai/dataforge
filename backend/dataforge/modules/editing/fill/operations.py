@@ -14,22 +14,9 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from api_errors import ConflictError
-from comfy_settings import get_comfy_image_timeout, get_fill_settings
-from edit_sidecars import original_path_for
-from external.comfy_client import (
-    COMFY_TRANSFER_TIMEOUT_SECONDS,
-    ComfyDownloadCancelled,
-    ComfyError,
-    ComfyUnavailableError,
-    download_view_to,
-    open_comfy_client,
-    submit_prompt,
-    upload_media,
-)
-from external.comfy_execution import ComfyRunCancelled, await_output, gpu_slot
-from external.comfy_workflows import ComfyWorkflowError
-from image_fill import (
+from dataforge.assets.claims import claim
+from dataforge.assets.edit_state import original_path_for
+from dataforge.modules.editing.fill.chain import (
     FillAsset,
     FillInputs,
     FillOutputError,
@@ -42,22 +29,35 @@ from image_fill import (
     save_result,
     sweep_results,
 )
-from image_fill_workflow import (
+from dataforge.modules.editing.fill.workflow import (
     FillTemplate,
     build_fill_prompt,
     fill_prompt_text,
     load_fill_template,
     with_comfy_file_names,
 )
-from image_io import load_image_for_edit
-from media_claims import claim
-from schemas import (
+from dataforge.modules.editing.wire import (
     FillOperationStatus,
     FillPreset,
     ImageFill,
     ImageFillOperationResponse,
     ImageFillRequest,
 )
+from dataforge.platform.comfy.client import (
+    COMFY_TRANSFER_TIMEOUT_SECONDS,
+    ComfyDownloadCancelled,
+    ComfyError,
+    ComfyUnavailableError,
+    download_view_to,
+    open_comfy_client,
+    submit_prompt,
+    upload_media,
+)
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, gpu_slot
+from dataforge.platform.comfy.settings import get_comfy_image_timeout, get_fill_settings
+from dataforge.platform.comfy.workflows import ComfyWorkflowError
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.imaging.io import load_image_for_edit
 
 logger = logging.getLogger(__name__)
 

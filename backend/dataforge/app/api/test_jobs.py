@@ -8,13 +8,13 @@ from functools import partial
 from unittest.mock import patch
 from urllib.parse import quote
 
-from automation.jobs import JOB_SPECS, Job, job_manager
-from automation.jobs_store import get_job as get_job_from_store
-from automation.jobs_store import save_job
-from automation.set_captions import run_set_captions_job
-from captions import journal_caption_writes, restore_caption
-from file_write import write_bytes_atomic
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.engine.manager import JOB_SPECS, Job, job_manager
+from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.engine.store import save_job
+from dataforge.modules.captions.files import journal_caption_writes, restore_caption
+from dataforge.modules.captions.operations.set_captions import run_set_captions_job
+from dataforge.platform.files.write import write_bytes_atomic
 from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
@@ -49,7 +49,10 @@ class JobsEndpointTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ):
                 started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                 job_id = started.json()["id"]
                 finished = wait_for_job(job_id)
@@ -71,7 +74,10 @@ class JobsEndpointTests(unittest.TestCase):
             write_sysprompt(root, "# Describe the scene.")
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=CAPTION,
+            ):
                 started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
@@ -88,7 +94,10 @@ class JobsEndpointTests(unittest.TestCase):
             write_sysprompt(root, "# Describe the scene.")
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=CAPTION,
+            ):
                 started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
@@ -131,7 +140,10 @@ class JobsEndpointTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             # Finished under the patch, so no real server is reached.
-            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=CAPTION,
+            ):
                 started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
@@ -212,7 +224,10 @@ class JobHistoryTests(unittest.TestCase):
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
             job_ids = []
-            with patch("automation.auto_caption.complete_caption", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ):
                 for _ in range(2):
                     started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                     job_ids.append(started.json()["id"])
@@ -222,7 +237,7 @@ class JobHistoryTests(unittest.TestCase):
             self.assertIsNotNone(get_job_from_store(job_ids[0]))
 
     def test_restarting_the_manager_keeps_earlier_runs(self) -> None:
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
 
         _stored("older", created_at="2026-01-01T00:00:00+00:00")
         _stored("newer", created_at="2026-01-02T00:00:00+00:00")
@@ -354,7 +369,7 @@ class JobUndoTests(unittest.TestCase):
                     raise PermissionError("The caption is in use")
                 return real_restore(undo)
 
-            with patch("automation.caption_undo.restore_caption", restore_unless_locked):
+            with patch("dataforge.modules.captions.undo.restore_caption", restore_unless_locked):
                 first = client.post(f"/api/jobs/{job_id}/undo").json()
 
             self.assertEqual(first["restored"], [str(free)])
@@ -424,7 +439,9 @@ class JobUndoTests(unittest.TestCase):
 
             with (
                 journal_caption_writes(partial(job_manager._journal_caption_write, job.id)),
-                patch("captions.write_bytes_atomic", die_on_the_second_write),
+                patch(
+                    "dataforge.modules.captions.files.write_bytes_atomic", die_on_the_second_write
+                ),
                 suppress(ProcessKilled),
             ):
                 run_set_captions_job(root, caption="Replaced.", overwrite=True)
@@ -444,7 +461,10 @@ class JobUndoTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=CAPTION):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=CAPTION,
+            ):
                 started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
                 job_id = started.json()["id"]
                 wait_for_job(job_id)

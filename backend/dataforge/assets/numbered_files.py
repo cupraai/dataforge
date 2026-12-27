@@ -9,9 +9,9 @@ from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from file_publish import unlink_quietly
-from file_write import publish_new_file
-from media_claims import ClaimActivity, MediaBusyError, claim
+from dataforge.assets.claims import ClaimActivity, MediaBusyError, claim
+from dataforge.platform.files.publish import unlink_quietly
+from dataforge.platform.files.write import publish_new_file
 
 NUMBER_WIDTH = 4
 

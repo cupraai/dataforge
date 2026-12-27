@@ -9,10 +9,21 @@ from unittest.mock import Mock, patch
 
 from PIL import ImageFont
 
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import run_ffmpeg
-from schemas import (
-    AudioEffects,
+from dataforge.assets.probe.video import StreamColor
+from dataforge.modules.editing.wire import AudioEffects
+from dataforge.modules.timeline.project import new_id, probe_source_file, source_from_info
+from dataforge.modules.timeline.render import (
+    GRAPH_FILE_NAME,
+    MAX_RENDER_DIMENSION,
+    audible_tracks,
+    build_frame,
+    build_render,
+    export_size,
+    placed_size,
+    render_title_image,
+    render_window,
+)
+from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
     VideoProjectExportSettings,
@@ -26,21 +37,10 @@ from schemas import (
     VideoProjectTransform,
     VideoProjectTransition,
 )
-from system_fonts import FontFace
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import run_ffmpeg
+from dataforge.platform.fonts import FontFace
 from testing_fixtures import TempMediaFolder, write_image, write_wav
-from video_edit import StreamColor
-from video_project import new_id, probe_source_file, source_from_info
-from video_project_render import (
-    GRAPH_FILE_NAME,
-    MAX_RENDER_DIMENSION,
-    audible_tracks,
-    build_frame,
-    build_render,
-    export_size,
-    placed_size,
-    render_title_image,
-    render_window,
-)
 
 RED = (220, 30, 30)
 BLUE = (30, 30, 220)
@@ -300,8 +300,8 @@ class TitleImageTests(unittest.TestCase):
             return ImageFont.load_default(size=size)
 
         with (
-            patch("video_project_render.find_face", return_value=face) as find,
-            patch("video_project_render.ImageFont.truetype", side_effect=truetype),
+            patch("dataforge.modules.timeline.render.find_face", return_value=face) as find,
+            patch("dataforge.modules.timeline.render.ImageFont.truetype", side_effect=truetype),
         ):
             render_title_image(VideoProjectTitle(text="Hi", font=chosen), 64, 48)
 
@@ -311,7 +311,7 @@ class TitleImageTests(unittest.TestCase):
     def test_a_font_this_machine_lacks_draws_like_the_default(self) -> None:
         missing = VideoProjectFont(family="Not Installed Anywhere", style="Regular")
 
-        with patch("video_project_render.find_face", return_value=None):
+        with patch("dataforge.modules.timeline.render.find_face", return_value=None):
             chosen = render_title_image(VideoProjectTitle(text="Hi", font=missing), 120, 60)
         default = render_title_image(VideoProjectTitle(text="Hi"), 120, 60)
 

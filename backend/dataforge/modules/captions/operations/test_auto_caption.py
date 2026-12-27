@@ -13,8 +13,11 @@ isolate_test_database()
 
 from PIL import Image
 
-from automation.audio import AUDIO_MAX_SECONDS
-from automation.auto_caption import (
+from dataforge.assets.constants import VIDEO_KEYFRAME_COUNT
+from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames
+from dataforge.engine.messages import auto_caption_failure_message
+from dataforge.modules.captions.model_media import load_media_images
+from dataforge.modules.captions.operations.auto_caption import (
     AUDIO_OBJECTIVE_SENTENCE,
     AUDIO_USER_SENTENCE,
     MOTION_OBJECTIVE_SENTENCE,
@@ -28,9 +31,7 @@ from automation.auto_caption import (
     run_auto_caption_job,
     validate_auto_caption_folder,
 )
-from automation.job_messages import auto_caption_failure_message
-from automation.llm import MAX_MODEL_ATTEMPTS, ModelSettings
-from automation.vision import VIDEO_KEYFRAME_COUNT, MediaFrames, load_media_images
+from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
 from testing_fixtures import (
     FakeChatClient,
     TempMediaFolder,
@@ -235,7 +236,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
             with patch(
-                "automation.auto_caption.complete_caption",
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ) as mock_complete:
                 result = run_auto_caption_job(root)
@@ -252,7 +253,9 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             broken.write_bytes(b"not an image")
             write_txt_caption(broken, "Draft.")
 
-            with patch("automation.auto_caption.complete_caption") as mock_complete:
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption"
+            ) as mock_complete:
                 result = run_auto_caption_job(root)
 
         self.assertEqual(result["stats"]["read_error"], 1)
@@ -267,7 +270,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 self.subTest(failures=failures),
                 TempMediaFolder() as root,
                 patch(
-                    "automation.auto_caption.complete_caption",
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
                     side_effect=[*failures, POLISHED_CAPTION],
                 ) as mock_complete,
             ):
@@ -289,7 +292,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             with patch(
-                "automation.auto_caption.complete_caption",
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value="short",
             ) as mock_complete:
                 caption, status, _message, audio_missing = process_media(
@@ -310,7 +313,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             with (
                 patch.dict(os.environ, {"DRAFT_CAPTION_THRESHOLD": "8"}),
                 patch(
-                    "automation.auto_caption.complete_caption",
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
                     return_value="A short caption.",
                 ) as mock_complete,
             ):
@@ -330,7 +333,9 @@ class AutoCaptionJobRunTests(unittest.TestCase):
 
             with (
                 patch.dict(os.environ, {"DRAFT_CAPTION_THRESHOLD": "4"}),
-                patch("automation.auto_caption.complete_caption") as mock_complete,
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption"
+                ) as mock_complete,
             ):
                 caption, status, _message, _audio_missing = process_media(
                     object(), media, SYSTEM_PROMPTS
@@ -347,7 +352,7 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             with patch(
-                "automation.auto_caption.complete_caption",
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=f" \n{POLISHED_CAPTION}\n\n ",
             ):
                 result = run_auto_caption_job(root)
@@ -369,7 +374,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 write_txt_caption(media, "Typed by hand meanwhile.")
                 return POLISHED_CAPTION
 
-            with patch("automation.auto_caption.complete_caption", side_effect=complete):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                side_effect=complete,
+            ):
                 result = run_auto_caption_job(root)
 
             self.assertEqual(
@@ -389,7 +397,10 @@ class AutoCaptionJobRunTests(unittest.TestCase):
                 caption.unlink()
                 return POLISHED_CAPTION
 
-            with patch("automation.auto_caption.complete_caption", side_effect=complete):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                side_effect=complete,
+            ):
                 result = run_auto_caption_job(root)
 
             self.assertFalse(caption.exists())
@@ -401,7 +412,8 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             media = write_media(root, "photo.png")
 
             with patch(
-                "automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=POLISHED_CAPTION,
             ) as mock_complete:
                 result = run_auto_caption_job(root)
 
@@ -466,7 +478,8 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             )
 
             with patch(
-                "automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=POLISHED_CAPTION,
             ) as mock_complete:
                 result = run_auto_caption_job(root)
 
@@ -527,7 +540,8 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
     def _run(self, root: Path, reply: str = IDEOGRAM_REPLY):
         write_sysprompt(root, "# Describe the scene.")
         with patch(
-            "automation.auto_caption.request_vision_text", return_value=reply
+            "dataforge.modules.captions.operations.auto_caption.request_vision_text",
+            return_value=reply,
         ) as mock_request:
             result = run_auto_caption_job(root, caption_format="ideogram")
         return result, mock_request
@@ -720,7 +734,8 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
 
             self.assertEqual(preview_auto_caption(root)["drafts"], 1)
             with patch(
-                "automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=POLISHED_CAPTION,
             ) as mock_complete:
                 run_auto_caption_job(root)
 
@@ -734,7 +749,10 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             media.with_suffix(".json").write_text('{"layout": []}', encoding="utf-8")
 
-            with patch("automation.auto_caption.get_draft_caption_threshold", return_value=5):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.get_draft_caption_threshold",
+                return_value=5,
+            ):
                 self.assertEqual(preview_auto_caption(root)["long_enough"], 1)
 
 
@@ -813,7 +831,10 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
 
     def _patched_frames(self):
         frames = MediaFrames(images=[Image.new("RGB", (64, 64), color="blue")])
-        return patch("automation.auto_caption.load_media_images", return_value=frames)
+        return patch(
+            "dataforge.modules.captions.operations.auto_caption.load_media_images",
+            return_value=frames,
+        )
 
     def test_audio_is_extracted_once_and_resent_on_every_retry(self) -> None:
         with TempMediaFolder() as root:
@@ -821,10 +842,14 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
             client = FakeChatClient("too short")
 
             with (
-                patch("automation.llm.create_openai_client", return_value=client),
+                patch(
+                    "dataforge.platform.model_server.client.create_openai_client",
+                    return_value=client,
+                ),
                 self._patched_frames(),
                 patch(
-                    "automation.auto_caption.extract_audio_wav", return_value=FAKE_WAV
+                    "dataforge.modules.captions.operations.auto_caption.extract_audio_wav",
+                    return_value=FAKE_WAV,
                 ) as extract,
             ):
                 result = run_auto_caption_job(root, caption_audio=True)
@@ -842,9 +867,15 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
             media = self._folder_with_clip(root)
 
             with (
-                patch("automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                    return_value=POLISHED_CAPTION,
+                ),
                 self._patched_frames(),
-                patch("automation.auto_caption.extract_audio_wav", return_value=None),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.extract_audio_wav",
+                    return_value=None,
+                ),
             ):
                 result = run_auto_caption_job(root, caption_audio=True)
 
@@ -862,8 +893,13 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
             write_txt_caption(write_media(root, "photo.png"), "Draft.")
 
             with (
-                patch("automation.auto_caption.complete_caption", return_value=POLISHED_CAPTION),
-                patch("automation.auto_caption.extract_audio_wav") as extract,
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                    return_value=POLISHED_CAPTION,
+                ),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
+                ) as extract,
             ):
                 result = run_auto_caption_job(root, caption_audio=True)
 
@@ -877,9 +913,14 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
             client = FakeChatClient(POLISHED_CAPTION)
 
             with (
-                patch("automation.llm.create_openai_client", return_value=client),
+                patch(
+                    "dataforge.platform.model_server.client.create_openai_client",
+                    return_value=client,
+                ),
                 self._patched_frames(),
-                patch("automation.auto_caption.extract_audio_wav") as extract,
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.extract_audio_wav"
+                ) as extract,
             ):
                 result = run_auto_caption_job(root)
 
@@ -895,9 +936,15 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
             client = FakeChatClient(POLISHED_CAPTION)
 
             with (
-                patch("automation.llm.create_openai_client", return_value=client),
+                patch(
+                    "dataforge.platform.model_server.client.create_openai_client",
+                    return_value=client,
+                ),
                 self._patched_frames(),
-                patch("automation.auto_caption.extract_audio_wav", return_value=FAKE_WAV),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.extract_audio_wav",
+                    return_value=FAKE_WAV,
+                ),
             ):
                 result = run_auto_caption_job(root, caption_audio=True)
 
@@ -910,7 +957,9 @@ class AutoCaptionAudioJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             self._folder_with_clip(root)
 
-            with patch("automation.auto_caption.ffmpeg_path", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.ffmpeg_path", return_value=None
+            ):
                 with self.assertRaises(ValueError) as caught:
                     validate_auto_caption_folder(root, caption_audio=True)
 

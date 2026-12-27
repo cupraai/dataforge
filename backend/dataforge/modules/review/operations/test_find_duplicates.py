@@ -9,15 +9,14 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.find_duplicates import (
+from dataforge.modules.captions.files import load_issue_summary
+from dataforge.modules.review.duplicates import duplicate_file_path, group_id_for
+from dataforge.modules.review.operations.find_duplicates import (
     _group_duplicates,
-    difference_hash,
-    hamming_distance,
     run_find_duplicates_job,
     validate_find_duplicates_folder,
 )
-from captions import load_issue_summary
-from duplicates import duplicate_file_path, group_id_for
+from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 from testing_fixtures import (
     TempMediaFolder,
     load_duplicate_finding,

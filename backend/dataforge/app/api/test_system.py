@@ -3,14 +3,14 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from automation.served_model import ServedModel
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.platform.model_server.served_model import ServedModel
 
 
 class SystemSpecsEndpointTests(unittest.TestCase):
-    @patch("routes.system.get_system_specs")
+    @patch("dataforge.app.api.system.get_system_specs")
     def test_returns_system_specs(self, get_specs_mock) -> None:
-        from system_specs import SystemSpecs
+        from dataforge.modules.system.specs import SystemSpecs
 
         get_specs_mock.return_value = SystemSpecs(
             cpu_name="Intel Core i7-12700K",
@@ -58,9 +58,9 @@ class SystemSpecsEndpointTests(unittest.TestCase):
 
 
 class SystemPerformanceEndpointTests(unittest.TestCase):
-    @patch("system_performance.gpu_details")
+    @patch("dataforge.modules.system.performance.gpu_details")
     def test_serves_the_machine_with_drives_and_per_core_load(self, details) -> None:
-        from system_performance import GpuDetails
+        from dataforge.modules.system.performance import GpuDetails
 
         details.return_value = GpuDetails()
 
@@ -79,9 +79,9 @@ class SystemPerformanceEndpointTests(unittest.TestCase):
 
 
 class VisionLlmInfoEndpointTests(unittest.TestCase):
-    @patch("routes.system.model_client")
-    @patch("routes.system.get_openai_base_url", return_value="http://127.0.0.1:8888/v1")
-    @patch("routes.system.get_openai_model", return_value="qwen38")
+    @patch("dataforge.app.api.system.model_client")
+    @patch("dataforge.app.api.system.get_openai_base_url", return_value="http://127.0.0.1:8888/v1")
+    @patch("dataforge.app.api.system.get_openai_model", return_value="qwen38")
     def test_returns_the_configured_and_served_model(self, _model, _base_url, _client) -> None:
         cases = (
             (ServedModel("Qwen3.8-27B.gguf", ("off", "low", "xhigh")), ["off", "low", "xhigh"]),
@@ -92,7 +92,7 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
         for served, choices in cases:
             with (
                 self.subTest(served=served),
-                patch("routes.system.read_served_model", return_value=served) as read,
+                patch("dataforge.app.api.system.read_served_model", return_value=served) as read,
             ):
                 response = client.get("/api/system/vision-llm")
 
@@ -113,7 +113,9 @@ class VisionLlmInfoEndpointTests(unittest.TestCase):
 
 class AboutEndpointTests(unittest.TestCase):
     def test_reports_the_version_and_where_ffmpeg_came_from(self) -> None:
-        with patch("about.locate_ffmpeg", return_value=("/opt/ffmpeg/bin/ffmpeg", "path")):
+        with patch(
+            "dataforge.app.about.locate_ffmpeg", return_value=("/opt/ffmpeg/bin/ffmpeg", "path")
+        ):
             body = client.get("/api/system/about").json()
 
         self.assertRegex(body["version"], r"^\d+\.\d+\.\d+")
@@ -124,7 +126,7 @@ class AboutEndpointTests(unittest.TestCase):
         self.assertTrue(body["watermark_image_path"])
 
     def test_says_so_when_ffmpeg_is_missing(self) -> None:
-        with patch("about.locate_ffmpeg", return_value=None):
+        with patch("dataforge.app.about.locate_ffmpeg", return_value=None):
             body = client.get("/api/system/about").json()
 
         self.assertIsNone(body["ffmpeg_path"])

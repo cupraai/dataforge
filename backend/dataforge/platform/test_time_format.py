@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from time_format import EPOCH_ISO, format_iso_timestamp, optional_iso_timestamp
+from dataforge.platform.time_format import EPOCH_ISO, format_iso_timestamp, optional_iso_timestamp
 
 
 class TimeFormatTests(unittest.TestCase):

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from schemas import SceneSensitivity
+from dataforge.assets.wire import SceneSensitivity
 
 #: Colors and layout survive; noise and grain do not.
 ANALYSIS_WIDTH = 64

@@ -6,42 +6,56 @@ import io
 import math
 import os
 import re
-import sys
 import tempfile
 import threading
 from collections.abc import Iterator
-from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import BinaryIO, Literal, get_args
 
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
-from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.strip_metadata import copy_webp_metadata, iter_webp_chunks, strip_file_metadata
-from constants import (
+from dataforge.assets.constants import (
     GIF_EXTENSION,
     VIDEO_EXTENSIONS,
     WATERMARK_DIR_NAME,
+    WEBP_EXTENSION,
+)
+from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.editing.constants import (
     WATERMARK_EXTENSIONS,
     WATERMARK_IMAGE_SCALES,
     WATERMARK_MARGIN_SCALE,
     WATERMARK_TEXT_SCALES,
-    WEBP_EXTENSION,
 )
-from db import get_db_path
-from ffmpeg_bin import ffmpeg_path, require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, FfmpegCancelled, ShouldCancel, run_ffmpeg
-from file_publish import publish_replacing, sweep_marker_leftovers, unlink_quietly
-from image_io import (
+from dataforge.modules.editing.operations.strip_metadata import (
+    copy_webp_metadata,
+    iter_webp_chunks,
+    strip_file_metadata,
+)
+from dataforge.modules.editing.wire import WatermarkImageInfo
+from dataforge.platform.db import get_db_path
+from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
+from dataforge.platform.ffmpeg.run import (
+    FFMPEG_QUIET_ARGS,
+    FfmpegCancelled,
+    ShouldCancel,
+    run_ffmpeg,
+)
+from dataforge.platform.files.publish import (
+    publish_replacing,
+    sweep_marker_leftovers,
+    unlink_quietly,
+)
+from dataforge.platform.fonts import resolve_watermark_font
+from dataforge.platform.imaging.io import (
     ImageReadError,
     is_animated_webp,
     load_image_for_edit,
     save_image_preserving_format,
 )
-from image_metadata import read_image_metadata
-from schemas import WatermarkImageInfo
+from dataforge.platform.imaging.metadata import read_image_metadata
 
 WatermarkSizeName = Literal["small", "medium", "large"]
 WatermarkOpacity = Literal[25, 50, 75, 100]
@@ -109,21 +123,6 @@ _watermark_image_lock = threading.Lock()
 #: libwebp's 0-100 scale for a lossy source; a batch job over copies can afford a high one.
 WATERMARK_WEBP_QUALITY = 90
 
-_WINDOWS_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-
-FONT_CANDIDATES: tuple[str, ...] = (
-    *(
-        (str(_WINDOWS_FONTS / "segoeui.ttf"), str(_WINDOWS_FONTS / "arial.ttf"))
-        if sys.platform == "win32"
-        else ()
-    ),
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    "/System/Library/Fonts/Supplemental/Arial.ttf",
-    "/Library/Fonts/Arial.ttf",
-    "/System/Library/Fonts/Helvetica.ttc",
-)
 
 FONT_MISSING_MESSAGE = (
     "No usable system font was found for the watermark text. "
@@ -169,15 +168,6 @@ class FrameLayer:
 
 def list_watermark_files(folder: Path) -> list[Path]:
     return list_folder_media(folder, WATERMARK_EXTENSIONS, order="mtime")
-
-
-def resolve_watermark_font() -> Path | None:
-    for candidate in FONT_CANDIDATES:
-        path = Path(candidate)
-        with suppress(OSError):
-            if path.is_file():
-                return path
-    return None
 
 
 def watermark_image_path() -> Path:

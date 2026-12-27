@@ -6,9 +6,9 @@ isolate_test_database()
 
 import unittest
 
-from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from folder_instructions import find_instruction_file
-from sysprompt import load_sysprompt
+from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
+from dataforge.modules.captions.instructions import find_instruction_file
+from dataforge.modules.captions.sysprompt import load_sysprompt
 from testing_fixtures import TempMediaFolder, write_sysprompt
 
 

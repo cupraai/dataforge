@@ -13,9 +13,15 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from unittest.mock import patch
 
-import edit_sidecars
-from media_claims import claim
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, ImageEditSpec, VideoEditSpec
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.claims import claim
+from dataforge.modules.editing.wire import (
+    AutoAdjust,
+    ColorAdjust,
+    EditCropRect,
+    ImageEditSpec,
+    VideoEditSpec,
+)
 from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
@@ -39,8 +45,8 @@ def _publish(media: Path, data: bytes, spec: ImageEditSpec | VideoEditSpec) -> N
 def _killed_at_the_publish() -> Generator[None]:
     """Dies as the file would move into place; ``finally`` cleanups do not run in a real kill."""
     with (
-        patch("edit_sidecars.publish_replacing", side_effect=ProcessKilled),
-        patch("edit_sidecars.unlink_quietly"),
+        patch("dataforge.assets.edit_state.publish_replacing", side_effect=ProcessKilled),
+        patch("dataforge.assets.edit_state.unlink_quietly"),
         suppress(ProcessKilled),
     ):
         yield
@@ -118,13 +124,17 @@ class EditRecordTests(unittest.TestCase):
     def test_a_failed_publish_rolls_back_the_spec(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
+            with patch(
+                "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("denied")
+            ):
                 with self.assertRaises(OSError):
                     _publish(media, b"first", ImageEditSpec(rotate=90))
             self.assertFalse(edit_sidecars.edit_spec_path(media).exists())
 
             _publish(media, b"first", ImageEditSpec(rotate=90))
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")):
+            with patch(
+                "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("denied")
+            ):
                 with self.assertRaises(OSError):
                     _publish(media, b"second", ImageEditSpec(rotate=180))
             self.assertEqual(
@@ -199,7 +209,7 @@ class BeginEditTests(unittest.TestCase):
 
             with (
                 claim([media], "render"),
-                patch("edit_sidecars.shutil.copy2", side_effect=OSError("disk full")),
+                patch("dataforge.assets.edit_state.shutil.copy2", side_effect=OSError("disk full")),
                 self.assertRaises(OSError),
             ):
                 edit_sidecars.begin_edit(media)
@@ -239,7 +249,7 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("edit_sidecars.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
                 with claim([media], "render"):
                     start = edit_sidecars.begin_edit(media)
 
@@ -252,7 +262,7 @@ class ExternalReplacementTests(unittest.TestCase):
             media = self._edited(root)
             _replace_externally(media, b"replacement")
 
-            with patch("edit_sidecars.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.edit_state.delete_path", lambda path: path.unlink()):
                 with claim([media], "render"):
                     reverted = edit_sidecars.restore_backup(media)
 
@@ -425,7 +435,9 @@ class RestoreBackupTests(unittest.TestCase):
 
             with (
                 claim([media], "render"),
-                patch("edit_sidecars.publish_replacing", side_effect=OSError("denied")),
+                patch(
+                    "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("denied")
+                ),
                 self.assertRaises(OSError),
             ):
                 edit_sidecars.restore_backup(media)

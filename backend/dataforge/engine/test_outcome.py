@@ -1,15 +1,15 @@
 import unittest
 from typing import get_args
 
-from automation.job_outcome import (
+from dataforge.engine.constants import JOB_TYPE_LABELS
+from dataforge.engine.outcome import (
     completion_notification,
     effective_status,
     finished_cleanly,
     job_response,
     warning_message,
 )
-from constants import JOB_TYPE_LABELS
-from schemas import JobType
+from dataforge.engine.wire import JobType
 
 
 def snapshot(**overrides: object) -> dict[str, object]:

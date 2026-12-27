@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from db import get_connection
+from dataforge.platform.db import get_connection
 
 #: Older rows are dropped on write.
 MAX_NOTIFICATIONS = 50

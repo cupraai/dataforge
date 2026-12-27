@@ -4,8 +4,8 @@ import io
 import unittest
 from urllib.parse import quote
 
-from constants import SYSPROMPT_FILENAME
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import SYSPROMPT_FILENAME
 from testing_fixtures import TempMediaFolder, make_png_bytes, write_media
 
 

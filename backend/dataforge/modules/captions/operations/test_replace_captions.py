@@ -8,7 +8,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.replace_captions import (
+from dataforge.modules.captions.operations.replace_captions import (
     PatternTooSlowError,
     build_caption_replacer,
     preview_caption_replacements,
@@ -299,7 +299,10 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "a dog")
 
-            with patch("captions.write_bytes_atomic", side_effect=OSError("disk full")):
+            with patch(
+                "dataforge.modules.captions.files.write_bytes_atomic",
+                side_effect=OSError("disk full"),
+            ):
                 result = run_replace_captions_job(root, search="dog", replacement="cat")
 
             self.assertEqual(result["stats"]["write_error"], 1)
@@ -339,7 +342,7 @@ SLOW_PATTERN = r"^(a|aa)+$"
 SLOW_CAPTION = "a" * 40 + "!"
 
 
-@patch("automation.replace_captions.CAPTION_REGEX_TIMEOUT_SECONDS", 0.1)
+@patch("dataforge.modules.captions.operations.replace_captions.CAPTION_REGEX_TIMEOUT_SECONDS", 0.1)
 class SlowPatternTests(unittest.TestCase):
     """A valid pattern can backtrack for minutes."""
 

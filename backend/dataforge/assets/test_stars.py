@@ -15,21 +15,26 @@ from testing_fixtures import (
 
 isolate_test_database()
 
-import starred_contents
-from constants import STARRED_VIEW_KEY
-from db import get_connection
-from folder_contents import build_folder_changes, build_folder_response
-from folder_fingerprint import clear_remembered_signatures_for_tests
-from gallery_display_settings import (
+from dataforge.app.api._test_client import client
+from dataforge.assets.delete import delete_media_with_sidecars
+from dataforge.assets.rename import rename_media_file
+from dataforge.assets.stars import (
+    folder_star_times,
+    set_star_times,
+    starred_at_text,
+    starred_us_from_text,
+)
+from dataforge.assets.transfer import transfer_media_with_sidecars
+from dataforge.library import starred as starred_contents
+from dataforge.library.constants import STARRED_VIEW_KEY
+from dataforge.library.contents import build_folder_changes, build_folder_response
+from dataforge.library.display_settings import (
     get_gallery_display_settings,
     update_gallery_display_settings,
 )
-from media_delete import delete_media_with_sidecars
-from media_rename import rename_media_file
-from media_stars import folder_star_times, set_star_times, starred_at_text, starred_us_from_text
-from media_transfer import transfer_media_with_sidecars
-from routes._test_client import client
-from starred_contents import build_starred_response
+from dataforge.library.fingerprint import clear_remembered_signatures_for_tests
+from dataforge.library.starred import build_starred_response
+from dataforge.platform.db import get_connection
 
 STARRED_US = 1_765_000_000_123_456
 STARRED_AT = starred_at_text(STARRED_US)
@@ -217,7 +222,7 @@ class StarRouteTests(StarTestCase):
             model = write_safetensors(root, "model.safetensors")
             missing = root / "missing.png"
 
-            with patch("routes.stars.events.publish") as publish:
+            with patch("dataforge.app.api.stars.events.publish") as publish:
                 response = client.post(
                     "/api/stars",
                     json={
@@ -281,7 +286,7 @@ class StarredViewSettingsTests(unittest.TestCase):
     def test_starred_contents_preserves_unmounted_posix_drives_and_prunes_mounted_missing(
         self,
     ) -> None:
-        from media_stars import all_star_rows, set_star_times
+        from dataforge.assets.stars import all_star_rows, set_star_times
 
         def clear_stars() -> None:
             rows = all_star_rows()
@@ -300,11 +305,11 @@ class StarredViewSettingsTests(unittest.TestCase):
             with (
                 self.subTest(platform=platform_name, path=str(folder_path)),
                 patch.object(sys, "platform", platform_name),
-                patch("starred_contents.os.name", "posix"),
-                patch("starred_contents.os.path.ismount", return_value=False),
+                patch("dataforge.library.starred.os.name", "posix"),
+                patch("dataforge.library.starred.os.path.ismount", return_value=False),
                 patch.object(PurePosixPath, "exists", create=True, return_value=False),
                 patch(
-                    "starred_contents.Path",
+                    "dataforge.library.starred.Path",
                     side_effect=lambda raw: Mock(exists=lambda: str(raw) == "/"),
                 ),
             ):
@@ -313,14 +318,14 @@ class StarredViewSettingsTests(unittest.TestCase):
 
         with (
             patch.object(sys, "platform", "darwin"),
-            patch("starred_contents.os.name", "posix"),
+            patch("dataforge.library.starred.os.name", "posix"),
             patch(
-                "starred_contents.os.path.ismount",
+                "dataforge.library.starred.os.path.ismount",
                 side_effect=lambda p: str(p) == "/Volumes/External",
             ),
             patch.object(PurePosixPath, "exists", create=True, return_value=False),
             patch(
-                "starred_contents.Path",
+                "dataforge.library.starred.Path",
                 side_effect=lambda raw: Mock(exists=lambda: str(raw) == "/"),
             ),
         ):
@@ -331,7 +336,7 @@ class StarredViewSettingsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             missing = root / "unmounted_sub" / "photo.png"
             set_star_times({missing: 1_700_000_000_000_000})
-            with patch("starred_contents._folder_is_gone", return_value=False):
+            with patch("dataforge.library.starred._folder_is_gone", return_value=False):
                 response = starred_contents.build_starred_response()
             self.assertEqual(response.unavailable_count, 1)
             self.assertEqual(len(all_star_rows()), 1)

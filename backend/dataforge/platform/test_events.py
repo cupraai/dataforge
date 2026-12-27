@@ -6,16 +6,16 @@ from contextlib import asynccontextmanager
 from typing import cast
 from unittest.mock import patch
 
-import events
-from external._test_trainers import fake_trainer, trainers_replaced
-from external.trainer_port import TrainerSnapshot
-from external_jobs_feed import (
+from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
+from dataforge.modules.training.feed import (
     observe_external_jobs,
     read_external_jobs,
     reset_external_jobs_for_tests,
     run_external_jobs_feed,
 )
-from schemas import ExternalJobResponse, ExternalTrainer
+from dataforge.modules.training.port import TrainerSnapshot
+from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
+from dataforge.platform import events
 
 
 class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
@@ -121,7 +121,7 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
         with (
             events.subscribe() as subscriber,
             trainers_replaced(fake_trainer("ai_toolkit")),
-            patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0.01),
+            patch("dataforge.modules.training.feed.POLL_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
                 event = await subscriber.next_event(2.0)
@@ -136,7 +136,7 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
         trainer = fake_trainer("ai_toolkit")
         with (
             trainers_replaced(trainer),
-            patch("external_jobs_feed.IDLE_INTERVAL_SECONDS", 0.01),
+            patch("dataforge.modules.training.feed.IDLE_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
                 await asyncio.sleep(0.1)
@@ -206,7 +206,10 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_stale_snapshot_is_read_again(self) -> None:
         trainer = fake_trainer("ai_toolkit")
-        with trainers_replaced(trainer), patch("external_jobs_feed.POLL_INTERVAL_SECONDS", 0):
+        with (
+            trainers_replaced(trainer),
+            patch("dataforge.modules.training.feed.POLL_INTERVAL_SECONDS", 0),
+        ):
             read_external_jobs()
             read_external_jobs()
 

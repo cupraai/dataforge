@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image
 
-import color_adjust
-from color_adjust import (
+from dataforge.modules.editing.color import adjust as color_adjust
+from dataforge.modules.editing.color.adjust import (
     GLOBAL_TOOLS,
     LUMA,
     adjust_lut,
@@ -19,8 +19,8 @@ from color_adjust import (
     tone_curve,
     write_cube,
 )
-from constants import STYLE_PRESETS
-from schemas import ColorAdjust, StyleEffect
+from dataforge.modules.editing.constants import STYLE_PRESETS
+from dataforge.modules.editing.wire import ColorAdjust, StyleEffect
 
 MID_GREY = np.array([0.5, 0.5, 0.5])
 LIGHT_GREY = np.array([0.9, 0.9, 0.9])

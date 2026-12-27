@@ -7,9 +7,9 @@ import unittest
 from collections.abc import Generator
 from pathlib import Path
 
-from automation.jobs_store import get_job as get_job_from_store
-from automation.jobs_store import get_latest_job_for_folder, init_jobs_table, save_job
-from db import close_all_connections
+from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.engine.store import get_latest_job_for_folder, init_jobs_table, save_job
+from dataforge.platform.db import close_all_connections
 from testing_fixtures import isolate_test_database
 
 isolate_test_database()

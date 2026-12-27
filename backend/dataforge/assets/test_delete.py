@@ -9,17 +9,22 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from candidate_pairing import candidate_sidecar_path
-from captions import issue_file_path
-from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from file_trash import delete_path, restore_from_trash
-from media_delete import (
+from dataforge.assets.candidate_pairing import candidate_sidecar_path
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
+from dataforge.assets.delete import (
     MediaReappearedError,
     delete_leftovers,
     delete_media_with_sidecars,
     restore_media_with_sidecars,
 )
-from media_stars import folder_star_times, set_star_times, starred_at_text, starred_us_from_text
+from dataforge.assets.stars import (
+    folder_star_times,
+    set_star_times,
+    starred_at_text,
+    starred_us_from_text,
+)
+from dataforge.modules.captions.files import issue_file_path
+from dataforge.platform.files.trash import delete_path, restore_from_trash
 from testing_fixtures import (
     TempMediaFolder,
     private_trash,
@@ -54,7 +59,10 @@ class DeletePathTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with private_trash(), patch("file_trash._send_to_recycle_bin") as recycle:
+            with (
+                private_trash(),
+                patch("dataforge.platform.files.trash._send_to_recycle_bin") as recycle,
+            ):
                 delete_path(media)
 
             recycle.assert_called_once_with(media)
@@ -72,7 +80,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             issue = issue_file_path(media)
             issue.write_text('{"issues":[]}', encoding="utf-8")
 
-            with patch("media_delete.delete_path") as mock_delete:
+            with patch("dataforge.assets.delete.delete_path") as mock_delete:
                 result = delete_media_with_sidecars(media)
 
             deleted_paths = [call.args[0] for call in mock_delete.call_args_list]
@@ -96,7 +104,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
 
             with patch(
-                "media_delete.delete_path",
+                "dataforge.assets.delete.delete_path",
                 side_effect=OSError("access denied"),
             ):
                 with self.assertRaises(OSError) as ctx:
@@ -110,7 +118,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "caption")
 
-            with patch("media_delete.delete_path", side_effect=_fail_txt_only):
+            with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
                 result = delete_media_with_sidecars(media)
 
             self.assertEqual(result["deleted"], ["sunset.png"])
@@ -120,10 +128,10 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
             caption = write_txt_caption(media, "caption")
-            with patch("media_delete.delete_path", side_effect=_fail_txt_only):
+            with patch("dataforge.assets.delete.delete_path", side_effect=_fail_txt_only):
                 delete_media_with_sidecars(media)
 
-            with patch("media_delete.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
                 result = delete_leftovers(media, [caption])
 
             self.assertEqual(result["deleted"], ["sunset.txt"])
@@ -154,7 +162,7 @@ class DeleteMediaWithSidecarsTests(unittest.TestCase):
             stale = root / "sunset.png.edit-stale"
             stale.write_bytes(b"previous")
 
-            with patch("media_delete.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
                 delete_media_with_sidecars(media)
 
             self.assertFalse(stale.exists())

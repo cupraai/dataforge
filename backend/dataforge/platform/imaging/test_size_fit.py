@@ -4,8 +4,8 @@ import unittest
 
 from pydantic import ValidationError
 
-from schemas import ResizeMode, SizeFit
-from size_fit import cover_size, fitted_size
+from dataforge.platform.imaging.size_fit import cover_size, fitted_size
+from dataforge.platform.wire import ResizeMode, SizeFit
 
 #: Shared with the frontend's sizeFit.test.ts: both ports must land on the same sizes.
 CASES: tuple[tuple[tuple[int, int], float, int, ResizeMode, bool, tuple[int, int] | None], ...] = (

@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, Literal
 
-from caption_cache import cached_by_stat
-from constants import SAFETENSORS_MAX_HEADER_BYTES
-from schemas import ModelKind
+from dataforge.assets.stat_cache import cached_by_stat
+from dataforge.modules.models.constants import SAFETENSORS_MAX_HEADER_BYTES
+from dataforge.modules.models.wire import ModelKind
 
 __all__ = ["ModelInfo", "SafetensorsHeaderError", "model_info", "read_model_info"]
 

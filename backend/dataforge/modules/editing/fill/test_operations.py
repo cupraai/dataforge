@@ -16,20 +16,32 @@ from unittest.mock import patch
 import httpx
 from PIL import Image
 
-import edit_sidecars
-import image_edit
-import image_fill_jobs
-from app_settings import update_app_settings
-from image_fill import FillUnavailableError, file_digest, load_result, save_result
-from image_fill_jobs import (
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.modules.editing import image as image_edit
+from dataforge.modules.editing.fill import operations as image_fill_jobs
+from dataforge.modules.editing.fill.chain import (
+    FillUnavailableError,
+    file_digest,
+    load_result,
+    save_result,
+)
+from dataforge.modules.editing.fill.operations import (
     FillInProgressError,
     cancel_fill_operation,
     get_fill_operation,
     start_fill,
 )
-from image_fill_workflow import DEFAULT_FILL_INSTRUCTION
-from schemas import AppSettingsUpdate, FillBox, ImageEditSpec, ImageFillRequest
-from test_image_fill import ResultsFolder, make_fill, mask_png, painted, solid_asset
+from dataforge.modules.editing.fill.test_chain import (
+    ResultsFolder,
+    make_fill,
+    mask_png,
+    painted,
+    solid_asset,
+)
+from dataforge.modules.editing.fill.workflow import DEFAULT_FILL_INSTRUCTION
+from dataforge.modules.editing.wire import FillBox, ImageEditSpec, ImageFillRequest
+from dataforge.platform.settings import update_app_settings
+from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import TempMediaFolder, forget_saved_settings, mock_comfy_client
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -135,14 +147,14 @@ class FillJobCase(ResultsFolder):
         # For the whole test: the worker opens its client after start_fill returns.
         self.comfy_handler: Callable[[httpx.Request], httpx.Response] = refused
         comfy = patch(
-            "image_fill_jobs.open_comfy_client",
+            "dataforge.modules.editing.fill.operations.open_comfy_client",
             lambda _timeout: mock_comfy_client(lambda request: self.comfy_handler(request)),
         )
         comfy.start()
         self.addCleanup(comfy.stop)
         with image_fill_jobs._lock:
             image_fill_jobs._operations.clear()
-        poll = patch("external.comfy_execution.COMFY_POLL_INTERVAL_SECONDS", 0.01)
+        poll = patch("dataforge.platform.comfy.execution.COMFY_POLL_INTERVAL_SECONDS", 0.01)
         poll.start()
         self.addCleanup(poll.stop)
         self.folder = TempMediaFolder()
@@ -338,7 +350,9 @@ class FailureTests(FillJobCase):
     def test_a_timeout_stops_the_prompt_and_fails(self) -> None:
         fake = FakeComfy(polls=10_000)
 
-        with patch("image_fill_jobs.get_comfy_image_timeout", return_value=0.05):
+        with patch(
+            "dataforge.modules.editing.fill.operations.get_comfy_image_timeout", return_value=0.05
+        ):
             operation = self.run_fill(fake)
 
         self.assertEqual(operation.status, "failed")
@@ -422,7 +436,7 @@ class CancelTests(FillJobCase):
         self.assertEqual((fake.interrupted, fake.deleted), ([], []))
 
     def test_cancel_while_waiting_for_the_gpu_queues_nothing(self) -> None:
-        from external import comfy_execution
+        from dataforge.platform.comfy import execution as comfy_execution
 
         fake = FakeComfy()
         self.comfy_handler = fake.handler

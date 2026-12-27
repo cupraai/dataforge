@@ -10,21 +10,21 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from automation.split_video import (
+from dataforge.assets.probe.video_frames import VideoFrames, parse_video_frames
+from dataforge.engine.wire import VideoFrameRate
+from dataforge.modules.editing.constants import CLIPS_DIR_NAME, VIDEO_FRAME_RATES
+from dataforge.modules.editing.operations.split_video import (
     ClipPiece,
-    VideoFrames,
     build_clip_command,
     clip_stem,
     earlier_clips,
     interval_cuts,
-    parse_video_frames,
     plan_pieces,
     run_split_video_job,
     validate_split_video_folder,
 )
-from constants import CLIPS_DIR_NAME, VIDEO_FRAME_RATES
-from ffmpeg_bin import ffmpeg_path
-from schemas import SplitVideoJobSettings, VideoFrameRate
+from dataforge.modules.editing.wire import SplitVideoJobSettings
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import TempMediaFolder, claimed_elsewhere, write_image
 
 

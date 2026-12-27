@@ -16,15 +16,16 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-import quality_metrics as qm
-from constants import (
-    GIF_EXTENSION,
-    QUALITY_CHECK_LABELS,
-    TRAINER_IMAGE_EXTENSIONS,
-    WEBP_EXTENSION,
+from dataforge.assets.constants import GIF_EXTENSION, WEBP_EXTENSION
+from dataforge.modules.review import quality_metrics as qm
+from dataforge.modules.review.constants import QUALITY_CHECK_LABELS, TRAINER_IMAGE_EXTENSIONS
+from dataforge.modules.review.quality_video import (
+    MAX_PLAUSIBLE_FPS,
+    OpenCvClip,
+    Timeline,
+    VideoProbe,
 )
-from quality_video import MAX_PLAUSIBLE_FPS, OpenCvClip, Timeline, VideoProbe
-from schemas import QualityCheck, QualityFinding, QualitySeverity
+from dataforge.modules.review.wire import QualityCheck, QualityFinding, QualitySeverity
 
 #: Below this share of the target side a file teaches little detail.
 LOW_RESOLUTION_ERROR = 0.5

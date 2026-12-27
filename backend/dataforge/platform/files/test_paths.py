@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
-from path_resolve import (
+from dataforge.platform.files.paths import (
     is_plain_filename,
     is_unc_path,
     is_windows_reserved_name,

@@ -5,17 +5,17 @@ from __future__ import annotations
 import platform
 import tomllib
 from functools import cache
-from pathlib import Path
 
-from automation.watermark import watermark_image_path
-from comfy_settings import get_comfy_workflows_dir
-from db import get_db_path
-from env_file import loaded_env_file
-from ffmpeg_bin import locate_ffmpeg
-from schemas import AboutResponse
-from thumbnails import get_thumbnail_cache_dir
+from dataforge.app.wire import AboutResponse
+from dataforge.assets.media_cache import get_thumbnail_cache_dir
+from dataforge.modules.editing.operations.watermark import watermark_image_path
+from dataforge.platform.comfy.settings import get_comfy_workflows_dir
+from dataforge.platform.data_dir import BACKEND_ROOT
+from dataforge.platform.db import get_db_path
+from dataforge.platform.env_file import loaded_env_file
+from dataforge.platform.ffmpeg.binary import locate_ffmpeg
 
-PYPROJECT = Path(__file__).resolve().parent / "pyproject.toml"
+PYPROJECT = BACKEND_ROOT / "pyproject.toml"
 
 
 @cache

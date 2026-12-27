@@ -17,10 +17,13 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-import edit_sidecars
-import image_edit
-import image_fill
-from image_fill import (
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.companions import media_group_paths
+from dataforge.assets.rename import rename_media_file
+from dataforge.assets.transfer import transfer_media_with_sidecars
+from dataforge.modules.editing import image as image_edit
+from dataforge.modules.editing.fill import chain as image_fill
+from dataforge.modules.editing.fill.chain import (
     FillAsset,
     FillMaskError,
     FillOutputError,
@@ -39,10 +42,7 @@ from image_fill import (
     save_result,
     sweep_results,
 )
-from media_group import media_group_paths
-from media_rename import rename_media_file
-from media_transfer import transfer_media_with_sidecars
-from schemas import FillBox, ImageEditSpec, ImageFill
+from dataforge.modules.editing.wire import FillBox, ImageEditSpec, ImageFill
 from testing_fixtures import TempMediaFolder, write_image, write_jpeg
 
 GREY = (128, 128, 128)
@@ -397,7 +397,9 @@ class ApplyWithFillsTests(ResultsFolder):
             save_result(media, asset)
 
             # Any ComfyUI request would go through this; Apply must never make one.
-            with patch("external.comfy_client.httpx.Client", side_effect=AssertionError("comfy")):
+            with patch(
+                "dataforge.platform.comfy.client.httpx.Client", side_effect=AssertionError("comfy")
+            ):
                 image_edit.apply_image_edit(media, ImageEditSpec(fills=[asset.fill], mirror_h=True))
                 with Image.open(media) as rendered:
                     self.assertEqual(rendered.convert("RGB").getpixel((39, 5)), MAGENTA[:3])
@@ -451,7 +453,9 @@ class ApplyWithFillsTests(ResultsFolder):
             discard_result(media, first.fill.id)
             published = media.read_bytes()
 
-            with patch("edit_sidecars.publish_replacing", side_effect=OSError("disk full")):
+            with patch(
+                "dataforge.assets.edit_state.publish_replacing", side_effect=OSError("disk full")
+            ):
                 with self.assertRaises(OSError):
                     image_edit.apply_image_edit(media, ImageEditSpec(rotate=90))
 
@@ -570,7 +574,7 @@ class ApplyFillChainTests(unittest.TestCase):
             with zipfile.ZipFile(archive_path, "w") as zf:
                 for i in range(image_fill._MAX_ARCHIVE_ENTRIES + 5):
                     zf.writestr(f"e{i}.txt", b"x")
-            with self.assertLogs("image_fill", level="WARNING"):
+            with self.assertLogs("dataforge.modules.editing.fill.chain", level="WARNING"):
                 self.assertEqual(image_fill._read_archive(media), {})
 
             fid = "a" * 32
@@ -586,7 +590,7 @@ class ApplyFillChainTests(unittest.TestCase):
                 zf.writestr(f"{fid}/meta.json", meta)
                 zf.writestr(f"{fid}/generated.png", b"\x00" * (2 * 1024 * 1024))
                 zf.writestr(f"{fid}/blend.png", b"\x00" * 16)
-            with patch("image_fill._MAX_ARCHIVE_IMAGE_BYTES", 1024):
+            with patch("dataforge.modules.editing.fill.chain._MAX_ARCHIVE_IMAGE_BYTES", 1024):
                 self.assertEqual(image_fill._read_archive(media), {})
 
             buf = io.BytesIO()
@@ -596,7 +600,10 @@ class ApplyFillChainTests(unittest.TestCase):
                 zf.writestr(f"{fid}/meta.json", meta)
                 zf.writestr(f"{fid}/generated.png", png)
                 zf.writestr(f"{fid}/blend.png", png)
-            with patch("image_fill.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+            with patch(
+                "dataforge.modules.editing.fill.chain.Image.open",
+                side_effect=Image.DecompressionBombError("bomb"),
+            ):
                 self.assertEqual(image_fill._read_archive(media), {})
 
 

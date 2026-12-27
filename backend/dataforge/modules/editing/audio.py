@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from audio_effects import (
+from dataforge.assets.claims import claim
+from dataforge.assets.edit_state import read_spec, restore_backup, staged_edit
+from dataforge.assets.probe.audio_info import audio_duration
+from dataforge.modules.editing.audio_effects import (
+    FADE_CURVES,
     AudioProbe,
     audio_proxy,
     eq_filters,
@@ -13,21 +17,18 @@ from audio_effects import (
     needs_proxy,
     probe_audio,
 )
-from audio_info import audio_duration
-from audio_level import MEASURE_FILTER, audio_level_filters, parse_loudness
-from constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
-from edit_sidecars import (
-    read_spec,
-    restore_backup,
-    staged_edit,
+from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
+from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
+from dataforge.modules.editing.wire import AudioEditResponse, AudioEditSpec
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness
+from dataforge.platform.ffmpeg.run import (
+    FFMPEG_QUIET_ARGS,
+    ProgressCallback,
+    ShouldCancel,
+    run_ffmpeg,
 )
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, ProgressCallback, ShouldCancel, run_ffmpeg
-from media_claims import claim
-from schemas import AudioEditResponse, AudioEditSpec
-from time_format import format_iso_timestamp
-from video_edit import IDENTITY_EPSILON, atempo_chain
-from video_project_render import FADE_CURVES
+from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
 

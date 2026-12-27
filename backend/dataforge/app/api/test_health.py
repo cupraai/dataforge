@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from routes._test_client import client
+from dataforge.app.api._test_client import client
 
 
 class HealthEndpointTests(unittest.TestCase):

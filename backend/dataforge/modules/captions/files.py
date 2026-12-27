@@ -10,21 +10,27 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from api_errors import ConflictError
-from caption_cache import cached_by_stat
-from constants import (
+from dataforge.assets.claims import claim
+from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
-    CAPTION_CLAIM_WAIT_SECONDS,
     CAPTION_SIDECAR_EXTENSIONS,
-    ISSUE_FIX_SENTINELS,
     ISSUE_SIDECAR_SUFFIX,
-    MAX_ISSUE_FIXES,
-    MAX_RULE_FINDINGS,
     NON_CAPTION_JSON_SUFFIXES,
 )
-from file_write import write_bytes_atomic, write_text_atomic
-from media_claims import claim
-from schemas import CaptionReadError, CaptionSidecarExtension, CaptionStatus
+from dataforge.assets.stat_cache import cached_by_stat
+from dataforge.modules.captions.constants import (
+    CAPTION_CLAIM_WAIT_SECONDS,
+    ISSUE_FIX_SENTINELS,
+    MAX_ISSUE_FIXES,
+    MAX_RULE_FINDINGS,
+)
+from dataforge.modules.captions.wire import (
+    CaptionReadError,
+    CaptionSidecarExtension,
+    CaptionStatus,
+)
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.files.write import write_bytes_atomic, write_text_atomic
 
 
 class CaptionConflictError(ConflictError):

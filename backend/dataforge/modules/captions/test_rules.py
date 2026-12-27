@@ -6,14 +6,14 @@ isolate_test_database()
 
 import unittest
 
-from caption_rules import (
+from dataforge.modules.captions.constants import MAX_RULE_FINDINGS
+from dataforge.modules.captions.rules import (
     MAX_RULES_BYTES,
     STARTER_CAPTION_RULES,
     CaptionRuleChecker,
     cap_rule_findings,
     parse_caption_rules,
 )
-from constants import MAX_RULE_FINDINGS
 
 
 def _check(rules_text: str, caption: str) -> list[str]:

@@ -4,15 +4,15 @@ import json
 import unittest
 from urllib.parse import quote
 
-from automation_settings import (
+from dataforge.app.api._test_client import client
+from dataforge.app.operation_settings import (
     AUTOMATION_SETTINGS_KEY_PREFIX,
     JOB_SETTINGS_MODELS,
     remember_job_settings,
 )
-from db import get_connection
-from gallery_display_settings import GALLERY_DISPLAY_SETTINGS_KEY
-from routes._test_client import client
-from ui_settings import UI_SETTINGS_KEY
+from dataforge.app.ui_settings import UI_SETTINGS_KEY
+from dataforge.library.display_settings import GALLERY_DISPLAY_SETTINGS_KEY
+from dataforge.platform.db import get_connection
 
 
 class UiPreferencesEndpointTests(unittest.TestCase):

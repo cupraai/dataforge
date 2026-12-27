@@ -8,26 +8,27 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from automation.comfy_generator import (
+from dataforge.modules.captions.ideogram import ideogram_prompt_summary
+from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
+from dataforge.modules.generation.generator import (
     START_FILE_EXTENSIONS,
     name_prefix_for,
     refuse_staging_folder,
     validate_name_prefix,
 )
-from automation.showcase_sheet import SheetCell, SheetGrid
-from comfy_loras import describe_lora, label_compared_loras
-from constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
-from external.comfy_lora_chain import LoraRef, require_model_nodes
-from external.comfy_workflows import (
+from dataforge.modules.generation.loras import describe_lora, label_compared_loras
+from dataforge.modules.generation.showcase_sheet import SheetCell, SheetGrid
+from dataforge.modules.generation.wire import ComfyShowcaseItem, ComfyShowcaseJobSettings
+from dataforge.platform.comfy.lora_chain import LoraRef, require_model_nodes
+from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
     ComfyWorkflow,
     ComfyWorkflowError,
     load_comfy_workflow,
     resolve_custom_inputs,
 )
-from filesystem import normalize_user_path
-from ideogram_caption import ideogram_prompt_summary
-from schemas import ComfyInputValue, ComfyShowcaseItem, ComfyShowcaseJobSettings
+from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.wire import ComfyInputValue
 
 #: A label falls back to the prompt's first line, cut to this.
 LABEL_EXCERPT_LENGTH = 40

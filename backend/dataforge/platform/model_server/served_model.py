@@ -16,10 +16,10 @@ from typing import Any
 import httpx
 import openai
 
-from automation.llm import ModelSettings, model_client
-from chat_template import supported_thinking, template_thinking
-from openai_settings import get_openai_model
-from schemas import Thinking
+from dataforge.platform.model_server.chat_template import supported_thinking, template_thinking
+from dataforge.platform.model_server.client import ModelSettings, model_client
+from dataforge.platform.model_server.settings import get_openai_model
+from dataforge.platform.wire import Thinking
 
 logger = logging.getLogger(__name__)
 

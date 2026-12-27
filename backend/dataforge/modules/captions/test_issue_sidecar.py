@@ -7,7 +7,8 @@ isolate_test_database()
 import json
 import unittest
 
-from captions import (
+from dataforge.modules.captions.constants import MAX_ISSUE_FIXES, MAX_RULE_FINDINGS
+from dataforge.modules.captions.files import (
     IssueSummary,
     delete_issue_file,
     issue_file_path,
@@ -15,7 +16,6 @@ from captions import (
     normalize_issue_fixes,
     save_issue_findings,
 )
-from constants import MAX_ISSUE_FIXES, MAX_RULE_FINDINGS
 from testing_fixtures import TempMediaFolder, write_issue_sidecar, write_media
 
 

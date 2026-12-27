@@ -11,10 +11,10 @@ import unittest
 import zlib
 from unittest.mock import patch
 
-import comfy_metadata
-from caption_cache import clear_caption_cache_for_tests
-from comfy_metadata import _find_isobmff_box, _parse_png_text_chunks
-from media_dimensions import media_info
+from dataforge.assets.probe.dimensions import media_info
+from dataforge.assets.stat_cache import clear_caption_cache_for_tests
+from dataforge.modules.generation.prompts import metadata as comfy_metadata
+from dataforge.modules.generation.prompts.metadata import _find_isobmff_box, _parse_png_text_chunks
 from testing_fixtures import TempMediaFolder, make_png_bytes, png_chunk
 
 

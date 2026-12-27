@@ -14,21 +14,21 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from automation.job_runner import ShouldCancel
-from automation.watermark import resolve_watermark_font
-from constants import (
+from dataforge.assets.constants import MOTION_EXTENSIONS
+from dataforge.assets.numbered_files import next_number, publish_numbered, temporary_file
+from dataforge.assets.probe.video import probe_source
+from dataforge.engine.runner import ShouldCancel
+from dataforge.modules.generation.constants import (
     MAX_SHEET_CELL_SIDE,
     MAX_SHEET_FPS,
     MAX_SHEET_IMAGE_SIDE,
     MAX_SHEET_SECONDS,
     MAX_SHEET_VIDEO_SIDE,
-    MOTION_EXTENSIONS,
 )
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FFMPEG_QUIET_ARGS, run_ffmpeg
-from image_io import ImageReadError, displayed_size, load_image_for_edit
-from numbered_files import next_number, publish_numbered, temporary_file
-from video_edit import probe_source
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, run_ffmpeg
+from dataforge.platform.fonts import resolve_watermark_font
+from dataforge.platform.imaging.io import ImageReadError, displayed_size, load_image_for_edit
 
 BACKGROUND = (20, 20, 20)
 TEXT = (238, 238, 238)

@@ -8,7 +8,8 @@ isolate_test_database()
 
 import shutil
 
-from duplicates import (
+from dataforge.assets.scan import scan_folder
+from dataforge.modules.review.duplicates import (
     DuplicateFinding,
     delete_duplicate_file,
     duplicate_file_path,
@@ -16,7 +17,6 @@ from duplicates import (
     save_duplicate_finding,
     stale_duplicate_members,
 )
-from folder_scan import scan_folder
 from testing_fixtures import TempMediaFolder, load_duplicate_finding, write_media
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")

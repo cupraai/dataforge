@@ -7,18 +7,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from automation.job_runner import ProgressCallback, ShouldCancel
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from constants import MEDIA_EXTENSIONS
-from file_write import write_text_atomic
-from media_claims import claim, is_claimed
-from media_group import media_group_paths
-from media_rename import (
-    RENAME_TEMP_PREFIX,
-    check_rename_conflicts,
-    rename_media_group,
-)
-from path_resolve import is_plain_filename, resolve_path
+from dataforge.assets.claims import claim, is_claimed
+from dataforge.assets.companions import media_group_paths
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.rename import RENAME_TEMP_PREFIX, check_rename_conflicts, rename_media_group
+from dataforge.engine.runner import ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.platform.files.paths import is_plain_filename, resolve_path
+from dataforge.platform.files.write import write_text_atomic
 
 logger = logging.getLogger(__name__)
 

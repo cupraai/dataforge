@@ -1,15 +1,11 @@
 from fastapi import APIRouter, HTTPException, Query
 
-import job_workflows
-from automation.jobs import job_manager, workflow_job_step
-from automation.selection import resolve_selected_media
-from routes._helpers import job_response, resolve_folder
-from schemas import (
-    WorkflowRunRequest,
-    WorkflowRunResponse,
-    WorkflowSaveRequest,
-    WorkflowsResponse,
-)
+from dataforge.app.api.resolve import job_response, resolve_folder
+from dataforge.engine.manager import job_manager, workflow_job_step
+from dataforge.engine.scope import resolve_selected_media
+from dataforge.engine.wire import WorkflowRunResponse
+from dataforge.workflows import saved as job_workflows
+from dataforge.workflows.wire import WorkflowRunRequest, WorkflowSaveRequest, WorkflowsResponse
 
 router = APIRouter()
 

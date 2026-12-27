@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from edit_sidecars import backup_path_for, edit_spec_path
-from file_import import import_uploaded_files
-from image_edit import apply_image_edit
-from schemas import ImageEditSpec
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path
+from dataforge.assets.importing import import_uploaded_files
+from dataforge.modules.editing.image import apply_image_edit
+from dataforge.modules.editing.wire import ImageEditSpec
 from testing_fixtures import TempMediaFolder, write_image
 
 
@@ -28,7 +28,7 @@ class ImportWriteFailureTests(unittest.TestCase):
                 self.assertEqual(destination.read_bytes(), original)
                 target.write(source.read())
 
-            with patch("file_import.shutil.copyfileobj", side_effect=copy):
+            with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=copy):
                 result = import_uploaded_files(
                     root, [(destination.name, io.BytesIO(b"landscape"))], overwrite=True
                 )
@@ -62,7 +62,7 @@ class ImportWriteFailureTests(unittest.TestCase):
                 real_copy(source, target)
                 destination.write_bytes(original)
 
-            with patch("file_import.shutil.copyfileobj", side_effect=copy):
+            with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=copy):
                 result = import_uploaded_files(
                     root, [(destination.name, io.BytesIO(b"new landscape"))]
                 )
@@ -105,7 +105,7 @@ class ImportWriteFailureTests(unittest.TestCase):
                 target.write(b"partial")
                 raise OSError(errno.ENOSPC, "Disk is full")
 
-            with patch("file_import.shutil.copyfileobj", side_effect=fail_copy):
+            with patch("dataforge.assets.importing.shutil.copyfileobj", side_effect=fail_copy):
                 with self.assertRaises(OSError):
                     import_uploaded_files(
                         root, [(destination.name, io.BytesIO(b"new landscape"))], overwrite=True
@@ -133,7 +133,7 @@ class ImportOverEditedMediaTests(unittest.TestCase):
             caption = root / "photo.txt"
             caption.write_text("kept", encoding="utf-8")
 
-            with patch("file_import.delete_path", side_effect=_unlink):
+            with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
                 import_uploaded_files(
                     root, [("photo.png", io.BytesIO(_png_bytes((0, 255, 0))))], overwrite=True
                 )
@@ -153,7 +153,7 @@ class ImportOverEditedMediaTests(unittest.TestCase):
             apply_image_edit(media, ImageEditSpec(rotate=90))
             (root / "photo.txt").write_text("old", encoding="utf-8")
 
-            with patch("file_import.delete_path", side_effect=_unlink):
+            with patch("dataforge.assets.importing.delete_path", side_effect=_unlink):
                 import_uploaded_files(root, [("photo.txt", io.BytesIO(b"new"))], overwrite=True)
 
             self.assertTrue(backup_path_for(media).is_file())

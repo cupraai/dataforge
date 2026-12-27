@@ -5,12 +5,16 @@ from pathlib import Path
 
 import httpx
 
-from automation.comfy_process import _measure_video_candidate
-from automation.test_comfy_process import VideoWorkspace, run_with, video_handler
-from comfy_candidates import read_candidate_sidecar
-from external.comfy_client import ComfyError
-from external.comfy_execution import await_output
-from external.comfy_workflows import ComfyWorkflowError, parse_comfy_workflow
+from dataforge.modules.generation.candidates import read_candidate_sidecar
+from dataforge.modules.generation.operations.process import _measure_video_candidate
+from dataforge.modules.generation.operations.test_process import (
+    VideoWorkspace,
+    run_with,
+    video_handler,
+)
+from dataforge.platform.comfy.client import ComfyError
+from dataforge.platform.comfy.execution import await_output
+from dataforge.platform.comfy.workflows import ComfyWorkflowError, parse_comfy_workflow
 from testing_fixtures import mock_comfy_client, playable_video_bytes, write_gif
 
 

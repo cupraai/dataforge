@@ -5,10 +5,17 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from constants import VIDEO_PROJECT_CHECKPOINT_SECONDS, VIDEO_PROJECT_MAX_CHECKPOINTS
-from db import get_connection
-from schemas import VideoProject, VideoProjectVersionSummary
-from video_project import UNREADABLE_PROJECT_MESSAGE, project_duration, serialize_project
+from dataforge.modules.timeline.constants import (
+    VIDEO_PROJECT_CHECKPOINT_SECONDS,
+    VIDEO_PROJECT_MAX_CHECKPOINTS,
+)
+from dataforge.modules.timeline.project import (
+    UNREADABLE_PROJECT_MESSAGE,
+    project_duration,
+    serialize_project,
+)
+from dataforge.modules.timeline.wire import VideoProject, VideoProjectVersionSummary
+from dataforge.platform.db import get_connection
 
 _SUMMARY_COLUMNS = "id, created_at, label, revision, name, duration, clip_count"
 #: ISO timestamps sort lexicographically; rowid breaks ties inside the same microsecond.

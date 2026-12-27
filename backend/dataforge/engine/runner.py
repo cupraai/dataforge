@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from captions import CaptionTarget, caption_targets
-from media_claims import ClaimActivity, MediaBusyError, claim
+from dataforge.assets.claims import ClaimActivity, MediaBusyError, claim
 
 ProgressCallback = Callable[[str, str, int, int, dict[str, int]], None]
 ShouldCancel = Callable[[], bool]
@@ -107,35 +106,3 @@ def _process_claimed(
             return process(media_path)
     except MediaBusyError as exc:
         return FileOutcome.counted(BUSY, exc)
-
-
-def run_caption_job(
-    folder: Path,
-    media_files: list[Path],
-    *,
-    stats: dict[str, int],
-    process: Callable[[CaptionTarget], FileOutcome],
-    on_progress: ProgressCallback | None = None,
-    should_cancel: ShouldCancel | None = None,
-    processed_stat_keys: tuple[str, ...] | None = None,
-) -> dict[str, object]:
-    """:func:`run_media_job` once per caption, since same-stem media share one."""
-    targets = {target.primary: target for target in caption_targets(media_files)}
-    stats["total"] = len(targets)
-
-    def process_primary(primary: Path) -> FileOutcome:
-        target = targets[primary]
-        outcome = process(target)
-        if not target.shared_with:
-            return outcome
-        return replace(outcome, fields={**outcome.fields, "shared_with": target.shared_with})
-
-    return run_media_job(
-        folder,
-        list(targets),
-        stats=stats,
-        process=process_primary,
-        on_progress=on_progress,
-        should_cancel=should_cancel,
-        processed_stat_keys=processed_stat_keys,
-    )

@@ -14,14 +14,14 @@ from urllib.parse import quote
 
 from PIL import Image
 
-from automation.backup_captions import run_backup_captions_job
-from automation.jobs import JOB_SPECS, job_manager
-from automation.watermark import watermark_image_path
-from automation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
-from comfy_settings import get_comfy_workflows_dir
-from image_edit import apply_image_edit
-from routes._test_client import client
-from schemas import ImageEditSpec
+from dataforge.app.api._test_client import client
+from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
+from dataforge.engine.manager import JOB_SPECS, job_manager
+from dataforge.modules.captions.operations.backup_captions import run_backup_captions_job
+from dataforge.modules.editing.image import apply_image_edit
+from dataforge.modules.editing.operations.watermark import watermark_image_path
+from dataforge.modules.editing.wire import ImageEditSpec
+from dataforge.platform.comfy.settings import get_comfy_workflows_dir
 from testing_fixtures import (
     TempMediaFolder,
     forget_preferences,
@@ -464,7 +464,10 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
             before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in root.iterdir()}
             preferences = _stored_settings(root)
             with (
-                patch("automation.edit_captions.edit_caption", return_value=edited) as model,
+                patch(
+                    "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                    return_value=edited,
+                ) as model,
                 patch.object(job_manager, "queue_job") as queue,
             ):
                 response = _post(
@@ -499,7 +502,10 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
             first = _write_captioned_folder(root)
             second = write_media(root, "second.png")
             write_txt_caption(second, "A river.")
-            with patch("automation.edit_captions.edit_caption", return_value="A river.") as model:
+            with patch(
+                "dataforge.modules.captions.operations.edit_captions.edit_caption",
+                return_value="A river.",
+            ) as model:
                 response = _post(
                     "edit-captions/preview",
                     root,
@@ -533,7 +539,7 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
                 with (
                     self.subTest(reply=reply),
                     patch(
-                        "automation.edit_captions.edit_caption",
+                        "dataforge.modules.captions.operations.edit_captions.edit_caption",
                         return_value=reply,
                     ),
                 ):
@@ -552,7 +558,7 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
     def test_requires_an_instruction_and_handles_a_folder_without_captions(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
-            with patch("automation.edit_captions.edit_caption") as model:
+            with patch("dataforge.modules.captions.operations.edit_captions.edit_caption") as model:
                 self.assertEqual(_post("edit-captions/preview", root, {}).status_code, 400)
                 response = _post("edit-captions/preview", root, {"instruction": "Drop colours."})
                 self.assertEqual(response.status_code, 200, response.text)
@@ -624,7 +630,7 @@ class WatermarkImageEndpointTests(unittest.TestCase):
                 self.assertFalse(watermark_image_path().exists())
 
     def test_refuses_an_oversized_upload(self) -> None:
-        with patch("automation.watermark.MAX_WATERMARK_IMAGE_BYTES", 100):
+        with patch("dataforge.modules.editing.operations.watermark.MAX_WATERMARK_IMAGE_BYTES", 100):
             response = _upload_watermark(_png_bytes((200, 200)) + b"\0" * 200)
 
         self.assertEqual(response.status_code, 400)
@@ -652,7 +658,7 @@ class WatermarkImageEndpointTests(unittest.TestCase):
 
 class ComfyPresetsEndpointTests(unittest.TestCase):
     def test_lists_the_presets_on_disk(self) -> None:
-        with patch("routes.automation.probe_available", return_value=True):
+        with patch("dataforge.app.api.operations.probe_available", return_value=True):
             response = client.get("/api/automation/comfy-process/presets")
 
         self.assertEqual(response.status_code, 200)
@@ -671,7 +677,7 @@ class ComfyPresetsEndpointTests(unittest.TestCase):
         ):
             with (
                 self.subTest(available=available),
-                patch("routes.automation.probe_available", return_value=available),
+                patch("dataforge.app.api.operations.probe_available", return_value=available),
                 patch.dict(os.environ, {"COMFY_BASE_URL": configured}),
             ):
                 payload = client.get("/api/automation/comfy-process/presets").json()
@@ -794,7 +800,7 @@ class ComfyPresetMapEndpointTests(unittest.TestCase):
 
 class ComfyLogsEndpointTests(unittest.TestCase):
     def test_serves_the_tail_of_comfy_output(self) -> None:
-        with patch("routes.automation.read_log_lines", return_value=["Phase 3", "done"]):
+        with patch("dataforge.app.api.operations.read_log_lines", return_value=["Phase 3", "done"]):
             response = client.get("/api/automation/comfy-process/logs")
 
         self.assertEqual(response.status_code, 200)
@@ -805,7 +811,7 @@ class ComfyLogsEndpointTests(unittest.TestCase):
         for lines, available in ((None, False), ([], True)):
             with (
                 self.subTest(lines=lines),
-                patch("routes.automation.read_log_lines", return_value=lines),
+                patch("dataforge.app.api.operations.read_log_lines", return_value=lines),
             ):
                 response = client.get("/api/automation/comfy-process/logs")
 

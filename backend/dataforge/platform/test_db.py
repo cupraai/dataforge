@@ -10,7 +10,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-import db
+from dataforge.platform import db
 
 
 def _open_as(main_module: str | None, *, isolated: bool) -> None:

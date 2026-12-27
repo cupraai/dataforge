@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import sqlite3
 import tempfile
 import unittest
@@ -9,15 +13,15 @@ from unittest.mock import patch
 
 import httpx
 
-from app_settings import update_app_settings
-from external.ostris_training import (
+from dataforge.modules.training.ostris_history import (
     LOSS_METRIC_KEY,
     _is_local_training_folder,
     fetch_training_samples,
     list_training_samples,
     read_training_loss,
 )
-from schemas import AppSettingsUpdate
+from dataforge.platform.settings import update_app_settings
+from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings
 
 
@@ -100,9 +104,15 @@ class FetchTrainingSamplesTests(unittest.TestCase):
             samples_folder.mkdir(parents=True)
             (samples_folder / "1780000600000__000000500_0.jpg").write_bytes(b"")
             with (
-                patch("external.ostris_training.open_ostris_client"),
-                patch("external.ostris_training.fetch_ostris_training_folder", return_value=tmp),
-                patch("external.ostris_training.fetch_ostris_job_by_name", return_value=None),
+                patch("dataforge.modules.training.ostris_history.open_ostris_client"),
+                patch(
+                    "dataforge.modules.training.ostris_history.fetch_ostris_training_folder",
+                    return_value=tmp,
+                ),
+                patch(
+                    "dataforge.modules.training.ostris_history.fetch_ostris_job_by_name",
+                    return_value=None,
+                ),
             ):
                 response = fetch_training_samples("sample_train_v1")
 
@@ -114,7 +124,7 @@ class FetchTrainingSamplesTests(unittest.TestCase):
 
     def test_is_quiet_when_ai_toolkit_is_offline(self) -> None:
         with patch(
-            "external.ostris_training.open_ostris_client",
+            "dataforge.modules.training.ostris_history.open_ostris_client",
             side_effect=httpx.ConnectError("refused"),
         ):
             response = fetch_training_samples("sample_train_v1")

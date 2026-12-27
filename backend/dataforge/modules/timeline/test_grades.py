@@ -9,9 +9,9 @@ isolate_test_database()
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from routes import router
-from schemas import ColorAdjust
-from video_project_grades import delete_grade, list_grades, save_grade
+from dataforge.app.api.router import router
+from dataforge.modules.editing.wire import ColorAdjust
+from dataforge.modules.timeline.grades import delete_grade, list_grades, save_grade
 
 
 class GradeTests(unittest.TestCase):

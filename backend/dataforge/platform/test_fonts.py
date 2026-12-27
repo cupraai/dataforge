@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import system_fonts
-from system_fonts import clear_font_index, find_face, installed_families
+from dataforge.platform import fonts as system_fonts
+from dataforge.platform.fonts import clear_font_index, find_face, installed_families
 
 #: What each fake file would report, keyed by name; a ``.ttc`` lists one entry per face.
 FACES = {

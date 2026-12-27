@@ -3,10 +3,10 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from automation_settings import remember_job_settings
-from quality_findings import quality_file_path, save_quality_findings
-from routes._test_client import client
-from schemas import CheckQualityJobSettings, QualityFinding
+from dataforge.app.api._test_client import client
+from dataforge.app.operation_settings import remember_job_settings
+from dataforge.modules.review.quality_findings import quality_file_path, save_quality_findings
+from dataforge.modules.review.wire import CheckQualityJobSettings, QualityFinding
 from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
 
 SOFT = QualityFinding(check="soft", severity="warning", message="Soft at training size.")
@@ -97,7 +97,7 @@ class CheckQualityTests(unittest.TestCase):
             media = write_media(root, "fixed.png")
             flag(media)
 
-            with mock.patch("routes.quality.media_quality_findings", return_value=[]):
+            with mock.patch("dataforge.app.api.quality.media_quality_findings", return_value=[]):
                 response = client.post("/api/quality/check", json={"path": str(media)})
 
             self.assertEqual(response.status_code, 200, response.text)

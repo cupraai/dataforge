@@ -18,7 +18,7 @@ from jinja2.ext import Extension
 from jinja2.parser import Parser
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from schemas import Thinking
+from dataforge.platform.wire import Thinking
 
 logger = logging.getLogger(__name__)
 

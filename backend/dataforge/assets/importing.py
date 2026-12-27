@@ -8,17 +8,17 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO
 
-from captions import is_caption_sidecar_name
-from constants import (
+from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.companions import media_group_paths, shared_stem_paths
+from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     GALLERY_EXTENSIONS,
     IMPORT_EXTENSIONS,
     SIDECAR_EXTENSIONS,
     SYSPROMPT_FILENAME,
 )
-from file_trash import delete_path
-from media_claims import MediaBusyError, claim
-from media_group import media_group_paths, shared_stem_paths
+from dataforge.modules.captions.files import is_caption_sidecar_name
+from dataforge.platform.files.trash import delete_path
 
 logger = logging.getLogger(__name__)
 

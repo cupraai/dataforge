@@ -3,12 +3,12 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import httpx
 
-from external.comfy_client import ComfyError
-from external.comfy_execution import ComfyRunCancelled, await_output, request_stop
+from dataforge.platform.comfy.client import ComfyError
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, request_stop
 from testing_fixtures import mock_comfy_client
 
 

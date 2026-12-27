@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import httpx
 
-from comfy_loras import describe_lora, list_comfy_loras
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.modules.generation.loras import describe_lora, list_comfy_loras
 from testing_fixtures import mock_comfy_client
 
 
@@ -17,7 +17,10 @@ def _serving(names: list[str] | None, *, status: int = 200):
         spec = {"input": {"required": {"lora_name": ["COMBO", {"options": names}]}}}
         return httpx.Response(status, json={"LoraLoaderModelOnly": spec})
 
-    return patch("comfy_loras.open_comfy_client", lambda _timeout: mock_comfy_client(handler))
+    return patch(
+        "dataforge.modules.generation.loras.open_comfy_client",
+        lambda _timeout: mock_comfy_client(handler),
+    )
 
 
 class DescribeLoraTests(unittest.TestCase):
@@ -58,7 +61,10 @@ class ListComfyLorasTests(unittest.TestCase):
         def refuse(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("refused", request=request)
 
-        with patch("comfy_loras.open_comfy_client", lambda _timeout: mock_comfy_client(refuse)):
+        with patch(
+            "dataforge.modules.generation.loras.open_comfy_client",
+            lambda _timeout: mock_comfy_client(refuse),
+        ):
             response = client.get("/api/automation/comfy-showcase/loras")
 
         self.assertEqual(response.status_code, 200)

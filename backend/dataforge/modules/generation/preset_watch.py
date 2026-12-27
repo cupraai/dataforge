@@ -6,9 +6,9 @@ import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-import events
-from external.comfy_workflows import comfy_presets_fingerprint
-from schemas import ComfyPresetsEvent
+from dataforge.modules.generation.wire import ComfyPresetsEvent
+from dataforge.platform import events
+from dataforge.platform.comfy.workflows import comfy_presets_fingerprint
 
 logger = logging.getLogger(__name__)
 

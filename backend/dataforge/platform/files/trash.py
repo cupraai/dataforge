@@ -13,7 +13,7 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from windows_drives import drive_kind
+from dataforge.platform.files.windows_drives import drive_kind
 
 if sys.platform == "win32":
     import ctypes

@@ -15,7 +15,7 @@ from pathlib import Path
 from types import ModuleType
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
 RUN_CHECKS_PATH = SCRIPTS / "run_checks.py"
 NPM = str(Path("nodejs") / "npm.CMD")
@@ -483,7 +483,9 @@ class ProgressProtocolTests(RunChecksTestCase):
         self.assertEqual(counter.count, 1)
         [detail] = counter.details
         self.assertTrue(
-            detail.startswith("DeprecationWarning: unexpected (backend/test_run_checks.py:")
+            detail.startswith(
+                "DeprecationWarning: unexpected (backend/script_tests/test_run_checks.py:"
+            )
         )
         self.assertIn("Sample.test_unexpected)", detail)
 
@@ -685,7 +687,7 @@ class CoverageProtocolTests(RunChecksTestCase):
         script = (
             "import os, sys; sys.path.insert(0, sys.argv[1]); import run_tests; "
             "os.chdir(sys.argv[2]); sys.path.insert(0, sys.argv[2]); "
-            "collector = run_tests.start_coverage(); import constants; "
+            "collector = run_tests.start_coverage(); import dataforge.assets.constants; "
             "run_tests.write_coverage(collector)"
         )
         with tempfile.TemporaryDirectory() as raw:

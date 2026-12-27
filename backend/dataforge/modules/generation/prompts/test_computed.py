@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import unittest
 
-from comfy_computed import math_expression, math_expression_output, resolution_selector
+from dataforge.modules.generation.prompts.computed import (
+    math_expression,
+    math_expression_output,
+    resolution_selector,
+)
 
 
 class ResolutionSelectorTests(unittest.TestCase):

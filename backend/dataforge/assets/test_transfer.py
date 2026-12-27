@@ -14,15 +14,15 @@ isolate_test_database()
 
 from fastapi import HTTPException
 
-from candidate_pairing import candidate_path_for, candidate_sidecar_path
-from captions import issue_file_path
-from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from folder_contents import build_folder_changes
-from media_transfer import (
+from dataforge.assets.candidate_pairing import candidate_path_for, candidate_sidecar_path
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
+from dataforge.assets.transfer import (
     preview_media_transfer,
     transfer_media_batch,
     transfer_media_with_sidecars,
 )
+from dataforge.library.contents import build_folder_changes
+from dataforge.modules.captions.files import issue_file_path
 from testing_fixtures import (
     TempMediaFolder,
     write_media,
@@ -179,7 +179,8 @@ class LockedFileRetryTests(unittest.TestCase):
             write_txt_caption(media, "Golden hour.")
 
             with patch(
-                "media_transfer.os.replace", _locked_once(lambda source, _: source.suffix == ".txt")
+                "dataforge.assets.transfer.os.replace",
+                _locked_once(lambda source, _: source.suffix == ".txt"),
             ):
                 transfer_media_with_sidecars(media, destination_dir, mode="move")
 
@@ -199,7 +200,7 @@ class LockedFileRetryTests(unittest.TestCase):
                     raise PermissionError(13, "The file is being used by another process")
                 return real_copy(source, destination, *args, **kwargs)
 
-            with patch("media_transfer.shutil.copy2", copy):
+            with patch("dataforge.assets.transfer.shutil.copy2", copy):
                 transfer_media_with_sidecars(media, destination_dir, mode="copy")
 
             self.assertEqual(self._names(source_dir), ["sunset.png"])
@@ -217,7 +218,10 @@ class LockedFileRetryTests(unittest.TestCase):
                     raise OSError(errno.EIO, "Input/output error")
                 real_replace(source, destination)
 
-            with patch("media_transfer.os.replace", replace), self.assertRaises(HTTPException):
+            with (
+                patch("dataforge.assets.transfer.os.replace", replace),
+                self.assertRaises(HTTPException),
+            ):
                 transfer_media_with_sidecars(media, destination_dir, mode="move")
 
             self.assertEqual(self._names(source_dir), ["sunset.png", "sunset.txt"])
@@ -239,7 +243,10 @@ class LockedFileRetryTests(unittest.TestCase):
                     raise OSError(errno.EIO, "Input/output error")
                 real_replace(source, destination)
 
-            with patch("media_transfer.os.replace", replace), self.assertRaises(HTTPException):
+            with (
+                patch("dataforge.assets.transfer.os.replace", replace),
+                self.assertRaises(HTTPException),
+            ):
                 transfer_media_with_sidecars(media, destination_dir, mode="move", overwrite=True)
 
             self.assertEqual(self._names(destination_dir), ["sunset.png"])
@@ -248,7 +255,7 @@ class LockedFileRetryTests(unittest.TestCase):
 
 
 # These locks never clear, so waiting them out would only slow the tests.
-@patch("file_write.LOCKED_RETRY_DELAYS", ())
+@patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ())
 class AbortedMoveTests(unittest.TestCase):
     def test_unmovable_media_leaves_no_copy_in_the_destination(self) -> None:
         with TempMediaFolder() as root:
@@ -260,7 +267,7 @@ class AbortedMoveTests(unittest.TestCase):
             media = write_media(source_dir, "sunset.png")
             write_txt_caption(media, "Golden hour.")
 
-            with patch("media_transfer.os.replace", _blocking_replace("sunset.png")):
+            with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.png")):
                 with self.assertRaises(HTTPException) as ctx:
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 
@@ -280,7 +287,7 @@ class AbortedMoveTests(unittest.TestCase):
             media = write_media(source_dir, "sunset.png")
             write_txt_caption(media, "Golden hour.")
 
-            with patch("media_transfer.os.replace", _blocking_replace("sunset.txt")):
+            with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.txt")):
                 with self.assertRaises(HTTPException) as ctx:
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 
@@ -302,7 +309,7 @@ class AbortedMoveTests(unittest.TestCase):
             existing = write_media(destination_dir, "sunset.png")
             write_txt_caption(existing, "The caption already in the dataset.")
 
-            with patch("media_transfer.os.replace", _blocking_replace("sunset.png")):
+            with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.png")):
                 with self.assertRaises(HTTPException):
                     transfer_media_with_sidecars(
                         media, destination_dir, overwrite=True, mode="move"
@@ -314,7 +321,7 @@ class AbortedMoveTests(unittest.TestCase):
             )
 
 
-@patch("file_write.LOCKED_RETRY_DELAYS", ())
+@patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ())
 class TransferRollbackTests(unittest.TestCase):
     def test_successful_overwrite_removes_temporary_backups(self) -> None:
         for mode in ("copy", "move"):
@@ -367,8 +374,8 @@ class TransferRollbackTests(unittest.TestCase):
                 return real_replace(source, destination)
 
             with (
-                patch("media_transfer.os.replace", replace),
-                self.assertLogs("media_transfer", level="WARNING"),
+                patch("dataforge.assets.transfer.os.replace", replace),
+                self.assertLogs("dataforge.assets.transfer", level="WARNING"),
             ):
                 with self.assertRaises(HTTPException):
                     transfer_media_with_sidecars(
@@ -424,8 +431,8 @@ class TransferRollbackTests(unittest.TestCase):
                 return real_copy(source, destination, *args, **kwargs)
 
             with (
-                patch("media_transfer.os.replace", replace),
-                patch("media_transfer.shutil.copy2", copy),
+                patch("dataforge.assets.transfer.os.replace", replace),
+                patch("dataforge.assets.transfer.shutil.copy2", copy),
             ):
                 with self.assertRaises(HTTPException) as caught:
                     transfer_media_with_sidecars(media, destination_dir, mode=mode, overwrite=True)
@@ -450,7 +457,7 @@ class TransferRollbackTests(unittest.TestCase):
                 Path(destination).write_bytes(b"partial")
                 raise OSError(errno.ENOSPC, "Disk is full")
 
-            with patch("media_transfer.shutil.copy2", copy):
+            with patch("dataforge.assets.transfer.shutil.copy2", copy):
                 with self.assertRaises(HTTPException):
                     transfer_media_with_sidecars(media, destination_dir, mode="copy")
 
@@ -507,7 +514,7 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
                     raise OSError("sidecar is locked")
                 return real_copy(source, destination, *args, **kwargs)
 
-            with patch("media_transfer.shutil.copy2", failing_copy):
+            with patch("dataforge.assets.transfer.shutil.copy2", failing_copy):
                 with self.assertRaises(HTTPException):
                     transfer_media_with_sidecars(media, destination_dir, mode="copy")
 
@@ -595,7 +602,7 @@ class TransferNameLinkedFilesTests(unittest.TestCase):
             self.assertEqual(caught.exception.status_code, 409)
             self.assertTrue(media.is_file())
 
-    @patch("file_write.LOCKED_RETRY_DELAYS", ())
+    @patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ())
     def test_a_failed_move_removes_the_subfolders_it_created(self) -> None:
         with TempMediaFolder() as root:
             source_dir, destination_dir = root / "Source", root / "Destination"
@@ -603,7 +610,7 @@ class TransferNameLinkedFilesTests(unittest.TestCase):
             destination_dir.mkdir()
             media = _with_backup_and_candidate(source_dir)
 
-            with patch("media_transfer.os.replace", _blocking_replace("photo.png")):
+            with patch("dataforge.assets.transfer.os.replace", _blocking_replace("photo.png")):
                 with self.assertRaises(HTTPException):
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 

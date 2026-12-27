@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from schemas import (
+from dataforge.modules.training.wire import (
     ExternalJobResponse,
     ExternalJobStopResponse,
     ExternalTrainer,

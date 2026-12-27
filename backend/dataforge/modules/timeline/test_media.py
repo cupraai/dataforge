@@ -7,9 +7,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from ffmpeg_bin import ffmpeg_path
+from dataforge.modules.timeline.media import WAVEFORM_HEIGHT, waveform
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from testing_fixtures import CacheFolderTestCase, TempMediaFolder
-from video_project_media import WAVEFORM_HEIGHT, waveform
 
 
 def write_left_only(root: Path, seconds: float) -> Path:

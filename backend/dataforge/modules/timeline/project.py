@@ -9,20 +9,18 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from constants import (
-    GALLERY_EXTENSIONS,
+from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
+from dataforge.assets.probe.dimensions import media_info
+from dataforge.assets.probe.video import probe_source
+from dataforge.assets.probe.video_frames import media_has_audio
+from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_AUDIO_EXTENSIONS,
     VIDEO_PROJECT_DRAFT_TAG,
     VIDEO_PROJECT_IMAGE_EXTENSIONS,
-    VIDEO_PROJECT_SUFFIX,
     VIDEO_PROJECT_UNTITLED_NAME,
     VIDEO_PROJECT_VIDEO_EXTENSIONS,
 )
-from file_write import write_text_atomic
-from filesystem import sanitize_entry_name
-from media_dimensions import media_info
-from path_resolve import is_plain_filename
-from schemas import (
+from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
     VideoProjectDocument,
@@ -33,8 +31,8 @@ from schemas import (
     VideoProjectSummary,
     VideoProjectTrack,
 )
-from video_edit import probe_source
-from video_frames import media_has_audio
+from dataforge.platform.files.paths import is_plain_filename, sanitize_entry_name
+from dataforge.platform.files.write import write_text_atomic
 
 logger = logging.getLogger(__name__)
 

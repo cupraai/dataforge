@@ -309,7 +309,7 @@ def restore_captions_error_message(stats: dict[str, int]) -> str | None:
 
 
 def _model_server_hint(subject: str) -> str:
-    from openai_settings import get_openai_model
+    from dataforge.platform.model_server.settings import get_openai_model
 
     return (
         f"Check that the local model server is running and the {subject} "

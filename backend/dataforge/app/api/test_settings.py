@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import httpx
 
-from app_settings import effective_settings
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.platform.settings import effective_settings
 from testing_fixtures import CacheFolderTestCase, forget_saved_settings
 
 
@@ -78,7 +78,7 @@ class AppSettingsEndpointTests(unittest.TestCase):
 
         real_client = httpx.Client
         with patch(
-            "service_probe.httpx.Client",
+            "dataforge.app.service_probe.httpx.Client",
             lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(refuse)),
         ):
             response = client.post(
@@ -90,7 +90,7 @@ class AppSettingsEndpointTests(unittest.TestCase):
         self.assertFalse(response.json()["reachable"])
 
     def test_changing_retention_prunes_right_away(self) -> None:
-        with patch("routes.settings.prune_history") as prune:
+        with patch("dataforge.app.api.settings.prune_history") as prune:
             client.put("/api/settings", json={"job_history_days": 7})
             client.put("/api/settings", json={"vision_model": "model-b"})
 

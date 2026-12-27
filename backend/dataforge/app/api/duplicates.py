@@ -2,28 +2,26 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from api_errors import folder_not_found
-from duplicates import (
+from dataforge.app.api.resolve import resolve_folder, resolve_media_file
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.delete import delete_media_with_sidecars
+from dataforge.assets.errors import folder_not_found
+from dataforge.assets.scan import scan_folder
+from dataforge.assets.wire import MediaDeleteResponse
+from dataforge.library.listing import media_items_named
+from dataforge.library.wire import DuplicateGroup, DuplicateGroupsResponse, GalleryItem
+from dataforge.modules.review.duplicates import (
     delete_duplicate_file,
     group_duplicate_findings,
     stale_duplicate_members,
 )
-from file_trash import trash_available
-from folder_scan import scan_folder
-from media_claims import MediaBusyError
-from media_delete import delete_media_with_sidecars
-from media_listing import media_items_named
-from routes._helpers import resolve_folder, resolve_media_file
-from schemas import (
+from dataforge.modules.review.wire import (
     DuplicateDismissRequest,
     DuplicateDismissResponse,
-    DuplicateGroup,
-    DuplicateGroupsResponse,
     DuplicateResolveRequest,
     DuplicateResolveResponse,
-    GalleryItem,
-    MediaDeleteResponse,
 )
+from dataforge.platform.files.trash import trash_available
 
 router = APIRouter()
 

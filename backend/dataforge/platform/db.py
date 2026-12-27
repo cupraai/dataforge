@@ -5,7 +5,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-from data_dir import data_path
+from dataforge.platform.data_dir import data_path
 
 DB_PATH_ENV = "DATAFORGE_DB_PATH"
 _TEST_RUNNERS = frozenset({"unittest", "pytest"})
@@ -70,14 +70,14 @@ def init_db() -> None:
         )
         conn.commit()
 
-    from app_settings import load_saved_settings
-    from automation.jobs_store import init_jobs_table
-    from media_colors import init_media_colors_table
-    from media_stars import init_media_stars_table
-    from notifications_store import init_notifications_table
-    from video_project_grades import init_video_project_grades_table
-    from video_project_index import init_video_project_index_table
-    from video_project_versions import init_video_project_versions_table
+    from dataforge.assets.stars import init_media_stars_table
+    from dataforge.engine.notifications_store import init_notifications_table
+    from dataforge.engine.store import init_jobs_table
+    from dataforge.library.colors import init_media_colors_table
+    from dataforge.modules.timeline.grades import init_video_project_grades_table
+    from dataforge.modules.timeline.index import init_video_project_index_table
+    from dataforge.modules.timeline.versions import init_video_project_versions_table
+    from dataforge.platform.settings import load_saved_settings
 
     init_jobs_table()
     init_media_colors_table()

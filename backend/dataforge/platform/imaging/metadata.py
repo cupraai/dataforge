@@ -9,8 +9,8 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from automation.strip_metadata import PNG_SIGNATURE, iter_png_chunks
-from image_io import ImageMetadata, ImageReadError
+from dataforge.platform.imaging.io import ImageMetadata, ImageReadError
+from dataforge.platform.imaging.png_chunks import PNG_SIGNATURE, iter_png_chunks
 
 _ORIENTATION_TAG = 0x0112
 _PNG_TEXT_CHUNKS = frozenset({b"tEXt", b"zTXt", b"iTXt"})

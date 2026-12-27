@@ -6,10 +6,12 @@ from typing import cast, get_args
 
 from pydantic import BaseModel, Field
 
-from constants import DEFAULT_GALLERY_SORT, DEFAULT_STARRED_SORT, STARRED_VIEW_KEY
-from filesystem import preference_folder_key
-from preferences import JsonPreference
-from schemas import (
+from dataforge.library.constants import (
+    DEFAULT_GALLERY_SORT,
+    DEFAULT_STARRED_SORT,
+    STARRED_VIEW_KEY,
+)
+from dataforge.library.wire import (
     GalleryCaptionFilter,
     GalleryDisplayMode,
     GalleryDisplaySettingsResponse,
@@ -18,6 +20,8 @@ from schemas import (
     GalleryRanges,
     GallerySort,
 )
+from dataforge.platform.files.paths import preference_folder_key
+from dataforge.platform.preferences import JsonPreference
 
 GALLERY_DISPLAY_SETTINGS_KEY = "gallery_display_settings"
 

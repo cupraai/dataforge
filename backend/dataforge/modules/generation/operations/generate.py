@@ -8,7 +8,10 @@ from typing import Any
 
 import httpx
 
-from automation.comfy_generator import (
+from dataforge.assets.numbered_files import sweep_temporary_files
+from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
+from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
+from dataforge.modules.generation.generator import (
     PROCESSED_STAT_KEYS,
     SEED_LIMIT,
     START_FILE_EXTENSIONS,
@@ -19,10 +22,8 @@ from automation.comfy_generator import (
     refuse_staging_folder,
     validate_name_prefix,
 )
-from automation.job_runner import CANCELLED, ProgressCallback, ShouldCancel
-from comfy_prompts import load_embedded_generation
-from constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
-from external.comfy_client import (
+from dataforge.modules.generation.prompts.extract import load_embedded_generation
+from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyError,
     ComfyUnavailableError,
@@ -30,8 +31,8 @@ from external.comfy_client import (
     open_comfy_client,
     upload_media,
 )
-from external.comfy_sourceless import without_source
-from external.comfy_workflows import (
+from dataforge.platform.comfy.sourceless import without_source
+from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
     ComfyWorkflow,
     ComfyWorkflowError,
@@ -39,8 +40,7 @@ from external.comfy_workflows import (
     load_comfy_workflow,
     resolve_custom_inputs,
 )
-from filesystem import normalize_user_path
-from numbered_files import sweep_temporary_files
+from dataforge.platform.files.paths import normalize_user_path
 
 
 def _source_file(source: Mapping[str, object]) -> tuple[Path, str]:

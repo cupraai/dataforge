@@ -6,7 +6,15 @@ isolate_test_database()
 
 import unittest
 
-from automation.backup_captions import (
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME
+from dataforge.modules.captions.files import (
+    IssueSummary,
+    caption_path_for,
+    issue_file_path,
+    load_issue_summary,
+    read_caption,
+)
+from dataforge.modules.captions.operations.backup_captions import (
     caption_backup_dir,
     has_caption_backup,
     list_backup_sidecars,
@@ -16,14 +24,6 @@ from automation.backup_captions import (
     validate_backup_captions_folder,
     validate_restore_captions_folder,
 )
-from captions import (
-    IssueSummary,
-    caption_path_for,
-    issue_file_path,
-    load_issue_summary,
-    read_caption,
-)
-from constants import CAPTION_BACKUP_DIR_NAME
 from testing_fixtures import (
     TempMediaFolder,
     write_issue_sidecar,
@@ -167,7 +167,7 @@ class BackupCaptionsJobTests(unittest.TestCase):
             self.assertEqual(result["stats"]["skipped"], 1)
 
     def test_the_backup_folder_is_not_treated_as_a_subfolder(self) -> None:
-        from filesystem import list_subfolders
+        from dataforge.library.folders import list_subfolders
 
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")

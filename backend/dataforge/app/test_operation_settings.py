@@ -7,33 +7,32 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation_settings import (
+from dataforge.app.operation_settings import (
     COMFY_RUN_JOB_TYPE,
     JOB_SETTINGS_MODELS,
     automation_settings_key,
     get_automation_settings,
     remember_job_settings,
 )
-from db import get_connection
-from schemas import (
+from dataforge.app.wire import AutomationSettingsResponse, ComfyRunSettingsResponse
+from dataforge.library.wire import BatchRenameStartRequest
+from dataforge.modules.captions.wire import (
     AutoCaptionStartRequest,
-    AutomationSettingsResponse,
     BackupCaptionsStartRequest,
-    BatchRenameStartRequest,
-    CheckQualityStartRequest,
-    ComfyRunSettingsResponse,
-    ComfyRunStartRequest,
-    ComfyShowcaseStartRequest,
     EditCaptionsStartRequest,
-    FindDuplicatesStartRequest,
     ReplaceCaptionsStartRequest,
-    ResizeStartRequest,
     SetCaptionsStartRequest,
+    VerifyCaptionsStartRequest,
+)
+from dataforge.modules.editing.wire import (
+    ResizeStartRequest,
     SplitVideoStartRequest,
     TrimVideoStartRequest,
-    VerifyCaptionsStartRequest,
     WatermarkStartRequest,
 )
+from dataforge.modules.generation.wire import ComfyRunStartRequest, ComfyShowcaseStartRequest
+from dataforge.modules.review.wire import CheckQualityStartRequest, FindDuplicatesStartRequest
+from dataforge.platform.db import get_connection
 
 #: Every job whose dialog has per-folder settings, paired with the start request carrying them.
 START_REQUESTS = {
@@ -181,7 +180,7 @@ class ComfyRunSettingsTests(unittest.TestCase):
         _clear()
         # No preset files exist here; a name containing "txt2img" stands for a generation one.
         patcher = patch(
-            "automation_settings.comfy_run_generates",
+            "dataforge.app.operation_settings.comfy_run_generates",
             side_effect=lambda preset, source, mode=None: (
                 mode == "generate" if mode else "txt2img" in preset
             ),

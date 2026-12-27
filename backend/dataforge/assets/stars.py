@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from db import get_connection
+from dataforge.platform.db import get_connection
 
 logger = logging.getLogger(__name__)
 

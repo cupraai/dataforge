@@ -5,31 +5,27 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from automation.edit_spec_job import (
+from dataforge.assets.edit_state import has_backup, original_path_for
+from dataforge.assets.probe.dimensions import media_dimensions
+from dataforge.assets.probe.video import probe_source
+from dataforge.assets.stat_cache import cached_by_stat
+from dataforge.engine.runner import ProgressCallback
+from dataforge.engine.wire import VideoFrameRate
+from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
+from dataforge.modules.editing.image import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
+from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     run_edit_spec_job,
     save_image_spec,
     save_video_spec,
 )
-from automation.job_runner import ProgressCallback
-from caption_cache import cached_by_stat
-from constants import VIDEO_EDIT_EXTENSIONS
-from edit_sidecars import has_backup, original_path_for
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import ShouldCancel
-from image_edit import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
-from image_io import AnimatedImageError, load_image_for_edit
-from media_dimensions import media_dimensions
-from schemas import (
-    ImageEditSpec,
-    ResizeMode,
-    ResizeSource,
-    SizeFit,
-    VideoEditSpec,
-    VideoFrameRate,
-)
-from size_fit import fit_scale, fitted_size
-from video_edit import cropped_frame_size, probe_source, read_edit_spec
+from dataforge.modules.editing.video import cropped_frame_size, read_edit_spec
+from dataforge.modules.editing.wire import ImageEditSpec, ResizeSource, VideoEditSpec
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import ShouldCancel
+from dataforge.platform.imaging.io import AnimatedImageError, load_image_for_edit
+from dataforge.platform.imaging.size_fit import fit_scale, fitted_size
+from dataforge.platform.wire import ResizeMode, SizeFit
 
 
 class AlreadyResizedError(Exception):

@@ -9,8 +9,13 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from color_adjust import adjust_pixels, linear_to_srgb, srgb_to_linear, to_oklab
-from color_auto import (
+from dataforge.modules.editing.color.adjust import (
+    adjust_pixels,
+    linear_to_srgb,
+    srgb_to_linear,
+    to_oklab,
+)
+from dataforge.modules.editing.color.auto import (
     FLAT_SPREAD,
     SKIN_CHROMA_MAX,
     SKIN_CHROMA_TARGET,
@@ -21,8 +26,8 @@ from color_auto import (
     with_auto,
     without_auto,
 )
-from ffmpeg_bin import ffmpeg_path
-from schemas import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
+from dataforge.modules.editing.wire import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
 
 def scene(seed: int = 7, size: int = 96) -> np.ndarray:
@@ -378,7 +383,10 @@ class ImageAnalysisTests(unittest.TestCase):
             skin[:, : rgb.shape[1] // 2] = 1.0
             return skin
 
-        with TemporaryDirectory() as folder, patch("color_auto.skin_map", side_effect=left_half):
+        with (
+            TemporaryDirectory() as folder,
+            patch("dataforge.modules.editing.color.auto.skin_map", side_effect=left_half),
+        ):
             path = self.write(Path(folder), frame)
             left = image_analysis_pixels(path, [], EditCropRect(x=0.0, width=0.5))
             right = image_analysis_pixels(path, [], EditCropRect(x=0.5, width=0.5))
@@ -423,9 +431,14 @@ class VideoAnalysisTests(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             clip = self.grey_clip(Path(folder))
-            with patch("color_auto.skin_map", side_effect=first_frame_only):
+            with patch(
+                "dataforge.modules.editing.color.auto.skin_map", side_effect=first_frame_only
+            ):
                 once = video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
-            with patch("color_auto.skin_map", side_effect=lambda rgb: np.ones(rgb.shape[:2])):
+            with patch(
+                "dataforge.modules.editing.color.auto.skin_map",
+                side_effect=lambda rgb: np.ones(rgb.shape[:2]),
+            ):
                 always = video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
 
         self.assertFalse(once.skin.any())

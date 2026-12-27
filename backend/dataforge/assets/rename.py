@@ -10,14 +10,13 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from candidate_pairing import candidate_path_for
-from comfy_candidates import read_candidate_sidecar, write_candidate_sidecar
-from file_write import retry_while_locked
-from filesystem import sanitize_entry_name
-from media_claims import claim
-from media_group import group_target, media_group_paths, shared_stem_paths
-from media_stars import move_star
-from path_resolve import resolve_path
+from dataforge.assets.candidate_pairing import candidate_path_for
+from dataforge.assets.claims import claim
+from dataforge.assets.companions import group_target, media_group_paths, shared_stem_paths
+from dataforge.assets.stars import move_star
+from dataforge.modules.generation.candidates import read_candidate_sidecar, write_candidate_sidecar
+from dataforge.platform.files.paths import resolve_path, sanitize_entry_name
+from dataforge.platform.files.write import retry_while_locked
 
 logger = logging.getLogger(__name__)
 

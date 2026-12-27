@@ -17,8 +17,8 @@ from dataclasses import dataclass, field
 
 import psutil
 
-from gpu_process_memory import GpuProcessMemory, gpu_memory_by_process
-from system_specs import get_system_specs, parse_finite_float
+from dataforge.modules.system.gpu_memory import GpuProcessMemory, gpu_memory_by_process
+from dataforge.modules.system.specs import get_system_specs, parse_finite_float
 
 #: Drives past this many are left out; the page has room for one row of them.
 MAX_DISKS = 8

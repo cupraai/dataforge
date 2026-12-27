@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from captions import build_caption_response, read_caption
+from dataforge.modules.captions.files import build_caption_response, read_caption
 from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
 
 
@@ -36,7 +36,7 @@ class CaptionLoaderTests(unittest.TestCase):
 
 class UnreadableSidecarTests(unittest.TestCase):
     def test_a_non_utf8_caption_does_not_break_the_folder_listing(self) -> None:
-        from folder_contents import build_folder_response
+        from dataforge.library.contents import build_folder_response
 
         with TempMediaFolder() as root:
             broken = write_media(root, "broken.png")
@@ -51,8 +51,11 @@ class UnreadableSidecarTests(unittest.TestCase):
             self.assertIsNone(by_name["broken.png"].description)
 
     def test_non_utf8_finding_sidecars_read_as_absent(self) -> None:
-        from captions import issue_file_path, load_issue_summary
-        from duplicates import duplicate_file_path, duplicate_finding_from_sidecar
+        from dataforge.modules.captions.files import issue_file_path, load_issue_summary
+        from dataforge.modules.review.duplicates import (
+            duplicate_file_path,
+            duplicate_finding_from_sidecar,
+        )
 
         with TempMediaFolder() as root:
             media = write_media(root)

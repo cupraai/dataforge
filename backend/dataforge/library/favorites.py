@@ -2,14 +2,9 @@ import json
 import threading
 from pathlib import Path
 
-from db import get_preference, set_preference
-from filesystem import (
-    folder_display_name,
-    get_home_folder,
-    normalize_user_path,
-    resolve_folder,
-)
-from path_resolve import resolve_path
+from dataforge.assets.folders import get_home_folder, resolve_folder
+from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.files.paths import folder_display_name, normalize_user_path, resolve_path
 
 FOLDER_FAVORITES_KEY = "folder_favorites"
 _favorites_lock = threading.Lock()

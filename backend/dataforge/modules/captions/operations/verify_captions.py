@@ -6,8 +6,28 @@ import textwrap
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from automation.job_runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
-from automation.llm import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.constants import MAX_ISSUE_FIXES
+from dataforge.modules.captions.files import (
+    NO_CAPTION_STATUS,
+    load_reference_caption,
+    normalize_issue_fixes,
+    normalize_issue_text,
+    save_issue_findings,
+)
+from dataforge.modules.captions.ideogram import ideogram_outline, is_ideogram_caption
+from dataforge.modules.captions.model_media import (
+    MediaLoadError,
+    keyframe_sentence,
+    load_media_images,
+    request_vision_text,
+)
+from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.modules.captions.wire import SyspromptPlacement
+from dataforge.platform.model_server.client import (
     DEFAULT_MODEL_SETTINGS,
     ModelOutcome,
     ModelSettings,
@@ -16,32 +36,9 @@ from automation.llm import (
     close_model_client,
     strip_code_fences,
 )
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from automation.served_model import model_session
-from automation.vision import (
-    MediaFrames,
-    MediaKind,
-    MediaLoadError,
-    keyframe_sentence,
-    load_media_images,
-    media_kind_for,
-    request_vision_text,
-)
-from captions import (
-    NO_CAPTION_STATUS,
-    load_reference_caption,
-    normalize_issue_fixes,
-    normalize_issue_text,
-    save_issue_findings,
-)
-from constants import MAX_ISSUE_FIXES, MEDIA_EXTENSIONS
-from ideogram_caption import ideogram_outline, is_ideogram_caption
-from openai_settings import (
-    DEFAULT_PRESERVE_THINKING,
-    DEFAULT_THINKING,
-)
-from schemas import SyspromptPlacement, Thinking
-from sysprompt import load_placed_sysprompt, place_sysprompt
+from dataforge.platform.model_server.served_model import model_session
+from dataforge.platform.model_server.settings import DEFAULT_PRESERVE_THINKING, DEFAULT_THINKING
+from dataforge.platform.wire import Thinking
 
 
 @dataclass(frozen=True)

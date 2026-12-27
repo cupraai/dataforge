@@ -7,14 +7,14 @@ from time import monotonic
 from unittest.mock import patch
 from urllib.parse import quote
 
-import events
-from notifications_store import (
+from dataforge.app.api._test_client import client
+from dataforge.app.api.events import stream_events
+from dataforge.engine.notifications_store import (
     clear_notifications_for_tests,
     init_notifications_table,
     list_notifications,
 )
-from routes._test_client import client
-from routes.events import stream_events
+from dataforge.platform import events
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
@@ -74,7 +74,10 @@ class JobEventTests(unittest.IsolatedAsyncioTestCase):
 
             with (
                 events.subscribe() as subscriber,
-                patch("automation.auto_caption.complete_caption", return_value=CAPTION),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                    return_value=CAPTION,
+                ),
             ):
                 started = await asyncio.to_thread(
                     client.post, f"/api/automation/auto-caption?path={quote(str(root))}"
@@ -104,7 +107,10 @@ class JobNotificationEventTests(unittest.IsolatedAsyncioTestCase):
 
             with (
                 events.subscribe() as subscriber,
-                patch("automation.auto_caption.complete_caption", return_value=CAPTION),
+                patch(
+                    "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                    return_value=CAPTION,
+                ),
             ):
                 await asyncio.to_thread(
                     client.post, f"/api/automation/auto-caption?path={quote(str(root))}"
@@ -144,7 +150,7 @@ class EventStreamTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_an_idle_stream_sends_a_heartbeat_instead_of_closing(self) -> None:
-        with patch("routes.events.HEARTBEAT_SECONDS", 0.01):
+        with patch("dataforge.app.api.events.HEARTBEAT_SECONDS", 0.01):
             response = await stream_events()
             frames = response.body_iterator
             self.addCleanup(lambda: asyncio.ensure_future(frames.aclose()))

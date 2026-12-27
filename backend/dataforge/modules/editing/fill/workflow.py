@@ -8,21 +8,26 @@ from typing import Any
 
 import httpx
 
-from comfy_settings import FILL_TEMPLATES_DIR, FillSettings, get_comfy_base_url, get_fill_settings
-from external.comfy_client import (
+from dataforge.modules.editing.wire import FillPreset, FillPresetState
+from dataforge.platform.comfy.client import (
     ComfyError,
     ComfyUnavailableError,
     combo_options,
     fetch_node_info,
 )
-from external.comfy_workflows import (
+from dataforge.platform.comfy.settings import (
+    FILL_TEMPLATES_DIR,
+    FillSettings,
+    get_comfy_base_url,
+    get_fill_settings,
+)
+from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
     ComfyWorkflowError,
     build_comfy_prompt,
     parse_comfy_workflow,
     resolve_custom_inputs,
 )
-from schemas import FillPreset, FillPresetState
 
 FILL_TEMPLATES: dict[FillPreset, str] = {
     "fast": "qwen21_fill_fast",

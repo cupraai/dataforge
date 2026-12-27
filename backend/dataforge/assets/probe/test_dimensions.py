@@ -10,8 +10,13 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from caption_cache import clear_caption_cache_for_tests
-from media_dimensions import _image_dimensions, _track_dimensions, media_dimensions, media_info
+from dataforge.assets.probe.dimensions import (
+    _image_dimensions,
+    _track_dimensions,
+    media_dimensions,
+    media_info,
+)
+from dataforge.assets.stat_cache import clear_caption_cache_for_tests
 from testing_fixtures import (
     TempMediaFolder,
     unreadable_files,
@@ -150,7 +155,7 @@ class VideoDimensionTests(unittest.TestCase):
 
     def test_rejects_extended_64_bit_moov_box_shorter_than_its_header(self) -> None:
         """A 64-bit box with length 8..15 must not compute a negative read size."""
-        from media_dimensions import _iter_boxes, _read_moov
+        from dataforge.assets.probe.dimensions import _iter_boxes, _read_moov
 
         with TempMediaFolder() as root:
             for extended_size in (8, 15):
@@ -254,7 +259,8 @@ class DimensionCacheTests(unittest.TestCase):
         with TempMediaFolder() as root:
             img = write_image(root, "bomb.png", width=8, height=8)
             with patch(
-                "media_dimensions.Image.open", side_effect=Image.DecompressionBombError("bomb")
+                "dataforge.assets.probe.dimensions.Image.open",
+                side_effect=Image.DecompressionBombError("bomb"),
             ):
                 self.assertIsNone(_image_dimensions(img))
 

@@ -3,9 +3,12 @@ from __future__ import annotations
 import json
 import unittest
 
-from comfy_embedded_generation import embedded_generation, generation_graph
-from comfy_prompts import extract_workflow_prompts, load_embedded_generation
-from external.comfy_workflows import ComfyWorkflowError
+from dataforge.modules.generation.prompts.embedded import embedded_generation, generation_graph
+from dataforge.modules.generation.prompts.extract import (
+    extract_workflow_prompts,
+    load_embedded_generation,
+)
+from dataforge.platform.comfy.workflows import ComfyWorkflowError
 from testing_fixtures import TempMediaFolder, write_media
 
 #: One text-to-image output and one that re-renders an uploaded image, sharing the model.

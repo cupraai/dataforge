@@ -3,19 +3,19 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
-import events
-from constants import CAPTIONED_EXTENSIONS
-from filesystem import normalize_user_path
-from media_stars import set_star_times, starred_at_text, starred_us_from_text
-from schemas import (
+from dataforge.assets.constants import CAPTIONED_EXTENSIONS
+from dataforge.assets.stars import set_star_times, starred_at_text, starred_us_from_text
+from dataforge.assets.wire import (
     StarFailure,
-    StarredResponse,
     StarsEvent,
     StarState,
     StarUpdateRequest,
     StarUpdateResponse,
 )
-from starred_contents import build_starred_response
+from dataforge.library.starred import build_starred_response
+from dataforge.library.wire import StarredResponse
+from dataforge.platform import events
+from dataforge.platform.files.paths import normalize_user_path
 
 router = APIRouter()
 

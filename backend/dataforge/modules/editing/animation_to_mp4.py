@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from constants import ANIMATION_MP4_EXTENSION, ANIMATION_MP4_FRAME_RATE
-from edit_sidecars import (
+from dataforge.assets.claims import claim
+from dataforge.assets.edit_state import (
     discard_edit_state,
     stale_path_for,
     sweep_edit_temp_files,
     temp_path_for,
 )
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, ShouldCancel, run_ffmpeg
-from file_publish import publish_replacing, unlink_quietly
-from media_claims import claim
-from schemas import AnimationToMp4Response, AnimationToMp4StateResponse
-from time_format import format_iso_timestamp
+from dataforge.modules.editing.constants import ANIMATION_MP4_EXTENSION, ANIMATION_MP4_FRAME_RATE
+from dataforge.modules.editing.wire import AnimationToMp4Response, AnimationToMp4StateResponse
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, ShouldCancel, run_ffmpeg
+from dataforge.platform.files.publish import publish_replacing, unlink_quietly
+from dataforge.platform.time_format import format_iso_timestamp
 
 FFMPEG_MISSING_MESSAGE = "ffmpeg is required to convert an animation to MP4"
 

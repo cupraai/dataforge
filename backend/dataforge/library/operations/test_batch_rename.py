@@ -12,7 +12,11 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.rename_media import (
+from dataforge.assets.candidate_pairing import candidate_path_for
+from dataforge.assets.companions import group_target
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
+from dataforge.assets.rename import RENAME_TEMP_PREFIX, rename_media_group
+from dataforge.library.operations.batch_rename import (
     MAX_RENAME_JOURNAL_BYTES,
     RENAME_JOURNAL_NAME,
     _rollback_after_phase2_failure,
@@ -25,18 +29,14 @@ from automation.rename_media import (
     sequence_padding,
     validate_rename_media_folder,
 )
-from candidate_pairing import candidate_path_for
-from captions import issue_file_path
-from comfy_candidates import (
+from dataforge.modules.captions.files import issue_file_path
+from dataforge.modules.generation.candidates import (
     candidate_sidecar_path,
     read_candidate_sidecar,
     validate_candidate_destination,
     write_candidate_sidecar,
 )
-from constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from media_group import group_target
-from media_rename import RENAME_TEMP_PREFIX, rename_media_group
-from schemas import ComfyCandidateSidecar
+from dataforge.modules.generation.wire import ComfyCandidateSidecar
 from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
@@ -476,7 +476,7 @@ class RenameMediaInterruptionTests(unittest.TestCase):
 
             with (
                 self._flaky_rename(failures),
-                self.assertLogs("automation.rename_media", "ERROR") as logs,
+                self.assertLogs("dataforge.library.operations.batch_rename", "ERROR") as logs,
             ):
                 result = run_rename_media_job(root, stem="portugal")
 
@@ -520,7 +520,7 @@ def _killed_after(renames: int):
         done["count"] += 1
         rename_media_group(source, target)
 
-    return mock.patch("automation.rename_media.rename_media_group", rename)
+    return mock.patch("dataforge.library.operations.batch_rename.rename_media_group", rename)
 
 
 class RenameMediaRestartTests(unittest.TestCase):
@@ -550,7 +550,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             self._captioned_in_order(root, "a.png", "b.png", "c.png")
             self._kill(root, renames=2)
 
-            with self.assertLogs("automation.rename_media", "WARNING"):
+            with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
                 restore_interrupted_rename(root)
 
             self._assert_original_names(root, "a.png", "b.png", "c.png")
@@ -562,7 +562,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             # All three to temporary names, then x.png onto sample_001.png.
             self._kill(root, renames=4)
 
-            with self.assertLogs("automation.rename_media", "WARNING"):
+            with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
                 restore_interrupted_rename(root)
 
             self._assert_original_names(root, "x.png", "sample_001.png", "sample_002.png")
@@ -572,7 +572,7 @@ class RenameMediaRestartTests(unittest.TestCase):
             self._captioned_in_order(root, "a.png", "b.png")
             self._kill(root, renames=3)
 
-            with self.assertLogs("automation.rename_media", "WARNING"):
+            with self.assertLogs("dataforge.library.operations.batch_rename", "WARNING"):
                 result = run_rename_media_job(root, stem="sample")
 
             self.assertEqual(result["stats"]["success"], 2)
@@ -760,9 +760,10 @@ class SharedStemRenameTests(unittest.TestCase):
 
             with (
                 mock.patch(
-                    "automation.rename_media.rename_media_group", side_effect=fail_moving_b_back
+                    "dataforge.library.operations.batch_rename.rename_media_group",
+                    side_effect=fail_moving_b_back,
                 ),
-                self.assertLogs("automation.rename_media", level="WARNING"),
+                self.assertLogs("dataforge.library.operations.batch_rename", level="WARNING"),
             ):
                 self.assertFalse(_rollback_after_phase2_failure(root, entries))
                 self.assertEqual(b.read_bytes(), b"contents-of-a")

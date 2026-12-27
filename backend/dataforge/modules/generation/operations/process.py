@@ -9,15 +9,24 @@ from pathlib import Path
 import httpx
 from PIL import Image, UnidentifiedImageError
 
-from automation.job_runner import (
-    FileOutcome,
-    ProgressCallback,
-    ShouldCancel,
-    run_media_job,
+from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.constants import (
+    COMFY_CANDIDATE_SUFFIXES,
+    MOTION_EXTENSIONS,
+    STAGING_DIR_NAME,
 )
-from automation.selection import filter_media_list, list_folder_media
-from captions import read_caption
-from comfy_candidates import (
+from dataforge.assets.probe.dimensions import media_info
+from dataforge.assets.probe.video import SourceProbe, probe_source
+from dataforge.assets.probe.video_frames import (
+    media_first_frame,
+    media_has_audio,
+    validate_candidate_media,
+)
+from dataforge.assets.scan import get_media_type
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media
+from dataforge.modules.captions.files import read_caption
+from dataforge.modules.generation.candidates import (
     candidate_write_path,
     difference_percent,
     discard_stale_candidate,
@@ -29,15 +38,9 @@ from comfy_candidates import (
     validate_candidate_destination,
     write_candidate_sidecar,
 )
-from comfy_settings import get_comfy_media_timeout
-from constants import (
-    COMFY_CANDIDATE_SUFFIXES,
-    COMFY_CAPTION_TOKEN,
-    COMFY_PROCESS_EXTENSIONS,
-    MOTION_EXTENSIONS,
-    STAGING_DIR_NAME,
-)
-from external.comfy_client import (
+from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_PROCESS_EXTENSIONS
+from dataforge.modules.generation.wire import ComfyCandidateSidecar
+from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyDownloadCancelled,
     ComfyError,
@@ -47,8 +50,9 @@ from external.comfy_client import (
     submit_prompt,
     upload_media,
 )
-from external.comfy_execution import ComfyRunCancelled, await_output, gpu_slot
-from external.comfy_workflows import (
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_output, gpu_slot
+from dataforge.platform.comfy.settings import get_comfy_media_timeout
+from dataforge.platform.comfy.workflows import (
     PROMPT_NODE_TITLE,
     ComfyWorkflow,
     ComfyWorkflowError,
@@ -57,18 +61,9 @@ from external.comfy_workflows import (
     require_source_input,
     resolve_custom_inputs,
 )
-from file_publish import publish_replacing, unlink_quietly
-from folder_scan import get_media_type
-from image_io import ImageReadError, load_image_for_edit
-from media_claims import MediaBusyError, claim
-from media_dimensions import media_info
-from schemas import ComfyCandidateSidecar, ComfyInputValue
-from video_edit import SourceProbe, probe_source
-from video_frames import (
-    media_first_frame,
-    media_has_audio,
-    validate_candidate_media,
-)
+from dataforge.platform.files.publish import publish_replacing, unlink_quietly
+from dataforge.platform.imaging.io import ImageReadError, load_image_for_edit
+from dataforge.platform.wire import ComfyInputValue
 
 # Omit ``cancelled`` and a cancelled run looks complete.
 PROCESSED_STAT_KEYS = (

@@ -5,12 +5,13 @@ from dataclasses import replace
 from unittest.mock import patch
 from urllib.parse import quote
 
-import job_workflows
-from automation.jobs import JOB_SPECS, JobStep, job_manager
-from automation.jobs_store import get_job as get_job_from_store
-from automation_settings import get_automation_settings
-from db import get_connection
-from job_workflows import (
+from dataforge.app.api._test_client import client
+from dataforge.app.operation_settings import get_automation_settings
+from dataforge.engine.manager import JOB_SPECS, JobStep, job_manager
+from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.platform.db import get_connection
+from dataforge.workflows import saved as job_workflows
+from dataforge.workflows.saved import (
     WORKFLOWS_KEY,
     TooManyWorkflowsError,
     WorkflowNameTakenError,
@@ -18,8 +19,7 @@ from job_workflows import (
     list_workflows,
     save_workflow,
 )
-from routes._test_client import client
-from schemas import Workflow
+from dataforge.workflows.wire import Workflow
 from testing_fixtures import TempMediaFolder, reset_job_manager, wait_for_job, write_media
 
 

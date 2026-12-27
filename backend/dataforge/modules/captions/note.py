@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from constants import NOTE_FILENAME
-from folder_instructions import read_instruction_file, save_instruction_file
+from dataforge.assets.constants import NOTE_FILENAME
+from dataforge.modules.captions.instructions import read_instruction_file, save_instruction_file
 
 logger = logging.getLogger(__name__)
 

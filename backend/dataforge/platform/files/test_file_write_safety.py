@@ -14,21 +14,22 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
-from automation.backup_captions import (
+from dataforge.assets.claims import claim
+from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, SYSPROMPT_FILENAME
+from dataforge.assets.edit_state import edit_spec_path, publish_rewrite
+from dataforge.library.operations.batch_rename import run_rename_media_job
+from dataforge.modules.captions.files import read_caption, save_caption, save_issue_findings
+from dataforge.modules.captions.instructions import save_instruction_file
+from dataforge.modules.captions.operations.backup_captions import (
     back_up_caption,
     run_backup_captions_job,
     run_restore_captions_job,
 )
-from automation.rename_media import run_rename_media_job
-from captions import read_caption, save_caption, save_issue_findings
-from comfy_candidates import write_candidate_sidecar
-from constants import CAPTION_BACKUP_DIR_NAME, SYSPROMPT_FILENAME
-from duplicates import DuplicateFinding, save_duplicate_finding
-from edit_sidecars import edit_spec_path, publish_rewrite
-from file_write import copy_file_atomic, write_text_atomic
-from folder_instructions import save_instruction_file
-from media_claims import claim
-from schemas import ComfyCandidateSidecar, ImageEditSpec
+from dataforge.modules.editing.wire import ImageEditSpec
+from dataforge.modules.generation.candidates import write_candidate_sidecar
+from dataforge.modules.generation.wire import ComfyCandidateSidecar
+from dataforge.modules.review.duplicates import DuplicateFinding, save_duplicate_finding
+from dataforge.platform.files.write import copy_file_atomic, write_text_atomic
 from testing_fixtures import TempMediaFolder, write_media, write_txt_caption
 
 
@@ -182,7 +183,7 @@ class RenameFailureSafetyTests(unittest.TestCase):
             # The lock never clears, so waiting it out would only slow the test.
             with (
                 patch.object(Path, "rename", rename),
-                patch("file_write.LOCKED_RETRY_DELAYS", ()),
+                patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ()),
             ):
                 result = run_rename_media_job(root, stem="sample")
 
@@ -205,7 +206,10 @@ class AtomicPublicationTests(unittest.TestCase):
                 destination.write_text("Original caption.", encoding="utf-8")
                 before = _snapshot(root)
 
-                with patch("file_write.os.replace", side_effect=PermissionError("File is locked")):
+                with patch(
+                    "dataforge.platform.files.write.os.replace",
+                    side_effect=PermissionError("File is locked"),
+                ):
                     with self.assertRaises(PermissionError):
                         writer(destination)
 
@@ -222,7 +226,7 @@ class AtomicPublicationTests(unittest.TestCase):
                 real_copy(source, target)
                 destination.write_bytes(b"original caption")
 
-            with patch("file_write.shutil.copy2", copy):
+            with patch("dataforge.platform.files.write.shutil.copy2", copy):
                 copied = copy_file_atomic(source, destination, overwrite=False)
 
             self.assertFalse(copied)

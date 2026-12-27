@@ -12,35 +12,36 @@ from pathlib import Path
 import httpx
 from PIL import Image, UnidentifiedImageError
 
-from automation.job_runner import CANCELLED, ShouldCancel
-from captions import CaptionConflictError, save_caption
-from comfy_settings import get_comfy_media_timeout
-from constants import (
+from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIXES,
     IMAGE_EXTENSIONS,
-    MAX_COMFY_GENERATE_PREFIX_LENGTH,
     MOTION_EXTENSIONS,
     STAGING_DIR_NAME,
 )
-from external.comfy_client import (
-    ComfyDownloadCancelled,
-    ComfyError,
-    ComfyUnavailableError,
-    download_view_to,
-    submit_prompt,
-)
-from external.comfy_execution import ComfyRunCancelled, await_outputs, gpu_slot
-from external.comfy_lora_chain import LoraRef, with_loras
-from external.comfy_workflows import ComfyWorkflow, build_comfy_prompt
-from numbered_files import (
+from dataforge.assets.numbered_files import (
     NameConflict,
     next_number,
     number_of,
     publish_numbered,
     temporary_file,
 )
-from schemas import CaptionSidecarExtension, ComfyInputValue
-from video_frames import validate_candidate_media
+from dataforge.assets.probe.video_frames import validate_candidate_media
+from dataforge.engine.runner import CANCELLED, ShouldCancel
+from dataforge.modules.captions.files import CaptionConflictError, save_caption
+from dataforge.modules.captions.wire import CaptionSidecarExtension
+from dataforge.modules.generation.constants import MAX_COMFY_GENERATE_PREFIX_LENGTH
+from dataforge.platform.comfy.client import (
+    ComfyDownloadCancelled,
+    ComfyError,
+    ComfyUnavailableError,
+    download_view_to,
+    submit_prompt,
+)
+from dataforge.platform.comfy.execution import ComfyRunCancelled, await_outputs, gpu_slot
+from dataforge.platform.comfy.lora_chain import LoraRef, with_loras
+from dataforge.platform.comfy.settings import get_comfy_media_timeout
+from dataforge.platform.comfy.workflows import ComfyWorkflow, build_comfy_prompt
+from dataforge.platform.wire import ComfyInputValue
 
 # Omit ``cancelled`` and a cancelled run looks complete.
 PROCESSED_STAT_KEYS = ("success", "comfy_error", "write_error")

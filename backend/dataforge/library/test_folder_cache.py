@@ -7,8 +7,11 @@ isolate_test_database()
 import unittest
 from unittest.mock import patch
 
-import media_listing
-from media_listing import clear_folder_summary_cache_for_tests, summarize_folder_contents
+from dataforge.library import listing as media_listing
+from dataforge.library.listing import (
+    clear_folder_summary_cache_for_tests,
+    summarize_folder_contents,
+)
 from testing_fixtures import (
     TempMediaFolder,
     write_issue_sidecar,

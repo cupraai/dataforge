@@ -8,28 +8,24 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
-from color_adjust import is_adjust_identity, is_global_identity, lut_filter
-from color_detail import apply_detail, is_detail_identity
-from constants import IMAGE_EDIT_EXTENSIONS
-from edit_sidecars import (
-    original_path_for,
-    read_spec,
-    restore_backup,
-    staged_edit,
+from dataforge.assets.claims import claim
+from dataforge.assets.edit_state import original_path_for, read_spec, restore_backup, staged_edit
+from dataforge.assets.probe.dimensions import media_dimensions
+from dataforge.modules.editing.color.adjust import (
+    is_adjust_identity,
+    is_global_identity,
+    lut_filter,
 )
-from image_fill import (
+from dataforge.modules.editing.color.detail import apply_detail, is_detail_identity
+from dataforge.modules.editing.constants import IMAGE_EDIT_EXTENSIONS
+from dataforge.modules.editing.fill.chain import (
     apply_fill_chain,
     archived_assets,
     file_digest,
     resolve_fill_chain,
     write_archive,
 )
-from image_io import load_image_for_edit, refuse_animated_webp, save_image_preserving_format
-from image_metadata import read_image_metadata
-from image_resample import fitted_image
-from media_claims import claim
-from media_dimensions import media_dimensions
-from schemas import (
+from dataforge.modules.editing.wire import (
     ColorAdjust,
     EditCropRect,
     ImageEditResponse,
@@ -37,8 +33,15 @@ from schemas import (
     MaskRegion,
     StyleEffect,
 )
-from size_fit import fit_scale, fitted_size
-from time_format import format_iso_timestamp
+from dataforge.platform.imaging.io import (
+    load_image_for_edit,
+    refuse_animated_webp,
+    save_image_preserving_format,
+)
+from dataforge.platform.imaging.metadata import read_image_metadata
+from dataforge.platform.imaging.resample import fitted_image
+from dataforge.platform.imaging.size_fit import fit_scale, fitted_size
+from dataforge.platform.time_format import format_iso_timestamp
 
 IDENTITY_EPSILON = 1e-9
 

@@ -14,13 +14,13 @@ from unittest.mock import patch
 
 from PIL import Image, PngImagePlugin
 
-from automation.vision import load_image_rgb
-from image_io import ImageReadError
-from image_metadata import _upright_exif, read_image_metadata
-from media_dimensions import media_dimensions
+from dataforge.assets.probe.dimensions import media_dimensions
+from dataforge.assets.probe.stills import load_image_rgb
+from dataforge.assets.probe.video_frames import media_first_frame
+from dataforge.assets.thumbnails import get_or_create_thumbnail
+from dataforge.platform.imaging.io import ImageReadError
+from dataforge.platform.imaging.metadata import _upright_exif, read_image_metadata
 from testing_fixtures import TempMediaFolder, write_jpeg
-from thumbnails import get_or_create_thumbnail
-from video_frames import media_first_frame
 
 # Stored 32 x 16; Orientation 6 means "rotate 90 degrees clockwise to display", so 16 x 32.
 STORED = (32, 16)
@@ -131,7 +131,8 @@ class ExifOrientationReaderTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = _rotated_photo(root)
             with patch(
-                "image_metadata.Image.open", side_effect=Image.DecompressionBombError("bomb")
+                "dataforge.platform.imaging.metadata.Image.open",
+                side_effect=Image.DecompressionBombError("bomb"),
             ):
                 with self.assertRaises(ImageReadError):
                     read_image_metadata(media)

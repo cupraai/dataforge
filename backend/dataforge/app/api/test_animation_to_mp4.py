@@ -5,8 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from ffmpeg_run import FfmpegCancelled
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
     write_animated_webp,
@@ -59,7 +59,9 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=encode_into
+            ):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 200)
@@ -74,7 +76,9 @@ class ConvertGifTests(unittest.TestCase):
             target = root / "loop.mp4"
             target.write_bytes(b"previous")
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into) as runner:
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=encode_into
+            ) as runner:
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 409)
@@ -88,7 +92,9 @@ class ConvertGifTests(unittest.TestCase):
             target = root / "loop.mp4"
             target.write_bytes(b"previous")
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=encode_into):
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=encode_into
+            ):
                 response = client.post(convert_url(media, overwrite="true"))
 
             self.assertEqual(response.status_code, 200)
@@ -104,7 +110,7 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
+            with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 503)
@@ -113,7 +119,10 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=RuntimeError("Invalid filter")):
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg",
+                side_effect=RuntimeError("Invalid filter"),
+            ):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 500)
@@ -123,7 +132,9 @@ class ConvertGifTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_gif(root, "loop.gif")
 
-            with patch("animation_to_mp4.run_ffmpeg", side_effect=FfmpegCancelled):
+            with patch(
+                "dataforge.modules.editing.animation_to_mp4.run_ffmpeg", side_effect=FfmpegCancelled
+            ):
                 response = client.post(convert_url(media))
 
             self.assertEqual(response.status_code, 409)

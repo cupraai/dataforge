@@ -3,9 +3,13 @@ from typing import BinaryIO
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
-from file_import import import_uploaded_files, preview_import
-from routes._helpers import resolve_folder
-from schemas import FileImportPreviewRequest, FileImportPreviewResponse, FileImportResponse
+from dataforge.app.api.resolve import resolve_folder
+from dataforge.assets.importing import import_uploaded_files, preview_import
+from dataforge.assets.wire import (
+    FileImportPreviewRequest,
+    FileImportPreviewResponse,
+    FileImportResponse,
+)
 
 router = APIRouter()
 

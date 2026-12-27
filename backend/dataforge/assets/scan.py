@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from constants import (
+from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     CAPTION_RULES_FILENAME,
     GIF_EXTENSION,

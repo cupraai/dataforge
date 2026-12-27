@@ -6,7 +6,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from db import get_connection
+from dataforge.platform.db import get_connection
 
 
 def _key(path: Path) -> str:

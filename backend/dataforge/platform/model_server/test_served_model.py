@@ -6,14 +6,14 @@ from unittest.mock import Mock
 import httpx
 from openai import OpenAI
 
-from automation.served_model import (
+from dataforge.platform.model_server.chat_template import template_thinking
+from dataforge.platform.model_server.served_model import (
     MAX_PROPS_BYTES,
     ServedModel,
     _chat_template,
     read_served_model,
     resolve_thinking,
 )
-from chat_template import template_thinking
 
 LEVELED = (
     "{% if reasoning_effort is defined and reasoning_effort not in ('low', 'xhigh') %}"

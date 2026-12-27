@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from external.comfy_workflows import (
+from dataforge.platform.comfy.workflows import (
     MAX_WORKFLOW_BYTES,
     ComfyCustomInput,
     ComfyWorkflow,
@@ -699,14 +699,14 @@ class PresetDiscoveryTests(unittest.TestCase):
 class ShippedExampleTests(unittest.TestCase):
     def test_the_example_preset_parses(self) -> None:
         # The shipped example is the fixture.
-        path = Path(__file__).resolve().parents[2] / "comfy_workflows" / "example_lanczos_2x.json"
+        path = Path(__file__).resolve().parents[4] / "comfy_workflows" / "example_lanczos_2x.json"
         workflow = parse_comfy_workflow(path.read_text(encoding="utf-8"), source=path.stem)
 
         self.assertEqual(workflow.input_node, "1")
         self.assertEqual(workflow.output_node, "3")
 
     def test_the_generation_example_parses(self) -> None:
-        path = Path(__file__).resolve().parents[2] / "comfy_workflows" / "example_solid_color.json"
+        path = Path(__file__).resolve().parents[4] / "comfy_workflows" / "example_solid_color.json"
         workflow = parse_comfy_workflow(path.read_text(encoding="utf-8"), source=path.stem)
 
         self.assertTrue(workflow.generates)
@@ -762,7 +762,9 @@ class PresetPathAndInputSafetyTests(unittest.TestCase):
     def test_read_preset_text_blocks_bad_utf8_oversized_and_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch("external.comfy_workflows.get_comfy_workflows_dir", return_value=root):
+            with patch(
+                "dataforge.platform.comfy.workflows.get_comfy_workflows_dir", return_value=root
+            ):
                 bad_utf8 = root / "bad_utf8.json"
                 bad_utf8.write_bytes(b"\xff\xfe\xfd")
                 with self.assertRaises(ComfyWorkflowError):

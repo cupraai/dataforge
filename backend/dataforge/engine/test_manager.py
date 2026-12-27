@@ -13,8 +13,8 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation import jobs_store
-from automation.jobs import (
+from dataforge.engine import store as jobs_store
+from dataforge.engine.manager import (
     JOB_SPECS,
     Job,
     JobManager,
@@ -24,14 +24,14 @@ from automation.jobs import (
     _QueuedRun,
     job_manager,
 )
-from automation.jobs_store import get_job as get_job_from_store
-from automation.served_model import ServedModel
-from filesystem import normalize_user_path
-from notifications_store import (
+from dataforge.engine.notifications_store import (
     clear_notifications_for_tests,
     init_notifications_table,
     list_notifications,
 )
+from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.model_server.served_model import ServedModel
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
@@ -58,7 +58,10 @@ class JobManagerQueueTests(unittest.TestCase):
             write_txt_caption(media, "Draft.")
 
             # The patch outlives the job so its worker never reaches a real server.
-            with patch("automation.auto_caption.complete_caption", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ):
                 job = job_manager.queue_job("auto_caption", root, thinking="off")
                 status = job.status
                 wait_for_job(job.id)
@@ -190,7 +193,10 @@ class JobManagerExecutionTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ):
                 job = job_manager.queue_job("auto_caption", root, thinking="medium")
                 finished = wait_for_job(job.id)
 
@@ -208,8 +214,14 @@ class JobManagerExecutionTests(unittest.TestCase):
         step = JobStep("auto_caption", {"thinking": "max"}, settings={"thinking": "max"})
         with (
             TempMediaFolder() as root,
-            patch("automation.served_model.read_served_model", return_value=served),
-            patch("automation.auto_caption.complete_caption", return_value=None),
+            patch(
+                "dataforge.platform.model_server.served_model.read_served_model",
+                return_value=served,
+            ),
+            patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ),
         ):
             write_sysprompt(root, "# Describe the scene.")
             write_media(root, "photo.png")
@@ -566,7 +578,10 @@ class JobManagerLifecycleTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             write_txt_caption(media, "Draft.")
 
-            with patch("automation.auto_caption.complete_caption", return_value=None):
+            with patch(
+                "dataforge.modules.captions.operations.auto_caption.complete_caption",
+                return_value=None,
+            ):
                 job = job_manager.queue_job("auto_caption", root, thinking="medium")
                 wait_for_job(job.id)
 
@@ -598,7 +613,7 @@ class JobRevisionTests(unittest.TestCase):
         self.job = Job(id=uuid.uuid4().hex, folder=r"C:\Photos", job_type="resize")
         with job_manager._lock:
             job_manager._jobs[self.job.id] = self.job
-        publish = patch("automation.jobs.events.publish")
+        publish = patch("dataforge.engine.manager.events.publish")
         self.published = publish.start()
         self.addCleanup(publish.stop)
 
@@ -635,7 +650,7 @@ class JobRevisionTests(unittest.TestCase):
         self._save(status="running", processed=0)
         pushed_before = len(self._pushed("job"))
 
-        with patch("automation.jobs.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
+        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
             self._save(processed=5)
 
         stored = get_job_from_store(self.job.id)
@@ -649,7 +664,7 @@ class JobRevisionTests(unittest.TestCase):
     def test_a_status_change_is_stored_inside_the_thinning_interval(self) -> None:
         self._save(status="running")
 
-        with patch("automation.jobs.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
+        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
             self._save(status="completed")
 
         stored = get_job_from_store(self.job.id)
@@ -747,7 +762,7 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         self._publish("running")
         self._publish("completed")
 
-        with patch("automation.jobs.JOB_EVENT_MIN_INTERVAL_SECONDS", 0):
+        with patch("dataforge.engine.manager.JOB_EVENT_MIN_INTERVAL_SECONDS", 0):
             self._publish("completed")
             self._publish("completed")
 
@@ -768,7 +783,8 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         self._publish("running")
 
         with patch(
-            "notifications.record_notification", side_effect=RuntimeError("database is locked")
+            "dataforge.engine.notifications.record_notification",
+            side_effect=RuntimeError("database is locked"),
         ):
             self._publish("completed")
 
@@ -827,7 +843,7 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         spec = replace(JOB_SPECS["batch_rename"], recover=fail)
         with (
             patch.dict(JOB_SPECS, {"batch_rename": spec}),
-            self.assertLogs("automation.jobs", "ERROR"),
+            self.assertLogs("dataforge.engine.manager", "ERROR"),
         ):
             job_manager.initialize()
 

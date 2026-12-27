@@ -5,13 +5,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from constants import VIDEO_EXTENSIONS
-from ffmpeg_bin import ffmpeg_path
+from dataforge.assets.constants import VIDEO_EXTENSIONS
+from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
 logger = logging.getLogger(__name__)
 
-# Uncapped audio is rejected by the server.
-AUDIO_MAX_SECONDS = 15
 AUDIO_SAMPLE_RATE = 16_000
 AUDIO_CHANNELS = 1
 AUDIO_CODEC = "pcm_s16le"

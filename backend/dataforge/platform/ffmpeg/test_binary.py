@@ -13,23 +13,27 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import ffmpeg_bin
-from ffmpeg_bin import ffmpeg_path, locate_ffmpeg
+from dataforge.platform.ffmpeg import binary as ffmpeg_bin
+from dataforge.platform.ffmpeg.binary import ffmpeg_path, locate_ffmpeg
 
 
 class FfmpegPathTests(unittest.TestCase):
     def setUp(self) -> None:
-        version = patch("ffmpeg_bin._pinned_version", return_value=(9, 0, 2))
+        version = patch("dataforge.platform.ffmpeg.binary._pinned_version", return_value=(9, 0, 2))
         version.start()
         self.addCleanup(version.stop)
         empty = tempfile.TemporaryDirectory()
         self.addCleanup(empty.cleanup)
-        no_setup_build = patch("ffmpeg_bin.SETUP_FFMPEG_DIR", Path(empty.name))
+        no_setup_build = patch(
+            "dataforge.platform.ffmpeg.binary.SETUP_FFMPEG_DIR", Path(empty.name)
+        )
         no_setup_build.start()
         self.addCleanup(no_setup_build.stop)
 
     def test_prefers_ffmpeg_on_path(self) -> None:
-        with patch("ffmpeg_bin.shutil.which", return_value="/usr/bin/ffmpeg") as which:
+        with patch(
+            "dataforge.platform.ffmpeg.binary.shutil.which", return_value="/usr/bin/ffmpeg"
+        ) as which:
             self.assertEqual(ffmpeg_path(), "/usr/bin/ffmpeg")
 
         which.assert_called_once_with("ffmpeg")
@@ -37,7 +41,7 @@ class FfmpegPathTests(unittest.TestCase):
     def test_falls_back_to_the_bundled_binary(self) -> None:
         bundled = SimpleNamespace(get_ffmpeg_exe=lambda: __file__)
         with (
-            patch("ffmpeg_bin.shutil.which", return_value=None),
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=None),
             patch.dict(sys.modules, {"imageio_ffmpeg": bundled}),
         ):
             self.assertEqual(ffmpeg_path(), __file__)
@@ -45,7 +49,7 @@ class FfmpegPathTests(unittest.TestCase):
     def test_returns_none_when_the_bundled_path_is_not_a_file(self) -> None:
         bundled = SimpleNamespace(get_ffmpeg_exe=lambda: "/nope/ffmpeg-does-not-exist")
         with (
-            patch("ffmpeg_bin.shutil.which", return_value=None),
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=None),
             patch.dict(sys.modules, {"imageio_ffmpeg": bundled}),
         ):
             self.assertIsNone(ffmpeg_path())
@@ -56,13 +60,15 @@ class FfmpegPathTests(unittest.TestCase):
 
         bundled = SimpleNamespace(get_ffmpeg_exe=explode)
         with (
-            patch("ffmpeg_bin.shutil.which", return_value=None),
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=None),
             patch.dict(sys.modules, {"imageio_ffmpeg": bundled}),
         ):
             self.assertIsNone(ffmpeg_path())
 
     def test_is_resolved_per_call_rather_than_cached(self) -> None:
-        with patch("ffmpeg_bin.shutil.which", side_effect=[None, "/usr/bin/ffmpeg"]):
+        with patch(
+            "dataforge.platform.ffmpeg.binary.shutil.which", side_effect=[None, "/usr/bin/ffmpeg"]
+        ):
             with patch.dict(
                 sys.modules, {"imageio_ffmpeg": SimpleNamespace(get_ffmpeg_exe=lambda: "")}
             ):
@@ -78,7 +84,9 @@ class FfmpegVersionTests(unittest.TestCase):
         self.on_path.write_bytes(b"")
         self.bundled = Path(directory.name) / "ffmpeg-bundled"
         self.bundled.write_bytes(b"")
-        no_setup_build = patch("ffmpeg_bin.SETUP_FFMPEG_DIR", Path(directory.name) / "none")
+        no_setup_build = patch(
+            "dataforge.platform.ffmpeg.binary.SETUP_FFMPEG_DIR", Path(directory.name) / "none"
+        )
         no_setup_build.start()
         self.addCleanup(no_setup_build.stop)
         ffmpeg_bin._ffmpeg_version.cache_clear()
@@ -92,8 +100,8 @@ class FfmpegVersionTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
 
         with (
-            patch("ffmpeg_bin.shutil.which", return_value=str(self.on_path)),
-            patch("ffmpeg_bin.subprocess.run", side_effect=version) as run,
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=str(self.on_path)),
+            patch("dataforge.platform.ffmpeg.binary.subprocess.run", side_effect=version) as run,
             patch.dict(sys.modules, {"imageio_ffmpeg": wheel}),
         ):
             location = locate_ffmpeg()
@@ -136,11 +144,11 @@ class FfmpegVersionTests(unittest.TestCase):
 
     def test_a_version_command_failure_cannot_masquerade_as_the_pinned_release(self) -> None:
         result = subprocess.CompletedProcess([], 1, stdout="ffmpeg version 9.0")
-        with patch("ffmpeg_bin.subprocess.run", return_value=result):
+        with patch("dataforge.platform.ffmpeg.binary.subprocess.run", return_value=result):
             self.assertIsNone(ffmpeg_bin._pinned_version(str(self.on_path)))
 
     def test_an_unreadable_binary_does_not_satisfy_the_pin(self) -> None:
-        with patch("ffmpeg_bin.Path.stat", side_effect=OSError):
+        with patch("dataforge.platform.ffmpeg.binary.Path.stat", side_effect=OSError):
             self.assertIsNone(ffmpeg_bin._pinned_version(str(self.on_path)))
 
     def test_the_version_is_read_once_per_binary(self) -> None:
@@ -159,8 +167,8 @@ class FfmpegVersionTests(unittest.TestCase):
         wheel = SimpleNamespace(get_ffmpeg_exe=lambda: str(self.bundled))
         result = subprocess.CompletedProcess([], 0, stdout="ffmpeg version 7.0.2-static")
         with (
-            patch("ffmpeg_bin.shutil.which", return_value=str(self.on_path)),
-            patch("ffmpeg_bin.subprocess.run", return_value=result),
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=str(self.on_path)),
+            patch("dataforge.platform.ffmpeg.binary.subprocess.run", return_value=result),
             patch.dict(sys.modules, {"imageio_ffmpeg": wheel}),
         ):
             self.assertIsNone(locate_ffmpeg())
@@ -199,9 +207,9 @@ class FfmpegPatchLevelTests(unittest.TestCase):
         wheel = SimpleNamespace(get_ffmpeg_exe=lambda: bundled)
         on_path = str(self.binaries["path"]) if "path" in releases else None
         with (
-            patch("ffmpeg_bin.SETUP_FFMPEG_DIR", self.setup_dir),
-            patch("ffmpeg_bin.shutil.which", return_value=on_path),
-            patch("ffmpeg_bin.subprocess.run", side_effect=version),
+            patch("dataforge.platform.ffmpeg.binary.SETUP_FFMPEG_DIR", self.setup_dir),
+            patch("dataforge.platform.ffmpeg.binary.shutil.which", return_value=on_path),
+            patch("dataforge.platform.ffmpeg.binary.subprocess.run", side_effect=version),
             patch.dict(sys.modules, {"imageio_ffmpeg": wheel}),
         ):
             return locate_ffmpeg()
@@ -224,7 +232,7 @@ class FfmpegPatchLevelTests(unittest.TestCase):
         self.assertEqual(self._locate(setup="9.1.0", bundled="9.0"), self._expected("bundled"))
 
     def test_settling_for_an_unpatched_build_is_logged(self) -> None:
-        with self.assertLogs("ffmpeg_bin", level="WARNING") as logs:
+        with self.assertLogs("dataforge.platform.ffmpeg.binary", level="WARNING") as logs:
             self._locate(bundled="9.0")
 
         self.assertIn("9.0.0", logs.output[0])
@@ -244,9 +252,9 @@ class WindowsPathHijackTests(unittest.TestCase):
             real_binary.write_bytes(b"")
 
             with (
-                patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                patch("dataforge.platform.ffmpeg.binary.Path.cwd", return_value=cwd_dir),
                 patch.dict(os.environ, {"PATH": f".{os.pathsep}{bin_dir}"}),
-                patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+                patch("dataforge.platform.ffmpeg.binary.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
             ):
                 resolved = ffmpeg_bin._windows_path_ffmpeg(str(cwd_binary))
 
@@ -270,9 +278,9 @@ class WindowsPathHijackTests(unittest.TestCase):
             for rogue in (bat_wrapper, cmd_wrapper):
                 with self.subTest(rogue=rogue.name):
                     with (
-                        patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                        patch("dataforge.platform.ffmpeg.binary.Path.cwd", return_value=cwd_dir),
                         patch.dict(os.environ, {"PATH": f"{dir_one}{os.pathsep}{dir_two}"}),
-                        patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+                        patch("dataforge.platform.ffmpeg.binary.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
                     ):
                         resolved = ffmpeg_bin._windows_path_ffmpeg(str(rogue))
                     self.assertEqual(resolved, str(real_exe))
@@ -288,9 +296,9 @@ class WindowsPathHijackTests(unittest.TestCase):
             rogue.write_bytes(b"")
 
             with (
-                patch("ffmpeg_bin.Path.cwd", return_value=cwd_dir),
+                patch("dataforge.platform.ffmpeg.binary.Path.cwd", return_value=cwd_dir),
                 patch.dict(os.environ, {"PATH": f".{os.pathsep}{empty_dir}"}),
-                patch("ffmpeg_bin.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
+                patch("dataforge.platform.ffmpeg.binary.FFMPEG_EXECUTABLE", "ffmpeg.exe"),
             ):
                 self.assertIsNone(ffmpeg_bin._windows_path_ffmpeg(str(rogue)))
 

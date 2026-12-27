@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from constants import COMFY_STALE_SUFFIX, EDIT_STALE_SUFFIX
-from file_trash import delete_path, restore_from_trash
-from media_claims import claim
-from media_group import media_group_paths, shared_stem_paths
-from media_stars import forget_star, restore_star, starred_at_text
+from dataforge.assets.claims import claim
+from dataforge.assets.companions import media_group_paths, shared_stem_paths
+from dataforge.assets.constants import COMFY_STALE_SUFFIX, EDIT_STALE_SUFFIX
+from dataforge.assets.stars import forget_star, restore_star, starred_at_text
+from dataforge.platform.files.trash import delete_path, restore_from_trash
 
 
 class MediaReappearedError(ValueError):

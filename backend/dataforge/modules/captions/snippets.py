@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from constants import MAX_SAVED_SNIPPETS
-from preferences import JsonPreference
-from schemas import SavedSnippet, SavedSnippetsResponse, SnippetBook
+from dataforge.modules.captions.constants import MAX_SAVED_SNIPPETS
+from dataforge.modules.captions.wire import SavedSnippet, SavedSnippetsResponse, SnippetBook
+from dataforge.platform.preferences import JsonPreference
 
 _STORES: dict[SnippetBook, JsonPreference[SavedSnippetsResponse]] = {
     "instructions": JsonPreference(

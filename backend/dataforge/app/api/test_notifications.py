@@ -1,8 +1,11 @@
 import unittest
 
-import events
-from notifications_store import clear_notifications_for_tests, init_notifications_table
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.engine.notifications_store import (
+    clear_notifications_for_tests,
+    init_notifications_table,
+)
+from dataforge.platform import events
 
 
 class NotificationRouteTests(unittest.TestCase):

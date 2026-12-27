@@ -4,17 +4,17 @@ import unittest
 from typing import get_args
 from unittest.mock import patch
 
-import saved_snippets
-from db import get_connection
-from routes._test_client import client
-from saved_snippets import (
+from dataforge.app.api._test_client import client
+from dataforge.modules.captions import snippets as saved_snippets
+from dataforge.modules.captions.snippets import (
     TooManySnippetsError,
     delete_snippet,
     list_snippets,
     preference_key,
     save_snippet,
 )
-from schemas import SavedSnippet, SnippetBook
+from dataforge.modules.captions.wire import SavedSnippet, SnippetBook
+from dataforge.platform.db import get_connection
 
 BOOKS: tuple[SnippetBook, ...] = get_args(SnippetBook.__value__)
 URL = "/api/preferences/snippets/instructions"

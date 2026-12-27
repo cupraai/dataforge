@@ -16,8 +16,8 @@ from typing import NamedTuple
 
 from PIL import Image, UnidentifiedImageError
 
-from constants import AUDIO_EXTENSIONS
-from db import get_connection
+from dataforge.assets.constants import AUDIO_EXTENSIONS
+from dataforge.platform.db import get_connection
 
 logger = logging.getLogger(__name__)
 

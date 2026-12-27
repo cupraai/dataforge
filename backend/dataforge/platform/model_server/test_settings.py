@@ -7,8 +7,7 @@ from unittest.mock import patch
 
 import openai
 
-from app_settings import NO_API_KEY, SETTING_DEFAULTS
-from openai_settings import (
+from dataforge.platform.model_server.settings import (
     CONNECT_TIMEOUT_SECONDS,
     DEFAULT_PRESERVE_THINKING,
     DEFAULT_TIMEOUT_SECONDS,
@@ -25,6 +24,7 @@ from openai_settings import (
     get_sampling_profile,
     get_top_k,
 )
+from dataforge.platform.settings import NO_API_KEY, SETTING_DEFAULTS
 
 DEFAULT_OPENAI_BASE_URL = SETTING_DEFAULTS.vision_base_url
 DEFAULT_OPENAI_MODEL = SETTING_DEFAULTS.vision_model

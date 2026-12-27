@@ -6,8 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import gpu_process_memory
-from gpu_process_memory import (
+from dataforge.modules.system import gpu_memory as gpu_process_memory
+from dataforge.modules.system.gpu_memory import (
     MIN_PROCESS_BYTES,
     gpu_memory_by_process,
     service_of,
@@ -45,7 +45,7 @@ class WindowsCounterTests(unittest.TestCase):
 
 
 class ServiceTests(unittest.TestCase):
-    @patch("gpu_process_memory.effective_settings")
+    @patch("dataforge.modules.system.gpu_memory.effective_settings")
     def test_names_only_the_services_this_machine_runs(self, settings: MagicMock) -> None:
         settings.return_value = SimpleNamespace(
             vision_base_url="http://127.0.0.1:8888/v1",
@@ -73,14 +73,14 @@ class ByProcessTests(unittest.TestCase):
     def setUp(self) -> None:
         gpu_process_memory.clear_caches_for_tests()
 
-    @patch("gpu_process_memory._usage_by_pid", return_value=None)
+    @patch("dataforge.modules.system.gpu_memory._usage_by_pid", return_value=None)
     def test_says_nothing_where_the_platform_cannot_attribute_vram(self, _usage) -> None:
         self.assertIsNone(gpu_memory_by_process())
 
-    @patch("gpu_process_memory._listening_ports", return_value={2: {8188}})
-    @patch("gpu_process_memory.service_ports", return_value={8188: "ComfyUI"})
-    @patch("gpu_process_memory.psutil.Process")
-    @patch("gpu_process_memory._usage_by_pid")
+    @patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={2: {8188}})
+    @patch("dataforge.modules.system.gpu_memory.service_ports", return_value={8188: "ComfyUI"})
+    @patch("dataforge.modules.system.gpu_memory.psutil.Process")
+    @patch("dataforge.modules.system.gpu_memory._usage_by_pid")
     def test_lists_the_largest_holders_by_name_and_service(
         self, usage, process, _ports, _listeners
     ) -> None:
@@ -97,10 +97,10 @@ class ByProcessTests(unittest.TestCase):
             [(2, "python", "ComfyUI", 3 * GB), (1, "llama-server", None, GB)],
         )
 
-    @patch("gpu_process_memory._listening_ports", return_value={})
-    @patch("gpu_process_memory.service_ports", return_value={})
-    @patch("gpu_process_memory.psutil.Process")
-    @patch("gpu_process_memory._usage_by_pid", return_value={7: GB})
+    @patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={})
+    @patch("dataforge.modules.system.gpu_memory.service_ports", return_value={})
+    @patch("dataforge.modules.system.gpu_memory.psutil.Process")
+    @patch("dataforge.modules.system.gpu_memory._usage_by_pid", return_value={7: GB})
     def test_looks_a_process_up_once_while_it_holds_memory(self, _usage, process, *_):
         process.side_effect = lambda pid: fake_process(pid)
 
@@ -111,7 +111,7 @@ class ByProcessTests(unittest.TestCase):
 
 
 class NvidiaSmiTests(unittest.TestCase):
-    @patch("gpu_process_memory.subprocess.run")
+    @patch("dataforge.modules.system.gpu_memory.subprocess.run")
     def test_reads_compute_processes_in_mebibytes(self, run: MagicMock) -> None:
         run.return_value = MagicMock(returncode=0, stdout="4242, 2048\n77, [N/A]\n")
         self.assertEqual(gpu_process_memory._nvidia_smi_usage_by_pid(), {4242: 2 * GB})
@@ -149,10 +149,10 @@ class NvidiaSmiTests(unittest.TestCase):
                 errors.append(exc)
 
         with (
-            patch("gpu_process_memory._usage_by_pid", side_effect=fake_usage),
-            patch("gpu_process_memory.psutil.Process", side_effect=FakeProc),
-            patch("gpu_process_memory._listening_ports", return_value={}),
-            patch("gpu_process_memory.service_ports", return_value={}),
+            patch("dataforge.modules.system.gpu_memory._usage_by_pid", side_effect=fake_usage),
+            patch("dataforge.modules.system.gpu_memory.psutil.Process", side_effect=FakeProc),
+            patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={}),
+            patch("dataforge.modules.system.gpu_memory.service_ports", return_value={}),
         ):
             threads = [threading.Thread(target=worker) for _ in range(6)]
             for thread in threads:

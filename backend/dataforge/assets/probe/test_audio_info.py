@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from audio_info import adts_duration, audio_duration, is_adts
+from dataforge.assets.probe.audio_info import adts_duration, audio_duration, is_adts
 from testing_fixtures import TempMediaFolder
 
 #: Index 4 in the ADTS sampling frequency table.

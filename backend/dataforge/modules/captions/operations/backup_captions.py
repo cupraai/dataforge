@@ -3,15 +3,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from automation.job_runner import (
-    FileOutcome,
-    ProgressCallback,
-    ShouldCancel,
-    run_caption_job,
-    run_media_job,
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import (
+    CAPTION_BACKUP_DIR_NAME,
+    CAPTION_SIDECAR_EXTENSIONS,
+    MEDIA_EXTENSIONS,
 )
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from captions import (
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.files import (
     CAPTION_READ_ERROR,
     CaptionConflictError,
     CaptionTarget,
@@ -21,14 +22,8 @@ from captions import (
     load_reference_caption,
     put_back_caption_bytes,
 )
-from constants import (
-    CAPTION_BACKUP_DIR_NAME,
-    CAPTION_SIDECAR_EXTENSIONS,
-    MEDIA_EXTENSIONS,
-)
-from file_write import copy_file_atomic
-from media_claims import MediaBusyError
-from time_format import optional_iso_timestamp
+from dataforge.platform.files.write import copy_file_atomic
+from dataforge.platform.time_format import optional_iso_timestamp
 
 
 def caption_backup_dir(folder: Path) -> Path:

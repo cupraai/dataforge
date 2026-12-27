@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import unittest
 
-from automation.job_messages import (
+from dataforge.engine.manager import JOB_SPECS, Job
+from dataforge.engine.messages import (
     auto_caption_failure_message,
     check_caption_rules_error_message,
     edit_captions_failure_message,
     verify_captions_failure_message,
     watermark_error_message,
 )
-from automation.jobs import JOB_SPECS, Job
-from openai_settings import get_openai_model
+from dataforge.platform.model_server.settings import get_openai_model
 
 
 class JobMessagesTests(unittest.TestCase):

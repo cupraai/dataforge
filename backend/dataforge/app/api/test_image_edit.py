@@ -7,9 +7,9 @@ from urllib.parse import quote
 
 from PIL import Image
 
-import edit_sidecars
-from routes._test_client import client
-from schemas import ImageEditSpec
+from dataforge.app.api._test_client import client
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.modules.editing.wire import ImageEditSpec
 from testing_fixtures import (
     TempMediaFolder,
     claimed_elsewhere,
@@ -106,7 +106,10 @@ class ApplyImageEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_image(root, "photo.png")
 
-            with patch("image_edit.load_image_for_edit", side_effect=OSError("truncated")):
+            with patch(
+                "dataforge.modules.editing.image.load_image_for_edit",
+                side_effect=OSError("truncated"),
+            ):
                 response = client.post(edit_url(media), json={"rotate": 90})
 
             self.assertEqual(response.status_code, 500)
@@ -197,7 +200,7 @@ class AutoAdjustImageTests(unittest.TestCase):
             write_edit_backup(media)
 
             with patch(
-                "routes.media.image_analysis_pixels", side_effect=ValueError("read")
+                "dataforge.app.api.media.image_analysis_pixels", side_effect=ValueError("read")
             ) as read:
                 client.post(edit_url(media, "/auto"), json={})
 
@@ -212,7 +215,7 @@ class AutoAdjustImageTests(unittest.TestCase):
             }
 
             with patch(
-                "routes.media.image_analysis_pixels", side_effect=ValueError("read")
+                "dataforge.app.api.media.image_analysis_pixels", side_effect=ValueError("read")
             ) as read:
                 client.post(edit_url(media, "/auto"), json=body)
 

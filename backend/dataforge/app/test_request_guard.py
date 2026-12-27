@@ -12,9 +12,9 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from request_guard import LOOPBACK_HOST_NAMES, LocalRequestGuard, allowed_host_names
-from routes._test_client import client
-from server_settings import get_cors_origins
+from dataforge.app.api._test_client import client
+from dataforge.app.request_guard import LOOPBACK_HOST_NAMES, LocalRequestGuard, allowed_host_names
+from dataforge.app.server_settings import get_cors_origins
 from testing_fixtures import TempMediaFolder
 
 UI_ORIGIN = get_cors_origins()[0]

@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
-from db import get_connection
-from filesystem import normalize_user_path, path_leaf_name
-from revisions import next_revision
-from schemas import JobHistoryStatus
+from dataforge.engine.wire import JobHistoryStatus
+from dataforge.platform.db import get_connection
+from dataforge.platform.files.paths import normalize_user_path, path_leaf_name
+from dataforge.platform.revisions import next_revision
 
 #: The stored statuses each history filter covers.
 _HISTORY_STATUSES: dict[JobHistoryStatus, tuple[str, ...]] = {

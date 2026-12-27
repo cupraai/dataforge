@@ -9,7 +9,7 @@ from contextlib import contextmanager, suppress
 
 import httpx
 
-from external.comfy_client import (
+from dataforge.platform.comfy.client import (
     COMFY_POLL_INTERVAL_SECONDS,
     ComfyError,
     ComfyPromptError,

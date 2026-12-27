@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from constants import (
-    AUDIO_EDIT_MUXERS,
+from dataforge.assets.constants import (
     AUDIO_EXTENSIONS,
     DISPLAY_RENDITION_EXTENSIONS,
     GALLERY_EXTENSIONS,
@@ -13,8 +12,9 @@ from constants import (
     MEDIA_MIME_TYPES,
     NATIVE_IMAGE_EXTENSIONS,
     VIDEO_EXTENSIONS,
-    VIDEO_PROJECT_AUDIO_EXTENSIONS,
 )
+from dataforge.modules.editing.constants import AUDIO_EDIT_MUXERS
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_AUDIO_EXTENSIONS
 
 #: SVG is vector - nothing here decodes it.
 UNSUPPORTED_EXTENSIONS = {".svg"}
@@ -51,8 +51,8 @@ class CandidateFactsParityTests(unittest.TestCase):
         """The sidecar splats the facts; a field on only one side is dropped in silence."""
         from dataclasses import fields
 
-        from automation.comfy_process import CandidateFacts
-        from schemas import ComfyCandidateSidecar
+        from dataforge.modules.generation.operations.process import CandidateFacts
+        from dataforge.modules.generation.wire import ComfyCandidateSidecar
 
         measured = {field.name for field in fields(CandidateFacts)}
 

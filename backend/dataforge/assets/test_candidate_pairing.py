@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from candidate_pairing import candidate_name_for, candidate_path_for
-from constants import STAGING_DIR_NAME
+from dataforge.assets.candidate_pairing import candidate_name_for, candidate_path_for
+from dataforge.assets.constants import STAGING_DIR_NAME
 
 
 class CandidateNameTests(unittest.TestCase):

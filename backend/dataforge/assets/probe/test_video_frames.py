@@ -3,12 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from PIL import Image
 
+from dataforge.assets.probe.video_frames import media_first_frame
 from testing_fixtures import write_gif, write_mp4_video
-from video_frames import media_first_frame
 
 
 class MediaFirstFrameTests(unittest.TestCase):

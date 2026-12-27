@@ -6,10 +6,10 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from automation.strip_metadata import iter_png_chunks
-from candidate_metadata import write_with_source_metadata
-from comfy_metadata import read_media_metadata_values
-from ffmpeg_bin import ffmpeg_path
+from dataforge.modules.generation.candidate_metadata import write_with_source_metadata
+from dataforge.modules.generation.prompts.metadata import read_media_metadata_values
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.imaging.png_chunks import iter_png_chunks
 from testing_fixtures import make_png_bytes, playable_video_bytes, png_chunk
 
 ICC_PROFILE = png_chunk(b"iCCP", b"profile\x00\x00" + b"x\x9c\x03\x00\x00\x00\x00\x01")

@@ -4,17 +4,21 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import httpx
 
-from automation.comfy_showcase import run_comfy_showcase_job
-from automation.job_messages import comfy_showcase_error_message
-from automation.showcase_plan import item_label, plan_showcase, showcase_grid
-from automation.showcase_sheet import SheetGrid
-from automation.test_comfy_generate import PLAIN_WORKFLOW, Workspace, png_bytes
-from constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
-from schemas import ComfyShowcaseItem
+from dataforge.engine.messages import comfy_showcase_error_message
+from dataforge.modules.generation.constants import MAX_SHEET_CELLS, MAX_SHOWCASE_GENERATIONS
+from dataforge.modules.generation.operations.comfy_showcase import run_comfy_showcase_job
+from dataforge.modules.generation.operations.test_generate import (
+    PLAIN_WORKFLOW,
+    Workspace,
+    png_bytes,
+)
+from dataforge.modules.generation.showcase_plan import item_label, plan_showcase, showcase_grid
+from dataforge.modules.generation.showcase_sheet import SheetGrid
+from dataforge.modules.generation.wire import ComfyShowcaseItem
 from testing_fixtures import COMFY_TEST_URL, write_media
 
 #: A diffusion model feeding one sampler, the shape AI-Toolkit's LoRAs are trained against.
@@ -150,7 +154,7 @@ def run_with(handler, folder: Path, **params: object) -> dict:
     ) -> httpx.Client:
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
-    with patch("external.comfy_client.httpx.Client", make_client):
+    with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
         return run_comfy_showcase_job(folder, **params)
 
 
@@ -408,7 +412,8 @@ class RunTests(unittest.TestCase):
         with (
             ShowcaseWorkspace() as workspace,
             patch(
-                "automation.comfy_showcase.make_showcase_sheet", side_effect=OSError("disk full")
+                "dataforge.modules.generation.operations.comfy_showcase.make_showcase_sheet",
+                side_effect=OSError("disk full"),
             ),
         ):
             result = self.sheet_run(workspace)
@@ -461,7 +466,10 @@ class RunTests(unittest.TestCase):
     def test_a_random_seed_is_drawn_once_per_item(self) -> None:
         with ShowcaseWorkspace() as workspace:
             submitted: list[dict] = []
-            with patch("automation.comfy_showcase.secrets.randbelow", side_effect=[100, 200]):
+            with patch(
+                "dataforge.modules.generation.operations.comfy_showcase.secrets.randbelow",
+                side_effect=[100, 200],
+            ):
                 run_with(
                     showcase_handler(submitted=submitted),
                     workspace.folder,

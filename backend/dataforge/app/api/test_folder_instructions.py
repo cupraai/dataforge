@@ -5,10 +5,10 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
 
-from automation.jobs import JOB_SPECS, Job, JobStep, JobType, job_manager
-from caption_rules import STARTER_CAPTION_RULES
-from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
+from dataforge.engine.manager import JOB_SPECS, Job, JobStep, JobType, job_manager
+from dataforge.modules.captions.rules import STARTER_CAPTION_RULES
 from testing_fixtures import TempMediaFolder, write_sysprompt
 
 #: The PUT route and a valid body per instruction file.
@@ -222,7 +222,10 @@ class FolderInstructionsEndpointTests(unittest.TestCase):
     def test_read_errors_are_reported_per_file(self) -> None:
         with TempMediaFolder() as root:
             write_sysprompt(root, "# Describe the scene.")
-            with patch("folder_instructions.read_instruction_file", side_effect=PermissionError):
+            with patch(
+                "dataforge.modules.captions.instructions.read_instruction_file",
+                side_effect=PermissionError,
+            ):
                 reported = _instructions(root)
             state = reported["sysprompt"]["state"]
             self.assertEqual((state["origin"], state["status"]), ("local", "unreadable"))

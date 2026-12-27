@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from external.trainer_port import LOSS_GRAPH_MAX_POINTS, loss_points, validate_lora_name
+from dataforge.modules.training.port import LOSS_GRAPH_MAX_POINTS, loss_points, validate_lora_name
 
 
 class ValidateLoraNameTests(unittest.TestCase):

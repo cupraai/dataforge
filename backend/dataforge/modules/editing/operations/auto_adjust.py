@@ -2,29 +2,30 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from automation.edit_spec_job import (
-    edit_job_files,
-    run_edit_spec_job,
-    save_image_spec,
-    save_video_spec,
-)
-from automation.job_runner import ProgressCallback
-from color_adjust import IDENTITY_EPSILON
-from color_auto import (
+from dataforge.assets.edit_state import original_path_for
+from dataforge.assets.probe.video import probe_source
+from dataforge.engine.runner import ProgressCallback
+from dataforge.modules.editing.color.adjust import IDENTITY_EPSILON
+from dataforge.modules.editing.color.auto import (
     NothingToAnalyseError,
     image_analysis_pixels,
     suggest_adjust,
     video_analysis_pixels,
     with_auto,
 )
-from constants import VIDEO_EDIT_EXTENSIONS
-from edit_sidecars import original_path_for
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import ShouldCancel
-from image_edit import read_image_edit_spec
-from image_io import AnimatedImageError
-from schemas import ColorAdjust, ImageEditSpec, VideoEditSpec
-from video_edit import probe_source, read_edit_spec
+from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
+from dataforge.modules.editing.image import read_image_edit_spec
+from dataforge.modules.editing.operations.spec_batch import (
+    edit_job_files,
+    run_edit_spec_job,
+    save_image_spec,
+    save_video_spec,
+)
+from dataforge.modules.editing.video import read_edit_spec
+from dataforge.modules.editing.wire import ColorAdjust, ImageEditSpec, VideoEditSpec
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import ShouldCancel
+from dataforge.platform.imaging.io import AnimatedImageError
 
 
 class AlreadyAdjustedError(Exception):

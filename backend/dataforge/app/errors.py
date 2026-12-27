@@ -5,28 +5,14 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from schemas import ApiErrorCode, ApiErrorResponse
-
-
-class ApiError(HTTPException):
-    def __init__(self, status_code: int, code: ApiErrorCode, detail: str) -> None:
-        super().__init__(status_code=status_code, detail=detail)
-        self.code: ApiErrorCode = code
-
-
-class ConflictError(Exception):
-    """A domain refusal the client can resolve; answered as a 409 with ``code``."""
-
-    code: ApiErrorCode
-
-
-def folder_not_found() -> ApiError:
-    return ApiError(404, "folder_not_found", "Folder not found")
+from dataforge.assets.errors import ApiError
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.wire import ApiErrorResponse
 
 
 def _json_safe(value: Any) -> Any:

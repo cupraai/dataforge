@@ -5,14 +5,19 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from automation.edit_spec_job import edit_job_files, run_edit_spec_job, save_video_spec
-from automation.job_runner import ProgressCallback
-from constants import VIDEO_EDIT_EXTENSIONS
-from edit_sidecars import original_path_for
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import ShouldCancel
-from schemas import TrimVideoKeep, VideoEditSpec
-from video_edit import IDENTITY_EPSILON, SourceProbe, probe_source, read_edit_spec
+from dataforge.assets.edit_state import original_path_for
+from dataforge.assets.probe.video import SourceProbe, probe_source
+from dataforge.engine.runner import ProgressCallback
+from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
+from dataforge.modules.editing.operations.spec_batch import (
+    edit_job_files,
+    run_edit_spec_job,
+    save_video_spec,
+)
+from dataforge.modules.editing.video import IDENTITY_EPSILON, read_edit_spec
+from dataforge.modules.editing.wire import TrimVideoKeep, VideoEditSpec
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import ShouldCancel
 
 #: Float noise must not drop a whole frame.
 _FRAME_EPSILON = 1e-6

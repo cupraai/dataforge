@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from image_io import (
+from dataforge.platform.imaging.io import (
     AnimatedImageError,
     ImageReadError,
     is_animated_webp,
@@ -55,7 +55,10 @@ class AnimatedWebpDetectionTests(unittest.TestCase):
     def test_decompression_bomb_raises_image_read_error(self) -> None:
         with TempMediaFolder() as root:
             img = write_image(root, "bomb.png", width=8, height=8)
-            with patch("image_io.Image.open", side_effect=Image.DecompressionBombError("bomb")):
+            with patch(
+                "dataforge.platform.imaging.io.Image.open",
+                side_effect=Image.DecompressionBombError("bomb"),
+            ):
                 with self.assertRaises(ImageReadError):
                     load_image_for_edit(img)
 

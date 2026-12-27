@@ -4,9 +4,13 @@ from pathlib import Path
 
 from markdown_it import MarkdownIt
 
-from constants import SYSPROMPT_FILENAME
-from folder_instructions import find_instruction_file, read_instruction_file, save_instruction_file
-from schemas import SyspromptPlacement
+from dataforge.assets.constants import SYSPROMPT_FILENAME
+from dataforge.modules.captions.instructions import (
+    find_instruction_file,
+    read_instruction_file,
+    save_instruction_file,
+)
+from dataforge.modules.captions.wire import SyspromptPlacement
 
 
 def validate_sysprompt(text: str) -> None:

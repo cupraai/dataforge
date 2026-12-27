@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from automation.selection import filter_media_list, resolve_selected_media
+from dataforge.engine.scope import filter_media_list, resolve_selected_media
 from testing_fixtures import TempMediaFolder, write_media
 
 

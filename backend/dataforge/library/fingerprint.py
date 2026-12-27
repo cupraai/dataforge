@@ -9,9 +9,8 @@ from collections.abc import Mapping
 from dataclasses import astuple, dataclass
 from pathlib import Path
 
-from automation.backup_captions import has_caption_backup
-from candidate_pairing import candidate_name_for, candidate_sidecar_name
-from constants import (
+from dataforge.assets.candidate_pairing import candidate_name_for, candidate_sidecar_name
+from dataforge.assets.constants import (
     CAPTION_RULES_FILENAME,
     CAPTION_SIDECAR_EXTENSIONS,
     DUPLICATE_SIDECAR_SUFFIX,
@@ -22,11 +21,12 @@ from constants import (
     SYSPROMPT_FILENAME,
     WATERMARK_DIR_NAME,
 )
-from folder_instructions import find_instruction_file
-from folder_scan import FolderScan, ScannedEntry, folder_entries_in_order, scan_folder
-from media_stars import folder_star_times, star_time
-from sysprompt import load_sysprompt
-from video_project import is_draft_file
+from dataforge.assets.scan import FolderScan, ScannedEntry, folder_entries_in_order, scan_folder
+from dataforge.assets.stars import folder_star_times, star_time
+from dataforge.modules.captions.instructions import find_instruction_file
+from dataforge.modules.captions.operations.backup_captions import has_caption_backup
+from dataforge.modules.captions.sysprompt import load_sysprompt
+from dataforge.modules.timeline.project import is_draft_file
 
 EntrySignature = tuple[str, str, int, int]
 ItemSignature = tuple[tuple[int, int], ...]

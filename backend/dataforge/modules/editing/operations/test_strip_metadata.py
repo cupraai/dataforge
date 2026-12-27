@@ -12,7 +12,8 @@ isolate_test_database()
 
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
-from automation.strip_metadata import (
+from dataforge.assets.edit_state import has_backup, read_spec
+from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
     iter_webp_chunks,
     list_strip_metadata_files,
@@ -23,10 +24,13 @@ from automation.strip_metadata import (
     sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
-from comfy_metadata import _parse_isobmff_metadata, _parse_png_text_chunks, media_has_comfy_workflow
-from edit_sidecars import has_backup, read_spec
-from ffmpeg_run import FfmpegCancelled
-from schemas import ImageEditSpec
+from dataforge.modules.editing.wire import ImageEditSpec
+from dataforge.modules.generation.prompts.metadata import (
+    _parse_isobmff_metadata,
+    _parse_png_text_chunks,
+    media_has_comfy_workflow,
+)
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import (
     TempMediaFolder,
     make_minimal_mp4_bytes,
@@ -134,7 +138,9 @@ class StripMetadataFileTests(unittest.TestCase):
                 metadata={"comment": "workflow prompt", "workflow": '{"nodes":{}}'},
             )
 
-            with patch("automation.strip_metadata.strip_isobmff_metadata") as strip_video:
+            with patch(
+                "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata"
+            ) as strip_video:
                 result = run_strip_metadata_job(root)
 
             strip_video.assert_called_once()
@@ -415,7 +421,9 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
         with TempMediaFolder() as root:
             for name in ("clip.mp4", "clip.mov", "clip.m4v"):
                 media = write_mp4_video(root, name)
-                with patch("automation.strip_metadata.strip_isobmff_metadata") as strip_video:
+                with patch(
+                    "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata"
+                ) as strip_video:
                     self.assertEqual(strip_file_metadata(media, ffmpeg="ffmpeg"), "video")
                 strip_video.assert_called_once_with(media, ffmpeg="ffmpeg", should_cancel=None)
 
@@ -431,7 +439,7 @@ class StripIsobmffMetadataTests(unittest.TestCase):
     def test_requires_ffmpeg(self) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
-            with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
+            with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaisesRegex(RuntimeError, "ffmpeg is required"):
                     strip_isobmff_metadata(media)
 
@@ -447,7 +455,10 @@ class StripIsobmffMetadataTests(unittest.TestCase):
                 commands.append(command)
                 Path(command[-1]).write_bytes(make_minimal_mp4_bytes())
 
-            with patch("automation.strip_metadata.run_ffmpeg", side_effect=fake_run):
+            with patch(
+                "dataforge.modules.editing.operations.strip_metadata.run_ffmpeg",
+                side_effect=fake_run,
+            ):
                 strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg))
 
             self.assertFalse(_parse_isobmff_metadata(media.read_bytes()))
@@ -470,7 +481,10 @@ class StripIsobmffMetadataTests(unittest.TestCase):
                 Path(command[-1]).write_bytes(b"partial")
                 raise FfmpegCancelled
 
-            with patch("automation.strip_metadata.run_ffmpeg", side_effect=fake_run):
+            with patch(
+                "dataforge.modules.editing.operations.strip_metadata.run_ffmpeg",
+                side_effect=fake_run,
+            ):
                 with self.assertRaises(FfmpegCancelled):
                     strip_isobmff_metadata(media, ffmpeg=str(fake_ffmpeg))
 
@@ -486,7 +500,10 @@ class StripIsobmffMetadataTests(unittest.TestCase):
             with (
                 self.subTest(status=status),
                 TempMediaFolder() as root,
-                patch("automation.strip_metadata.strip_isobmff_metadata", side_effect=error),
+                patch(
+                    "dataforge.modules.editing.operations.strip_metadata.strip_isobmff_metadata",
+                    side_effect=error,
+                ),
             ):
                 write_mp4_video(root, "clip.mp4", metadata={"comment": "secret"})
 
@@ -528,7 +545,9 @@ class StripKeepsOrientationTests(unittest.TestCase):
         with TempMediaFolder() as root:
             img = self._photo(root, ".png", 1)
             bomb = Image.DecompressionBombError("exceeds limit")
-            with patch("automation.strip_metadata.Image.open", side_effect=bomb):
+            with patch(
+                "dataforge.modules.editing.operations.strip_metadata.Image.open", side_effect=bomb
+            ):
                 self.assertEqual(orientation_of(img.read_bytes()), 1)
                 result = run_strip_metadata_job(root)
             self.assertEqual(result["stats"]["success"], 1)  # type: ignore[index]

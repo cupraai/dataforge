@@ -9,24 +9,11 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.rename_media import run_rename_media_job
-from constants import VIDEO_PROJECT_EXPORT_TEMP_SUFFIX
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled
-from media_delete import delete_media_with_sidecars
-from media_transfer import transfer_media_batch
-from schemas import (
-    VideoProject,
-    VideoProjectClip,
-    VideoProjectExportSettings,
-    VideoProjectExportSpan,
-    VideoProjectExportState,
-    VideoProjectSource,
-    VideoProjectTrack,
-)
-from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image
-from video_project import new_project_for_video, snapshot_path_for
-from video_project_export import (
+from dataforge.assets.delete import delete_media_with_sidecars
+from dataforge.assets.transfer import transfer_media_batch
+from dataforge.library.operations.batch_rename import run_rename_media_job
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_EXPORT_TEMP_SUFFIX
+from dataforge.modules.timeline.export import (
     ExportManager,
     allocate_output_name,
     check_sources,
@@ -35,6 +22,19 @@ from video_project_export import (
     name_is_taken,
     sanitize_output_stem,
 )
+from dataforge.modules.timeline.project import new_project_for_video, snapshot_path_for
+from dataforge.modules.timeline.wire import (
+    VideoProject,
+    VideoProjectClip,
+    VideoProjectExportSettings,
+    VideoProjectExportSpan,
+    VideoProjectExportState,
+    VideoProjectSource,
+    VideoProjectTrack,
+)
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from testing_fixtures import TempMediaFolder, playable_video_bytes, write_image
 
 
 def write_video(root: Path, name: str = "clip.mp4") -> Path:
@@ -128,8 +128,8 @@ class OutputNameTests(unittest.TestCase):
 class ExportTests(unittest.TestCase):
     def setUp(self) -> None:
         self.manager = ExportManager()
-        events = patch("video_project_export.events.publish")
-        notes = patch("video_project_export.notifications.record_notification")
+        events = patch("dataforge.modules.timeline.export.events.publish")
+        notes = patch("dataforge.modules.timeline.export.notifications.record_notification")
         self.published = events.start()
         self.notified = notes.start()
         self.addCleanup(events.stop)
@@ -234,7 +234,7 @@ class ExportTests(unittest.TestCase):
                     time.sleep(0.01)
                 raise FfmpegCancelled
 
-            with patch("video_project_export.run_ffmpeg", wait_for_cancel):
+            with patch("dataforge.modules.timeline.export.run_ffmpeg", wait_for_cancel):
                 state = self.manager.start(root, project, None)
                 self.manager.cancel(state.id)
                 finished = wait_for(self.manager, state.id)
@@ -252,8 +252,8 @@ class ExportTests(unittest.TestCase):
                 raise RuntimeError("encoder exploded")
 
             with (
-                patch("video_project_export.run_ffmpeg", fail),
-                self.assertLogs("video_project_export", "WARNING"),
+                patch("dataforge.modules.timeline.export.run_ffmpeg", fail),
+                self.assertLogs("dataforge.modules.timeline.export", "WARNING"),
             ):
                 finished = wait_for(self.manager, self.manager.start(root, project, None).id)
 
@@ -267,8 +267,11 @@ class ExportTests(unittest.TestCase):
             (root / "clip.txt").write_text("A caption.", encoding="utf-8")
 
             with (
-                patch("video_project_export.publish_new_file", side_effect=OSError("locked")),
-                self.assertLogs("video_project_export", "WARNING"),
+                patch(
+                    "dataforge.modules.timeline.export.publish_new_file",
+                    side_effect=OSError("locked"),
+                ),
+                self.assertLogs("dataforge.modules.timeline.export", "WARNING"),
             ):
                 finished = wait_for(self.manager, self.manager.start(root, project, None).id)
 
@@ -299,7 +302,7 @@ class SnapshotFollowsItsVideoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             source, video, snapshot = self.export_with_snapshot(root)
 
-            with patch("media_delete.delete_path", lambda path: path.unlink()):
+            with patch("dataforge.assets.delete.delete_path", lambda path: path.unlink()):
                 delete_media_with_sidecars(video)
 
             self.assertFalse(snapshot.exists())

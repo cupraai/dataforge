@@ -4,8 +4,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from filesystem import normalize_user_path
-from path_resolve import resolve_path
+from dataforge.platform.files.paths import normalize_user_path, resolve_path
 
 MediaOrder = Literal["mtime", "name"]
 

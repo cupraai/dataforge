@@ -10,8 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
-from comfy_settings import get_comfy_base_url
-from external.comfy_logs import LOG_TAIL_LINES, assemble_log_lines
+from dataforge.platform.comfy.logs import LOG_TAIL_LINES, assemble_log_lines
+from dataforge.platform.comfy.settings import get_comfy_base_url
 
 COMFY_REQUEST_TIMEOUT_SECONDS = 10.0
 # Per read/write, not per transfer, so a long download is covered.

@@ -4,27 +4,37 @@ from __future__ import annotations
 
 import logging
 import math
-import re
-import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from color_adjust import adjust_lut, is_adjust_identity, is_global_identity, write_cube
-from color_detail import DefinitionParams, definition_params, is_detail_identity, noise_params
-from constants import VIDEO_EDIT_MUXERS
-from edit_sidecars import (
-    read_spec,
-    restore_backup,
-    staged_edit,
+from dataforge.assets.claims import claim
+from dataforge.assets.edit_state import read_spec, restore_backup, staged_edit
+from dataforge.assets.probe.dimensions import media_dimensions
+from dataforge.assets.probe.video import SourceProbe, StreamColor, probe_source, probe_stream_color
+from dataforge.modules.editing.color.adjust import (
+    adjust_lut,
+    is_adjust_identity,
+    is_global_identity,
+    write_cube,
 )
-from ffmpeg_bin import require_ffmpeg
-from ffmpeg_run import FFMPEG_QUIET_ARGS, ProgressCallback, ShouldCancel, run_ffmpeg
-from media_claims import claim
-from media_dimensions import media_dimensions
-from schemas import MaskRegion, VideoEditResponse, VideoEditSpec
-from size_fit import cover_size, fit_scale, fitted_size
-from time_format import format_iso_timestamp
+from dataforge.modules.editing.color.detail import (
+    DefinitionParams,
+    definition_params,
+    is_detail_identity,
+    noise_params,
+)
+from dataforge.modules.editing.constants import VIDEO_EDIT_MUXERS
+from dataforge.modules.editing.wire import MaskRegion, VideoEditResponse, VideoEditSpec
+from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.ffmpeg.run import (
+    FFMPEG_QUIET_ARGS,
+    ProgressCallback,
+    ShouldCancel,
+    run_ffmpeg,
+)
+from dataforge.platform.imaging.size_fit import cover_size, fit_scale, fitted_size
+from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -38,19 +48,12 @@ MAX_ATEMPO = 2.0
 
 IDENTITY_EPSILON = 1e-9
 
-#: Above this a container is lying rather than reporting, so the rate is not used.
-MAX_PLAUSIBLE_FPS = 1000.0
 
 #: A mosaic block hides about as much as a Gaussian a quarter its size; one strength serves both.
 BLUR_RADIUS_DIVISOR = 4
 
 #: ffmpeg runs in the LUT's temp folder so the filter names a bare file: no filtergraph escaping.
 ADJUST_CUBE_NAME = "adjust.cube"
-
-#: A stream tagged with any of these names its own matrix; an untagged one is taken as BT.709.
-_COLOR_MATRIX_TAGS = ("bt709", "bt470bg", "smpte170m", "bt2020", "smpte240m", "fcc", "ycgco")
-
-_PROBE_TIMEOUT_SECONDS = 15
 
 
 #: Every render's video and re-encoded audio, so an edit and a split clip look alike.
@@ -86,47 +89,6 @@ def expected_output_seconds(
     if end is None:
         return None
     return max(0.0, end - spec.trim_start) / spec.speed
-
-
-@dataclass(frozen=True, slots=True)
-class SourceProbe:
-    frame_rate: float | None = None
-    size: tuple[int, int] | None = None
-    #: Runtime of the source, so an untrimmed retime still knows where the render ends.
-    seconds: float | None = None
-
-
-def probe_source(media: Path) -> SourceProbe:
-    """Rate and size decoded: the backup's suffix defeats header readers."""
-    try:
-        import cv2
-
-        cap = cv2.VideoCapture(str(media))
-    except Exception:
-        # A read the editor opens on; without OpenCV it falls back rather than failing to open.
-        logger.debug("No probe for %s", media.name, exc_info=True)
-        return SourceProbe()
-
-    try:
-        if not cap.isOpened():
-            return SourceProbe()
-        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
-        frames = float(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0.0)
-    except Exception:
-        logger.debug("No probe for %s", media.name, exc_info=True)
-        return SourceProbe()
-    finally:
-        cap.release()
-
-    usable = math.isfinite(fps) and 0 < fps <= MAX_PLAUSIBLE_FPS
-    counted = usable and math.isfinite(frames) and frames > 0
-    return SourceProbe(
-        frame_rate=fps if usable else None,
-        size=(width, height) if width > 0 and height > 0 else None,
-        seconds=frames / fps if counted else None,
-    )
 
 
 def resolve_muxer(media: Path) -> str:
@@ -369,14 +331,6 @@ class AdjustStage:
     tail: list[str]
 
 
-@dataclass(frozen=True, slots=True)
-class StreamColor:
-    """How the source's pixels are to be read; the render hands them back the same way."""
-
-    untagged: bool = False
-    full_range: bool = False
-
-
 def build_adjust_stage(
     spec: VideoEditSpec,
     frame: tuple[int, int] | None,
@@ -460,28 +414,6 @@ def build_video_filters(
     links += definition_links(stage.definition, frame, "pre", "defined")
     links.append(f"[defined]{','.join(stage.tail) or 'null'}[v]")
     return ";".join(links), True
-
-
-def probe_stream_color(executable: str, media: Path) -> StreamColor:
-    """Matrix and range from ffmpeg's own stream summary, e.g. ``yuvj420p(pc, bt470bg/...)``."""
-    try:
-        result = subprocess.run(
-            [executable, "-nostdin", "-hide_banner", "-i", str(media)],
-            capture_output=True,
-            timeout=_PROBE_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except OSError, subprocess.SubprocessError:
-        return StreamColor(untagged=True)
-    summary = result.stderr.decode("utf-8", errors="replace")
-    stream = re.search(r"^\s*Stream #.*: Video: .*$", summary, re.MULTILINE)
-    if stream is None:
-        return StreamColor(untagged=True)
-    line = stream.group(0)
-    return StreamColor(
-        untagged=not any(tag in line for tag in _COLOR_MATRIX_TAGS),
-        full_range="(pc" in line or "yuvj" in line,
-    )
 
 
 def build_video_edit_command(

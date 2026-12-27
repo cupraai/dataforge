@@ -2,21 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
-import os
-import tempfile
-import threading
-import zlib
 from pathlib import Path
 
-from ffmpeg_run import run_ffmpeg
-from thumbnails import (
-    PARTIAL_SUFFIX,
-    THUMBNAIL_SUFFIX,
-    ThumbnailUnavailableError,
-    _prune_thumbnail_cache_periodically,
-    get_thumbnail_cache_dir,
+from dataforge.assets.media_cache import (
+    cache_path,
+    cached_render,
 )
+from dataforge.platform.ffmpeg.run import run_ffmpeg
 
 FILMSTRIP_MAX_FRAMES = 16
 FILMSTRIP_MIN_HEIGHT = 24
@@ -30,51 +22,6 @@ WAVEFORM_MAX_HEIGHT = 400
 #: Shorter stretches have no sound worth drawing at any zoom the timeline offers.
 WAVEFORM_MIN_SECONDS = 0.01
 TIMELINE_MEDIA_TIMEOUT_SECONDS = 120
-#: Part of the cache key; bump it when either picture is drawn differently.
-TIMELINE_MEDIA_VERSION = 2
-
-#: Striped lock table so concurrent renders serialize without unbounded memory growth.
-_LOCK_STRIPES = 256
-_locks: tuple[threading.Lock, ...] = tuple(threading.Lock() for _ in range(_LOCK_STRIPES))
-
-
-def _lock_for(key: str) -> threading.Lock:
-    stripe = zlib.crc32(key.encode("utf-8", errors="surrogateescape")) % _LOCK_STRIPES
-    return _locks[stripe]
-
-
-def cache_path(source: Path, kind: str, *parts: object, suffix: str = THUMBNAIL_SUFFIX) -> Path:
-    stat = source.stat()
-    key = "|".join(
-        [str(source.resolve()), kind, f"{stat.st_mtime_ns}:{stat.st_size}"]
-        + [str(part) for part in parts]
-        + [str(TIMELINE_MEDIA_VERSION)]
-    )
-    digest = hashlib.sha256(key.encode()).hexdigest()
-    return get_thumbnail_cache_dir() / "timeline" / digest[:2] / f"{digest}{suffix}"
-
-
-def cached_render(destination: Path, build) -> Path:
-    if destination.is_file():
-        return destination
-    with _lock_for(str(destination)):
-        if destination.is_file():
-            return destination
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, name = tempfile.mkstemp(
-            dir=destination.parent, prefix="timeline-", suffix=PARTIAL_SUFFIX
-        )
-        os.close(descriptor)
-        partial = Path(name)
-        try:
-            build(partial)
-            if not partial.is_file() or partial.stat().st_size == 0:
-                raise ThumbnailUnavailableError("ffmpeg produced nothing")
-            os.replace(partial, destination)
-        finally:
-            partial.unlink(missing_ok=True)
-    _prune_thumbnail_cache_periodically()
-    return destination
 
 
 def filmstrip_times(start: float, end: float, count: int) -> list[float]:

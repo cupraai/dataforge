@@ -6,21 +6,30 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from comfy_computed import math_expression, math_expression_output, resolution_selector
-from comfy_editor_graph import EditorNode, flatten_editor_graph
-from comfy_embedded_generation import embedded_generation, generation_workflow
-from comfy_metadata import read_media_metadata_values
-from comfy_switches import BOOLEAN_SWITCHES, INDEXED_INPUT, INDEXED_SWITCHES, is_switch_side
-from external.comfy_workflows import ComfyWorkflow, ComfyWorkflowError
-from ideogram_caption import ideogram_prompt_summary
-from media_dimensions import MediaInfo, media_info
-from schemas import (
+from dataforge.assets.probe.dimensions import MediaInfo, media_info
+from dataforge.modules.captions.ideogram import ideogram_prompt_summary
+from dataforge.modules.generation.prompts.computed import (
+    math_expression,
+    math_expression_output,
+    resolution_selector,
+)
+from dataforge.modules.generation.prompts.editor_graph import EditorNode, flatten_editor_graph
+from dataforge.modules.generation.prompts.embedded import embedded_generation, generation_workflow
+from dataforge.modules.generation.prompts.metadata import read_media_metadata_values
+from dataforge.modules.generation.wire import (
     ComfyMapNodeKind,
     ComfyMatchProperty,
     ComfyMediaKind,
     ComfyPassStatus,
     ComfyPromptRole,
 )
+from dataforge.platform.comfy.switches import (
+    BOOLEAN_SWITCHES,
+    INDEXED_INPUT,
+    INDEXED_SWITCHES,
+    is_switch_side,
+)
+from dataforge.platform.comfy.workflows import ComfyWorkflow, ComfyWorkflowError
 
 _MAX_VALUE_HOPS = 12
 _MAX_PROMPT_CHARS = 20000

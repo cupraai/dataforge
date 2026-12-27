@@ -3,15 +3,21 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from captions import (
+from dataforge.app.api.resolve import resolve_captioned_file, resolve_media_file
+from dataforge.modules.captions.files import (
     backup_caption_path,
     build_caption_response,
     load_backup_caption,
     save_caption,
 )
-from comfy_editor_workflow import workflow_for_output
-from comfy_metadata import media_has_comfy_workflow
-from comfy_prompts import (
+from dataforge.modules.captions.wire import (
+    CaptionBackupResponse,
+    CaptionSaveResponse,
+    CaptionUpdate,
+)
+from dataforge.modules.generation.constants import COMFY_WORKFLOW_EXTENSIONS
+from dataforge.modules.generation.prompts.editor_workflow import workflow_for_output
+from dataforge.modules.generation.prompts.extract import (
     MapNode,
     Parameter,
     PromptText,
@@ -20,13 +26,8 @@ from comfy_prompts import (
     extract_workflow_prompts,
     read_editor_workflow,
 )
-from constants import COMFY_WORKFLOW_EXTENSIONS
-from external.comfy_workflows import ComfyWorkflow, generation_seed_nodes
-from routes._helpers import resolve_captioned_file, resolve_media_file
-from schemas import (
-    CaptionBackupResponse,
-    CaptionSaveResponse,
-    CaptionUpdate,
+from dataforge.modules.generation.prompts.metadata import media_has_comfy_workflow
+from dataforge.modules.generation.wire import (
     ComfyEditorWorkflowResponse,
     ComfyEmbeddedGeneration,
     ComfyMapNode,
@@ -39,7 +40,8 @@ from schemas import (
     ComfyWorkflowPromptsResponse,
     PngWorkflowResponse,
 )
-from time_format import optional_iso_timestamp
+from dataforge.platform.comfy.workflows import ComfyWorkflow, generation_seed_nodes
+from dataforge.platform.time_format import optional_iso_timestamp
 
 router = APIRouter()
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from env_file import env_str
+from dataforge.platform.env_file import env_str
 
 DEFAULT_API_PORT = 18080
 DEFAULT_UI_PORT = 18081

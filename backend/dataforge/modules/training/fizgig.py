@@ -11,15 +11,15 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
 
-from constants import MEDIA_EXTENSIONS
-from external.fizgig_client import (
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.modules.training.fizgig_client import (
     FIZGIG_CONTROL_TIMEOUT_SECONDS,
     FIZGIG_LOSS_TIMEOUT_SECONDS,
     FizgigRefused,
     FizgigSession,
     FizgigUnavailable,
 )
-from external.trainer_port import (
+from dataforge.modules.training.port import (
     SAVE_MAX_WAIT_SECONDS,
     STOP_MAX_WAIT_SECONDS,
     STOP_POLL_INTERVAL_SECONDS,
@@ -27,9 +27,7 @@ from external.trainer_port import (
     TrainerSnapshot,
     loss_points,
 )
-from filesystem import looks_like_windows_path, path_leaf_name
-from path_resolve import is_unc_path
-from schemas import (
+from dataforge.modules.training.wire import (
     ExternalJobResponse,
     ExternalJobStatus,
     ExternalJobStopResponse,
@@ -37,6 +35,7 @@ from schemas import (
     TrainingSample,
     TrainingSamplesResponse,
 )
+from dataforge.platform.files.paths import is_unc_path, looks_like_windows_path, path_leaf_name
 
 RUN_PATH = "/api/run"
 SCHEMA_PATH = "/api/schema"

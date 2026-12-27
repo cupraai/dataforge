@@ -4,8 +4,8 @@ import unittest
 
 import httpx
 
-from external._test_fizgig import BASE_URL, FakeFizgig, page
-from external.fizgig_client import (
+from dataforge.modules.training._test_fizgig import BASE_URL, FakeFizgig, page
+from dataforge.modules.training.fizgig_client import (
     LOCAL_ONLY_MESSAGE,
     NOT_FIZGIG_MESSAGE,
     PASSWORD_PROTECTED_MESSAGE,

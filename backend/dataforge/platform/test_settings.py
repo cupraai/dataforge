@@ -7,21 +7,14 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from app_settings import (
-    APP_SETTINGS_KEY,
-    InvalidSettingError,
-    describe_app_settings,
-    effective_settings,
-    load_saved_settings,
-    update_app_settings,
-    validate_url,
-)
-from automation.auto_caption import get_draft_caption_threshold
-from automation.vision import get_image_max_pixels, get_max_video_keyframes
-from comfy_settings import get_comfy_base_url
-from db import set_preference
-from external.ostris_jobs import get_ostris_base_url
-from openai_settings import (
+from dataforge.assets.media_cache import get_thumbnail_cache_budget_bytes
+from dataforge.assets.probe.stills import get_max_video_keyframes
+from dataforge.modules.captions.model_media import get_image_max_pixels
+from dataforge.modules.captions.operations.auto_caption import get_draft_caption_threshold
+from dataforge.modules.training.ostris import get_ostris_base_url
+from dataforge.platform.comfy.settings import get_comfy_base_url
+from dataforge.platform.db import set_preference
+from dataforge.platform.model_server.settings import (
     get_max_tokens,
     get_openai_api_key,
     get_openai_base_url,
@@ -30,9 +23,17 @@ from openai_settings import (
     get_sampling_profile,
     get_top_k,
 )
-from schemas import AppSettingsUpdate
+from dataforge.platform.settings import (
+    APP_SETTINGS_KEY,
+    InvalidSettingError,
+    describe_app_settings,
+    effective_settings,
+    load_saved_settings,
+    update_app_settings,
+    validate_url,
+)
+from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings, isolate_test_database
-from thumbnails import get_thumbnail_cache_budget_bytes
 
 isolate_test_database()
 

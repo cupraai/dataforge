@@ -5,8 +5,12 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import quote
 
-from duplicates import DuplicateFinding, duplicate_file_path, save_duplicate_finding
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.modules.review.duplicates import (
+    DuplicateFinding,
+    duplicate_file_path,
+    save_duplicate_finding,
+)
 from testing_fixtures import TempMediaFolder, private_trash, write_media, write_txt_caption
 
 FINDING = DuplicateFinding(group="abc123", max_distance=0, threshold="exact")
@@ -95,10 +99,10 @@ class ListDuplicatesTests(unittest.TestCase):
                     path = write_media(root, f"g{group_index}_{member_index}.png")
                     save_duplicate_finding(path, finding)
 
-            from routes import duplicates as duplicates_route
+            from dataforge.app.api import duplicates as duplicates_route
 
             with patch(
-                "routes.duplicates.media_items_named",
+                "dataforge.app.api.duplicates.media_items_named",
                 wraps=duplicates_route.media_items_named,
             ) as lookup:
                 payload = list_duplicates(root)
@@ -111,7 +115,9 @@ class ListDuplicatesTests(unittest.TestCase):
             write_media(root, "one.png")
 
             for recoverable in (True, False):
-                with patch("routes.duplicates.trash_available", return_value=recoverable):
+                with patch(
+                    "dataforge.app.api.duplicates.trash_available", return_value=recoverable
+                ):
                     self.assertIs(list_duplicates(root)["deletes_to_trash"], recoverable)
 
 

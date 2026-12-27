@@ -1,7 +1,11 @@
 from fastapi import APIRouter
 
-import notifications
-from schemas import NotificationCreateRequest, NotificationRecord, NotificationsResponse
+from dataforge.engine import notifications
+from dataforge.engine.wire import (
+    NotificationCreateRequest,
+    NotificationRecord,
+    NotificationsResponse,
+)
 
 router = APIRouter()
 

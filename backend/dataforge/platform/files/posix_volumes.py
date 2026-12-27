@@ -11,7 +11,7 @@ from typing import Literal, Protocol
 
 import psutil
 
-from constants import POSIX_VOLUME_PARENTS
+from dataforge.platform.constants import POSIX_VOLUME_PARENTS
 
 type VolumeKind = Literal["fixed", "removable", "network", "optical"]
 

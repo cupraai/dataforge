@@ -5,7 +5,7 @@ import unittest
 import cv2
 import numpy as np
 
-from scene_detect import ANALYSIS_HEIGHT, ANALYSIS_WIDTH, CutDetector
+from dataforge.assets.probe.scene_detect import ANALYSIS_HEIGHT, ANALYSIS_WIDTH, CutDetector
 
 RATE = 24
 

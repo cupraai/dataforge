@@ -3,11 +3,15 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from external.comfy_sourceless import without_source
-from external.comfy_workflows import ComfyWorkflow, ComfyWorkflowError, build_comfy_prompt
-from external.test_comfy_workflows import model_graph, node, parse_t2i
+from dataforge.platform.comfy.sourceless import without_source
+from dataforge.platform.comfy.test_workflows import model_graph, node, parse_t2i
+from dataforge.platform.comfy.workflows import (
+    ComfyWorkflow,
+    ComfyWorkflowError,
+    build_comfy_prompt,
+)
 
 
 class WithoutSourceTests(unittest.TestCase):

@@ -5,8 +5,8 @@ import json
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-import events
-from schemas import HeartbeatEvent
+from dataforge.platform import events
+from dataforge.platform.wire import HeartbeatEvent
 
 router = APIRouter()
 

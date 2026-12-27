@@ -8,7 +8,7 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.set_captions import (
+from dataforge.modules.captions.operations.set_captions import (
     list_set_captions_media,
     run_set_captions_job,
     validate_set_captions_folder,
@@ -147,7 +147,10 @@ class SetCaptionsJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
 
-            with patch("captions.write_bytes_atomic", side_effect=OSError("disk full")):
+            with patch(
+                "dataforge.modules.captions.files.write_bytes_atomic",
+                side_effect=OSError("disk full"),
+            ):
                 result = run_set_captions_job(root, caption="Caption text.", overwrite=True)
 
             self.assertEqual(result["stats"]["write_error"], 1)

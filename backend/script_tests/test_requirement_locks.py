@@ -4,7 +4,7 @@ import re
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 LOCKS = (
     ("backend/requirements.in", "backend/requirements.txt"),
     ("backend/requirements-dev.in", "backend/requirements-dev.txt"),

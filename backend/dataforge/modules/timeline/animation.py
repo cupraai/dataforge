@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from itertools import pairwise
 
-from constants import VIDEO_PROJECT_DUCK_RAMP_SECONDS
-from schemas import (
+from dataforge.modules.timeline.constants import VIDEO_PROJECT_DUCK_RAMP_SECONDS
+from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
     VideoProjectEasing,

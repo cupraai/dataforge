@@ -6,7 +6,7 @@ import threading
 
 import numpy as np
 
-from color_adjust import srgb_to_linear, to_oklab
+from dataforge.modules.editing.color.adjust import srgb_to_linear, to_oklab
 
 #: Smaller faces are mostly false hits, and would steer too little to matter.
 FACE_MIN_SIDE = 0.06

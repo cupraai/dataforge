@@ -8,29 +8,10 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from ffmpeg_bin import ffmpeg_path
-from media_dimensions import MediaInfo
-from schemas import (
-    MAX_PROJECT_SOURCES,
-    MAX_PROJECT_TRANSITIONS,
-    MAX_TIMELINE_SECONDS,
-    VideoProject,
-    VideoProjectClip,
-    VideoProjectKeyframe,
-    VideoProjectSource,
-    VideoProjectTitle,
-    VideoProjectTrack,
-    VideoProjectTransition,
-)
-from testing_fixtures import (
-    TempMediaFolder,
-    playable_video_bytes,
-    write_image,
-    write_mp4_video,
-    write_wav,
-)
-from video_edit import SourceProbe
-from video_project import (
+from dataforge.assets.probe.dimensions import MediaInfo
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS
+from dataforge.modules.timeline.project import (
     MAX_PROJECT_FILE_BYTES,
     ProjectConflictError,
     _draft_stem,
@@ -49,6 +30,25 @@ from video_project import (
     source_from_info,
     source_states,
     start_document,
+)
+from dataforge.modules.timeline.wire import (
+    MAX_PROJECT_SOURCES,
+    MAX_PROJECT_TRANSITIONS,
+    VideoProject,
+    VideoProjectClip,
+    VideoProjectKeyframe,
+    VideoProjectSource,
+    VideoProjectTitle,
+    VideoProjectTrack,
+    VideoProjectTransition,
+)
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from testing_fixtures import (
+    TempMediaFolder,
+    playable_video_bytes,
+    write_image,
+    write_mp4_video,
+    write_wav,
 )
 
 
@@ -503,11 +503,11 @@ class VideoProjectValidationAndBoundsTests(unittest.TestCase):
             clip = write_mp4_video(root, "portrait.mp4")
             with (
                 patch(
-                    "video_project.media_info",
+                    "dataforge.modules.timeline.project.media_info",
                     return_value=MediaInfo(width=1920, height=1080, duration=2.0, has_audio=True),
                 ),
                 patch(
-                    "video_project.probe_source",
+                    "dataforge.modules.timeline.project.probe_source",
                     return_value=SourceProbe(size=(1080, 1920), frame_rate=30.0, seconds=2.0),
                 ),
             ):

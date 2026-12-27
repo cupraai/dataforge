@@ -15,14 +15,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ffmpeg_run import FFMPEG_QUIET_ARGS, ShouldCancel, stream_ffmpeg
-from scene_detect import (
+from dataforge.assets.probe.scene_detect import (
     ANALYSIS_FRAME_BYTES,
     ANALYSIS_HEIGHT,
     ANALYSIS_WIDTH,
     CutDetector,
     frame_features,
 )
+from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, ShouldCancel, stream_ffmpeg
 
 PROBE_TIMEOUT_SECONDS = 15
 #: Mirrors video_edit.MAX_PLAUSIBLE_FPS so corrupt containers cannot stall analysis.

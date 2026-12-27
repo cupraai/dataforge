@@ -5,10 +5,10 @@ import unittest
 
 from fastapi import HTTPException
 
-from filesystem import (
-    create_subfolder,
+from dataforge.assets.folders import list_child_folders
+from dataforge.library.folders import create_subfolder
+from dataforge.platform.files.paths import (
     folder_display_name,
-    list_child_folders,
     looks_like_windows_path,
     normalize_user_path,
     path_leaf_name,

@@ -13,23 +13,24 @@ from typing import Any
 
 import httpx
 
-from automation.comfy_generator import (
+from dataforge.assets.numbered_files import NameConflict, sweep_temporary_files
+from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
+from dataforge.modules.generation.generator import (
     PROCESSED_STAT_KEYS,
     SEED_LIMIT,
     GenerationRun,
     Generator,
     caption_text_for,
 )
-from automation.job_runner import CANCELLED, ProgressCallback, ShouldCancel
-from automation.showcase_plan import (
+from dataforge.modules.generation.loras import describe_lora
+from dataforge.modules.generation.showcase_plan import (
     ShowcaseEntry,
     ShowcasePlan,
     plan_showcase,
     showcase_grid,
 )
-from automation.showcase_sheet import make_showcase_sheet
-from comfy_loras import describe_lora
-from external.comfy_client import (
+from dataforge.modules.generation.showcase_sheet import make_showcase_sheet
+from dataforge.platform.comfy.client import (
     COMFY_TRANSFER_TIMEOUT_SECONDS,
     ComfyError,
     ComfyUnavailableError,
@@ -38,16 +39,15 @@ from external.comfy_client import (
     open_comfy_client,
     upload_media,
 )
-from external.comfy_lora_chain import LoraRef, known_model_output, model_output_index
-from external.comfy_sourceless import without_source
-from external.comfy_workflows import (
+from dataforge.platform.comfy.lora_chain import LoraRef, known_model_output, model_output_index
+from dataforge.platform.comfy.sourceless import without_source
+from dataforge.platform.comfy.workflows import (
     MODEL_NODE_TITLE,
     ComfyWorkflow,
     ComfyWorkflowError,
     generation_seed_nodes,
 )
-from ffmpeg_run import FfmpegCancelled
-from numbered_files import NameConflict, sweep_temporary_files
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 
 #: Counted apart from the generations, all of which are kept.
 SHEET_ERROR = "sheet_error"

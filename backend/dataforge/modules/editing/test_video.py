@@ -18,21 +18,22 @@ from unittest.mock import patch
 import numpy as np
 from pydantic import ValidationError
 
-import edit_sidecars
-import video_edit
-from color_adjust import adjust_lut, adjust_pixels
-from color_detail import apply_detail
-from constants import EDIT_TEMP_SUFFIX, VIDEO_EDIT_MUXERS
-from ffmpeg_run import FfmpegCancelled
-from schemas import (
+from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.constants import EDIT_TEMP_SUFFIX
+from dataforge.modules.editing import video as video_edit
+from dataforge.modules.editing.color.adjust import adjust_lut, adjust_pixels
+from dataforge.modules.editing.color.detail import apply_detail
+from dataforge.modules.editing.constants import VIDEO_EDIT_MUXERS
+from dataforge.modules.editing.wire import (
     AutoAdjust,
     ColorAdjust,
     EditCropRect,
     MaskRegion,
-    SizeFit,
     StyleEffect,
     VideoEditSpec,
 )
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
+from dataforge.platform.wire import SizeFit
 from testing_fixtures import TempMediaFolder, write_mp4_video
 
 SOURCE = Path("clip.mp4.bak")
@@ -618,7 +619,9 @@ class ProbeSourceTests(unittest.TestCase):
         self.assertEqual(released, [True])
 
     def test_rejects_a_rate_the_container_cannot_mean(self) -> None:
-        for fps in (0.0, -1.0, float("nan"), float("inf"), video_edit.MAX_PLAUSIBLE_FPS + 1):
+        from dataforge.assets.probe.video import MAX_PLAUSIBLE_FPS
+
+        for fps in (0.0, -1.0, float("nan"), float("inf"), MAX_PLAUSIBLE_FPS + 1):
             with self.subTest(fps=fps):
                 self.assertIsNone(self._probe(fps=fps)[0].frame_rate)
 
@@ -719,7 +722,7 @@ class AdjustStageTests(unittest.TestCase):
             completed = subprocess.CompletedProcess([], 1, b"", summary.encode())
             with (
                 self.subTest(described),
-                patch("video_edit.subprocess.run", return_value=completed),
+                patch("dataforge.assets.probe.video.subprocess.run", return_value=completed),
             ):
                 self.assertEqual(
                     video_edit.probe_stream_color("ffmpeg", SOURCE),
@@ -733,7 +736,7 @@ class ApplyVideoEditTests(unittest.TestCase):
     def setUp(self) -> None:
         # Header-only fixtures: a real probe would fail and log a C++ warning.
         patcher = patch(
-            "video_edit.probe_source",
+            "dataforge.modules.editing.video.probe_source",
             return_value=video_edit.SourceProbe(frame_rate=24.0, size=(800, 450)),
         )
         self.probe = patcher.start()
@@ -753,8 +756,11 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
             with (
-                patch("video_edit.run_ffmpeg", side_effect=run),
-                patch("video_edit.probe_stream_color", return_value=video_edit.StreamColor()),
+                patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run),
+                patch(
+                    "dataforge.modules.editing.video.probe_stream_color",
+                    return_value=video_edit.StreamColor(),
+                ),
             ):
                 video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
 
@@ -802,7 +808,7 @@ class ApplyVideoEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4", width=800, height=450)
             spec = VideoEditSpec(masks=[MaskRegion(x=0.1, y=0.1, width=0.3, height=0.3)])
 
-            with patch("video_edit.run_ffmpeg", side_effect=run):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
 
         self.assertIn("-filter_complex", commands[0])
@@ -818,7 +824,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 captured.append(command)
                 self._render()(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=run):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 result = video_edit.apply_video_edit(
                     media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg"
                 )
@@ -840,7 +846,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 captured.append(command)
                 self._render()(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=run):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 video_edit.apply_video_edit(media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg")
 
             self.probe.assert_called_once_with(root / "clip.mp4.bak")
@@ -858,7 +864,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 captured.append(command)
                 self._render(b"second-render")(command, **kwargs)
 
-            with patch("video_edit.run_ffmpeg", side_effect=run):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 video_edit.apply_video_edit(media, VideoEditSpec(speed=2.0), ffmpeg="ffmpeg")
                 video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
@@ -873,7 +879,7 @@ class ApplyVideoEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
             spec = VideoEditSpec(trim_start=1.0, trim_end=4.0, scale=0.5)
 
-            with patch("video_edit.run_ffmpeg", side_effect=self._render()):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=self._render()):
                 video_edit.apply_video_edit(media, spec, ffmpeg="ffmpeg")
 
             self.assertEqual(video_edit.read_edit_spec(media), spec)
@@ -883,7 +889,9 @@ class ApplyVideoEditTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
             original = media.read_bytes()
 
-            with patch("video_edit.run_ffmpeg", side_effect=RuntimeError("bad filter")):
+            with patch(
+                "dataforge.modules.editing.video.run_ffmpeg", side_effect=RuntimeError("bad filter")
+            ):
                 with self.assertRaises(RuntimeError):
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
@@ -901,7 +909,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 Path(command[-1]).write_bytes(b"partial")
                 raise FfmpegCancelled
 
-            with patch("video_edit.run_ffmpeg", side_effect=run):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=run):
                 with self.assertRaises(FfmpegCancelled):
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
@@ -912,7 +920,7 @@ class ApplyVideoEditTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
 
-            with patch("ffmpeg_bin.ffmpeg_path", return_value=None):
+            with patch("dataforge.platform.ffmpeg.binary.ffmpeg_path", return_value=None):
                 with self.assertRaises(RuntimeError) as caught:
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5))
 
@@ -923,7 +931,7 @@ class ApplyVideoEditTests(unittest.TestCase):
             media = root / "clip.avi"
             media.write_bytes(b"not-really-an-avi")
 
-            with patch("video_edit.run_ffmpeg") as runner:
+            with patch("dataforge.modules.editing.video.run_ffmpeg") as runner:
                 with self.assertRaises(ValueError):
                     video_edit.apply_video_edit(media, VideoEditSpec(scale=0.5), ffmpeg="ffmpeg")
 
@@ -947,7 +955,7 @@ class RevertVideoEditTests(unittest.TestCase):
 
 def _video_codec(path: Path) -> str:
     """The first video stream's codec, as ffmpeg names it in its banner."""
-    from ffmpeg_bin import ffmpeg_path
+    from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
     executable = ffmpeg_path()
     assert executable is not None
@@ -961,7 +969,7 @@ class TranscodeTests(unittest.TestCase):
     """A valid MP4 the browser cannot play can be converted to a playable one."""
 
     def test_an_unplayable_codec_becomes_h264_and_the_original_is_kept(self) -> None:
-        from ffmpeg_bin import ffmpeg_path
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         executable = ffmpeg_path()
         if executable is None:
@@ -1087,7 +1095,7 @@ class AdjustRenderParityTests(unittest.TestCase):
     """What ffmpeg writes is what the pixel function, and so the preview, promised."""
 
     def test_a_limited_range_clip_renders_as_the_pixel_function_predicts(self) -> None:
-        from ffmpeg_bin import ffmpeg_path
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         executable = ffmpeg_path()
         if executable is None:
@@ -1112,7 +1120,7 @@ class AdjustRenderParityTests(unittest.TestCase):
     def test_definition_and_combined_grade_render_as_detail_and_pixel_functions_predict(
         self,
     ) -> None:
-        from ffmpeg_bin import ffmpeg_path
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         executable = ffmpeg_path()
         if executable is None:
@@ -1159,12 +1167,12 @@ class AdjustRenderParityTests(unittest.TestCase):
             VideoEditSpec(trim_start=float("nan"))
 
     def test_cancelled_first_video_edit_removes_created_backup(self) -> None:
-        from ffmpeg_run import FfmpegCancelled
+        from dataforge.platform.ffmpeg.run import FfmpegCancelled
         from testing_fixtures import write_mp4_video
 
         with TempMediaFolder() as root:
             clip = write_mp4_video(root, "clip.mp4")
-            with patch("video_edit.run_ffmpeg", side_effect=FfmpegCancelled):
+            with patch("dataforge.modules.editing.video.run_ffmpeg", side_effect=FfmpegCancelled):
                 with self.assertRaises(FfmpegCancelled):
                     video_edit.apply_video_edit(clip, VideoEditSpec(trim_start=0.0, trim_end=0.5))
             self.assertFalse(edit_sidecars.backup_path_for(clip).exists())

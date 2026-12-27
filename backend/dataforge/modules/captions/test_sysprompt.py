@@ -6,8 +6,8 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from constants import SYSPROMPT_FILENAME
-from sysprompt import load_sysprompt, save_sysprompt, validate_sysprompt
+from dataforge.assets.constants import SYSPROMPT_FILENAME
+from dataforge.modules.captions.sysprompt import load_sysprompt, save_sysprompt, validate_sysprompt
 from testing_fixtures import TempMediaFolder, write_sysprompt
 
 

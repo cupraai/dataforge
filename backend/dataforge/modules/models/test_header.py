@@ -4,8 +4,8 @@ import json
 import struct
 import unittest
 
-from constants import SAFETENSORS_MAX_HEADER_BYTES
-from safetensors_header import (
+from dataforge.modules.models.constants import SAFETENSORS_MAX_HEADER_BYTES
+from dataforge.modules.models.header import (
     SafetensorsHeaderError,
     _load,
     _parameters,

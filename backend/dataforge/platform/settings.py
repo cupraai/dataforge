@@ -11,10 +11,10 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, TypeAdapter
 
-from constants import MEGAPIXEL
-from env_file import env_str
-from preferences import JsonPreference
-from schemas import (
+from dataforge.platform.constants import MEGAPIXEL
+from dataforge.platform.env_file import env_str
+from dataforge.platform.preferences import JsonPreference
+from dataforge.platform.wire import (
     AppSettingsOverrides,
     AppSettingsResponse,
     AppSettingsUpdate,

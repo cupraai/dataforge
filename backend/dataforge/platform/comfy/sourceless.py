@@ -7,8 +7,8 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
-from comfy_switches import is_switch_side
-from external.comfy_workflows import (
+from dataforge.platform.comfy.switches import is_switch_side
+from dataforge.platform.comfy.workflows import (
     ComfyWorkflow,
     ComfyWorkflowError,
     graph_nodes,

@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from ffmpeg_run import (
+from dataforge.platform.ffmpeg.run import (
     FfmpegCancelled,
     _read_bounded,
     _read_progress,
@@ -89,7 +89,7 @@ class RunFfmpegTests(unittest.TestCase):
 
     def test_does_not_cancel_a_process_that_finishes_first(self) -> None:
         should_cancel = Mock(return_value=True)
-        with patch("ffmpeg_run.subprocess.Popen") as popen:
+        with patch("dataforge.platform.ffmpeg.run.subprocess.Popen") as popen:
             process = popen.return_value
             process.wait.return_value = 0
             process.returncode = 0
@@ -105,7 +105,7 @@ class RunFfmpegTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), "ffmpeg timed out")
 
     def test_kills_a_process_that_ignores_terminate(self) -> None:
-        with patch("ffmpeg_run.FFMPEG_TERMINATE_SECONDS", 0.05):
+        with patch("dataforge.platform.ffmpeg.run.FFMPEG_TERMINATE_SECONDS", 0.05):
             with self.assertRaises(FfmpegCancelled):
                 run_ffmpeg(SLEEP_FOREVER, should_cancel=lambda: True)
 
@@ -158,7 +158,7 @@ class StreamTests(unittest.TestCase):
             calls += 1
             raise RuntimeError("boom")
 
-        with self.assertLogs("ffmpeg_run", level="WARNING"):
+        with self.assertLogs("dataforge.platform.ffmpeg.run", level="WARNING"):
             _read_progress(iter(lines), flaky)  # type: ignore[arg-type]
         self.assertEqual(calls, 2)
 
@@ -166,13 +166,13 @@ class StreamTests(unittest.TestCase):
         cancel_flag = threading.Event()
         threading.Timer(0.08, cancel_flag.set).start()
         started = time.monotonic()
-        with patch("ffmpeg_run.FFMPEG_POLL_SECONDS", 0.02):
+        with patch("dataforge.platform.ffmpeg.run.FFMPEG_POLL_SECONDS", 0.02):
             with self.assertRaises(FfmpegCancelled):
                 stream_ffmpeg(SLEEP_FOREVER, 16, lambda _c: None, should_cancel=cancel_flag.is_set)
         self.assertLess(time.monotonic() - started, 3.0)
 
         started = time.monotonic()
-        with patch("ffmpeg_run.FFMPEG_POLL_SECONDS", 0.02):
+        with patch("dataforge.platform.ffmpeg.run.FFMPEG_POLL_SECONDS", 0.02):
             with self.assertRaisesRegex(RuntimeError, "timed out"):
                 stream_ffmpeg(SLEEP_FOREVER, 16, lambda _c: None, timeout=0.1)
         self.assertLess(time.monotonic() - started, 3.0)

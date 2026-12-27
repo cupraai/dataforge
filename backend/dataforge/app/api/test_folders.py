@@ -5,8 +5,8 @@ import unittest
 from unittest import mock
 from urllib.parse import quote
 
-from filesystem import get_home_folder
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.folders import get_home_folder
 from testing_fixtures import TempMediaFolder
 
 
@@ -30,8 +30,8 @@ class FolderChildrenEndpointTests(unittest.TestCase):
                 self.assertEqual(set(entry.keys()), {"name", "path", "hidden"})
 
     def test_does_not_update_last_opened_folder(self) -> None:
-        from constants import LAST_FOLDER_KEY
-        from db import get_preference, set_preference
+        from dataforge.assets.constants import LAST_FOLDER_KEY
+        from dataforge.platform.db import get_preference, set_preference
 
         with TempMediaFolder() as root:
             child = root / "Album"
@@ -47,7 +47,7 @@ class FolderChildrenEndpointTests(unittest.TestCase):
 class FolderOpenEndpointTests(unittest.TestCase):
     def test_opens_existing_folder(self) -> None:
         with TempMediaFolder() as root:
-            with mock.patch("routes.folders.open_folder_in_file_manager") as open_folder:
+            with mock.patch("dataforge.app.api.folders.open_folder_in_file_manager") as open_folder:
                 response = client.post(f"/api/folders/open?path={quote(str(root))}")
 
             self.assertEqual(response.status_code, 200)
@@ -55,11 +55,11 @@ class FolderOpenEndpointTests(unittest.TestCase):
             open_folder.assert_called_once()
 
     def test_returns_500_when_file_manager_fails(self) -> None:
-        from filesystem import FolderExplorerError
+        from dataforge.assets.folders import FolderExplorerError
 
         with TempMediaFolder() as root:
             with mock.patch(
-                "routes.folders.open_folder_in_file_manager",
+                "dataforge.app.api.folders.open_folder_in_file_manager",
                 side_effect=FolderExplorerError("File manager is not available on this system"),
             ):
                 response = client.post(f"/api/folders/open?path={quote(str(root))}")
@@ -73,8 +73,8 @@ class FolderOpenEndpointTests(unittest.TestCase):
 
 class FolderFavoritesEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        from db import get_connection
-        from folder_favorites import FOLDER_FAVORITES_KEY
+        from dataforge.library.favorites import FOLDER_FAVORITES_KEY
+        from dataforge.platform.db import get_connection
 
         with get_connection() as conn:
             conn.execute("DELETE FROM preferences WHERE key = ?", (FOLDER_FAVORITES_KEY,))
@@ -162,7 +162,8 @@ class FolderTrashEndpointTests(unittest.TestCase):
     def test_one_folder_without_a_trash_decides(self) -> None:
         with TempMediaFolder() as kept, TempMediaFolder() as lost:
             with mock.patch(
-                "routes.folders.trash_available", side_effect=lambda folder: folder != lost
+                "dataforge.app.api.folders.trash_available",
+                side_effect=lambda folder: folder != lost,
             ):
                 answers = [
                     client.get("/api/folders/trash", params={"path": list(map(str, folders))})

@@ -21,35 +21,12 @@ from typing import NamedTuple, get_args
 
 from pydantic import TypeAdapter
 
-import events
-import notifications
-from api_errors import ConflictError
-from automation import job_outcome, jobs_store
-from automation.auto_adjust import run_auto_adjust_job, validate_auto_adjust_folder
-from automation.auto_caption import run_auto_caption_job, validate_auto_caption_folder
-from automation.backup_captions import (
-    run_backup_captions_job,
-    run_restore_captions_job,
-    validate_backup_captions_folder,
-    validate_restore_captions_folder,
-)
-from automation.caption_undo import undo_caption_writes, undo_record
-from automation.check_caption_rules import (
-    run_check_caption_rules_job,
-    validate_check_caption_rules_folder,
-)
-from automation.check_quality import run_check_quality_job, validate_check_quality_folder
-from automation.comfy_run import comfy_run_generates, run_comfy_run_job, validate_comfy_run_folder
-from automation.comfy_showcase import run_comfy_showcase_job
-from automation.edit_captions import run_edit_captions_job, validate_edit_captions_folder
-from automation.find_duplicates import (
-    DEFAULT_THRESHOLD as DEFAULT_DUPLICATE_THRESHOLD,
-)
-from automation.find_duplicates import (
-    run_find_duplicates_job,
-    validate_find_duplicates_folder,
-)
-from automation.job_messages import (
+from dataforge.assets.constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
+from dataforge.assets.edit_state import sweep_edit_temp_files
+from dataforge.engine import notifications
+from dataforge.engine import outcome as job_outcome
+from dataforge.engine import store as jobs_store
+from dataforge.engine.messages import (
     auto_adjust_error_message,
     auto_caption_failure_message,
     backup_captions_error_message,
@@ -71,38 +48,77 @@ from automation.job_messages import (
     verify_captions_failure_message,
     watermark_error_message,
 )
-from automation.job_runner import ProgressCallback
-from automation.rename_media import (
+from dataforge.engine.runner import ProgressCallback
+from dataforge.engine.scope import resolve_selected_media
+from dataforge.engine.wire import (
+    JobEvent,
+    JobHistoryStatus,
+    JobsRemovedEvent,
+    JobStatus,
+    JobType,
+    OnFailedFiles,
+)
+from dataforge.library.operations.batch_rename import (
     normalize_start_number,
     restore_interrupted_rename,
     run_rename_media_job,
     validate_rename_media_folder,
 )
-from automation.replace_captions import (
+from dataforge.modules.captions.files import CaptionUndo, journal_caption_writes
+from dataforge.modules.captions.operations.auto_caption import (
+    run_auto_caption_job,
+    validate_auto_caption_folder,
+)
+from dataforge.modules.captions.operations.backup_captions import (
+    run_backup_captions_job,
+    run_restore_captions_job,
+    validate_backup_captions_folder,
+    validate_restore_captions_folder,
+)
+from dataforge.modules.captions.operations.check_caption_rules import (
+    run_check_caption_rules_job,
+    validate_check_caption_rules_folder,
+)
+from dataforge.modules.captions.operations.edit_captions import (
+    run_edit_captions_job,
+    validate_edit_captions_folder,
+)
+from dataforge.modules.captions.operations.replace_captions import (
     DEFAULT_MODE as DEFAULT_REPLACE_MODE,
 )
-from automation.replace_captions import (
+from dataforge.modules.captions.operations.replace_captions import (
     run_replace_captions_job,
     validate_replace_captions_folder,
 )
-from automation.resize import run_resize_job, validate_resize_folder
-from automation.selection import resolve_selected_media
-from automation.served_model import observe_thinking
-from automation.set_captions import run_set_captions_job, validate_set_captions_folder
-from automation.showcase_plan import plan_showcase
-from automation.split_video import (
+from dataforge.modules.captions.operations.set_captions import (
+    run_set_captions_job,
+    validate_set_captions_folder,
+)
+from dataforge.modules.captions.operations.verify_captions import (
+    run_verify_captions_job,
+    validate_verify_captions_folder,
+)
+from dataforge.modules.captions.undo import undo_caption_writes, undo_record
+from dataforge.modules.editing.operations.auto_adjust import (
+    run_auto_adjust_job,
+    validate_auto_adjust_folder,
+)
+from dataforge.modules.editing.operations.resize import run_resize_job, validate_resize_folder
+from dataforge.modules.editing.operations.split_video import (
     recover_split_video_folder,
     run_split_video_job,
     validate_split_video_folder,
 )
-from automation.strip_metadata import (
+from dataforge.modules.editing.operations.strip_metadata import (
     run_strip_metadata_job,
     sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
-from automation.trim_video import run_trim_video_job, validate_trim_video_folder
-from automation.verify_captions import run_verify_captions_job, validate_verify_captions_folder
-from automation.watermark import (
+from dataforge.modules.editing.operations.trim_video import (
+    run_trim_video_job,
+    validate_trim_video_folder,
+)
+from dataforge.modules.editing.operations.watermark import (
     DEFAULT_WATERMARK_IMAGE_OPACITY,
     DEFAULT_WATERMARK_IMAGE_POSITION,
     DEFAULT_WATERMARK_IMAGE_SIZE,
@@ -113,22 +129,31 @@ from automation.watermark import (
     run_watermark_job,
     validate_watermark_folder,
 )
-from captions import CaptionUndo, journal_caption_writes
-from constants import CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME
-from edit_sidecars import sweep_edit_temp_files
-from filesystem import normalize_user_path, path_leaf_name
-from path_resolve import resolve_path
-from revisions import next_revision
-from schemas import (
-    ComfyRunMode,
-    JobEvent,
-    JobHistoryStatus,
-    JobsRemovedEvent,
-    JobStatus,
-    JobType,
-    OnFailedFiles,
-    WorkflowStep,
+from dataforge.modules.generation.operations.comfy_run import (
+    comfy_run_generates,
+    run_comfy_run_job,
+    validate_comfy_run_folder,
 )
+from dataforge.modules.generation.operations.comfy_showcase import run_comfy_showcase_job
+from dataforge.modules.generation.showcase_plan import plan_showcase
+from dataforge.modules.generation.wire import ComfyRunMode
+from dataforge.modules.review.operations.check_quality import (
+    run_check_quality_job,
+    validate_check_quality_folder,
+)
+from dataforge.modules.review.operations.find_duplicates import (
+    DEFAULT_THRESHOLD as DEFAULT_DUPLICATE_THRESHOLD,
+)
+from dataforge.modules.review.operations.find_duplicates import (
+    run_find_duplicates_job,
+    validate_find_duplicates_folder,
+)
+from dataforge.platform import events
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.files.paths import normalize_user_path, path_leaf_name, resolve_path
+from dataforge.platform.model_server.served_model import observe_thinking
+from dataforge.platform.revisions import next_revision
+from dataforge.workflows.wire import WorkflowStep
 
 ACTIVE_STATUSES = frozenset({"queued", "running"})
 

@@ -6,13 +6,14 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from app_settings import effective_settings
-from env_file import env_str
+from dataforge.platform.data_dir import REPO_ROOT
+from dataforge.platform.env_file import env_str
+from dataforge.platform.settings import effective_settings
 
-DEFAULT_WORKFLOWS_DIR = Path(__file__).resolve().parents[1] / "comfy_workflows"
+DEFAULT_WORKFLOWS_DIR = REPO_ROOT / "comfy_workflows"
 
 #: Tracked with the code: the fill depends on their exact roles.
-FILL_TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "comfy_fill_templates"
+FILL_TEMPLATES_DIR = REPO_ROOT / "comfy_fill_templates"
 
 # Too short a wait discards a result ComfyUI already produced.
 DEFAULT_COMFY_IMAGE_TIMEOUT_SECONDS = 900.0

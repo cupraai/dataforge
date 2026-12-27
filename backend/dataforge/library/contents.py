@@ -6,38 +6,29 @@ from time import perf_counter
 
 from fastapi import HTTPException
 
-from constants import (
-    LAST_FOLDER_KEY,
-    STAGING_DIR_NAME,
-    WATERMARK_DIR_NAME,
-)
-from db import get_preference, set_preference
-from filesystem import (
-    build_breadcrumbs,
-    count_folders,
-    get_home_folder,
-    list_subfolders,
-    normalize_user_path,
-)
-from folder_fingerprint import (
+from dataforge.assets.constants import LAST_FOLDER_KEY, STAGING_DIR_NAME, WATERMARK_DIR_NAME
+from dataforge.assets.folders import build_breadcrumbs, get_home_folder
+from dataforge.assets.scan import scan_folder
+from dataforge.assets.wire import FolderCoverOrder
+from dataforge.library.fingerprint import (
     folder_signature_from_scan,
     recall_folder_signature,
     remember_folder_signature,
 )
-from folder_note import read_folder_note
-from folder_scan import scan_folder
-from media_listing import list_media_from_scan, media_items_named
-from path_resolve import resolve_path
-from schemas import (
+from dataforge.library.folders import count_folders, list_subfolders
+from dataforge.library.listing import list_media_from_scan, media_items_named
+from dataforge.library.wire import (
     FolderChangesResponse,
     FolderCounts,
     FolderCountsResponse,
     FolderCoverItem,
-    FolderCoverOrder,
     FolderResponse,
     SubfolderStats,
     SubfolderStatsResponse,
 )
+from dataforge.modules.captions.note import read_folder_note
+from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.files.paths import normalize_user_path, resolve_path
 
 logger = logging.getLogger(__name__)
 

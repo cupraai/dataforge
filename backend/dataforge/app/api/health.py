@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from schemas import HealthResponse
+from dataforge.app.wire import HealthResponse
 
 router = APIRouter()
 

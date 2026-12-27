@@ -8,7 +8,7 @@ import unittest
 import anyio
 from starlette.responses import FileResponse
 
-from media_file_response import MediaFileResponse, open_shared_read
+from dataforge.app.file_response import MediaFileResponse, open_shared_read
 from testing_fixtures import TempMediaFolder, write_media, write_mp4_video
 
 

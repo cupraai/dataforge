@@ -5,19 +5,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from candidate_pairing import candidate_path_for, candidate_sidecar_path
-from captions import is_caption_sidecar_name, issue_file_path
-from constants import (
+from dataforge.assets.candidate_pairing import candidate_path_for, candidate_sidecar_path
+from dataforge.assets.constants import (
     CAPTION_BACKUP_DIR_NAME,
     CAPTION_SIDECAR_EXTENSIONS,
     CAPTIONED_EXTENSIONS,
     SIDECAR_EXTENSIONS,
 )
-from duplicates import duplicate_file_path
-from edit_sidecars import backup_path_for, edit_spec_path, fill_assets_path
-from folder_scan import is_model_path
-from quality_findings import quality_file_path
-from video_project import snapshot_path_for
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path, fill_assets_path
+from dataforge.assets.scan import is_model_path
+from dataforge.modules.captions.files import is_caption_sidecar_name, issue_file_path
+from dataforge.modules.review.duplicates import duplicate_file_path
+from dataforge.modules.review.quality_findings import quality_file_path
+from dataforge.modules.timeline.project import snapshot_path_for
 
 
 def media_group_paths(media: Path) -> list[Path]:

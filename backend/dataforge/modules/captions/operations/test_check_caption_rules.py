@@ -6,12 +6,18 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from automation.check_caption_rules import (
+from dataforge.assets.constants import CAPTION_RULES_FILENAME
+from dataforge.modules.captions.constants import MAX_RULE_FINDINGS
+from dataforge.modules.captions.files import (
+    IssueSummary,
+    issue_file_path,
+    load_issue_summary,
+    read_caption,
+)
+from dataforge.modules.captions.operations.check_caption_rules import (
     run_check_caption_rules_job,
     validate_check_caption_rules_folder,
 )
-from captions import IssueSummary, issue_file_path, load_issue_summary, read_caption
-from constants import CAPTION_RULES_FILENAME, MAX_RULE_FINDINGS
 from testing_fixtures import (
     TempMediaFolder,
     write_issue_sidecar,

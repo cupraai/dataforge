@@ -4,7 +4,7 @@ import json
 import unittest
 from urllib.parse import quote
 
-from routes._test_client import client
+from dataforge.app.api._test_client import client
 from testing_fixtures import TempMediaFolder, write_media, write_safetensors, write_txt_caption
 
 

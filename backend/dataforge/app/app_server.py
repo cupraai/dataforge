@@ -11,7 +11,7 @@ import uvicorn
 from uvicorn.main import STARTUP_FAILURE
 
 # The top-level name, so this is the module `main:app` publishes through.
-import events
+from dataforge.platform import events
 
 
 class AppServer(uvicorn.Server):

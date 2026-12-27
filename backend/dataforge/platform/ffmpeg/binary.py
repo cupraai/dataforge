@@ -10,7 +10,8 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from schemas import FfmpegSource
+from dataforge.platform.data_dir import REPO_ROOT
+from dataforge.platform.wire import FfmpegSource
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ type FfmpegLocation = tuple[str, FfmpegSource]
 PINNED_VERSION = (9, 0)
 
 FFMPEG_EXECUTABLE = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
-SETUP_FFMPEG_DIR = Path(__file__).resolve().parent.parent / ".ffmpeg" / "bin"
+SETUP_FFMPEG_DIR = REPO_ROOT / ".ffmpeg" / "bin"
 
 _VERSION_TIMEOUT_SECONDS = 10
 _VERSION_BANNER = re.compile(r"^ffmpeg version n?(\d+)\.(\d+)(?:\.(\d+))?(?=\s|[-_]|$)")

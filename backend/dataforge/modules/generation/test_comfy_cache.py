@@ -7,7 +7,7 @@ isolate_test_database()
 import unittest
 from unittest.mock import patch
 
-from comfy_metadata import (
+from dataforge.modules.generation.prompts.metadata import (
     clear_comfy_workflow_cache_for_tests,
     media_has_comfy_workflow,
     read_media_metadata_values,
@@ -33,7 +33,10 @@ class ComfyWorkflowCacheTests(unittest.TestCase):
                 probe_calls["count"] += 1
                 return original(file_path)
 
-            with patch("comfy_metadata._probe_comfy_workflow", side_effect=counting_probe):
+            with patch(
+                "dataforge.modules.generation.prompts.metadata._probe_comfy_workflow",
+                side_effect=counting_probe,
+            ):
                 self.assertTrue(media_has_comfy_workflow(media))
                 self.assertTrue(media_has_comfy_workflow(media))
 
@@ -53,7 +56,10 @@ class ComfyWorkflowCacheTests(unittest.TestCase):
                 probe_calls["count"] += 1
                 return original(file_path)
 
-            with patch("comfy_metadata._probe_comfy_workflow", side_effect=counting_probe):
+            with patch(
+                "dataforge.modules.generation.prompts.metadata._probe_comfy_workflow",
+                side_effect=counting_probe,
+            ):
                 self.assertTrue(media_has_comfy_workflow(media))
                 write_media(
                     root,
@@ -86,7 +92,7 @@ class ComfyWorkflowReadCapTests(unittest.TestCase):
             cap = 200
             self.assertGreater(media.stat().st_size, cap)
 
-            with patch("comfy_metadata._MAX_READ_BYTES", cap):
+            with patch("dataforge.modules.generation.prompts.metadata._MAX_READ_BYTES", cap):
                 self.assertTrue(media_has_comfy_workflow(media))
                 self.assertEqual(read_media_metadata_values(media).get("workflow"), workflow)
 

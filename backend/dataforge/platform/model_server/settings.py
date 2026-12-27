@@ -4,8 +4,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from app_settings import effective_settings
-from env_file import env_str
+from dataforge.platform.env_file import env_str
+from dataforge.platform.settings import effective_settings
 
 DEFAULT_TIMEOUT_SECONDS = 600.0
 CONNECT_TIMEOUT_SECONDS = 10.0

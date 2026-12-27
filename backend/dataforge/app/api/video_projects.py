@@ -7,19 +7,50 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import ValidationError
 
-from color_auto import image_analysis_pixels, suggest_adjust, video_analysis_pixels
-from edit_sidecars import original_path_for
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled, run_ffmpeg
-from filesystem import normalize_user_path
-from image_io import ImageReadError
-from media_file_response import MediaFileResponse
-from routes._helpers import resolve_folder, resolve_media_file
-from schemas import (
+from dataforge.app.api.resolve import resolve_folder, resolve_media_file
+from dataforge.app.file_response import MediaFileResponse
+from dataforge.assets.edit_state import original_path_for
+from dataforge.assets.media_cache import ThumbnailError
+from dataforge.assets.probe.video import probe_stream_color
+from dataforge.modules.editing.color.auto import (
+    image_analysis_pixels,
+    suggest_adjust,
+    video_analysis_pixels,
+)
+from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS, AutoAdjustResponse
+from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+from dataforge.modules.timeline.export import FFMPEG_MISSING_MESSAGE, export_manager
+from dataforge.modules.timeline.grades import delete_grade, list_grades, save_grade
+from dataforge.modules.timeline.index import forget_draft, known_draft_paths, remember_drafts
+from dataforge.modules.timeline.media import filmstrip, waveform
+from dataforge.modules.timeline.project import (
+    ProjectConflictError,
+    delete_draft,
+    document_for,
+    is_draft_file,
+    is_project_file,
+    list_drafts,
+    new_empty_project,
+    probe_source_file,
+    read_project_file,
+    save_project,
+    source_kind_for,
+    source_states,
+    start_document,
+    summarize_draft,
+)
+from dataforge.modules.timeline.render import build_frame, render_title_image
+from dataforge.modules.timeline.versions import (
+    delete_project_versions,
+    delete_version,
+    list_versions,
+    read_version,
+    record_checkpoint,
+    save_named_version,
+)
+from dataforge.modules.timeline.wire import (
     MAX_PROJECT_DIMENSION,
-    MAX_TIMELINE_SECONDS,
     MIN_PROJECT_DIMENSION,
-    AutoAdjustResponse,
     VideoProjectAutoAdjustRequest,
     VideoProjectCompatibleCopyRequest,
     VideoProjectDocument,
@@ -42,39 +73,11 @@ from schemas import (
     VideoProjectVersionsResponse,
     VideoProjectVersionSummary,
 )
-from system_fonts import installed_families
-from thumbnails import ThumbnailError
-from video_edit import probe_stream_color
-from video_project import (
-    ProjectConflictError,
-    delete_draft,
-    document_for,
-    is_draft_file,
-    is_project_file,
-    list_drafts,
-    new_empty_project,
-    probe_source_file,
-    read_project_file,
-    save_project,
-    source_kind_for,
-    source_states,
-    start_document,
-    summarize_draft,
-)
-from video_project_compat import make_compatible_copy
-from video_project_export import FFMPEG_MISSING_MESSAGE, export_manager
-from video_project_grades import delete_grade, list_grades, save_grade
-from video_project_index import forget_draft, known_draft_paths, remember_drafts
-from video_project_media import filmstrip, waveform
-from video_project_render import build_frame, render_title_image
-from video_project_versions import (
-    delete_project_versions,
-    delete_version,
-    list_versions,
-    read_version,
-    record_checkpoint,
-    save_named_version,
-)
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FfmpegCancelled, run_ffmpeg
+from dataforge.platform.files.paths import normalize_user_path
+from dataforge.platform.fonts import installed_families
+from dataforge.platform.imaging.io import ImageReadError
 
 logger = logging.getLogger(__name__)
 

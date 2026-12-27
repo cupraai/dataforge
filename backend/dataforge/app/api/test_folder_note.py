@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
-from constants import NOTE_FILENAME
-from routes._test_client import client
+from dataforge.app.api._test_client import client
+from dataforge.assets.constants import NOTE_FILENAME
 from testing_fixtures import TempMediaFolder
 
 

@@ -4,11 +4,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from PIL import Image
 
-from automation.showcase_sheet import (
+from dataforge.modules.generation.showcase_sheet import (
     BACKGROUND,
     SheetCell,
     SheetGrid,
@@ -19,8 +19,8 @@ from automation.showcase_sheet import (
     make_showcase_sheet,
     plan_sheet_layout,
 )
-from ffmpeg_bin import ffmpeg_path
-from ffmpeg_run import FfmpegCancelled
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.ffmpeg.run import FfmpegCancelled
 from testing_fixtures import TempMediaFolder, playable_video_bytes
 
 
@@ -237,8 +237,13 @@ class VideoSheetTests(unittest.TestCase):
             grid, *_ = self.clip_and_still(root)
             before = sorted(root.iterdir())
             with (
-                patch("automation.showcase_sheet.ffmpeg_path", return_value="ffmpeg"),
-                patch("automation.showcase_sheet.run_ffmpeg", side_effect=FfmpegCancelled),
+                patch(
+                    "dataforge.modules.generation.showcase_sheet.ffmpeg_path", return_value="ffmpeg"
+                ),
+                patch(
+                    "dataforge.modules.generation.showcase_sheet.run_ffmpeg",
+                    side_effect=FfmpegCancelled,
+                ),
                 self.assertRaises(FfmpegCancelled),
             ):
                 make(root, grid)

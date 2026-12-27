@@ -5,16 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from automation.job_runner import FileOutcome, ProgressCallback, run_media_job
-from automation.selection import filter_media_list, list_folder_media, require_folder
-from constants import IMAGE_EDIT_EXTENSIONS, VIDEO_EDIT_EXTENSIONS
-from edit_sidecars import sweep_edit_temp_files
-from ffmpeg_run import FfmpegCancelled, ShouldCancel
-from image_edit import apply_image_edit, revert_image_edit
-from image_edit import is_identity_spec as is_identity_image_spec
-from image_io import ImageReadError
-from schemas import ImageEditSpec, VideoEditSpec
-from video_edit import SourceProbe, apply_video_edit, is_identity_spec, revert_video_edit
+from dataforge.assets.edit_state import sweep_edit_temp_files
+from dataforge.assets.probe.video import SourceProbe
+from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.editing.constants import IMAGE_EDIT_EXTENSIONS, VIDEO_EDIT_EXTENSIONS
+from dataforge.modules.editing.image import apply_image_edit, revert_image_edit
+from dataforge.modules.editing.image import is_identity_spec as is_identity_image_spec
+from dataforge.modules.editing.video import apply_video_edit, is_identity_spec, revert_video_edit
+from dataforge.modules.editing.wire import ImageEditSpec, VideoEditSpec
+from dataforge.platform.ffmpeg.run import FfmpegCancelled, ShouldCancel
+from dataforge.platform.imaging.io import ImageReadError
 
 EDIT_EXTENSIONS = IMAGE_EDIT_EXTENSIONS | VIDEO_EDIT_EXTENSIONS
 _NO_EDIT_FILES = "No JPG, PNG, WebP, BMP, MP4, MOV or M4V files found in folder"

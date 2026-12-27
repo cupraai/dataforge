@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from preferences import JsonPreference
-from schemas import (
+from dataforge.app.wire import (
     DesktopNotificationLevel,
     EditorSettings,
-    FolderCoverOrder,
     GalleryCardSettings,
     JobsDialogFilters,
     ThemePreference,
     UiSettingsResponse,
 )
+from dataforge.assets.wire import FolderCoverOrder
+from dataforge.platform.preferences import JsonPreference
 
 UI_SETTINGS_KEY = "ui_settings"
 

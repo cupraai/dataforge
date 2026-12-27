@@ -4,8 +4,13 @@ import threading
 import unittest
 from pathlib import Path
 
-from media_claims import claim
-from numbered_files import next_number, publish_numbered, sweep_temporary_files, temporary_file
+from dataforge.assets.claims import claim
+from dataforge.assets.numbered_files import (
+    next_number,
+    publish_numbered,
+    sweep_temporary_files,
+    temporary_file,
+)
 from testing_fixtures import TempMediaFolder
 
 

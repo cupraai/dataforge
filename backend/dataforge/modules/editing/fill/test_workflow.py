@@ -11,15 +11,7 @@ from unittest.mock import patch
 
 import httpx
 
-from app_settings import update_app_settings
-from comfy_settings import FILL_TEMPLATES_DIR, FillSettings
-from external.comfy_workflows import (
-    ComfyWorkflowError,
-    build_comfy_prompt,
-    list_comfy_presets,
-    parse_comfy_workflow,
-)
-from image_fill_workflow import (
+from dataforge.modules.editing.fill.workflow import (
     DEFAULT_FILL_INSTRUCTION,
     FILL_TEMPLATES,
     build_fill_prompt,
@@ -27,7 +19,15 @@ from image_fill_workflow import (
     fill_prompt_text,
     load_fill_template,
 )
-from schemas import AppSettingsUpdate
+from dataforge.platform.comfy.settings import FILL_TEMPLATES_DIR, FillSettings
+from dataforge.platform.comfy.workflows import (
+    ComfyWorkflowError,
+    build_comfy_prompt,
+    list_comfy_presets,
+    parse_comfy_workflow,
+)
+from dataforge.platform.settings import update_app_settings
+from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings, mock_comfy_client
 
 SETTINGS = FillSettings(
@@ -270,7 +270,7 @@ class PresetStateTests(unittest.TestCase):
         self.assertIn("Settings > Integrations", states["quality"].reason or "")
 
     def test_a_missing_template_is_its_own_reason(self) -> None:
-        with patch("image_fill_workflow.FILL_TEMPLATES_DIR", Path("nowhere")):
+        with patch("dataforge.modules.editing.fill.workflow.FILL_TEMPLATES_DIR", Path("nowhere")):
             states = self.describe(object_info(models=DEFAULT_MODELS))
 
         self.assertIn("missing from this install", states["fast"].reason or "")

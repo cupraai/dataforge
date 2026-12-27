@@ -8,8 +8,13 @@ from pathlib import Path
 import numpy as np
 from PIL import ImageFilter
 
-from constants import ADJUST_RENDER_LUT_SIZE, COLOR_ADJUST, STYLE_PRESETS, STYLE_TINTS
-from schemas import ColorAdjust, StyleEffect
+from dataforge.modules.editing.constants import (
+    ADJUST_RENDER_LUT_SIZE,
+    COLOR_ADJUST,
+    STYLE_PRESETS,
+    STYLE_TINTS,
+)
+from dataforge.modules.editing.wire import ColorAdjust, StyleEffect
 
 IDENTITY_EPSILON = 1e-9
 

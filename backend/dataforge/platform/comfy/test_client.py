@@ -6,11 +6,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import httpx
 
-from external.comfy_client import (
+from dataforge.platform.comfy.client import (
     COMFY_REQUEST_TIMEOUT_SECONDS,
     ComfyDownloadCancelled,
     ComfyError,
@@ -343,7 +343,7 @@ class ReadLogLinesTests(unittest.TestCase):
     def test_an_unreachable_comfy_reads_as_none_rather_than_empty(self) -> None:
         """None is "could not read", [] is "read, nothing there"."""
         with patch(
-            "external.comfy_client.fetch_raw_log_entries",
+            "dataforge.platform.comfy.client.fetch_raw_log_entries",
             side_effect=ComfyUnavailableError("down"),
         ):
             self.assertIsNone(read_log_lines())
@@ -351,7 +351,7 @@ class ReadLogLinesTests(unittest.TestCase):
     def test_the_window_comes_back_assembled(self) -> None:
         entries = [{"m": "phase one"}, {"m": "\n"}]
 
-        with patch("external.comfy_client.fetch_raw_log_entries", return_value=entries):
+        with patch("dataforge.platform.comfy.client.fetch_raw_log_entries", return_value=entries):
             self.assertEqual(read_log_lines(), ["phase one"])
 
 

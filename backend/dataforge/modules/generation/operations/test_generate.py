@@ -7,14 +7,17 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import httpx
 from PIL import Image
 
-import numbered_files
-from automation.comfy_generate import run_comfy_generate_job, validate_comfy_generate_folder
-from constants import STAGING_DIR_NAME
+from dataforge.assets import numbered_files
+from dataforge.assets.constants import STAGING_DIR_NAME
+from dataforge.modules.generation.operations.generate import (
+    run_comfy_generate_job,
+    validate_comfy_generate_folder,
+)
 from testing_fixtures import COMFY_TEST_URL, write_media
 
 #: The shape of a plain text-to-image export.
@@ -171,7 +174,7 @@ def run_with(handler, folder: Path, *, preset: str = "txt2img", **kwargs: object
     ) -> httpx.Client:
         return real_client(base_url=base_url, transport=httpx.MockTransport(handler))
 
-    with patch("external.comfy_client.httpx.Client", make_client):
+    with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
         return run_comfy_generate_job(folder, preset=preset, **kwargs)
 
 

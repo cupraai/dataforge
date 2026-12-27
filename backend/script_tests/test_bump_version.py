@@ -12,7 +12,7 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 BUMP_VERSION_PATH = ROOT / "scripts" / "bump_version.py"
 
 PYPROJECT = """[project]

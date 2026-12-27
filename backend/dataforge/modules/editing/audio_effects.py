@@ -13,19 +13,23 @@ from pathlib import Path
 
 import numpy as np
 
-from audio_info import adts_duration, is_adts
-from constants import (
+from dataforge.assets.media_cache import (
+    ADTS_PLAYBACK_SUFFIX,
+    AUDIO_PROXY_SUFFIX,
+    cache_path,
+    cached_render,
+)
+from dataforge.assets.probe.audio_info import adts_duration, is_adts
+from dataforge.modules.editing.constants import (
     AUDIO_EQ_BASS_HZ,
     AUDIO_EQ_MID_HZ,
     AUDIO_EQ_MID_Q,
     AUDIO_EQ_TREBLE_HZ,
     AUDIO_NOISE_REDUCTION_MAX_DB,
 )
-from ffmpeg_run import ShouldCancel, run_ffmpeg, stream_ffmpeg
-from schemas import AudioEffects
-from thumbnails import ADTS_PLAYBACK_SUFFIX, AUDIO_PROXY_SUFFIX
-from video_edit import IDENTITY_EPSILON, atempo_chain
-from video_project_media import cache_path, cached_render
+from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
+from dataforge.modules.editing.wire import AudioEffects
+from dataforge.platform.ffmpeg.run import ShouldCancel, run_ffmpeg, stream_ffmpeg
 
 #: afftdn takes no less.
 MIN_NOISE_REDUCTION_DB = 0.01
@@ -373,3 +377,7 @@ def audio_proxy(
         )
 
     return cached_render(destination, build)
+
+
+#: ``qsin`` is a quarter sine; faded out it is a quarter cosine, so the two sides keep power.
+FADE_CURVES = {"linear": "tri", "equal_power": "qsin"}
