@@ -26,6 +26,7 @@ from dataforge.platform.context import current_context, set_current_context, use
 from dataforge.platform.wire import AppSettingsUpdate
 
 EXPECTED_TABLES = {
+    "file_changes",
     "preferences",
     "jobs",
     "job_undo_records",
@@ -38,6 +39,8 @@ EXPECTED_TABLES = {
 }
 
 EXPECTED_INDEXES = {
+    "idx_file_changes_folder_status",
+    "idx_file_changes_volume_status",
     "idx_job_undo_records_job",
     "idx_jobs_folder",
     "idx_jobs_status",

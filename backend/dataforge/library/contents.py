@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
+from dataforge.assets.changes import current_changes
 from dataforge.assets.constants import LAST_FOLDER_KEY, STAGING_DIR_NAME, WATERMARK_DIR_NAME
 from dataforge.assets.folders import build_breadcrumbs, get_home_folder
 from dataforge.assets.scan import scan_folder
@@ -49,6 +50,9 @@ def build_folder_response(folder: Path, *, remember_last: bool = True) -> Folder
     started = perf_counter()
     if remember_last:
         _remember_last_folder(folder)
+
+    # Settle any open journaled file changes for this folder before scanning it.
+    current_changes().settle_folder(folder)
 
     parent = folder.parent
     parent_path = None if parent == folder else str(resolve_path(parent))
