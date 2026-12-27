@@ -9,15 +9,13 @@ from pathlib import Path
 from typing import BinaryIO
 
 from dataforge.assets.claims import MediaBusyError, claim
-from dataforge.assets.companions import media_group_paths, shared_stem_paths
+from dataforge.assets.companions import is_caption_sidecar_name, replaced_import_paths
 from dataforge.assets.constants import (
-    CAPTION_BACKUP_DIR_NAME,
     GALLERY_EXTENSIONS,
     IMPORT_EXTENSIONS,
     SIDECAR_EXTENSIONS,
     SYSPROMPT_FILENAME,
 )
-from dataforge.modules.captions.files import is_caption_sidecar_name
 from dataforge.platform.files.trash import delete_path
 
 logger = logging.getLogger(__name__)
@@ -74,16 +72,7 @@ def preview_import(folder: Path, filenames: list[str]) -> dict[str, list[str]]:
 
 def _replaced_media_state(media: Path) -> list[Path]:
     """Left in place, the next edit would render from the old original."""
-    kept = {
-        media,
-        *(media.with_suffix(extension) for extension in SIDECAR_EXTENSIONS),
-        *shared_stem_paths(media),
-    }
-    return [
-        path
-        for path in media_group_paths(media)
-        if path not in kept and path.parent.name != CAPTION_BACKUP_DIR_NAME
-    ]
+    return replaced_import_paths(media)
 
 
 def _discard_replaced_media_state(paths: list[Path]) -> None:

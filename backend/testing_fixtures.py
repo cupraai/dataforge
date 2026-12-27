@@ -19,11 +19,21 @@ from unittest.mock import patch
 import httpx
 import httpx2
 
+from dataforge.assets.companions import CompanionRegistry, register_default_companions_factory
 from dataforge.platform.data_dir import DATA_DIR_ENV
 from dataforge.platform.files.trash import TRASH_DISABLED_ENV
 
 if TYPE_CHECKING:
     from dataforge.assets.claims import ClaimActivity
+
+
+def _lazy_default_companions() -> CompanionRegistry:
+    from dataforge.app.companions import get_default_companions
+
+    return get_default_companions()
+
+
+register_default_companions_factory(_lazy_default_companions)
 
 COMFY_TEST_URL = "http://comfy.test"
 
