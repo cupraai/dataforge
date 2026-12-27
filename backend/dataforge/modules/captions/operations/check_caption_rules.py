@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.files import (
@@ -98,3 +100,17 @@ def run_check_caption_rules_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
     )
+
+
+def check_caption_rules_error_message(stats: dict[str, int]) -> str | None:
+    failed = count_stats(stats, "read_error", "write_error")
+    if failed == 0:
+        return None
+    return plural_message(
+        failed,
+        "Failed to lint 1 file. Its caption or issue file could not be read or written.",
+        "Failed to lint {n} files. Their captions or issue files could not be read or written.",
+    )
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

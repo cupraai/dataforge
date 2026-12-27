@@ -208,7 +208,7 @@ class MediaEndpointTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with patch("dataforge.app.api.media.open_file_in_default_viewer") as open_viewer:
+            with patch("dataforge.app.api.media_files.open_file_in_default_viewer") as open_viewer:
                 response = client.post(f"/api/media/open?path={quote(str(media))}")
 
             self.assertEqual(response.status_code, 200)
@@ -238,7 +238,7 @@ class MediaEndpointTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
 
             with patch(
-                "dataforge.app.api.media.open_file_in_default_viewer",
+                "dataforge.app.api.media_files.open_file_in_default_viewer",
                 side_effect=MediaPreviewError("Default viewer is not available on this system"),
             ):
                 response = client.post(f"/api/media/open?path={quote(str(media))}")

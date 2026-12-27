@@ -138,7 +138,7 @@ class OperationTests(FillRouteCase):
 class PresetTests(FillRouteCase):
     def test_presets_report_their_availability(self) -> None:
         with patch(
-            "dataforge.app.api.media.open_comfy_client",
+            "dataforge.app.api.image_fills.open_comfy_client",
             lambda _timeout: mock_comfy_client(object_info(models=DEFAULT_MODELS)),
         ):
             response = client.get(url("/presets"))

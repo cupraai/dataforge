@@ -21,6 +21,7 @@ from dataforge.assets.constants import (
     WATERMARK_DIR_NAME,
     WEBP_EXTENSION,
 )
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.editing.constants import (
@@ -29,6 +30,7 @@ from dataforge.modules.editing.constants import (
     WATERMARK_MARGIN_SCALE,
     WATERMARK_TEXT_SCALES,
 )
+from dataforge.modules.editing.messages import ffmpeg_job_error_message
 from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
     iter_webp_chunks,
@@ -1093,3 +1095,15 @@ def run_watermark_job(
             # Sub-stats of success, which must not be counted twice.
             processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
         )
+
+
+def watermark_error_message(stats: dict[str, int]) -> str | None:
+    return ffmpeg_job_error_message(
+        stats,
+        "watermark",
+        kept_one=" The original was not changed.",
+        kept_many=" The originals were not changed.",
+    )
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

@@ -26,28 +26,7 @@ from dataforge.assets.edit_state import sweep_edit_temp_files
 from dataforge.engine import notifications
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine import store as jobs_store
-from dataforge.engine.messages import (
-    auto_adjust_error_message,
-    auto_caption_failure_message,
-    backup_captions_error_message,
-    check_caption_rules_error_message,
-    check_quality_error_message,
-    comfy_generate_error_message,
-    comfy_process_error_message,
-    comfy_showcase_error_message,
-    edit_captions_failure_message,
-    find_duplicates_error_message,
-    rename_media_error_message,
-    replace_captions_error_message,
-    resize_error_message,
-    restore_captions_error_message,
-    set_captions_error_message,
-    split_video_error_message,
-    strip_metadata_error_message,
-    trim_video_error_message,
-    verify_captions_failure_message,
-    watermark_error_message,
-)
+from dataforge.engine.outcome import OutcomeRules
 from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.wire import (
@@ -59,27 +38,47 @@ from dataforge.engine.wire import (
     OnFailedFiles,
 )
 from dataforge.library.operations.batch_rename import (
+    OUTCOME_RULES as BATCH_RENAME_OUTCOME_RULES,
+)
+from dataforge.library.operations.batch_rename import (
     normalize_start_number,
+    rename_media_error_message,
     restore_interrupted_rename,
     run_rename_media_job,
     validate_rename_media_folder,
 )
 from dataforge.modules.captions.files import CaptionUndo, journal_caption_writes
 from dataforge.modules.captions.operations.auto_caption import (
+    OUTCOME_RULES as AUTO_CAPTION_OUTCOME_RULES,
+)
+from dataforge.modules.captions.operations.auto_caption import (
+    auto_caption_failure_message,
     run_auto_caption_job,
     validate_auto_caption_folder,
 )
 from dataforge.modules.captions.operations.backup_captions import (
+    BACKUP_OUTCOME_RULES,
+    RESTORE_OUTCOME_RULES,
+    backup_captions_error_message,
+    restore_captions_error_message,
     run_backup_captions_job,
     run_restore_captions_job,
     validate_backup_captions_folder,
     validate_restore_captions_folder,
 )
 from dataforge.modules.captions.operations.check_caption_rules import (
+    OUTCOME_RULES as CHECK_CAPTION_RULES_OUTCOME_RULES,
+)
+from dataforge.modules.captions.operations.check_caption_rules import (
+    check_caption_rules_error_message,
     run_check_caption_rules_job,
     validate_check_caption_rules_folder,
 )
 from dataforge.modules.captions.operations.edit_captions import (
+    OUTCOME_RULES as EDIT_CAPTIONS_OUTCOME_RULES,
+)
+from dataforge.modules.captions.operations.edit_captions import (
+    edit_captions_failure_message,
     run_edit_captions_job,
     validate_edit_captions_folder,
 )
@@ -87,35 +86,70 @@ from dataforge.modules.captions.operations.replace_captions import (
     DEFAULT_MODE as DEFAULT_REPLACE_MODE,
 )
 from dataforge.modules.captions.operations.replace_captions import (
+    OUTCOME_RULES as REPLACE_CAPTIONS_OUTCOME_RULES,
+)
+from dataforge.modules.captions.operations.replace_captions import (
+    replace_captions_error_message,
     run_replace_captions_job,
     validate_replace_captions_folder,
 )
 from dataforge.modules.captions.operations.set_captions import (
+    OUTCOME_RULES as SET_CAPTIONS_OUTCOME_RULES,
+)
+from dataforge.modules.captions.operations.set_captions import (
     run_set_captions_job,
+    set_captions_error_message,
     validate_set_captions_folder,
+)
+from dataforge.modules.captions.operations.verify_captions import (
+    OUTCOME_RULES as VERIFY_CAPTIONS_OUTCOME_RULES,
 )
 from dataforge.modules.captions.operations.verify_captions import (
     run_verify_captions_job,
     validate_verify_captions_folder,
+    verify_captions_failure_message,
 )
 from dataforge.modules.captions.undo import undo_caption_writes, undo_record
 from dataforge.modules.editing.operations.auto_adjust import (
+    OUTCOME_RULES as AUTO_ADJUST_OUTCOME_RULES,
+)
+from dataforge.modules.editing.operations.auto_adjust import (
+    auto_adjust_error_message,
     run_auto_adjust_job,
     validate_auto_adjust_folder,
 )
-from dataforge.modules.editing.operations.resize import run_resize_job, validate_resize_folder
+from dataforge.modules.editing.operations.resize import (
+    OUTCOME_RULES as RESIZE_OUTCOME_RULES,
+)
+from dataforge.modules.editing.operations.resize import (
+    resize_error_message,
+    run_resize_job,
+    validate_resize_folder,
+)
+from dataforge.modules.editing.operations.split_video import (
+    OUTCOME_RULES as SPLIT_VIDEO_OUTCOME_RULES,
+)
 from dataforge.modules.editing.operations.split_video import (
     recover_split_video_folder,
     run_split_video_job,
+    split_video_error_message,
     validate_split_video_folder,
 )
 from dataforge.modules.editing.operations.strip_metadata import (
+    OUTCOME_RULES as STRIP_METADATA_OUTCOME_RULES,
+)
+from dataforge.modules.editing.operations.strip_metadata import (
     run_strip_metadata_job,
+    strip_metadata_error_message,
     sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
 from dataforge.modules.editing.operations.trim_video import (
+    OUTCOME_RULES as TRIM_VIDEO_OUTCOME_RULES,
+)
+from dataforge.modules.editing.operations.trim_video import (
     run_trim_video_job,
+    trim_video_error_message,
     validate_trim_video_folder,
 )
 from dataforge.modules.editing.operations.watermark import (
@@ -128,16 +162,35 @@ from dataforge.modules.editing.operations.watermark import (
     recover_watermark_folder,
     run_watermark_job,
     validate_watermark_folder,
+    watermark_error_message,
+)
+from dataforge.modules.editing.operations.watermark import (
+    OUTCOME_RULES as WATERMARK_OUTCOME_RULES,
 )
 from dataforge.modules.generation.operations.comfy_run import (
+    OUTCOME_RULES as COMFY_RUN_OUTCOME_RULES,
+)
+from dataforge.modules.generation.operations.comfy_run import (
+    comfy_generate_error_message,
+    comfy_process_error_message,
     comfy_run_generates,
     run_comfy_run_job,
     validate_comfy_run_folder,
 )
-from dataforge.modules.generation.operations.comfy_showcase import run_comfy_showcase_job
+from dataforge.modules.generation.operations.comfy_showcase import (
+    OUTCOME_RULES as COMFY_SHOWCASE_OUTCOME_RULES,
+)
+from dataforge.modules.generation.operations.comfy_showcase import (
+    comfy_showcase_error_message,
+    run_comfy_showcase_job,
+)
 from dataforge.modules.generation.showcase_plan import plan_showcase
 from dataforge.modules.generation.wire import ComfyRunMode
 from dataforge.modules.review.operations.check_quality import (
+    OUTCOME_RULES as CHECK_QUALITY_OUTCOME_RULES,
+)
+from dataforge.modules.review.operations.check_quality import (
+    check_quality_error_message,
     run_check_quality_job,
     validate_check_quality_folder,
 )
@@ -145,6 +198,10 @@ from dataforge.modules.review.operations.find_duplicates import (
     DEFAULT_THRESHOLD as DEFAULT_DUPLICATE_THRESHOLD,
 )
 from dataforge.modules.review.operations.find_duplicates import (
+    OUTCOME_RULES as FIND_DUPLICATES_OUTCOME_RULES,
+)
+from dataforge.modules.review.operations.find_duplicates import (
+    find_duplicates_error_message,
     run_find_duplicates_job,
     validate_find_duplicates_folder,
 )
@@ -160,6 +217,28 @@ ACTIVE_STATUSES = frozenset({"queued", "running"})
 # Derived, so a new status cannot be valid in one place only.
 JOB_STATUSES: tuple[JobStatus, ...] = get_args(JobStatus.__value__)
 JOB_TYPES: tuple[JobType, ...] = get_args(JobType.__value__)
+
+OUTCOME_RULES: dict[str, OutcomeRules] = {
+    "auto_caption": AUTO_CAPTION_OUTCOME_RULES,
+    "set_captions": SET_CAPTIONS_OUTCOME_RULES,
+    "verify_captions": VERIFY_CAPTIONS_OUTCOME_RULES,
+    "check_caption_rules": CHECK_CAPTION_RULES_OUTCOME_RULES,
+    "edit_captions": EDIT_CAPTIONS_OUTCOME_RULES,
+    "replace_captions": REPLACE_CAPTIONS_OUTCOME_RULES,
+    "batch_rename": BATCH_RENAME_OUTCOME_RULES,
+    "strip_metadata": STRIP_METADATA_OUTCOME_RULES,
+    "find_duplicates": FIND_DUPLICATES_OUTCOME_RULES,
+    "check_quality": CHECK_QUALITY_OUTCOME_RULES,
+    "backup_captions": BACKUP_OUTCOME_RULES,
+    "restore_captions": RESTORE_OUTCOME_RULES,
+    "watermark": WATERMARK_OUTCOME_RULES,
+    "auto_adjust": AUTO_ADJUST_OUTCOME_RULES,
+    "resize": RESIZE_OUTCOME_RULES,
+    "split_video": SPLIT_VIDEO_OUTCOME_RULES,
+    "trim_video": TRIM_VIDEO_OUTCOME_RULES,
+    "comfy_run": COMFY_RUN_OUTCOME_RULES,
+    "comfy_showcase": COMFY_SHOWCASE_OUTCOME_RULES,
+}
 
 # Mid-run frames go out at most this often; a status change always goes out.
 JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
@@ -675,7 +754,7 @@ def _run_step(job: Job) -> int:
 
 
 def _lets_queue_go_on(job: Job) -> bool:
-    if job_outcome.finished_cleanly(job.job_type, job.status, job.stats):
+    if job_outcome.finished_cleanly(job.job_type, job.status, job.stats, rules=OUTCOME_RULES):
         return True
     # A step may let its run go past files that failed, never past a job that failed.
     if (job.workflow_run or {}).get("on_failed_files") != "continue":
@@ -691,7 +770,9 @@ def _queue_stop_reason(previous: Job | None) -> str:
     if previous is None:
         return "Not run: the job before it was deleted."
     label = job_outcome.job_type_label(previous.job_type)
-    outcome = job_outcome.effective_status(previous.job_type, previous.status, previous.stats)
+    outcome = job_outcome.effective_status(
+        previous.job_type, previous.status, previous.stats, rules=OUTCOME_RULES
+    )
     verb = {
         "cancelled": "was cancelled",
         "interrupted": "was interrupted",
@@ -1538,7 +1619,9 @@ class JobManager:
         previous_status = published[1] if published is not None else ""
 
         self._published[job_id] = (monotonic(), status)
-        events.publish(JobEvent(job=job_outcome.job_response(snapshot)).model_dump())
+        events.publish(
+            JobEvent(job=job_outcome.job_response(snapshot, rules=OUTCOME_RULES)).model_dump()
+        )
 
         if notify and previous_status and previous_status != status:
             self._notify_outcome(snapshot)
@@ -1565,7 +1648,7 @@ class JobManager:
             notifications.record_notification(message, "warning", source="job", job_id=finished_id)
 
     def _notify_outcome(self, snapshot: dict[str, object]) -> None:
-        outcome = job_outcome.completion_notification(snapshot)
+        outcome = job_outcome.completion_notification(snapshot, rules=OUTCOME_RULES)
         if outcome is None:
             return
 

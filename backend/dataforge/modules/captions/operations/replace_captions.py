@@ -9,6 +9,8 @@ import regex
 
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.batch import run_caption_job
@@ -357,3 +359,30 @@ def run_replace_captions_job(
             CAPTION_CHANGED_STATUS,
         ),
     )
+
+
+def replace_captions_error_message(stats: dict[str, int]) -> str | None:
+    if count_stats(stats, "pattern_error"):
+        return (
+            "Stopped: the search pattern took too long to evaluate. "
+            "Simplify it and run the job again."
+        )
+    read_errors = count_stats(stats, "read_error")
+    error_count = count_stats(stats, "read_error", "write_error", "busy")
+    if error_count == 0:
+        return None
+
+    if read_errors == error_count:
+        return plural_message(
+            read_errors,
+            "Could not read the caption for 1 file. It was left unchanged.",
+            "Could not read captions for {n} files. They were left unchanged.",
+        )
+    return plural_message(
+        error_count,
+        "Failed to edit the caption for 1 file.",
+        "Failed to edit captions for {n} files.",
+    )
+
+
+OUTCOME_RULES = DEFAULT_OUTCOME_RULES

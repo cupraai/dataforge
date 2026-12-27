@@ -11,8 +11,10 @@ from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.constants import ISOBMFF_EXTENSIONS, NATIVE_IMAGE_EXTENSIONS
 from dataforge.assets.edit_state import publish_rewrite, sweep_edit_temp_files
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.editing.messages import ffmpeg_job_error_message
 from dataforge.platform.ffmpeg.binary import ffmpeg_path, require_ffmpeg
 from dataforge.platform.ffmpeg.run import (
     FFMPEG_QUIET_ARGS,
@@ -360,3 +362,10 @@ def run_strip_metadata_job(
         # Sub-stats of success, which must not be counted twice.
         processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
     )
+
+
+def strip_metadata_error_message(stats: dict[str, int]) -> str | None:
+    return ffmpeg_job_error_message(stats, "strip metadata from", kept_one="", kept_many="")
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

@@ -200,7 +200,8 @@ class AutoAdjustImageTests(unittest.TestCase):
             write_edit_backup(media)
 
             with patch(
-                "dataforge.app.api.media.image_analysis_pixels", side_effect=ValueError("read")
+                "dataforge.app.api.image_edits.image_analysis_pixels",
+                side_effect=ValueError("read"),
             ) as read:
                 client.post(edit_url(media, "/auto"), json={})
 
@@ -215,7 +216,8 @@ class AutoAdjustImageTests(unittest.TestCase):
             }
 
             with patch(
-                "dataforge.app.api.media.image_analysis_pixels", side_effect=ValueError("read")
+                "dataforge.app.api.image_edits.image_analysis_pixels",
+                side_effect=ValueError("read"),
             ) as read:
                 client.post(edit_url(media, "/auto"), json=body)
 

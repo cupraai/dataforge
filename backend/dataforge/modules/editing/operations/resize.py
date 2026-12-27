@@ -9,10 +9,12 @@ from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.dimensions import media_dimensions
 from dataforge.assets.probe.video import probe_source
 from dataforge.assets.stat_cache import cached_by_stat
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.wire import VideoFrameRate
 from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
 from dataforge.modules.editing.image import IDENTITY_EPSILON, fit_input_size, read_image_edit_spec
+from dataforge.modules.editing.messages import ffmpeg_job_error_message
 from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     run_edit_spec_job,
@@ -226,3 +228,15 @@ def run_resize_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
     )
+
+
+def resize_error_message(stats: dict[str, int]) -> str | None:
+    return ffmpeg_job_error_message(
+        stats,
+        "resize",
+        kept_one=" It was left unchanged.",
+        kept_many=" They were left unchanged.",
+    )
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

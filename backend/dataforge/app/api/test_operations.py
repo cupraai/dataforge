@@ -658,7 +658,7 @@ class WatermarkImageEndpointTests(unittest.TestCase):
 
 class ComfyPresetsEndpointTests(unittest.TestCase):
     def test_lists_the_presets_on_disk(self) -> None:
-        with patch("dataforge.app.api.operations.probe_available", return_value=True):
+        with patch("dataforge.app.api.comfy_presets.probe_available", return_value=True):
             response = client.get("/api/automation/comfy-process/presets")
 
         self.assertEqual(response.status_code, 200)
@@ -677,7 +677,7 @@ class ComfyPresetsEndpointTests(unittest.TestCase):
         ):
             with (
                 self.subTest(available=available),
-                patch("dataforge.app.api.operations.probe_available", return_value=available),
+                patch("dataforge.app.api.comfy_presets.probe_available", return_value=available),
                 patch.dict(os.environ, {"COMFY_BASE_URL": configured}),
             ):
                 payload = client.get("/api/automation/comfy-process/presets").json()
@@ -800,7 +800,9 @@ class ComfyPresetMapEndpointTests(unittest.TestCase):
 
 class ComfyLogsEndpointTests(unittest.TestCase):
     def test_serves_the_tail_of_comfy_output(self) -> None:
-        with patch("dataforge.app.api.operations.read_log_lines", return_value=["Phase 3", "done"]):
+        with patch(
+            "dataforge.app.api.comfy_presets.read_log_lines", return_value=["Phase 3", "done"]
+        ):
             response = client.get("/api/automation/comfy-process/logs")
 
         self.assertEqual(response.status_code, 200)
@@ -811,7 +813,7 @@ class ComfyLogsEndpointTests(unittest.TestCase):
         for lines, available in ((None, False), ([], True)):
             with (
                 self.subTest(lines=lines),
-                patch("dataforge.app.api.operations.read_log_lines", return_value=lines),
+                patch("dataforge.app.api.comfy_presets.read_log_lines", return_value=lines),
             ):
                 response = client.get("/api/automation/comfy-process/logs")
 

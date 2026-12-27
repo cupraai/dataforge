@@ -64,7 +64,8 @@ class VideoEditStateTests(unittest.TestCase):
             media = write_mp4_video(root, "clip.mp4")
 
             with patch(
-                "dataforge.app.api.media.probe_source", return_value=SourceProbe(frame_rate=25.0)
+                "dataforge.app.api.video_edits.probe_source",
+                return_value=SourceProbe(frame_rate=25.0),
             ):
                 payload = client.get(edit_url(media)).json()
 
@@ -77,7 +78,9 @@ class VideoEditStateTests(unittest.TestCase):
             backup = edit_sidecars.backup_path_for(media)
             backup.write_bytes(b"original")
 
-            with patch("dataforge.app.api.media.probe_source", return_value=SourceProbe()) as probe:
+            with patch(
+                "dataforge.app.api.video_edits.probe_source", return_value=SourceProbe()
+            ) as probe:
                 payload = client.get(edit_url(media)).json()
 
             probe.assert_called_once_with(backup)
@@ -203,7 +206,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
             ):
                 with patch(
-                    "dataforge.app.api.media.events.publish_to_tabs",
+                    "dataforge.app.api._media_helpers.events.publish_to_tabs",
                     side_effect=lambda tabs, event: published.append((list(tabs), event)),
                 ):
                     client.post(
@@ -233,10 +236,11 @@ class ApplyVideoEditTests(unittest.TestCase):
                 "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
             ):
                 with patch(
-                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=10.0)
+                    "dataforge.app.api.video_edits.probe_source",
+                    return_value=SourceProbe(seconds=10.0),
                 ):
                     with patch(
-                        "dataforge.app.api.media.events.publish_to_tabs",
+                        "dataforge.app.api._media_helpers.events.publish_to_tabs",
                         side_effect=lambda tabs, event: published.append(event),
                     ):
                         client.post(edit_url(media, tab="tab-9"), json={"speed": 2.0})
@@ -328,10 +332,12 @@ class AutoAdjustVideoTests(unittest.TestCase):
 
             with (
                 patch(
-                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=8.0)
+                    "dataforge.app.api.video_edits.probe_source",
+                    return_value=SourceProbe(seconds=8.0),
                 ),
                 patch(
-                    "dataforge.app.api.media.video_analysis_pixels", side_effect=ValueError("read")
+                    "dataforge.app.api.video_edits.video_analysis_pixels",
+                    side_effect=ValueError("read"),
                 ) as read,
             ):
                 response = client.post(edit_url(media, "/auto"), json=body)
@@ -353,10 +359,11 @@ class AutoAdjustVideoTests(unittest.TestCase):
 
             with (
                 patch(
-                    "dataforge.app.api.media.probe_source", return_value=SourceProbe(seconds=4.0)
+                    "dataforge.app.api.video_edits.probe_source",
+                    return_value=SourceProbe(seconds=4.0),
                 ),
                 patch(
-                    "dataforge.app.api.media.video_analysis_pixels",
+                    "dataforge.app.api.video_edits.video_analysis_pixels",
                     return_value=(dark, np.ones(100)),
                 ),
             ):

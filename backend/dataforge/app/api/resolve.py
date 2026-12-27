@@ -15,6 +15,7 @@ from dataforge.assets.constants import (
 )
 from dataforge.assets.folders import resolve_folder
 from dataforge.engine import outcome as job_outcome
+from dataforge.engine.manager import OUTCOME_RULES
 from dataforge.engine.wire import JobResponse
 from dataforge.modules.editing.constants import (
     AUDIO_EDIT_MUXERS,
@@ -190,4 +191,4 @@ def _is_animated_file(path: Path) -> bool:
 
 
 def job_response(job) -> JobResponse:
-    return job_outcome.job_response(job.to_summary_dict())
+    return job_outcome.job_response(job.to_summary_dict(), rules=OUTCOME_RULES)

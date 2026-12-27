@@ -7,8 +7,10 @@ from pathlib import Path
 
 from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.probe.video import SourceProbe, probe_source
+from dataforge.engine.outcome import NO_WARNING_OUTCOME_RULES
 from dataforge.engine.runner import ProgressCallback
 from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
+from dataforge.modules.editing.messages import ffmpeg_job_error_message
 from dataforge.modules.editing.operations.spec_batch import (
     edit_job_files,
     run_edit_spec_job,
@@ -134,3 +136,15 @@ def run_trim_video_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
     )
+
+
+def trim_video_error_message(stats: dict[str, int]) -> str | None:
+    return ffmpeg_job_error_message(
+        stats,
+        "trim",
+        kept_one=" It was left unchanged.",
+        kept_many=" They were left unchanged.",
+    )
+
+
+OUTCOME_RULES = NO_WARNING_OUTCOME_RULES

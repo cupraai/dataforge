@@ -9,6 +9,8 @@ from pathlib import Path
 from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS
 from dataforge.assets.probe.stills import MediaFrames, MediaKind, media_kind_for
+from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.outcome import NO_CAPTION_WARNING, OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
 from dataforge.modules.captions.batch import run_caption_job
@@ -30,6 +32,7 @@ from dataforge.modules.captions.ideogram import (
     parse_prose_fields,
     with_ideogram_prose,
 )
+from dataforge.modules.captions.messages import model_server_hint
 from dataforge.modules.captions.model_media import (
     FRAME_ERROR,
     MediaLoadError,
@@ -595,3 +598,54 @@ def run_edit_captions_job(
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
         )
+
+
+def edit_captions_failure_message(stats: dict[str, int]) -> str | None:
+    """``rejected`` and ``no_caption`` are warnings, not failures."""
+    api_errors = count_stats(stats, "api_error")
+    read_errors = count_stats(stats, "read_error")
+    frame_errors = count_stats(stats, "frame_error")
+    write_errors = count_stats(stats, "write_error", "busy")
+    if api_errors + read_errors + frame_errors + write_errors == 0:
+        return None
+
+    parts = [
+        plural_message(count, one, many)
+        for count, one, many in (
+            (
+                api_errors,
+                "1 caption failed its model request or returned no content",
+                "{n} captions failed their model requests or returned no content",
+            ),
+            (read_errors, "1 caption could not be read", "{n} captions could not be read"),
+            (
+                frame_errors,
+                "1 video could not yield keyframes",
+                "{n} videos could not yield keyframes",
+            ),
+            (
+                write_errors,
+                "1 caption could not be backed up or written",
+                "{n} captions could not be backed up or written",
+            ),
+        )
+        if count
+    ]
+    summary = "; ".join(parts) + "."
+
+    if api_errors and not read_errors and not frame_errors and not write_errors:
+        return f"{summary} {model_server_hint('model')}"
+    return summary
+
+
+def _rejected_warning(count: int) -> str | None:
+    if count == 0:
+        return None
+    if count == 1:
+        return "1 caption came back in a form the job would not write, and was left unchanged."
+    return f"{count} captions came back in a form the job would not write, and were left unchanged."
+
+
+OUTCOME_RULES = OutcomeRules(
+    warning_rules=(NO_CAPTION_WARNING, ("rejected", _rejected_warning)),
+)
