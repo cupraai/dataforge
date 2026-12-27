@@ -14,10 +14,10 @@
 - When fixing bugs, first write a unit test that reproduces the bug, then fix it; no full regression is needed.
 - Comment only non-obvious contracts or rationale; drop obsolete comments in touched code. `scripts/check_comments.py` limits comment and docstring lines to 100 characters.
 - Use neutral fixtures and examples. Never add personal data, machine-specific paths, private project/dataset names, or secrets to source.
-- Never hand-edit `TODO.md` or generated files. `backend/schemas.py` owns the wire format; `backend/constants.py` owns shared values. Regenerate frontend API/parity files with `scripts/generate_types.py` (or `scripts/run_checks.py`), and Python lock files from their `.in` files with `scripts/lock_requirements.py`.
+- Never hand-edit `TODO.md` or generated files. Package `wire.py` modules under `backend/dataforge/` own wire models and package `constants.py` modules own shared values, collected by `backend/dataforge/app/contract.py`. Regenerate frontend API/parity files with `scripts/generate_types.py` (or `scripts/run_checks.py`), and Python lock files from their `.in` files with `scripts/lock_requirements.py`.
 - Add one `## Unreleased` entry in `CHANGELOG.md` (`### Added`, `### Changed`, `### Fixed`, or `### Removed`) for notable user-facing changes or critical bug fixes. Describe the user effect, not the implementation; skip refactors, tests, tooling, and minor fixes. Never edit released sections.
 - Import directly instead of adding re-export barrels. Use `@/shared/lib/classNames` for conditional classes.
-- Format names: lowercase wire values (`"yaml"`), dotted lowercase suffixes (`".txt"`), uppercase user-facing formats (`YAML`). Keep displayed filename suffixes dotted lowercase. On the frontend, use `CAPTION_SIDECAR_EXTENSION_LIST` (`@/shared/lib/captionSidecar`) to list caption sidecars.
+- Format names: lowercase wire values (`"yaml"`), dotted lowercase suffixes (`".txt"`), uppercase user-facing formats (`YAML`). Keep displayed filename suffixes dotted lowercase. On the frontend, use `CAPTION_SIDECAR_EXTENSION_LIST` (`@/entities/caption/captionSidecar`) to list caption sidecars.
 - Route launcher and installer output through `scripts/console.ps1` / `scripts/console.sh`; see "Script output" in `docs/development.md`.
 - Use `...` for UI labels, messages, logs, and console output; reserve `…` for truncated text. Preserve syntax such as spreads and `tuple[str, ...]`.
 

@@ -11,10 +11,11 @@ observed failure to choose which layer to inspect.
 
 ## Repository-specific reproduction
 
-- Backend tests are `unittest` modules directly under `backend/test_*.py`, not a pytest suite
-  in `backend/tests/`. The runner at `scripts/run_tests.py` calls
-  `testing_fixtures.isolate_test_database()` before discovery. Preserve that isolation when
-  running a focused reproduction; inspect the relevant test's fixture setup.
+- Backend tests are colocated `unittest` modules (`test_*.py`) under `backend/dataforge/`,
+  `backend/script_tests/`, and `backend/`, not a pytest suite in `backend/tests/`. The
+  runner at `scripts/run_tests.py` calls `testing_fixtures.isolate_test_database()` before
+  discovery. Preserve that isolation when running a focused reproduction; inspect the
+  relevant test's fixture setup.
 - Frontend unit and component tests are colocated as `*.test.ts` and `*.test.tsx`.
   `frontend/e2e/` holds only the smoke test: reproduce a browser regression in a component test
   that sets what jsdom lacks, and record what it cannot show.

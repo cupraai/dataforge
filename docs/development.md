@@ -68,11 +68,11 @@ These are read at startup.
 ```text
 DataForge/
 ├── backend/                API, media handling, captions, and persistence
-│   ├── automation/         Job runners
-│   ├── routes/             HTTP endpoints
+│   ├── dataforge/          Layered package (platform, assets, engine, modules, library, workflows, app)
+│   ├── script_tests/       Tests for scripts and repo checks
 │   └── data/               SQLite, logs, thumbnails, and caches (gitignored)
 ├── frontend/               React UI
-│   ├── src/shared/         Shared modules and generated API files
+│   ├── src/                Layered frontend (shared, entities, features, workspaces, app)
 │   ├── e2e/                Playwright smoke test
 │   └── dist/               Production build (gitignored)
 ├── scripts/                Launchers, checks, generation, and Git hooks
@@ -86,13 +86,13 @@ DataForge/
 
 ## Generated code
 
-`backend/schemas.py` defines the wire format and `backend/constants.py` the shared values. [`scripts/generate_types.py`](../scripts/generate_types.py) generates:
+Package `wire.py` modules under `backend/dataforge/` define the wire format and package `constants.py` modules define shared values; `backend/dataforge/app/contract.py` collects `SHARED_CONSTANTS`, `EXTRA_WIRE_MODELS`, and `GUARDED_WIRE_MODELS` for [`scripts/generate_types.py`](../scripts/generate_types.py), which generates:
 
 | File | Contents |
 | --- | --- |
 | `frontend/src/shared/types.ts` | Request/response types from OpenAPI |
-| `frontend/src/shared/constants.ts` | `constants.SHARED_CONSTANTS` |
-| `frontend/src/shared/wireGuards.ts` | Runtime guards for `schemas.GUARDED_WIRE_MODELS` |
+| `frontend/src/shared/constants.ts` | `contract.SHARED_CONSTANTS` |
+| `frontend/src/shared/wireGuards.ts` | Runtime guards for `contract.GUARDED_WIRE_MODELS` |
 | `frontend/src/test/colorAdjustCases.ts` | Python Adjust outputs used to verify the TypeScript pipeline |
 
 - **Never edit by hand.** These files are gitignored; a fresh clone needs generation before the frontend can build.
@@ -113,7 +113,7 @@ These upgrades were evaluated on 2026-12-26 and intentionally left out so future
 
 | Dependency | Target | Reason held | Unblocked when |
 | --- | --- | --- | --- |
-| `opencv-python-headless` | 4.14 -> 5.1 | 5.x headless wheels drop `CascadeClassifier` and Haar cascade XML files | `backend/color_skin.py` replaces Haar face detection or 5.x restores it |
+| `opencv-python-headless` | 4.14 -> 5.1 | 5.x headless wheels drop `CascadeClassifier` and Haar cascade XML files | `backend/dataforge/modules/editing/color/skin.py` replaces Haar face detection or 5.x restores it |
 | `sass` | 1.109 -> 2.3 | `vite-plus-core` 8.4 only allows `sass ^1.70` | Vite 8.5 / `vite-plus-core` supports Sass 2 and passes the 7-day cooldown |
 | FFmpeg | 9.0 -> 9.1 | `imageio-ffmpeg` 0.8.2 still bundles 9.0.x and 9.1 has no point release | `imageio-ffmpeg` bundles 9.1.x and a 9.1 point release ships Windows builds |
 | Python | 3.14 -> 3.15 | 3.14 still gets bug fixes after the recent move | Another venv and setup migration is worthwhile |
@@ -133,7 +133,7 @@ Before finishing code changes, run the checks:
 <python> scripts/run_checks.py --fix
 ```
 
-- **Steps.** It generates API files, then runs formatting, lint, type checks, the comment, theme-color, design-token, transition, and focus-ring checks, and the backend and frontend tests.
+- **Steps.** It generates API files, then runs formatting, lint, type checks, the comment, layer-boundary, theme-color, design-token, transition, and focus-ring checks, and the backend and frontend tests.
 - **Backend tools.** Ruff and ty. Off Linux, ty runs a second time for Linux, the platform CI checks on.
 - **Frontend tools.** npm scripts use the project-local Vite+ CLI for development, builds, Oxlint, Oxfmt, and Vitest. Their configuration lives in `frontend/vite.config.ts`. The TypeScript and Playwright commands also run through npm.
 - **Output.** Each step prints one compact line; a failed step prints its output and stops the run.
