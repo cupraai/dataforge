@@ -11,6 +11,7 @@ version heading when a minor or major version is cut.
 ### Changed
 
 - The gallery snowfall is subtler, with smaller snowflakes and occasional breezes that sweep snow off the bottom drift so it stays low.
+- The anvil buddy is now made of blue-tinted steel, also in the browser tab, and has 36 animations, most of them longer than before. It joins in while jobs run, and plays scenes of its own on the loading screen, in empty folders and empty **Statistics**, in **Activity**, and when you clear a review queue. Press it several times in a row, or rest the pointer on it.
 
 ## 0.22.0 - 2026-12-26
 

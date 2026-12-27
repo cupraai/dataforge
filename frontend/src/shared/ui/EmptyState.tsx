@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { ANVIL_BUDDY_SCENES, type AnvilBuddySceneName } from "@/shared/anvilBuddy/scenes";
+import { useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import type { AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { AnvilBuddy } from "./AnvilBuddy";
@@ -6,8 +8,8 @@ import { Icon } from "./Icon";
 
 interface EmptyStateProps {
   icon?: AppIcon;
-  /** The anvil buddy at 3× instead of an icon, reserved for empty folders and cleared queues. */
-  buddy?: boolean;
+  /** The anvil buddy at 3× playing this scene instead of an icon, reserved for empty places. */
+  buddy?: AnvilBuddySceneName;
   title: string;
   description?: ReactNode;
   variant?: "default" | "success" | "muted" | "error";
@@ -20,9 +22,14 @@ interface EmptyStateProps {
   className?: string;
 }
 
+function SceneAnvilBuddy({ scene }: { scene: AnvilBuddySceneName }) {
+  const { animation, onDone } = useAnvilBuddyAnimation(ANVIL_BUDDY_SCENES[scene]);
+  return <AnvilBuddy fade animation={animation} onDone={onDone} className="empty-state__buddy" />;
+}
+
 export function EmptyState({
   icon,
-  buddy = false,
+  buddy,
   title,
   description,
   variant = "default",
@@ -46,7 +53,7 @@ export function EmptyState({
     >
       {buddy ? (
         <div className="empty-state__buddy-wrap" aria-hidden="true">
-          <AnvilBuddy className="empty-state__buddy" />
+          <SceneAnvilBuddy scene={buddy} />
         </div>
       ) : (
         icon && (

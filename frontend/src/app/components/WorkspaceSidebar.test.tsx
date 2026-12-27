@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
@@ -80,36 +80,45 @@ describe("WorkspaceSidebar", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent(VACATION_PATH);
   });
 
-  it("perks the anvil buddy up when hovered, bonks it when pressed, and plays each to its end", async () => {
-    const user = userEvent.setup();
-    renderSidebar();
-    const brand = screen.getByText("DataForge").closest("strong")!;
-    const anvilBuddy = brand.querySelector("svg") as SVGSVGElement;
+  it("perks the anvil buddy up when hovered, bonks it when pressed, and pets it", () => {
+    vi.useFakeTimers();
+    try {
+      renderSidebar();
+      const brand = screen.getByText("DataForge").closest("strong")!;
+      const buddy = brand.querySelector(".anvil-buddy")!;
+      const playing = () => buddy.getAttribute("data-animation");
+      const advance = (ms: number) =>
+        act(() => {
+          vi.advanceTimersByTime(ms);
+        });
 
-    await user.hover(anvilBuddy);
-    expect(anvilBuddy).toHaveClass("anvil-buddy--perk");
+      fireEvent.pointerEnter(buddy);
+      expect(playing()).toBe("perk");
+      fireEvent.pointerDown(buddy);
+      expect(playing()).toBe("bonk");
 
-    await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
-    await user.unhover(anvilBuddy);
-    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
-    expect(anvilBuddy).not.toHaveClass("anvil-buddy--perk");
+      advance(2600);
+      expect(playing()).toBeNull();
+      advance(2000);
+      expect(playing()).toBe("petting");
+      fireEvent.pointerLeave(buddy);
+      expect(playing()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    // A part's animation ending bubbles up, but only the root's marks the end of the play.
-    fireEvent.animationEnd(anvilBuddy.querySelector(".anvil-buddy__figure") as SVGGElement, {
-      animationName: "anvil-buddy-bonk",
-    });
-    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
-
-    fireEvent.animationEnd(anvilBuddy, { animationName: "anvil-buddy-done-bonk" });
-    expect(anvilBuddy).not.toHaveClass("anvil-buddy--bonk");
-
-    await user.hover(anvilBuddy);
-    expect(anvilBuddy).toHaveClass("anvil-buddy--perk");
-    fireEvent.animationEnd(anvilBuddy, { animationName: "anvil-buddy-done-perk" });
-    expect(anvilBuddy).not.toHaveClass("anvil-buddy--perk");
-
-    await user.pointer({ keys: "[MouseLeft]", target: anvilBuddy });
-    expect(anvilBuddy).toHaveClass("anvil-buddy--bonk");
+  it("lets the anvil buddy join in on a running job", () => {
+    vi.useFakeTimers();
+    try {
+      renderSidebar({}, { buddyWork: ["shift"] });
+      act(() => {
+        vi.advanceTimersByTime(90_000);
+      });
+      expect(document.querySelector('.anvil-buddy[data-animation="shift"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes overlay mode on Escape and backdrop click", async () => {

@@ -123,19 +123,55 @@
   --chart-series-3: #e76624;
 
   // The pixel-art anvil buddy looks the same in both themes, like public/favicon.svg, which repeats
-  // these values. The bands run from the accent at the top to the success mint at the feet.
+  // these values: blue-tinted steel, from the polished face down to the feet.
   --anvil-buddy-ink: #1c2029;
-  --anvil-buddy-shine: #b3c4ff;
-  --anvil-buddy-band-1: #7c9cff;
-  --anvil-buddy-band-2: #76b3ec;
-  --anvil-buddy-band-3: #72cbd2;
-  --anvil-buddy-band-4: #6ee7b7;
+  --anvil-buddy-shine: #cfdcf7;
+  --anvil-buddy-band-1: #748ab4;
+  --anvil-buddy-band-2: #6278a2;
+  --anvil-buddy-band-3: #4a5d84;
+  --anvil-buddy-band-4: #576b94;
+  // The same steel warmed up and red-hot, while the buddy strains.
+  --anvil-buddy-warm-shine: #ffe3d8;
+  --anvil-buddy-warm-1: #d9978f;
+  --anvil-buddy-warm-2: #cf8584;
+  --anvil-buddy-warm-3: #bd7079;
+  --anvil-buddy-warm-4: #c97d82;
+  --anvil-buddy-hot-shine: #fff1c4;
+  --anvil-buddy-hot-1: #fbc04b;
+  --anvil-buddy-hot-2: #fb9a3c;
+  --anvil-buddy-hot-3: #f8776a;
+  --anvil-buddy-hot-4: #f0616d;
   --anvil-buddy-glint: #ffffff;
   --anvil-buddy-blush: #f9a8d4;
   --anvil-buddy-heart: #f472b6;
   --anvil-buddy-spark: #f59e0b;
   --anvil-buddy-spark-core: #fde68a;
   --anvil-buddy-dust: #9ca3af;
+  --anvil-buddy-note: #6f9eff;
+  --anvil-buddy-mint: #6ee7b7;
+  // The props of its plays.
+  --anvil-buddy-red: #f0616d;
+  --anvil-buddy-red-shade: #b23a52;
+  --anvil-buddy-wood: #a8734c;
+  --anvil-buddy-wood-shade: #6e4733;
+  --anvil-buddy-cream: #f6dfba;
+  --anvil-buddy-cream-shade: #dfb985;
+  --anvil-buddy-iron: #d5dbe6;
+  --anvil-buddy-iron-shade: #8f99ad;
+  --anvil-buddy-iron-dark: #4b5468;
+  --anvil-buddy-green: #34b56f;
+  --anvil-buddy-green-shade: #1f7d4f;
+  --anvil-buddy-violet: #a78bfa;
+  --anvil-buddy-violet-shade: #7458cf;
+  --anvil-buddy-paper: #f7f9fd;
+  --anvil-buddy-paper-shade: #c9d2e3;
+  --anvil-buddy-flame: #fb7d3c;
+  --anvil-buddy-sky: #a5dcff;
+  --anvil-buddy-sky-shade: #5aaef0;
+  --anvil-buddy-ginger: #f7b267;
+  --anvil-buddy-ginger-shade: #d88a45;
+  --anvil-buddy-gold: #f7d14c;
+  --anvil-buddy-gold-shade: #d19a1f;
 
   color-scheme: dark;
 

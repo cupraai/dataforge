@@ -1,256 +1,139 @@
-import { type AnimationEvent, type PointerEvent, useId } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type PointerEventHandler } from "react";
+import { ANVIL_BUDDY_PLAYS, type AnvilBuddyAnimation } from "@/shared/anvilBuddy/plays";
+import {
+  ART,
+  COLOR_TOKENS,
+  Stage,
+  STAGE,
+  TICK_MS,
+  type ColorKey,
+  type Play,
+} from "@/shared/anvilBuddy/stage";
 import { classNames } from "@/shared/lib/classNames";
+import { prefersReducedMotion } from "@/shared/lib/motion";
 
-export type AnvilBuddyAnimation =
-  | "bonk"
-  | "perk"
-  | "blink"
-  | "blink-twice"
-  | "glance"
-  | "hop"
-  | "twinkle"
-  | "dance"
-  | "doze"
-  | "wink"
-  | "shine"
-  | "think"
-  | "music"
-  | "loading"
-  | "sleep";
+const percent = (part: number, whole: number) => `${(part / whole) * 100}%`;
+// The stage around the art's box, which a place sizes to a whole multiple of 24×18.
+const STAGE_BOX = {
+  left: percent(STAGE.x, ART.w),
+  top: percent(STAGE.y, ART.h),
+  width: percent(STAGE.w, ART.w),
+  height: percent(STAGE.h, ART.h),
+};
 
-/** Rows of pixels from (x, y); each letter is a palette key, "." is empty. */
-interface PixelArt {
-  x?: number;
-  y?: number;
-  rows: readonly string[];
+/** Paints ticks of a play, or the buddy at rest for null, one canvas pixel per art pixel. */
+function createPainter(canvas: HTMLCanvasElement, fade: boolean) {
+  const context = canvas.getContext("2d");
+  if (!context) return () => {};
+  const style = getComputedStyle(canvas);
+  const colors = Object.fromEntries(
+    Object.entries(COLOR_TOKENS).map(([key, token]) => [
+      key,
+      style.getPropertyValue(`--anvil-buddy-${token}`),
+    ]),
+  ) as Record<ColorKey, string>;
+  const stage = new Stage();
+  let shown = "";
+  return (play: Play | null, tick: number) => {
+    stage.clear();
+    if (play) play.draw(stage, tick);
+    else stage.buddy();
+    if (fade) stage.dissolve();
+    // Most ticks of a calm loop change nothing, so they need no new frame.
+    const frame = `${stage.pixels.join()} ${stage.light.join()}`;
+    if (frame === shown) return;
+    shown = frame;
+    context.clearRect(0, 0, STAGE.w, STAGE.h);
+    stage.pixels.forEach((key, index) => {
+      if (key === null) return;
+      const [x, y] = [index % STAGE.w, Math.floor(index / STAGE.w)];
+      context.fillStyle = colors[key];
+      context.fillRect(x, y, 1, 1);
+      if (stage.light[index] === 0) return;
+      context.globalAlpha = stage.light[index];
+      context.fillStyle = colors.w;
+      context.fillRect(x, y, 1, 1);
+      context.globalAlpha = 1;
+    });
+  };
 }
-
-// The sidebar and loading anvil buddy: 24×18 pixel art, wider and more detailed than the minimal
-// public/favicon.svg. components/_anvil-buddy.scss maps each key to a --anvil-buddy-* token.
-// Keys: o ink, s shine, a–d the gradient bands, w eye glint, p blush, h heart, y spark, z spark
-// core, u dust.
-// The head is drawn over the base, whose top row hides behind it: a squash lowers the head onto
-// the feet and a stretch lifts it to show that row.
-const ANVIL_BUDDY_BASE: PixelArt = {
-  y: 11,
-  rows: [
-    "............occcccco....",
-    "............occcccco....",
-    "...........occcccccco...",
-    "..........oddddddddddo..",
-    "..........oddddooddddo..",
-    "..........ooooo..ooooo..",
-  ],
-};
-
-const ANVIL_BUDDY_HEAD: PixelArt = {
-  y: 1,
-  rows: [
-    "...oooooooooooooooooooo.",
-    ".oossssssssssssssssssso.",
-    "oaaaaaaaaaaaaaaaaaaaaaao",
-    ".ooaaaaaaaaaaaaaaaaaaaao",
-    "...oooaaaaaaaaaaaaaaaaao",
-    "......ooaaaaaaaaaaaaaaao",
-    "........obbbbbbbbbbbbbbo",
-    "........obbbbbbbbbbbbbbo",
-    "........obbbbbbbbbbbbbbo",
-    "........obbbbbbbbbbbbbbo",
-    "........ooooccccccccooo.",
-  ],
-};
-
-const EYES_OPEN: PixelArt = {
-  x: 11,
-  y: 5,
-  rows: ["woo....woo", "ooo....ooo", "ooo....ooo", "ooo....ooo"],
-};
-const EYES_CLOSED: PixelArt = { x: 11, y: 7, rows: ["ooo....ooo"] };
-const EYES_SQUINT: PixelArt = {
-  x: 11,
-  y: 4,
-  rows: ["o........o", ".o......o.", "..o....o..", ".o......o.", "o........o"],
-};
-const EYES_HAPPY: PixelArt = {
-  x: 10,
-  y: 5,
-  rows: ["..o......o..", ".o.o....o.o.", "o...o..o...o"],
-};
-const EYES_WINK: PixelArt = {
-  x: 11,
-  y: 5,
-  rows: ["woo.......", "ooo.......", "ooo....ooo", "ooo......."],
-};
-const BLUSH: PixelArt = { x: 9, y: 9, rows: ["pp..........pp"] };
-
-const SPARK = [".y.", "yzy", ".y."];
-// Where each spark of a burst starts; components/_anvil-buddy.scss steps each one outward.
-const BURST: readonly PixelArt[] = [
-  { x: 9, y: -3, rows: SPARK },
-  { x: 15, y: -2, rows: ["z"] },
-  { x: 19, y: -3, rows: SPARK },
-  { x: 23, y: 0, rows: ["z"] },
-  { x: 5, y: -1, rows: ["z"] },
-];
-const DUST: readonly PixelArt[] = [
-  { x: 8, y: 15, rows: [".u", "u."] },
-  { x: 22, y: 15, rows: ["u.", ".u"] },
-];
-// Two z's that float up from the same spot, one after the other.
-const DREAM: PixelArt = { x: 19, y: -5, rows: ["aaaa", "..a.", ".a..", "aaaa"] };
-const DREAMS: readonly PixelArt[] = [DREAM, DREAM];
-const HEART: PixelArt = { x: 16, y: -5, rows: [".h.h.", "hhhhh", ".hhh.", "..h.."] };
-// A star that glints beside the winking eye: a dot, then the full spark.
-const STAR: readonly PixelArt[] = [
-  { x: 23, y: 1, rows: ["z"] },
-  { x: 22, y: 0, rows: SPARK },
-];
-// The idea: a "?" above the head that turns into a "!".
-const THOUGHT: readonly PixelArt[] = [
-  { x: 16, y: -6, rows: [".aa.", "a..a", "..a.", "....", "..a."] },
-  { x: 17, y: -7, rows: ["yy", "yy", "yy", "..", "yy"] },
-];
-// Two notes that float up from the same spot, one after the other.
-const NOTE: PixelArt = { x: 17, y: -6, rows: ["..aa.", "..a.a", "..a..", "aaa..", "aa..."] };
-const NOTES: readonly PixelArt[] = [NOTE, NOTE];
-// A diagonal glint that components/_anvil-buddy.scss sweeps left to right across the head, clipped
-// to the head's colored pixels so it passes under the eyes and never over the outline.
-const GLINT: PixelArt = {
-  x: -8,
-  y: 1,
-  rows: Array.from({ length: 11 }, (_, row) => {
-    const at = Math.floor((10 - row) / 2);
-    return ".".repeat(at) + "sww" + ".".repeat(5 - at);
-  }),
-};
-
-/** One path per palette key; each row's run of a key is one rectangle. */
-function pixelPaths({ x = 0, y = 0, rows }: PixelArt): [key: string, d: string][] {
-  const paths = new Map<string, string>();
-  rows.forEach((row, dy) => {
-    let dx = 0;
-    while (dx < row.length) {
-      const key = row.charAt(dx);
-      let width = 1;
-      while (row.charAt(dx + width) === key) width += 1;
-      if (key !== ".") {
-        paths.set(key, `${paths.get(key) ?? ""}M${x + dx} ${y + dy}h${width}v1h-${width}z`);
-      }
-      dx += width;
-    }
-  });
-  return [...paths];
-}
-
-function Pixels({ art, className }: { art: PixelArt; className?: string }) {
-  return (
-    <g className={className}>
-      {pixelPaths(art).map(([key, d]) => (
-        <path key={key} className={`anvil-buddy__px--${key}`} d={d} />
-      ))}
-    </g>
-  );
-}
-
-// The head's colored pixels as one path: the glint's clip.
-const HEAD_FILL = pixelPaths(ANVIL_BUDDY_HEAD)
-  .filter(([key]) => key !== "o")
-  .map(([, d]) => d)
-  .join("");
 
 interface AnvilBuddyProps {
   animation?: AnvilBuddyAnimation | null;
+  /** Thins out the stage's edges, for a place without real edges for props to come in from. */
+  fade?: boolean;
   className?: string;
-  onPointerDown?: (event: PointerEvent<SVGSVGElement>) => void;
-  onPointerEnter?: (event: PointerEvent<SVGSVGElement>) => void;
-  /** A one-shot `animation` finished; never called for the looping "loading" and "sleep". */
+  /** A one-shot `animation` finished; never called for a loop. */
   onDone?: () => void;
+  onPointerDown?: PointerEventHandler<HTMLSpanElement>;
+  onPointerEnter?: PointerEventHandler<HTMLSpanElement>;
+  onPointerLeave?: PointerEventHandler<HTMLSpanElement>;
 }
 
-/** DataForge's anvil buddy. Each `animation` moves its parts; see components/_anvil-buddy.scss. */
+/** DataForge's anvil buddy, in pixel art. Its plays reach past its box but take no room. */
 export function AnvilBuddy({
-  animation,
+  animation = null,
+  fade = false,
   className,
   onDone,
   onPointerDown,
   onPointerEnter,
+  onPointerLeave,
 }: AnvilBuddyProps) {
-  const clipId = useId();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const finish = useEffectEvent(() => onDone?.());
 
-  // Parts' own animations bubble here too; only the root's timer marks the end of the play.
-  function handleAnimationEnd(event: AnimationEvent<SVGSVGElement>) {
-    if (event.target === event.currentTarget) onDone?.();
-  }
+  useLayoutEffect(() => {
+    if (!canvasRef.current) return;
+    const paint = createPainter(canvasRef.current, fade);
+    const play: Play | null = animation && ANVIL_BUDDY_PLAYS[animation];
+    if (!play) {
+      paint(null, 0);
+      return;
+    }
+    // Under reduced motion a one-shot is over at once and a loop holds one picture.
+    const calm = prefersReducedMotion();
+    if (calm && !play.loop) {
+      paint(null, 0);
+      const timer = window.setTimeout(() => finish());
+      return () => window.clearTimeout(timer);
+    }
+    if (calm && play.still !== undefined) {
+      paint(play, play.still);
+      return;
+    }
+
+    const start = performance.now();
+    paint(play, 0);
+    const timer = window.setInterval(() => {
+      const tick = Math.round((performance.now() - start) / TICK_MS);
+      if (play.loop || tick < play.ticks) {
+        paint(play, tick % play.ticks);
+        return;
+      }
+      window.clearInterval(timer);
+      paint(null, 0);
+      finish();
+    }, TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [animation, fade]);
 
   return (
-    <svg
-      viewBox="0 0 24 18"
-      shapeRendering="crispEdges"
-      className={classNames("anvil-buddy", animation && `anvil-buddy--${animation}`, className)}
+    <span
+      className={classNames("anvil-buddy", className)}
+      data-animation={animation ?? undefined}
       aria-hidden="true"
-      focusable="false"
-      onAnimationEnd={handleAnimationEnd}
       onPointerDown={onPointerDown}
       onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
-      <defs>
-        <clipPath id={clipId}>
-          <path d={HEAD_FILL} />
-        </clipPath>
-      </defs>
-      <g className="anvil-buddy__figure">
-        <Pixels art={ANVIL_BUDDY_BASE} />
-        <g className="anvil-buddy__head">
-          <Pixels art={ANVIL_BUDDY_HEAD} />
-          <g className="anvil-buddy__effect anvil-buddy__shine" clipPath={`url(#${clipId})`}>
-            <Pixels art={GLINT} />
-          </g>
-          <Pixels art={BLUSH} className="anvil-buddy__blush" />
-          <g className="anvil-buddy__look">
-            <Pixels art={EYES_OPEN} className="anvil-buddy__face anvil-buddy__face--open" />
-            <Pixels art={EYES_CLOSED} className="anvil-buddy__face anvil-buddy__face--closed" />
-            <Pixels art={EYES_SQUINT} className="anvil-buddy__face anvil-buddy__face--squint" />
-            <Pixels art={EYES_HAPPY} className="anvil-buddy__face anvil-buddy__face--happy" />
-            <Pixels art={EYES_WINK} className="anvil-buddy__face anvil-buddy__face--wink" />
-          </g>
-        </g>
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__burst">
-        {BURST.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__dust">
-        {DUST.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__dreams">
-        {DREAMS.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <Pixels art={HEART} className="anvil-buddy__effect anvil-buddy__heart" />
-      <g className="anvil-buddy__effect anvil-buddy__star">
-        {STAR.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__thought">
-        {THOUGHT.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__notes">
-        {NOTES.map((art, index) => (
-          <Pixels key={index} art={art} />
-        ))}
-      </g>
-      <g className="anvil-buddy__effect anvil-buddy__twinkle">
-        <Pixels art={{ x: 2, y: -1, rows: ["z"] }} />
-        <Pixels art={{ x: 1, y: -2, rows: SPARK }} />
-        <Pixels art={{ x: 0, y: -3, rows: ["..y..", "..y..", "yyzyy", "..y..", "..y.."] }} />
-      </g>
-    </svg>
+      <canvas
+        ref={canvasRef}
+        width={STAGE.w}
+        height={STAGE.h}
+        style={STAGE_BOX}
+        className="anvil-buddy__stage"
+      />
+    </span>
   );
 }

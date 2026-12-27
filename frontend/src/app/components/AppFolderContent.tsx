@@ -195,7 +195,7 @@ export function AppFolderContent({
                         />
                       ) : showEmptyFolder ? (
                         <EmptyState
-                          buddy
+                          buddy="empty-folder"
                           title="This folder is empty"
                           description={emptyFolderDescription}
                           variant="muted"

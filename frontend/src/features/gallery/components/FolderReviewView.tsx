@@ -1217,7 +1217,7 @@ export function FolderReviewView({
           />
         ) : !hasActiveItem ? (
           <EmptyState
-            buddy
+            buddy={doneCount > 0 ? "queue-cleared" : "resting"}
             title={
               doneCount > 0
                 ? "Queue cleared"

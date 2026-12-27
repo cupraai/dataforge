@@ -1,6 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { useFavoriteDragOrder } from "@/features/folder/hooks/useFavoriteDragOrder";
 import {
   useFolderFavorites,
@@ -17,6 +16,9 @@ import { folderCountsQueryOptions, folderKeys } from "@/features/folder/lib/fold
 import { splitModels } from "@/features/gallery/lib/models";
 import { countCaptioned } from "@/features/gallery/lib/query";
 import { starredQueryOptions } from "@/features/starred/lib/starredQuery";
+import type { AnvilBuddyAnimation } from "@/shared/anvilBuddy/plays";
+import { SIDEBAR_IDLES, SNOWFALL_IDLES } from "@/shared/anvilBuddy/scenes";
+import { useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import { formatApiError } from "@/shared/api/http";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import {
@@ -33,6 +35,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
+import { useUiSettings } from "@/shared/preferences/uiPreferences";
 import type { FolderResponse, Subfolder } from "@/shared/types";
 import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Icon } from "@/shared/ui/Icon";
@@ -57,6 +60,8 @@ interface WorkspaceSidebarProps {
   currentSubfolders?: readonly Subfolder[];
   /** Folder paths that currently have an active job running or queued. */
   activeJobFolders?: readonly string[];
+  /** What the anvil buddy plays now and then because of a running job. */
+  buddyWork?: readonly AnvilBuddyAnimation[];
   onNavigate: (path?: string) => void;
   onCreateFolder: () => void;
   onOpenSettings: () => void;
@@ -72,19 +77,16 @@ interface WorkspaceSidebarProps {
 const NO_SUBFOLDERS: readonly Subfolder[] = [];
 const NO_ACTIVE_FOLDERS: readonly string[] = [];
 
-/** Pressing the anvil buddy bonks it; pointing at it perks it up. */
-function SidebarBrand() {
-  const { animation, bonk, perk, done } = useAnvilBuddyAnimation();
+function SidebarBrand({ buddyWork }: Pick<WorkspaceSidebarProps, "buddyWork">) {
+  const { gallerySnowfall } = useUiSettings();
+  const buddy = useAnvilBuddyAnimation({
+    idles: gallerySnowfall ? SNOWFALL_IDLES : SIDEBAR_IDLES,
+    work: buddyWork,
+  });
 
   return (
     <strong className="workspace-sidebar__brand">
-      <AnvilBuddy
-        animation={animation}
-        onDone={done}
-        onPointerDown={bonk}
-        onPointerEnter={perk}
-        className="workspace-sidebar__anvil-buddy"
-      />
+      <AnvilBuddy {...buddy} className="workspace-sidebar__anvil-buddy" />
       <span>DataForge</span>
     </strong>
   );
@@ -98,6 +100,7 @@ export function WorkspaceSidebar({
   currentFolderStats,
   currentSubfolders = NO_SUBFOLDERS,
   activeJobFolders = NO_ACTIVE_FOLDERS,
+  buddyWork,
   onNavigate,
   onCreateFolder,
   onOpenSettings,
@@ -263,7 +266,7 @@ export function WorkspaceSidebar({
         aria-label="Folder navigation"
       >
         <div className="workspace-sidebar__heading">
-          <SidebarBrand />
+          <SidebarBrand buddyWork={buddyWork} />
           <IconButton
             icon={iconPanelLeft}
             label="Hide sidebar"

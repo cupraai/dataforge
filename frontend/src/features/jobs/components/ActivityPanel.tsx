@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useAnvilBuddyAnimation } from "@/app/hooks/useAnvilBuddyAnimation";
 import { foldersMatch } from "@/features/folder/lib/folderPath";
 import { useJobs, type ActivityTab } from "@/features/jobs/context/JobsContext";
 import { useJobHistory } from "@/features/jobs/hooks/useJobHistory";
@@ -25,6 +24,8 @@ import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
 import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/features/jobs/lib/jobs";
 import { stoppedWorkflowSteps } from "@/features/jobs/lib/workflowResume";
 import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+import { ANVIL_BUDDY_SCENES, NAPS, type AnvilBuddyScene } from "@/shared/anvilBuddy/scenes";
+import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { useTicker } from "@/shared/hooks/useTicker";
@@ -72,18 +73,21 @@ interface ActivityPanelProps {
   dialogDepth?: number;
 }
 
-/** The buddy asleep while nothing runs; pointing at it wakes it for a moment. */
-function IdleAnvilBuddy({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  const { animation, bonk, perk, done } = useAnvilBuddyAnimation({ asleep: true });
+/** The buddy naps while nothing runs, and works out in Training; pointing at it wakes it. */
+function IdleAnvilBuddy({
+  children,
+  action,
+  training = false,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  training?: boolean;
+}) {
+  const [nap] = useState<AnvilBuddyScene>(() => ({ rest: pickOne(NAPS) }));
+  const buddy = useAnvilBuddyAnimation(training ? ANVIL_BUDDY_SCENES.training : nap);
   return (
     <div className="activity-panel__idle">
-      <AnvilBuddy
-        animation={animation}
-        onDone={done}
-        onPointerDown={bonk}
-        onPointerEnter={perk}
-        className="activity-panel__idle-buddy"
-      />
+      <AnvilBuddy {...buddy} fade className="activity-panel__idle-buddy" />
       <p>{children}</p>
       {action}
     </div>
@@ -425,7 +429,8 @@ export function ActivityPanel({
               </p>
             )}
 
-            {activeJobCount === 0 && !filtering && (
+            {/* Mounted with its tab, so it starts when the tab opens and stops when it closes. */}
+            {activityTab === "jobs" && activeJobCount === 0 && !filtering && (
               <IdleAnvilBuddy>Nothing is running.</IdleAnvilBuddy>
             )}
 
@@ -490,23 +495,26 @@ export function ActivityPanel({
         <div {...tabs.panelProps("training")} className="activity-panel__body">
           <div className="activity-panel__scroll">
             {externalJobs.length === 0 ? (
-              <IdleAnvilBuddy
-                action={
-                  onOpenSettingsPage ? (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        closeIfOverlay();
-                        onOpenSettingsPage({ section: "integrations", page: "trainers" });
-                      }}
-                    >
-                      Configure integrations
-                    </Button>
-                  ) : undefined
-                }
-              >
-                No training is running.
-              </IdleAnvilBuddy>
+              activityTab === "training" && (
+                <IdleAnvilBuddy
+                  training
+                  action={
+                    onOpenSettingsPage ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          closeIfOverlay();
+                          onOpenSettingsPage({ section: "integrations", page: "trainers" });
+                        }}
+                      >
+                        Configure integrations
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  No training is running.
+                </IdleAnvilBuddy>
+              )
             ) : (
               <div className="activity-jobs__list">
                 {externalJobs.map((job) => (

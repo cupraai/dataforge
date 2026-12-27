@@ -136,7 +136,7 @@ export function FolderStatisticsView({
     return (
       <div className="folder-stats folder-stats--empty">
         <EmptyState
-          buddy
+          buddy="statistics"
           title="Nothing to count yet"
           description="Open a folder with media files to see caption coverage, sizes, and frequent words."
         />

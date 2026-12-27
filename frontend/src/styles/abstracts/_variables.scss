@@ -62,20 +62,12 @@ $z-index-backend-unavailable: 1300;
 $duration-quick: 90ms;
 $duration-move: 160ms;
 $ease: cubic-bezier(0.2, 0, 0, 1);
-// Periods of ongoing indicators, one-shot attention cues and hover flourishes, not state changes.
+// Periods of ongoing indicators and one-shot attention cues, not state changes.
 $loop-spin: 0.9s;
 $loop-sweep: 1.1s;
 $loop-working: 1.4s;
-$loop-hop: 1.4s;
 $loop-scan: 3.2s;
-$loop-sleep: 5s;
-$loop-pulse: 2.4s;
 $attention: 0.7s;
-$flourish: 1s;
-// One of the anvil buddy's idle plays: two beats of a little scene, then still again.
-$idle: 3.5s;
-// One of the anvil buddy's short blinks between idles.
-$blink: 0.5s;
 // Reduced motion keeps exits this short so `animationend` still unmounts them.
 $duration-skip: 1ms;
 

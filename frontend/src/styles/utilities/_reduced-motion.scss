@@ -12,29 +12,6 @@
     animation: none;
   }
 
-  // The anvil buddy holds still, but its root still ends on time so a play clears. Loading keeps a
-  // spark pulsing in place, as a busy signal must not vanish, and sleep keeps one z.
-  .anvil-buddy {
-    animation-duration: $duration-skip;
-  }
-
-  .anvil-buddy .anvil-buddy__figure,
-  .anvil-buddy .anvil-buddy__head,
-  .anvil-buddy .anvil-buddy__look,
-  .anvil-buddy .anvil-buddy__face,
-  .anvil-buddy .anvil-buddy__blush,
-  .anvil-buddy .anvil-buddy__effect > :nth-child(n) {
-    animation: none;
-  }
-
-  .anvil-buddy--sleep .anvil-buddy__dreams > :nth-child(1) {
-    opacity: 1;
-  }
-
-  .anvil-buddy--loading .anvil-buddy__twinkle > :nth-child(2) {
-    animation: anvil-buddy-pulse $loop-pulse ease-in-out infinite;
-  }
-
   // The fade and the drop line still show; they just appear at once.
   .workspace-sidebar__folder,
   .workspace-sidebar__folder::before,

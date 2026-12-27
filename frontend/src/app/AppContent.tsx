@@ -36,6 +36,7 @@ import { useJobsActions } from "@/features/jobs/context/jobsActions";
 import { useJobs } from "@/features/jobs/context/JobsContext";
 import { useJobOutcomeNotificationActions } from "@/features/jobs/hooks/useJobOutcomeNotificationActions";
 import { useJobUndoNotifications } from "@/features/jobs/hooks/useJobUndoNotifications";
+import { anvilBuddyWork } from "@/features/jobs/lib/anvilBuddyWork";
 import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
 import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
 import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
@@ -76,13 +77,21 @@ const VideoEditorWorkspace = lazy(() =>
 const OPEN_EXPORT_TIMEOUT_MS = 15_000;
 
 /** Subscribes to live job status in isolation so SSE ticks do not re-render the gallery. */
-function SidebarHost(props: Omit<ComponentProps<typeof WorkspaceSidebar>, "activeJobFolders">) {
-  const { jobs } = useJobs();
+function SidebarHost(
+  props: Omit<ComponentProps<typeof WorkspaceSidebar>, "activeJobFolders" | "buddyWork">,
+) {
+  const { jobs, externalJobs } = useJobs();
   const activeJobFolders = useMemo(
     () => jobs.filter((job) => isActiveJobStatus(job.status)).map((job) => job.folder),
     [jobs],
   );
-  return <WorkspaceSidebar {...props} activeJobFolders={activeJobFolders} />;
+  return (
+    <WorkspaceSidebar
+      {...props}
+      activeJobFolders={activeJobFolders}
+      buddyWork={anvilBuddyWork(jobs, externalJobs)}
+    />
+  );
 }
 
 export function AppContent() {

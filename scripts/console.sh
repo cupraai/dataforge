@@ -123,18 +123,18 @@ _console_pixel() {
     fi
     case "$CONSOLE_PIXEL_DEPTH:$1" in
         2:o) CONSOLE_PIXEL="2;28;32;41" ;;
-        2:s) CONSOLE_PIXEL="2;179;196;255" ;;
-        2:a) CONSOLE_PIXEL="2;124;156;255" ;;
-        2:b) CONSOLE_PIXEL="2;118;179;236" ;;
-        2:c) CONSOLE_PIXEL="2;114;203;210" ;;
-        2:d) CONSOLE_PIXEL="2;110;231;183" ;;
+        2:s) CONSOLE_PIXEL="2;207;220;247" ;;
+        2:a) CONSOLE_PIXEL="2;116;138;180" ;;
+        2:b) CONSOLE_PIXEL="2;98;120;162" ;;
+        2:c) CONSOLE_PIXEL="2;74;93;132" ;;
+        2:d) CONSOLE_PIXEL="2;87;107;148" ;;
         2:w) CONSOLE_PIXEL="2;255;255;255" ;;
         5:o) CONSOLE_PIXEL="5;234" ;;
-        5:s) CONSOLE_PIXEL="5;153" ;;
-        5:a) CONSOLE_PIXEL="5;111" ;;
-        5:b) CONSOLE_PIXEL="5;110" ;;
-        5:c) CONSOLE_PIXEL="5;116" ;;
-        5:d) CONSOLE_PIXEL="5;79" ;;
+        5:s) CONSOLE_PIXEL="5;189" ;;
+        5:a) CONSOLE_PIXEL="5;103" ;;
+        5:b) CONSOLE_PIXEL="5;67" ;;
+        5:c) CONSOLE_PIXEL="5;60" ;;
+        5:d) CONSOLE_PIXEL="5;60" ;;
         5:w) CONSOLE_PIXEL="5;231" ;;
     esac
 }

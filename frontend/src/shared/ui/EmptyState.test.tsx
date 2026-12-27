@@ -20,7 +20,9 @@ describe("EmptyState", () => {
     expect(screen.getByText("12 files are hidden by filters.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reset filters" })).toBeInTheDocument();
 
-    rerender(<EmptyState buddy size="sm" variant="error" role="alert" title="Could not load" />);
+    rerender(
+      <EmptyState buddy="resting" size="sm" variant="error" role="alert" title="Could not load" />,
+    );
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveClass("empty-state--sm", "empty-state--error");

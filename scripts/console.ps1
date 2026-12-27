@@ -128,8 +128,8 @@ $script:ConsoleAnvilBuddyRows = @(
     '..........ooooo..ooooo..'
 )
 $script:ConsoleAnvilBuddyColors = @{
-    o = '28;32;41'; s = '179;196;255'; a = '124;156;255'; b = '118;179;236'
-    c = '114;203;210'; d = '110;231;183'; w = '255;255;255'
+    o = '28;32;41'; s = '207;220;247'; a = '116;138;180'; b = '98;120;162'
+    c = '74;93;132'; d = '87;107;148'; w = '255;255;255'
 }
 
 function Write-ConsoleAnvilBuddy {
