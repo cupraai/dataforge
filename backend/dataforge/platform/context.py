@@ -60,6 +60,14 @@ def use_service(attr: str, service: object) -> Generator[None]:
         _service_overrides.reset(token)
 
 
+def scoped_service_override(attr: str) -> Any | None:
+    """Return the active task/thread override for ``attr``, if any."""
+    overrides = _service_overrides.get()
+    if overrides is not None and attr in overrides:
+        return overrides[attr]
+    return None
+
+
 def current_service[T](attr: str, fallback_factory: Callable[[], T]) -> T:
     """Fetch ``attr`` from the active context, or lazily create a fallback instance."""
     overrides = _service_overrides.get()

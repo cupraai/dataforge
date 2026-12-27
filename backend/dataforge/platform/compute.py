@@ -21,7 +21,12 @@ from contextlib import contextmanager, suppress
 from multiprocessing.context import SpawnProcess
 from typing import TYPE_CHECKING, Any, Protocol, Self
 
-from dataforge.platform.context import current_service, set_current_context, use_service
+from dataforge.platform.context import (
+    current_service,
+    scoped_service_override,
+    set_current_context,
+    use_service,
+)
 from dataforge.platform.errors import DomainError, DomainErrorKind
 
 if TYPE_CHECKING:
@@ -691,7 +696,13 @@ _FALLBACK_SLOT = _FallbackComputeSlot()
 
 
 def get_compute_pool() -> ComputeExecutor:
-    """Return the active compute pool (scoped override -> AppContext -> configured -> default)."""
+    """Return the active compute pool (scoped override -> configured -> AppContext -> default)."""
+    scoped: Any = scoped_service_override("compute")
+    if scoped is not None:
+        return scoped
+    with _pool_lock:
+        if _configured_pool is not None:
+            return _configured_pool
     service: Any = current_service("compute", lambda: _FALLBACK_SLOT)
     if isinstance(service, _FallbackComputeSlot):
         return service.resolve()

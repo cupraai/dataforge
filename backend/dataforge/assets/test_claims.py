@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
 from dataforge.assets import edit_state as edit_sidecars
+from dataforge.assets.changes import FileChange
 from dataforge.assets.claims import MediaBusyError, cancel, claim, holds_claim, is_claimed
 from dataforge.modules.editing import image as image_edit
 from dataforge.modules.editing.wire import ImageEditSpec
@@ -129,10 +130,15 @@ class DeleteDuringRenderTests(unittest.TestCase):
             proceed = threading.Event()
             real_publish = edit_sidecars.publish_with_spec
 
-            def paused_publish(target: Path, spec: ImageEditSpec) -> None:
+            def paused_publish(
+                target: Path,
+                spec: ImageEditSpec,
+                *,
+                change: FileChange | None = None,
+            ) -> None:
                 publishing.set()
                 proceed.wait(timeout=5)
-                real_publish(target, spec)
+                real_publish(target, spec, change=change)
 
             results: list[object] = []
 

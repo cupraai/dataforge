@@ -165,6 +165,26 @@ class InlineComputePoolTests(unittest.TestCase):
         finally:
             set_compute_pool(None)
 
+    def test_set_compute_pool_overrides_installed_context_and_scoped_wins(self) -> None:
+        from types import SimpleNamespace
+
+        from dataforge.platform.context import use_context
+
+        ctx_pool = InlineComputePool()
+        custom_a = InlineComputePool()
+        custom_b = InlineComputePool()
+        with use_context(SimpleNamespace(compute=ctx_pool)):
+            self.assertIs(get_compute_pool(), ctx_pool)
+            set_compute_pool(custom_a)
+            try:
+                self.assertIs(get_compute_pool(), custom_a)
+                with use_compute_pool(custom_b):
+                    self.assertIs(get_compute_pool(), custom_b)
+                self.assertIs(get_compute_pool(), custom_a)
+            finally:
+                set_compute_pool(None)
+            self.assertIs(get_compute_pool(), ctx_pool)
+
     def test_inline_env_override_selects_inline_pool(self) -> None:
         previous = os.environ.get(COMPUTE_MODE_ENV)
         os.environ[COMPUTE_MODE_ENV] = "inline"
