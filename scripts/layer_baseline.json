@@ -1,14 +1,5 @@
 {
-  "backend": [
-    "dataforge.assets.companions -> dataforge.modules.captions.files",
-    "dataforge.assets.companions -> dataforge.modules.review.duplicates",
-    "dataforge.assets.companions -> dataforge.modules.review.quality_findings",
-    "dataforge.assets.companions -> dataforge.modules.timeline.project",
-    "dataforge.assets.importing -> dataforge.modules.captions.files",
-    "dataforge.assets.rename -> dataforge.modules.generation.candidates",
-    "dataforge.modules.generation.candidates -> dataforge.modules.review.duplicates",
-    "dataforge.modules.generation.candidates -> dataforge.modules.review.quality_findings"
-  ],
+  "backend": [],
   "backend_http": [],
   "backend_cycles": [],
   "frontend": [
