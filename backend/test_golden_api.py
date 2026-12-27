@@ -615,6 +615,26 @@ def _canonical_sidecar_bytes(path: Path, normalizer: Normalizer) -> bytes:
     """Reads and normalizes volatile timestamps/paths in a sidecar before hashing."""
     raw = path.read_bytes().replace(b"\r\n", b"\n")
     name = path.name.lower()
+    if name.endswith(".issue.json"):
+        data = json.loads(raw.decode("utf-8-sig"))
+        if isinstance(data, dict):
+            checked = data.get("checked")
+            if isinstance(checked, dict):
+                for source, rev in list(checked.items()):
+                    if isinstance(rev, str):
+                        if not _HEX_16_RE.match(rev):
+                            raise AssertionError(
+                                f"Expected 16-char hex issue revision for {source!r}, got {rev!r}"
+                            )
+                        checked[source] = "<caption_revision>"
+            for rev_key in ("caption_revision", "revision"):
+                rev = data.get(rev_key)
+                if isinstance(rev, str):
+                    if not _HEX_16_RE.match(rev):
+                        raise AssertionError(f"Expected 16-char hex {rev_key}, got {rev!r}")
+                    data[rev_key] = "<caption_revision>"
+        normalized = normalizer.normalize(data)
+        return (json.dumps(normalized, indent=2, sort_keys=True) + "\n").encode("utf-8")
     if name.endswith(".edit.json"):
         data = json.loads(raw.decode("utf-8-sig"))
         if isinstance(data, dict) and isinstance(data.get("published"), dict):
@@ -2644,6 +2664,46 @@ class GoldenApiTests(unittest.TestCase):
                 snapshot_folder(crlf_dir, Normalizer({"<dataset>": crlf_dir})),
                 snapshot_folder(lf_dir, Normalizer({"<dataset>": lf_dir})),
             )
+
+            # .issue.json differing only in checked caption revisions hashes identically;
+            # differing findings still produce a distinct hash.
+            issue_a = root / "issue_a"
+            issue_b = root / "issue_b"
+            issue_diff = root / "issue_diff"
+            for folder in (issue_a, issue_b, issue_diff):
+                folder.mkdir()
+            (issue_a / "photo.jpg.issue.json").write_text(
+                json.dumps(
+                    {
+                        "rules": ["Too short."],
+                        "checked": {"rules": "0123456789abcdef"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (issue_b / "photo.jpg.issue.json").write_text(
+                json.dumps(
+                    {
+                        "rules": ["Too short."],
+                        "checked": {"rules": "fedcba9876543210"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (issue_diff / "photo.jpg.issue.json").write_text(
+                json.dumps(
+                    {
+                        "rules": ["Different finding."],
+                        "checked": {"rules": "0123456789abcdef"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            snap_a = snapshot_folder(issue_a, Normalizer({"<dataset>": issue_a}))
+            snap_b = snapshot_folder(issue_b, Normalizer({"<dataset>": issue_b}))
+            snap_diff = snapshot_folder(issue_diff, Normalizer({"<dataset>": issue_diff}))
+            self.assertEqual(snap_a, snap_b)
+            self.assertNotEqual(snap_a, snap_diff)
 
     def test_leak_guard_rejects_machine_paths(self) -> None:
         fake_root = Path(tempfile.gettempdir()) / "dataforge-golden-check"
