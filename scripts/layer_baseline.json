@@ -54,7 +54,6 @@
     "features/command-palette/useQuickActionHost.ts -> features/review/useSidecarSweep.ts",
     "features/command-palette/useQuickActionHost.ts -> workspaces/library/useGallerySelectionActions.ts",
     "features/gallery/GallerySelectionContext.tsx -> workspaces/library/useGallerySelectionActions.ts",
-    "features/gallery/hooks/useGalleryCardActions.ts -> workspaces/library/useGalleryOverlays.ts",
     "features/operations/useAutomationHost.ts -> features/command-palette/buildQuickActionItems.ts"
   ],
   "frontend_cycles": []
