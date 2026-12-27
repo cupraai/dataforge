@@ -35,6 +35,7 @@ import app_settings
 import automation_settings
 import comfy_loras
 import events
+import folder_fingerprint
 import folder_watch
 import gallery_display_settings
 import image_fill_jobs
@@ -779,7 +780,8 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             automation_settings.forget_folder_settings()
             gallery_display_settings.forget_folder_views()
             events.clear_subscribers_for_tests()
-            folder_watch.clear_for_tests() if hasattr(folder_watch, "clear_for_tests") else None
+            folder_watch.clear_watches_for_tests()
+            folder_fingerprint.clear_remembered_signatures_for_tests()
             media_listing.clear_folder_summary_cache_for_tests()
             reset_external_jobs_for_tests()
             with export_manager._lock:
@@ -815,6 +817,8 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 watermark_image_path().unlink(missing_ok=True)
                 reset_job_manager()
                 events.clear_subscribers_for_tests()
+                folder_watch.clear_watches_for_tests()
+                folder_fingerprint.clear_remembered_signatures_for_tests()
                 media_listing.clear_folder_summary_cache_for_tests()
                 reset_external_jobs_for_tests()
                 with export_manager._lock:
@@ -859,11 +863,17 @@ def _assert_no_machine_leaks(serialized: str, paths: dict[str, Path]) -> None:
         Path.home().as_posix(),
     }
     for token in forbidden:
-        if token and len(token) > 3 and token.lower() in lower:
+        if not token or len(token) <= 3:
+            continue
+        candidates = (token.lower(), json.dumps(token)[1:-1].lower())
+        if any(candidate in lower for candidate in candidates):
             raise AssertionError(f"Machine-specific path leaked into golden output: {token!r}")
     user = getpass.getuser()
     if user and len(user) >= 4:
-        pattern = re.compile(rf"(?:[\\/]|users[\\/]|home[\\/]){re.escape(user)}(?:[\\/]|$)", re.I)
+        pattern = re.compile(
+            rf"(?:[\\/]+|users[\\/]+|home[\\/]+){re.escape(user)}(?:[\\/]+|$)",
+            re.I,
+        )
         if pattern.search(serialized):
             raise AssertionError(f"Machine username path leaked into golden output: {user!r}")
 
@@ -2345,9 +2355,13 @@ class GoldenApiTests(unittest.TestCase):
         fake_root = Path(tempfile.gettempdir()) / "dataforge-golden-check"
         paths = {"temp_root": fake_root}
         with self.assertRaises(AssertionError):
-            _assert_no_machine_leaks(f'{{"path": "{fake_root.as_posix()}"}}', paths)
+            _assert_no_machine_leaks(json.dumps({"path": str(fake_root)}), paths)
         with self.assertRaises(AssertionError):
-            _assert_no_machine_leaks(f'{{"home": "{Path.home().as_posix()}"}}', paths)
+            _assert_no_machine_leaks(json.dumps({"path": fake_root.as_posix()}), paths)
+        with self.assertRaises(AssertionError):
+            _assert_no_machine_leaks(json.dumps({"home": str(Path.home())}), paths)
+        with self.assertRaises(AssertionError):
+            _assert_no_machine_leaks(json.dumps({"home": Path.home().as_posix()}), paths)
         _assert_no_machine_leaks('{"path": "<dataset>/city_night.jpg"}', paths)
 
 
