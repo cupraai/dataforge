@@ -22,7 +22,7 @@ import shutil
 import sys
 import threading
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from contextvars import copy_context
 from dataclasses import asdict, dataclass, field
@@ -257,8 +257,12 @@ def _move_file_raw(source: Path, target: Path, *, overwrite: bool) -> None:
     try:
         if overwrite:
             retry_while_locked(lambda: os.replace(source, target))
-        elif not publish_new_file(source, target):
-            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
+        else:
+            if not publish_new_file(source, target):
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
+            # On POSIX publish_new_file links source to target without removing source.
+            if os.name != "nt":
+                retry_while_locked(source.unlink)
         return
     except OSError as exc:
         if exc.errno != errno.EXDEV:
@@ -318,10 +322,15 @@ def _finish_pending_edit_publishes(folder: Path, *, is_busy: Callable[[Path], bo
 def _simulate_steps(
     initial: dict[str, FileStamp],
     steps: Sequence[dict[str, Any]],
-) -> tuple[dict[str, FileStamp], dict[str, bool]]:
-    """Simulate disk state after applying ``steps`` onto ``initial``; tracks cross-volume paths."""
+) -> tuple[dict[str, FileStamp], dict[str, bool], dict[str, FileStamp]]:
+    """Simulate disk state after applying ``steps`` onto ``initial``.
+
+    Tracks cross-volume destinations and untouched hard-linked ``create`` temp files that may
+    still exist on POSIX if the process crashed right after ``os.link``.
+    """
     state: dict[str, FileStamp] = dict(initial)
     cross_vol_paths: dict[str, bool] = {}
+    optional_staged: dict[str, FileStamp] = {}
     for step in steps:
         kind = step["kind"]
         cross = bool(step.get("cross_volume", False))
@@ -342,63 +351,84 @@ def _simulate_steps(
             carried = after_dst if after_dst is not None else state.get(src, FileStamp(False))
             state[dst] = carried
             state[src] = FileStamp(exists=False)
+            optional_staged.pop(src, None)
+            optional_staged.pop(dst, None)
             if cross:
                 cross_vol_paths[dst] = True
         elif kind in {"replace", "create"} and isinstance(dst, str):
             landed = after_dst if after_dst is not None else staged_stamp
             if landed is not None:
                 state[dst] = landed
+            optional_staged.pop(dst, None)
             if isinstance(staged, str):
                 state[staged] = FileStamp(exists=False)
+                if kind == "create" and staged_stamp is not None:
+                    optional_staged[staged] = staged_stamp
+                else:
+                    optional_staged.pop(staged, None)
         elif kind == "write" and isinstance(dst, str):
             landed = after_dst if after_dst is not None else staged_stamp
             if landed is not None:
                 state[dst] = landed
+            optional_staged.pop(dst, None)
         elif kind in {"remove", "trash"} and isinstance(dst, str):
             state[dst] = FileStamp(exists=False)
+            optional_staged.pop(dst, None)
         elif kind == "restore" and isinstance(dst, str) and after_dst is not None:
             state[dst] = after_dst
-    return state, cross_vol_paths
+            optional_staged.pop(dst, None)
+    return state, cross_vol_paths, optional_staged
 
 
 def _matches_expected(
     expected: dict[str, FileStamp],
     cross_vol_paths: dict[str, bool],
+    optional_staged: Mapping[str, FileStamp] | None = None,
 ) -> bool:
     for path_str, stamp in expected.items():
         cross = cross_vol_paths.get(path_str, False)
         actual = stamp_file(Path(path_str), force_hash=cross)
-        if not stamps_match(actual, stamp, cross_volume=cross):
-            return False
+        if stamps_match(actual, stamp, cross_volume=cross):
+            continue
+        alt = optional_staged.get(path_str) if optional_staged is not None else None
+        if alt is not None and stamps_match(actual, alt, cross_volume=cross):
+            continue
+        return False
     return True
 
 
-def _matches_cross_drive_half_move(
+def _matches_half_move(
     initial: dict[str, FileStamp],
     steps: Sequence[dict[str, Any]],
     completed: int,
 ) -> bool:
-    """True if a cross-drive move copied ``source`` to ``target`` and crashed before unlink."""
+    """True if a move left both ``source`` and ``target`` with ``source``'s stamp before unlink.
+
+    Covers both cross-drive ``copy2`` + ``unlink`` and same-volume POSIX ``link`` + ``unlink``.
+    """
     if completed >= len(steps):
         return False
     step = steps[completed]
-    if (
-        step.get("kind") != "move"
-        or not step.get("cross_volume")
-        or step.get("status") != "started"
-    ):
+    if step.get("kind") != "move" or step.get("status") != "started":
+        return False
+    cross = bool(step.get("cross_volume", False))
+    if not cross and bool(step.get("overwrite", False)):
         return False
     src = step.get("source")
     dst = step.get("target")
     if not isinstance(src, str) or not isinstance(dst, str):
         return False
-    expected, cross_vol = _simulate_steps(initial, steps[:completed])
+    expected, cross_vol, optional_staged = _simulate_steps(initial, steps[:completed])
     src_stamp = expected.get(src)
     if src_stamp is None or not src_stamp.exists:
         return False
+    prev_dst = expected.get(dst)
+    if prev_dst is not None and prev_dst.exists:
+        return False
     expected[dst] = src_stamp
-    cross_vol[dst] = True
-    return _matches_expected(expected, cross_vol)
+    if cross:
+        cross_vol[dst] = True
+    return _matches_expected(expected, cross_vol, optional_staged)
 
 
 class FileChange:
@@ -653,6 +683,8 @@ class FileChange:
 
         if not publish_new_file(staged, target):
             raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
+        if os.name != "nt":
+            unlink_quietly(staged)
         step["after_target"] = stamp_file(target).to_dict()
         step["status"] = "done"
         self._persist()
@@ -714,6 +746,7 @@ class FileChange:
             "status": "started",
             "source": str(source),
             "target": str(target),
+            "overwrite": overwrite,
             "cross_volume": cross,
             "source_volume": src_vol,
             "target_volume": dst_vol,
@@ -953,12 +986,18 @@ class Changes:
         if not already_notified:
             self._notify_warning(warning)
 
-    def _list_open_rows(self, *, folder: Path | None = None) -> list[dict[str, Any]]:
+    def _list_rows_by_status(
+        self, statuses: Sequence[str], *, folder: Path | None = None
+    ) -> list[dict[str, Any]]:
+        if not statuses:
+            return []
+        placeholders = ", ".join("?" for _ in statuses)
         try:
             with self._database().get_connection() as conn:
                 rows = conn.execute(
                     f"SELECT {_SELECT_COLUMNS} FROM file_changes "
-                    "WHERE status = 'open' ORDER BY created_at ASC"
+                    f"WHERE status IN ({placeholders}) ORDER BY created_at ASC",
+                    tuple(statuses),
                 ).fetchall()
         except Exception:
             return []
@@ -977,6 +1016,9 @@ class Changes:
             if any(_norm_key(Path(item)) == wanted for item in folders):
                 matched.append(row)
         return matched
+
+    def _list_open_rows(self, *, folder: Path | None = None) -> list[dict[str, Any]]:
+        return self._list_rows_by_status(("open",), folder=folder)
 
     def list_rows(self, *, status: str | None = None) -> list[dict[str, Any]]:
         """Inspect journal rows (primarily for diagnostics and tests)."""
@@ -1105,26 +1147,33 @@ class Changes:
 
         with self._lock_folders(lock_targets):
             open_rows = self._list_open_rows(folder=folder)
+            attention_rows = self._list_rows_by_status(("needs_attention",), folder=folder)
             active_ids = self._active_snapshot()
             crashed_rows = [row for row in open_rows if row["id"] not in active_ids]
             active_rows = [row for row in open_rows if row["id"] in active_ids]
 
-            # Protect staged files of BOTH live in-process changes and crashed replace rows.
-            protected = self._protected_staged_paths(open_rows)
+            # Protect staged files of live, crashed, and needs_attention rows alike.
+            protected = self._protected_staged_paths([*open_rows, *attention_rows])
             finished, swept = self._sweep_disk_marks(folder, protected_staged=protected)
             outcome.finished_publishes.extend(finished)
             outcome.restored.extend(swept.restored)
             outcome.discarded.extend(swept.discarded)
             outcome.kept.extend(swept.kept)
 
+            unsettled_rows: list[dict[str, Any]] = []
             for row in crashed_rows:
-                if self._recover_row_locked(row, already_swept=True) == "settled":
+                status = self._recover_row_locked(row, already_swept=True)
+                if status == "settled":
                     outcome.closed_changes += 1
+                elif status != "already_settled":
+                    unsettled_rows.append(row)
 
-            if crashed_rows and protected:
-                # Sweep any leftovers freed after settling rows while still protecting live ops.
-                live_protected = self._protected_staged_paths(active_rows)
-                _, swept_after = self._sweep_disk_marks(folder, protected_staged=live_protected)
+            if outcome.closed_changes > 0 and protected:
+                # Sweep leftovers freed by settled rows while protecting live/unsettled rows.
+                still_protected = self._protected_staged_paths(
+                    [*active_rows, *unsettled_rows, *attention_rows]
+                )
+                _, swept_after = self._sweep_disk_marks(folder, protected_staged=still_protected)
                 outcome.restored.extend(swept_after.restored)
                 outcome.discarded.extend(swept_after.discarded)
                 outcome.kept.extend(swept_after.kept)
@@ -1198,8 +1247,6 @@ class Changes:
     def _protected_staged_paths(self, rows: Sequence[dict[str, Any]]) -> set[str]:
         protected: set[str] = set()
         for row in rows:
-            if row.get("direction") != "replace":
-                continue
             try:
                 payload = json.loads(row["payload"])
             except ValueError:
@@ -1267,7 +1314,7 @@ class Changes:
             for path_str, stamp_raw in (payload.get("initial") or {}).items()
         }
 
-        # 2. Run disk-mark sweep first (protecting our staged files and any live changes).
+        # 2. Run disk-mark sweep first (protecting our staged files and any live/attention rows).
         if not already_swept:
             active_ids = self._active_snapshot()
             protected = self._protected_staged_paths([row])
@@ -1278,7 +1325,10 @@ class Changes:
                         for item in self._list_open_rows(folder=folder)
                         if item["id"] in active_ids
                     ]
-                    folder_protected = protected | self._protected_staged_paths(live_rows)
+                    attention_rows = self._list_rows_by_status(("needs_attention",), folder=folder)
+                    folder_protected = protected | self._protected_staged_paths(
+                        [*live_rows, *attention_rows]
+                    )
                     self._sweep_disk_marks(folder, protected_staged=folder_protected)
 
         # 3. No steps recorded yet: nothing was committed, just sweep leftovers and close.
@@ -1310,15 +1360,15 @@ class Changes:
             candidates.append(completed)
 
         matched_k: int | None = None
-        half_cross_move = False
+        half_move = False
         for k in candidates:
-            expected, cross_vol = _simulate_steps(initial, steps[:k])
-            if _matches_expected(expected, cross_vol):
+            expected, cross_vol, optional_staged = _simulate_steps(initial, steps[:k])
+            if _matches_expected(expected, cross_vol, optional_staged):
                 matched_k = k
                 break
-        if matched_k is None and _matches_cross_drive_half_move(initial, steps, completed):
+        if matched_k is None and _matches_half_move(initial, steps, completed):
             matched_k = completed
-            half_cross_move = True
+            half_move = True
 
         if matched_k is None:
             folder_name = folders[0].name if folders else str(row["folder"])
@@ -1334,7 +1384,7 @@ class Changes:
 
         # 5. Apply direction-specific recovery from the recognized cut point `matched_k`.
         if direction == "undo":
-            self._recover_undo(steps, matched_k, half_cross_move=half_cross_move)
+            self._recover_undo(steps, matched_k, half_move=half_move)
         elif direction == "replace":
             self._recover_replace(steps, matched_k)
         elif direction == "create":
@@ -1363,8 +1413,10 @@ class Changes:
                 live_rows = [
                     item for item in self._list_open_rows(folder=folder) if item["id"] in active_ids
                 ]
+                attention_rows = self._list_rows_by_status(("needs_attention",), folder=folder)
                 self._sweep_disk_marks(
-                    folder, protected_staged=self._protected_staged_paths(live_rows)
+                    folder,
+                    protected_staged=self._protected_staged_paths([*live_rows, *attention_rows]),
                 )
 
     def _recover_undo(
@@ -1372,10 +1424,10 @@ class Changes:
         steps: Sequence[dict[str, Any]],
         matched_k: int,
         *,
-        half_cross_move: bool,
+        half_move: bool,
     ) -> None:
         """Undo rename/move/copy/import back to the old names and files."""
-        if half_cross_move and matched_k < len(steps):
+        if half_move and matched_k < len(steps):
             dst = steps[matched_k].get("target")
             if isinstance(dst, str):
                 unlink_quietly(Path(dst))

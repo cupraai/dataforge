@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 import threading
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
+from unittest.mock import patch
 
 from pydantic import BaseModel
 
@@ -76,7 +78,7 @@ class BuildPlanTests(unittest.TestCase):
     def test_shared_stem_emits_per_file_ticks_and_deduplicates_counts(self) -> None:
         items = [
             FolderFile("shared.png", Path("/f/shared.png"), "image", 1.0, 1, 10),
-            FolderFile("SHARED.jpg", Path("/f/SHARED.jpg"), "image", 1.0, 1, 10),
+            FolderFile("shared.jpg", Path("/f/shared.jpg"), "image", 1.0, 1, 10),
             FolderFile("alone.png", Path("/f/alone.png"), "image", 1.0, 1, 10),
             FolderFile("tone.wav", Path("/f/tone.wav"), "audio", 1.0, 1, 10),
         ]
@@ -90,7 +92,7 @@ class BuildPlanTests(unittest.TestCase):
             [(f.name, f.effect) for f in deduped.files],
             [
                 ("shared.png", "write"),
-                ("SHARED.jpg", "write"),
+                ("shared.jpg", "write"),
                 ("alone.png", "write"),
                 ("tone.wav", "audio"),
             ],
@@ -118,7 +120,7 @@ class BuildPlanTests(unittest.TestCase):
             items[:3],
             outcomes,
             lambda _item: "write",
-            count_by=lambda item: None if item.name == "SHARED.jpg" else caption_stem_key(item),
+            count_by=lambda item: None if item.name == "shared.jpg" else caption_stem_key(item),
         )
         self.assertEqual(selective.action_count, 3)
 
@@ -130,6 +132,27 @@ class BuildPlanTests(unittest.TestCase):
                 shared_stem=True,
                 count_by=caption_stem_key,
             )
+
+    def test_caption_stem_key_follows_os_path_normcase(self) -> None:
+        mixed_items = [
+            FolderFile("shared.png", Path("/f/shared.png"), "image", 1.0, 1, 10),
+            FolderFile("SHARED.jpg", Path("/f/SHARED.jpg"), "image", 1.0, 1, 10),
+        ]
+        outcomes = (PlanOutcome(key="write", tone="run", label="Write", active=True),)
+
+        # Native OS case semantics match os.path.normcase.
+        expected_native = 1 if os.path.normcase("SHARED") == os.path.normcase("shared") else 2
+        native_plan = build_plan(mixed_items, outcomes, lambda _item: "write", shared_stem=True)
+        self.assertEqual(native_plan.action_count, expected_native)
+
+        # Case-insensitive OS merges mixed-case stems; case-sensitive OS keeps them distinct.
+        with patch("dataforge.engine.operation.os.path.normcase", side_effect=str.lower):
+            ci_plan = build_plan(mixed_items, outcomes, lambda _item: "write", shared_stem=True)
+        self.assertEqual(ci_plan.action_count, 1)
+
+        with patch("dataforge.engine.operation.os.path.normcase", side_effect=lambda s: s):
+            cs_plan = build_plan(mixed_items, outcomes, lambda _item: "write", shared_stem=True)
+        self.assertEqual(cs_plan.action_count, 2)
 
 
 class OperationContractTests(unittest.TestCase):
