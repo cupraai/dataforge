@@ -41,6 +41,7 @@ from dataforge.library import display_settings as gallery_display_settings
 from dataforge.library import fingerprint as folder_fingerprint
 from dataforge.library import listing as media_listing
 from dataforge.library import watch as folder_watch
+from dataforge.modules.captions.files import caption_revision
 from dataforge.modules.editing.fill import operations as image_fill_jobs
 from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_template
 from dataforge.modules.editing.operations.watermark import watermark_image_path
@@ -109,11 +110,16 @@ STATIC_VIDEO_PROJECT_IDS = frozenset(
 
 _ISO_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 _HEX_12_RE = re.compile(r"^[0-9a-f]{12}$")
+_HEX_16_RE = re.compile(r"^[0-9a-f]{16}$")
 _HEX_32_RE = re.compile(r"^[0-9a-f]{32}$")
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
+
+#: Allowed per-channel drift for video frame decode across OS FFmpeg/OpenCV builds.
+VIDEO_AUTO_ADJUST_TOLERANCE = 0.10
+_VIDEO_AUTO_ADJUST_ROUTE = "POST /api/media/video-edit/auto"
 
 _TIMESTAMP_KEYS = frozenset(
     {
@@ -358,6 +364,62 @@ def _query(endpoint: str, /, **params: Any) -> str:
     return f"{endpoint}?{urlencode(pairs)}" if pairs else endpoint
 
 
+def _normalize_gallery_created_at(value: Any, *, platform_name: str | None = None) -> str:
+    """Validate ``GalleryItem.created_at`` per OS (birthtime is unavailable on Linux ext4/tmpfs)."""
+    plat = os.name if platform_name is None else platform_name
+    if plat == "nt":
+        if not (isinstance(value, str) and _ISO_TIMESTAMP_RE.match(value)):
+            raise AssertionError(f"Expected ISO created_at timestamp on Windows, got {value!r}")
+    elif value is not None and not (isinstance(value, str) and _ISO_TIMESTAMP_RE.match(value)):
+        raise AssertionError(f"Expected None or ISO created_at on POSIX, got {value!r}")
+    return "<created_at>"
+
+
+def _assert_video_auto_adjust_within_tolerance(
+    actual_entry: dict[str, Any],
+    expected_entry: dict[str, Any],
+    *,
+    tolerance: float = VIDEO_AUTO_ADJUST_TOLERANCE,
+) -> None:
+    """Compare video auto-adjust suggestions within a stated cross-platform decode tolerance."""
+    if actual_entry.get("status") != expected_entry.get("status"):
+        raise AssertionError(
+            f"{_VIDEO_AUTO_ADJUST_ROUTE} status mismatch: "
+            f"{actual_entry.get('status')} != {expected_entry.get('status')}"
+        )
+    actual_body = actual_entry.get("body")
+    expected_body = expected_entry.get("body")
+    if not isinstance(actual_body, dict) or not isinstance(expected_body, dict):
+        raise AssertionError(f"{_VIDEO_AUTO_ADJUST_ROUTE} body must be a JSON object")
+    if set(actual_body) != {"suggestion"} or set(expected_body) != {"suggestion"}:
+        raise AssertionError(
+            f"{_VIDEO_AUTO_ADJUST_ROUTE} unexpected body keys: {sorted(actual_body)}"
+        )
+    actual_sugg = actual_body["suggestion"]
+    expected_sugg = expected_body["suggestion"]
+    if not isinstance(actual_sugg, dict) or not isinstance(expected_sugg, dict):
+        raise AssertionError(f"{_VIDEO_AUTO_ADJUST_ROUTE} suggestion must be a JSON object")
+    if set(actual_sugg) != set(expected_sugg):
+        raise AssertionError(
+            f"{_VIDEO_AUTO_ADJUST_ROUTE} suggestion keys differ: "
+            f"{sorted(actual_sugg)} != {sorted(expected_sugg)}"
+        )
+    for field in sorted(expected_sugg):
+        got = actual_sugg[field]
+        want = expected_sugg[field]
+        if isinstance(got, bool) or not isinstance(got, (int, float)):
+            raise AssertionError(f"{_VIDEO_AUTO_ADJUST_ROUTE} {field!r} not numeric: {got!r}")
+        if not (-1.0 <= float(got) <= 1.0):
+            raise AssertionError(
+                f"{_VIDEO_AUTO_ADJUST_ROUTE} {field!r} out of [-1.0, 1.0]: {got!r}"
+            )
+        if abs(float(got) - float(want)) > tolerance + 1e-9:
+            raise AssertionError(
+                f"{_VIDEO_AUTO_ADJUST_ROUTE} {field!r} drift exceeds {tolerance}: "
+                f"got={got!r}, expected={want!r}"
+            )
+
+
 class Normalizer:
     """Normalizes paths, timestamps, volatile IDs, and hardware fields deterministically."""
 
@@ -412,6 +474,7 @@ class Normalizer:
         normalize_rendered_size: bool = False,
         normalize_modified_us: bool = False,
         normalize_vp_ids: bool = False,
+        normalize_caption_revision: bool = False,
     ) -> Any:
         if value is None:
             return None
@@ -432,6 +495,10 @@ class Normalizer:
         if isinstance(value, float):
             return value
         if isinstance(value, str):
+            if key == "caption_revision" and normalize_caption_revision:
+                if not _HEX_16_RE.match(value):
+                    raise AssertionError(f"Expected 16-char hex caption_revision, got {value!r}")
+                return self.map_id("caption-revision", value)
             if key in _TIMESTAMP_KEYS and _ISO_TIMESTAMP_RE.match(value):
                 return "<timestamp>"
             if key == "fingerprint":
@@ -469,6 +536,7 @@ class Normalizer:
                     normalize_rendered_size=normalize_rendered_size,
                     normalize_modified_us=normalize_modified_us,
                     normalize_vp_ids=normalize_vp_ids,
+                    normalize_caption_revision=normalize_caption_revision,
                 )
                 for item in value
             ]
@@ -479,6 +547,7 @@ class Normalizer:
                 normalize_rendered_size=normalize_rendered_size,
                 normalize_modified_us=normalize_modified_us,
                 normalize_vp_ids=normalize_vp_ids,
+                normalize_caption_revision=normalize_caption_revision,
             )
         return value
 
@@ -490,10 +559,15 @@ class Normalizer:
         normalize_rendered_size: bool,
         normalize_modified_us: bool,
         normalize_vp_ids: bool,
+        normalize_caption_revision: bool,
     ) -> dict[str, Any]:
+        is_gallery_item = "media_type" in mapping and "modified_at" in mapping
         out: dict[str, Any] = {}
         for k, v in mapping.items():
             norm_k = self.normalize_string(k)
+            if is_gallery_item and k == "created_at":
+                out[norm_k] = _normalize_gallery_created_at(v)
+                continue
             if k == "breadcrumbs" and isinstance(v, list):
                 leaf = v[-1] if v else {}
                 out[norm_k] = [
@@ -528,6 +602,7 @@ class Normalizer:
                 normalize_rendered_size=child_rendered_size,
                 normalize_modified_us=child_modified_us,
                 normalize_vp_ids=normalize_vp_ids,
+                normalize_caption_revision=normalize_caption_revision,
             )
         return out
 
@@ -938,6 +1013,13 @@ class GoldenApiTests(unittest.TestCase):
                 f"Missing golden file {golden_path}. Run with UPDATE_GOLDEN=1 to generate it."
             )
         expected = json.loads(golden_path.read_text(encoding="utf-8"))
+        if filename == "read_routes.json" and _VIDEO_AUTO_ADJUST_ROUTE in expected:
+            self.assertIn(_VIDEO_AUTO_ADJUST_ROUTE, actual)
+            _assert_video_auto_adjust_within_tolerance(
+                actual[_VIDEO_AUTO_ADJUST_ROUTE], expected[_VIDEO_AUTO_ADJUST_ROUTE]
+            )
+            actual = {**actual, _VIDEO_AUTO_ADJUST_ROUTE: "<verified-within-tolerance>"}
+            expected = {**expected, _VIDEO_AUTO_ADJUST_ROUTE: "<verified-within-tolerance>"}
         self.assertEqual(actual, expected)
 
     def _json_entry(
@@ -949,6 +1031,7 @@ class GoldenApiTests(unittest.TestCase):
         normalize_rendered_size: bool = False,
         normalize_modified_us: bool = False,
         normalize_vp_ids: bool = False,
+        normalize_caption_revision: bool = False,
     ) -> dict[str, Any]:
         body: Any = None if response.status_code == 204 else response.json()
         return {
@@ -959,6 +1042,7 @@ class GoldenApiTests(unittest.TestCase):
                 normalize_rendered_size=normalize_rendered_size,
                 normalize_modified_us=normalize_modified_us,
                 normalize_vp_ids=normalize_vp_ids,
+                normalize_caption_revision=normalize_caption_revision,
             ),
         }
 
@@ -1621,40 +1705,55 @@ class GoldenApiTests(unittest.TestCase):
             city_rev = client.get(_query("/api/caption", path=dataset / "city_night.jpg")).json()[
                 "caption_revision"
             ]
+            city_put = client.put(
+                _query("/api/caption", path=dataset / "city_night.jpg"),
+                json={
+                    "text": "Golden updated city skyline reflected over calm water.",
+                    "base_revision": city_rev,
+                },
+            )
+            city_written_rev = city_put.json()["caption_revision"]
+            self.assertEqual(
+                city_written_rev, caption_revision((dataset / "city_night.txt").read_bytes())
+            )
             s1["PUT /api/caption (update existing)"] = self._json_entry(
-                client.put(
-                    _query("/api/caption", path=dataset / "city_night.jpg"),
-                    json={
-                        "text": "Golden updated city skyline reflected over calm water.",
-                        "base_revision": city_rev,
-                    },
-                ),
-                norm,
+                city_put, norm, normalize_caption_revision=True
+            )
+
+            new_put = client.put(
+                _query("/api/caption", path=dataset / "no_caption.jpg"),
+                json={
+                    "text": "Golden caption written for previously uncaptioned photo.",
+                    "base_revision": None,
+                },
+            )
+            new_written_rev = new_put.json()["caption_revision"]
+            self.assertEqual(
+                new_written_rev, caption_revision((dataset / "no_caption.txt").read_bytes())
             )
             s1["PUT /api/caption (create new)"] = self._json_entry(
-                client.put(
-                    _query("/api/caption", path=dataset / "no_caption.jpg"),
-                    json={
-                        "text": "Golden caption written for previously uncaptioned photo.",
-                        "base_revision": None,
-                    },
-                ),
-                norm,
+                new_put, norm, normalize_caption_revision=True
             )
+
             forest_rev = client.get(
                 _query("/api/caption", path=dataset / "forest_path.jpg")
             ).json()["caption_revision"]
-            s1["PUT /api/caption (resolve issue)"] = self._json_entry(
-                client.put(
-                    _query("/api/caption", path=dataset / "forest_path.jpg"),
-                    json={
-                        "text": "A quiet sunlit path winding through tall forest trees.",
-                        "base_revision": forest_rev,
-                        "resolve_issue": True,
-                    },
-                ),
-                norm,
+            forest_put = client.put(
+                _query("/api/caption", path=dataset / "forest_path.jpg"),
+                json={
+                    "text": "A quiet sunlit path winding through tall forest trees.",
+                    "base_revision": forest_rev,
+                    "resolve_issue": True,
+                },
             )
+            forest_written_rev = forest_put.json()["caption_revision"]
+            self.assertEqual(
+                forest_written_rev, caption_revision((dataset / "forest_path.txt").read_bytes())
+            )
+            s1["PUT /api/caption (resolve issue)"] = self._json_entry(
+                forest_put, norm, normalize_caption_revision=True
+            )
+
             delta_resp = client.get(
                 _query(
                     "/api/folders/changes",
@@ -1663,9 +1762,20 @@ class GoldenApiTests(unittest.TestCase):
                     tab="golden-tab",
                 )
             )
+            changed_revs = {
+                item["name"]: item["caption_revision"] for item in delta_resp.json()["changed"]
+            }
+            self.assertEqual(
+                changed_revs,
+                {
+                    "city_night.jpg": city_written_rev,
+                    "forest_path.jpg": forest_written_rev,
+                    "no_caption.jpg": new_written_rev,
+                },
+            )
             after_caption_fp = delta_resp.json()["fingerprint"]
             s1["GET /api/folders/changes (incremental after captions)"] = self._json_entry(
-                delta_resp, norm
+                delta_resp, norm, normalize_caption_revision=True
             )
             s1["PUT /api/sysprompt"] = self._json_entry(
                 client.put(
@@ -2418,6 +2528,122 @@ class GoldenApiTests(unittest.TestCase):
             self.assertNotEqual(raw_crlf_revs["test.wav"], norm_crlf_revs["test.wav"])
             self.assertEqual(norm_crlf_revs["beach_rays.mp4"], "ae08d089a1a11d1b")
             self.assertEqual(norm_crlf_revs["test.wav"], "ef5eb2fa264d76b0")
+
+    def test_gallery_created_at_normalization_handles_linux_none_and_windows_timestamp(
+        self,
+    ) -> None:
+        self.assertEqual(
+            _normalize_gallery_created_at("2026-01-01T00:00:00Z", platform_name="nt"),
+            "<created_at>",
+        )
+        with self.assertRaises(AssertionError):
+            _normalize_gallery_created_at(None, platform_name="nt")
+        self.assertEqual(_normalize_gallery_created_at(None, platform_name="posix"), "<created_at>")
+        self.assertEqual(
+            _normalize_gallery_created_at("2026-01-01T00:00:00Z", platform_name="posix"),
+            "<created_at>",
+        )
+        with self.assertRaises(AssertionError):
+            _normalize_gallery_created_at("not-a-timestamp", platform_name="posix")
+
+        norm = Normalizer({})
+        with patch("test_golden_api.os.name", "posix"):
+            gallery_item = norm.normalize(
+                {
+                    "name": "photo.jpg",
+                    "media_type": "image",
+                    "modified_at": "2026-01-01T00:00:00Z",
+                    "created_at": None,
+                }
+            )
+            missing_backup = norm.normalize({"exists": False, "created_at": None})
+        self.assertEqual(gallery_item["created_at"], "<created_at>")
+        self.assertIsNone(missing_backup["created_at"])
+
+    def test_video_auto_adjust_tolerance_bounds(self) -> None:
+        baseline = {
+            "status": 200,
+            "body": {
+                "suggestion": {
+                    "black_point": 0.0,
+                    "brightness": 0.0,
+                    "brilliance": 0.0,
+                    "contrast": 0.0,
+                    "definition": 0.0,
+                    "exposure": 0.3,
+                    "highlights": 0.0,
+                    "hue": 0.0,
+                    "noise_reduction": 0.0,
+                    "saturation": 0.0,
+                    "shadows": 0.0,
+                    "tint": 0.0,
+                    "vibrance": 0.0,
+                    "warmth": 0.0,
+                    "white_point": 0.5,
+                }
+            },
+        }
+        within = {
+            "status": 200,
+            "body": {
+                "suggestion": {
+                    **baseline["body"]["suggestion"],
+                    "exposure": 0.26,
+                    "white_point": 0.44,
+                }
+            },
+        }
+        _assert_video_auto_adjust_within_tolerance(within, baseline)
+
+        too_far = {
+            "status": 200,
+            "body": {
+                "suggestion": {
+                    **baseline["body"]["suggestion"],
+                    "exposure": 0.45,
+                }
+            },
+        }
+        with self.assertRaises(AssertionError):
+            _assert_video_auto_adjust_within_tolerance(too_far, baseline)
+
+        out_of_bounds = {
+            "status": 200,
+            "body": {
+                "suggestion": {
+                    **baseline["body"]["suggestion"],
+                    "white_point": 1.05,
+                }
+            },
+        }
+        with self.assertRaises(AssertionError):
+            _assert_video_auto_adjust_within_tolerance(out_of_bounds, baseline, tolerance=1.0)
+
+    def test_snapshot_folder_hashes_crlf_and_lf_sidecars_identically(self) -> None:
+        samples = {
+            "photo.txt": "First line.\nSecond line.\n",
+            "meta.json": '{\n  "description": "Calm lake"\n}\n',
+            ".sysprompt": "# Subject\nLandscape\n",
+            ".captionrules": "words:\n  min: 5\n",
+            ".note": "Dataset note\nLine two\n",
+            ".backup/photo.txt": "Original line.\nSecond line.\n",
+        }
+        with tempfile.TemporaryDirectory(prefix="dataforge-golden-snap-eol-") as raw_root:
+            root = Path(raw_root)
+            lf_dir = root / "lf"
+            crlf_dir = root / "crlf"
+            for rel, content in samples.items():
+                lf_file = lf_dir / rel
+                crlf_file = crlf_dir / rel
+                lf_file.parent.mkdir(parents=True, exist_ok=True)
+                crlf_file.parent.mkdir(parents=True, exist_ok=True)
+                lf_file.write_bytes(content.encode("utf-8"))
+                crlf_file.write_bytes(content.replace("\n", "\r\n").encode("utf-8"))
+
+            self.assertEqual(
+                snapshot_folder(crlf_dir, Normalizer({"<dataset>": crlf_dir})),
+                snapshot_folder(lf_dir, Normalizer({"<dataset>": lf_dir})),
+            )
 
     def test_leak_guard_rejects_machine_paths(self) -> None:
         fake_root = Path(tempfile.gettempdir()) / "dataforge-golden-check"
