@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import ValidationError
 
 from dataforge.app.api.resolve import resolve_folder, resolve_media_file
+from dataforge.app.context import ContextDep
 from dataforge.app.file_response import MediaFileResponse
 from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.media_cache import ThumbnailError
@@ -18,7 +19,12 @@ from dataforge.modules.editing.color.auto import (
 )
 from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS, AutoAdjustResponse
 from dataforge.modules.timeline.compatible_copy import make_compatible_copy
-from dataforge.modules.timeline.export import FFMPEG_MISSING_MESSAGE, export_manager
+from dataforge.modules.timeline.export import (
+    FFMPEG_MISSING_MESSAGE,
+    cancel_export,
+    list_exports,
+    start_export,
+)
 from dataforge.modules.timeline.grades import delete_grade, list_grades, save_grade
 from dataforge.modules.timeline.index import forget_draft, known_draft_paths, remember_drafts
 from dataforge.modules.timeline.media import filmstrip, waveform
@@ -448,11 +454,14 @@ def video_project_waveform(
 
 
 @router.post("/video-projects/exports", response_model=VideoProjectExportState)
-def start_video_project_export(body: VideoProjectExportRequest) -> VideoProjectExportState:
+def start_video_project_export(
+    body: VideoProjectExportRequest,
+    context: ContextDep,
+) -> VideoProjectExportState:
     folder = resolve_folder(body.folder)
     project_path = normalize_user_path(body.project_path) if body.project_path else None
     try:
-        return export_manager.start(folder, body.project, project_path, body.span)
+        return start_export(folder, body.project, project_path, body.span, engine=context.engine)
     except RuntimeError as exc:
         status = 503 if str(exc) == FFMPEG_MISSING_MESSAGE else 500
         raise HTTPException(status_code=status, detail=str(exc)) from exc
@@ -462,15 +471,19 @@ def start_video_project_export(body: VideoProjectExportRequest) -> VideoProjectE
 
 @router.get("/video-projects/exports", response_model=VideoProjectExportsResponse)
 def list_video_project_exports(
+    context: ContextDep,
     folder: str | None = Query(None, description="Only exports into this folder"),
 ) -> VideoProjectExportsResponse:
     target = normalize_user_path(folder) if folder else None
-    return VideoProjectExportsResponse(exports=export_manager.list_exports(target))
+    return VideoProjectExportsResponse(exports=list_exports(target, engine=context.engine))
 
 
 @router.post("/video-projects/exports/{export_id}/cancel", response_model=VideoProjectExportState)
-def cancel_video_project_export(export_id: str) -> VideoProjectExportState:
-    state = export_manager.cancel(export_id)
+def cancel_video_project_export(
+    export_id: str,
+    context: ContextDep,
+) -> VideoProjectExportState:
+    state = cancel_export(export_id, engine=context.engine)
     if state is None:
         raise HTTPException(status_code=404, detail="Export not found")
     return state

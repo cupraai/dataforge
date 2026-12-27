@@ -1294,15 +1294,15 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
 
         convert_animation_to_mp4(dataset / "loop.gif")
     elif writer == "export":
-        from dataforge.modules.timeline.export import export_manager
+        from dataforge.modules.timeline.export import list_exports, start_export
         from dataforge.modules.timeline.wire import VideoProject
 
         project = VideoProject.model_validate_json(meta["project_json"])
-        state = export_manager.start(dataset, project, None)
+        state = start_export(dataset, project, None)
         deadline = time.monotonic() + 20.0
         while time.monotonic() < deadline:
             current = next(
-                (item for item in export_manager.list_exports(dataset) if item.id == state.id),
+                (item for item in list_exports(dataset) if item.id == state.id),
                 None,
             )
             if current is not None and current.status != "running":

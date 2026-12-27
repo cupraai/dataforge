@@ -261,6 +261,36 @@ class ExportEndpointTests(unittest.TestCase):
     def test_cancelling_an_unknown_export_is_not_found(self) -> None:
         self.assertEqual(client.post("/api/video-projects/exports/nope/cancel").status_code, 404)
 
+    def test_timeline_export_is_direct_only_and_excluded_from_queued_catalog(self) -> None:
+        catalog = client.get("/api/operations/catalog")
+        self.assertEqual(catalog.status_code, 200)
+        ids = {entry["id"] for entry in catalog.json()["operations"]}
+        self.assertNotIn("timeline_export", ids)
+
+        with TempMediaFolder() as root:
+            for action in ("plan", "start", "sample"):
+                with self.subTest(action=action):
+                    response = client.post(
+                        f"/api/operations/timeline_export/{action}",
+                        params={"path": str(root)},
+                        json={"settings": {}},
+                    )
+                    self.assertEqual(response.status_code, 404)
+
+    def test_export_route_rejects_empty_timeline_in_prepare_and_lists_exports(self) -> None:
+        with TempMediaFolder() as root:
+            empty = client.get("/api/video-projects/new", params={"folder": str(root)}).json()
+            response = client.post(
+                "/api/video-projects/exports",
+                json={"folder": str(root), "project": empty["project"]},
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("empty", response.json()["detail"].lower())
+
+            listed = client.get("/api/video-projects/exports", params={"folder": str(root)})
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.json()["exports"], [])
+
     def test_waveform_filmstrip_and_title_reject_non_finite_and_oversized_params(self) -> None:
         with TempMediaFolder() as root:
             clip = write_mp4_video(root, "clip.mp4")

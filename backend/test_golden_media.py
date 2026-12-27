@@ -1091,12 +1091,12 @@ def _max_abs_diff_nested(first: Any, second: Any) -> float:
     return float(np.max(np.abs(a - b))) if a.size else 0.0
 
 
-def _wait_for_export(
-    manager: video_project_export.ExportManager, export_id: str, *, timeout: float = 120.0
-) -> Any:
+def _wait_for_export(engine: Any, export_id: str, *, timeout: float = 120.0) -> Any:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        state = next(s for s in manager.list_exports() if s.id == export_id)
+        state = next(
+            s for s in video_project_export.list_exports(engine=engine) if s.id == export_id
+        )
         if state.status != "running":
             return state
         time.sleep(0.05)
@@ -1914,14 +1914,18 @@ class GoldenMediaRenderTests(_GoldenBaseTestCase):
             project = _copy_sample_video_project(root)
             source_ref = _stat_times(root / "mountains.mp4")
 
-            manager = video_project_export.ExportManager()
+            from dataforge.engine.manager import JobManager
+
+            engine = JobManager()
             with (
                 patch("dataforge.modules.timeline.export.events.publish"),
                 patch("dataforge.modules.timeline.export.notifications.record_notification"),
                 _capture_ffmpeg(root, self.cache_dir) as export_commands,
             ):
-                started = manager.start(root, project, root / "sample.video-project.json")
-                state = _wait_for_export(manager, started.id)
+                started = video_project_export.start_export(
+                    root, project, root / "sample.video-project.json", engine=engine
+                )
+                state = _wait_for_export(engine, started.id)
             self.assertEqual(state.status, "completed", state.error)
             exported = Path(state.output_path)
 

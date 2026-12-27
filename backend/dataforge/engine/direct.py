@@ -6,8 +6,9 @@ import os
 import threading
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -38,10 +39,35 @@ def _noop_thinking(_thinking: str) -> None:
     return None
 
 
+def _no_active_runs() -> list[Run]:
+    return []
+
+
+def _noop_details(_details: BaseModel) -> None:
+    return None
+
+
+@dataclass(frozen=True)
+class DirectPrepared:
+    """Optional ``Operation.prepare`` wrapper that seeds initial ``Run.details``."""
+
+    payload: object
+    details: BaseModel
+
+
+@dataclass
+class DirectRunContext(RunContext):
+    """``RunContext`` specialization used by :class:`DirectRunRegistry`."""
+
+    active_runs: Callable[[], list[Run]] = field(default=_no_active_runs)
+    update_details: Callable[[BaseModel], None] = field(default=_noop_details)
+
+
 @dataclass
 class _DirectRunState:
     run: Run
     operation: Operation[Any]
+    limits: DirectLimits
     target_key: str
     cancel_event: threading.Event
     done_event: threading.Event
@@ -54,8 +80,19 @@ class DirectRunRegistry:
 
     def __init__(self, resources: ResourcePool) -> None:
         self._resources = resources
+        #: Serializes ``start()`` prepare-and-register so filename/limit checks are atomic;
+        #: lock order is strictly ``_start_lock`` -> ``_lock``.
+        self._start_lock = threading.Lock()
         self._lock = threading.Lock()
         self._runs: OrderedDict[str, _DirectRunState] = OrderedDict()
+
+    def _active_runs(self, operation_id: str) -> list[Run]:
+        with self._lock:
+            return [
+                copy_run(state.run)
+                for state in self._runs.values()
+                if state.run.operation == operation_id and state.run.status in ACTIVE_STATUSES
+            ]
 
     def _make_context(
         self,
@@ -65,8 +102,10 @@ class DirectRunRegistry:
         on_progress: ProgressCallback | None,
         folder: Path,
         tab: str | None,
-    ) -> RunContext:
-        return RunContext(
+        operation_id: str,
+        update_details: Callable[[BaseModel], None] = _noop_details,
+    ) -> DirectRunContext:
+        return DirectRunContext(
             run_id=run_id,
             changes=None,
             compute=None,
@@ -78,6 +117,8 @@ class DirectRunRegistry:
             thinking_recorder=_noop_thinking,
             tab=tab,
             folder_view=ScanFolderView(folder),
+            active_runs=lambda: self._active_runs(operation_id),
+            update_details=update_details,
         )
 
     def start(
@@ -99,43 +140,55 @@ class DirectRunRegistry:
         )
         validated = op.settings.model_validate(settings.model_dump())
 
-        with self._lock:
-            self._enforce_limits_unlocked(op.id, target_key, limits)
+        with self._start_lock:
+            with self._lock:
+                self._enforce_limits_unlocked(op.id, target_key, limits)
 
-        run_id = uuid.uuid4().hex
-        cancel_event = threading.Event()
-        done_event = threading.Event()
-        prep_ctx = self._make_context(
-            run_id=run_id,
-            cancel_event=cancel_event,
-            on_progress=None,
-            folder=folder,
-            tab=tab,
-        )
-        prepared = op.prepare(prep_ctx, scope, validated) if op.prepare is not None else None
+            run_id = uuid.uuid4().hex
+            cancel_event = threading.Event()
+            done_event = threading.Event()
+            prep_ctx = self._make_context(
+                run_id=run_id,
+                cancel_event=cancel_event,
+                on_progress=None,
+                folder=folder,
+                tab=tab,
+                operation_id=op.id,
+            )
+            raw_prepared = (
+                op.prepare(prep_ctx, scope, validated) if op.prepare is not None else None
+            )
+            if isinstance(raw_prepared, DirectPrepared):
+                prepared: object = raw_prepared.payload
+                initial_details: BaseModel | None = raw_prepared.details
+            else:
+                prepared = raw_prepared
+                initial_details = None
 
-        run = Run(
-            id=run_id,
-            operation=op.id,
-            folder=str(folder),
-            target=str(resolved_target),
-            status="queued",
-            revision=next_revision(),
-            tab=tab,
-            direct=True,
-        )
-        state = _DirectRunState(
-            run=run,
-            operation=op,
-            target_key=target_key,
-            cancel_event=cancel_event,
-            done_event=done_event,
-        )
+            run = Run(
+                id=run_id,
+                operation=op.id,
+                folder=str(folder),
+                target=str(resolved_target),
+                status="queued",
+                revision=next_revision(),
+                details=initial_details,
+                tab=tab,
+                direct=True,
+            )
+            state = _DirectRunState(
+                run=run,
+                operation=op,
+                limits=limits,
+                target_key=target_key,
+                cancel_event=cancel_event,
+                done_event=done_event,
+            )
 
-        with self._lock:
-            self._enforce_limits_unlocked(op.id, target_key, limits)
-            self._runs[run_id] = state
-            snapshot = copy_run(run)
+            with self._lock:
+                self._enforce_limits_unlocked(op.id, target_key, limits)
+                self._runs[run_id] = state
+                snapshot = copy_run(run)
 
         prefix = op.thread_prefix or op.id.replace("_", "-")
         thread = threading.Thread(
@@ -191,7 +244,16 @@ class DirectRunRegistry:
                 state.run.status = "cancelled"
                 state.run.finished_at = utc_now()
                 state.run.revision = next_revision()
+                self._trim_remembered_unlocked(state.run.operation, state.limits.remembered)
             return copy_run(state.run)
+
+    def clear(self) -> None:
+        """Cancel any active direct runs and drop remembered entries (used by tests)."""
+        with self._lock:
+            for state in self._runs.values():
+                if state.run.status in ACTIVE_STATUSES:
+                    state.cancel_event.set()
+            self._runs.clear()
 
     def _enforce_limits_unlocked(
         self, operation_id: str, target_key: str, limits: DirectLimits
@@ -217,6 +279,8 @@ class DirectRunRegistry:
             if state.run.operation == operation_id and state.run.status not in ACTIVE_STATUSES
         ]
         excess = len(finished_ids) - max(0, limit)
+        if excess <= 0:
+            return
         for run_id in finished_ids[:excess]:
             self._runs.pop(run_id, None)
 
@@ -261,12 +325,19 @@ class DirectRunRegistry:
                         state.run.stats = dict(stats)
                         state.run.revision = next_revision()
 
+                def update_details(details: BaseModel) -> None:
+                    with self._lock:
+                        state.run.details = details
+                        state.run.revision = next_revision()
+
                 ctx = self._make_context(
                     run_id=state.run.id,
                     cancel_event=cancel_event,
                     on_progress=on_progress,
                     folder=scope.folder,
                     tab=state.run.tab,
+                    operation_id=op.id,
+                    update_details=update_details,
                 )
                 try:
                     result = op.run(ctx, scope, settings, prepared)
@@ -274,7 +345,9 @@ class DirectRunRegistry:
                     state.exception = exc
                     with self._lock:
                         state.run.status = "cancelled" if cancel_event.is_set() else "failed"
-                        state.run.error = None if cancel_event.is_set() else str(exc)
+                        state.run.error = (
+                            None if cancel_event.is_set() else (str(exc) or exc.__class__.__name__)
+                        )
                         state.run.finished_at = utc_now()
                         state.run.revision = next_revision()
                         self._trim_remembered_unlocked(op.id, limits.remembered)

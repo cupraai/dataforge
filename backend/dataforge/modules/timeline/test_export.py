@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -11,16 +12,22 @@ isolate_test_database()
 
 from dataforge.assets.delete import delete_media_with_sidecars
 from dataforge.assets.transfer import transfer_media_batch
+from dataforge.engine.manager import JobManager
+from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.library.operations.batch_rename import run_rename_media_job
 from dataforge.modules.timeline.constants import VIDEO_PROJECT_EXPORT_TEMP_SUFFIX
 from dataforge.modules.timeline.export import (
-    ExportManager,
+    MAX_FINISHED_EXPORTS,
+    TIMELINE_EXPORT_OPERATION,
     allocate_output_name,
+    cancel_export,
     check_sources,
     default_output_stem,
     finished_notice,
+    list_exports,
     name_is_taken,
     sanitize_output_stem,
+    start_export,
 )
 from dataforge.modules.timeline.project import new_project_for_video, snapshot_path_for
 from dataforge.modules.timeline.wire import (
@@ -43,10 +50,10 @@ def write_video(root: Path, name: str = "clip.mp4") -> Path:
     return media
 
 
-def wait_for(manager: ExportManager, export_id: str) -> VideoProjectExportState:
+def wait_for(engine: JobManager, export_id: str) -> VideoProjectExportState:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
-        state = next(s for s in manager.list_exports() if s.id == export_id)
+        state = next(s for s in list_exports(engine=engine) if s.id == export_id)
         if state.status != "running":
             return state
         time.sleep(0.05)
@@ -127,7 +134,7 @@ class OutputNameTests(unittest.TestCase):
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
 class ExportTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.manager = ExportManager()
+        self.engine = JobManager()
         events = patch("dataforge.modules.timeline.export.events.publish")
         notes = patch("dataforge.modules.timeline.export.notifications.record_notification")
         self.published = events.start()
@@ -148,9 +155,12 @@ class ExportTests(unittest.TestCase):
             (root / "clip.txt").write_text("A caption.", encoding="utf-8")
             before = media.read_bytes()
 
-            state = wait_for(self.manager, self.manager.start(root, project, None).id)
+            started = start_export(root, project, None, engine=self.engine)
+            state = wait_for(self.engine, started.id)
 
             self.assertEqual(state.status, "completed", state.error)
+            # Direct runs never enter SQLite job history.
+            self.assertIsNone(get_job_from_store(state.id))
             output = root / "trip.mp4"
             self.assertEqual(state.output_path, str(output))
             self.assertTrue(output.stat().st_size > 0)
@@ -161,7 +171,13 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(recorded.clips, project.clips)
             self.assertFalse((root / "trip.txt").exists())
             self.assertEqual(media.read_bytes(), before)
-            # The export's id lets the toast offer to open what it wrote.
+            # Progress goes to Activity events, never notifications; only completion notifies.
+            self.assertTrue(
+                any(
+                    call.args[0]["type"] == "video_project_export"
+                    for call in self.published.call_args_list
+                )
+            )
             self.notified.assert_called_once_with(
                 *finished_notice(state), source="job", job_id=state.id
             )
@@ -171,7 +187,8 @@ class ExportTests(unittest.TestCase):
             _, project = self.project(root, copy_caption=True)
             (root / "clip.txt").write_text("A caption.", encoding="utf-8")
 
-            state = wait_for(self.manager, self.manager.start(root, project, None).id)
+            started = start_export(root, project, None, engine=self.engine)
+            state = wait_for(self.engine, started.id)
 
             self.assertEqual(state.status, "completed", state.error)
             self.assertEqual((root / "trip.txt").read_text(encoding="utf-8"), "A caption.")
@@ -182,7 +199,8 @@ class ExportTests(unittest.TestCase):
             (root / "clip.txt").write_text("A caption.", encoding="utf-8")
             span = VideoProjectExportSpan(start=0.2, end=0.7)
 
-            state = wait_for(self.manager, self.manager.start(root, project, None, span).id)
+            started = start_export(root, project, None, span, engine=self.engine)
+            state = wait_for(self.engine, started.id)
 
             self.assertEqual(state.status, "completed", state.error)
             output = root / "trip-range.mp4"
@@ -194,20 +212,76 @@ class ExportTests(unittest.TestCase):
         with TempMediaFolder() as root:
             _, project = self.project(root)
 
-            first = wait_for(self.manager, self.manager.start(root, project, None).id)
-            second = wait_for(self.manager, self.manager.start(root, project, None).id)
+            first = wait_for(self.engine, start_export(root, project, None, engine=self.engine).id)
+            second = wait_for(self.engine, start_export(root, project, None, engine=self.engine).id)
 
             self.assertEqual(first.output_name, "trip.mp4")
             self.assertEqual(second.output_name, "trip-2.mp4")
             self.assertTrue(snapshot_path_for(root / "trip-2.mp4").is_file())
 
+    def test_concurrent_exports_have_no_limit_and_reserve_distinct_names(self) -> None:
+        self.assertIsNone(TIMELINE_EXPORT_OPERATION.direct.active)  # type: ignore[union-attr]
+        self.assertIsNone(TIMELINE_EXPORT_OPERATION.direct.per_target)  # type: ignore[union-attr]
+        self.assertEqual(TIMELINE_EXPORT_OPERATION.direct.remembered, MAX_FINISHED_EXPORTS)  # type: ignore[union-attr]
+
+        with TempMediaFolder() as root:
+            _, project = self.project(root)
+            both_entered = threading.Barrier(2, timeout=10)
+
+            def fake_ffmpeg(command, *, on_progress=None, **_kwargs) -> str:
+                if command[-1] == "-":
+                    return "I: -14.0 LUFS\nPeak: -1.0 dBFS"
+                if on_progress is not None:
+                    on_progress(0.5)
+                both_entered.wait()
+                Path(command[-1]).write_bytes(b"mp4")
+                return ""
+
+            with patch("dataforge.modules.timeline.export.run_ffmpeg", fake_ffmpeg):
+                first = start_export(root, project, None, engine=self.engine)
+                second = start_export(root, project, None, engine=self.engine)
+                self.assertEqual(
+                    {first.output_name, second.output_name}, {"trip.mp4", "trip-2.mp4"}
+                )
+                done_first = wait_for(self.engine, first.id)
+                done_second = wait_for(self.engine, second.id)
+
+            self.assertEqual(done_first.status, "completed", done_first.error)
+            self.assertEqual(done_second.status, "completed", done_second.error)
+            # Only the 2 completions notified, never the progress callbacks.
+            self.assertEqual(self.notified.call_count, 2)
+
+    def test_remembered_finished_exports_cap_at_twenty_newest_first(self) -> None:
+        with TempMediaFolder() as root:
+            _, project = self.project(root)
+
+            def instant_ffmpeg(command, **_kwargs) -> str:
+                if command[-1] == "-":
+                    return "I: -14.0 LUFS\nPeak: -1.0 dBFS"
+                Path(command[-1]).write_bytes(b"mp4")
+                return ""
+
+            ids: list[str] = []
+            with patch("dataforge.modules.timeline.export.run_ffmpeg", instant_ffmpeg):
+                for _ in range(MAX_FINISHED_EXPORTS + 3):
+                    started = start_export(root, project, None, engine=self.engine)
+                    finished = wait_for(self.engine, started.id)
+                    self.assertEqual(finished.status, "completed", finished.error)
+                    ids.append(finished.id)
+
+            listed = list_exports(root, engine=self.engine)
+            self.assertEqual(len(listed), MAX_FINISHED_EXPORTS)
+            self.assertEqual(
+                [item.id for item in listed], list(reversed(ids[-MAX_FINISHED_EXPORTS:]))
+            )
+
     def test_the_export_renders_the_project_as_it_was_when_started(self) -> None:
         with TempMediaFolder() as root:
             _, project = self.project(root)
-            state = self.manager.start(root, project, None)
+            state = start_export(root, project, None, engine=self.engine)
             project.clips.clear()
 
-            finished = wait_for(self.manager, state.id)
+            finished = wait_for(self.engine, state.id)
 
             recorded = VideoProject.model_validate_json(
                 snapshot_path_for(Path(finished.output_path)).read_text(encoding="utf-8")
@@ -220,7 +294,7 @@ class ExportTests(unittest.TestCase):
             media.write_bytes(media.read_bytes() + b"\0")
 
             with self.assertRaisesRegex(ValueError, "clip.mp4 is changed"):
-                self.manager.start(root, project, None)
+                start_export(root, project, None, engine=self.engine)
 
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["clip.mp4"])
 
@@ -235,9 +309,10 @@ class ExportTests(unittest.TestCase):
                 raise FfmpegCancelled
 
             with patch("dataforge.modules.timeline.export.run_ffmpeg", wait_for_cancel):
-                state = self.manager.start(root, project, None)
-                self.manager.cancel(state.id)
-                finished = wait_for(self.manager, state.id)
+                state = start_export(root, project, None, engine=self.engine)
+                cancelled = cancel_export(state.id, engine=self.engine)
+                self.assertIsNotNone(cancelled)
+                finished = wait_for(self.engine, state.id)
 
             self.assertEqual(finished.status, "cancelled")
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["clip.mp4"])
@@ -255,11 +330,14 @@ class ExportTests(unittest.TestCase):
                 patch("dataforge.modules.timeline.export.run_ffmpeg", fail),
                 self.assertLogs("dataforge.modules.timeline.export", "WARNING"),
             ):
-                finished = wait_for(self.manager, self.manager.start(root, project, None).id)
+                started = start_export(root, project, None, engine=self.engine)
+                finished = wait_for(self.engine, started.id)
 
             self.assertEqual(finished.status, "failed")
             self.assertIn("encoder exploded", finished.error or "")
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["clip.mp4"])
+            self.notified.assert_called_once()
+            self.assertEqual(self.notified.call_args.args[1], "danger")
 
     def test_a_publish_failure_takes_back_the_snapshot_and_caption(self) -> None:
         with TempMediaFolder() as root:
@@ -273,7 +351,8 @@ class ExportTests(unittest.TestCase):
                 ),
                 self.assertLogs("dataforge.modules.timeline.export", "WARNING"),
             ):
-                finished = wait_for(self.manager, self.manager.start(root, project, None).id)
+                started = start_export(root, project, None, engine=self.engine)
+                finished = wait_for(self.engine, started.id)
 
             self.assertEqual(finished.status, "failed")
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["clip.mp4", "clip.txt"])
@@ -284,9 +363,12 @@ class ExportTests(unittest.TestCase):
             leftover = root / f"old.mp4{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}"
             leftover.write_bytes(b"x")
 
-            wait_for(self.manager, self.manager.start(root, project, None).id)
+            wait_for(self.engine, start_export(root, project, None, engine=self.engine).id)
 
             self.assertFalse(leftover.exists())
+
+    def test_cancel_export_ignores_unknown_and_non_export_runs(self) -> None:
+        self.assertIsNone(cancel_export("no-such-export", engine=self.engine))
 
 
 class SnapshotFollowsItsVideoTests(unittest.TestCase):

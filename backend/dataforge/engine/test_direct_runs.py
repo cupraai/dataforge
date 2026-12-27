@@ -11,6 +11,7 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog
+from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.manager import DirectLimitError, JobManager
 from dataforge.engine.operation import (
     DirectLimits,
@@ -249,6 +250,95 @@ class DirectRunEngineTests(unittest.TestCase):
                 engine.wait(run.id, timeout=5.0)
 
         self.assertEqual(max_in_slot, 1)
+
+    def test_direct_prepared_seeds_details_active_runs_and_clear(self) -> None:
+        catalog = OperationCatalog()
+        started = threading.Event()
+        release = threading.Event()
+
+        def prepare(ctx: RunContext, _scope: Scope, settings: _DirectSettings) -> DirectPrepared:
+            assert isinstance(ctx, DirectRunContext)
+            taken = {
+                run.details.output
+                for run in ctx.active_runs()
+                if isinstance(run.details, _DirectDetails)
+            }
+            name = settings.label if settings.label not in taken else f"{settings.label}-2"
+            return DirectPrepared(
+                payload=name,
+                details=_DirectDetails(output=name, prepared_token="seed"),
+            )
+
+        def run(ctx: RunContext, _scope: Scope, _s: _DirectSettings, prepared: object) -> RunResult:
+            started.set()
+            release.wait(timeout=5.0)
+            updated = _DirectDetails(output=str(prepared), prepared_token="done")
+            if isinstance(ctx, DirectRunContext):
+                ctx.update_details(updated)
+            return RunResult(total=1, processed=1, stats={"success": 1}, details=updated)
+
+        catalog.register(
+            Operation(
+                id="seeded_direct",
+                label="Seeded",
+                settings=_DirectSettings,
+                plan=_empty_plan,
+                prepare=prepare,
+                run=run,
+                verdict=_ok_verdict,
+                direct=DirectLimits(active=None, per_target=None, remembered=20),
+            )
+        )
+        engine = JobManager(catalog=catalog)
+
+        with TempMediaFolder() as root:
+            r1 = engine.start_direct("seeded_direct", root, _DirectSettings(label="clip"))
+            self.assertEqual(r1.details, _DirectDetails(output="clip", prepared_token="seed"))
+            self.assertTrue(started.wait(timeout=5.0))
+
+            # Second concurrent run sees r1 via active_runs() and allocates a distinct name.
+            r2 = engine.start_direct("seeded_direct", root, _DirectSettings(label="clip"))
+            self.assertEqual(r2.details, _DirectDetails(output="clip-2", prepared_token="seed"))
+
+            release.set()
+            engine.wait(r1.id, timeout=5.0)
+            engine.wait(r2.id, timeout=5.0)
+            self.assertEqual(len(engine.list_direct("seeded_direct", folder=root)), 2)
+
+            engine.clear_direct_runs()
+            self.assertEqual(engine.list_direct("seeded_direct"), [])
+
+    def test_trim_remembered_keeps_all_runs_below_limit_and_trims_oldest_above(self) -> None:
+        catalog = OperationCatalog()
+
+        def instant(_ctx: RunContext, _scope: Scope, _s: _DirectSettings, _p: object) -> RunResult:
+            return RunResult(total=1, processed=1, stats={"success": 1})
+
+        catalog.register(
+            Operation(
+                id="remember_five",
+                label="Remember five",
+                settings=_DirectSettings,
+                plan=_empty_plan,
+                run=instant,
+                verdict=_ok_verdict,
+                direct=DirectLimits(active=None, per_target=None, remembered=5),
+            )
+        )
+        engine = JobManager(catalog=catalog)
+
+        with TempMediaFolder() as root:
+            ids: list[str] = []
+            for count in range(1, 8):
+                run = engine.start_direct("remember_five", root, _DirectSettings())
+                engine.wait(run.id, timeout=5.0)
+                ids.append(run.id)
+                listed = engine.list_direct("remember_five", folder=root)
+                expected_count = min(count, 5)
+                self.assertEqual(len(listed), expected_count)
+                self.assertEqual(
+                    [item.id for item in listed], list(reversed(ids[-expected_count:]))
+                )
 
 
 if __name__ == "__main__":

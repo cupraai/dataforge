@@ -22,11 +22,12 @@ from PIL import Image
 
 from dataforge.app.api.router import router
 from dataforge.assets.probe.video import StreamColor
+from dataforge.engine.manager import JobManager
 from dataforge.modules.editing.audio_effects import audio_proxy, eq_filters
 from dataforge.modules.editing.wire import AudioEffects, ColorAdjust
 from dataforge.modules.timeline.compatible_copy import make_compatible_copy
 from dataforge.modules.timeline.constants import VIDEO_PROJECT_MAX_CHECKPOINTS
-from dataforge.modules.timeline.export import ExportManager
+from dataforge.modules.timeline.export import list_exports, start_export
 from dataforge.modules.timeline.project import probe_source_file, source_from_info
 from dataforge.modules.timeline.render import build_frame, build_mix_measure, build_render
 from dataforge.modules.timeline.versions import (
@@ -194,10 +195,10 @@ def placement_project(root: Path) -> VideoProject:
 EXPECTED = [RED] * 24 + [BLUE, RED, GREEN, YELLOW]
 
 
-def wait_for(manager: ExportManager, export_id: str) -> VideoProjectExportState:
+def wait_for(engine: JobManager, export_id: str) -> VideoProjectExportState:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        state = next(s for s in manager.list_exports() if s.id == export_id)
+        state = next(s for s in list_exports(engine=engine) if s.id == export_id)
         if state.status != "running":
             return state
         time.sleep(0.05)
@@ -242,9 +243,9 @@ class FramePlacementTests(unittest.TestCase):
     def test_a_1080p_24_fps_export_places_every_frame_where_the_timeline_does(self) -> None:
         with TempMediaFolder() as root:
             edit = placement_project(root)
-            manager = ExportManager()
-            started = manager.start(root, edit, None)
-            state = wait_for(manager, started.id)
+            engine = JobManager()
+            started = start_export(root, edit, None, engine=engine)
+            state = wait_for(engine, started.id)
             self.assertEqual(state.status, "completed", state.error)
 
             video = Path(state.output_path)
@@ -399,8 +400,8 @@ class AudioProtectionTests(unittest.TestCase):
             edit = edit.model_copy(
                 update={"export": VideoProjectExportSettings(audio_level="normalize")}
             )
-            manager = ExportManager()
-            state = wait_for(manager, manager.start(root, edit, None).id)
+            engine = JobManager()
+            state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
             self.assertEqual(state.status, "completed", state.error)
             assert state.loudness_lufs is not None and state.true_peak_db is not None
             self.assertAlmostEqual(state.loudness_lufs, VIDEO_PROJECT_LOUDNESS_TARGET_LUFS, delta=1)
@@ -482,8 +483,8 @@ class SoundEffectTests(unittest.TestCase):
         )
 
     def export(self, root: Path, edit: VideoProject) -> Path:
-        manager = ExportManager()
-        state = wait_for(manager, manager.start(root, edit, None).id)
+        engine = JobManager()
+        state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
         self.assertEqual(state.status, "completed", state.error)
         return Path(state.output_path)
 
@@ -658,8 +659,8 @@ class SaveAndReopenTests(unittest.TestCase):
     def test_the_representative_project_exports_at_1080p_24(self) -> None:
         with TempMediaFolder() as root:
             edit = self.representative(root)
-            manager = ExportManager()
-            state = wait_for(manager, manager.start(root, edit, None).id)
+            engine = JobManager()
+            state = wait_for(engine, start_export(root, edit, None, engine=engine).id)
             self.assertEqual(state.status, "completed", state.error)
             frames = frames_of(Path(state.output_path))
             self.assertEqual(len(frames), 72)
