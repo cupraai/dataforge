@@ -11,6 +11,7 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.app.catalog import OperationCatalog
+from dataforge.assets.changes import Changes
 from dataforge.engine.direct import DirectPrepared, DirectRunContext
 from dataforge.engine.manager import DirectLimitError, JobManager
 from dataforge.engine.operation import (
@@ -25,6 +26,7 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.wire import OperationPlan
+from dataforge.platform.compute import InlineComputePool
 from testing_fixtures import TempMediaFolder, write_media
 
 
@@ -339,6 +341,145 @@ class DirectRunEngineTests(unittest.TestCase):
                 self.assertEqual(
                     [item.id for item in listed], list(reversed(ids[-expected_count:]))
                 )
+
+    def test_wait_with_zero_remembered_and_run_and_wait_never_raise_key_error(self) -> None:
+        catalog = OperationCatalog()
+
+        def instant(
+            _ctx: RunContext, _scope: Scope, settings: _DirectSettings, _p: object
+        ) -> RunResult:
+            if settings.fail:
+                raise _CustomFailure(f"boom:{settings.label}")
+            return RunResult(
+                total=1,
+                processed=1,
+                stats={"success": 1},
+                details=_DirectDetails(output=settings.label, prepared_token="ok"),
+            )
+
+        catalog.register(
+            Operation(
+                id="ephemeral_direct",
+                label="Ephemeral",
+                settings=_DirectSettings,
+                plan=_empty_plan,
+                run=instant,
+                verdict=_ok_verdict,
+                direct=DirectLimits(active=None, per_target=None, remembered=0),
+            )
+        )
+        engine = JobManager(catalog=catalog)
+
+        with TempMediaFolder() as root:
+            # Start a burst and wait only after threads have already finished and trimmed.
+            runs = [
+                (i, engine.start_direct("ephemeral_direct", root, _DirectSettings(label=f"r-{i}")))
+                for i in range(20)
+            ]
+            time.sleep(0.05)
+            for i, run in runs:
+                result = engine.wait(run.id, timeout=5.0)
+                assert isinstance(result.details, _DirectDetails)
+                self.assertEqual(result.details.output, f"r-{i}")
+            self.assertEqual(engine.list_direct("ephemeral_direct"), [])
+
+            # Atomic run_and_wait also works with remembered=0 and re-raises failures.
+            atomic = engine.run_and_wait(
+                "ephemeral_direct", root, _DirectSettings(label="atomic"), timeout=5.0
+            )
+            assert isinstance(atomic.details, _DirectDetails)
+            self.assertEqual(atomic.details.output, "atomic")
+            with self.assertRaisesRegex(_CustomFailure, "boom:bad"):
+                engine.run_and_wait(
+                    "ephemeral_direct", root, _DirectSettings(label="bad", fail=True), timeout=5.0
+                )
+            self.assertEqual(engine.list_direct("ephemeral_direct"), [])
+
+    def test_cancel_target_cancels_active_and_slot_waiting_direct_runs(self) -> None:
+        catalog = OperationCatalog()
+        first_entered = threading.Event()
+        ran_targets: list[str] = []
+
+        def run(ctx: RunContext, scope: Scope, _s: _DirectSettings, _p: object) -> RunResult:
+            name = scope.files[0].name if scope.files else scope.folder.name
+            ran_targets.append(name)
+            first_entered.set()
+            while not ctx.should_cancel():
+                time.sleep(0.01)
+            return RunResult(total=1, processed=0, stats={"cancelled": 1})
+
+        catalog.register(
+            Operation(
+                id="slotted_edit",
+                label="Slotted edit",
+                settings=_DirectSettings,
+                plan=_empty_plan,
+                run=run,
+                verdict=_ok_verdict,
+                slot="comfy",
+                direct=DirectLimits(active=4, per_target=1, remembered=5),
+            )
+        )
+        engine = JobManager(catalog=catalog)
+
+        with TempMediaFolder() as root:
+            a = write_media(root, "a.png")
+            b = write_media(root, "b.png")
+
+            r1 = engine.start_direct("slotted_edit", a, _DirectSettings())
+            self.assertTrue(first_entered.wait(timeout=5.0))
+            # Second run waits queued on the single comfy slot.
+            r2 = engine.start_direct("slotted_edit", b, _DirectSettings())
+            self.assertEqual(engine.get(r2.id).status, "queued")  # type: ignore[union-attr]
+
+            # Filtering by another operation id does not cancel r2.
+            self.assertEqual(engine.cancel_target(b, operation_id="other_op"), 0)
+            self.assertEqual(engine.cancel_target(b), 1)
+            self.assertEqual(engine.get(r2.id).status, "cancelled")  # type: ignore[union-attr]
+            engine.wait(r2.id, timeout=5.0)
+            self.assertNotIn("b.png", ran_targets)
+
+            # Active running target cancels cleanly and reports 0 once finished.
+            self.assertEqual(engine.cancel_target(a, operation_id="slotted_edit"), 1)
+            engine.wait(r1.id, timeout=5.0)
+            self.assertEqual(engine.get(r1.id).status, "cancelled")  # type: ignore[union-attr]
+            self.assertEqual(engine.cancel_target(a), 0)
+
+    def test_direct_run_context_receives_live_changes_and_compute(self) -> None:
+        catalog = OperationCatalog()
+        seen: dict[str, tuple[object, object]] = {}
+
+        def prepare(ctx: RunContext, _scope: Scope, _s: _DirectSettings) -> None:
+            seen["prepare"] = (ctx.changes, ctx.compute)
+
+        def run(ctx: RunContext, _scope: Scope, _s: _DirectSettings, _p: object) -> RunResult:
+            seen["run"] = (ctx.changes, ctx.compute)
+            return RunResult(total=1, processed=1, stats={"success": 1})
+
+        catalog.register(
+            Operation(
+                id="service_probe",
+                label="Service probe",
+                settings=_DirectSettings,
+                plan=_empty_plan,
+                prepare=prepare,
+                run=run,
+                verdict=_ok_verdict,
+                direct=DirectLimits(active=2, per_target=1, remembered=5),
+            )
+        )
+        changes = Changes()
+        compute = InlineComputePool()
+        engine = JobManager(catalog=catalog, changes=changes, compute=compute)
+
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            engine.run_and_wait("service_probe", media, _DirectSettings(), timeout=5.0)
+
+        self.assertIs(seen["prepare"][0], changes)
+        self.assertIs(seen["prepare"][1], compute)
+        self.assertIs(seen["run"][0], changes)
+        self.assertIs(seen["run"][1], compute)
 
 
 if __name__ == "__main__":

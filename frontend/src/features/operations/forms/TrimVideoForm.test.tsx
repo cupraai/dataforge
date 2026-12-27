@@ -118,6 +118,7 @@ const DEFAULT_CATALOG: OperationCatalogResponse = {
       step_eligible: true,
       step_last: false,
       has_sample: false,
+      sample_mode: "none",
     },
   ],
 };
@@ -217,6 +218,7 @@ describe("trim_video pilot in JobSheet and catalog integration", () => {
             step_eligible: true,
             step_last: false,
             has_sample: false,
+            sample_mode: "none",
           },
         ],
       },

@@ -118,6 +118,10 @@ class Job:
     paths: list[str] | None = None
     #: What the model was sent, which can differ from the choice in ``settings``.
     thinking: str | None = None
+    #: Warning from ``Operation.verdict``; derived from outcome rules when ``None``.
+    warning: str | None = None
+    #: Whether ``Operation.verdict`` lets the next queued job start; derived when ``None``.
+    lets_next_start: bool | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, object]) -> Job:
@@ -160,8 +164,36 @@ class Job:
             return None
         return op.verdict(self.stats, self.generates).error
 
+    def derived_warning(self, catalog: Catalog | None = None) -> str | None:
+        if self.status != "completed":
+            return None
+        if self.warning:
+            return self.warning
+        resolved = catalog if catalog is not None else maybe_default_catalog()
+        if resolved is None:
+            return None
+        op = resolved.maybe_get(self.job_type)
+        if op is None:
+            return None
+        verdict = op.verdict(self.stats, self.generates)
+        return verdict.warning if verdict.status == "completed" else None
+
+    def derived_lets_next_start(self, catalog: Catalog | None = None) -> bool | None:
+        if self.lets_next_start is not None:
+            return self.lets_next_start
+        if self.status != "completed":
+            return False
+        resolved = catalog if catalog is not None else maybe_default_catalog()
+        if resolved is None:
+            return None
+        op = resolved.maybe_get(self.job_type)
+        if op is None:
+            return None
+        verdict = op.verdict(self.stats, self.generates)
+        return verdict.status == "completed" and verdict.lets_next_start
+
     def to_summary_dict(self, *, catalog: Catalog | None = None) -> dict[str, object]:
-        return {
+        summary: dict[str, object] = {
             "id": self.id,
             "folder": self.folder,
             "folder_name": path_leaf_name(self.folder),
@@ -173,6 +205,7 @@ class Job:
             "current_name": self.current_name,
             "stats": self.stats,
             "error": self.derived_error(catalog),
+            "warning": self.derived_warning(catalog),
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -184,6 +217,10 @@ class Job:
             "settings": self.settings,
             "thinking": self.thinking,
         }
+        lets_next = self.derived_lets_next_start(catalog)
+        if lets_next is not None:
+            summary["finished_cleanly"] = lets_next
+        return summary
 
     def to_dict(self, *, catalog: Catalog | None = None) -> dict[str, object]:
         return {
@@ -206,6 +243,7 @@ class Job:
             stats=dict(self.stats),
             results=list(self.results),
             error=self.derived_error(catalog),
+            warning=self.derived_warning(catalog),
             created_at=self.created_at,
             started_at=self.started_at,
             finished_at=self.finished_at,

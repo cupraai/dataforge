@@ -62,10 +62,10 @@ def _load_backend() -> tuple[dict[str, Any], Any]:
 
     extra_models: list[Any] = list(contract.EXTRA_WIRE_MODELS)
     if hasattr(contract, "operation_catalog_type_maps"):
-        _ids, settings_models, remembered_models, step_models = (
+        _ids, settings_models, remembered_models, step_models, sample_models = (
             contract.operation_catalog_type_maps()
         )
-        for mapping in (settings_models, remembered_models, step_models):
+        for mapping in (settings_models, remembered_models, step_models, sample_models):
             for model in mapping.values():
                 if model is not None and model not in extra_models:
                     extra_models.append(model)
@@ -934,10 +934,12 @@ def render_parity_cases() -> str:
 
 
 def _render_operation_maps(contract: Any) -> list[str]:
-    """Emit catalog-derived TS maps: OperationSettings, RememberedSettings, and StepSettings."""
+    """Emit catalog-derived TS maps for settings, remembered, step, and sample payloads."""
     if not hasattr(contract, "operation_catalog_type_maps"):
         return []
-    ids, settings_models, remembered_models, step_models = contract.operation_catalog_type_maps()
+    ids, settings_models, remembered_models, step_models, sample_models = (
+        contract.operation_catalog_type_maps()
+    )
     if not ids:
         return []
 
@@ -954,6 +956,7 @@ def _render_operation_maps(contract: Any) -> list[str]:
         render_map("OperationSettings", settings_models, "Record<string, never>"),
         render_map("RememberedSettings", remembered_models, "Record<string, never>"),
         render_map("StepSettings", step_models, "never"),
+        render_map("OperationSampleResponse", sample_models, "never"),
     ]
 
 

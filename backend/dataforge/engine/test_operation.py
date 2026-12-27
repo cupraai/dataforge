@@ -11,13 +11,22 @@ from dataforge.assets.edit_state import backup_path_for
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import (
     FolderFile,
+    Operation,
+    PlanContext,
     PlanOutcome,
+    PlanPresetInfo,
+    PlanServices,
     RunContext,
+    RunResult,
+    RunStats,
     Scope,
+    Verdict,
     build_plan,
+    caption_stem_key,
     per_file,
 )
 from dataforge.engine.runner import FileOutcome
+from dataforge.engine.wire import OperationPlan
 from dataforge.platform.settings import effective_settings
 from testing_fixtures import TempMediaFolder, write_media, write_mp4_video, write_wav
 
@@ -63,6 +72,131 @@ class BuildPlanTests(unittest.TestCase):
         self.assertEqual([entry.key for entry in plan.legend], ["write", "audio"])
         self.assertEqual(plan.legend[1].count, 1)
         self.assertEqual(plan.files[1].effect, "audio")
+
+    def test_shared_stem_emits_per_file_ticks_and_deduplicates_counts(self) -> None:
+        items = [
+            FolderFile("shared.png", Path("/f/shared.png"), "image", 1.0, 1, 10),
+            FolderFile("SHARED.jpg", Path("/f/SHARED.jpg"), "image", 1.0, 1, 10),
+            FolderFile("alone.png", Path("/f/alone.png"), "image", 1.0, 1, 10),
+            FolderFile("tone.wav", Path("/f/tone.wav"), "audio", 1.0, 1, 10),
+        ]
+        outcomes = (
+            PlanOutcome(key="write", tone="run", label="Write", active=True),
+            PlanOutcome(key="keep", tone="dim", label="Keep"),
+        )
+        deduped = build_plan(items, outcomes, lambda _item: "write", shared_stem=True)
+        self.assertEqual(len(deduped.files), 4)
+        self.assertEqual(
+            [(f.name, f.effect) for f in deduped.files],
+            [
+                ("shared.png", "write"),
+                ("SHARED.jpg", "write"),
+                ("alone.png", "write"),
+                ("tone.wav", "audio"),
+            ],
+        )
+        self.assertEqual(deduped.action_count, 2)
+        self.assertEqual(
+            {e.key: e.count for e in deduped.legend}, {"write": 2, "keep": 0, "audio": 1}
+        )
+
+        per_file_legend = build_plan(
+            items,
+            outcomes,
+            lambda _item: "write",
+            shared_stem=True,
+            deduplicate_legend=False,
+        )
+        self.assertEqual(len(per_file_legend.files), 4)
+        self.assertEqual(per_file_legend.action_count, 2)
+        self.assertEqual(
+            {e.key: e.count for e in per_file_legend.legend}, {"write": 3, "keep": 0, "audio": 1}
+        )
+
+        # Returning None from count_by counts an item individually without colliding.
+        selective = build_plan(
+            items[:3],
+            outcomes,
+            lambda _item: "write",
+            count_by=lambda item: None if item.name == "SHARED.jpg" else caption_stem_key(item),
+        )
+        self.assertEqual(selective.action_count, 3)
+
+        with self.assertRaises(ValueError):
+            build_plan(
+                items,
+                outcomes,
+                lambda _item: "write",
+                shared_stem=True,
+                count_by=caption_stem_key,
+            )
+
+
+class OperationContractTests(unittest.TestCase):
+    def test_plan_services_helpers_and_sample_mode_invariants(self) -> None:
+        preset = PlanPresetInfo(
+            name="upscale",
+            generates=False,
+            source_kind="image",
+            accepts_prompt=True,
+            accepts_loras=False,
+            custom_input_kinds={"strength": "number"},
+        )
+        services = PlanServices(
+            vision="ready",
+            comfy="offline",
+            comfy_presets={"upscale": preset},
+            watermark_image_ready=True,
+        )
+        self.assertEqual(services.state("vision"), "ready")
+        self.assertTrue(services.is_ready("vision"))
+        self.assertEqual(services.state("comfy"), "offline")
+        self.assertFalse(services.is_ready("comfy"))
+        self.assertEqual(services.comfy_presets["upscale"], preset)
+        self.assertTrue(services.watermark_image_ready)
+
+        def noop_plan(_ctx: PlanContext, _scope: Scope, _s: _EmptySettings) -> OperationPlan:
+            return OperationPlan()
+
+        def noop_run(_ctx: RunContext, _scope: Scope, _s: _EmptySettings, _p: object) -> RunResult:
+            return RunResult()
+
+        def ok_verdict(_stats: RunStats, _gen: bool) -> Verdict:
+            return Verdict(status="completed")
+
+        op_with_sample = Operation(
+            id="demo_sample",
+            label="Demo",
+            settings=_EmptySettings,
+            plan=noop_plan,
+            run=noop_run,
+            verdict=ok_verdict,
+            sample=lambda _c, _sc, _s: _EmptySettings(),
+            sample_response=_EmptySettings,
+        )
+        self.assertEqual(op_with_sample.sample_mode, "manual")
+
+        with self.assertRaises(ValueError):
+            Operation(
+                id="bad_mode",
+                label="Bad",
+                settings=_EmptySettings,
+                plan=noop_plan,
+                run=noop_run,
+                verdict=ok_verdict,
+                sample_mode="preview",
+            )
+
+        with self.assertRaises(ValueError):
+            Operation(
+                id="bad_response",
+                label="Bad",
+                settings=_EmptySettings,
+                plan=noop_plan,
+                run=noop_run,
+                verdict=ok_verdict,
+                sample_response=_EmptySettings,
+            )
 
 
 class ScanFolderViewTests(unittest.TestCase):

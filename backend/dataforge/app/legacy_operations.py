@@ -31,8 +31,8 @@ from dataforge.engine.operation import (
     UndoRecords,
     Verdict,
 )
-from dataforge.engine.outcome import OutcomeRules, finished_cleanly
-from dataforge.engine.wire import JobType, OperationPlan, ServiceNeed, UndoKind
+from dataforge.engine.outcome import OutcomeRules, finished_cleanly, warning_message
+from dataforge.engine.wire import JobType, OperationPlan, SampleMode, ServiceNeed, UndoKind
 from dataforge.library.operations.batch_rename import (
     OUTCOME_RULES as BATCH_RENAME_OUTCOME_RULES,
 )
@@ -112,6 +112,7 @@ from dataforge.modules.captions.wire import (
     AutoCaptionJobSettings,
     BackupCaptionsJobSettings,
     EditCaptionsJobSettings,
+    EditCaptionsPreviewResponse,
     EditCaptionsRunSettings,
     ReplaceCaptionsJobSettings,
     ReplaceCaptionsRunSettings,
@@ -600,14 +601,18 @@ def _edit_captions_sample(
     )
 
 
-def _legacy_params(ctx: RunContext, scope: Scope, settings: BaseModel) -> dict[str, object]:
-    if ctx.legacy_params is not None:
-        return dict(ctx.legacy_params)
-    params: dict[str, object] = {
-        **settings.model_dump(),
-        "selected_paths": scope.files,
-    }
-    if scope.as_step:
+def _legacy_params(
+    job_type: JobType, ctx: RunContext, scope: Scope, settings: BaseModel
+) -> dict[str, object]:
+    params: dict[str, object] = (
+        dict(ctx.legacy_params)
+        if ctx.legacy_params is not None
+        else {
+            **settings.model_dump(),
+            "selected_paths": scope.files,
+        }
+    )
+    if scope.as_step and job_type == "comfy_run":
         params.setdefault("edits_only", True)
     return params
 
@@ -623,6 +628,8 @@ def adapt_legacy_operation[S: BaseModel](
     undo_kind: UndoKind = "none",
     needs: ServiceNeed | None = None,
     sample: Callable[[RunContext, Scope, S], BaseModel] | None = None,
+    sample_response: type[BaseModel] | None = None,
+    sample_mode: SampleMode = "none",
 ) -> Operation[S]:
     """Wrap one legacy ``JobSpec`` as an :class:`Operation` (temporary bridge until T3.9)."""
     initial_spec = LEGACY_SPECS[job_type]
@@ -633,11 +640,11 @@ def adapt_legacy_operation[S: BaseModel](
 
     def prepare(ctx: RunContext, scope: Scope, typed: S) -> None:
         spec = LEGACY_SPECS[job_type]
-        spec.validate(scope.folder, **_legacy_params(ctx, scope, typed))
+        spec.validate(scope.folder, **_legacy_params(job_type, ctx, scope, typed))
 
     def run(ctx: RunContext, scope: Scope, typed: S, _prepared: object) -> RunResult:
         spec = LEGACY_SPECS[job_type]
-        params = _legacy_params(ctx, scope, typed)
+        params = _legacy_params(job_type, ctx, scope, typed)
 
         def record_undo(undo_item: CaptionUndo) -> None:
             ctx.undo_journal(undo_record(undo_item))
@@ -664,8 +671,10 @@ def adapt_legacy_operation[S: BaseModel](
         error = spec.failure(stats, generates)
         if error is not None:
             return Verdict(status="failed", error=error, lets_next_start=False)
-        clean = finished_cleanly(job_type, "completed", stats, rules={job_type: rules})
-        return Verdict(status="completed", lets_next_start=clean)
+        rule_map: dict[str, OutcomeRules] = {job_type: rules}
+        clean = finished_cleanly(job_type, "completed", stats, rules=rule_map)
+        warning = warning_message(job_type, "completed", stats, rules=rule_map)
+        return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
     def instruction_files(typed: S) -> frozenset[str]:
         spec = LEGACY_SPECS[job_type]
@@ -699,6 +708,8 @@ def adapt_legacy_operation[S: BaseModel](
         run=run,
         verdict=verdict,
         sample=sample,
+        sample_response=sample_response,
+        sample_mode=sample_mode,
         memory=memory,
         step_settings=step_settings,
         step_last=step_last,
@@ -752,6 +763,8 @@ def build_legacy_operations() -> tuple[Operation[Any], ...]:
             undo_kind="undo",
             needs="vision",
             sample=_edit_captions_sample,
+            sample_response=EditCaptionsPreviewResponse,
+            sample_mode="manual",
         ),
         adapt_legacy_operation(
             "check_caption_rules",

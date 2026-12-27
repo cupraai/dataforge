@@ -229,8 +229,9 @@ def operation_catalog_type_maps() -> tuple[
     dict[str, type[BaseModel]],
     dict[str, type[BaseModel] | None],
     dict[str, type[BaseModel] | None],
+    dict[str, type[BaseModel] | None],
 ]:
-    """Return ``(ids, settings_models, remembered_models, step_models)`` for TS map generation."""
+    """Return ``(ids, settings, remembered, step, sample)`` model maps for TS generation."""
     ops = get_default_catalog().queued_operations()
     ids = tuple(op.id for op in ops)
     settings_models: dict[str, type[BaseModel]] = {op.id: op.settings for op in ops}
@@ -238,7 +239,8 @@ def operation_catalog_type_maps() -> tuple[
         op.id: (op.memory.response if op.memory is not None else None) for op in ops
     }
     step_models: dict[str, type[BaseModel] | None] = {op.id: op.step_settings for op in ops}
-    return ids, settings_models, remembered_models, step_models
+    sample_models: dict[str, type[BaseModel] | None] = {op.id: op.sample_response for op in ops}
+    return ids, settings_models, remembered_models, step_models, sample_models
 
 
 #: Runtime-checked on the client. Only unvalidated arrivals belong here; event frames are pushed.

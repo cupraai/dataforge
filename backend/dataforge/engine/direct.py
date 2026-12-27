@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.model import ACTIVE_STATUSES, DirectLimitError, copy_run, utc_now
 from dataforge.engine.operation import (
@@ -26,9 +27,13 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.resources import ResourcePool
 from dataforge.engine.runner import ProgressCallback
+from dataforge.platform.compute import ComputeExecutor, get_compute_pool
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.revisions import next_revision
 from dataforge.platform.settings import effective_settings
+
+#: Caps finished runs kept solely so an in-flight ``wait(run_id)`` never misses a trimmed run.
+_MAX_EVICTED_AWAITABLE = 512
 
 
 def _noop_undo(_record: dict[str, object]) -> None:
@@ -73,18 +78,29 @@ class _DirectRunState:
     done_event: threading.Event
     result: RunResult | None = None
     exception: BaseException | None = None
+    awaited: bool = False
 
 
 class DirectRunRegistry:
     """Tracks direct runs (exports, generative fills, etc.) with per-op/per-target limits."""
 
-    def __init__(self, resources: ResourcePool) -> None:
+    def __init__(
+        self,
+        resources: ResourcePool,
+        *,
+        changes_provider: Callable[[], Changes] | None = None,
+        compute_provider: Callable[[], ComputeExecutor] | None = None,
+    ) -> None:
         self._resources = resources
+        self._changes_provider = changes_provider or current_changes
+        self._compute_provider = compute_provider or get_compute_pool
         #: Serializes ``start()`` prepare-and-register so filename/limit checks are atomic;
         #: lock order is strictly ``_start_lock`` -> ``_lock``.
         self._start_lock = threading.Lock()
         self._lock = threading.Lock()
         self._runs: OrderedDict[str, _DirectRunState] = OrderedDict()
+        #: Finished unawaited runs trimmed from ``_runs`` so ``wait(run_id)`` never raises KeyError.
+        self._evicted_for_wait: OrderedDict[str, _DirectRunState] = OrderedDict()
 
     def _active_runs(self, operation_id: str) -> list[Run]:
         with self._lock:
@@ -107,8 +123,8 @@ class DirectRunRegistry:
     ) -> DirectRunContext:
         return DirectRunContext(
             run_id=run_id,
-            changes=None,
-            compute=None,
+            changes=self._changes_provider(),
+            compute=self._compute_provider(),
             settings=effective_settings(),
             should_cancel=cancel_event.is_set,
             on_progress=on_progress,
@@ -121,15 +137,14 @@ class DirectRunRegistry:
             update_details=update_details,
         )
 
-    def start(
+    def _start_state(
         self,
         op: Operation[Any],
         target: Path,
         settings: BaseModel,
         *,
         tab: str | None = None,
-    ) -> Run:
-        """Start an isolated direct run after synchronous ``prepare`` and limit checks."""
+    ) -> tuple[Run, _DirectRunState]:
         limits = op.direct or DirectLimits()
         resolved_target = resolve_path(target.expanduser())
         target_key = os.path.normcase(str(resolved_target))
@@ -197,19 +212,52 @@ class DirectRunRegistry:
             daemon=True,
         )
         thread.start()
+        return snapshot, state
+
+    def start(
+        self,
+        op: Operation[Any],
+        target: Path,
+        settings: BaseModel,
+        *,
+        tab: str | None = None,
+    ) -> Run:
+        """Start an isolated direct run after synchronous ``prepare`` and limit checks."""
+        snapshot, _state = self._start_state(op, target, settings, tab=tab)
         return snapshot
+
+    def _wait_state(
+        self, state: _DirectRunState, run_id: str, *, timeout: float | None = None
+    ) -> RunResult:
+        if not state.done_event.wait(timeout):
+            raise TimeoutError(f"Direct run {run_id} did not finish in time")
+        with self._lock:
+            state.awaited = True
+            self._evicted_for_wait.pop(run_id, None)
+        if state.exception is not None:
+            raise state.exception
+        return state.result if state.result is not None else RunResult()
+
+    def run_and_wait(
+        self,
+        op: Operation[Any],
+        target: Path,
+        settings: BaseModel,
+        *,
+        tab: str | None = None,
+        timeout: float | None = None,
+    ) -> RunResult:
+        """Start a direct run and wait atomically, immune to remembered-limit eviction."""
+        snapshot, state = self._start_state(op, target, settings, tab=tab)
+        return self._wait_state(state, snapshot.id, timeout=timeout)
 
     def wait(self, run_id: str, *, timeout: float | None = None) -> RunResult:
         """Block until ``run_id`` completes; re-raises its original exception on failure."""
         with self._lock:
-            state = self._runs.get(run_id)
+            state = self._runs.get(run_id) or self._evicted_for_wait.get(run_id)
         if state is None:
             raise KeyError(f"Unknown direct run: {run_id}")
-        if not state.done_event.wait(timeout):
-            raise TimeoutError(f"Direct run {run_id} did not finish in time")
-        if state.exception is not None:
-            raise state.exception
-        return state.result if state.result is not None else RunResult()
+        return self._wait_state(state, run_id, timeout=timeout)
 
     def list_runs(self, operation_id: str, folder: Path | str | None = None) -> list[Run]:
         """List active and remembered direct runs for ``operation_id``, newest first."""
@@ -239,13 +287,36 @@ class DirectRunRegistry:
             state = self._runs.get(run_id)
             if state is None:
                 return None
-            state.cancel_event.set()
-            if state.run.status == "queued":
-                state.run.status = "cancelled"
-                state.run.finished_at = utc_now()
-                state.run.revision = next_revision()
-                self._trim_remembered_unlocked(state.run.operation, state.limits.remembered)
+            self._cancel_state_unlocked(state)
             return copy_run(state.run)
+
+    def cancel_target(
+        self,
+        target: str | Path,
+        *,
+        operation_id: str | None = None,
+    ) -> int:
+        """Cancel all active or slot-waiting direct runs targeting ``target``."""
+        target_key = os.path.normcase(str(resolve_path(Path(target).expanduser())))
+        with self._lock:
+            matches = [
+                state
+                for state in list(self._runs.values())
+                if state.target_key == target_key
+                and state.run.status in ACTIVE_STATUSES
+                and (operation_id is None or state.run.operation == operation_id)
+            ]
+            for state in matches:
+                self._cancel_state_unlocked(state)
+            return len(matches)
+
+    def _cancel_state_unlocked(self, state: _DirectRunState) -> None:
+        state.cancel_event.set()
+        if state.run.status == "queued":
+            state.run.status = "cancelled"
+            state.run.finished_at = state.run.finished_at or utc_now()
+            state.run.revision = next_revision()
+            self._trim_remembered_unlocked(state.run.operation, state.limits.remembered)
 
     def clear(self) -> None:
         """Cancel any active direct runs and drop remembered entries (used by tests)."""
@@ -254,6 +325,7 @@ class DirectRunRegistry:
                 if state.run.status in ACTIVE_STATUSES:
                     state.cancel_event.set()
             self._runs.clear()
+            self._evicted_for_wait.clear()
 
     def _enforce_limits_unlocked(
         self, operation_id: str, target_key: str, limits: DirectLimits
@@ -282,7 +354,12 @@ class DirectRunRegistry:
         if excess <= 0:
             return
         for run_id in finished_ids[:excess]:
-            self._runs.pop(run_id, None)
+            state = self._runs.pop(run_id, None)
+            if state is not None and not state.awaited:
+                self._evicted_for_wait[run_id] = state
+                self._evicted_for_wait.move_to_end(run_id)
+                while len(self._evicted_for_wait) > _MAX_EVICTED_AWAITABLE:
+                    self._evicted_for_wait.popitem(last=False)
 
     def _execute(
         self,
@@ -301,10 +378,11 @@ class DirectRunRegistry:
             with slot:
                 with self._lock:
                     if cancel_event.is_set():
-                        state.run.status = "cancelled"
-                        state.run.finished_at = utc_now()
-                        state.run.revision = next_revision()
-                        self._trim_remembered_unlocked(op.id, limits.remembered)
+                        if state.run.status != "cancelled":
+                            state.run.status = "cancelled"
+                            state.run.finished_at = state.run.finished_at or utc_now()
+                            state.run.revision = next_revision()
+                            self._trim_remembered_unlocked(op.id, limits.remembered)
                         return
                     state.run.status = "running"
                     state.run.started_at = state.run.started_at or utc_now()

@@ -191,5 +191,8 @@ def _is_animated_file(path: Path) -> bool:
 
 
 def job_response(job) -> JobResponse:
-    rules = get_default_catalog().outcome_rules()
-    return job_outcome.job_response(job.to_summary_dict(), rules=rules)
+    catalog = get_default_catalog()
+    return job_outcome.job_response(
+        job.to_summary_dict(catalog=catalog),
+        rules=catalog.outcome_rules(),
+    )

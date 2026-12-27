@@ -14,15 +14,27 @@ from dataforge.engine.operation import Catalog
 
 def lets_queue_go_on(job: Job, catalog: Catalog) -> bool:
     rules = catalog.outcome_rules()
-    if job_outcome.finished_cleanly(job.job_type, job.status, job.stats, rules=rules):
-        return True
+    op = catalog.maybe_get(job.job_type)
+    if job.status == "completed":
+        effective = job_outcome.effective_status(job.job_type, job.status, job.stats, rules=rules)
+        if effective == "completed":
+            if job.lets_next_start is not None:
+                clean = job.lets_next_start
+            elif op is not None:
+                verdict = op.verdict(job.stats, job.generates)
+                clean = verdict.status == "completed" and verdict.lets_next_start
+            else:
+                clean = job_outcome.finished_cleanly(
+                    job.job_type, job.status, job.stats, rules=rules
+                )
+            if clean:
+                return True
     # A step may let its run go past files that failed, never past a job that failed.
     if (job.workflow_run or {}).get("on_failed_files") != "continue":
         return False
     if job.status == "completed":
         return True
     # Failed files alone can fail a job too, with the message its stats give; a crash has its own.
-    op = catalog.maybe_get(job.job_type)
     file_failure = op.verdict(job.stats, job.generates).error if op is not None else None
     return job.status == "failed" and file_failure is not None and job.error in {None, file_failure}
 
