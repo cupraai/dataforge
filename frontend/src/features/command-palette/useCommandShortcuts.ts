@@ -5,13 +5,19 @@ import { matchesShortcut, SHORTCUTS, type ShortcutId } from "@/shared/lib/shortc
 import type { QuickActionItem } from "./types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
-/** Keys that run their palette row directly; the rest are bound where their feature lives. */
+/** Legacy fallback until T3.13 migrates all commands to declare `shortcutScope`. */
 export const PALETTE_BOUND_SHORTCUTS: readonly ShortcutId[] = [
   "parentFolder",
   "homeFolder",
   "newFolder",
   "toggleHiddenFolders",
 ];
+
+function isPaletteBoundShortcut(item: QuickActionItem): boolean {
+  if (item.shortcut === undefined) return false;
+  if (item.shortcutScope !== undefined) return item.shortcutScope === "global";
+  return PALETTE_BOUND_SHORTCUTS.includes(item.shortcut);
+}
 
 /** Runs a palette row from its key, so the key works exactly when the row is enabled. */
 export function useCommandShortcuts(items: readonly QuickActionItem[]): void {
@@ -25,8 +31,8 @@ export function useCommandShortcuts(items: readonly QuickActionItem[]): void {
 
       const item = itemsRef.current.find(
         (candidate) =>
+          isPaletteBoundShortcut(candidate) &&
           candidate.shortcut !== undefined &&
-          PALETTE_BOUND_SHORTCUTS.includes(candidate.shortcut) &&
           matchesShortcut(event, SHORTCUTS[candidate.shortcut]),
       );
       if (!item) return;

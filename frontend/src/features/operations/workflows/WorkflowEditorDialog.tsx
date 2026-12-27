@@ -284,9 +284,11 @@ export function WorkflowEditorDialog({
     () => ({
       folderPath: stepDialogs.folderPath,
       folderItems: [],
+      paths: undefined,
       scopeItemCount: stepDialogs.itemCount,
       visionInfo: visionQuery.data ?? null,
       visionReady: !visionQuery.isPending,
+      visionUnreachable: visionQuery.data?.reachable === false,
       syspromptReady: true,
       rulesReady: true,
       hasCaptionBackup: true,

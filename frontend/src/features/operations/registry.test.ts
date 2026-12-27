@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
+import {
+  defineOperation,
+  type ComfyRunSheetDraft,
+  type OperationDraft,
+} from "@/features/operations/defineOperation";
 import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
 import { emptyOutcomePlan, operationPlanToOutcomePlan } from "@/features/operations/operationPlan";
 import {
@@ -13,8 +18,17 @@ import {
 } from "@/features/operations/registry";
 import { createInitialJobDrafts } from "@/features/operations/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { iconPencilSparkles, iconWorkflow } from "@/shared/icons";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
-import type { OperationPlan, WorkflowStep } from "@/shared/types";
+import type {
+  ComfyEditJobSettings,
+  EditCaptionsRunSettings,
+  OperationPlan,
+  OperationSettings,
+  StepSettings,
+  TrimVideoRunSettings,
+  WorkflowStep,
+} from "@/shared/types";
 
 describe("Operation UI registry and contract", () => {
   it("registers all 19 operations with consistent ids and definitions", () => {
@@ -187,5 +201,81 @@ describe("Operation UI registry and contract", () => {
     expect(empty.actionCount).toBe(0);
     expect(empty.loading).toBe(true);
     expect(empty.legend).toEqual([]);
+  });
+
+  it("derives OperationDraft<Id> generically and supports comfy_run steps and edit_captions Sample", () => {
+    expectTypeOf<OperationDraft<"trim_video">>().toEqualTypeOf<TrimVideoRunSettings>();
+    expectTypeOf<OperationDraft<"edit_captions">>().toEqualTypeOf<EditCaptionsRunSettings>();
+    expectTypeOf<OperationDraft<"comfy_run">>().toEqualTypeOf<ComfyRunSheetDraft>();
+    expectTypeOf<OperationDraft<"auto_caption">>().toEqualTypeOf<
+      OperationSettings["auto_caption"]
+    >();
+
+    // Workflow step settings (ComfyEditJobSettings) rehydrate comfy_run without casts.
+    const comfyStep: StepSettings["comfy_run"] = {
+      preset: "Upscale",
+      seed: 42,
+      prompt_text: "crisp lighting",
+      inputs: { Steps: 20, Fast: true },
+      overwrite_candidates: true,
+    } satisfies ComfyEditJobSettings;
+    const saved = emptyAutomationSettings(HOME_PATH);
+    saved.comfy_run.count = 3;
+    const comfyDraft = OPERATIONS.comfy_run.fromRun(comfyStep, { saved });
+    expect(comfyDraft.preset).toBe("Upscale");
+    expect(comfyDraft.seed).toBe("42");
+    expect(comfyDraft.inputs).toEqual({ Steps: "20", Fast: "on" });
+    expect(comfyDraft.count).toBe(3);
+
+    // Contract compile check: both comfy_run and edit_captions fit defineOperation cleanly.
+    const comfySpec = defineOperation({
+      id: "comfy_run",
+      icon: iconWorkflow,
+      group: "integrations",
+      description: "Runs a preset.",
+      Form: ({ context }) => (context.saved?.comfy_run ? null : null),
+      Sample: ({ value, context, plan, disabled }) =>
+        value.preset && context.selectedComfyPreset && plan.generates && disabled ? null : null,
+      toDraft: (remembered, context) => OPERATIONS.comfy_run.toDraft(remembered, context),
+      fromRun: (settings, context) => OPERATIONS.comfy_run.fromRun(settings, context),
+      problem: (draft, context) => OPERATIONS.comfy_run.problem(draft, context),
+      toSettings: (draft, context) => OPERATIONS.comfy_run.toSettings(draft, context),
+      toStep: (draft, context) => OPERATIONS.comfy_run.toStep!(draft, context),
+      summary: (settings, context) => OPERATIONS.comfy_run.summary(settings, context),
+    });
+
+    const editCaptionsSpec = defineOperation({
+      id: "edit_captions",
+      icon: iconPencilSparkles,
+      group: "captions",
+      description: "Rewrites captions.",
+      Form: () => null,
+      Sample: ({ value, activeItems, context, plan, disabled }) =>
+        value.instruction &&
+        activeItems.length > 0 &&
+        context.folderPath &&
+        context.paths &&
+        context.visionReady &&
+        !context.visionUnreachable &&
+        plan.actionCount > 0 &&
+        !disabled
+          ? null
+          : null,
+      toDraft: (remembered) => ({ ...remembered, backup: true }),
+      fromRun: (settings) => ({
+        ...emptyAutomationSettings("").edit_captions,
+        backup: true,
+        ...settings,
+      }),
+      problem: (draft) => (draft.instruction.trim() ? null : "Enter an instruction."),
+      toSettings: (draft) => ({ ...draft, instruction: draft.instruction.trim() }),
+      toStep: (draft) => ({ ...draft }),
+      summary: (settings, context) => OPERATIONS.edit_captions.summary(settings, context),
+    });
+
+    expect(comfySpec.fromRun(comfyStep, {}).preset).toBe("Upscale");
+    expect(
+      editCaptionsSpec.problem({ ...emptyAutomationSettings("").edit_captions, backup: true }, {}),
+    ).toBe("Enter an instruction.");
   });
 });

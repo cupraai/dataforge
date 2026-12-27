@@ -328,6 +328,17 @@ describe("trim_video pilot in JobSheet and catalog integration", () => {
     expect(within(dialog).getByRole("button", { name: "Run on 1 file" })).toBeDisabled();
   });
 
+  it("skips /plan when pinnedPaths is empty so an empty selection is never sent", () => {
+    const { planRequests } = installOperationRoutes({});
+
+    renderTrimSheet({ pinnedPaths: [] });
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Nothing to do for these files.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Run on 0 files" })).toBeDisabled();
+    expect(planRequests).toHaveLength(0);
+  });
+
   it("starts trim_video through POST /api/operations/trim_video/start via JobsProvider", async () => {
     const user = userEvent.setup();
     const { startRequests } = installOperationRoutes({});

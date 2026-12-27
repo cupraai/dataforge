@@ -1,4 +1,5 @@
 import { createElement, type ComponentType } from "react";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { parseInput } from "@/entities/operation/comfyInputs";
 import { JOB_TYPE_META } from "@/entities/operation/jobMeta";
 import { stepSummary } from "@/entities/operation/stepSummary";
@@ -10,6 +11,7 @@ import {
   type OperationDrafts,
   type OperationFormProps,
   type OperationRegistry,
+  type OperationRunSource,
   type OperationUi,
   type SummaryContext,
 } from "@/features/operations/defineOperation";
@@ -130,22 +132,45 @@ function parseComfySeed(seed: string): number | null {
   return trimmed && /^\d+$/.test(trimmed) ? Number(trimmed) : null;
 }
 
-function comfyDraftFromRun(settings: ComfyRunRunSettings): ComfyRunSheetDraft {
+const DEFAULT_SETTINGS = emptyAutomationSettings("");
+
+function comfyDraftFromRun(
+  settings: OperationRunSource<"comfy_run">,
+  context: DraftContext,
+): ComfyRunSheetDraft {
+  const remembered = context.saved?.comfy_run ?? DEFAULT_SETTINGS.comfy_run;
+  const base = comfyDraftFromSaved(remembered, settings.preset, context.folderItems);
   const inputs: Record<string, string> = {};
-  for (const [key, value] of Object.entries(settings.inputs)) {
-    inputs[key] = typeof value === "boolean" ? (value ? "on" : "off") : String(value);
+  if (settings.inputs) {
+    for (const [key, value] of Object.entries(settings.inputs)) {
+      inputs[key] = typeof value === "boolean" ? (value ? "on" : "off") : String(value);
+    }
   }
   return {
-    preset: settings.preset,
-    mode: settings.mode ?? null,
-    prompt_text: settings.prompt_text,
-    seed: settings.seed !== null && settings.seed !== undefined ? String(settings.seed) : "",
-    inputs,
-    overwrite_candidates: settings.overwrite_candidates,
-    start_path: settings.start_path ?? null,
-    count: settings.count,
-    name_prefix: settings.name_prefix,
-    caption_from_prompt: settings.caption_from_prompt,
+    preset: settings.preset ?? base.preset,
+    mode: "mode" in settings && settings.mode !== undefined ? settings.mode : base.mode,
+    prompt_text: settings.prompt_text ?? base.prompt_text,
+    seed:
+      settings.seed !== undefined
+        ? settings.seed !== null
+          ? String(settings.seed)
+          : ""
+        : base.seed,
+    inputs: settings.inputs ? inputs : base.inputs,
+    overwrite_candidates: settings.overwrite_candidates ?? base.overwrite_candidates,
+    start_path:
+      "start_path" in settings && settings.start_path !== undefined
+        ? settings.start_path
+        : base.start_path,
+    count: "count" in settings && settings.count !== undefined ? settings.count : base.count,
+    name_prefix:
+      "name_prefix" in settings && settings.name_prefix !== undefined
+        ? settings.name_prefix
+        : base.name_prefix,
+    caption_from_prompt:
+      "caption_from_prompt" in settings && settings.caption_from_prompt !== undefined
+        ? settings.caption_from_prompt
+        : base.caption_from_prompt,
   };
 }
 
@@ -170,7 +195,7 @@ export const OPERATIONS: OperationRegistry = {
   auto_caption: defineOperation({
     ...legacyBase("auto_caption"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.auto_caption, ...settings }),
     toSettings: (draft, context) => ({
       ...draft,
       thinking: supportedThinking(
@@ -185,7 +210,7 @@ export const OPERATIONS: OperationRegistry = {
   set_captions: defineOperation({
     ...legacyBase("set_captions"),
     toDraft: (saved) => ({ ...saved, overwrite: false }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.set_captions, overwrite: false, ...settings }),
     toSettings: (draft) => ({
       caption: draft.caption,
       overwrite: Boolean(draft.overwrite),
@@ -202,7 +227,7 @@ export const OPERATIONS: OperationRegistry = {
   replace_captions: defineOperation({
     ...legacyBase("replace_captions"),
     toDraft: (saved) => ({ ...saved, backup: true }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.replace_captions, backup: true, ...settings }),
     toSettings: (draft) => ({
       mode: draft.mode,
       search: draft.search,
@@ -225,7 +250,7 @@ export const OPERATIONS: OperationRegistry = {
   edit_captions: defineOperation({
     ...legacyBase("edit_captions"),
     toDraft: (saved) => ({ ...saved, backup: true }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.edit_captions, backup: true, ...settings }),
     toSettings: (draft, context) => ({
       ...draft,
       thinking: supportedThinking(
@@ -251,7 +276,7 @@ export const OPERATIONS: OperationRegistry = {
   verify_captions: defineOperation({
     ...legacyBase("verify_captions"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.verify_captions, ...settings }),
     toSettings: (draft, context) => ({
       ...draft,
       thinking: supportedThinking(
@@ -266,7 +291,7 @@ export const OPERATIONS: OperationRegistry = {
   find_duplicates: defineOperation({
     ...legacyBase("find_duplicates"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.find_duplicates, ...settings }),
     toSettings: (draft) => ({ threshold: draft.threshold }),
     toStep: (draft) => ({ threshold: draft.threshold }),
     summary: (settings, context) => legacySummary("find_duplicates", settings, context),
@@ -275,7 +300,7 @@ export const OPERATIONS: OperationRegistry = {
   check_quality: defineOperation({
     ...legacyBase("check_quality"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.check_quality, ...settings }),
     toSettings: (draft) => ({ ...draft }),
     toStep: (draft) => ({ ...draft }),
     summary: (settings, context) => legacySummary("check_quality", settings, context),
@@ -284,7 +309,11 @@ export const OPERATIONS: OperationRegistry = {
   auto_adjust: defineOperation({
     ...legacyBase("auto_adjust"),
     toDraft: () => ({ replace_adjustments: false, reset_adjustments: false }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({
+      replace_adjustments: false,
+      reset_adjustments: false,
+      ...settings,
+    }),
     toSettings: (draft) => ({
       replace_adjustments: !draft.reset_adjustments && draft.replace_adjustments,
       reset_adjustments: draft.reset_adjustments,
@@ -303,7 +332,12 @@ export const OPERATIONS: OperationRegistry = {
       frame_rate: saved.frame_rate ?? null,
       reset_size: false,
     }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({
+      ...DEFAULT_SETTINGS.resize,
+      frame_rate: null,
+      reset_size: false,
+      ...settings,
+    }),
     toSettings: (draft, context) => {
       if (draft.reset_size) {
         const remembered = context.saved?.resize;
@@ -326,7 +360,11 @@ export const OPERATIONS: OperationRegistry = {
   split_video: defineOperation({
     ...legacyBase("split_video"),
     toDraft: (saved) => ({ ...saved, frame_rate: saved.frame_rate ?? null }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({
+      ...DEFAULT_SETTINGS.split_video,
+      frame_rate: null,
+      ...settings,
+    }),
     toSettings: (draft, context) => {
       const remembered = context.saved?.split_video;
       return {
@@ -348,7 +386,7 @@ export const OPERATIONS: OperationRegistry = {
   watermark: defineOperation({
     ...legacyBase("watermark"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.watermark, ...settings }),
     toSettings: (draft) => ({ ...draft, text: draft.text.trim() }),
     toStep: (draft) => ({ ...draft }),
     summary: (settings, context) => legacySummary("watermark", settings, context),
@@ -357,7 +395,7 @@ export const OPERATIONS: OperationRegistry = {
   batch_rename: defineOperation({
     ...legacyBase("batch_rename"),
     toDraft: (saved) => ({ ...saved }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => ({ ...DEFAULT_SETTINGS.batch_rename, ...settings }),
     toSettings: (draft) => ({ stem: draft.stem.trim(), start_number: draft.start_number }),
     toStep: (draft) => ({ ...draft }),
     summary: (settings, context) => legacySummary("batch_rename", settings, context),
@@ -393,7 +431,7 @@ export const OPERATIONS: OperationRegistry = {
   comfy_run: defineOperation({
     ...legacyBase("comfy_run"),
     toDraft: (saved, context) => comfyDraftFromSaved(saved, undefined, context.folderItems),
-    fromRun: (settings) => comfyDraftFromRun(settings),
+    fromRun: (settings, context) => comfyDraftFromRun(settings, context),
     toSettings: (draft, context): ComfyRunRunSettings => {
       const generating = Boolean(context.comfyGenerating);
       return {
@@ -439,7 +477,21 @@ export const OPERATIONS: OperationRegistry = {
           : [createBlankShowcaseItem()],
       subject_loras: [...saved.subject_loras],
     }),
-    fromRun: (settings) => ({ ...settings }),
+    fromRun: (settings) => {
+      const merged = { ...DEFAULT_SETTINGS.comfy_showcase, ...settings };
+      return {
+        ...merged,
+        items:
+          merged.items.length > 0
+            ? merged.items.map((item) => ({
+                ...item,
+                loras: item.loras.map((lora) => ({ ...lora })),
+                inputs: { ...item.inputs },
+              }))
+            : [createBlankShowcaseItem()],
+        subject_loras: [...merged.subject_loras],
+      };
+    },
     toSettings: (draft, context) => showcaseBody(draft, context.showcasePreset ?? null),
     summary: () => "",
   }),

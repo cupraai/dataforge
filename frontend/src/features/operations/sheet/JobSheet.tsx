@@ -522,7 +522,7 @@ export function JobSheet({
     return activeItems.map((item) => item.path);
   }, [activeItems, effectiveScope, pinnedPaths]);
 
-  const serverPlanHasScope = effectiveScope === "folder" || activeItems.length > 0;
+  const serverPlanHasScope = serverPlanPaths === undefined || serverPlanPaths.length > 0;
   const serverPlanEnabled = Boolean(
     usesServerPlan && localProblem === null && serverPlanSettings !== null && serverPlanHasScope,
   );
@@ -763,19 +763,86 @@ export function JobSheet({
     selectedComfyRunPreset,
   ]);
 
-  /* ---------- Right-column sample ---------- */
+  /* ---------- Form context & right-column sample ---------- */
+
+  const formContext = useMemo<OperationFormContext>(
+    () => ({
+      folderPath,
+      folderItems,
+      paths: activePaths,
+      scopeItemCount: jobEligibleItems(activeItems).length,
+      saved: settings,
+      visionInfo,
+      visionReady,
+      visionUnreachable,
+      syspromptReady,
+      syspromptPath: syspromptFile?.state.relative_path ?? null,
+      rulesReady,
+      rulesText: rulesFile?.text ?? null,
+      rulesPath: rulesFile?.state.relative_path ?? null,
+      hasCaptionBackup,
+      backupPreview: restorePreviewQuery.data,
+      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
+      watermarkStoredImage: watermarkInfoQuery.data,
+      pickedPng,
+      onPickPng: handlePickPng,
+      onClearPickedPng: handleClearPickedPng,
+      comfyPresets: allComfyPresets,
+      selectedComfyPreset: selectedComfyRunPreset,
+      comfyPresetMissing,
+      embedded,
+      showcaseLoras,
+      onOpenInstructions: onOpenInstructions
+        ? (kind) => {
+            onClose();
+            onOpenInstructions(kind);
+          }
+        : undefined,
+    }),
+    [
+      activeItems,
+      activePaths,
+      allComfyPresets,
+      comfyPresetMissing,
+      embedded,
+      folderItems,
+      folderPath,
+      handleClearPickedPng,
+      handlePickPng,
+      hasCaptionBackup,
+      onClose,
+      onOpenInstructions,
+      pickedPng,
+      replaceHasQuery,
+      replacePreviewQuery.data?.error,
+      restorePreviewQuery.data,
+      rulesFile?.state.relative_path,
+      rulesFile?.text,
+      rulesReady,
+      selectedComfyRunPreset,
+      settings,
+      showcaseLoras,
+      syspromptFile?.state.relative_path,
+      syspromptReady,
+      visionInfo,
+      visionReady,
+      visionUnreachable,
+      watermarkInfoQuery.data,
+    ],
+  );
 
   let sample: ReactNode = null;
   if (operation.Sample) {
-    if (plan.actionCount > 0) {
-      sample = (
-        <OperationSampleHost
-          id={activeJob}
-          drafts={resolvedDrafts}
-          activeItems={plan.activeItems}
-        />
-      );
-    }
+    sample = (
+      <OperationSampleHost
+        id={activeJob}
+        drafts={resolvedDrafts}
+        activeItems={plan.activeItems}
+        context={formContext}
+        plan={plan}
+        disabled={busy}
+      />
+    );
   } else if (activeJob === "auto_caption" && plan.actionCount > 0) {
     sample = <AutoCaptionSample activeItems={plan.activeItems} />;
   } else if (activeJob === "replace_captions" && plan.actionCount > 0) {
@@ -846,8 +913,7 @@ export function JobSheet({
 
   /* ---------- Scope options & primary button copy ---------- */
 
-  const generating =
-    activeJob === "comfy_showcase" || (activeJob === "comfy_run" && comfyRunGenerating);
+  const generating = Boolean(plan.generates);
   const scopeOptions: SegmentOption<ScopeChoice>[] = [
     {
       value: "selected",
@@ -890,66 +956,6 @@ export function JobSheet({
   const requestClose = useCallback(() => {
     void discard.request(onClose);
   }, [discard, onClose]);
-
-  const formContext = useMemo<OperationFormContext>(
-    () => ({
-      folderPath,
-      folderItems,
-      scopeItemCount: jobEligibleItems(activeItems).length,
-      visionInfo,
-      visionReady,
-      syspromptReady,
-      syspromptPath: syspromptFile?.state.relative_path ?? null,
-      rulesReady,
-      rulesText: rulesFile?.text ?? null,
-      rulesPath: rulesFile?.state.relative_path ?? null,
-      hasCaptionBackup,
-      backupPreview: restorePreviewQuery.data,
-      replacePreviewError: replaceHasQuery ? (replacePreviewQuery.data?.error ?? null) : null,
-      watermarkStoredImage: watermarkInfoQuery.data,
-      pickedPng,
-      onPickPng: handlePickPng,
-      onClearPickedPng: handleClearPickedPng,
-      comfyPresets: allComfyPresets,
-      selectedComfyPreset: selectedComfyRunPreset,
-      comfyPresetMissing,
-      embedded,
-      showcaseLoras,
-      onOpenInstructions: onOpenInstructions
-        ? (kind) => {
-            onClose();
-            onOpenInstructions(kind);
-          }
-        : undefined,
-    }),
-    [
-      activeItems,
-      allComfyPresets,
-      comfyPresetMissing,
-      embedded,
-      folderItems,
-      folderPath,
-      handleClearPickedPng,
-      handlePickPng,
-      hasCaptionBackup,
-      onClose,
-      onOpenInstructions,
-      pickedPng,
-      replaceHasQuery,
-      replacePreviewQuery.data?.error,
-      restorePreviewQuery.data,
-      rulesFile?.state.relative_path,
-      rulesFile?.text,
-      rulesReady,
-      selectedComfyRunPreset,
-      showcaseLoras,
-      syspromptFile?.state.relative_path,
-      syspromptReady,
-      visionInfo,
-      visionReady,
-      watermarkInfoQuery.data,
-    ],
-  );
 
   const footerError = submitError ?? validationError;
   const serviceLabel = needsVision
