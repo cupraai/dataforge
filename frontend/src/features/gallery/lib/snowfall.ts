@@ -1,26 +1,30 @@
 /** Everything here is in art pixels, the cells of the low-resolution canvas under the gallery. */
 
-/** From far to near: closer flakes are slightly larger, faster, and clearer. */
+/** From far to near: closer flakes are slightly larger, faster, clearer, and catch more wind. */
 const DEPTHS = [
-  { speed: 6, opacity: 0.45, sprite: ["#"] },
-  { speed: 9, opacity: 0.58, sprite: ["##", "##"] },
-  { speed: 12, opacity: 0.72, sprite: [".#.", "###", ".#."] },
+  { speed: 6, opacity: 0.45, grains: 2, wind: 0.55, sprite: ["#"] },
+  { speed: 9, opacity: 0.58, grains: 2, wind: 0.8, sprite: ["##", "##"] },
+  { speed: 12, opacity: 0.72, grains: 3, wind: 1, sprite: [".#.", "###", ".#."] },
 ] as const;
 
 /** The depth of each flake in turn, so every size of field gets the same mix. */
 const DEPTH_CYCLE = [0, 0, 1, 0, 0, 2, 0, 1, 0, 0] as const;
 const CELLS_PER_FLAKE = 850;
 const DRIFT_OPACITY = 0.45;
-/** Chance a passing breeze lifts the top cell off a column of this depth. */
-const LIFT_CHANCE = [0, 0.1, 0.4, 0.8, 1] as const;
-const GUST_MIN_COOLDOWN = 40;
-const GUST_MAX_COOLDOWN = 70;
+/** How far snow landing on a full valley can drift sideways to build a nearby dune. */
+const DRIFT_REACH = 24;
+const SETTLE_SLIDE_STEPS = 8;
+const ERODE_CLIMB_STEPS = 6;
+const GUST_MIN_COOLDOWN = 50;
+const GUST_MAX_COOLDOWN = 85;
 const GUST_RETRY_MIN = 8;
 const GUST_RETRY_MAX = 15;
-const GUST_MIN_DURATION = 4;
-const GUST_MAX_DURATION = 6;
-const GUST_SLANT = 0.45;
-const WISP_GRAVITY = 3.5;
+const GUST_MIN_DURATION = 5.5;
+const GUST_MAX_DURATION = 7.5;
+const GUST_PASSES = 6;
+/** Peak horizontal speed of near flakes caught in a gust, in art pixels per second. */
+const GUST_WIND = 36;
+const WISP_GRAVITY = 4.5;
 
 interface Flake {
   depth: (typeof DEPTH_CYCLE)[number];
@@ -33,7 +37,7 @@ interface Flake {
   phase: number;
 }
 
-/** A snow grain lifted from the bottom drift by a breeze, fading as it blows away. */
+/** A snow grain lifted from a dune crest by a gust, fading as it blows away. */
 interface Wisp {
   x: number;
   y: number;
@@ -43,13 +47,18 @@ interface Wisp {
   life: number;
 }
 
-/** A passing breeze that sweeps across the bottom edge to keep the drift from growing high. */
+/** A passing gust that sweeps falling snow sideways and carves down the bottom dunes. */
 interface Gust {
   direction: -1 | 1;
   elapsed: number;
   duration: number;
-  /** Number of columns already swept along `direction`. */
+  /** Number of sweep steps already processed across `GUST_PASSES` passes. */
   swept: number;
+}
+
+interface Wind {
+  direction: -1 | 1;
+  strength: number;
 }
 
 export interface Snowfield {
@@ -60,7 +69,7 @@ export interface Snowfield {
   drift: Uint8Array;
   wisps: Wisp[];
   gust: Gust | null;
-  /** Seconds until the next breeze may sweep the bottom drift. */
+  /** Seconds until the next gust may sweep across the field. */
   nextGust: number;
 }
 
@@ -98,77 +107,114 @@ export function fitSnowfield(
   const wisps =
     previous?.wisps.filter(({ x, y }) => x >= 0 && x < columns && y >= 0 && y < rows) ?? [];
   const gust = previous?.gust
-    ? { ...previous.gust, swept: Math.min(previous.gust.swept, columns) }
+    ? { ...previous.gust, swept: Math.min(previous.gust.swept, columns * GUST_PASSES) }
     : null;
   const nextGust = previous?.nextGust ?? randomRange(GUST_MIN_COOLDOWN, GUST_MAX_COOLDOWN, random);
   return { columns, rows, flakes: [...kept, ...added], drift, wisps, gust, nextGust };
 }
 
-/** Two waves, so a full drift ends in low mounds instead of a flat band. */
+/** Asymmetric waves shaped into rounded snowy dunes separated by shallow valleys. */
 export function driftLimit(column: number): number {
-  return Math.round(2.5 + Math.sin(column / 23) + 0.5 * Math.sin(column / 9));
+  const x = column / 16;
+  const wave =
+    0.46 +
+    0.34 * Math.sin(x + 0.4 * Math.sin(x)) +
+    0.2 * Math.sin(column / 10 + 1.2) +
+    0.1 * Math.sin(column / 29 + 0.6);
+  const clamped = Math.max(0, Math.min(1, wave));
+  return Math.round(1 + 12 * Math.pow(clamped, 1.55));
 }
 
 function flakeColumn({ x, sway, phase }: Flake): number {
   return Math.round(x + sway * Math.sin(phase));
 }
 
-/** Snow slides to the lowest column beside it, which keeps the drift free of spikes. */
+function findDepositColumn(drift: Uint8Array, column: number): number {
+  const columns = drift.length;
+  if (drift[column] < driftLimit(column)) return column;
+  for (let dist = 1; dist <= DRIFT_REACH; dist += 1) {
+    const left = column - dist;
+    const right = column + dist;
+    const leftOpen = left >= 0 && drift[left] < driftLimit(left);
+    const rightOpen = right < columns && drift[right] < driftLimit(right);
+    if (leftOpen && rightOpen) return drift[left] <= drift[right] ? left : right;
+    if (leftOpen) return left;
+    if (rightOpen) return right;
+  }
+  return -1;
+}
+
+/** Snow drifts off full valleys onto nearby dunes and slides downhill into smooth slopes. */
 function settle(drift: Uint8Array, column: number): void {
-  let lowest = column;
-  for (const beside of [column - 1, column + 1]) {
-    if (drift[beside] < drift[lowest]) lowest = beside;
-  }
-  if (drift[lowest] < driftLimit(lowest)) drift[lowest] += 1;
-}
-
-function hasEnoughPile(drift: Uint8Array): boolean {
-  let deep = 0;
-  const threshold = Math.ceil(drift.length * 0.15);
-  for (let column = 0; column < drift.length; column += 1) {
-    if (drift[column] >= 2) {
-      deep += 1;
-      if (deep >= threshold) return true;
+  const start = findDepositColumn(drift, column);
+  if (start === -1) return;
+  let target = start;
+  for (let step = 0; step < SETTLE_SLIDE_STEPS; step += 1) {
+    let lowest = target;
+    for (const beside of [target - 1, target + 1]) {
+      if (
+        beside >= 0 &&
+        beside < drift.length &&
+        drift[beside] < drift[lowest] &&
+        drift[beside] < driftLimit(beside)
+      ) {
+        lowest = beside;
+      }
     }
+    if (lowest === target) break;
+    target = lowest;
   }
-  return false;
+  drift[target] += 1;
 }
 
-/** Wind lifts from the highest column beside it, shaving peaks first without leaving spikes. */
-function liftFromDrift(
-  field: Snowfield,
-  column: number,
-  direction: -1 | 1,
-  random: () => number,
-): void {
+function hasDunesToSweep(drift: Uint8Array): boolean {
+  let peak = 0;
+  let tall = 0;
+  const threshold = Math.ceil(drift.length * 0.12);
+  for (let column = 0; column < drift.length; column += 1) {
+    const depth = drift[column];
+    if (depth > peak) peak = depth;
+    if (depth >= 6) tall += 1;
+  }
+  return peak >= 8 && tall >= threshold;
+}
+
+/** Wind climbs to the nearest dune crest and lifts grains off the top without pitting slopes. */
+function liftFromDrift(field: Snowfield, column: number, wind: Wind, random: () => number): void {
   const { drift, rows, wisps } = field;
   let highest = column;
-  for (const beside of [column - 1, column + 1]) {
-    if (drift[beside] > drift[highest]) highest = beside;
+  for (let step = 0; step < ERODE_CLIMB_STEPS; step += 1) {
+    let next = highest;
+    for (const beside of [highest - 1, highest + 1]) {
+      if (drift[beside] > drift[next]) next = beside;
+    }
+    if (next === highest) break;
+    highest = next;
   }
   const depth = drift[highest];
   if (depth === 0) return;
-  const chance = LIFT_CHANCE[Math.min(depth, LIFT_CHANCE.length - 1)];
+  const chance =
+    depth <= 1 ? 0.03 : Math.min(0.95, ((depth - 1) / 7.5) * (0.3 + 0.7 * wind.strength));
   if (random() >= chance) return;
   drift[highest] -= 1;
   wisps.push({
     x: highest,
     y: rows - depth,
-    vx: direction * randomRange(14, 28, random),
-    vy: -randomRange(1.5, 4.5, random),
+    vx: wind.direction * randomRange(24, 48, random) * (0.55 + 0.45 * wind.strength),
+    vy: -randomRange(2.5, 6.5, random),
     age: 0,
-    life: randomRange(0.7, 1.4, random),
+    life: randomRange(0.8, 1.5, random),
   });
 }
 
-function advanceGust(field: Snowfield, seconds: number, random: () => number): number {
+function advanceGust(field: Snowfield, seconds: number, random: () => number): Wind {
   const { columns, drift } = field;
   if (!field.gust) {
     field.nextGust -= seconds;
-    if (field.nextGust > 0) return 0;
-    if (!hasEnoughPile(drift)) {
+    if (field.nextGust > 0) return { direction: 1, strength: 0 };
+    if (!hasDunesToSweep(drift)) {
       field.nextGust = randomRange(GUST_RETRY_MIN, GUST_RETRY_MAX, random);
-      return 0;
+      return { direction: 1, strength: 0 };
     }
     field.gust = {
       direction: random() < 0.5 ? -1 : 1,
@@ -181,18 +227,22 @@ function advanceGust(field: Snowfield, seconds: number, random: () => number): n
   const { gust } = field;
   gust.elapsed += seconds;
   const progress = Math.min(gust.elapsed / gust.duration, 1);
-  const breeze = gust.direction * GUST_SLANT * Math.sin(Math.PI * progress);
-  const target = Math.floor(progress * columns);
+  const wind: Wind = {
+    direction: gust.direction,
+    strength: Math.pow(Math.sin(Math.PI * progress), 1.3),
+  };
+  const target = Math.floor(progress * columns * GUST_PASSES);
   while (gust.swept < target) {
-    const column = gust.direction === 1 ? gust.swept : columns - 1 - gust.swept;
-    liftFromDrift(field, column, gust.direction, random);
+    const offset = gust.swept % columns;
+    const column = gust.direction === 1 ? offset : columns - 1 - offset;
+    liftFromDrift(field, column, wind, random);
     gust.swept += 1;
   }
   if (gust.elapsed >= gust.duration) {
     field.gust = null;
     field.nextGust = randomRange(GUST_MIN_COOLDOWN, GUST_MAX_COOLDOWN, random);
   }
-  return breeze;
+  return wind;
 }
 
 function advanceWisps(field: Snowfield, seconds: number): void {
@@ -220,19 +270,23 @@ export function advanceSnowfield(
   const { columns, rows, flakes, drift } = field;
   if (columns <= 0 || rows <= 0) return;
 
-  const breeze = advanceGust(field, seconds, random);
+  const wind = advanceGust(field, seconds, random);
   advanceWisps(field, seconds);
 
   flakes.forEach((flake, index) => {
-    flake.y += flake.speed * seconds;
-    flake.phase += flake.swayRate * seconds;
-    if (breeze !== 0) {
-      flake.x = (((flake.x + breeze * flake.speed * seconds) % columns) + columns) % columns;
+    const spec = DEPTHS[flake.depth];
+    flake.y +=
+      (flake.speed * (1 - 0.35 * wind.strength) + Math.sin(flake.phase * 2) * 2.5 * wind.strength) *
+      seconds;
+    flake.phase += flake.swayRate * (1 + 2 * wind.strength) * seconds;
+    if (wind.strength > 0) {
+      const shift = wind.direction * GUST_WIND * wind.strength * spec.wind * seconds;
+      flake.x = (((flake.x + shift) % columns) + columns) % columns;
     }
     const column = Math.min(Math.max(flakeColumn(flake), 0), columns - 1);
     if (flake.y < rows - drift[column]) return;
-    settle(drift, column);
-    flakes[index] = makeFlake(index, columns, -DEPTHS[flake.depth].sprite.length, random);
+    for (let grain = 0; grain < spec.grains; grain += 1) settle(drift, column);
+    flakes[index] = makeFlake(index, columns, -spec.sprite.length, random);
   });
 }
 

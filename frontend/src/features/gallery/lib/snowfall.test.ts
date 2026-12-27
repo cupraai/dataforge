@@ -23,7 +23,7 @@ describe("fitSnowfield", () => {
   it("keeps the flakes, drift, and wisps that still fit when the view changes size", () => {
     const random = seeded();
     const before = fitSnowfield(null, 200, 120, random);
-    before.drift.fill(3);
+    before.drift.fill(9);
     before.nextGust = 0;
     advanceSnowfield(before, 1, random);
     expect(before.wisps.length).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe("fitSnowfield", () => {
     expect(narrower.flakes.every(({ x }) => x < 80)).toBe(true);
     expect(narrower.drift).toHaveLength(80);
     expect(narrower.wisps.every(({ x }) => x >= 0 && x < 80)).toBe(true);
-    expect(narrower.gust?.swept ?? 0).toBeLessThanOrEqual(80);
+    expect(narrower.gust?.swept ?? 0).toBeLessThanOrEqual(80 * 6);
   });
 });
 
@@ -52,12 +52,13 @@ describe("advanceSnowfield", () => {
     expect(field.flakes.every(({ y }) => y > 10)).toBe(true);
   });
 
-  it("piles landed snow into low mounds and periodically sweeps snow away", () => {
+  it("forms snowy dunes and periodically sweeps them down with gusts", () => {
     const random = seeded();
     const field = fitSnowfield(null, 120, 60, random);
     const count = field.flakes.length;
     let driftDrops = 0;
     let prevTotal = 0;
+    let peakHeight = 0;
     let peakWisps = 0;
 
     for (let step = 0; step < 40_000; step += 1) {
@@ -65,33 +66,43 @@ describe("advanceSnowfield", () => {
       const total = field.drift.reduce((sum, depth) => sum + depth, 0);
       if (total < prevTotal) driftDrops += 1;
       prevTotal = total;
+      const maxDepth = Math.max(...field.drift);
+      if (maxDepth > peakHeight) peakHeight = maxDepth;
       if (field.wisps.length > peakWisps) peakWisps = field.wisps.length;
     }
 
     expect(field.flakes).toHaveLength(count);
     expect(field.flakes.every(({ y }) => y < 60)).toBe(true);
-    expect(Math.max(...field.drift)).toBeGreaterThan(1);
+    expect(peakHeight).toBeGreaterThanOrEqual(8);
+    expect(Math.max(...field.drift) - Math.min(...field.drift)).toBeGreaterThanOrEqual(3);
     expect([...field.drift].every((depth, column) => depth <= driftLimit(column))).toBe(true);
     expect(driftDrops).toBeGreaterThan(0);
     expect(peakWisps).toBeGreaterThan(0);
   });
 
-  it("lifts snow from a tall drift into fading wisps during a breeze", () => {
+  it("sweeps falling flakes sideways and carves down dunes during a gust", () => {
     const random = seeded();
-    const field = fitSnowfield(null, 120, 60, random);
-    field.flakes = [];
-    field.drift.fill(3);
+    const field = fitSnowfield(null, 200, 200, random);
+    field.drift.fill(9);
+    field.flakes.forEach((flake) => {
+      flake.x = 100;
+      flake.y = 20;
+    });
     field.nextGust = 0;
 
     const beforeTotal = field.drift.reduce((sum, depth) => sum + depth, 0);
-    for (let step = 0; step < 60; step += 1) advanceSnowfield(field, 0.05, random);
+    for (let step = 0; step < 40; step += 1) advanceSnowfield(field, 0.05, random);
+    const direction = field.gust?.direction ?? 0;
     const midWisps = field.wisps.length;
+    const movedWithWind = field.flakes.every(({ x }) => (x - 100) * direction > 5);
 
-    for (let step = 0; step < 120; step += 1) advanceSnowfield(field, 0.05, random);
+    for (let step = 0; step < 160; step += 1) advanceSnowfield(field, 0.05, random);
     const afterTotal = field.drift.reduce((sum, depth) => sum + depth, 0);
 
+    expect(direction).not.toBe(0);
+    expect(movedWithWind).toBe(true);
     expect(midWisps).toBeGreaterThan(0);
-    expect(afterTotal).toBeLessThan(beforeTotal);
+    expect(afterTotal).toBeLessThan(beforeTotal * 0.75);
     expect(field.gust).toBeNull();
     expect(field.wisps).toHaveLength(0);
   });
@@ -101,7 +112,7 @@ describe("drawSnowfield", () => {
   it("draws compact flakes and whole art pixels including drifting wisps", () => {
     const random = seeded();
     const field = fitSnowfield(null, 120, 60, random);
-    field.drift.fill(3);
+    field.drift.fill(9);
     field.nextGust = 0;
     advanceSnowfield(field, 1, random);
 
