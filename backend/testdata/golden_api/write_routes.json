@@ -1,0 +1,2656 @@
+{
+  "01_captions_and_instructions": {
+    "GET /api/folders/changes (full after instructions/note)": {
+      "body": {
+        "changed": [],
+        "fingerprint": "<fingerprint>",
+        "full": true,
+        "removed": [],
+        "stale_subfolders": []
+      },
+      "status": 200
+    },
+    "GET /api/folders/changes (incremental after captions)": {
+      "body": {
+        "changed": [
+          {
+            "candidate_name": null,
+            "candidate_preset": null,
+            "caption_extension": ".txt",
+            "caption_read_error": null,
+            "caption_revision": "7d33d64ec3dead28",
+            "caption_status": "text",
+            "created_at": "<timestamp>",
+            "description": "Golden updated city skyline reflected over calm water.",
+            "duplicate_group": "dae0affbe827",
+            "duration": null,
+            "has_backup": false,
+            "has_candidate": false,
+            "has_caption_file": true,
+            "has_description": true,
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "has_watermarked_copy": false,
+            "height": 480,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "media_type": "image",
+            "model_kind": null,
+            "modified_at": "<timestamp>",
+            "name": "city_night.jpg",
+            "path": "<dataset>/city_night.jpg",
+            "placeholder_color": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null,
+            "size": 43217,
+            "starred_at": null,
+            "width": 640
+          },
+          {
+            "candidate_name": null,
+            "candidate_preset": null,
+            "caption_extension": ".txt",
+            "caption_read_error": null,
+            "caption_revision": "70aebae4e36bd3d4",
+            "caption_status": "text",
+            "created_at": "<timestamp>",
+            "description": "A quiet sunlit path winding through tall forest trees.",
+            "duplicate_group": null,
+            "duration": null,
+            "has_backup": false,
+            "has_candidate": false,
+            "has_caption_file": true,
+            "has_description": true,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "has_watermarked_copy": false,
+            "height": 480,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "media_type": "image",
+            "model_kind": null,
+            "modified_at": "<timestamp>",
+            "name": "forest_path.jpg",
+            "path": "<dataset>/forest_path.jpg",
+            "placeholder_color": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null,
+            "size": 103103,
+            "starred_at": null,
+            "width": 640
+          },
+          {
+            "candidate_name": null,
+            "candidate_preset": null,
+            "caption_extension": ".txt",
+            "caption_read_error": null,
+            "caption_revision": "8a63bb9187a2591d",
+            "caption_status": "text",
+            "created_at": "<timestamp>",
+            "description": "Golden caption written for previously uncaptioned photo.",
+            "duplicate_group": null,
+            "duration": null,
+            "has_backup": false,
+            "has_candidate": false,
+            "has_caption_file": true,
+            "has_description": true,
+            "has_duplicate_file": false,
+            "has_issue_file": false,
+            "has_watermarked_copy": false,
+            "height": 480,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "media_type": "image",
+            "model_kind": null,
+            "modified_at": "<timestamp>",
+            "name": "no_caption.jpg",
+            "path": "<dataset>/no_caption.jpg",
+            "placeholder_color": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null,
+            "size": 43458,
+            "starred_at": null,
+            "width": 640
+          }
+        ],
+        "fingerprint": "<fingerprint>",
+        "full": false,
+        "removed": [],
+        "stale_subfolders": []
+      },
+      "status": 200
+    },
+    "PUT /api/caption (create new)": {
+      "body": {
+        "caption_extension": ".txt",
+        "caption_file": "<dataset>/no_caption.txt",
+        "caption_read_error": null,
+        "caption_revision": "8a63bb9187a2591d",
+        "caption_status": "text",
+        "description": "Golden caption written for previously uncaptioned photo.",
+        "has_caption_file": true,
+        "has_description": true,
+        "has_issue_file": false,
+        "issue_fixes": [],
+        "issue_fixes_revision": null,
+        "rule_findings": [],
+        "rule_findings_revision": null
+      },
+      "status": 200
+    },
+    "PUT /api/caption (resolve issue)": {
+      "body": {
+        "caption_extension": ".txt",
+        "caption_file": "<dataset>/forest_path.txt",
+        "caption_read_error": null,
+        "caption_revision": "70aebae4e36bd3d4",
+        "caption_status": "text",
+        "description": "A quiet sunlit path winding through tall forest trees.",
+        "has_caption_file": true,
+        "has_description": true,
+        "has_issue_file": false,
+        "issue_fixes": [],
+        "issue_fixes_revision": null,
+        "rule_findings": [],
+        "rule_findings_revision": null
+      },
+      "status": 200
+    },
+    "PUT /api/caption (update existing)": {
+      "body": {
+        "caption_extension": ".txt",
+        "caption_file": "<dataset>/city_night.txt",
+        "caption_read_error": null,
+        "caption_revision": "7d33d64ec3dead28",
+        "caption_status": "text",
+        "description": "Golden updated city skyline reflected over calm water.",
+        "has_caption_file": true,
+        "has_description": true,
+        "has_issue_file": false,
+        "issue_fixes": [],
+        "issue_fixes_revision": null,
+        "rule_findings": [],
+        "rule_findings_revision": null
+      },
+      "status": 200
+    },
+    "PUT /api/caption-rules": {
+      "body": {
+        "has_file": true,
+        "locked_by_job_id": null,
+        "parent_folder": null,
+        "parent_relative_path": null,
+        "parent_state": null,
+        "parent_text": "",
+        "state": {
+          "message": null,
+          "origin": "local",
+          "relative_path": ".captionrules",
+          "source_path": "<dataset>/.captionrules",
+          "status": "ready",
+          "text": "words:\n  min: 5\n"
+        },
+        "text": "words:\n  min: 5\n"
+      },
+      "status": 200
+    },
+    "PUT /api/folder-note": {
+      "body": {
+        "text": "Golden dataset note."
+      },
+      "status": 200
+    },
+    "PUT /api/sysprompt": {
+      "body": {
+        "has_file": true,
+        "locked_by_job_id": null,
+        "parent_folder": null,
+        "parent_relative_path": null,
+        "parent_state": null,
+        "parent_text": "",
+        "state": {
+          "message": null,
+          "origin": "local",
+          "relative_path": ".sysprompt",
+          "source_path": "<dataset>/.sysprompt",
+          "status": "ready",
+          "text": "# Subject\nGolden landscape photographs.\n"
+        },
+        "text": "# Subject\nGolden landscape photographs.\n"
+      },
+      "status": 200
+    }
+  },
+  "02_caption_jobs_and_undo": {
+    "DELETE /api/jobs": {
+      "body": {
+        "deleted_count": 7
+      },
+      "status": 200
+    },
+    "DELETE /api/jobs/{job_id}": {
+      "body": {
+        "deleted_count": 1
+      },
+      "status": 200
+    },
+    "GET /api/jobs (populated)": {
+      "body": {
+        "active_count": 0,
+        "jobs": [
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-4>",
+            "job_type": "check_caption_rules",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {},
+            "started_at": "<timestamp>",
+            "stats": {
+              "cancelled": 0,
+              "issues_found": 4,
+              "no_caption": 0,
+              "read_error": 0,
+              "success": 7,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": false,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": null
+          },
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-3>",
+            "job_type": "replace_captions",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {
+              "backup": false,
+              "case_sensitive": false,
+              "mode": "append",
+              "replacement": " [golden]",
+              "search": "",
+              "use_regex": false
+            },
+            "started_at": "<timestamp>",
+            "stats": {
+              "busy": 0,
+              "cancelled": 0,
+              "caption_changed": 0,
+              "no_caption": 0,
+              "pattern_error": 0,
+              "read_error": 0,
+              "skipped": 0,
+              "success": 7,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": true,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": null
+          },
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-2>",
+            "job_type": "set_captions",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {
+              "caption": "Golden fallback caption.",
+              "caption_format": "text",
+              "overwrite": false
+            },
+            "started_at": "<timestamp>",
+            "stats": {
+              "cancelled": 0,
+              "caption_changed": 0,
+              "json_error": 0,
+              "read_error": 0,
+              "skipped": 5,
+              "success": 2,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": true,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": null
+          },
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-1>",
+            "job_type": "backup_captions",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {},
+            "started_at": "<timestamp>",
+            "stats": {
+              "cancelled": 0,
+              "sidecars": 5,
+              "skipped": 2,
+              "success": 5,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": false,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": null
+          }
+        ],
+        "revision": "<job-revision>",
+        "total": 4
+      },
+      "status": 200
+    },
+    "GET /api/jobs/folder-latest": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-4>",
+        "job_type": "check_caption_rules",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "issues_found": 4,
+          "no_caption": 0,
+          "read_error": 0,
+          "success": 7,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "GET /api/jobs/{job_id}": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-2>",
+        "job_type": "set_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption": "Golden fallback caption.",
+          "caption_format": "text",
+          "overwrite": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "caption_changed": 0,
+          "json_error": 0,
+          "read_error": 0,
+          "skipped": 5,
+          "success": 2,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "GET /api/jobs/{job_id}/results": {
+      "body": {
+        "job_id": "<job-id-2>",
+        "results": [
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "beach_rays.mp4",
+            "path": "<dataset>/beach_rays.mp4",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          },
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "city_night.jpg",
+            "path": "<dataset>/city_night.jpg",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          },
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "city_night_small.jpg",
+            "path": "<dataset>/city_night_small.jpg",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          },
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "forest_path.jpg",
+            "path": "<dataset>/forest_path.jpg",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          },
+          {
+            "description": "Golden fallback caption.",
+            "message": null,
+            "name": "mountains.mp4",
+            "path": "<dataset>/mountains.mp4",
+            "preview": null,
+            "shared_with": [],
+            "status": "success"
+          },
+          {
+            "description": "Golden fallback caption.",
+            "message": null,
+            "name": "no_caption.jpg",
+            "path": "<dataset>/no_caption.jpg",
+            "preview": null,
+            "shared_with": [],
+            "status": "success"
+          },
+          {
+            "description": null,
+            "message": "Existing caption present",
+            "name": "sunset.jpg",
+            "path": "<dataset>/sunset.jpg",
+            "preview": null,
+            "shared_with": [],
+            "status": "skipped"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/automation/auto-caption": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-6>",
+        "job_type": "auto_caption",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption_audio": false,
+          "caption_format": "text",
+          "preserve_thinking": true,
+          "thinking": "off"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "audio_error": 0,
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "frame_error": 0,
+          "json_error": 0,
+          "parse_error": 0,
+          "read_error": 0,
+          "skipped_complete": 0,
+          "skipped_long": 0,
+          "skipped_video": 0,
+          "success": 1,
+          "too_short": 0,
+          "total": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/backup-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "backup_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "sidecars": 5,
+          "skipped": 2,
+          "success": 5,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/check-caption-rules": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-4>",
+        "job_type": "check_caption_rules",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "issues_found": 4,
+          "no_caption": 0,
+          "read_error": 0,
+          "success": 7,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/edit-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-8>",
+        "job_type": "edit_captions",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "backup": false,
+          "instruction": "Condense into one sentence.",
+          "preserve_thinking": true,
+          "sysprompt_placement": "off",
+          "thinking": "off",
+          "vision": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "frame_error": 0,
+          "no_caption": 0,
+          "read_error": 0,
+          "rejected": 0,
+          "success": 1,
+          "total": 1,
+          "unchanged": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/replace-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-3>",
+        "job_type": "replace_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "backup": false,
+          "case_sensitive": false,
+          "mode": "append",
+          "replacement": " [golden]",
+          "search": "",
+          "use_regex": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "caption_changed": 0,
+          "no_caption": 0,
+          "pattern_error": 0,
+          "read_error": 0,
+          "skipped": 0,
+          "success": 7,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/restore-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-5>",
+        "job_type": "restore_captions",
+        "processed": 5,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "orphaned": 0,
+          "success": 5,
+          "total": 5,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 5,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/set-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-2>",
+        "job_type": "set_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption": "Golden fallback caption.",
+          "caption_format": "text",
+          "overwrite": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "caption_changed": 0,
+          "json_error": 0,
+          "read_error": 0,
+          "skipped": 5,
+          "success": 2,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/verify-captions": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-7>",
+        "job_type": "verify_captions",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "instruction": "",
+          "preserve_thinking": true,
+          "sysprompt_placement": "off",
+          "thinking": "off"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "api_error": 0,
+          "cancelled": 0,
+          "frame_error": 0,
+          "issues_found": 1,
+          "no_caption": 0,
+          "parse_error": 0,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": "off",
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/jobs/{job_id}/cancel (completed)": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-2>",
+        "job_type": "set_captions",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption": "Golden fallback caption.",
+          "caption_format": "text",
+          "overwrite": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "caption_changed": 0,
+          "json_error": 0,
+          "read_error": 0,
+          "skipped": 5,
+          "success": 2,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": true,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/jobs/{job_id}/undo": {
+      "body": {
+        "changed": [],
+        "failed": [],
+        "restored": [
+          "<dataset>/beach_rays.mp4",
+          "<dataset>/city_night.jpg",
+          "<dataset>/city_night_small.jpg",
+          "<dataset>/forest_path.jpg",
+          "<dataset>/mountains.mp4",
+          "<dataset>/no_caption.jpg",
+          "<dataset>/sunset.jpg"
+        ]
+      },
+      "status": 200
+    }
+  },
+  "03_review_findings_and_sidecars": {
+    "POST /api/automation/find-duplicates": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "find_duplicates",
+        "processed": 7,
+        "revision": "<job-revision>",
+        "settings": {
+          "threshold": "near"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "duplicate": 2,
+          "group": 1,
+          "hashed": 7,
+          "read_error": 0,
+          "total": 7,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 7,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/duplicates/dismiss": {
+      "body": {
+        "cleared": [
+          "city_night.jpg",
+          "city_night_small.jpg"
+        ],
+        "failed": []
+      },
+      "status": 200
+    },
+    "POST /api/duplicates/resolve": {
+      "body": {
+        "deleted": [
+          "city_night_small.jpg"
+        ],
+        "deletes": [
+          {
+            "deleted": [
+              "city_night_small.jpg",
+              "city_night_small.txt",
+              "city_night_small.jpg.duplicate.json",
+              "city_night_small.txt"
+            ],
+            "path": "<dataset>/city_night_small.jpg",
+            "recycled": [],
+            "retained": [],
+            "starred_at": null
+          }
+        ],
+        "failed": [],
+        "kept": "city_night.jpg"
+      },
+      "status": 200
+    },
+    "POST /api/quality/check": {
+      "body": {
+        "item": {
+          "candidate_name": null,
+          "candidate_preset": null,
+          "caption_extension": ".txt",
+          "caption_read_error": null,
+          "caption_revision": "5bdc8582efd2687b",
+          "caption_status": "text",
+          "created_at": "<timestamp>",
+          "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+          "duplicate_group": "dae0affbe827",
+          "duration": null,
+          "has_backup": false,
+          "has_candidate": false,
+          "has_caption_file": true,
+          "has_description": true,
+          "has_duplicate_file": true,
+          "has_issue_file": false,
+          "has_watermarked_copy": false,
+          "height": 240,
+          "issue_fixes": [],
+          "issue_fixes_revision": null,
+          "media_type": "image",
+          "model_kind": null,
+          "modified_at": "<timestamp>",
+          "name": "city_night_small.jpg",
+          "path": "<dataset>/city_night_small.jpg",
+          "placeholder_color": null,
+          "quality_findings": [
+            {
+              "check": "low_resolution",
+              "message": "Trains at its own 320 \u00d7 240, below the 1024 px target: AI-Toolkit never enlarges, so it teaches less detail.",
+              "severity": "error"
+            },
+            {
+              "check": "dark",
+              "message": "Very dark: half of it is below 10% brightness.",
+              "severity": "warning"
+            }
+          ],
+          "rule_findings": [],
+          "rule_findings_revision": null,
+          "size": 15219,
+          "starred_at": null,
+          "width": 320
+        }
+      },
+      "status": 200
+    },
+    "POST /api/quality/dismiss": {
+      "body": {
+        "cleared": [
+          "city_night_small.jpg"
+        ],
+        "failed": []
+      },
+      "status": 200
+    },
+    "POST /api/sidecars/delete (issue)": {
+      "body": {
+        "deleted": [
+          "beach_rays.mp4.issue.json",
+          "forest_path.jpg.issue.json"
+        ],
+        "deletes_to_trash": false,
+        "failed": [],
+        "folder": "<dataset>",
+        "kind": "issue"
+      },
+      "status": 200
+    }
+  },
+  "04_media_edits_and_candidates": {
+    "POST /api/media/audio-edit (test.wav)": {
+      "body": {
+        "duration": 0.75,
+        "has_backup": true,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/test.wav",
+        "replaced_externally": false,
+        "size": "<rendered-size>"
+      },
+      "status": 200
+    },
+    "POST /api/media/audio-edit/cancel": {
+      "body": null,
+      "status": 204
+    },
+    "POST /api/media/audio-edit/revert (test.wav)": {
+      "body": {
+        "duration": 1.48,
+        "has_backup": false,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/test.wav",
+        "replaced_externally": false,
+        "size": 71084
+      },
+      "status": 200
+    },
+    "POST /api/media/audio-proxy": {
+      "body": null,
+      "status": 204
+    },
+    "POST /api/media/comfy-candidate/accept": {
+      "body": {
+        "accepted": true,
+        "duration": null,
+        "height": 960,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/sunset.jpg",
+        "size": 92133,
+        "width": 1280
+      },
+      "status": 200
+    },
+    "POST /api/media/image-edit (city_night)": {
+      "body": {
+        "has_backup": true,
+        "height": 480,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/city_night.jpg",
+        "replaced_externally": false,
+        "size": "<rendered-size>",
+        "width": 640
+      },
+      "status": 200
+    },
+    "POST /api/media/image-edit (forest_path kept)": {
+      "body": {
+        "has_backup": true,
+        "height": 640,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/forest_path.jpg",
+        "replaced_externally": false,
+        "size": "<rendered-size>",
+        "width": 480
+      },
+      "status": 200
+    },
+    "POST /api/media/image-edit/revert (city_night)": {
+      "body": {
+        "has_backup": false,
+        "height": 480,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/city_night.jpg",
+        "replaced_externally": false,
+        "size": 43217,
+        "width": 640
+      },
+      "status": 200
+    },
+    "POST /api/media/image-fill/discard": {
+      "body": null,
+      "status": 204
+    },
+    "POST /api/media/image-fill/operation/cancel (missing)": {
+      "body": {
+        "detail": "This generation is no longer known; the server may have restarted."
+      },
+      "status": 404
+    },
+    "POST /api/media/video-edit (beach_rays)": {
+      "body": {
+        "has_backup": true,
+        "height": 478,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/beach_rays.mp4",
+        "replaced_externally": false,
+        "size": "<rendered-size>",
+        "width": 612
+      },
+      "status": 200
+    },
+    "POST /api/media/video-edit/cancel": {
+      "body": null,
+      "status": 204
+    },
+    "POST /api/media/video-edit/revert (mountains)": {
+      "body": {
+        "has_backup": false,
+        "height": 478,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/mountains.mp4",
+        "replaced_externally": false,
+        "size": 311354,
+        "width": 612
+      },
+      "status": 200
+    }
+  },
+  "05_files_folders_stars_and_rename": {
+    "DELETE /api/folders/favorites": {
+      "body": {
+        "favorites": [
+          {
+            "name": "Home",
+            "path": "<home>"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "DELETE /api/media": {
+      "body": {
+        "deleted": [
+          "city_night_small.jpg",
+          "city_night_small.txt",
+          "city_night_small.jpg.duplicate.json",
+          "city_night_small.jpg.quality.json",
+          "city_night_small.txt"
+        ],
+        "path": "<dataset>/city_night_small.jpg",
+        "recycled": [],
+        "retained": [],
+        "starred_at": null
+      },
+      "status": 200
+    },
+    "GET /api/stars/contents (starred)": {
+      "body": {
+        "items": [
+          {
+            "candidate_name": null,
+            "candidate_preset": null,
+            "caption_extension": ".txt",
+            "caption_read_error": null,
+            "caption_revision": "5bdc8582efd2687b",
+            "caption_status": "text",
+            "created_at": "<timestamp>",
+            "description": "Urban skyline at blue hour with lights beginning to twinkle across the downtown district.",
+            "duplicate_group": "dae0affbe827",
+            "duration": null,
+            "has_backup": false,
+            "has_candidate": false,
+            "has_caption_file": true,
+            "has_description": true,
+            "has_duplicate_file": true,
+            "has_issue_file": false,
+            "has_watermarked_copy": false,
+            "height": 480,
+            "issue_fixes": [],
+            "issue_fixes_revision": null,
+            "media_type": "image",
+            "model_kind": null,
+            "modified_at": "<timestamp>",
+            "name": "city_night.jpg",
+            "path": "<dataset>/city_night.jpg",
+            "placeholder_color": null,
+            "quality_findings": [],
+            "rule_findings": [],
+            "rule_findings_revision": null,
+            "size": 43217,
+            "starred_at": "<timestamp>",
+            "width": 640
+          }
+        ],
+        "unavailable_count": 0
+      },
+      "status": 200
+    },
+    "POST /api/automation/batch-rename": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>/sub_beta",
+        "folder_name": "sub_beta",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "batch_rename",
+        "processed": 2,
+        "revision": "<job-revision>",
+        "settings": {
+          "start_number": 1,
+          "stem": "item"
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "rename_error": 0,
+          "success": 2,
+          "total": 2
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 2,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/files/import": {
+      "body": {
+        "copied": [
+          "imported_scene.png",
+          "imported_scene.txt"
+        ],
+        "rejected": [],
+        "skipped": []
+      },
+      "status": 200
+    },
+    "POST /api/folders/create": {
+      "body": {
+        "captioned_count": 0,
+        "file_count": 0,
+        "issue_count": 0,
+        "name": "sub_alpha",
+        "path": "<dataset>/sub_alpha"
+      },
+      "status": 200
+    },
+    "POST /api/folders/delete": {
+      "body": {
+        "deletes_to_trash": false,
+        "parent": "<dataset>",
+        "path": "<dataset>/empty_del"
+      },
+      "status": 200
+    },
+    "POST /api/folders/favorites": {
+      "body": {
+        "favorites": [
+          {
+            "name": "Home",
+            "path": "<home>"
+          },
+          {
+            "name": "dataset",
+            "path": "<dataset>"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/folders/open": {
+      "body": {
+        "path": "<dataset>"
+      },
+      "status": 200
+    },
+    "POST /api/folders/rename": {
+      "body": {
+        "destination": "<dataset>/sub_beta",
+        "source": "<dataset>/sub_alpha"
+      },
+      "status": 200
+    },
+    "POST /api/media/copy": {
+      "body": {
+        "failed": [],
+        "skipped": [],
+        "transferred": [
+          {
+            "destination": "<dataset>/sub_beta/forest_path.jpg",
+            "files": [
+              "forest_path.jpg",
+              "forest_path.txt",
+              "forest_path.jpg.issue.json",
+              "forest_path.txt"
+            ],
+            "source": "<dataset>/forest_path.jpg"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/media/move": {
+      "body": {
+        "failed": [],
+        "skipped": [],
+        "transferred": [
+          {
+            "destination": "<dataset>/sub_beta/renamed_photo.jpg",
+            "files": [
+              "renamed_photo.jpg"
+            ],
+            "source": "<dataset>/renamed_photo.jpg"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/media/open": {
+      "body": {
+        "path": "<dataset>/city_night.jpg"
+      },
+      "status": 200
+    },
+    "POST /api/media/rename": {
+      "body": {
+        "destination": "<dataset>/renamed_photo.jpg",
+        "source": "<dataset>/no_caption.jpg"
+      },
+      "status": 200
+    },
+    "POST /api/stars (star)": {
+      "body": {
+        "failed": [],
+        "stars": [
+          {
+            "path": "<dataset>/city_night.jpg",
+            "starred_at": "<timestamp>"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/stars (unstar)": {
+      "body": {
+        "failed": [],
+        "stars": [
+          {
+            "path": "<dataset>/city_night.jpg",
+            "starred_at": null
+          }
+        ]
+      },
+      "status": 200
+    },
+    "PUT /api/folders/favorites": {
+      "body": {
+        "favorites": [
+          {
+            "name": "dataset",
+            "path": "<dataset>"
+          },
+          {
+            "name": "Home",
+            "path": "<home>"
+          }
+        ]
+      },
+      "status": 200
+    }
+  },
+  "06_editing_and_comfy_jobs": {
+    "GET /api/automation/watermark/image (stored)": {
+      "content_type": "image/png",
+      "height": 16,
+      "image_format": "PNG",
+      "status": 200,
+      "width": 16
+    },
+    "POST /api/automation/auto-adjust": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-3>",
+        "job_type": "auto_adjust",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "replace_adjustments": false,
+          "reset_adjustments": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "ffmpeg_error": 0,
+          "image_success": 1,
+          "read_error": 0,
+          "skipped": 0,
+          "success": 1,
+          "total": 1,
+          "unchanged": 0,
+          "video_success": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/check-quality": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-7>",
+        "job_type": "check_quality",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "fps": 24,
+          "max_seconds": 10.0,
+          "min_seconds": 1.0,
+          "resolution": 1024,
+          "video_resolution": 512
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "cancelled": 0,
+          "flagged": 1,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "unusable": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/comfy-run (edit)": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-8>",
+        "job_type": "comfy_run",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption_from_prompt": false,
+          "count": 1,
+          "inputs": {},
+          "mode": null,
+          "name_prefix": "",
+          "overwrite_candidates": false,
+          "preset": "example_lanczos_2x",
+          "prompt_text": "",
+          "seed": null,
+          "source": null,
+          "start_path": null
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "success": 1,
+          "total": 1
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": "example_lanczos_2x",
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/comfy-run (generate)": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": true,
+        "id": "<job-id-9>",
+        "job_type": "comfy_run",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "caption_from_prompt": false,
+          "count": 1,
+          "inputs": {},
+          "mode": null,
+          "name_prefix": "gen",
+          "overwrite_candidates": false,
+          "preset": "example_solid_color",
+          "prompt_text": "",
+          "seed": null,
+          "source": null,
+          "start_path": null
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "success": 1,
+          "total": 1
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": "example_solid_color",
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/resize": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-2>",
+        "job_type": "resize",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "frame_rate": null,
+          "megapixels": 0.1,
+          "mode": "larger",
+          "multiple": 16,
+          "reset_size": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "ffmpeg_error": 0,
+          "image_success": 1,
+          "read_error": 0,
+          "skipped": 0,
+          "success": 1,
+          "total": 1,
+          "unchanged": 0,
+          "video_success": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/split-video": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-5>",
+        "job_type": "split_video",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "frame_rate": null,
+          "interval_seconds": 0.75,
+          "longest_seconds": 5.0,
+          "mode": "interval",
+          "sensitivity": "medium",
+          "shortest_seconds": 0.5
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "clips": 2,
+          "ffmpeg_error": 0,
+          "read_error": 0,
+          "skipped": 0,
+          "success": 1,
+          "total": 1,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/strip-metadata": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-4>",
+        "job_type": "strip_metadata",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {},
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "ffmpeg_error": 0,
+          "image_success": 1,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "video_success": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/trim-video": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-6>",
+        "job_type": "trim_video",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "keep": "start",
+          "max_seconds": 1.0,
+          "reset_trim": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "ffmpeg_error": 0,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "unchanged": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/automation/watermark": {
+      "body": {
+        "created_at": "<timestamp>",
+        "current_file": null,
+        "current_name": null,
+        "effective_status": "completed",
+        "error": null,
+        "finished_at": "<timestamp>",
+        "finished_cleanly": true,
+        "folder": "<dataset>",
+        "folder_name": "dataset",
+        "generates": false,
+        "id": "<job-id-1>",
+        "job_type": "watermark",
+        "processed": 1,
+        "revision": "<job-revision>",
+        "settings": {
+          "image_enabled": true,
+          "image_opacity": 100,
+          "image_position": "top_right",
+          "image_size": "medium",
+          "opacity": 50,
+          "position": "bottom_right",
+          "size": "medium",
+          "strip_metadata": false,
+          "text": "",
+          "text_enabled": false
+        },
+        "started_at": "<timestamp>",
+        "stats": {
+          "busy": 0,
+          "cancelled": 0,
+          "ffmpeg_error": 0,
+          "image_success": 1,
+          "read_error": 0,
+          "success": 1,
+          "total": 1,
+          "video_success": 0,
+          "write_error": 0
+        },
+        "status": "completed",
+        "thinking": null,
+        "total": 1,
+        "undoable": false,
+        "warning": null,
+        "workflow": null,
+        "workflow_run": null
+      },
+      "status": 200
+    },
+    "POST /api/media/animation-to-mp4": {
+      "body": {
+        "frame_rate": 24.0,
+        "modified_at": "<timestamp>",
+        "path": "<extras>/loop.mp4",
+        "size": "<rendered-size>"
+      },
+      "status": 200
+    },
+    "PUT /api/automation/watermark/image": {
+      "body": {
+        "available": true,
+        "height": 16,
+        "revision": "<watermark-revision>",
+        "width": 16
+      },
+      "status": 200
+    }
+  },
+  "07_video_projects_and_export": {
+    "DELETE /api/video-projects/grades/{grade_id}": {
+      "body": null,
+      "status": 204
+    },
+    "DELETE /api/video-projects/project": {
+      "body": null,
+      "status": 204
+    },
+    "DELETE /api/video-projects/versions/{version_id}": {
+      "body": null,
+      "status": 204
+    },
+    "GET /api/video-projects/versions/{version_id}": {
+      "body": {
+        "project": {
+          "background": "#000000",
+          "clips": [],
+          "created_at": "<timestamp>",
+          "export": {
+            "audio_level": "limit",
+            "copy_caption": false,
+            "filename": "",
+            "orientation": null,
+            "quality": "standard",
+            "size": "source"
+          },
+          "format_version": 1,
+          "frame_rate": 24.0,
+          "height": 1080,
+          "id": "<vp-id-1>",
+          "initial_source_id": null,
+          "markers": [],
+          "mix": {
+            "duck_gain": 0.25,
+            "master_gain": 1.0
+          },
+          "name": "golden_draft",
+          "revision": 0,
+          "sources": [],
+          "tracks": [
+            {
+              "collapsed": false,
+              "gain": 1.0,
+              "hidden": false,
+              "id": "<vp-id-2>",
+              "kind": "video",
+              "locked": false,
+              "muted": false,
+              "name": "V2",
+              "solo": false,
+              "speech": false,
+              "sync_lock": true
+            },
+            {
+              "collapsed": false,
+              "gain": 1.0,
+              "hidden": false,
+              "id": "<vp-id-3>",
+              "kind": "video",
+              "locked": false,
+              "muted": false,
+              "name": "V1",
+              "solo": false,
+              "speech": false,
+              "sync_lock": true
+            },
+            {
+              "collapsed": false,
+              "gain": 1.0,
+              "hidden": false,
+              "id": "<vp-id-4>",
+              "kind": "audio",
+              "locked": false,
+              "muted": false,
+              "name": "A1",
+              "solo": false,
+              "speech": false,
+              "sync_lock": true
+            },
+            {
+              "collapsed": false,
+              "gain": 1.0,
+              "hidden": false,
+              "id": "<vp-id-5>",
+              "kind": "audio",
+              "locked": false,
+              "muted": false,
+              "name": "A2",
+              "solo": false,
+              "speech": false,
+              "sync_lock": true
+            }
+          ],
+          "transitions": [],
+          "updated_at": "<timestamp>",
+          "width": 1920
+        },
+        "sources": []
+      },
+      "status": 200
+    },
+    "POST /api/video-projects/compatible-copy": {
+      "body": {
+        "duration": 1.625,
+        "frame_rate": 24.0,
+        "has_audio": false,
+        "height": 478,
+        "kind": "video",
+        "modified_us": "<modified-us>",
+        "name": "beach_rays-h264.mp4",
+        "path": "<dataset>/beach_rays-h264.mp4",
+        "size": "<rendered-size>",
+        "width": 612
+      },
+      "status": 200
+    },
+    "POST /api/video-projects/exports (completed)": {
+      "body": {
+        "error": null,
+        "finished_at": "<timestamp>",
+        "folder": "<dataset>",
+        "id": "<export-id-1>",
+        "loudness_lufs": "<loudness-lufs>",
+        "output_name": "sample_project.mp4",
+        "output_path": "<dataset>/sample_project.mp4",
+        "progress": 1.0,
+        "project_name": "sample_project",
+        "project_path": "<dataset>/sample.video-project.json",
+        "started_at": "<timestamp>",
+        "status": "completed",
+        "true_peak_db": "<true-peak-db>"
+      },
+      "status": 200
+    },
+    "POST /api/video-projects/exports/{export_id}/cancel (completed)": {
+      "body": {
+        "error": null,
+        "finished_at": "<timestamp>",
+        "folder": "<dataset>",
+        "id": "<export-id-1>",
+        "loudness_lufs": "<loudness-lufs>",
+        "output_name": "sample_project.mp4",
+        "output_path": "<dataset>/sample_project.mp4",
+        "progress": 1.0,
+        "project_name": "sample_project",
+        "project_path": "<dataset>/sample.video-project.json",
+        "started_at": "<timestamp>",
+        "status": "completed",
+        "true_peak_db": "<true-peak-db>"
+      },
+      "status": 200
+    },
+    "POST /api/video-projects/grades": {
+      "body": {
+        "adjust": {
+          "black_point": 0.0,
+          "brightness": 0.0,
+          "brilliance": 0.0,
+          "contrast": 0.1,
+          "definition": 0.0,
+          "exposure": 0.0,
+          "highlights": 0.0,
+          "hue": 0.0,
+          "noise_reduction": 0.0,
+          "saturation": 0.0,
+          "shadows": 0.0,
+          "tint": 0.0,
+          "vibrance": 0.0,
+          "warmth": 0.25,
+          "white_point": 0.0
+        },
+        "created_at": "<timestamp>",
+        "id": "<grade-id-1>",
+        "name": "Warm Glow"
+      },
+      "status": 200
+    },
+    "POST /api/video-projects/versions": {
+      "body": {
+        "clip_count": 0,
+        "created_at": "<timestamp>",
+        "duration": 0.0,
+        "id": "<version-id-1>",
+        "label": "Checkpoint 1",
+        "name": "golden_draft",
+        "revision": 0
+      },
+      "status": 200
+    },
+    "PUT /api/video-projects/project (create)": {
+      "body": {
+        "path": "<dataset>/golden_draft-edit.video-project.json",
+        "revision": 1,
+        "updated_at": "<timestamp>"
+      },
+      "status": 200
+    }
+  },
+  "08_preferences_workflows_and_misc": {
+    "DELETE /api/automation/comfy-showcase/sets": {
+      "body": {
+        "sets": []
+      },
+      "status": 200
+    },
+    "DELETE /api/notifications": {
+      "body": {
+        "notifications": []
+      },
+      "status": 200
+    },
+    "DELETE /api/preferences/remembered/display-modes": {
+      "body": {
+        "display_mode_folders": 0,
+        "job_option_folders": 0
+      },
+      "status": 200
+    },
+    "DELETE /api/preferences/remembered/job-options": {
+      "body": {
+        "display_mode_folders": 0,
+        "job_option_folders": 0
+      },
+      "status": 200
+    },
+    "DELETE /api/preferences/snippets/{book}": {
+      "body": {
+        "snippets": []
+      },
+      "status": 200
+    },
+    "DELETE /api/thumbnails/cache": {
+      "body": {
+        "freed_bytes": 0,
+        "removed_files": 0
+      },
+      "status": 200
+    },
+    "DELETE /api/workflows": {
+      "body": {
+        "workflows": []
+      },
+      "status": 200
+    },
+    "POST /api/external/{provider}/jobs/{job_id}/stop": {
+      "body": {
+        "message": "Job stopped.",
+        "success": true
+      },
+      "status": 200
+    },
+    "POST /api/media/comfy-candidate/reject": {
+      "body": {
+        "accepted": false,
+        "duration": null,
+        "height": 480,
+        "modified_at": "<timestamp>",
+        "path": "<dataset>/sunset.jpg",
+        "size": 23917,
+        "width": 640
+      },
+      "status": 200
+    },
+    "POST /api/media/comfy-candidates/reject (empty skipped)": {
+      "body": {
+        "failed": [],
+        "settled": [],
+        "skipped": [
+          "<dataset>/sunset.jpg"
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/notifications": {
+      "body": {
+        "count": 1,
+        "created_at": "<timestamp>",
+        "id": "<hex-id-1>",
+        "job_id": null,
+        "message": "Golden notice",
+        "read_at": null,
+        "source": "client",
+        "variant": "success"
+      },
+      "status": 200
+    },
+    "POST /api/notifications/read": {
+      "body": {
+        "notifications": [
+          {
+            "count": 1,
+            "created_at": "<timestamp>",
+            "id": "<hex-id-1>",
+            "job_id": null,
+            "message": "Golden notice",
+            "read_at": "<timestamp>",
+            "source": "client",
+            "variant": "success"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "POST /api/workflows/run": {
+      "body": {
+        "jobs": [
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-1>",
+            "job_type": "set_captions",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {
+              "caption": "Flow caption.",
+              "caption_format": "text",
+              "overwrite": false
+            },
+            "started_at": "<timestamp>",
+            "stats": {
+              "cancelled": 0,
+              "caption_changed": 0,
+              "json_error": 0,
+              "read_error": 0,
+              "skipped": 5,
+              "success": 2,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": true,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": {
+              "id": "<workflow-run-id-1>",
+              "name": "Golden Flow",
+              "on_failed_files": "stop",
+              "step": 1,
+              "steps": 2
+            }
+          },
+          {
+            "created_at": "<timestamp>",
+            "current_file": null,
+            "current_name": null,
+            "effective_status": "completed",
+            "error": null,
+            "finished_at": "<timestamp>",
+            "finished_cleanly": true,
+            "folder": "<dataset>",
+            "folder_name": "dataset",
+            "generates": false,
+            "id": "<job-id-2>",
+            "job_type": "check_caption_rules",
+            "processed": 7,
+            "revision": "<job-revision>",
+            "settings": {},
+            "started_at": "<timestamp>",
+            "stats": {
+              "cancelled": 0,
+              "issues_found": 4,
+              "no_caption": 0,
+              "read_error": 0,
+              "success": 7,
+              "total": 7,
+              "write_error": 0
+            },
+            "status": "completed",
+            "thinking": null,
+            "total": 7,
+            "undoable": false,
+            "warning": null,
+            "workflow": null,
+            "workflow_run": {
+              "id": "<workflow-run-id-1>",
+              "name": "Golden Flow",
+              "on_failed_files": "stop",
+              "step": 2,
+              "steps": 2
+            }
+          }
+        ]
+      },
+      "status": 200
+    },
+    "PUT /api/automation/comfy-showcase/sets": {
+      "body": {
+        "sets": [
+          {
+            "items": [
+              {
+                "enabled": true,
+                "inputs": {},
+                "label": "",
+                "loras": [],
+                "prompt_text": "Golden lake",
+                "seed": 7,
+                "source_path": null,
+                "subject_strength": 1.0
+              }
+            ],
+            "name": "Golden Set",
+            "preset": "example_solid_color"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "PUT /api/preferences/gallery-display": {
+      "body": {
+        "caption_filter": "all",
+        "file_filter": "all",
+        "folder_path": "<dataset>",
+        "media_type_filter": "all",
+        "mode": "list",
+        "ranges": {
+          "caption_length": null,
+          "duration": null,
+          "megapixels": null
+        },
+        "sort": "name-asc"
+      },
+      "status": 200
+    },
+    "PUT /api/preferences/snippets/{book}": {
+      "body": {
+        "snippets": [
+          {
+            "name": "Concise",
+            "text": "Keep to one clear sentence."
+          }
+        ]
+      },
+      "status": 200
+    },
+    "PUT /api/preferences/ui": {
+      "body": {
+        "desktop_notification_level": "all",
+        "desktop_notifications": false,
+        "editor": {
+          "caption_spellcheck": true,
+          "caption_spellcheck_language": "en-US",
+          "caption_suggestions": true,
+          "line_numbers": false,
+          "line_wrap": true,
+          "show_ideogram_boxes": true
+        },
+        "folder_cover": "newest",
+        "gallery_cards": {
+          "aspect_ratio": false,
+          "badges": "compact",
+          "caption_lines": 3,
+          "card_actions": [
+            "star",
+            "edit",
+            "copy_caption",
+            "move_file",
+            "delete"
+          ],
+          "list_caption_preview": true,
+          "megapixels": true
+        },
+        "gallery_snowfall": true,
+        "hide_hidden_folders": false,
+        "jobs_drawer_filters": {
+          "folder": "all",
+          "job_types": [],
+          "status": "all"
+        },
+        "keep_candidate_metadata": true,
+        "show_automation_specs": false,
+        "theme": "dark"
+      },
+      "status": 200
+    },
+    "PUT /api/settings": {
+      "body": {
+        "ai_toolkit_base_url": {
+          "fallback": "http://127.0.0.1:8675",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "http://127.0.0.1:8675"
+        },
+        "comfy_base_url": {
+          "fallback": "http://127.0.0.1:9000",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "http://127.0.0.1:9000"
+        },
+        "draft_caption_threshold": {
+          "fallback": 256,
+          "fallback_source": "default",
+          "maximum": 100000,
+          "minimum": 1,
+          "source": "saved",
+          "value": 300
+        },
+        "fill_diffusion_model": {
+          "fallback": "qwen_image_2.1_int8_convrot.safetensors",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "qwen_image_2.1_int8_convrot.safetensors"
+        },
+        "fill_quality_cfg": {
+          "fallback": 3.0,
+          "fallback_source": "default",
+          "maximum": 10,
+          "minimum": 1,
+          "source": "default",
+          "value": 3.0
+        },
+        "fill_quality_steps": {
+          "fallback": 30,
+          "fallback_source": "default",
+          "maximum": 100,
+          "minimum": 1,
+          "source": "default",
+          "value": 30
+        },
+        "fill_text_encoder": {
+          "fallback": "qwen3vl_8b_int8_convrot.safetensors",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "qwen3vl_8b_int8_convrot.safetensors"
+        },
+        "fill_turbo_lora": {
+          "fallback": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"
+        },
+        "fill_vae": {
+          "fallback": "qwen_image_2.1_vae_bf16.safetensors",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "qwen_image_2.1_vae_bf16.safetensors"
+        },
+        "fizgig_base_url": {
+          "fallback": "http://127.0.0.1:8081",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "http://127.0.0.1:8081"
+        },
+        "image_max_pixels": {
+          "fallback": 2097152,
+          "fallback_source": "default",
+          "maximum": 100000000,
+          "minimum": 1,
+          "source": "default",
+          "value": 2097152
+        },
+        "instruct_min_p": {
+          "fallback": 0.0,
+          "fallback_source": "default",
+          "maximum": 1,
+          "minimum": 0,
+          "source": "default",
+          "value": 0.0
+        },
+        "instruct_presence_penalty": {
+          "fallback": 1.5,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": -2,
+          "source": "default",
+          "value": 1.5
+        },
+        "instruct_repeat_penalty": {
+          "fallback": 1.0,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": 0,
+          "source": "default",
+          "value": 1.0
+        },
+        "instruct_temperature": {
+          "fallback": 0.7,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": 0,
+          "source": "default",
+          "value": 0.7
+        },
+        "instruct_top_p": {
+          "fallback": 0.8,
+          "fallback_source": "default",
+          "maximum": 1,
+          "minimum": 0.01,
+          "source": "default",
+          "value": 0.8
+        },
+        "job_history_days": {
+          "fallback": 30,
+          "fallback_source": "default",
+          "maximum": 36500,
+          "minimum": 0,
+          "source": "default",
+          "value": 30
+        },
+        "notification_history_days": {
+          "fallback": 3,
+          "fallback_source": "default",
+          "maximum": 36500,
+          "minimum": 0,
+          "source": "default",
+          "value": 3
+        },
+        "thinking_min_p": {
+          "fallback": 0.0,
+          "fallback_source": "default",
+          "maximum": 1,
+          "minimum": 0,
+          "source": "default",
+          "value": 0.0
+        },
+        "thinking_presence_penalty": {
+          "fallback": 0.0,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": -2,
+          "source": "default",
+          "value": 0.0
+        },
+        "thinking_repeat_penalty": {
+          "fallback": 1.0,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": 0,
+          "source": "default",
+          "value": 1.0
+        },
+        "thinking_temperature": {
+          "fallback": 1.0,
+          "fallback_source": "default",
+          "maximum": 2,
+          "minimum": 0,
+          "source": "default",
+          "value": 1.0
+        },
+        "thinking_top_p": {
+          "fallback": 0.95,
+          "fallback_source": "default",
+          "maximum": 1,
+          "minimum": 0.01,
+          "source": "default",
+          "value": 0.95
+        },
+        "thumbnail_cache_max_mb": {
+          "fallback": 2048,
+          "fallback_source": "default",
+          "maximum": 1048576,
+          "minimum": 0,
+          "source": "default",
+          "value": 2048
+        },
+        "video_frame_max_pixels": {
+          "fallback": 1048576,
+          "fallback_source": "default",
+          "maximum": 100000000,
+          "minimum": 1,
+          "source": "default",
+          "value": 1048576
+        },
+        "video_frame_min_pixels": {
+          "fallback": 262144,
+          "fallback_source": "default",
+          "maximum": 100000000,
+          "minimum": 1,
+          "source": "default",
+          "value": 262144
+        },
+        "video_keyframes_per_second": {
+          "fallback": 2,
+          "fallback_source": "default",
+          "maximum": 60,
+          "minimum": 1,
+          "source": "default",
+          "value": 2
+        },
+        "video_max_keyframes": {
+          "fallback": 42,
+          "fallback_source": "default",
+          "maximum": 1000,
+          "minimum": 1,
+          "source": "default",
+          "value": 42
+        },
+        "vision_api_key": {
+          "fallback_source": "default",
+          "is_set": false,
+          "source": "default"
+        },
+        "vision_base_url": {
+          "fallback": "http://127.0.0.1:8888/v1",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "http://127.0.0.1:8888/v1"
+        },
+        "vision_max_tokens": {
+          "fallback": 16384,
+          "fallback_source": "default",
+          "maximum": 1000000,
+          "minimum": 1,
+          "source": "default",
+          "value": 16384
+        },
+        "vision_model": {
+          "fallback": "Qwen/Qwen4-35B-A3B",
+          "fallback_source": "default",
+          "source": "default",
+          "value": "Qwen/Qwen4-35B-A3B"
+        },
+        "vision_top_k": {
+          "fallback": 20,
+          "fallback_source": "default",
+          "maximum": 100000,
+          "minimum": 0,
+          "source": "default",
+          "value": 20
+        }
+      },
+      "status": 200
+    },
+    "PUT /api/workflows": {
+      "body": {
+        "workflows": [
+          {
+            "name": "Golden Flow",
+            "steps": [
+              {
+                "job_type": "set_captions",
+                "on_failed_files": "stop",
+                "settings": {
+                  "caption": "Flow caption.",
+                  "caption_format": "text",
+                  "overwrite": false
+                }
+              },
+              {
+                "job_type": "check_caption_rules",
+                "on_failed_files": "stop",
+                "settings": {}
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200
+    }
+  }
+}
