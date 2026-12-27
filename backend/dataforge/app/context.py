@@ -265,16 +265,20 @@ def create_context(
         op_catalog: Catalog = create_catalog()
     else:
         op_catalog = catalog
-    if engine is None:
-        from dataforge.engine.manager import JobManager
-
-        job_engine = JobManager(catalog=op_catalog)
-    else:
-        job_engine = engine
-    app_feeds = feeds if feeds is not None else AppFeeds()
     compute_pool = (
         compute if compute is not None else default_compute_pool(warmup=warm_auto_adjust_worker)
     )
+    if engine is None:
+        from dataforge.engine.manager import JobManager
+
+        job_engine = JobManager(
+            catalog=op_catalog,
+            changes=file_changes,
+            compute=compute_pool,
+        )
+    else:
+        job_engine = engine
+    app_feeds = feeds if feeds is not None else AppFeeds()
     return AppContext(
         db=database,
         events=event_hub,
@@ -335,6 +339,7 @@ def get_default_context() -> AppContext:
                 on_warning=_record_recovery_warning,
             )
             set_default_changes(file_changes)
+            job_manager.bind_services(changes=file_changes, compute=compute_pool)
             _default_context = create_context(
                 db=database,
                 events=event_hub,

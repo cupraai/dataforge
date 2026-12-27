@@ -133,7 +133,13 @@ def completion_notification(
     if outcome == "cancelled":
         return "warning", f'{label} cancelled in "{folder}".'
 
-    if detail := warning_message(job_type, status, stats, rules=rules):
+    explicit_warning = snapshot.get("warning")
+    detail = (
+        explicit_warning
+        if isinstance(explicit_warning, str) and explicit_warning
+        else warning_message(job_type, status, stats, rules=rules)
+    )
+    if detail:
         return "warning", f'{label} finished with warnings in "{folder}": {detail}'
 
     return "success", f'{label} completed in "{folder}".'
@@ -149,12 +155,33 @@ def job_response(
     status = str(snapshot.get("status") or "")
     raw_stats = snapshot.get("stats")
     stats = dict(raw_stats) if isinstance(raw_stats, dict) else {}
+    effective = effective_status(job_type, status, stats, rules=rules)
+    explicit_warning = snapshot.get("warning")
+    resolved_warning = (
+        (
+            explicit_warning
+            if isinstance(explicit_warning, str) and explicit_warning
+            else warning_message(job_type, status, stats, rules=rules)
+        )
+        if effective == "completed"
+        else None
+    )
+    explicit_clean = snapshot.get("finished_cleanly")
+    resolved_clean = (
+        (
+            explicit_clean
+            if isinstance(explicit_clean, bool)
+            else finished_cleanly(job_type, status, stats, rules=rules)
+        )
+        if effective == "completed"
+        else False
+    )
 
     return JobResponse.model_validate(
         {
             **snapshot,
-            "effective_status": effective_status(job_type, status, stats, rules=rules),
-            "warning": warning_message(job_type, status, stats, rules=rules),
-            "finished_cleanly": finished_cleanly(job_type, status, stats, rules=rules),
+            "effective_status": effective,
+            "warning": resolved_warning,
+            "finished_cleanly": resolved_clean,
         }
     )

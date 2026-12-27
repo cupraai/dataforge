@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import os
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
 
+from dataforge.assets.changes import Changes
 from dataforge.assets.claims import ClaimActivity
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, OutcomeRules, OutcomeRulesMap
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
@@ -20,12 +22,15 @@ from dataforge.engine.wire import (
     PlanFileEntry,
     PlanLegendEntry,
     PlanTone,
+    SampleMode,
     ServiceNeed,
     UndoKind,
 )
+from dataforge.platform.compute import ComputeExecutor
 from dataforge.platform.settings import EffectiveSettings
 
 type Resource = Literal["cpu", "vision", "comfy"]
+type ServiceState = Literal["ready", "checking", "offline", "unconfigured"]
 type RunStats = dict[str, int]
 type UndoRecords = list[dict[str, object]]
 type UndoOutcome = tuple[dict[str, object], UndoRecords]
@@ -112,17 +117,45 @@ class FolderView(Protocol):
 
 
 @dataclass(frozen=True)
+class PlanPresetInfo:
+    """Metadata about one ComfyUI preset needed for server-side operation planning."""
+
+    name: str
+    generates: bool | None = None
+    source_kind: Literal["image", "video"] | None = None
+    accepts_prompt: bool | None = None
+    accepts_loras: bool | None = None
+    custom_input_kinds: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PlanServices:
+    """External service readiness and server-owned prerequisites for ``Operation.plan``."""
+
+    vision: ServiceState = "unconfigured"
+    comfy: ServiceState = "unconfigured"
+    comfy_presets: Mapping[str, PlanPresetInfo] = field(default_factory=dict)
+    watermark_image_ready: bool = False
+
+    def state(self, service: ServiceNeed) -> ServiceState:
+        return self.vision if service == "vision" else self.comfy
+
+    def is_ready(self, service: ServiceNeed) -> bool:
+        return self.state(service) == "ready"
+
+
+@dataclass(frozen=True)
 class PlanContext:
     folder_view: FolderView
     settings: EffectiveSettings
-    services: Mapping[str, bool] = field(default_factory=dict)
+    services: PlanServices = field(default_factory=PlanServices)
 
 
 @dataclass
 class RunContext:
     run_id: str
-    changes: object | None
-    compute: object | None
+    changes: Changes | None
+    compute: ComputeExecutor | None
     settings: EffectiveSettings
     should_cancel: ShouldCancel
     on_progress: ProgressCallback | None
@@ -197,6 +230,8 @@ class Operation[S: BaseModel]:
     verdict: Callable[[RunStats, bool], Verdict]
     prepare: Callable[[RunContext, Scope, S], object] | None = None
     sample: Callable[[RunContext, Scope, S], BaseModel] | None = None
+    sample_response: type[BaseModel] | None = None
+    sample_mode: SampleMode = "none"
     memory: SettingsMemory[S] | None = None
     step_settings: type[BaseModel] | None = None
     step_last: bool = False
@@ -213,6 +248,17 @@ class Operation[S: BaseModel]:
     #: Outcome rules for derived ``JobResponse`` fields while legacy routes remain.
     outcome_rules: OutcomeRules = DEFAULT_OUTCOME_RULES
     thread_prefix: str = ""
+
+    def __post_init__(self) -> None:
+        if self.sample is None:
+            if self.sample_mode != "none":
+                raise ValueError(
+                    f"Operation {self.id!r} sets sample_mode={self.sample_mode!r} without sample"
+                )
+            if self.sample_response is not None:
+                raise ValueError(f"Operation {self.id!r} sets sample_response without sample")
+        elif self.sample_mode == "none":
+            object.__setattr__(self, "sample_mode", "manual")
 
 
 class Catalog(Protocol):
@@ -246,6 +292,11 @@ AUDIO_OUTCOME = PlanOutcome(key="audio", tone="dim", label="Skip, audio", rare=T
 _NON_MEDIA_FOR_JOBS = frozenset({"audio", "model"})
 
 
+def caption_stem_key(item: FolderFile) -> str:
+    """Case-normalized caption stem key for operations whose sidecar is shared across stems."""
+    return os.path.normcase(item.path.stem)
+
+
 def build_plan(
     items: Sequence[FolderFile],
     outcomes: Sequence[PlanOutcome],
@@ -255,11 +306,24 @@ def build_plan(
     verb: str | None = None,
     note: str | None = None,
     include_audio_bucket: bool = True,
+    shared_stem: bool = False,
+    count_by: Callable[[FolderFile], Hashable | None] | None = None,
+    deduplicate_legend: bool = True,
 ) -> OperationPlan:
-    """Classify each file once and send the legend once rather than per file."""
+    """Classify each file once and send the legend once rather than per file.
+
+    When ``shared_stem=True`` or ``count_by`` is provided, every file still receives its own tick
+    in ``plan.files`` while items sharing a non-``None`` group key count once toward
+    ``action_count`` (and toward legend counts unless ``deduplicate_legend=False``).
+    """
+    if shared_stem and count_by is not None:
+        raise ValueError("Pass either shared_stem=True or count_by, not both")
+    group_fn = caption_stem_key if shared_stem else count_by
+
     all_outcomes = (*outcomes, AUDIO_OUTCOME) if include_audio_bucket else tuple(outcomes)
     counts: dict[str, int] = {entry.key: 0 for entry in all_outcomes}
     active_keys = frozenset(entry.key for entry in all_outcomes if entry.active)
+    seen_groups: set[Hashable] = set()
 
     file_entries: list[PlanFileEntry] = []
     action_count = 0
@@ -267,16 +331,28 @@ def build_plan(
         if include_audio_bucket and item.media_type in _NON_MEDIA_FOR_JOBS:
             effect = AUDIO_OUTCOME.key
             text: str | None = None
+            counts[effect] = counts.get(effect, 0) + 1
+            file_entries.append(
+                PlanFileEntry.model_construct(name=item.name, effect=effect, text=text)
+            )
+            continue
+
+        classified = classify(item)
+        if isinstance(classified, tuple):
+            effect, text = classified
         else:
-            classified = classify(item)
-            if isinstance(classified, tuple):
-                effect, text = classified
-            else:
-                effect, text = classified, None
-        counts[effect] = counts.get(effect, 0) + 1
-        if effect in active_keys:
-            action_count += 1
+            effect, text = classified, None
         file_entries.append(PlanFileEntry.model_construct(name=item.name, effect=effect, text=text))
+
+        group_key = group_fn(item) if group_fn is not None else None
+        if group_key is None or group_key not in seen_groups:
+            if group_key is not None:
+                seen_groups.add(group_key)
+            counts[effect] = counts.get(effect, 0) + 1
+            if effect in active_keys:
+                action_count += 1
+        elif not deduplicate_legend:
+            counts[effect] = counts.get(effect, 0) + 1
 
     legend = [
         PlanLegendEntry.model_construct(

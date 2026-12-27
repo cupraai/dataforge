@@ -13,8 +13,11 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from dataforge.app.catalog import get_default_catalog
+from dataforge.app.catalog import OperationCatalog, get_default_catalog
 from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.app.wire import ComfyRunRunSettings
+from dataforge.assets.changes import Changes
+from dataforge.engine import outcome as job_outcome
 from dataforge.engine import store as jobs_store
 from dataforge.engine.manager import (
     Job,
@@ -30,10 +33,15 @@ from dataforge.engine.notifications_store import (
     init_notifications_table,
     list_notifications,
 )
-from dataforge.engine.operation import Scope
+from dataforge.engine.operation import Operation, RunContext, RunResult, Scope, Verdict
 from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.engine.wire import OperationPlan
+from dataforge.library.wire import BatchRenameJobSettings
+from dataforge.modules.generation.wire import ComfyEditJobSettings, ComfyShowcaseJobSettings
+from dataforge.platform.compute import InlineComputePool
 from dataforge.platform.files.paths import normalize_user_path
 from dataforge.platform.model_server.served_model import ServedModel
+from dataforge.workflows.wire import EmptyJobSettings
 from testing_fixtures import (
     TempMediaFolder,
     reset_job_manager,
@@ -1093,6 +1101,205 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
                 self.assertEqual(len(lists[0]), 2)
                 for job in lists[0]:
                     self._wait_for_terminal(manager, job.id)
+
+    def test_queued_run_context_receives_live_changes_and_compute(self) -> None:
+        seen: dict[str, tuple[object, object]] = {}
+
+        def prepare(ctx: RunContext, _scope: Scope, _s: EmptyJobSettings) -> None:
+            seen["prepare"] = (ctx.changes, ctx.compute)
+
+        def run(ctx: RunContext, _scope: Scope, _s: EmptyJobSettings, _p: object) -> RunResult:
+            seen["run"] = (ctx.changes, ctx.compute)
+            return RunResult(total=1, processed=1, stats={"success": 1})
+
+        catalog = OperationCatalog(
+            [
+                Operation(
+                    id="strip_metadata",
+                    label="Strip metadata",
+                    settings=EmptyJobSettings,
+                    plan=lambda _c, _sc, _s: OperationPlan(),
+                    prepare=prepare,
+                    run=run,
+                    verdict=lambda _stats, _gen: Verdict(status="completed"),
+                )
+            ]
+        )
+        changes = Changes()
+        compute = InlineComputePool()
+        manager = JobManager(catalog=catalog, changes=changes, compute=compute)
+
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+            run_handle = manager.start("strip_metadata", Scope(folder=root), EmptyJobSettings())
+            self._wait_for_terminal(manager, run_handle.id)
+
+        self.assertIs(seen["prepare"][0], changes)
+        self.assertIs(seen["prepare"][1], compute)
+        self.assertIs(seen["run"][0], changes)
+        self.assertIs(seen["run"][1], compute)
+
+    def test_verdict_warning_and_lets_next_start_drive_response_and_queue(self) -> None:
+        second_started = threading.Event()
+        hold_first = threading.Event()
+        first_entered = threading.Event()
+
+        def run(ctx: RunContext, _scope: Scope, _s: EmptyJobSettings, _p: object) -> RunResult:
+            if ctx.legacy_params and ctx.legacy_params.get("block"):
+                first_entered.set()
+                hold_first.wait(timeout=5.0)
+                return RunResult(total=2, processed=2, stats={"warn_stop": 1})
+            if ctx.legacy_params and ctx.legacy_params.get("warn_continue"):
+                first_entered.set()
+                hold_first.wait(timeout=5.0)
+                return RunResult(total=2, processed=2, stats={"warn_ok": 1})
+            second_started.set()
+            return RunResult(total=1, processed=1, stats={"success": 1})
+
+        def verdict(stats: dict[str, int], _generates: bool) -> Verdict:
+            if stats.get("warn_stop"):
+                return Verdict(
+                    status="completed",
+                    warning="2 files had unreadable metadata.",
+                    lets_next_start=False,
+                )
+            if stats.get("warn_ok"):
+                return Verdict(
+                    status="completed",
+                    warning="1 file had a minor warning.",
+                    lets_next_start=True,
+                )
+            return Verdict(status="completed", lets_next_start=True)
+
+        catalog = OperationCatalog(
+            [
+                Operation(
+                    id="strip_metadata",
+                    label="Strip metadata",
+                    settings=EmptyJobSettings,
+                    plan=lambda _c, _sc, _s: OperationPlan(),
+                    run=run,
+                    verdict=verdict,
+                )
+            ]
+        )
+        manager = JobManager(catalog=catalog)
+
+        with TempMediaFolder() as root:
+            # lets_next_start=False stops the folder queue and surfaces Verdict.warning.
+            j1 = manager.queue_job("strip_metadata", root, block=True)
+            self.assertTrue(first_entered.wait(timeout=5.0))
+            j2 = manager.queue_job("strip_metadata", root)
+            hold_first.set()
+
+            self.assertEqual(self._wait_for_terminal(manager, j1.id), "completed")
+            self.assertEqual(self._wait_for_terminal(manager, j2.id), "cancelled")
+            self.assertFalse(second_started.is_set())
+
+            done1 = manager.get_job(j1.id)
+            assert done1 is not None
+            self.assertEqual(done1.warning, "2 files had unreadable metadata.")
+            self.assertIs(done1.lets_next_start, False)
+            self.assertEqual(
+                done1.to_run(catalog=catalog).warning, "2 files had unreadable metadata."
+            )
+            resp1 = job_outcome.job_response(
+                done1.to_summary_dict(catalog=catalog), rules=catalog.outcome_rules()
+            )
+            self.assertEqual(resp1.warning, "2 files had unreadable metadata.")
+            self.assertFalse(resp1.finished_cleanly)
+
+            # lets_next_start=True with a warning lets the next queued job run.
+            first_entered.clear()
+            hold_first.clear()
+            j3 = manager.queue_job("strip_metadata", root, warn_continue=True)
+            self.assertTrue(first_entered.wait(timeout=5.0))
+            j4 = manager.queue_job("strip_metadata", root)
+            hold_first.set()
+
+            self.assertEqual(self._wait_for_terminal(manager, j3.id), "completed")
+            self.assertEqual(self._wait_for_terminal(manager, j4.id), "completed")
+            self.assertTrue(second_started.is_set())
+            done3 = manager.get_job(j3.id)
+            assert done3 is not None
+            resp3 = job_outcome.job_response(
+                done3.to_summary_dict(catalog=catalog), rules=catalog.outcome_rules()
+            )
+            self.assertEqual(resp3.warning, "1 file had a minor warning.")
+            self.assertTrue(resp3.finished_cleanly)
+
+    def test_start_chain_validates_step_settings_step_last_and_sets_as_step(self) -> None:
+        manager = JobManager(catalog=get_default_catalog())
+
+        with TempMediaFolder() as root:
+            write_media(root, "photo.png")
+
+            # step_settings=None (comfy_showcase) is rejected.
+            with self.assertRaisesRegex(ValueError, "cannot be used as a workflow step"):
+                manager.start_chain(
+                    root,
+                    [("comfy_showcase", ComfyShowcaseJobSettings(), "stop")],
+                    "Bad showcase",
+                )
+
+            # step_last=True (batch_rename) is rejected when not the last step.
+            with self.assertRaisesRegex(ValueError, "must be the last step"):
+                manager.start_chain(
+                    root,
+                    [
+                        ("batch_rename", BatchRenameJobSettings(stem="item"), "stop"),
+                        ("strip_metadata", EmptyJobSettings(), "stop"),
+                    ],
+                    "Bad order",
+                )
+
+            # Explicitly setting generate-only fields on comfy_run is rejected against step_settings.
+            with self.assertRaisesRegex(ValueError, "step settings do not accept"):
+                manager.start_chain(
+                    root,
+                    [
+                        (
+                            "comfy_run",
+                            ComfyRunRunSettings(preset="edit", mode="generate", count=2),
+                            "stop",
+                        )
+                    ],
+                    "Bad comfy step",
+                )
+
+            # Valid ComfyEditJobSettings passes edits_only via Scope(as_step=True) without hardcoding.
+            received: dict[str, object] = {}
+
+            def run_comfy(_folder: Path, **params: object) -> dict[str, object]:
+                received.update(params)
+                return {"total": 1, "processed": 1, "stats": {"success": 1}, "results": []}
+
+            comfy_spec = replace(
+                JOB_SPECS["comfy_run"], run=run_comfy, validate=lambda *_a, **_k: None
+            )
+            rename_spec = replace(
+                JOB_SPECS["batch_rename"],
+                run=lambda *_a, **_k: {
+                    "total": 1,
+                    "processed": 1,
+                    "stats": {"success": 1},
+                    "results": [],
+                },
+                validate=lambda *_a, **_k: None,
+            )
+            with patch.dict(JOB_SPECS, {"comfy_run": comfy_spec, "batch_rename": rename_spec}):
+                runs = manager.start_chain(
+                    root,
+                    [
+                        ("comfy_run", ComfyEditJobSettings(preset="upscale"), "stop"),
+                        ("batch_rename", BatchRenameJobSettings(stem="item"), "stop"),
+                    ],
+                    "Upscale and rename",
+                )
+                for run_handle in runs:
+                    self.assertEqual(self._wait_for_terminal(manager, run_handle.id), "completed")
+
+            self.assertIs(received["edits_only"], True)
 
 
 if __name__ == "__main__":

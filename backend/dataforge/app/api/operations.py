@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.exceptions import RequestValidationError
@@ -12,14 +13,28 @@ from dataforge.app.api.resolve import job_response, resolve_folder
 from dataforge.app.catalog import catalog_response
 from dataforge.app.context import AppContext, get_context
 from dataforge.engine.folder_view import ScanFolderView
-from dataforge.engine.operation import PlanContext, RunContext, Scope
+from dataforge.engine.operation import (
+    Operation,
+    PlanContext,
+    PlanPresetInfo,
+    PlanServices,
+    RunContext,
+    Scope,
+    ServiceState,
+)
 from dataforge.engine.wire import (
     JobResponse,
     OperationCatalogResponse,
     OperationPlan,
     OperationRequest,
 )
+from dataforge.modules.editing.operations.watermark import read_watermark_image_info
+from dataforge.platform.comfy.client import probe_available
+from dataforge.platform.comfy.workflows import list_comfy_presets
 from dataforge.platform.files.paths import preference_folder_key
+from dataforge.platform.model_server.client import model_client
+from dataforge.platform.model_server.served_model import read_served_model
+from dataforge.platform.settings import EffectiveSettings
 
 router = APIRouter()
 
@@ -31,6 +46,40 @@ def _validated_settings(operation, raw_settings: dict[str, object]):
         return operation.settings.model_validate(raw_settings)
     except ValidationError as exc:
         raise RequestValidationError(exc.errors()) from exc
+
+
+def _plan_services_for(op: Operation[Any], effective: EffectiveSettings) -> PlanServices:
+    """Probe only the external services and server prerequisites required by ``op``."""
+    vision: ServiceState = "unconfigured"
+    if op.needs == "vision" and effective.vision_base_url.strip():
+        with model_client() as client:
+            served = read_served_model(client, effective.vision_model)
+        vision = "ready" if served.reachable else "offline"
+
+    comfy: ServiceState = "unconfigured"
+    comfy_presets: dict[str, PlanPresetInfo] = {}
+    if op.needs == "comfy":
+        if effective.comfy_base_url.strip():
+            comfy = "ready" if probe_available() else "offline"
+        comfy_presets = {
+            preset.name: PlanPresetInfo(
+                name=preset.name,
+                generates=preset.generates,
+                source_kind=preset.source_kind,
+                accepts_prompt=preset.accepts_prompt,
+                accepts_loras=preset.accepts_loras,
+                custom_input_kinds={item.name: item.kind for item in preset.custom_inputs},
+            )
+            for preset in list_comfy_presets()
+        }
+
+    watermark_image_ready = read_watermark_image_info().available if op.id == "watermark" else False
+    return PlanServices(
+        vision=vision,
+        comfy=comfy,
+        comfy_presets=comfy_presets,
+        watermark_image_ready=watermark_image_ready,
+    )
 
 
 @router.get("/operations/catalog", response_model=OperationCatalogResponse)
@@ -60,7 +109,12 @@ def plan_operation(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
-    plan_ctx = PlanContext(folder_view=folder_view, settings=context.settings.effective())
+    effective = context.settings.effective()
+    plan_ctx = PlanContext(
+        folder_view=folder_view,
+        settings=effective,
+        services=_plan_services_for(op, effective),
+    )
     plan = op.plan(plan_ctx, scope, validated)
     # Serialize directly via pydantic_core instead of FastAPI's dict round-trip on large plans.
     return Response(content=plan.model_dump_json(), media_type="application/json")
@@ -124,8 +178,8 @@ def sample_operation(
     cancel_event = threading.Event()
     run_ctx = RunContext(
         run_id="",
-        changes=None,
-        compute=None,
+        changes=context.changes,
+        compute=context.compute,
         settings=context.settings.effective(),
         should_cancel=cancel_event.is_set,
         on_progress=None,

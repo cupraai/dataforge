@@ -19,6 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.engine.announcing import JobAnnouncer
 from dataforge.engine.catalog_slot import default_catalog
 from dataforge.engine.direct import DirectRunRegistry
@@ -53,6 +54,7 @@ from dataforge.engine.runner import ProgressCallback
 from dataforge.engine.scope import resolve_selected_media
 from dataforge.engine.store_access import JobStoreAccess
 from dataforge.engine.wire import JobHistoryStatus, JobType, OnFailedFiles
+from dataforge.platform.compute import ComputeExecutor, get_compute_pool
 from dataforge.platform.files.paths import normalize_user_path, resolve_path
 from dataforge.platform.model_server.served_model import observe_thinking
 from dataforge.platform.revisions import next_revision
@@ -117,8 +119,12 @@ class JobManager:
         store: JobStoreAccess | None = None,
         resources: ResourcePool | None = None,
         announcer: JobAnnouncer | None = None,
+        changes: Changes | None = None,
+        compute: ComputeExecutor | None = None,
     ) -> None:
         self._bound_catalog = catalog
+        self._bound_changes = changes
+        self._bound_compute = compute
         self._store = store if store is not None else JobStoreAccess()
         self._resources = resources if resources is not None else ResourcePool()
         self._queue = FolderQueue()
@@ -137,10 +143,31 @@ class JobManager:
         self._deleted_ids: OrderedDict[str, None] = OrderedDict()
 
         # Direct runs stay outside SQLite job history and folder queues.
-        self._direct = DirectRunRegistry(self._resources)
+        self._direct = DirectRunRegistry(
+            self._resources,
+            changes_provider=self._changes,
+            compute_provider=self._compute,
+        )
 
     def bind_catalog(self, catalog: Catalog) -> None:
         self._bound_catalog = catalog
+
+    def bind_services(
+        self,
+        *,
+        changes: Changes | None = None,
+        compute: ComputeExecutor | None = None,
+    ) -> None:
+        if changes is not None:
+            self._bound_changes = changes
+        if compute is not None:
+            self._bound_compute = compute
+
+    def _changes(self) -> Changes:
+        return self._bound_changes if self._bound_changes is not None else current_changes()
+
+    def _compute(self) -> ComputeExecutor:
+        return self._bound_compute if self._bound_compute is not None else get_compute_pool()
 
     def _catalog(self) -> Catalog:
         if self._bound_catalog is not None:
@@ -216,23 +243,33 @@ class JobManager:
         resolved_folder = resolve_path(folder.expanduser())
         files = scope.files if scope is not None else None
         requested = scope.requested if scope is not None else None
+        last_index = len(steps) - 1
         job_steps: list[JobStep] = []
-        for operation_id, step_settings, on_failed in steps:
+        for index, (operation_id, step_settings, on_failed) in enumerate(steps):
             op = self._get_operation(operation_id)
+            if op.step_settings is None:
+                raise ValueError(f"{op.label} cannot be used as a workflow step")
+            if op.step_last and index != last_index:
+                raise ValueError(f"{op.label} must be the last step of a workflow")
+            disallowed = step_settings.model_fields_set - set(op.step_settings.model_fields)
+            if disallowed:
+                joined = ", ".join(sorted(disallowed))
+                raise ValueError(f"{op.label} step settings do not accept: {joined}")
             job_type = stored_literal({"id": op.id}, "id", JOB_TYPES)
-            validated = op.settings.model_validate(step_settings.model_dump())
+            validated_step = op.step_settings.model_validate(step_settings.model_dump())
+            step_raw = validated_step.model_dump()
+            validated_run = _validate_operation_settings(op, step_raw)
             job_steps.append(
                 JobStep(
                     job_type=job_type,
                     params={
-                        **validated.model_dump(),
+                        **step_raw,
                         "selected_paths": files,
-                        **({"edits_only": True} if op.id == "comfy_run" else {}),
                     },
-                    settings=validated.model_dump(mode="json"),
+                    settings=validated_step.model_dump(mode="json"),
                     paths=requested,
                     on_failed_files=on_failed,
-                    typed_settings=validated,
+                    typed_settings=validated_run,
                     as_step=True,
                 )
             )
@@ -258,9 +295,36 @@ class JobManager:
         """Start an isolated direct run outside the folder queue and job history."""
         return self._direct.start(self._get_operation(operation_id), target, settings, tab=tab)
 
+    def run_and_wait(
+        self,
+        operation_id: str,
+        target: Path,
+        settings: BaseModel,
+        *,
+        tab: str | None = None,
+        timeout: float | None = None,
+    ) -> RunResult:
+        """Start a direct run and wait atomically, immune to remembered-limit eviction."""
+        return self._direct.run_and_wait(
+            self._get_operation(operation_id),
+            target,
+            settings,
+            tab=tab,
+            timeout=timeout,
+        )
+
     def wait(self, run_id: str, *, timeout: float | None = None) -> RunResult:
         """Block until direct run ``run_id`` completes; re-raises its original exception."""
         return self._direct.wait(run_id, timeout=timeout)
+
+    def cancel_target(
+        self,
+        target: str | Path,
+        *,
+        operation_id: str | None = None,
+    ) -> int:
+        """Cancel all active or slot-waiting direct runs targeting ``target``."""
+        return self._direct.cancel_target(target, operation_id=operation_id)
 
     def list_direct(self, operation_id: str, folder: Path | str | None = None) -> list[Run]:
         """List active and remembered direct runs for ``operation_id``, newest first."""
@@ -524,8 +588,6 @@ class JobManager:
         params: dict[str, object] = {
             **raw_settings,
             "selected_paths": selected_paths,
-            # A step runs on files chosen before a generation could make any.
-            **({"edits_only": True} if job.job_type == "comfy_run" else {}),
         }
         return JobStep(
             job.job_type,
@@ -697,8 +759,8 @@ class JobManager:
     ) -> RunContext:
         return RunContext(
             run_id=run_id,
-            changes=None,
-            compute=None,
+            changes=self._changes(),
+            compute=self._compute(),
             settings=effective_settings(),
             should_cancel=cancel_event.is_set,
             on_progress=on_progress,
@@ -1070,10 +1132,14 @@ class JobManager:
             if cancelled:
                 job.status = "cancelled"
                 job.error = None
+                job.warning = None
+                job.lets_next_start = False
             else:
                 verdict = op.verdict(job.stats, job.generates)
                 job.status = verdict.status
                 job.error = verdict.error
+                job.warning = verdict.warning if verdict.status == "completed" else None
+                job.lets_next_start = verdict.status == "completed" and verdict.lets_next_start
             self._save_snapshot(job_id, job.to_dict(catalog=catalog))
 
     def _memory_job_for_folder_unlocked(

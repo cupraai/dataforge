@@ -202,6 +202,8 @@ type UndoKind = Literal["undo", "originals", "none", "irreversible"]
 
 type ServiceNeed = Literal["vision", "comfy"]
 
+type SampleMode = Literal["none", "preview", "manual"]
+
 type PlanTone = Literal["run", "attn", "dim", "bad"]
 
 
@@ -265,6 +267,7 @@ class OperationCatalogEntry(BaseModel):
     step_eligible: bool = True
     step_last: bool = False
     has_sample: bool = False
+    sample_mode: SampleMode = "none"
 
 
 class OperationCatalogResponse(BaseModel):

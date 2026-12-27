@@ -34,6 +34,7 @@ const SAMPLE_CATALOG: OperationCatalogResponse = {
       step_eligible: true,
       step_last: false,
       has_sample: false,
+      sample_mode: "none",
     },
     {
       id: "auto_caption",
@@ -44,6 +45,7 @@ const SAMPLE_CATALOG: OperationCatalogResponse = {
       step_eligible: true,
       step_last: false,
       has_sample: false,
+      sample_mode: "none",
     },
   ],
 };
