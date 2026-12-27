@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { JobOutcomePlan } from "@/features/operations/jobSheetRegistry";
+import type { JobOutcomePlan } from "@/features/operations/operationPlan";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";

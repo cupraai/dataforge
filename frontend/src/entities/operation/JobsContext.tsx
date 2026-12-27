@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { startAutomationJob } from "@/entities/operation/api/startJob";
+import { startOperation, usesGenericOperationStart } from "@/entities/operation/api/operations";
 import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
 import { runWorkflow as runWorkflowRequest } from "@/entities/operation/api/workflows";
 import {
@@ -34,6 +35,7 @@ import type {
   ExternalJobsResponse,
   Job,
   JobType,
+  OperationSettings,
   VideoProjectExportState,
 } from "@/shared/types";
 import { useVideoExports } from "@/entities/project/useVideoExports";
@@ -325,7 +327,14 @@ export function JobsProvider({ children }: { children: ReactNode }) {
 
   const start = useMutation({
     mutationFn: ({ jobType, folderPath, body, paths }: StartJobVariables) =>
-      startAutomationJob(jobType, folderPath, body, paths),
+      usesGenericOperationStart(jobType)
+        ? startOperation(
+            jobType,
+            folderPath,
+            (body ?? {}) as OperationSettings[typeof jobType],
+            paths,
+          )
+        : startAutomationJob(jobType, folderPath, body, paths),
     onSuccess: async (created) => {
       queryClient.setQueryData<LiveJobs>(jobKeys.live, (live) => upsertByRevision(live, created));
       await refreshLive();

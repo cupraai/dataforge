@@ -7,11 +7,8 @@ import { SavedSnippetMenu } from "@/features/operations/SavedSnippetMenu";
 import { SyspromptPlacementMenu } from "@/features/operations/SyspromptPlacementMenu";
 import { JobBeforeAfterTable, JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
 import { appendSnippet } from "@/features/operations/appendSnippet";
-import {
-  formatRenameTarget,
-  renamePreviewOrder,
-  type JobDraftMap,
-} from "@/features/operations/jobSheetRegistry";
+import type { OperationDrafts } from "@/features/operations/defineOperation";
+import { formatRenameTarget, renamePreviewOrder } from "@/features/operations/jobSheetRegistry";
 import {
   THINKING_LABELS,
   UNKNOWN_THINKING_CHOICES,
@@ -204,8 +201,8 @@ export function AutoCaptionForm({
   disabled,
   onOpenInstructions,
 }: {
-  value: JobDraftMap["auto_caption"];
-  onChange: (patch: Partial<JobDraftMap["auto_caption"]>) => void;
+  value: OperationDrafts["auto_caption"];
+  onChange: (patch: Partial<OperationDrafts["auto_caption"]>) => void;
   visionInfo: VisionLlmInfo | null;
   visionReady: boolean;
   syspromptReady: boolean;
@@ -303,8 +300,8 @@ export function SetCaptionsForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["set_captions"];
-  onChange: (patch: Partial<JobDraftMap["set_captions"]>) => void;
+  value: OperationDrafts["set_captions"];
+  onChange: (patch: Partial<OperationDrafts["set_captions"]>) => void;
   disabled?: boolean;
 }) {
   return (
@@ -345,8 +342,8 @@ export function ReplaceCaptionsForm({
   previewError,
   disabled,
 }: {
-  value: JobDraftMap["replace_captions"];
-  onChange: (patch: Partial<JobDraftMap["replace_captions"]>) => void;
+  value: OperationDrafts["replace_captions"];
+  onChange: (patch: Partial<OperationDrafts["replace_captions"]>) => void;
   previewError?: string | null;
   disabled?: boolean;
 }) {
@@ -471,8 +468,8 @@ export function EditCaptionsForm({
   editingStep,
   disabled,
 }: {
-  value: JobDraftMap["edit_captions"];
-  onChange: (patch: Partial<JobDraftMap["edit_captions"]>) => void;
+  value: OperationDrafts["edit_captions"];
+  onChange: (patch: Partial<OperationDrafts["edit_captions"]>) => void;
   folderPath: string;
   visionInfo: VisionLlmInfo | null;
   visionReady: boolean;
@@ -552,7 +549,7 @@ export function EditCaptionsDryRunSample({
 }: {
   folderPath: string;
   paths: string[] | undefined;
-  value: JobDraftMap["edit_captions"];
+  value: OperationDrafts["edit_captions"];
   visionReady: boolean;
   visionUnreachable: boolean;
   disabled?: boolean;
@@ -703,8 +700,8 @@ export function VerifyCaptionsForm({
   editingStep,
   disabled,
 }: {
-  value: JobDraftMap["verify_captions"];
-  onChange: (patch: Partial<JobDraftMap["verify_captions"]>) => void;
+  value: OperationDrafts["verify_captions"];
+  onChange: (patch: Partial<OperationDrafts["verify_captions"]>) => void;
   folderPath: string;
   visionInfo: VisionLlmInfo | null;
   visionReady: boolean;
@@ -767,8 +764,8 @@ export function FindDuplicatesForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["find_duplicates"];
-  onChange: (patch: Partial<JobDraftMap["find_duplicates"]>) => void;
+  value: OperationDrafts["find_duplicates"];
+  onChange: (patch: Partial<OperationDrafts["find_duplicates"]>) => void;
   disabled?: boolean;
 }) {
   return (
@@ -789,8 +786,8 @@ export function CheckQualityForm({
   onChange,
   disabled,
 }: {
-  value: JobDraftMap["check_quality"];
-  onChange: (patch: Partial<JobDraftMap["check_quality"]>) => void;
+  value: OperationDrafts["check_quality"];
+  onChange: (patch: Partial<OperationDrafts["check_quality"]>) => void;
   disabled?: boolean;
 }) {
   const fpsLabelId = useId();
@@ -879,8 +876,8 @@ export function BatchRenameForm({
   itemCount,
   disabled,
 }: {
-  value: JobDraftMap["batch_rename"];
-  onChange: (patch: Partial<JobDraftMap["batch_rename"]>) => void;
+  value: OperationDrafts["batch_rename"];
+  onChange: (patch: Partial<OperationDrafts["batch_rename"]>) => void;
   itemCount: number;
   disabled?: boolean;
 }) {
@@ -936,7 +933,7 @@ export function BatchRenameSample({
   value,
 }: {
   activeItems: readonly GalleryItem[];
-  value: JobDraftMap["batch_rename"];
+  value: OperationDrafts["batch_rename"];
 }) {
   const ordered = useMemo(() => renamePreviewOrder(activeItems), [activeItems]);
   if (ordered.length === 0) return null;

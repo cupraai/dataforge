@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { operationPlanQueryOptions } from "@/entities/operation/operationCatalog";
 import {
   autoCaptionPreviewOptions,
   replacePreviewOptions,
@@ -10,7 +11,7 @@ import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
 import { createInitialJobDrafts, planJob } from "@/features/operations/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { stepDialogSettings } from "@/entities/operation/workflowSteps";
-import type { GalleryItem, WorkflowStep } from "@/shared/types";
+import type { GalleryItem, OperationPlan, WorkflowStep } from "@/shared/types";
 
 const NO_STEPS: readonly WorkflowStep[] = [];
 
@@ -64,6 +65,14 @@ export function useStepCounts(
         });
       }),
   });
+  const trimVideoData = useQueries({
+    combine: dataOf<OperationPlan>,
+    queries: steps
+      .filter((step): step is Extract<WorkflowStep, { job_type: "trim_video" }> => {
+        return step.job_type === "trim_video";
+      })
+      .map((step) => operationPlanQueryOptions("trim_video", folder, step.settings, paths)),
+  });
   const restore = useQuery({
     ...restorePreviewOptions(folder, paths),
     enabled: steps.some((step) => step.job_type === "restore_captions"),
@@ -82,7 +91,12 @@ export function useStepCounts(
     if (!scope) return [];
     let autoIndex = 0;
     let replaceIndex = 0;
+    let trimIndex = 0;
     return steps.map((step) => {
+      if (step.job_type === "trim_video") {
+        const serverPlan = trimVideoData[trimIndex++];
+        return serverPlan?.action_count;
+      }
       const preview = {
         autoCaption: step.job_type === "auto_caption" ? autoCaptionData[autoIndex++] : undefined,
         replace: step.job_type === "replace_captions" ? replaceData[replaceIndex++] : undefined,
@@ -117,5 +131,6 @@ export function useStepCounts(
     restoreData,
     scope,
     steps,
+    trimVideoData,
   ]);
 }

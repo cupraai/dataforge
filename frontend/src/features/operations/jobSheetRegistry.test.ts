@@ -18,16 +18,16 @@ import {
   planSetCaptions,
   planSplitVideo,
   planStripMetadata,
-  planTrimVideo,
   planWatermark,
   renamePreviewOrder,
   validateJobDraft,
   type JobValidationContext,
+  type LegacyOperationId,
 } from "@/features/operations/jobSheetRegistry";
 import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { mediaItem } from "@/test/fixtures";
-import type { ComfyPresetSummary, GalleryItem, JobType, ResizeSource } from "@/shared/types";
+import type { ComfyPresetSummary, GalleryItem, ResizeSource } from "@/shared/types";
 
 const FOLDER = "C:\\Photos";
 
@@ -344,12 +344,14 @@ describe("outcome planners", () => {
       item("b.jpg", { has_description: false, has_caption_file: false }),
       item("voice.wav", { ...captioned, media_type: "audio" }),
     ];
-    const legendOf = (job: JobType, items: GalleryItem[]) =>
+    const legendOf = (job: LegacyOperationId, items: GalleryItem[]) =>
       Object.fromEntries(
         planJob(job, items, drafts, {}).legend.map(({ label, count }) => [label, count]),
       );
 
-    const jobs = JOB_TYPES.filter((type) => type !== "comfy_showcase");
+    const jobs = JOB_TYPES.filter(
+      (type): type is LegacyOperationId => type !== "comfy_showcase" && type !== "trim_video",
+    );
     expect(jobs.filter((job) => legendOf(job, files)["Skip, audio"] !== 1)).toEqual([]);
     // No empty row in a folder without audio.
     const still = files.slice(0, 2);
@@ -447,12 +449,6 @@ describe("outcome planners", () => {
     expect(resizePlan.legend.find((e) => e.key === "shrink")?.count).toBe(1);
     expect(resizePlan.legend.find((e) => e.key === "grow")?.count).toBe(2);
 
-    expect(
-      planTrimVideo(all, { max_seconds: 5, keep: "start", reset_trim: false }).actionCount,
-    ).toBe(1);
-    expect(
-      planTrimVideo(all, { max_seconds: 10, keep: "start", reset_trim: false }).actionCount,
-    ).toBe(0);
     expect(planSplitVideo(all).actionCount).toBe(1);
     expect(planWatermark(all).actionCount).toBe(5);
     // Audio is counted, and shown as skipped.

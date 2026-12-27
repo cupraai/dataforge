@@ -14,8 +14,6 @@ import {
   MAX_SPLIT_CLIP_SECONDS,
   MIN_QUALITY_RESOLUTION,
   MIN_SPLIT_CLIP_SECONDS,
-  MIN_TRIM_LENGTH_SECONDS,
-  MAX_TRIM_LENGTH_SECONDS,
   STAGING_DIR_NAME,
   VIDEO_EDIT_EXTENSIONS,
   VIDEO_EXTENSIONS,
@@ -27,9 +25,14 @@ import {
 import { fitScale, fittedSize, type FitSize } from "@/entities/edit/sizeFit";
 import { formatCount } from "@/shared/lib/format";
 import { DESCRIPTION_KEY } from "@/entities/caption/ideogramCaption";
-import { optionalThumbnailUrl } from "@/entities/asset/api/media";
-import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
-import type { StripTick } from "@/shared/ui/Strip";
+import type { ComfyRunSheetDraft, OperationDrafts } from "@/features/operations/defineOperation";
+import { trimVideoOperation } from "@/features/operations/forms/trimVideo";
+import {
+  makeOutcomeTick,
+  type JobOutcomePlan,
+  type LegendTone,
+  type OutcomeLegendEntry,
+} from "@/features/operations/operationPlan";
 import type {
   AutoAdjustRunSettings,
   AutoCaptionJobSettings,
@@ -44,6 +47,7 @@ import type {
   EditCaptionsRunSettings,
   GalleryItem,
   JobType,
+  OperationId,
   ReplaceCaptionsPreviewResponse,
   ReplaceCaptionsRunSettings,
   ResizePreviewResponse,
@@ -58,39 +62,15 @@ import type {
   WatermarkJobSettings,
 } from "@/shared/types";
 
+export type LegacyOperationId = Exclude<OperationId, "trim_video">;
 export type JobUndoKind = "undo" | "originals" | "none" | "irreversible";
 export type JobServiceNeed = "vision" | "comfy";
-export type LegendTone = "run" | "attn" | "dim" | "bad";
 
 export interface JobSheetMeta {
   type: JobType;
   description: string;
   needs?: JobServiceNeed;
   undoKind: JobUndoKind;
-}
-
-export interface OutcomeLegendEntry {
-  key: string;
-  tone: LegendTone;
-  label: string;
-  count: number;
-}
-
-export interface JobOutcomePlan {
-  tick: (item: GalleryItem, index: number) => StripTick;
-  legend: OutcomeLegendEntry[];
-  /** Number of files acted on (or generated when `makes > 0`). */
-  actionCount: number;
-  /** The job makes new files instead of reading the scope. */
-  generates?: boolean;
-  /** How many of them. */
-  makes: number;
-  /** What the start button says, where "Run on N files" would be wrong. */
-  verb?: string;
-  /** Subset of `items` that will be acted on, used for live samples. */
-  activeItems: GalleryItem[];
-  loading?: boolean;
-  note?: string;
 }
 
 /** Descriptions, service needs, and undoability shown in the unified Job sheet. */
@@ -217,41 +197,6 @@ export function undoKindNote(kind: JobUndoKind): string {
   }
 }
 
-export interface ComfyRunSheetDraft {
-  preset: string;
-  mode: ComfyRunMode | null;
-  prompt_text: string;
-  seed: string;
-  inputs: Record<string, string>;
-  overwrite_candidates: boolean;
-  start_path: string | null;
-  count: number;
-  name_prefix: string;
-  caption_from_prompt: boolean;
-}
-
-export interface JobDraftMap {
-  auto_caption: AutoCaptionJobSettings;
-  set_captions: SetCaptionsRunSettings;
-  replace_captions: ReplaceCaptionsRunSettings;
-  edit_captions: EditCaptionsRunSettings;
-  check_caption_rules: Record<string, never>;
-  verify_captions: VerifyCaptionsJobSettings;
-  find_duplicates: { threshold: DuplicateThreshold };
-  check_quality: CheckQualityJobSettings;
-  auto_adjust: AutoAdjustRunSettings;
-  resize: ResizeRunSettings;
-  trim_video: TrimVideoRunSettings;
-  split_video: SplitVideoJobSettings;
-  watermark: WatermarkJobSettings;
-  batch_rename: BatchRenameJobSettings;
-  strip_metadata: Record<string, never>;
-  backup_captions: Record<string, never>;
-  restore_captions: Record<string, never>;
-  comfy_run: ComfyRunSheetDraft;
-  comfy_showcase: ComfyShowcaseJobSettings;
-}
-
 const INVALID_FILENAME_CHARS = /[<>:"/\\|?*]/;
 
 function hasControlChars(text: string): boolean {
@@ -301,21 +246,6 @@ function isAudioOrModel(item: GalleryItem): boolean {
   );
 }
 
-function itemThumbnail(item: GalleryItem): string | undefined {
-  if (item.media_type === "audio" || item.media_type === "model") return undefined;
-  return optionalThumbnailUrl(item.path, 160, mediaCacheKey(item.modified_at, item.size));
-}
-
-function makeTick(item: GalleryItem, tone: LegendTone, detail: string, active: boolean): StripTick {
-  return {
-    height: active ? 0.95 : 0.35,
-    tone,
-    name: item.name,
-    detail,
-    thumbnailUrl: itemThumbnail(item),
-  };
-}
-
 /** Converts a saved `ComfyRunJobSettings` (and its per-preset map) into a flat draft. */
 export function comfyDraftFromSaved(
   saved: AutomationSettings["comfy_run"],
@@ -355,7 +285,7 @@ export function createInitialJobDrafts(
   rawSettings: AutomationSettings,
   folderItems?: readonly GalleryItem[],
   override?: { jobType: JobType; initialSettings?: unknown },
-): JobDraftMap {
+): OperationDrafts {
   const defaults = emptyAutomationSettings(rawSettings.folder_path ?? "");
   const settings: AutomationSettings = {
     ...defaults,
@@ -376,7 +306,7 @@ export function createInitialJobDrafts(
     comfy_run: { ...defaults.comfy_run, ...rawSettings.comfy_run },
     comfy_showcase: { ...defaults.comfy_showcase, ...rawSettings.comfy_showcase },
   };
-  const drafts: JobDraftMap = {
+  const drafts: OperationDrafts = {
     auto_caption: { ...settings.auto_caption },
     set_captions: { ...settings.set_captions, overwrite: false },
     replace_captions: { ...settings.replace_captions, backup: true },
@@ -391,7 +321,7 @@ export function createInitialJobDrafts(
       frame_rate: settings.resize.frame_rate ?? null,
       reset_size: false,
     },
-    trim_video: { ...settings.trim_video, reset_trim: false },
+    trim_video: trimVideoOperation.toDraft(settings.trim_video, {}),
     split_video: { ...settings.split_video, frame_rate: settings.split_video.frame_rate ?? null },
     watermark: { ...settings.watermark },
     batch_rename: { ...settings.batch_rename },
@@ -469,7 +399,10 @@ export function createInitialJobDrafts(
         drafts.resize = { ...drafts.resize, ...(patch as Partial<ResizeRunSettings>) };
         break;
       case "trim_video":
-        drafts.trim_video = { ...drafts.trim_video, ...(patch as Partial<TrimVideoRunSettings>) };
+        drafts.trim_video = trimVideoOperation.fromRun(
+          { ...drafts.trim_video, ...(patch as Partial<TrimVideoRunSettings>) },
+          {},
+        );
         break;
       case "split_video":
         drafts.split_video = {
@@ -619,8 +552,8 @@ export function createBlankShowcaseItem(): ComfyShowcaseItem {
 }
 
 export function validateJobDraft(
-  jobType: JobType,
-  drafts: JobDraftMap,
+  jobType: LegacyOperationId,
+  drafts: OperationDrafts,
   ctx: JobValidationContext,
 ): string | null {
   switch (jobType) {
@@ -715,18 +648,6 @@ export function validateJobDraft(
       }
       if (!Number.isInteger(v.multiple) || v.multiple < 1 || v.multiple > MAX_RESIZE_MULTIPLE) {
         return `The pixel multiple must be a whole number from 1 to ${MAX_RESIZE_MULTIPLE}.`;
-      }
-      return null;
-    }
-    case "trim_video": {
-      const v = drafts.trim_video;
-      if (v.reset_trim) return null;
-      if (
-        !Number.isFinite(v.max_seconds) ||
-        v.max_seconds < MIN_TRIM_LENGTH_SECONDS ||
-        v.max_seconds > MAX_TRIM_LENGTH_SECONDS
-      ) {
-        return `Longest length must be ${MIN_TRIM_LENGTH_SECONDS} to ${MAX_TRIM_LENGTH_SECONDS} s.`;
       }
       return null;
     }
@@ -892,7 +813,7 @@ function buildPlan(
   return {
     tick: (item, index) => {
       const entry = byKey.get(keys[index]) ?? entries[entries.length - 1];
-      return makeTick(item, entry.tone, entry.label, Boolean(entry.acts));
+      return makeOutcomeTick(item, entry.tone, entry.label, Boolean(entry.acts));
     },
     legend: legendOf(entries, Object.fromEntries(counts)),
     actionCount: activeItems.length,
@@ -1207,31 +1128,6 @@ export function planResize(
   };
 }
 
-export function planTrimVideo(
-  items: readonly GalleryItem[],
-  draft: TrimVideoRunSettings,
-): JobOutcomePlan {
-  return buildPlan(
-    items,
-    draft.reset_trim
-      ? [
-          { key: "write", tone: "run", label: "Clear trim", acts: true },
-          { key: "keep", tone: "dim", label: "Not trimmed" },
-          { key: "skip", tone: "dim", label: "Not a video" },
-        ]
-      : [
-          { key: "write", tone: "run", label: "Shorten", acts: true },
-          { key: "keep", tone: "dim", label: "Short enough" },
-          { key: "skip", tone: "dim", label: "Not a video" },
-        ],
-    (item) => {
-      if (!hasAnyExtension(item.name, VIDEO_EDIT_EXTENSIONS)) return "skip";
-      if (draft.reset_trim) return item.has_backup ? "write" : "keep";
-      return (item.duration ?? 0) > draft.max_seconds ? "write" : "keep";
-    },
-  );
-}
-
 export function planSplitVideo(items: readonly GalleryItem[]): JobOutcomePlan {
   return buildPlan(
     items,
@@ -1333,7 +1229,7 @@ export function planComfyRun(
     const count = Number.isInteger(draft.count) && draft.count > 0 ? draft.count : 0;
     return {
       generates: true,
-      tick: (item) => makeTick(item, "dim", "Not used by this run", false),
+      tick: (item) => makeOutcomeTick(item, "dim", "Not used by this run", false),
       legend: [],
       actionCount: count,
       makes: count,
@@ -1360,7 +1256,7 @@ export function planComfyShowcase(draft: ComfyShowcaseJobSettings): JobOutcomePl
   const makes = draft.subject_loras.length * enabled;
   return {
     generates: true,
-    tick: (item) => makeTick(item, "dim", "Not used by this job", false),
+    tick: (item) => makeOutcomeTick(item, "dim", "Not used by this job", false),
     legend: [],
     actionCount: makes,
     makes,
@@ -1379,11 +1275,11 @@ export interface JobPlanSources {
   comfyGenerates?: boolean;
 }
 
-/** What a job does to each file, with the settings in `drafts`. */
+/** What a legacy (client-planned) job does to each file, with the settings in `drafts`. */
 export function planJob(
-  jobType: JobType,
+  jobType: LegacyOperationId,
   items: readonly GalleryItem[],
-  drafts: JobDraftMap,
+  drafts: OperationDrafts,
   { autoCaption, replace, restore, resize, loading = false, ...comfy }: JobPlanSources,
 ): JobOutcomePlan {
   switch (jobType) {
@@ -1407,8 +1303,6 @@ export function planJob(
       return planAutoAdjust(items, drafts.auto_adjust);
     case "resize":
       return planResize(items, drafts.resize, resize?.sources);
-    case "trim_video":
-      return planTrimVideo(items, drafts.trim_video);
     case "split_video":
       return planSplitVideo(items);
     case "watermark":

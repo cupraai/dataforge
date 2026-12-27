@@ -1,8 +1,8 @@
 import { type KeyboardEvent, type Ref, useMemo } from "react";
-import { JOB_GROUPS, jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
-import { JOB_SHEET_META } from "@/features/operations/jobSheetRegistry";
+import { JOB_GROUPS, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { OPERATIONS } from "@/features/operations/registry";
 import { classNames } from "@/shared/lib/classNames";
-import type { JobType } from "@/shared/types";
+import type { JobType, OperationCatalogEntry, OperationId } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 import { SearchInput } from "@/shared/ui/SearchInput";
 
@@ -13,6 +13,8 @@ interface JobListProps {
   onPick: (jobType: JobType) => void;
   /** Restricts the list (e.g. workflow editor omits generating-only jobs). */
   allowedTypes?: ReadonlySet<JobType>;
+  /** Server catalog entries keyed by operation id, when loaded. */
+  catalogById?: Partial<Record<OperationId, OperationCatalogEntry>>;
   className?: string;
   /** The search field, for a dialog that opens on it. */
   searchRef?: Ref<HTMLInputElement>;
@@ -25,10 +27,13 @@ export function JobList({
   onFilterChange,
   onPick,
   allowedTypes,
+  catalogById,
   className,
   searchRef,
 }: JobListProps) {
   const needle = filter.trim().toLowerCase();
+
+  const labelFor = (type: OperationId) => catalogById?.[type]?.label ?? jobTypeLabelFor(type);
 
   const groups = useMemo(() => {
     return JOB_GROUPS.map((group) => ({
@@ -36,12 +41,12 @@ export function JobList({
       types: group.types.filter((type) => {
         if (allowedTypes && !allowedTypes.has(type)) return false;
         if (!needle) return true;
-        const haystack =
-          `${jobTypeLabelFor(type)} ${JOB_SHEET_META[type].description} ${group.label}`.toLowerCase();
+        const label = catalogById?.[type]?.label ?? jobTypeLabelFor(type);
+        const haystack = `${label} ${OPERATIONS[type].description} ${group.label}`.toLowerCase();
         return haystack.includes(needle);
       }),
     })).filter((group) => group.types.length > 0);
-  }, [allowedTypes, needle]);
+  }, [allowedTypes, catalogById, needle]);
 
   const flatTypes = useMemo(() => groups.flatMap((group) => group.types), [groups]);
 
@@ -73,6 +78,7 @@ export function JobList({
             <h4 className="job-list__group-title">{group.label}</h4>
             {group.types.map((type) => {
               const selected = value === type;
+              const label = labelFor(type);
               return (
                 <button
                   key={type}
@@ -82,8 +88,8 @@ export function JobList({
                   className={classNames("job-list__item", selected && "job-list__item--active")}
                   onClick={() => onPick(type)}
                 >
-                  <Icon icon={jobTypeIconFor(type)} className="job-list__icon" />
-                  <span className="job-list__label">{jobTypeLabelFor(type)}</span>
+                  <Icon icon={OPERATIONS[type].icon} className="job-list__icon" />
+                  <span className="job-list__label">{label}</span>
                 </button>
               );
             })}
