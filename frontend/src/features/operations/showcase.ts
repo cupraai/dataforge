@@ -1,4 +1,4 @@
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import type {
   ComfyLora,
   ComfyPresetSummary,

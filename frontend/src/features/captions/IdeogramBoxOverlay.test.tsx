@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { IdeogramBoxBounds } from "@/shared/lib/ideogramCaption";
+import type { IdeogramBoxBounds } from "@/entities/caption/ideogramCaption";
 import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
 
 const BOXES = [

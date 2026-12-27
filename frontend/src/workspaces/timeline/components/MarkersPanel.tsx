@@ -5,13 +5,13 @@ import {
   removeMarker,
   updateMarker,
   type Marker,
-} from "@/features/videoEditor/lib/markers";
+} from "@/workspaces/timeline/lib/markers";
 import {
   EPSILON,
   snapToFrame,
   type EditResult,
   type Project,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { iconFlag, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -22,7 +22,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { Hint } from "./InspectorParts";
-import { TimecodeField } from "./TimecodeField";
+import { TimecodeField } from "@/entities/edit/ui/TimecodeField";
 
 /** The project's markers in time order: jump to one, rename it, note it, move or remove it. */
 export function MarkersPanel({

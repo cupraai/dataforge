@@ -3,7 +3,7 @@ import { applyVideoEdit, cancelVideoEdit, transcodeVideo } from "./videoEdit";
 import { postJson, requestJson } from "@/shared/api/http";
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import type { VideoEditSpec } from "@/shared/types";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 vi.mock("@/shared/api/http", () => ({
   requestJson: vi.fn<typeof requestJson>(),

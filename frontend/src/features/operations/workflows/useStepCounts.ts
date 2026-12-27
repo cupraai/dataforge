@@ -5,11 +5,11 @@ import {
   replacePreviewOptions,
   resizePreviewOptions,
   restorePreviewOptions,
-} from "@/features/automation/lib/jobPreviews";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
-import { createInitialJobDrafts, planJob } from "@/features/automation/lib/jobSheetRegistry";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { stepDialogSettings } from "@/features/workflows/lib/workflowSteps";
+} from "@/features/operations/jobPreviews";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
+import { createInitialJobDrafts, planJob } from "@/features/operations/jobSheetRegistry";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { stepDialogSettings } from "@/entities/operation/workflowSteps";
 import type { GalleryItem, WorkflowStep } from "@/shared/types";
 
 const NO_STEPS: readonly WorkflowStep[] = [];

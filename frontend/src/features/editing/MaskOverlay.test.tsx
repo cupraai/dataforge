@@ -2,9 +2,9 @@ import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { MaskOverlay } from "./MaskOverlay";
-import { createAdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
-import { newMaskDraft, type MaskDraft } from "@/features/gallery/lib/mask";
-import type { CropRect } from "@/features/gallery/lib/crop";
+import { createAdjustedPicture } from "@/entities/edit/adjustedPicture";
+import { newMaskDraft, type MaskDraft } from "@/entities/edit/mask";
+import type { CropRect } from "@/shared/geometry/crop";
 
 const SOURCE = { width: 1920, height: 1080 };
 /** The painted box: jsdom has no layout, so the elements report what a test needs. */

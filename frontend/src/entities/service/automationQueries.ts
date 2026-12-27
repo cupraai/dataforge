@@ -1,7 +1,7 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/features/automation/api/jobs";
-import { fetchSystemSpecs } from "@/features/automation/api/system";
-import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/features/automation/api/visionLlm";
+import { fetchComfyPresets, fetchComfyWorkflowMap } from "@/entities/operation/api/startJob";
+import { fetchSystemSpecs } from "@/entities/service/system";
+import { VISION_MODEL_QUERY_KEY, fetchVisionLlmInfo } from "@/entities/service/visionLlm";
 import type { ComfyWorkflowMapRequest } from "@/shared/types";
 
 /** Reads shared by more than one reader, kept with their keys so the readers cannot drift. */

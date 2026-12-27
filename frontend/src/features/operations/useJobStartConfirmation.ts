@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConfirmableJobType } from "@/features/jobs/lib/jobMeta";
+import type { ConfirmableJobType } from "@/entities/operation/jobMeta";
 import type { Breadcrumb, JobType } from "@/shared/types";
 import { useChanged } from "@/shared/hooks/useChanged";
 

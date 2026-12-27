@@ -1,6 +1,6 @@
 import type { FolderFavorite } from "@/shared/types";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
-import { folderLeafName, folderPathsEqual, normalizeFolderPath } from "./folderPath";
+import { folderLeafName, folderPathsEqual, normalizeFolderPath } from "@/shared/lib/folderPath";
 
 const FAVORITES_CACHE_KEY = "gallery-folder-favorites";
 

@@ -1,10 +1,10 @@
-import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
+import type { ColorSample } from "@/entities/edit/useColorSample";
 import {
   EFFECT_PRESETS,
   RESTING_ADJUST,
   compileColorTransform,
   effectGradient,
-} from "@/features/gallery/lib/colorAdjust";
+} from "@/entities/edit/colorAdjust";
 import type { StyleEffect } from "@/shared/types";
 import { EditorSliderRow } from "./EditPanelParts";
 import { GradedThumb, NEUTRAL_GRADIENT } from "./GradedThumb";

@@ -7,7 +7,7 @@ import {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { waitFor } from "@testing-library/react";
-import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
+import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
 import { captionCompletionSource, vocabularyCompletion } from "./codeEditorCompletion";
 
 vi.unmock("@codemirror/state");

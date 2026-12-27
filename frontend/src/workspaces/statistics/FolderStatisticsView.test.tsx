@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as settingsApi from "@/features/settings/api/settings";
+import * as settingsApi from "@/entities/service/settings";
 import { appSettings, HOME_PATH, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";

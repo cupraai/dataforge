@@ -1,4 +1,4 @@
-import { folderKey } from "@/features/folder/lib/folderPath";
+import { folderKey } from "@/shared/lib/folderPath";
 import type { GalleryItem, StarredResponse } from "@/shared/types";
 
 /** Star times by `folderKey` of each file's path; `null` takes a star away. */

@@ -6,7 +6,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
-import { JobSheet, type JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
+import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
 import {
   JOB_SHEET_META,
   createBlankShowcaseItem,
@@ -21,9 +21,9 @@ import {
   type JobUndoKind,
   type JobValidationContext,
   type LegendTone,
-} from "@/features/automation/lib/jobSheetRegistry";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { JOB_TYPES } from "@/features/jobs/lib/jobMeta";
+} from "@/features/operations/jobSheetRegistry";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { formatCount } from "@/shared/lib/format";
 import type {
   AutoCaptionPreviewResponse,

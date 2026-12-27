@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { deleteMedia, openMediaInViewer, renameMedia } from "@/features/gallery/api/media";
-import { transcodeVideo } from "@/features/gallery/api/videoEdit";
-import { useDeleteLeftoversNotice } from "@/features/gallery/hooks/useDeleteLeftoversNotice";
-import { useDeleteUndoNotice } from "@/features/gallery/hooks/useDeleteUndoNotice";
+import { deleteMedia, openMediaInViewer, renameMedia } from "@/entities/asset/api/media";
+import { transcodeVideo } from "@/features/editing/video/api/videoEdit";
+import { useDeleteLeftoversNotice } from "@/features/files/useDeleteLeftoversNotice";
+import { useDeleteUndoNotice } from "@/features/files/useDeleteUndoNotice";
 import { formatApiError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNotify } from "@/shared/notifications/notifications";

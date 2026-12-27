@@ -1,5 +1,5 @@
-import type { Size } from "./crop";
-import { clamp } from "./editSpec";
+import type { Size } from "@/shared/geometry/crop";
+import { clamp } from "@/shared/geometry/editSpec";
 
 /**
  * Zoom and pan as one screen-space transform; the viewer and the editor share it.

@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { makeProject } from "@/test/videoProject";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import type { MonitorMode } from "@/features/videoEditor/lib/sourceMonitor";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 import { EditorTopBar, type ProjectActions } from "./EditorTopBar";
 
 const none = () => vi.fn<() => void>();

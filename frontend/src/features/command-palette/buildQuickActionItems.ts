@@ -3,9 +3,9 @@ import {
   folderPathsEqual,
   parentFolderPath,
   normalizeFolderPath,
-} from "@/features/folder/lib/folderPath";
-import { jobState } from "@/features/jobs/lib/jobInsights";
-import { jobIcon, jobTypeLabel } from "@/features/jobs/lib/jobs";
+} from "@/shared/lib/folderPath";
+import { jobState } from "@/entities/operation/jobInsights";
+import { jobIcon, jobTypeLabel } from "@/entities/operation/jobs";
 import {
   JOB_TYPE_META,
   JOB_TYPES,
@@ -14,29 +14,29 @@ import {
   jobTypeIconFor,
   jobTypeLabelFor,
   type JobStartContext,
-} from "@/features/jobs/lib/jobMeta";
-import { candidateCountPhrase } from "@/features/gallery/lib/settleAllCandidates";
-import { EXTERNAL_TRAINER_LABELS, externalJobStatusLabel } from "@/features/jobs/lib/externalJobs";
-import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/gallery/lib/sidecarSweep";
+} from "@/entities/operation/jobMeta";
+import { candidateCountPhrase } from "@/features/review/settleAllCandidates";
+import { EXTERNAL_TRAINER_LABELS, externalJobStatusLabel } from "@/entities/operation/externalJobs";
+import { SIDECAR_SWEEP_KINDS, sidecarCountPhrase } from "@/features/review/sidecarSweep";
 import {
   FILE_FILTER_CHOICES,
   FILTER_AXIS_LABELS,
   FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
-} from "@/features/gallery/lib/filters";
+} from "@/entities/folder/filters";
 import {
   SORT_OPTIONS,
   type FileFilter,
   type ItemFilter,
   type MediaTypeFilter,
   type SortOption,
-} from "@/features/gallery/lib/query";
-import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
+} from "@/entities/folder/query";
+import { DISPLAY_MODE_OPTIONS } from "@/entities/folder/displayMode";
 import {
   pageTerms,
   SETTINGS_SECTIONS,
   type SettingsPageTarget,
-} from "@/features/settings/lib/settingsSections";
+} from "@/entities/preferences/settingsSections";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import {
   iconActivity,
@@ -92,9 +92,9 @@ import type {
   ThemePreference,
   Workflow,
 } from "@/shared/types";
-import type { ResolvedTheme } from "@/shared/theme/theme";
-import type { QuickActionItem } from "../types";
-import { reviewScopeSuffix, type ReviewScope } from "@/features/gallery/lib/reviewScope";
+import type { ResolvedTheme } from "@/entities/preferences/theme";
+import type { QuickActionItem } from "./types";
+import { reviewScopeSuffix, type ReviewScope } from "@/entities/folder/reviewScope";
 import { fileManagerName } from "@/shared/lib/platform";
 
 export function quickActionFolderId(path: string): string {

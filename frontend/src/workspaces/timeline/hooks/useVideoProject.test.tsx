@@ -2,11 +2,11 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ApiError } from "@/shared/api/http";
 import type { VideoProjectDocument } from "@/shared/types";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import * as api from "@/entities/project/api/videoProjects";
 import { AUTOSAVE_DELAY_MS, useVideoProject } from "./useVideoProject";
-import type { saveVideoProject } from "@/features/videoEditor/api/videoProjects";
+import type { saveVideoProject } from "@/entities/project/api/videoProjects";
 
-vi.mock("@/features/videoEditor/api/videoProjects", () => ({
+vi.mock("@/entities/project/api/videoProjects", () => ({
   saveVideoProject: vi.fn<typeof saveVideoProject>(),
 }));
 

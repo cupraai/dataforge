@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { iconFileDown } from "@/shared/icons";
 import { getAppScrollElement } from "@/shared/lib/appScroll";
-import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/shared/lib/captionSidecar";
+import { CAPTION_SIDECAR_EXTENSION_LIST } from "@/entities/caption/captionSidecar";
 import { Icon } from "@/shared/ui/Icon";
 
 type GalleryFileDropOverlayProps = {

@@ -1,5 +1,5 @@
-import { isAudio, isModel, isVideo } from "@/features/gallery/lib/itemKind";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+import { isAudio, isModel, isVideo } from "@/entities/asset/model/itemKind";
+import { galleryItemMediaUrl } from "@/entities/asset/model/thumbnail";
 import type { GalleryItem } from "@/shared/types";
 
 export type DialogMediaPrefetchTarget = {

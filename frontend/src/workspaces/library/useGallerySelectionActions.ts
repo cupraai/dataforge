@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
-import { deleteSelectedMedia, type MediaTransferMode } from "@/features/gallery/api/media";
-import { useDeleteLeftoversNotice } from "@/features/gallery/hooks/useDeleteLeftoversNotice";
-import { useDeleteUndoNotice } from "@/features/gallery/hooks/useDeleteUndoNotice";
-import { useMediaTransfer } from "@/features/gallery/hooks/useMediaTransfer";
+import { deleteSelectedMedia, type MediaTransferMode } from "@/entities/asset/api/media";
+import { useDeleteLeftoversNotice } from "@/features/files/useDeleteLeftoversNotice";
+import { useDeleteUndoNotice } from "@/features/files/useDeleteUndoNotice";
+import { useMediaTransfer } from "@/features/files/useMediaTransfer";
 import {
   failureMessage,
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
-} from "@/features/gallery/lib/mediaActionMessages";
-import { parentFolderPath } from "@/features/folder/lib/folderPath";
+} from "@/entities/asset/mediaActionMessages";
+import { parentFolderPath } from "@/shared/lib/folderPath";
 import { useNotify } from "@/shared/notifications/notifications";
 
 interface UseGallerySelectionActionsOptions {

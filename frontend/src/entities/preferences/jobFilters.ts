@@ -1,7 +1,7 @@
-import { foldersMatch } from "@/features/folder/lib/folderPath";
+import { foldersMatch } from "@/shared/lib/folderPath";
 import type { Job, JobHistoryStatus, JobStatus, JobType } from "@/shared/types";
-import { JOB_TYPES, jobTypeLabelFor } from "./jobMeta";
-import { isActiveJobStatus } from "./jobs";
+import { JOB_TYPES, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
 
 export type JobFolderFilter = "all" | "current";
 

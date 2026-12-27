@@ -1,5 +1,5 @@
-import { jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
-import type { WorkflowActions } from "@/features/workflows/hooks/useWorkflowHost";
+import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import type { WorkflowActions } from "@/features/operations/workflows/useWorkflowHost";
 import { iconLoader2, iconWorkflow } from "@/shared/icons";
 import { MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";
 

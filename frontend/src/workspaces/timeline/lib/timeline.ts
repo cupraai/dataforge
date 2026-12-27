@@ -1,4 +1,4 @@
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import {
   VIDEO_PROJECT_UNTITLED_NAME,
   VIDEO_PROJECT_MAX_TRACKS,
@@ -16,7 +16,7 @@ import type {
   VideoProjectTransition,
 } from "@/shared/types";
 import { noKeyframes, scaleKeyframes, shiftKeyframes } from "./keyframes";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 export type Project = VideoProject;
 export type Clip = VideoProjectClip;

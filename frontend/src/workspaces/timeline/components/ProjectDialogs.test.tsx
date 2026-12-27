@@ -12,7 +12,7 @@ import { ExportDialog } from "./ExportDialog";
 import { FilesDialog } from "./FilesDialog";
 import { ProjectsDialog } from "./ProjectsDialog";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 import type { VideoProjectExportSettings, VideoProjectExportSpan } from "@/shared/types";
 
 type Settings = Pick<Project, "width" | "height" | "frame_rate" | "background">;

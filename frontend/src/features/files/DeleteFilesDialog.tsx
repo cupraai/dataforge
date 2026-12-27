@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { TrashNote } from "@/features/folder/components/TrashNote";
-import { parentFolderPath } from "@/features/folder/lib/folderPath";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
+import { TrashNote } from "@/entities/folder/ui/TrashNote";
+import { parentFolderPath } from "@/shared/lib/folderPath";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { iconFile } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";
 import { trashName } from "@/shared/lib/platform";

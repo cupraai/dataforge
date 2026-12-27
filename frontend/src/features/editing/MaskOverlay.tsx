@@ -21,12 +21,12 @@ import {
   type CropRect,
   type Orientation,
   type Size,
-} from "@/features/gallery/lib/crop";
-import { blurRadiusPx, modeLabel, pixelBlockPx, type MaskDraft } from "@/features/gallery/lib/mask";
-import { usePaintedBox, type PaintedBox } from "@/features/gallery/hooks/usePaintedBox";
-import { arrowDelta, useRectDrag } from "@/features/gallery/hooks/useRectDrag";
-import { useVideoFrameLoop } from "@/features/gallery/hooks/useVideoFrameLoop";
-import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
+} from "@/shared/geometry/crop";
+import { blurRadiusPx, modeLabel, pixelBlockPx, type MaskDraft } from "@/entities/edit/mask";
+import { usePaintedBox, type PaintedBox } from "@/shared/hooks/usePaintedBox";
+import { arrowDelta, useRectDrag } from "@/entities/edit/useRectDrag";
+import { useVideoFrameLoop } from "@/features/editing/video/useVideoFrameLoop";
+import type { AdjustedPicture } from "@/entities/edit/adjustedPicture";
 import { iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";

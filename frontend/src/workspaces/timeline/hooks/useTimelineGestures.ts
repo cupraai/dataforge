@@ -7,25 +7,25 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { slipClipBy } from "@/features/videoEditor/lib/assembly";
-import { setDissolveDuration } from "@/features/videoEditor/lib/dissolves";
-import { gapAt } from "@/features/videoEditor/lib/gaps";
-import { clipValueAt, moveKeyframes, shiftGain } from "@/features/videoEditor/lib/keyframes";
-import type { Lane } from "@/features/videoEditor/lib/lanes";
-import { updateMarker } from "@/features/videoEditor/lib/markers";
-import { dragPointer } from "@/features/videoEditor/lib/pointerDrag";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
+import { slipClipBy } from "@/workspaces/timeline/lib/assembly";
+import { setDissolveDuration } from "@/workspaces/timeline/lib/dissolves";
+import { gapAt } from "@/workspaces/timeline/lib/gaps";
+import { clipValueAt, moveKeyframes, shiftGain } from "@/workspaces/timeline/lib/keyframes";
+import type { Lane } from "@/workspaces/timeline/lib/lanes";
+import { updateMarker } from "@/workspaces/timeline/lib/markers";
+import { dragPointer } from "@/workspaces/timeline/lib/pointerDrag";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipSelection,
   NOTHING_SELECTED,
   type EditorSelection,
-} from "@/features/videoEditor/lib/selection";
-import { percent, seconds } from "@/features/videoEditor/lib/sliderUnits";
+} from "@/workspaces/timeline/lib/selection";
+import { percent, seconds } from "@/entities/edit/sliderUnits";
 import {
   draggedSources,
   readDroppedPaths,
   SOURCE_DRAG_TYPE,
-} from "@/features/videoEditor/lib/sourceDrag";
+} from "@/workspaces/timeline/lib/sourceDrag";
 import {
   clipEnd,
   clipTrackKind,
@@ -50,11 +50,11 @@ import {
   type Project,
   type TimeRange,
   type TrimEdge,
-} from "@/features/videoEditor/lib/timeline";
-import type { EdgeMode, TimelineTool } from "@/features/videoEditor/lib/timelineTools";
-import { rippleTrim, rollTrim } from "@/features/videoEditor/lib/trimming";
-import type { MenuPlace } from "@/features/videoEditor/components/TimelineMenu";
-import type { PointerNoteState } from "@/features/videoEditor/components/PointerNote";
+} from "@/workspaces/timeline/lib/timeline";
+import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineTools";
+import { rippleTrim, rollTrim } from "@/workspaces/timeline/lib/trimming";
+import type { MenuPlace } from "@/workspaces/timeline/components/TimelineMenu";
+import type { PointerNoteState } from "@/workspaces/timeline/components/PointerNote";
 
 /** How near, in pixels, a dragged time has to come to another to snap to it. */
 const SNAP_PX = 8;

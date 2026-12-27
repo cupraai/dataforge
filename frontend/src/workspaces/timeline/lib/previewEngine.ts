@@ -1,13 +1,9 @@
-import { createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects";
+import { createEffectsChain, type EffectsChain } from "@/entities/edit/audioEffects";
 import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
-import { AdjustRenderer } from "@/features/gallery/lib/adjustRenderer";
-import {
-  buildAdjustLut,
-  isAdjustIdentity,
-  isGlobalIdentity,
-} from "@/features/gallery/lib/colorAdjust";
-import { mediaUrl } from "@/features/gallery/api/media";
-import { titleImageUrl } from "@/features/videoEditor/api/videoProjects";
+import { AdjustRenderer } from "@/entities/edit/adjustRenderer";
+import { buildAdjustLut, isAdjustIdentity, isGlobalIdentity } from "@/entities/edit/colorAdjust";
+import { mediaUrl } from "@/entities/asset/api/media";
+import { titleImageUrl } from "@/entities/project/api/videoProjects";
 import {
   layersAt,
   pictureTime,

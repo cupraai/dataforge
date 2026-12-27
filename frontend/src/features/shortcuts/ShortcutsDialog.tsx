@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { SHORTCUT_LIST, type ShortcutListGroup } from "@/features/shortcuts/lib/shortcutList";
+import { SHORTCUT_LIST, type ShortcutListGroup } from "@/features/shortcuts/shortcutList";
 import { classNames } from "@/shared/lib/classNames";
 import { Dialog } from "@/shared/ui/Dialog";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";

@@ -1,5 +1,5 @@
-import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
-import { describeLora, loraLabel } from "@/features/automation/lib/showcase";
+import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
+import { describeLora, loraLabel } from "@/features/operations/showcase";
 import { MAX_SHOWCASE_SUBJECT_LORAS } from "@/shared/constants";
 import { iconPlus, iconRefresh, iconX } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";

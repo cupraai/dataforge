@@ -1,15 +1,15 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as videoProjectApi from "@/features/videoEditor/api/videoProjects";
-import type { listVideoProjects } from "@/features/videoEditor/api/videoProjects";
+import * as videoProjectApi from "@/entities/project/api/videoProjects";
+import type { listVideoProjects } from "@/entities/project/api/videoProjects";
 import type { Subfolder, VideoProjectSummary } from "@/shared/types";
 import { mediaItem } from "@/test/fixtures";
 import { withGallerySelection } from "@/test/gallerySelection";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { GalleryShelf } from "./GalleryShelf";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => ({
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => ({
   ...(await importOriginal<typeof videoProjectApi>()),
   listVideoProjects: vi.fn<typeof listVideoProjects>(),
 }));

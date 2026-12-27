@@ -1,8 +1,8 @@
 import { history } from "@codemirror/commands";
 import { Annotation, type ChangeSpec, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { ideogramPartsField } from "@/shared/lib/codeEditorIdeogramParts";
-import { gridCoords, type IdeogramBoxBounds } from "@/shared/lib/ideogramCaption";
+import { ideogramPartsField } from "@/entities/caption/editor/codeEditorIdeogramParts";
+import { gridCoords, type IdeogramBoxBounds } from "@/entities/caption/ideogramCaption";
 
 // What the widgets of a JSON caption change. Each is one ordinary edit, so Ctrl+Z covers it.
 

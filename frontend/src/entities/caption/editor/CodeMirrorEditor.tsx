@@ -21,13 +21,13 @@ import {
 import { createPortal } from "react-dom";
 import { classNames } from "@/shared/lib/classNames";
 import { closeCodeEditorSearchPanel } from "@/shared/lib/codeEditorSearch";
-import { useEditorOptions } from "@/shared/preferences/editorPreferences";
+import { useEditorOptions } from "@/entities/preferences/editorPreferences";
 import {
   getCodeEditorHighlightExtension,
   type CodeEditorLanguage,
-} from "@/shared/lib/codeEditorTheme";
+} from "@/entities/caption/editor/codeEditorTheme";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
-import { CodeEditorFindBar } from "@/shared/ui/CodeEditorFindBar";
+import { CodeEditorFindBar } from "@/entities/caption/editor/CodeEditorFindBar";
 
 const CODE_MIRROR_BASIC_SETUP = {
   lineNumbers: false,

@@ -1,5 +1,5 @@
-import { percent } from "@/features/videoEditor/lib/sliderUnits";
-import type { Project, Track } from "@/features/videoEditor/lib/timeline";
+import { percent } from "@/entities/edit/sliderUnits";
+import type { Project, Track } from "@/workspaces/timeline/lib/timeline";
 import { iconMic } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectMix } from "@/shared/types";

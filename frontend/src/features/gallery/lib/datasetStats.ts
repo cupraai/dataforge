@@ -2,9 +2,9 @@ import {
   ASPECT_RATIO_BUCKETS,
   OTHER_ASPECT_LABEL,
   aspectRatioLabel,
-} from "@/features/gallery/lib/aspectRatio";
-import { tokenizeCaptionWords } from "@/features/gallery/lib/captionTokens";
-import { rangeValue } from "@/features/gallery/lib/query";
+} from "@/entities/asset/model/aspectRatio";
+import { tokenizeCaptionWords } from "@/entities/caption/captionTokens";
+import { rangeValue } from "@/entities/folder/query";
 import type { GalleryItem } from "@/shared/types";
 
 const TOP_WORD_LIMIT = 32;

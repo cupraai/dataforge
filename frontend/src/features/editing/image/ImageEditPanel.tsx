@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useColorSample } from "@/features/gallery/hooks/useColorSample";
-import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
-import {
-  changedAdjustCount,
-  formatEffect,
-  isAdjustIdentity,
-} from "@/features/gallery/lib/colorAdjust";
-import { isIdentityCrop } from "@/features/gallery/lib/crop";
+import { useColorSample } from "@/entities/edit/useColorSample";
+import type { ImageEdit } from "@/features/editing/image/useImageEdit";
+import { changedAdjustCount, formatEffect, isAdjustIdentity } from "@/entities/edit/colorAdjust";
+import { isIdentityCrop } from "@/shared/geometry/crop";
 import {
   formatRotation,
   scaleForTargetHeight,
   scaleForTargetWidth,
   swapsAxes,
-} from "@/features/gallery/lib/imageEdit";
+} from "@/features/editing/image/imageEdit";
 import {
   iconCrop,
   iconOpacity,
@@ -21,16 +17,20 @@ import {
   iconSwatchBook,
 } from "@/shared/icons";
 import { formatDimensions, formatMegapixelsPrecise } from "@/shared/lib/format";
-import { AdjustTools } from "./AdjustTools";
+import { AdjustTools } from "@/entities/edit/ui/AdjustTools";
 import {
   ApplyProgress,
   CropAndSizeTools,
   MaskTools,
   OutputNote,
   OutputSummary,
-} from "./EditPanelParts";
-import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
-import { EffectTools } from "./EffectTools";
+} from "@/entities/edit/ui/EditPanelParts";
+import {
+  EditorWorkspace,
+  type EditorChangeChip,
+  type EditorRailTool,
+} from "@/features/editing/EditorWorkspace";
+import { EffectTools } from "@/entities/edit/ui/EffectTools";
 import { FillTools } from "./FillTools";
 
 type ToolId = "crop" | "color" | "effects" | "masks" | "fill";

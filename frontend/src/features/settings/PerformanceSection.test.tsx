@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { renderWithQueryClient } from "@/test/queryClient";
 import { systemPerformance } from "@/test/fixtures";
 import type { SystemPerformance } from "@/shared/types";
-import type * as settingsApi from "../api/settings";
-import { fetchSystemPerformance } from "../api/settings";
+import type * as settingsApi from "@/entities/service/settings";
+import { fetchSystemPerformance } from "@/entities/service/settings";
 import { PerformanceSection } from "./PerformanceSection";
 
-vi.mock("../api/settings", async (importOriginal) => ({
+vi.mock("@/entities/service/settings", async (importOriginal) => ({
   ...(await importOriginal<typeof settingsApi>()),
   fetchSystemPerformance: vi.fn<(signal?: AbortSignal) => Promise<SystemPerformance>>(),
 }));

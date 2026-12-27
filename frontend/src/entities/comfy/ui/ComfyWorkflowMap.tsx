@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PASS_NOT_RUN, splitLora } from "@/features/gallery/lib/comfyWorkflow";
-import { layoutWorkflowMap, splitLabel } from "@/features/gallery/lib/workflowMapLayout";
-import { relatedParts, wireKey } from "@/features/gallery/lib/workflowTrace";
+import { PASS_NOT_RUN, splitLora } from "@/entities/comfy/comfyWorkflow";
+import { layoutWorkflowMap, splitLabel } from "@/entities/comfy/workflowMapLayout";
+import { relatedParts, wireKey } from "@/entities/comfy/workflowTrace";
 import { classNames } from "@/shared/lib/classNames";
 import type { ComfyMapNode, ComfyParameter } from "@/shared/types";
 import { Tooltip } from "@/shared/ui/Tooltip";

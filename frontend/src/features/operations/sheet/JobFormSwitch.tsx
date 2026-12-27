@@ -1,4 +1,4 @@
-import type { VisionLlmInfo } from "@/features/automation/api/visionLlm";
+import type { VisionLlmInfo } from "@/entities/service/visionLlm";
 import {
   AutoCaptionForm,
   BackupCaptionsForm,
@@ -12,7 +12,7 @@ import {
   SetCaptionsForm,
   StripMetadataForm,
   VerifyCaptionsForm,
-} from "@/features/automation/components/jobSheet/JobFormsGroupA";
+} from "@/features/operations/sheet/JobFormsGroupA";
 import {
   AutoAdjustForm,
   ComfyRunForm,
@@ -22,11 +22,11 @@ import {
   TrimVideoForm,
   WatermarkForm,
   type PickedWatermarkPng,
-} from "@/features/automation/components/jobSheet/JobFormsGroupB";
-import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
-import type { JobDraftMap } from "@/features/automation/lib/jobSheetRegistry";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+} from "@/features/operations/sheet/JobFormsGroupB";
+import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
+import type { JobDraftMap } from "@/features/operations/jobSheetRegistry";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type {
   ComfyPresetSummary,
   GalleryItem,

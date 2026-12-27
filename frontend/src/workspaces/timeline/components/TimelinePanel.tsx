@@ -1,16 +1,16 @@
 import { useCallback, useImperativeHandle, useRef, useState, type Ref } from "react";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import type { LaneSize } from "@/features/videoEditor/lib/lanes";
-import type { PreviewEngine, SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import { isNothingSelected, type EditorSelection } from "@/features/videoEditor/lib/selection";
-import { addTrack, type TimeRange } from "@/features/videoEditor/lib/timeline";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import type { LaneSize } from "@/workspaces/timeline/lib/lanes";
+import type { PreviewEngine, SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import { isNothingSelected, type EditorSelection } from "@/workspaces/timeline/lib/selection";
+import { addTrack, type TimeRange } from "@/workspaces/timeline/lib/timeline";
 import {
   clampZoom,
   ZOOM_STEP,
   type EdgeMode,
   type TimelineTool,
-} from "@/features/videoEditor/lib/timelineTools";
-import type { TimelineViewStore } from "@/features/videoEditor/lib/timelineView";
+} from "@/workspaces/timeline/lib/timelineTools";
+import type { TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
 import { MeterColumn } from "./MeterColumn";
 import { Timeline, type TimelineHandle } from "./Timeline";
 import { TimelineMenu, type MenuCommands, type MenuPlace } from "./TimelineMenu";

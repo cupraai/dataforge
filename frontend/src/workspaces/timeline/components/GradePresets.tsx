@@ -1,17 +1,13 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { GradedThumb, NEUTRAL_GRADIENT } from "@/features/gallery/components/GradedThumb";
-import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
-import {
-  adjustEqual,
-  compileColorTransform,
-  isAdjustIdentity,
-} from "@/features/gallery/lib/colorAdjust";
+import { GradedThumb, NEUTRAL_GRADIENT } from "@/entities/edit/ui/GradedThumb";
+import type { ColorSample } from "@/entities/edit/useColorSample";
+import { adjustEqual, compileColorTransform, isAdjustIdentity } from "@/entities/edit/colorAdjust";
 import {
   deleteVideoProjectGrade,
   listVideoProjectGrades,
   saveVideoProjectGrade,
-} from "@/features/videoEditor/api/videoProjects";
+} from "@/entities/project/api/videoProjects";
 import { formatApiError } from "@/shared/api/http";
 import { iconPlus, iconX } from "@/shared/icons";
 import { useNotify } from "@/shared/notifications/notifications";

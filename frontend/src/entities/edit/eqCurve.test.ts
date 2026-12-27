@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import type { AudioEffects } from "@/shared/types";
 import { eqCurve, eqPosition } from "./eqCurve";
 

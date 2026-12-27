@@ -1,12 +1,12 @@
 import { useContext, useId, type KeyboardEvent } from "react";
-import type { ImageFillControls } from "@/features/gallery/hooks/useImageFill";
+import type { ImageFillControls } from "@/features/editing/image/useImageFill";
 import {
   BRUSH_FRACTION_STEP,
   BRUSH_MAX_FRACTION,
   BRUSH_MIN_FRACTION,
   type BrushMode,
-} from "@/features/gallery/lib/fillMask";
-import { holdToCompareProps } from "@/features/gallery/lib/holdToCompare";
+} from "@/features/editing/image/fillMask";
+import { holdToCompareProps } from "@/features/editing/holdToCompare";
 import { MAX_FILL_INSTRUCTION_LENGTH } from "@/shared/constants";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import {
@@ -29,7 +29,7 @@ import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { EditorField, EditorSliderRow } from "./EditPanelParts";
+import { EditorField, EditorSliderRow } from "@/entities/edit/ui/EditPanelParts";
 import { FillStatusBar } from "./FillStatusBar";
 
 const BRUSH_OPTIONS: ReadonlyArray<SegmentOption<BrushMode>> = [

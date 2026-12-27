@@ -1,4 +1,4 @@
-import { jobTypeLabel } from "@/features/jobs/lib/jobs";
+import { jobTypeLabel } from "@/entities/operation/jobs";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { Job } from "@/shared/types";
 

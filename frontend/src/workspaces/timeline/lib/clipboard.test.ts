@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { makeClip, makeProject, makeSource, makeTrack } from "@/test/videoProject";
 import { copyClips, pasteAttributes, pastableGroups, pasteClips } from "./clipboard";
 import { type Clip, type Project } from "./timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 const graded = { ...{ ...RESTING_ADJUST }, saturation: -0.3 };
 

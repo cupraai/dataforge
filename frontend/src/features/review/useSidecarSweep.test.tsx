@@ -1,12 +1,12 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { deleteSidecars } from "@/features/gallery/api/sidecars";
+import { deleteSidecars } from "@/features/review/sidecars";
 import { AppProviders } from "@/test/AppProviders";
 import type { SidecarDeleteResponse } from "@/shared/types";
 import { useSidecarSweep } from "./useSidecarSweep";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/sidecars", () => ({
+vi.mock("@/features/review/sidecars", () => ({
   deleteSidecars: vi.fn<typeof deleteSidecars>(),
 }));
 

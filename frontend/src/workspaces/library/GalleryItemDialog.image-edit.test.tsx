@@ -8,14 +8,14 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import { stubImageElement } from "@/test/imageElement";
 import { stubVideoElement } from "@/test/videoElement";
 import type { CaptionSaveResponse, GalleryItem, ImageEditResponse } from "@/shared/types";
-import type * as imageEditApi from "@/features/gallery/api/imageEdit";
+import type * as imageEditApi from "@/features/editing/image/api/imageEdit";
 import {
   applyImageEdit,
   fetchImageEditState,
   revertImageEdit,
-} from "@/features/gallery/api/imageEdit";
+} from "@/features/editing/image/api/imageEdit";
 import { GalleryItemDialog } from "./GalleryItemDialog";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 vi.mock("@/shared/lib/defer", () => ({
   deferNonCriticalWork: (callback: () => void) => {
@@ -24,7 +24,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/imageEdit", async (importOriginal) => {
+vi.mock("@/features/editing/image/api/imageEdit", async (importOriginal) => {
   const actual = await importOriginal<typeof imageEditApi>();
   return {
     ...actual,

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { systemSpecsQueryOptions } from "@/features/automation/lib/automationQueries";
+import { systemSpecsQueryOptions } from "@/entities/service/automationQueries";
 import { formatApiError } from "@/shared/api/http";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconCopy } from "@/shared/icons";
 import { formatFileSize } from "@/shared/lib/format";
 import type { AboutResponse, AppSettingsResponse, SystemSpecs } from "@/shared/types";
-import { fetchAbout, settingsKeys } from "../api/settings";
+import { fetchAbout, settingsKeys } from "@/entities/service/settings";
 import { Button } from "@/shared/ui/Button";
 import { SettingsGroup } from "./SettingsGroup";
 

@@ -2,14 +2,14 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as folderApi from "@/features/folder/api/folderContents";
-import type { ReviewQueueId } from "@/features/folder/lib/folderHistory";
-import * as captionsApi from "@/features/gallery/api/captions";
-import * as candidatesApi from "@/features/gallery/api/comfyCandidates";
-import * as duplicatesApi from "@/features/gallery/api/duplicates";
-import * as mediaApi from "@/features/gallery/api/media";
-import * as qualityApi from "@/features/gallery/api/quality";
-import { FolderReviewView } from "@/features/gallery/components/FolderReviewView";
+import * as folderApi from "@/entities/folder/api/folderContents";
+import type { ReviewQueueId } from "@/entities/navigation/folderHistory";
+import * as captionsApi from "@/entities/caption/api/captions";
+import * as candidatesApi from "@/entities/comfy/comfyCandidates";
+import * as duplicatesApi from "@/features/review/duplicates";
+import * as mediaApi from "@/entities/asset/api/media";
+import * as qualityApi from "@/entities/asset/api/quality";
+import { FolderReviewView } from "@/workspaces/review/FolderReviewView";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import type {
   CaptionSaveResponse,

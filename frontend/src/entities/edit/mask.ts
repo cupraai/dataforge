@@ -1,4 +1,4 @@
-import { MIN_MASK_FRACTION, clampCrop, type CropRect, type Size } from "./crop";
+import { MIN_MASK_FRACTION, clampCrop, type CropRect, type Size } from "@/shared/geometry/crop";
 import type { MaskRegion } from "@/shared/types";
 
 /** Mirrors MAX_MASK_REGIONS in backend/schemas.py, which re-validates every apply. */

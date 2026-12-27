@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { NotificationRecord, VideoProjectExportState } from "@/shared/types";
 import { useNotificationActions, type ToastAction } from "@/shared/notifications/notifications";
-import { VIDEO_EXPORTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoExports";
+import { VIDEO_EXPORTS_QUERY_KEY } from "@/entities/project/useVideoExports";
 
 /** Offers to open a finished export. The gallery passes null while the editor offers its own. */
 export function useExportNotifications(

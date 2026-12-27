@@ -1,5 +1,5 @@
-import { isModel } from "@/features/gallery/lib/itemKind";
-import { filterBySearch, sortGalleryItems, type SortOption } from "@/features/gallery/lib/query";
+import { isModel } from "@/entities/asset/model/itemKind";
+import { filterBySearch, sortGalleryItems, type SortOption } from "@/entities/folder/query";
 import type { GalleryItem } from "@/shared/types";
 
 /** Media for the gallery grid, model files for their own section; the listing carries both. */

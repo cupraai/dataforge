@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { act, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useColorAdjust, type AdjustDraft } from "./useColorAdjust";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { AppProviders } from "@/test/AppProviders";
 import type { ColorAdjust } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";

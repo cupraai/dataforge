@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import type { ComfyPresetSummary, ComfyShowcaseItem } from "@/shared/types";
 import { describeLora, loraLabel, showcaseBody, showcaseItemTitle } from "./showcase";
 

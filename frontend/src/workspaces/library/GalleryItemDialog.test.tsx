@@ -8,17 +8,17 @@ import { renderWithProviders } from "@/test/renderWithProviders";
 import { ApiError } from "@/shared/api/http";
 import { formatModifiedAt } from "@/shared/lib/format";
 import * as useCopyFeedbackModule from "@/shared/hooks/useCopyFeedback";
-import * as captionsApi from "@/features/gallery/api/captions";
-import * as mediaApi from "@/features/gallery/api/media";
-import { VideoEditorContext } from "@/features/videoEditor/context/VideoEditorContext";
+import * as captionsApi from "@/entities/caption/api/captions";
+import * as mediaApi from "@/entities/asset/api/media";
+import { VideoEditorContext } from "@/entities/project/VideoEditorContext";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type {
   deleteMedia,
   previewMediaTransfer,
   transferSelectedMedia,
-} from "@/features/gallery/api/media";
-import type { encodeVideoFrame, seekVideoTo } from "@/features/gallery/lib/videoFrameEncode";
-import type { importFiles, previewFileImport } from "@/features/folder/api/files";
+} from "@/entities/asset/api/media";
+import type { encodeVideoFrame, seekVideoTo } from "@/features/viewer/videoFrameEncode";
+import type { importFiles, previewFileImport } from "@/entities/folder/api/files";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 
 vi.mock("@/shared/lib/defer", () => ({
@@ -28,7 +28,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/media", async (importOriginal) => {
+vi.mock("@/entities/asset/api/media", async (importOriginal) => {
   const actual = await importOriginal<typeof mediaApi>();
   return {
     ...actual,
@@ -39,12 +39,12 @@ vi.mock("@/features/gallery/api/media", async (importOriginal) => {
 });
 
 // jsdom has no video decoder or 2D canvas, hence these mocked modules.
-vi.mock("@/features/gallery/lib/videoFrameEncode", () => ({
+vi.mock("@/features/viewer/videoFrameEncode", () => ({
   seekVideoTo: vi.fn<typeof seekVideoTo>(),
   encodeVideoFrame: vi.fn<typeof encodeVideoFrame>(),
 }));
 
-vi.mock("@/features/folder/api/files", () => ({
+vi.mock("@/entities/folder/api/files", () => ({
   importFiles: vi.fn<typeof importFiles>(),
   previewFileImport: vi.fn<typeof previewFileImport>(),
 }));

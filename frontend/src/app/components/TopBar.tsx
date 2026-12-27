@@ -1,22 +1,19 @@
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
-import { openFolderInExplorer } from "@/features/folder/api/folders";
-import { BreadcrumbDriveMenu } from "@/features/folder/components/BreadcrumbDriveMenu";
-import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
-import {
-  useFolderFavorites,
-  useToggleFolderFavorite,
-} from "@/features/folder/hooks/useFolderFavorites";
-import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
-import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
-import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
-import { driveRootOf } from "@/features/folder/lib/drives";
-import { FOLDER_TABS, type FolderTab } from "@/features/folder/lib/folderHistory";
-import { folderPathsEqual } from "@/features/folder/lib/folderPath";
-import { folderChildrenQueryOptions } from "@/features/folder/lib/folderQuery";
-import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
-import { WorkflowsMenuContent } from "@/features/workflows/components/WorkflowsMenu";
+import type { AutomationActions } from "@/entities/operation/automationActions";
+import { openFolderInExplorer } from "@/entities/folder/api/folders";
+import { BreadcrumbDriveMenu } from "@/features/files/BreadcrumbDriveMenu";
+import { FolderNoteDialog } from "@/features/files/FolderNoteDialog";
+import { useFolderFavorites, useToggleFolderFavorite } from "@/entities/folder/useFolderFavorites";
+import { useFolderPrefetch } from "@/entities/folder/useFolderPrefetch";
+import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
+import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
+import { driveRootOf } from "@/entities/folder/drives";
+import { FOLDER_TABS, type FolderTab } from "@/entities/navigation/folderHistory";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
+import { folderChildrenQueryOptions } from "@/entities/folder/folderQuery";
+import { visibleFolders } from "@/entities/folder/hiddenFolders";
+import { WorkflowsMenuContent } from "@/features/operations/workflows/WorkflowsMenu";
 import { formatApiError } from "@/shared/api/http";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";

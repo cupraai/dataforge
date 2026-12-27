@@ -1,5 +1,5 @@
-import { folderCaseKey } from "@/features/folder/lib/folderPath";
-import { isGalleryDisplayMode, parseDisplayMode } from "@/features/gallery/lib/displayMode";
+import { folderCaseKey } from "@/shared/lib/folderPath";
+import { isGalleryDisplayMode, parseDisplayMode } from "@/entities/folder/displayMode";
 import {
   isFileFilter,
   isItemFilter,
@@ -15,7 +15,7 @@ import {
   type ItemFilter,
   type MediaTypeFilter,
   type SortOption,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import { putJson, requestJson } from "@/shared/api/http";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type {

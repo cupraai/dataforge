@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import { installThumbnailIntersections } from "@/test/thumbnailIntersections";
-import type { ThumbnailDemand } from "@/features/gallery/lib/thumbnailStore";
+import type { ThumbnailDemand } from "@/entities/asset/thumbnails/thumbnailStore";
 import { ThumbnailProvider } from "./ThumbnailProvider";
 import { useThumbnailRuntime } from "./thumbnailContext";
 

@@ -2,7 +2,7 @@ import { createRef, useState, type ComponentProps } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { WHOLE_SOURCE, type SourceTransport } from "@/features/videoEditor/lib/sourceMonitor";
+import { WHOLE_SOURCE, type SourceTransport } from "@/workspaces/timeline/lib/sourceMonitor";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { canvasToken } from "@/features/videoEditor/hooks/useCanvasTheme";
+import { canvasToken } from "@/workspaces/timeline/hooks/useCanvasTheme";
 import {
   HISTOGRAM_BINS,
   measureFrame,
   WAVEFORM_ROWS,
   type FrameScopes,
-} from "@/features/videoEditor/lib/scopes";
+} from "@/workspaces/timeline/lib/scopes";
 
 /** How often the scopes read the monitor; enough to follow playback without costing it. */
 const READ_MS = 200;

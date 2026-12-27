@@ -1,19 +1,19 @@
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type * as MediaApi from "@/features/gallery/api/media";
+import type * as MediaApi from "@/entities/asset/api/media";
 import {
   deleteSelectedMedia,
   previewMediaTransfer,
   restoreDeletedMedia,
   transferSelectedMedia,
-} from "@/features/gallery/api/media";
+} from "@/entities/asset/api/media";
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH } from "@/test/fixtures";
 import { useGallerySelectionActions } from "./useGallerySelectionActions";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/media", async (importOriginal) => ({
+vi.mock("@/entities/asset/api/media", async (importOriginal) => ({
   ...(await importOriginal<typeof MediaApi>()),
   deleteSelectedMedia: vi.fn<typeof deleteSelectedMedia>(),
   previewMediaTransfer: vi.fn<typeof previewMediaTransfer>(),

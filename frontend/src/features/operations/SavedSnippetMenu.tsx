@@ -1,5 +1,5 @@
-import { savedSnippetsStore } from "@/features/automation/api/savedSnippets";
-import { SavedMenu } from "@/features/automation/components/SavedMenu";
+import { savedSnippetsStore } from "@/entities/caption/savedSnippets";
+import { SavedMenu } from "@/shared/ui/SavedMenu";
 import { MAX_SAVED_SNIPPET_NAME_LENGTH } from "@/shared/constants";
 import type { SnippetBook } from "@/shared/types";
 

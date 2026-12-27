@@ -10,12 +10,12 @@ import {
   type MouseEvent,
   type Ref,
 } from "react";
-import { BoxPanel, ColorPanel } from "@/features/gallery/components/CaptionWidgetPanel";
-import type { CaptionPicture } from "@/features/gallery/lib/captionPicture";
-import { pictureColors } from "@/features/gallery/lib/pictureColors";
+import { BoxPanel, ColorPanel } from "@/features/captions/CaptionWidgetPanel";
+import type { CaptionPicture } from "@/features/captions/captionPicture";
+import { pictureColors } from "@/entities/edit/pictureColors";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useOutsidePointerDown } from "@/shared/hooks/usePopupMenu";
-import { ideogramPartsOf } from "@/shared/lib/codeEditorIdeogramParts";
+import { ideogramPartsOf } from "@/entities/caption/editor/codeEditorIdeogramParts";
 import {
   addColor,
   addElement,
@@ -25,18 +25,18 @@ import {
   setBox,
   setChoice,
   setColor,
-} from "@/shared/lib/codeEditorJsonEdits";
+} from "@/entities/caption/editor/codeEditorJsonEdits";
 import {
   elementAt,
   revealElement,
   setLiveElements,
   widgetAt,
   type CaptionWidgetHandlers,
-} from "@/shared/lib/codeEditorJsonWidgets";
-import { ideogramBoxes } from "@/shared/lib/ideogramCaption";
+} from "@/entities/caption/editor/codeEditorJsonWidgets";
+import { ideogramBoxes } from "@/entities/caption/ideogramCaption";
 import { matchesShortcut, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
-import { CaptionEditor, type CaptionEditorProps } from "@/shared/ui/CaptionEditor";
+import { CaptionEditor, type CaptionEditorProps } from "@/entities/caption/ui/CaptionEditor";
 import { Menu, MenuItem } from "@/shared/ui/Menu";
 
 const FALLBACK_COLOR = "#808080";

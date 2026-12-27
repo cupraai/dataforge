@@ -1,15 +1,15 @@
 import type { ReactNode, Ref } from "react";
-import { useClipSample } from "@/features/videoEditor/hooks/useClipSample";
-import type { ProjectTab } from "@/features/videoEditor/hooks/useEditorLayout";
-import { usePlayheadTime } from "@/features/videoEditor/hooks/usePlayhead";
+import { useClipSample } from "@/workspaces/timeline/hooks/useClipSample";
+import type { ProjectTab } from "@/workspaces/timeline/hooks/useEditorLayout";
+import { usePlayheadTime } from "@/workspaces/timeline/hooks/usePlayhead";
 import {
   CLIP_TAB_LABELS,
   CLIP_TABS,
   clipTabOf,
   TAB_CHANGED,
   type ClipTab as TabId,
-} from "@/features/videoEditor/lib/clipTabs";
-import type { PreviewEngine, SourceLocation } from "@/features/videoEditor/lib/previewEngine";
+} from "@/workspaces/timeline/lib/clipTabs";
+import type { PreviewEngine, SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipEnd,
   clipLabel,
@@ -18,7 +18,7 @@ import {
   type Clip,
   type EditResult,
   type Project,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { useTabList } from "@/shared/hooks/useTabList";
 import {
   iconBlend,

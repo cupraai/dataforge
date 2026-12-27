@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { folderKey } from "@/features/folder/lib/folderPath";
+import { folderKey } from "@/shared/lib/folderPath";
 import { NetworkError, requestJson } from "@/shared/api/http";
-import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
+import { normalizeFolderPath } from "@/shared/lib/folderPath";
 import { DEFAULT_COMFY_GENERATE_COUNT } from "@/shared/constants";
 import type {
   AutomationSettingsResponse,

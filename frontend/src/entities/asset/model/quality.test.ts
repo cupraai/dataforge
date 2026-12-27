@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { mediaItem } from "@/test/fixtures";
-import { applyFileFilter } from "./query";
+import { applyFileFilter } from "@/entities/folder/query";
 import { countQualityFindings, qualitySummary } from "./quality";
 import type { QualityFinding } from "@/shared/types";
 

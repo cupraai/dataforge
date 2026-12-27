@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchModelInfo } from "@/features/gallery/api/modelInfo";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { fetchModelInfo } from "@/entities/asset/api/modelInfo";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { formatApiError } from "@/shared/api/http";
 import type { GalleryItem, ModelInfoResponse } from "@/shared/types";
 

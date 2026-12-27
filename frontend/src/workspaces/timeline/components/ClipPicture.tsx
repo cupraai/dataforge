@@ -1,17 +1,17 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { thumbnailUrl } from "@/features/gallery/api/media";
-import { filmstripUrl, waveformUrl } from "@/features/videoEditor/api/videoProjects";
-import { canvasToken, useCanvasTheme } from "@/features/videoEditor/hooks/useCanvasTheme";
-import { fadeLevel, type Fades } from "@/features/videoEditor/lib/composition";
-import { clipValueAt } from "@/features/videoEditor/lib/keyframes";
+import { thumbnailUrl } from "@/entities/asset/api/media";
+import { filmstripUrl, waveformUrl } from "@/entities/project/api/videoProjects";
+import { canvasToken, useCanvasTheme } from "@/workspaces/timeline/hooks/useCanvasTheme";
+import { fadeLevel, type Fades } from "@/workspaces/timeline/lib/composition";
+import { clipValueAt } from "@/workspaces/timeline/lib/keyframes";
 import {
   clipTiles,
   tileSeconds,
   type MediaTile,
   type TileLevel,
-} from "@/features/videoEditor/lib/mediaTiles";
-import type { SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import type { Clip, TimeRange } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/mediaTiles";
+import type { SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import type { Clip, TimeRange } from "@/workspaces/timeline/lib/timeline";
 
 /** A video tile holds this many frames, each about half as wide again as it is high. */
 const FRAMES_PER_TILE = 8;

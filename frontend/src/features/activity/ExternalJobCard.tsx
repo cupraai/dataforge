@@ -1,12 +1,12 @@
-import { useExternalTrainingLoss } from "@/features/jobs/hooks/useTrainingLoss";
-import { useExternalTrainingSamples } from "@/features/jobs/hooks/useTrainingSamples";
-import { openableCardProps } from "@/features/jobs/lib/cardClick";
+import { useExternalTrainingLoss } from "@/features/activity/useTrainingLoss";
+import { useExternalTrainingSamples } from "@/features/activity/useTrainingSamples";
+import { openableCardProps } from "@/features/activity/cardClick";
 import {
   EXTERNAL_TRAINER_LABELS,
   externalJobProgressPercent,
   externalJobRemainingTimeLabel,
   externalJobStatusLabel,
-} from "@/features/jobs/lib/externalJobs";
+} from "@/entities/operation/externalJobs";
 import { iconActivity, iconCircleStop } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";

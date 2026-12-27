@@ -1,6 +1,6 @@
 import type { HistoryLocation, RegisteredRouter } from "@tanstack/react-router";
-import { editorFolder, editorRequestAt } from "@/features/videoEditor/lib/editorLocation";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+import { editorFolder, editorRequestAt } from "@/entities/navigation/editorLocation";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 
 /** Which folder and tab a history entry shows, and its scroll key. */

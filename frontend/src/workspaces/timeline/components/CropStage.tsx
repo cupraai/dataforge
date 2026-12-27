@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import { CropOverlay } from "@/features/gallery/components/CropOverlay";
-import type { CropRect } from "@/features/gallery/lib/crop";
-import type { Box } from "@/features/videoEditor/lib/composition";
-import { cropOf, cropPatch } from "@/features/videoEditor/lib/cropEdges";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import { CropOverlay } from "@/entities/edit/ui/CropOverlay";
+import type { CropRect } from "@/shared/geometry/crop";
+import type { Box } from "@/workspaces/timeline/lib/composition";
+import { cropOf, cropPatch } from "@/workspaces/timeline/lib/cropEdges";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectSource } from "@/shared/types";
 import type { ClipEdit } from "./InspectorParts";

@@ -3,7 +3,7 @@ import {
   countChangedWords,
   diffCaptionWords,
   type CaptionDiffSegment,
-} from "@/shared/lib/captionWordDiff";
+} from "@/entities/caption/captionWordDiff";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import { Tooltip } from "@/shared/ui/Tooltip";

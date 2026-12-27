@@ -12,13 +12,13 @@ import {
   usePlaybackRate,
   usePlayheadTime,
   usePreviewFidelity,
-} from "@/features/videoEditor/hooks/usePlayhead";
-import type { MonitorView, PictureZoom } from "@/features/videoEditor/hooks/useMonitorView";
-import { pictureTime, wholeFileBox } from "@/features/videoEditor/lib/composition";
-import { transformAt } from "@/features/videoEditor/lib/keyframes";
-import { clipAtPoint } from "@/features/videoEditor/lib/pictureHit";
-import { MAX_ADJUST_WIDTH, type PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import { formatClockSeconds } from "@/features/videoEditor/lib/timecode";
+} from "@/workspaces/timeline/hooks/usePlayhead";
+import type { MonitorView, PictureZoom } from "@/workspaces/timeline/hooks/useMonitorView";
+import { pictureTime, wholeFileBox } from "@/workspaces/timeline/lib/composition";
+import { transformAt } from "@/workspaces/timeline/lib/keyframes";
+import { clipAtPoint } from "@/workspaces/timeline/lib/pictureHit";
+import { MAX_ADJUST_WIDTH, type PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import { formatClockSeconds } from "@/entities/edit/timecode";
 import {
   clipEnd,
   formatTimecode,
@@ -29,9 +29,9 @@ import {
   type Clip,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
-import type { TimelineViewStore } from "@/features/videoEditor/lib/timelineView";
-import { titleBox } from "@/features/videoEditor/lib/titleBox";
+} from "@/workspaces/timeline/lib/timeline";
+import type { TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
+import { titleBox } from "@/workspaces/timeline/lib/titleBox";
 import { formatApiError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
@@ -67,7 +67,7 @@ import { PreviewScopes } from "./PreviewScopes";
 import { ProjectStrip } from "./ProjectStrip";
 import { ReferenceWipe } from "./ReferenceWipe";
 import { RenderedFrame, type RenderedFrameState } from "./RenderedFrame";
-import { TimecodeField } from "./TimecodeField";
+import { TimecodeField } from "@/entities/edit/ui/TimecodeField";
 import { ToolButton } from "./ToolButton";
 
 export interface TimelineMonitorHandle {

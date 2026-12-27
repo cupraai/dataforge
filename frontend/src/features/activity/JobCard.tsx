@@ -1,11 +1,11 @@
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ComfyProcessLog } from "@/features/automation/components/ComfyProcessLog";
-import { jobResultsQueryOptions } from "@/features/jobs/hooks/useJobFileResults";
-import { useJobTimeLabel } from "@/features/jobs/hooks/useJobTimeLabel";
-import { openableCardProps } from "@/features/jobs/lib/cardClick";
-import { failedCountFromStats, failedResultPaths } from "@/features/jobs/lib/jobFileResults";
-import type { JobFollowUp } from "@/features/jobs/lib/jobFollowUps";
+import { ComfyProcessLog } from "@/entities/comfy/ui/ComfyProcessLog";
+import { jobResultsQueryOptions } from "@/features/activity/useJobFileResults";
+import { useJobTimeLabel } from "@/features/activity/useJobTimeLabel";
+import { openableCardProps } from "@/features/activity/cardClick";
+import { failedCountFromStats, failedResultPaths } from "@/entities/operation/jobFileResults";
+import type { JobFollowUp } from "@/features/activity/jobFollowUps";
 import {
   jobMix,
   jobOutcomeSentence,
@@ -14,7 +14,7 @@ import {
   jobUnitWord,
   jobWhenLabel,
   jobWorkflow,
-} from "@/features/jobs/lib/jobInsights";
+} from "@/entities/operation/jobInsights";
 import {
   formatElapsed,
   isActiveJobStatus,
@@ -25,8 +25,8 @@ import {
   jobWarningMessage,
   workflowRunLabel,
   type QueueSpot,
-} from "@/features/jobs/lib/jobs";
-import { jobSettingsSummary } from "@/features/jobs/lib/jobSettings";
+} from "@/entities/operation/jobs";
+import { jobSettingsSummary } from "@/entities/operation/jobSettings";
 import { iconFiles, iconRotateCw, iconTrash2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";

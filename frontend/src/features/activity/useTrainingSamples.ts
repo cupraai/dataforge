@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
-import { externalJobShowsSamples } from "@/features/jobs/lib/externalJobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import { NO_SAMPLE_ROUND, type TrainingSampleRound } from "@/features/jobs/lib/trainingSamples";
+import { fetchTrainingSamples } from "@/entities/operation/api/externalJobs";
+import { externalJobShowsSamples } from "@/entities/operation/externalJobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import { NO_SAMPLE_ROUND, type TrainingSampleRound } from "@/entities/operation/trainingSamples";
 import type { ExternalJob, ExternalTrainer } from "@/shared/types";
 
 /** Samples only appear every few hundred steps, so a slow poll is plenty. */

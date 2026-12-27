@@ -1,15 +1,15 @@
 import { useState, type RefObject } from "react";
-import { withAuto, withoutAuto } from "@/features/gallery/lib/autoAdjust";
-import { suggestVideoProjectAdjust } from "@/features/videoEditor/api/videoProjects";
-import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
-import type { SourceLocation } from "@/features/videoEditor/lib/previewEngine";
+import { withAuto, withoutAuto } from "@/entities/edit/autoAdjust";
+import { suggestVideoProjectAdjust } from "@/entities/project/api/videoProjects";
+import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import type { SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipLabel,
   updateClip,
   type Clip,
   type EditResult,
   type Project,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { formatApiError } from "@/shared/api/http";
 
 /** The wand: reads a clip's frames as they are now and composes its suggestion onto them. */

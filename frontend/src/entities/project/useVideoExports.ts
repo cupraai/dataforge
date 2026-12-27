@@ -5,7 +5,7 @@ import type { VideoProjectExportState } from "@/shared/types";
 import {
   cancelVideoProjectExport,
   listVideoProjectExports,
-} from "@/features/videoEditor/api/videoProjects";
+} from "@/entities/project/api/videoProjects";
 
 export const VIDEO_EXPORTS_QUERY_KEY = ["video-project-exports"] as const;
 

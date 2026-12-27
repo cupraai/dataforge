@@ -1,4 +1,4 @@
-import { splitFileName } from "@/features/gallery/lib/fileName";
+import { splitFileName } from "@/entities/asset/model/fileName";
 import { RenameDialog } from "@/shared/ui/RenameDialog";
 
 interface FileRenameDialogProps {

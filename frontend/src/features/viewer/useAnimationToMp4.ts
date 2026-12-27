@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  convertAnimationToMp4,
-  fetchAnimationToMp4State,
-} from "@/features/gallery/api/animationToMp4";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { convertAnimationToMp4, fetchAnimationToMp4State } from "@/features/viewer/animationToMp4";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem } from "@/shared/types";

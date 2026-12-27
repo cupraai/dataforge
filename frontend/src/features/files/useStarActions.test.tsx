@@ -3,10 +3,10 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { folderKeys } from "@/features/folder/lib/folderQuery";
-import type * as StarsApi from "@/features/starred/api/stars";
-import { updateStars } from "@/features/starred/api/stars";
-import { starredKeys } from "@/features/starred/lib/starredQuery";
+import { folderKeys } from "@/entities/folder/folderQuery";
+import type * as StarsApi from "@/entities/folder/stars";
+import { updateStars } from "@/entities/folder/stars";
+import { starredKeys } from "@/entities/folder/starredQuery";
 import { AppProviders } from "@/test/AppProviders";
 import { HOME_PATH, homeFolder, mediaItem, VACATION_PATH } from "@/test/fixtures";
 import { createTestQueryClient } from "@/test/queryClient";
@@ -14,7 +14,7 @@ import type { FolderResponse, GalleryItem, StarredResponse } from "@/shared/type
 import { useStarActions } from "./useStarActions";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/starred/api/stars", async (importOriginal) => ({
+vi.mock("@/entities/folder/stars", async (importOriginal) => ({
   ...(await importOriginal<typeof StarsApi>()),
   updateStars: vi.fn<typeof updateStars>(),
 }));

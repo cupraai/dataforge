@@ -7,14 +7,14 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SliderField } from "@/shared/ui/SliderField";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import type { SettingRefusal } from "../hooks/useAppSettings";
-import { useDeferredSave } from "../hooks/useDeferredSave";
+import type { SettingRefusal } from "@/entities/service/useAppSettings";
+import { useDeferredSave } from "./useDeferredSave";
 import {
   savedText,
   SETTING_FIELDS,
   type SettingField,
   type SettingState,
-} from "../lib/settingsForm";
+} from "@/entities/service/settingsForm";
 
 export interface SettingInputProps {
   settingKey: AppSettingKey;

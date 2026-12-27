@@ -2,17 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { VideoEditPanel } from "./VideoEditPanel";
-import { emptyDraft, type VideoEditDraft } from "@/features/gallery/lib/videoEdit";
-import {
-  DEFAULT_MASK_MODE,
-  DEFAULT_MASK_STRENGTH,
-  newMaskDraft,
-} from "@/features/gallery/lib/mask";
-import type { VideoEdit } from "@/features/gallery/hooks/useVideoEdit";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { emptyDraft, type VideoEditDraft } from "@/features/editing/video/videoEdit";
+import { DEFAULT_MASK_MODE, DEFAULT_MASK_STRENGTH, newMaskDraft } from "@/entities/edit/mask";
+import type { VideoEdit } from "@/features/editing/video/useVideoEdit";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
-import type { CropRect } from "@/features/gallery/lib/crop";
-import type { MaskMode } from "@/features/gallery/lib/mask";
+import type { CropRect } from "@/shared/geometry/crop";
+import type { MaskMode } from "@/entities/edit/mask";
 import type { SizeFit } from "@/shared/types";
 
 const optionText = (radio: HTMLElement) => radio.closest("label")?.textContent?.trim();

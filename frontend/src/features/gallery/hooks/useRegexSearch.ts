@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { matchRegexTexts } from "@/features/gallery/lib/regexSearch";
-import type {
-  RegexSearchReply,
-  RegexSearchRequest,
-} from "@/features/gallery/lib/regexSearch.worker";
+import { matchRegexTexts } from "@/shared/lib/regexSearch";
+import type { RegexSearchReply, RegexSearchRequest } from "@/shared/lib/regexSearch.worker";
 
 /** Long enough for a large folder's honest pattern; a backtracking one gets no further. */
 export const REGEX_SEARCH_BUDGET_MS = 1000;
@@ -31,7 +28,9 @@ function matchedSet(texts: readonly string[], matches: readonly boolean[]): Read
 }
 
 function createSearchWorker(): Worker {
-  return new Worker(new URL("../lib/regexSearch.worker.ts", import.meta.url), { type: "module" });
+  return new Worker(new URL("../../../shared/lib/regexSearch.worker.ts", import.meta.url), {
+    type: "module",
+  });
 }
 
 /** Regex matches computed in a terminable worker; past the budget it reads `too-expensive`. */

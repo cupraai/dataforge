@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useEnginePlaying } from "@/features/videoEditor/hooks/usePlayhead";
-import { meterFraction, toDecibels } from "@/features/videoEditor/lib/meter";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import { percent } from "@/features/videoEditor/lib/sliderUnits";
-import type { Track } from "@/features/videoEditor/lib/timeline";
+import { useEnginePlaying } from "@/workspaces/timeline/hooks/usePlayhead";
+import { meterFraction, toDecibels } from "@/workspaces/timeline/lib/meter";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import { percent } from "@/entities/edit/sliderUnits";
+import type { Track } from "@/workspaces/timeline/lib/timeline";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconChevronDown,

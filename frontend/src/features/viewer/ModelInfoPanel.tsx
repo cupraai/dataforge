@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
-import { useModelInfo } from "@/features/gallery/hooks/useModelInfo";
-import { metadataAsJson, metadataEntries, modelFacts } from "@/features/gallery/lib/modelInfo";
-import { canShowcase } from "@/features/gallery/lib/modelKind";
+import { useModelInfo } from "@/entities/asset/model/useModelInfo";
+import { metadataAsJson, metadataEntries, modelFacts } from "@/entities/asset/model/modelInfo";
+import { canShowcase } from "@/entities/asset/model/modelKind";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconCheck, iconCopy, iconImages } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";

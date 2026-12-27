@@ -23,12 +23,12 @@ import {
 import {
   emptyAutomationSettings,
   type AutomationSettings,
-} from "@/features/automation/preferences/automationPreferences";
-import { fitScale, fittedSize, type FitSize } from "@/shared/lib/sizeFit";
+} from "@/entities/operation/automationPreferences";
+import { fitScale, fittedSize, type FitSize } from "@/entities/edit/sizeFit";
 import { formatCount } from "@/shared/lib/format";
-import { DESCRIPTION_KEY } from "@/shared/lib/ideogramCaption";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { DESCRIPTION_KEY } from "@/entities/caption/ideogramCaption";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import type { StripTick } from "@/shared/ui/Strip";
 import type {
   AutoAdjustRunSettings,

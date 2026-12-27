@@ -2,7 +2,7 @@ import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 import { useMaskRegions } from "./useMaskRegions";
-import { MAX_MASK_REGIONS, type MaskDraft } from "@/features/gallery/lib/mask";
+import { MAX_MASK_REGIONS, type MaskDraft } from "@/entities/edit/mask";
 
 /** Stands in for the draft each editor keeps its regions inside. */
 function renderMasks() {

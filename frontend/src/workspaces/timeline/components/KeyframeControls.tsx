@@ -10,9 +10,9 @@ import {
   timeOnClip,
   toggleKeyframe,
   type AnimatedProperty,
-} from "@/features/videoEditor/lib/keyframes";
-import type { SliderUnit } from "@/features/videoEditor/lib/sliderUnits";
-import { clipEnd, formatTimecode, type Clip } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/keyframes";
+import type { SliderUnit } from "@/entities/edit/sliderUnits";
+import { clipEnd, formatTimecode, type Clip } from "@/workspaces/timeline/lib/timeline";
 import { iconChevronLeft, iconChevronRight, iconDiamond } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectEasing } from "@/shared/types";

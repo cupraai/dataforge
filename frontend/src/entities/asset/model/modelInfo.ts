@@ -1,5 +1,5 @@
 import { formatCount } from "@/shared/lib/format";
-import { modelKindLabel } from "@/features/gallery/lib/modelKind";
+import { modelKindLabel } from "@/entities/asset/model/modelKind";
 import type { ModelInfoResponse } from "@/shared/types";
 
 const PARAMETER_UNITS = [

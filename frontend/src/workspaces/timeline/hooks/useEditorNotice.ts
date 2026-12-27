@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
+import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
 
 const NOTICE_MS = 7000;
 

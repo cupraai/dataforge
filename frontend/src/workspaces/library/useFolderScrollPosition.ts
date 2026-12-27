@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { FolderScrollIntent } from "@/features/folder/hooks/useFolderNavigation";
-import { folderPathsEqual } from "@/features/folder/lib/folderPath";
+import type { FolderScrollIntent } from "@/workspaces/library/useFolderNavigation";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
 import { getAppScrollElement } from "@/shared/lib/appScroll";
 import { settleScrollPosition } from "@/shared/lib/scrollSettle";
 

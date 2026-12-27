@@ -1,5 +1,5 @@
-import { parentFolderPath } from "@/features/folder/lib/folderPath";
-import type { VideoEditorRequest } from "@/features/videoEditor/context/VideoEditorContext";
+import { parentFolderPath } from "@/shared/lib/folderPath";
+import type { VideoEditorRequest } from "@/entities/project/VideoEditorContext";
 
 /** The editor's address: `/editor/<kind>?path=<file>`, the file being a new project's folder. */
 export const EDITOR_ROUTE = "/editor/$kind";

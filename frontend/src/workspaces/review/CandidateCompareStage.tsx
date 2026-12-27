@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { useImageZoom } from "@/features/gallery/hooks/useImageZoom";
+import { useImageZoom } from "@/shared/zoom/useImageZoom";
 import {
   candidateStageAspect,
   isOrphanedCandidate,
   isVideoEntry,
   type CandidateReviewEntry,
-} from "@/features/gallery/lib/candidateReview";
-import { isVideo } from "@/features/gallery/lib/itemKind";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+} from "@/entities/asset/model/candidateReview";
+import { isVideo } from "@/entities/asset/model/itemKind";
+import { galleryItemMediaUrl } from "@/entities/asset/model/thumbnail";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import { classNames } from "@/shared/lib/classNames";

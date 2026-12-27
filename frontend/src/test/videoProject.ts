@@ -1,7 +1,7 @@
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import type { VideoProjectClip, VideoProjectSource, VideoProjectTrack } from "@/shared/types";
-import { type Project } from "@/features/videoEditor/lib/timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { type Project } from "@/workspaces/timeline/lib/timeline";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 export function makeTrack(
   id: string,

@@ -1,4 +1,4 @@
-import { frameTargetStem } from "@/features/gallery/lib/frameCapture";
+import { frameTargetStem } from "@/entities/asset/frameCapture";
 
 const FRAME_INDEX_DIGITS = 4;
 

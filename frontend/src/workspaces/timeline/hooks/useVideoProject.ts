@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, formatApiError } from "@/shared/api/http";
 import type { VideoProjectDocument, VideoProjectSourceStatus } from "@/shared/types";
-import { saveVideoProject } from "@/features/videoEditor/api/videoProjects";
+import { saveVideoProject } from "@/entities/project/api/videoProjects";
 import {
   amendAll,
   canRedo,
@@ -14,8 +14,8 @@ import {
   startHistory,
   undoEdit,
   type ProjectHistory,
-} from "@/features/videoEditor/lib/projectHistory";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/projectHistory";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 
 /** Long enough that a drag's last frames land in one save, short enough to lose little. */
 export const AUTOSAVE_DELAY_MS = 800;

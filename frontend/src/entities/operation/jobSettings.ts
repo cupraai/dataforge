@@ -1,5 +1,5 @@
-import { NO_STEP_SETTINGS, stepSummary } from "@/features/workflows/lib/stepSummary";
-import { isWorkflowJobType } from "@/features/workflows/lib/workflowSteps";
+import { NO_STEP_SETTINGS, stepSummary } from "@/entities/operation/stepSummary";
+import { isWorkflowJobType } from "@/entities/operation/workflowSteps";
 import type { Job, WorkflowStep } from "@/shared/types";
 
 /**

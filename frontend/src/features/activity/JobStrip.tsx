@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import type { JobOutcomeMix } from "@/features/jobs/lib/jobInsights";
+import type { JobOutcomeMix } from "@/entities/operation/jobInsights";
 import { Strip, type StripTick, type StripTone } from "@/shared/ui/Strip";
 
 interface JobStripProps {

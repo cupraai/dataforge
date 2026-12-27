@@ -1,7 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
+import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
 import { iconSearch } from "@/shared/icons";
 import type { GalleryDisplayMode, GalleryItem, Subfolder } from "@/shared/types";
 import { homeFolder } from "@/test/fixtures";

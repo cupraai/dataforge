@@ -7,15 +7,15 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { stubVideoElement } from "@/test/videoElement";
 import type { AudioEditSpec, CaptionSaveResponse, GalleryItem } from "@/shared/types";
-import type * as audioEditApi from "@/features/gallery/api/audioEdit";
-import type * as audioProxyApi from "@/shared/api/audioProxy";
+import type * as audioEditApi from "@/features/editing/audio/api/audioEdit";
+import type * as audioProxyApi from "@/entities/edit/audioProxy";
 import {
   applyAudioEdit,
   fetchAudioEditState,
   revertAudioEdit,
-} from "@/features/gallery/api/audioEdit";
-import { prepareAudioProxy } from "@/shared/api/audioProxy";
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+} from "@/features/editing/audio/api/audioEdit";
+import { prepareAudioProxy } from "@/entities/edit/audioProxy";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 
 vi.mock("@/shared/lib/defer", () => ({
@@ -25,7 +25,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/audioEdit", async (importOriginal) => {
+vi.mock("@/features/editing/audio/api/audioEdit", async (importOriginal) => {
   const actual = await importOriginal<typeof audioEditApi>();
   return {
     ...actual,
@@ -36,7 +36,7 @@ vi.mock("@/features/gallery/api/audioEdit", async (importOriginal) => {
   };
 });
 
-vi.mock("@/shared/api/audioProxy", async (importOriginal) => ({
+vi.mock("@/entities/edit/audioProxy", async (importOriginal) => ({
   ...(await importOriginal<typeof audioProxyApi>()),
   prepareAudioProxy: vi.fn<typeof prepareAudioProxy>(),
 }));

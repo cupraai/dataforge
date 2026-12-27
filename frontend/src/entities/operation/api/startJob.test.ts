@@ -9,7 +9,7 @@ vi.mock("@/shared/api/http", () => ({
   postJson: postJsonMock,
 }));
 
-import { startAutomationJob } from "./jobs";
+import { startAutomationJob } from "./startJob";
 import type { postJson } from "@/shared/api/http";
 
 describe("automation API", () => {

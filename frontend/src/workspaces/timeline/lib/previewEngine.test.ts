@@ -1,13 +1,13 @@
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
-import { AdjustRenderer } from "@/features/gallery/lib/adjustRenderer";
+import { AdjustRenderer } from "@/entities/edit/adjustRenderer";
 import { MEDIA_STALL_MS, problemFromError } from "@/shared/lib/mediaProblems";
-import { titleImageUrl } from "@/features/videoEditor/api/videoProjects";
+import { titleImageUrl } from "@/entities/project/api/videoProjects";
 import { peakOf, PreviewEngine, SCRUB_GRAIN_MS, type SourceLocation } from "./previewEngine";
 import { type Project } from "./timeline";
 import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
-import { buildAdjustLut, RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { buildAdjustLut, RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 function project(duration: number): Project {
   return {

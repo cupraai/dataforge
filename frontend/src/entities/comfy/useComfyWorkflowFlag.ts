@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchComfyWorkflow } from "@/features/gallery/api/captions";
-import { supportsComfyWorkflow } from "@/features/gallery/lib/comfyWorkflow";
+import { fetchComfyWorkflow } from "@/entities/caption/api/captions";
+import { supportsComfyWorkflow } from "@/entities/comfy/comfyWorkflow";
 import { deferNonCriticalWork } from "@/shared/lib/defer";
 
 export function useComfyWorkflowFlag(path: string | undefined, cacheKey?: string): boolean {

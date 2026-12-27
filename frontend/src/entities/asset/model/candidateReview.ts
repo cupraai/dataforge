@@ -1,4 +1,4 @@
-import { isVideo } from "@/features/gallery/lib/itemKind";
+import { isVideo } from "@/entities/asset/model/itemKind";
 import type { GalleryItem } from "@/shared/types";
 
 /** Paired by the source's `candidate_name`. A gone source stays null, or staging fills silently. */

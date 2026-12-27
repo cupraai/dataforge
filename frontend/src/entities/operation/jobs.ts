@@ -1,6 +1,6 @@
 import type { AppIcon } from "@/shared/icons";
 import type { ExternalJob, Job, JobStatus, JobType } from "@/shared/types";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
+import { foldersMatch } from "@/shared/lib/folderPath";
 import { jobTypeIconFor, jobTypeLabelFor } from "./jobMeta";
 
 export function jobTypeLabel(job: Job): string {

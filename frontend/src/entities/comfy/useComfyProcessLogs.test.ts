@@ -1,6 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as jobsApi from "@/features/automation/api/jobs";
+import * as jobsApi from "@/entities/operation/api/startJob";
 import { advanceFakeClock } from "@/test/timers";
 import { job } from "@/test/fixtures";
 import { COMFY_LOG_POLL_MS as POLL_MS, useComfyProcessLogs } from "./useComfyProcessLogs";

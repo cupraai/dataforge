@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useColorSample } from "@/features/gallery/hooks/useColorSample";
-import type { VideoEdit } from "@/features/gallery/hooks/useVideoEdit";
-import {
-  changedAdjustCount,
-  formatEffect,
-  isAdjustIdentity,
-} from "@/features/gallery/lib/colorAdjust";
-import { isIdentityCrop } from "@/features/gallery/lib/crop";
-import { steppedFrameTime } from "@/features/gallery/lib/frameGrid";
+import { useColorSample } from "@/entities/edit/useColorSample";
+import type { VideoEdit } from "@/features/editing/video/useVideoEdit";
+import { changedAdjustCount, formatEffect, isAdjustIdentity } from "@/entities/edit/colorAdjust";
+import { isIdentityCrop } from "@/shared/geometry/crop";
+import { steppedFrameTime } from "@/shared/geometry/frameGrid";
 import {
   MIN_TRIM_SECONDS,
   TRAINER_FRAME_PRESETS,
@@ -19,7 +15,7 @@ import {
   scaleForTargetWidth,
   secondsForFrameCount,
   trimForLength,
-} from "@/features/gallery/lib/videoEdit";
+} from "@/features/editing/video/videoEdit";
 import { VIDEO_FRAME_RATES } from "@/shared/constants";
 import {
   iconCamera,
@@ -48,7 +44,7 @@ import { Checkbox } from "@/shared/ui/Checkbox";
 import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SegmentedControl, type SegmentOption } from "@/shared/ui/SegmentedControl";
-import { AdjustTools } from "./AdjustTools";
+import { AdjustTools } from "@/entities/edit/ui/AdjustTools";
 import {
   ApplyProgress,
   CropAndSizeTools,
@@ -58,10 +54,14 @@ import {
   OutputNote,
   OutputSummary,
   SpeedControls,
-} from "./EditPanelParts";
+} from "@/entities/edit/ui/EditPanelParts";
 import { EditorPlaybackTime } from "./EditorPlaybackTime";
-import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
-import { EffectTools } from "./EffectTools";
+import {
+  EditorWorkspace,
+  type EditorChangeChip,
+  type EditorRailTool,
+} from "@/features/editing/EditorWorkspace";
+import { EffectTools } from "@/entities/edit/ui/EffectTools";
 import { VideoEditTimeline, type TrimFramesSource } from "./VideoEditTimeline";
 
 type ToolId = "trim" | "crop" | "color" | "effects" | "masks" | "speed" | "volume";

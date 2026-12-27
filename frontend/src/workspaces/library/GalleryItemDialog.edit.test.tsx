@@ -7,17 +7,17 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { stubVideoElement } from "@/test/videoElement";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
-import type * as videoEditApi from "@/features/gallery/api/videoEdit";
+import type * as videoEditApi from "@/features/editing/video/api/videoEdit";
 import {
   applyVideoEdit,
   fetchVideoEditState,
   revertVideoEdit,
   transcodeVideo,
-} from "@/features/gallery/api/videoEdit";
+} from "@/features/editing/video/api/videoEdit";
 import { GalleryItemDialog } from "./GalleryItemDialog";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
-import { previewMuted, previewVolume } from "@/features/gallery/lib/videoSound";
-import type { cancelVideoEdit } from "@/features/gallery/api/videoEdit";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import { previewMuted, previewVolume } from "@/features/editing/video/videoSound";
+import type { cancelVideoEdit } from "@/features/editing/video/api/videoEdit";
 
 vi.mock("@/shared/lib/defer", () => ({
   deferNonCriticalWork: (callback: () => void) => {
@@ -26,7 +26,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/videoEdit", async (importOriginal) => {
+vi.mock("@/features/editing/video/api/videoEdit", async (importOriginal) => {
   const actual = await importOriginal<typeof videoEditApi>();
   return {
     ...actual,

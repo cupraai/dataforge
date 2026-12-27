@@ -5,14 +5,14 @@ import {
   cardOptionsToWire,
   readCardOptions,
   type GalleryCardOptions,
-} from "@/features/gallery/lib/cardOptions";
-import type { JobFilters } from "@/features/jobs/lib/jobFilters";
+} from "@/entities/preferences/cardOptions";
+import type { JobFilters } from "@/entities/preferences/jobFilters";
 import {
   cacheJobFilters,
   jobFiltersFromWire,
   jobFiltersToWire,
   readJobFilters,
-} from "@/features/jobs/lib/jobFilterPreferences";
+} from "@/entities/preferences/jobFilterPreferences";
 import { putJson, requestJson } from "@/shared/api/http";
 import {
   cacheEditorOptions,
@@ -20,7 +20,7 @@ import {
   editorOptionsToWire,
   readEditorOptions,
   type EditorOptions,
-} from "@/shared/preferences/editorPreferences";
+} from "@/entities/preferences/editorPreferences";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";
 import type {

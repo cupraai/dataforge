@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import { fetchExternalJobs } from "@/features/jobs/api/externalJobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import { newerExternalJobs } from "@/features/jobs/lib/jobsCache";
+import { fetchExternalJobs } from "@/entities/operation/api/externalJobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import { newerExternalJobs } from "@/entities/operation/jobsCache";
 import { mergedRead } from "@/shared/query/queryClient";
 import type { ExternalJobsResponse } from "@/shared/types";
 

@@ -1,4 +1,4 @@
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { describe, expect, it } from "vite-plus/test";
 import {
   audibleTrackIds,
@@ -13,7 +13,7 @@ import {
   voicesAt,
 } from "./composition";
 import { type Clip, type Project } from "./timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 const settings = {
   filename: "",

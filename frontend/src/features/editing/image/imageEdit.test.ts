@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { IDENTITY_CROP, type CropRect, type RotationDegrees } from "./crop";
+import { IDENTITY_CROP, type CropRect, type RotationDegrees } from "@/shared/geometry/crop";
 import {
   draftFromSpec,
   emptyDraft,
@@ -15,9 +15,9 @@ import {
   toImageEditSpec,
   type ImageEditDraft,
 } from "./imageEdit";
-import { newMaskDraft } from "./mask";
+import { newMaskDraft } from "@/entities/edit/mask";
 import type { ImageEditSpec, MaskRegion } from "@/shared/types";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 const HD = { width: 1920, height: 1080 };
 

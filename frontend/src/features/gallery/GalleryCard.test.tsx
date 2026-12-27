@@ -3,10 +3,10 @@ import { StrictMode, type ComponentProps } from "react";
 import { act, createEvent, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite-plus/test";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+import { galleryItemMediaUrl } from "@/entities/asset/model/thumbnail";
 import { HOME_PATH } from "@/test/fixtures";
 import { installThumbnailImages } from "@/test/thumbnailImages";
-import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
+import * as scrollRoot from "@/entities/asset/thumbnails/scrollRoot";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 import { GalleryCard } from "./GalleryCard";
 

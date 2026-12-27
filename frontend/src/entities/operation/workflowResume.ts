@@ -1,4 +1,4 @@
-import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
 import type { Job } from "@/shared/types";
 
 /**

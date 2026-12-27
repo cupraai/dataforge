@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { undoJob } from "@/features/jobs/api/jobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
-import { failureMessage, pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { undoJob } from "@/entities/operation/api/jobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import type { LiveJobs } from "@/entities/operation/jobsCache";
+import { failureMessage, pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
 import {

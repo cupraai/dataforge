@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
-import type { TrainingSampleRound } from "@/features/jobs/lib/trainingSamples";
+import type { TrainingSampleRound } from "@/entities/operation/trainingSamples";
 import { TrainingSamples } from "./TrainingSamples";
 
 const SAMPLES_FOLDER = "C:\\AI-Toolkit\\output\\sample_train_v1\\samples";

@@ -1,7 +1,7 @@
-import { fetchFolder, type FetchFolderOptions } from "@/features/folder/api/folderContents";
+import { fetchFolder, type FetchFolderOptions } from "@/entities/folder/api/folderContents";
 import { isAbortError } from "@/shared/api/http";
 import type { FolderResponse } from "@/shared/types";
-import { folderPathsEqual, normalizeFolderPath } from "./folderPath";
+import { folderPathsEqual, normalizeFolderPath } from "@/shared/lib/folderPath";
 import { readStored, readStoredJson, writeStored, writeStoredJson } from "@/shared/lib/storage";
 
 const FOLDER_CACHE_KEY = "gallery-last-folder";

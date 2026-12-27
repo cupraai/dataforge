@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HIDDEN_POLL_MS, VISIBLE_POLL_MS } from "@/features/folder/hooks/useFolderChangeDetection";
-import type { ListingPatch } from "@/features/gallery/lib/folderItemPatch";
-import { starredKeys, starredQueryOptions } from "@/features/starred/lib/starredQuery";
+import { HIDDEN_POLL_MS, VISIBLE_POLL_MS } from "@/entities/folder/useFolderChangeDetection";
+import type { ListingPatch } from "@/entities/asset/model/folderItemPatch";
+import { starredKeys, starredQueryOptions } from "@/entities/folder/starredQuery";
 import { resolveFolderError, type FolderError } from "@/shared/api/http";
 import { useServerEvent } from "@/shared/events/serverEvents";
 import type { StarredResponse } from "@/shared/types";

@@ -4,8 +4,8 @@ import { formatApiError } from "@/shared/api/http";
 import { iconTrash2 } from "@/shared/icons";
 import { formatCount, formatFileSize } from "@/shared/lib/format";
 import type { ThumbnailCacheStats } from "@/shared/types";
-import { fetchThumbnailCacheStats, settingsKeys } from "../api/settings";
-import { useClearThumbnailCache } from "../hooks/useClearThumbnailCache";
+import { fetchThumbnailCacheStats, settingsKeys } from "@/entities/service/settings";
+import { useClearThumbnailCache } from "./useClearThumbnailCache";
 import { Button } from "@/shared/ui/Button";
 import { SettingsGroup } from "./SettingsGroup";
 

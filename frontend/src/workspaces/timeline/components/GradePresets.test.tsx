@@ -3,17 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import * as api from "@/entities/project/api/videoProjects";
 import { GradePresets } from "./GradePresets";
 import type {
   deleteVideoProjectGrade,
   listVideoProjectGrades,
   saveVideoProjectGrade,
-} from "@/features/videoEditor/api/videoProjects";
+} from "@/entities/project/api/videoProjects";
 import type { ColorAdjust } from "@/shared/types";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => ({
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   listVideoProjectGrades: vi.fn<typeof listVideoProjectGrades>(),
   saveVideoProjectGrade: vi.fn<typeof saveVideoProjectGrade>(),

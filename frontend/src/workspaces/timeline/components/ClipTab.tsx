@@ -1,5 +1,5 @@
-import { LONGEST_FADE_SLIDER } from "@/features/videoEditor/lib/clipTabs";
-import { percent, seconds } from "@/features/videoEditor/lib/sliderUnits";
+import { LONGEST_FADE_SLIDER } from "@/workspaces/timeline/lib/clipTabs";
+import { percent, seconds } from "@/entities/edit/sliderUnits";
 import {
   clipEnd,
   EPSILON,
@@ -9,10 +9,10 @@ import {
   transitionOverlap,
   type Clip,
   type Project,
-} from "@/features/videoEditor/lib/timeline";
-import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
+} from "@/workspaces/timeline/lib/timeline";
+import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/editing/video/videoEdit";
 import { iconUnlink } from "@/shared/icons";
-import { FADE_CURVES } from "@/shared/lib/audioEffects";
+import { FADE_CURVES } from "@/entities/edit/audioEffects";
 import type { VideoProjectTransition } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { NumberField } from "@/shared/ui/NumberField";
@@ -20,7 +20,7 @@ import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { Hint, InspectorSlider, Section, type ClipEdit } from "./InspectorParts";
 import { KeyedSlider } from "./KeyframeControls";
-import { TimecodeField } from "./TimecodeField";
+import { TimecodeField } from "@/entities/edit/ui/TimecodeField";
 
 const SPEED_PRESETS = [0.5, 1, 1.5, 2].map((value) => ({ value, label: `${value}×` }));
 

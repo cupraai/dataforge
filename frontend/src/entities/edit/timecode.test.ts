@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatTimecode } from "./timeline";
+import { formatTimecode } from "@/workspaces/timeline/lib/timeline";
 import { formatClockSeconds, parseTimecode } from "./timecode";
 
 describe("parseTimecode", () => {

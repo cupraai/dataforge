@@ -6,7 +6,7 @@ import {
   MEDIA_TYPE_FILTER_OPTIONS,
   fileFilterLabel,
   type FilterOption,
-} from "@/features/gallery/lib/filters";
+} from "@/entities/folder/filters";
 import {
   RANGE_AXES,
   applyRanges,
@@ -22,7 +22,7 @@ import {
   type ItemFilter,
   type MediaTypeFilter,
   type RangeAxis,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconListFilter, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

@@ -3,8 +3,8 @@ import {
   PICTURE_SIZE_MAX,
   PICTURE_SIZE_MIN,
 } from "@/features/gallery/hooks/usePictureSize";
-import { CARD_BADGE_MODES } from "@/features/gallery/lib/cardOptions";
-import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
+import { CARD_BADGE_MODES } from "@/entities/preferences/cardOptions";
+import { DISPLAY_MODE_OPTIONS } from "@/entities/folder/displayMode";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconCheck, iconEye } from "@/shared/icons";

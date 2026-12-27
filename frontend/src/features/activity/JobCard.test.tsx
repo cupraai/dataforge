@@ -1,14 +1,14 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchJobResults } from "@/features/jobs/api/jobs";
+import { fetchJobResults } from "@/entities/operation/api/jobs";
 import { iconMessageSquareCheck } from "@/shared/icons";
 import type { Job } from "@/shared/types";
 import { JobCard } from "./JobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/jobs/api/jobs", () => ({
+vi.mock("@/entities/operation/api/jobs", () => ({
   fetchJobResults: vi.fn<typeof fetchJobResults>(),
 }));
 

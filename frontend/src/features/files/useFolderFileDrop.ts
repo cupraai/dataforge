@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { importFiles, previewFileImport } from "@/features/folder/api/files";
+import { importFiles, previewFileImport } from "@/entities/folder/api/files";
 import { formatApiError } from "@/shared/api/http";
 import { isExternalFileDrag } from "@/shared/lib/dragTransfer";
-import { filterImportableFiles } from "@/features/folder/lib/importableFiles";
+import { filterImportableFiles } from "@/entities/folder/importableFiles";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNotify } from "@/shared/notifications/notifications";
 

@@ -4,15 +4,15 @@ import {
   keyframeTimes,
   noKeyframes,
   type AnimatedProperty,
-} from "@/features/videoEditor/lib/keyframes";
-import type { SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import { percent, seconds } from "@/features/videoEditor/lib/sliderUnits";
+} from "@/workspaces/timeline/lib/keyframes";
+import type { SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import { percent, seconds } from "@/entities/edit/sliderUnits";
 import {
   clipEnd,
   formatTimecode,
   type Clip,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { iconCircleAlert, iconType } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";

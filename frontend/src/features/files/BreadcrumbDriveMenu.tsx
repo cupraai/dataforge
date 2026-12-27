@@ -1,14 +1,9 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { useQuery } from "@tanstack/react-query";
-import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
-import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
-import {
-  DRIVES_REFRESH_MS,
-  driveIcon,
-  driveRootOf,
-  listDrives,
-} from "@/features/folder/lib/drives";
-import { folderRootsQueryOptions } from "@/features/folder/lib/folderQuery";
+import { useFolderPrefetch } from "@/entities/folder/useFolderPrefetch";
+import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
+import { DRIVES_REFRESH_MS, driveIcon, driveRootOf, listDrives } from "@/entities/folder/drives";
+import { folderRootsQueryOptions } from "@/entities/folder/folderQuery";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconHardDrive } from "@/shared/icons";
 import { Menu, MenuItem } from "@/shared/ui/Menu";

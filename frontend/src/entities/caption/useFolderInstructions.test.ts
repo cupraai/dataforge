@@ -1,9 +1,9 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as folderApi from "@/features/folder/api/folderContents";
-import { folderKeys, folderQueryOptions } from "@/features/folder/lib/folderQuery";
-import * as preferences from "@/features/folder/lib/folderPreferences";
-import * as instructionsApi from "@/shared/api/folderInstructions";
+import * as folderApi from "@/entities/folder/api/folderContents";
+import { folderKeys, folderQueryOptions } from "@/entities/folder/folderQuery";
+import * as preferences from "@/entities/folder/folderPreferences";
+import * as instructionsApi from "@/entities/caption/folderInstructions";
 import type { FolderInstructionsResponse } from "@/shared/types";
 import { homeFolder } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";

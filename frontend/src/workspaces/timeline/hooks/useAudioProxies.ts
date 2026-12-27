@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { audioProxyUrl, prepareAudioProxy } from "@/shared/api/audioProxy";
+import { audioProxyUrl, prepareAudioProxy } from "@/entities/edit/audioProxy";
 import { isAbortError } from "@/shared/api/http";
-import { audioProxyKey, type SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import { audioProxyKey, type SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 
 /** Settling time after a strength changes: a dragged slider would start a render per step. */
 const PREPARE_DEBOUNCE_MS = 400;

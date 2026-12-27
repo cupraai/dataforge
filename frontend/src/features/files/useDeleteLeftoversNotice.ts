@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { cleanUpAfterDelete } from "@/features/gallery/api/media";
-import { leftoversMessage, withLeftovers } from "@/features/gallery/lib/deleteLeftovers";
+import { cleanUpAfterDelete } from "@/entities/asset/api/media";
+import { leftoversMessage, withLeftovers } from "@/features/files/deleteLeftovers";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { MediaDeleteResponse } from "@/shared/types";

@@ -1,7 +1,7 @@
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/folderContents";
-import { folderKeys } from "@/features/folder/lib/folderQuery";
+import * as api from "@/entities/folder/api/folderContents";
+import { folderKeys } from "@/entities/folder/folderQuery";
 import { VACATION_PATH, vacationFolder } from "@/test/fixtures";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { PREFETCH_INTENT_MS, useFolderPrefetch } from "./useFolderPrefetch";

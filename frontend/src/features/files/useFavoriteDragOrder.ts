@@ -1,5 +1,5 @@
 import { useState, type HTMLAttributes } from "react";
-import { useReorderFolderFavorites } from "@/features/folder/hooks/useFolderFavorites";
+import { useReorderFolderFavorites } from "@/entities/folder/useFolderFavorites";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { FolderFavorite } from "@/shared/types";

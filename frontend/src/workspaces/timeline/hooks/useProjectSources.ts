@@ -1,14 +1,11 @@
 import { useCallback, useState, type RefObject } from "react";
-import {
-  makeCompatibleCopy,
-  probeVideoProjectSource,
-} from "@/features/videoEditor/api/videoProjects";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import { placeSources, replaceClip, type ReplacePolicy } from "@/features/videoEditor/lib/assembly";
-import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
-import type { NotedResult } from "@/features/videoEditor/lib/ripple";
-import type { SourceRange } from "@/features/videoEditor/lib/sourceMonitor";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import { makeCompatibleCopy, probeVideoProjectSource } from "@/entities/project/api/videoProjects";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import { placeSources, replaceClip, type ReplacePolicy } from "@/workspaces/timeline/lib/assembly";
+import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import type { NotedResult } from "@/workspaces/timeline/lib/ripple";
+import type { SourceRange } from "@/workspaces/timeline/lib/sourceMonitor";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 import { formatApiError } from "@/shared/api/http";
 import type { VideoProjectSource, VideoProjectSourceInfo } from "@/shared/types";
 

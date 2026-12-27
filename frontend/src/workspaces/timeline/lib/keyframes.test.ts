@@ -17,7 +17,7 @@ import {
   transformPatchAt,
 } from "./keyframes";
 import { VIDEO_PROJECT_DUCK_RAMP_SECONDS } from "@/shared/constants";
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 
 const key = (
   time: number,

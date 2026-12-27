@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { WorkspaceAction } from "@/app/hooks/useWorkspaceTransitions";
+import type { WorkspaceAction } from "@/shared/hooks/useWorkspaceTransitions";
 
 interface SaveBeforeLeaveOptions {
   unsavedChanges: boolean;

@@ -1,4 +1,4 @@
-import type { SavedStore } from "@/features/automation/components/SavedMenu";
+import type { SavedStore } from "@/shared/ui/SavedMenu";
 import { putJson, requestJson } from "@/shared/api/http";
 import type { SavedSnippet, SavedSnippetsResponse, SnippetBook } from "@/shared/types";
 

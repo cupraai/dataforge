@@ -1,13 +1,13 @@
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { readRecentActionIds } from "@/features/quickAction/lib/quickActionHistory";
+import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
 import { mediaItem } from "@/test/fixtures";
 import { useAutomationHost } from "./useAutomationHost";
 
-import type * as AutomationPreferences from "@/features/automation/preferences/automationPreferences";
+import type * as AutomationPreferences from "@/entities/operation/automationPreferences";
 import { renderHookWithQueryClient } from "@/test/queryClient";
-import type { loadAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import type { StartJob } from "@/features/jobs/hooks/useJobStartConfirmation";
+import type { loadAutomationSettings } from "@/entities/operation/automationPreferences";
+import type { StartJob } from "@/features/operations/useJobStartConfirmation";
 import type * as Notifications from "@/shared/notifications/notifications";
 import { installMockBackend } from "@/test/mockBackend";
 
@@ -16,7 +16,7 @@ vi.mock("@/shared/notifications/notifications", async (importOriginal) => ({
   useNotify: () => vi.fn<ReturnType<typeof Notifications.useNotify>>(),
 }));
 
-vi.mock("@/features/automation/preferences/automationPreferences", async (importOriginal) => {
+vi.mock("@/entities/operation/automationPreferences", async (importOriginal) => {
   const actual = await importOriginal<typeof AutomationPreferences>();
   return {
     ...actual,

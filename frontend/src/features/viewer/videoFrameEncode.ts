@@ -1,4 +1,4 @@
-import { JPEG_QUALITY } from "@/features/gallery/lib/frameCapture";
+import { JPEG_QUALITY } from "@/entities/asset/frameCapture";
 
 const SEEK_TIMEOUT_MS = 2500;
 const PRESENT_TIMEOUT_MS = 150;

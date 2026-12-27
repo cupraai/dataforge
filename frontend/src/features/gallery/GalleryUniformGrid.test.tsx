@@ -1,6 +1,6 @@
 import { renderWithThumbnails as render } from "@/test/renderWithThumbnails";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { GALLERY_LIST_ROW_PX } from "@/features/gallery/lib/layout";
+import { GALLERY_LIST_ROW_PX } from "@/entities/folder/layout";
 import type { GalleryItem } from "@/shared/types";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { withGallerySelection } from "@/test/gallerySelection";

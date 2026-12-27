@@ -1,5 +1,5 @@
 import { VIDEO_PROJECT_DUCK_RAMP_SECONDS } from "@/shared/constants";
-import type { GainBand } from "@/shared/lib/audioEffects";
+import type { GainBand } from "@/entities/edit/audioEffects";
 import type {
   VideoProjectEasing,
   VideoProjectKeyframe,

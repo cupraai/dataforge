@@ -23,9 +23,9 @@ import {
   renamePreviewOrder,
   validateJobDraft,
   type JobValidationContext,
-} from "@/features/automation/lib/jobSheetRegistry";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import { JOB_TYPES } from "@/features/jobs/lib/jobMeta";
+} from "@/features/operations/jobSheetRegistry";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import { mediaItem } from "@/test/fixtures";
 import type { ComfyPresetSummary, GalleryItem, JobType, ResizeSource } from "@/shared/types";
 

@@ -2,8 +2,8 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-l
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import * as api from "@/entities/project/api/videoProjects";
 import type {
   cancelVideoProjectExport,
   deleteVideoProject,
@@ -15,8 +15,8 @@ import type {
   startVideoProject,
   startVideoProjectExport,
   suggestVideoProjectAdjust,
-} from "@/features/videoEditor/api/videoProjects";
-import { SOURCE_DRAG_TYPE } from "@/features/videoEditor/lib/sourceDrag";
+} from "@/entities/project/api/videoProjects";
+import { SOURCE_DRAG_TYPE } from "@/workspaces/timeline/lib/sourceDrag";
 import { ApiError } from "@/shared/api/http";
 import type { VideoProjectDocument } from "@/shared/types";
 import { installFakeEventSource } from "@/test/fakeEventSource";
@@ -27,7 +27,7 @@ import { chooseClip, clipsNamed, pressKey, seekTo, statusBar } from "@/test/vide
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
 import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => {
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

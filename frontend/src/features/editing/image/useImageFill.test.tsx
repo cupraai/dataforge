@@ -6,14 +6,14 @@ import {
   fetchFillOperation,
   fetchFillPresets,
   startImageFill,
-} from "@/features/gallery/api/imageFill";
+} from "@/features/editing/image/imageFill";
 import {
   BRUSH_FRACTION_STEP,
   BRUSH_MAX_FRACTION,
   BRUSH_MIN_FRACTION,
   rasterizeFillMask,
-} from "@/features/gallery/lib/fillMask";
-import type * as fillMaskLib from "@/features/gallery/lib/fillMask";
+} from "@/features/editing/image/fillMask";
+import type * as fillMaskLib from "@/features/editing/image/fillMask";
 import { ApiError } from "@/shared/api/http";
 import { AppProviders } from "@/test/AppProviders";
 import { makeImageFill } from "@/test/fillControls";
@@ -26,7 +26,7 @@ import {
 } from "./useImageFill";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/imageFill", () => ({
+vi.mock("@/features/editing/image/imageFill", () => ({
   fetchFillPresets: vi.fn<typeof fetchFillPresets>(),
   startImageFill: vi.fn<typeof startImageFill>(),
   fetchFillOperation: vi.fn<typeof fetchFillOperation>(),
@@ -34,7 +34,7 @@ vi.mock("@/features/gallery/api/imageFill", () => ({
   discardFillResult: vi.fn<typeof discardFillResult>(),
 }));
 
-vi.mock("@/features/gallery/lib/fillMask", async (importOriginal) => ({
+vi.mock("@/features/editing/image/fillMask", async (importOriginal) => ({
   ...(await importOriginal<typeof fillMaskLib>()),
   rasterizeFillMask: vi.fn<typeof rasterizeFillMask>(),
 }));

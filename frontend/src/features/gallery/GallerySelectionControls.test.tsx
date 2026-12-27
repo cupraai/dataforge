@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
-import * as mediaApi from "@/features/gallery/api/media";
+import * as mediaApi from "@/entities/asset/api/media";
 import {
   acquireScrollLock,
   releaseScrollLock,
@@ -12,16 +12,16 @@ import {
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { withGallerySelection, withGallerySelectionActions } from "@/test/gallerySelection";
-import type { GallerySelectionValue } from "@/features/gallery/context/GallerySelectionContext";
-import type { GallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
+import type { GallerySelectionValue } from "@/features/gallery/GallerySelectionContext";
+import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 import { GallerySelectionControls } from "./GallerySelectionControls";
 import type {
   deleteSelectedMedia,
   previewMediaTransfer,
   transferSelectedMedia,
-} from "@/features/gallery/api/media";
+} from "@/entities/asset/api/media";
 
-vi.mock("@/features/gallery/api/media", async (importOriginal) => {
+vi.mock("@/entities/asset/api/media", async (importOriginal) => {
   const actual = await importOriginal<typeof mediaApi>();
   return {
     ...actual,

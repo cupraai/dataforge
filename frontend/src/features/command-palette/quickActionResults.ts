@@ -3,7 +3,7 @@ import {
   type QuickActionGroup,
   type QuickActionItem,
   type QuickActionSection,
-} from "../types";
+} from "./types";
 
 /** The best matches of a search; past these, another letter helps more than another row. */
 export const MAX_RESULT_ROWS = 24;

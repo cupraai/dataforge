@@ -7,8 +7,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { containedRect, type ZoomRect } from "@/features/gallery/hooks/useImageZoom";
-import { arrowDelta, useRectDrag } from "@/features/gallery/hooks/useRectDrag";
+import { containedRect, type ZoomRect } from "@/shared/zoom/useImageZoom";
+import { arrowDelta, useRectDrag } from "@/entities/edit/useRectDrag";
 import {
   CROP_HANDLES,
   CROP_HANDLE_NAMES,
@@ -18,13 +18,13 @@ import {
   resizeCrop,
   type CropHandle,
   type CropRect,
-} from "@/features/gallery/lib/crop";
+} from "@/shared/geometry/crop";
 import { classNames } from "@/shared/lib/classNames";
 import {
   ideogramBoxColor,
   type IdeogramBox,
   type IdeogramBoxBounds,
-} from "@/shared/lib/ideogramCaption";
+} from "@/entities/caption/ideogramCaption";
 import { Tooltip } from "@/shared/ui/Tooltip";
 
 interface IdeogramBoxOverlayProps {

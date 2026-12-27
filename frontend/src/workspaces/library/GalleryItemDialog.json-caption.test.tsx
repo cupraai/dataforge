@@ -5,12 +5,12 @@ import { HOME_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import * as captionsApi from "@/features/gallery/api/captions";
+import * as captionsApi from "@/entities/caption/api/captions";
 import {
   DEFAULT_EDITOR_OPTIONS,
   EditorOptionsContext,
   type EditorOptions,
-} from "@/shared/preferences/editorPreferences";
+} from "@/entities/preferences/editorPreferences";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 

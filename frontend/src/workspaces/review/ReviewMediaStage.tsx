@@ -1,7 +1,7 @@
-import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
-import { ZoomableImage } from "@/features/gallery/components/ZoomableImage";
-import { isAudio, isVideo } from "@/features/gallery/lib/itemKind";
-import { galleryItemMediaUrl, galleryItemWaveformUrl } from "@/features/gallery/lib/thumbnail";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
+import { ZoomableImage } from "@/shared/zoom/ZoomableImage";
+import { isAudio, isVideo } from "@/entities/asset/model/itemKind";
+import { galleryItemMediaUrl, galleryItemWaveformUrl } from "@/entities/asset/model/thumbnail";
 import type { GalleryItem } from "@/shared/types";
 import { PlaybackCheckedVideo } from "@/shared/ui/PlaybackCheckedVideo";
 

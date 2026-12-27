@@ -1,7 +1,7 @@
-import { LookGrid } from "@/features/gallery/components/EffectTools";
-import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
-import { percent } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import { LookGrid } from "@/entities/edit/ui/EffectTools";
+import type { ColorSample } from "@/entities/edit/useColorSample";
+import { percent } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { InspectorSlider, Section, type ClipEdit } from "./InspectorParts";
 
 /** One look over the whole clip, chosen from pictures of what each does to it. */

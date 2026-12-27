@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { classNames } from "@/shared/lib/classNames";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { parseTimecode } from "@/features/videoEditor/lib/timecode";
-import { formatTimecode } from "@/features/videoEditor/lib/timeline";
+import { parseTimecode } from "@/entities/edit/timecode";
+import { formatTimecode } from "@/workspaces/timeline/lib/timeline";
 
 const HINT = "Type a timecode, frames (36f), seconds (1.5s), or +12 / -3 frames; Enter applies.";
 

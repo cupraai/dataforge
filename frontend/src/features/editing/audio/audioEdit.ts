@@ -4,8 +4,8 @@ import {
   effectsEqual,
   fadeCurveLevel,
   isEffectsIdentity,
-} from "@/shared/lib/audioEffects";
-import { IDENTITY_EPSILON, sameNumber } from "./editSpec";
+} from "@/entities/edit/audioEffects";
+import { IDENTITY_EPSILON, sameNumber } from "@/shared/geometry/editSpec";
 import type {
   AudioEditSpec,
   AudioEffects,

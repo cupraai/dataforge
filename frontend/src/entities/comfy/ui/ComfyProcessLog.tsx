@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { useComfyProcessLogs } from "@/features/automation/hooks/useComfyProcessLogs";
-import { shouldStickToBottom } from "@/features/automation/lib/comfyProcessLog";
+import { useComfyProcessLogs } from "@/entities/comfy/useComfyProcessLogs";
+import { shouldStickToBottom } from "@/entities/comfy/comfyProcessLog";
 import { DisclosureButton } from "@/shared/ui/Disclosure";
 import type { Job } from "@/shared/types";
 

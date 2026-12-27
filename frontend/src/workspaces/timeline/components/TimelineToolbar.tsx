@@ -1,4 +1,4 @@
-import { LANE_SIZES, type LaneSize } from "@/features/videoEditor/lib/lanes";
+import { LANE_SIZES, type LaneSize } from "@/workspaces/timeline/lib/lanes";
 import {
   clampZoom,
   MAX_PX_PER_SECOND,
@@ -6,7 +6,7 @@ import {
   ZOOM_STEP,
   type EdgeMode,
   type TimelineTool,
-} from "@/features/videoEditor/lib/timelineTools";
+} from "@/workspaces/timeline/lib/timelineTools";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconBlade,

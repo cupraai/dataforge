@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, SHORTCUTS, type ShortcutId } from "@/shared/lib/shortcuts";
-import type { QuickActionItem } from "../types";
+import type { QuickActionItem } from "./types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 /** Keys that run their palette row directly; the rest are bound where their feature lives. */

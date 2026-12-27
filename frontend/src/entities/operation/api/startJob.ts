@@ -1,6 +1,6 @@
 import { postJson, requestJson } from "@/shared/api/http";
-import { withJobPaths } from "@/features/jobs/api/jobPaths";
-import type { JobStartBodies } from "@/shared/api/jobStartBodies";
+import { withJobPaths } from "@/entities/operation/api/jobPaths";
+import type { JobStartBodies } from "@/entities/operation/api/jobStartBodies";
 import type {
   AutoCaptionPreviewResponse,
   CaptionFormat,

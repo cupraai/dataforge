@@ -22,9 +22,9 @@ import {
   markdownFormatsAt,
   toggleMarkdown,
   type MarkdownFormat,
-} from "@/shared/lib/markdownFormat";
+} from "@/entities/caption/editor/markdownFormat";
 import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
-import { IconButton } from "./IconButton";
+import { IconButton } from "@/shared/ui/IconButton";
 
 interface FormatButton {
   /** Null clears every format. */

@@ -9,7 +9,7 @@ import type {
   GalleryRange,
   GalleryRanges,
   RangeAxis,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 
 function renderFilters(ranges: GalleryRanges = {}, fileFilter: FileFilter = "edited") {
   const handlers = {

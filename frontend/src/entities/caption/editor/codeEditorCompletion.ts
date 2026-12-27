@@ -4,7 +4,7 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import type { Extension } from "@codemirror/state";
-import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
+import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
 
 const MIN_PREFIX_LENGTH = 2;
 const MAX_OPTIONS = 12;

@@ -1,18 +1,18 @@
 import { memo } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { startAutomationJob } from "@/features/automation/api/jobs";
-import { FOLDER_INSTRUCTIONS_KEY } from "@/shared/hooks/useFolderInstructions";
-import { cancelJob, deleteAllJobs, deleteJob, fetchJobs } from "@/features/jobs/api/jobs";
-import { fetchExternalJobs, stopExternalJob } from "@/features/jobs/api/externalJobs";
+import { startAutomationJob } from "@/entities/operation/api/startJob";
+import { FOLDER_INSTRUCTIONS_KEY } from "@/entities/caption/useFolderInstructions";
+import { cancelJob, deleteAllJobs, deleteJob, fetchJobs } from "@/entities/operation/api/jobs";
+import { fetchExternalJobs, stopExternalJob } from "@/entities/operation/api/externalJobs";
 import { NotificationsProvider } from "@/shared/notifications/NotificationsProvider";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import type { ExternalJobsResponse, JobsResponse } from "@/shared/types";
 import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
-import { JOBS_SEEN_AT_KEY } from "@/features/jobs/lib/jobSeen";
+import { JOBS_SEEN_AT_KEY } from "@/entities/operation/jobSeen";
 import { externalJob, externalJobsListing, job } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";
-import { useDeleteAllJobs } from "@/features/jobs/hooks/useDeleteAllJobs";
+import { useDeleteAllJobs } from "@/entities/operation/useDeleteAllJobs";
 import {
   CONNECTED_ACTIVE_POLL_MS,
   DISCONNECTED_ACTIVE_POLL_MS,
@@ -20,10 +20,10 @@ import {
   useJobs,
 } from "./JobsContext";
 import { useJobsActions } from "./jobsActions";
-import type { fetchLatestFolderJob } from "@/features/jobs/api/jobs";
+import type { fetchLatestFolderJob } from "@/entities/operation/api/jobs";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/jobs/api/jobs", () => ({
+vi.mock("@/entities/operation/api/jobs", () => ({
   fetchJobs: vi.fn<typeof fetchJobs>(),
   fetchLatestFolderJob: vi.fn<typeof fetchLatestFolderJob>(),
   cancelJob: vi.fn<typeof cancelJob>(),
@@ -31,11 +31,11 @@ vi.mock("@/features/jobs/api/jobs", () => ({
   deleteAllJobs: vi.fn<typeof deleteAllJobs>(),
 }));
 
-vi.mock("@/features/automation/api/jobs", () => ({
+vi.mock("@/entities/operation/api/startJob", () => ({
   startAutomationJob: vi.fn<typeof startAutomationJob>(),
 }));
 
-vi.mock("@/features/jobs/api/externalJobs", () => ({
+vi.mock("@/entities/operation/api/externalJobs", () => ({
   fetchExternalJobs: vi.fn<typeof fetchExternalJobs>(),
   stopExternalJob: vi.fn<typeof stopExternalJob>(),
 }));
@@ -427,7 +427,7 @@ describe("JobsProvider", () => {
   });
 
   it("marks a job as cancelling until it leaves the active states", async () => {
-    const { cancelJob } = await import("@/features/jobs/api/jobs");
+    const { cancelJob } = await import("@/entities/operation/api/jobs");
     vi.mocked(cancelJob).mockResolvedValue(runningJob);
     const stream = installFakeEventSource();
     const latest = renderProvider();

@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import { cleanFindings, issueGroups, splitFlaggedPhrase } from "@/features/gallery/lib/issues";
+import { cleanFindings, issueGroups, splitFlaggedPhrase } from "@/entities/asset/model/issues";
 import { iconMessageSquareSquiggle, iconMessageSquareWarning } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { FindingsCard } from "./FindingsCard";
+import { FindingsCard } from "@/shared/ui/FindingsCard";
 
 interface CaptionFindingsProps {
   item: GalleryItem;

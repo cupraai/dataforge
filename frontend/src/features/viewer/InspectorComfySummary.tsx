@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { fetchComfyEditorWorkflow } from "@/features/gallery/api/captions";
-import { useComfyWorkflowPrompts } from "@/features/gallery/hooks/useComfyWorkflowPrompts";
-import { splitLora } from "@/features/gallery/lib/comfyWorkflow";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import { fetchComfyEditorWorkflow } from "@/entities/caption/api/captions";
+import { useComfyWorkflowPrompts } from "@/entities/comfy/useComfyWorkflowPrompts";
+import { splitLora } from "@/entities/comfy/comfyWorkflow";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { iconCopy, iconWorkflow } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";

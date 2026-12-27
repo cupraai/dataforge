@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
-import { useJobs, type ActivityTab } from "@/features/jobs/context/JobsContext";
-import { useJobHistory } from "@/features/jobs/hooks/useJobHistory";
-import { useUndoJob } from "@/features/jobs/hooks/useJobUndoNotifications";
-import { externalJobKey } from "@/features/jobs/lib/externalJobs";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import { useJobs, type ActivityTab } from "@/entities/operation/JobsContext";
+import { useJobHistory } from "@/features/activity/useJobHistory";
+import { useUndoJob } from "@/features/activity/useJobUndoNotifications";
+import { externalJobKey } from "@/entities/operation/externalJobs";
 import {
   DEFAULT_JOB_FILTERS,
   isDefaultJobFilters,
@@ -13,17 +13,17 @@ import {
   matchesJobFilters,
   mergeJobLists,
   type JobFilters,
-} from "@/features/jobs/lib/jobFilters";
+} from "@/entities/preferences/jobFilters";
 import {
   jobReviewFollowUps,
   type CurrentJobActions,
   type JobFollowUp,
-} from "@/features/jobs/lib/jobFollowUps";
-import { groupJobsForDrawer } from "@/features/jobs/lib/jobInsights";
-import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
-import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/features/jobs/lib/jobs";
-import { stoppedWorkflowSteps } from "@/features/jobs/lib/workflowResume";
-import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+} from "@/features/activity/jobFollowUps";
+import { groupJobsForDrawer } from "@/entities/operation/jobInsights";
+import { jobDialogSettings } from "@/entities/operation/jobSettings";
+import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/entities/operation/jobs";
+import { stoppedWorkflowSteps } from "@/entities/operation/workflowResume";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
 import { ANVIL_BUDDY_SCENES, NAPS, type AnvilBuddyScene } from "@/shared/anvilBuddy/scenes";
 import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
@@ -33,7 +33,7 @@ import { iconFilterX, iconPlay, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import { NotificationsPanel } from "@/shared/notifications/NotificationsPanel";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type { ExternalJob, Job } from "@/shared/types";
 import { AnvilBuddy } from "@/shared/ui/AnvilBuddy";
 import { Button } from "@/shared/ui/Button";

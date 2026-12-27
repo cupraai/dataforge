@@ -3,10 +3,10 @@ import { useCallback, useRef, type CSSProperties, type PointerEvent, type RefObj
 import { iconPause, iconPlay, iconVolume2, iconVolumeX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatDurationPrecise, formatTimePosition } from "@/shared/lib/format";
-import { outputTime, trackPercent } from "@/features/gallery/lib/videoEdit";
-import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
+import { outputTime, trackPercent } from "@/features/editing/video/videoEdit";
+import { filmstripUrl } from "@/entities/project/api/videoProjects";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
-import { AudioWaveform } from "./AudioWaveform";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 
 const COARSE_STEP_SECONDS = 1;
 

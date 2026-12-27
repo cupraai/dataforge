@@ -1,5 +1,5 @@
 import { mediaAspectRatio } from "@/features/gallery/lib/cardGeometry";
-import { JUSTIFIED_GAP_PX } from "@/features/gallery/lib/layout";
+import { JUSTIFIED_GAP_PX } from "@/entities/folder/layout";
 import type { GalleryItem } from "@/shared/types";
 
 const GRID_MIN_ASPECT = 0.55;

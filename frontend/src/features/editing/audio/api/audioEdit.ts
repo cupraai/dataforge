@@ -1,5 +1,5 @@
 import { postJson, requestJson } from "@/shared/api/http";
-import { mediaUrl } from "@/features/gallery/api/media";
+import { mediaUrl } from "@/entities/asset/api/media";
 import { serverEventsTabId } from "@/shared/api/eventStream";
 import type {
   AudioEditResponse,

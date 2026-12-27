@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetScrollLockManagerForTests } from "@/shared/hooks/scrollLockManager";
 import { iconFolder } from "@/shared/icons";
-import { readRecentActionIds } from "../lib/quickActionHistory";
-import type { QuickActionItem } from "../types";
+import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
+import type { QuickActionItem } from "./types";
 import { QuickActionDialog } from "./QuickActionDialog";
 
 function makeItem(

@@ -5,13 +5,13 @@ import {
   isVideoEntry,
   resolutionGain,
   type CandidateReviewEntry,
-} from "@/features/gallery/lib/candidateReview";
-import { captionPictureOf } from "@/features/gallery/lib/captionPicture";
-import { captionPlaceholder } from "@/features/gallery/lib/captionStatus";
-import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
-import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
-import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
-import { qualityCheckLabel } from "@/features/gallery/lib/quality";
+} from "@/entities/asset/model/candidateReview";
+import { captionPictureOf } from "@/features/captions/captionPicture";
+import { captionPlaceholder } from "@/entities/asset/model/captionStatus";
+import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
+import { cleanFindings, flaggedCaptionPhrases } from "@/entities/asset/model/issues";
+import { mediaLabelFor } from "@/entities/asset/model/itemKind";
+import { qualityCheckLabel } from "@/entities/asset/model/quality";
 import {
   iconCheck,
   iconCircleAlert,
@@ -31,20 +31,20 @@ import {
   formatFileSize,
   formatMegapixelsPrecise,
 } from "@/shared/lib/format";
-import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
-import { isJsonCaption } from "@/shared/lib/jsonCaption";
+import { editsAsIdeogram } from "@/entities/caption/ideogramCaption";
+import { isJsonCaption } from "@/entities/caption/jsonCaption";
 import { trashName } from "@/shared/lib/platform";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { ComfyCandidateStateResponse, GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { CaptionEditor } from "@/shared/ui/CaptionEditor";
-import { CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
+import { CaptionEditor } from "@/entities/caption/ui/CaptionEditor";
+import { CaptionWordDiff } from "@/entities/caption/ui/CaptionWordDiff";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Icon } from "@/shared/ui/Icon";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { JsonCaptionEditor } from "../JsonCaptionEditor";
+import { JsonCaptionEditor } from "@/features/captions/JsonCaptionEditor";
 import type { CandidateCompareMode } from "./CandidateCompareStage";
 import {
   buildFileFacts,

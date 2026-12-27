@@ -1,9 +1,9 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
-import type { SourceRange } from "@/features/videoEditor/lib/sourceMonitor";
-import { formatTimecode, MIN_CLIP_SECONDS, snapToFrame } from "@/features/videoEditor/lib/timeline";
-import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
-import { galleryItemWaveformUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { filmstripUrl } from "@/entities/project/api/videoProjects";
+import type { SourceRange } from "@/workspaces/timeline/lib/sourceMonitor";
+import { formatTimecode, MIN_CLIP_SECONDS, snapToFrame } from "@/workspaces/timeline/lib/timeline";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
+import { galleryItemWaveformUrl, mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
 import type { GalleryItem } from "@/shared/types";
 

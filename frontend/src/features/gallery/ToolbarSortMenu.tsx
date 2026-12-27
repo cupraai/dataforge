@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/Button";
-import { DEFAULT_SORT, sortOptionLabel, type SortOption } from "@/features/gallery/lib/query";
+import { DEFAULT_SORT, sortOptionLabel, type SortOption } from "@/entities/folder/query";
 import {
   SORT_FIELDS,
   sortDirectionIcon,

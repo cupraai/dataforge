@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 
 /** One remembered choice for every accept: the review dialog and bulk accept share it. */
 export function useKeepCandidateMetadata() {

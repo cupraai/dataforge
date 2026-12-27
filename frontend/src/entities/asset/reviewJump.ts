@@ -1,5 +1,5 @@
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { isCaptionable } from "@/features/gallery/lib/itemKind";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isCaptionable } from "@/entities/asset/model/itemKind";
 import type { GalleryItem } from "@/shared/types";
 
 /** A model file takes no caption, so the jump never stops on one. */

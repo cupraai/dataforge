@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { systemSpecsQueryOptions } from "@/features/automation/lib/automationQueries";
+import { systemSpecsQueryOptions } from "@/entities/service/automationQueries";
 import type { SystemSpecs } from "@/shared/types";
 
 /** Each poll also shells out to nvidia-smi, which takes tens of milliseconds. */

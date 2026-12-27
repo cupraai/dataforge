@@ -4,9 +4,9 @@ import {
   compileColorTransform,
   formatAdjustValue,
   isAdjustIdentity,
-} from "@/features/gallery/lib/colorAdjust";
-import { ADJUST_GROUPS, type AdjustToolEntry } from "@/features/gallery/lib/adjustGroups";
-import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
+} from "@/entities/edit/colorAdjust";
+import { ADJUST_GROUPS, type AdjustToolEntry } from "@/entities/edit/adjustGroups";
+import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { iconLoader2, iconWandSparkles } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { StyleEffect } from "@/shared/types";

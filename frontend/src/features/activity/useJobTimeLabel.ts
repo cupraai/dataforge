@@ -6,7 +6,7 @@ import {
   jobTimeLabel,
   updateJobTimingTracker,
   type JobTimingTracker,
-} from "@/features/jobs/lib/jobs";
+} from "@/entities/operation/jobs";
 
 interface Timing {
   nowMs: number;

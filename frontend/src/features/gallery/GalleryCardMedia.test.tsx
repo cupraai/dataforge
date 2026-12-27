@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
+import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
 import { renderWithThumbnails } from "@/test/renderWithThumbnails";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import { installThumbnailIntersections } from "@/test/thumbnailIntersections";
-import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
+import * as scrollRoot from "@/entities/asset/thumbnails/scrollRoot";
 import { GalleryCardMedia } from "./GalleryCardMedia";
 
 const item = {

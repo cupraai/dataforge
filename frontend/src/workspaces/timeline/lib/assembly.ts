@@ -1,6 +1,6 @@
 /** Revising a cut: replacing takes, inserting, frame-exact moves and trims, each one undo step. */
 import type { VideoProjectSourceInfo } from "@/shared/types";
-import { MAX_SPEED, MIN_SPEED } from "@/features/gallery/lib/videoEdit";
+import { MAX_SPEED, MIN_SPEED } from "@/features/editing/video/videoEdit";
 import type { NotedResult } from "./ripple";
 import {
   clampFades,

@@ -1,13 +1,13 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchTrainingLoss, fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
+import { fetchTrainingLoss, fetchTrainingSamples } from "@/entities/operation/api/externalJobs";
 import type { ExternalJob } from "@/shared/types";
 import { externalJob } from "@/test/fixtures";
 import { ExternalJobCard } from "./ExternalJobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
 
-vi.mock("@/features/jobs/api/externalJobs", () => ({
+vi.mock("@/entities/operation/api/externalJobs", () => ({
   fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
   fetchTrainingLoss: vi.fn<typeof fetchTrainingLoss>(),
 }));

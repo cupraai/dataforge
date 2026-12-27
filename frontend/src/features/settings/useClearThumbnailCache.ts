@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
-import { advanceThumbnailEpoch } from "@/features/gallery/lib/thumbnailEpoch";
+import { advanceThumbnailEpoch } from "@/entities/asset/thumbnails/thumbnailEpoch";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount, formatFileSize } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";
-import { clearThumbnailCache } from "../api/settings";
+import { clearThumbnailCache } from "@/entities/service/settings";
 
 function describeThumbnailCount(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "thumbnail" : "thumbnails"}`;

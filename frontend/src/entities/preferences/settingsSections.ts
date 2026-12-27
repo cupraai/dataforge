@@ -8,7 +8,7 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import type { AppSettingKey, ProbedService } from "@/shared/types";
-import { SETTING_FIELDS } from "./settingsForm";
+import { SETTING_FIELDS } from "@/entities/service/settingsForm";
 
 export type SectionId =
   | "appearance"

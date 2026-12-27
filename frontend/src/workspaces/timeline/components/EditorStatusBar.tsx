@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
-import type { EditorNotice } from "@/features/videoEditor/lib/editorNotice";
-import { seconds } from "@/features/videoEditor/lib/sliderUnits";
+import type { EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import { seconds } from "@/entities/edit/sliderUnits";
 import {
   clipEnd,
   type Clip,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { iconCircleAlert, iconInfo, iconLoader2, iconTriangleAlert } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectExportState } from "@/shared/types";

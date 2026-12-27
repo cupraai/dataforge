@@ -1,5 +1,5 @@
-import { probeVideoProjectSource } from "@/features/videoEditor/api/videoProjects";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
+import { probeVideoProjectSource } from "@/entities/project/api/videoProjects";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
 import {
   nudgeClips,
   setClipLength,
@@ -8,30 +8,30 @@ import {
   slipClip,
   trimToPlayhead,
   updateClips,
-} from "@/features/videoEditor/lib/assembly";
+} from "@/workspaces/timeline/lib/assembly";
 import {
   copyClips,
   pastableGroups,
   pasteClips,
   type ClipboardContent,
-} from "@/features/videoEditor/lib/clipboard";
-import { setEditorClipboard } from "@/features/videoEditor/lib/clipboardStore";
+} from "@/workspaces/timeline/lib/clipboard";
+import { setEditorClipboard } from "@/workspaces/timeline/lib/clipboardStore";
 import {
   addDissolve,
   removeDissolve,
   setDissolveDuration,
-} from "@/features/videoEditor/lib/dissolves";
-import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
-import { closeGap, deleteAndClose } from "@/features/videoEditor/lib/gaps";
-import { transformPatchAt } from "@/features/videoEditor/lib/keyframes";
-import { addMarker, markerBeside } from "@/features/videoEditor/lib/markers";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import type { NotedResult } from "@/features/videoEditor/lib/ripple";
+} from "@/workspaces/timeline/lib/dissolves";
+import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import { closeGap, deleteAndClose } from "@/workspaces/timeline/lib/gaps";
+import { transformPatchAt } from "@/workspaces/timeline/lib/keyframes";
+import { addMarker, markerBeside } from "@/workspaces/timeline/lib/markers";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import type { NotedResult } from "@/workspaces/timeline/lib/ripple";
 import {
   clipSelection,
   NOTHING_SELECTED,
   type EditorSelection,
-} from "@/features/videoEditor/lib/selection";
+} from "@/workspaces/timeline/lib/selection";
 import {
   addTitle,
   clipEnd,
@@ -53,8 +53,8 @@ import {
   type Project,
   type TimeRange,
   type TrimEdge,
-} from "@/features/videoEditor/lib/timeline";
-import { rippleTrimToPlayhead } from "@/features/videoEditor/lib/trimming";
+} from "@/workspaces/timeline/lib/timeline";
+import { rippleTrimToPlayhead } from "@/workspaces/timeline/lib/trimming";
 import type { VideoProjectSourceStatus, VideoProjectTitle } from "@/shared/types";
 
 interface CommandOptions {

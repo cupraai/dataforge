@@ -4,8 +4,8 @@ import {
   previewCaptionReplacements,
   previewCaptionRestore,
   previewResize,
-} from "@/features/automation/api/jobs";
-import { folderKey } from "@/features/folder/lib/folderPath";
+} from "@/entities/operation/api/startJob";
+import { folderKey } from "@/shared/lib/folderPath";
 import type { CaptionFormat, ReplaceCaptionsPreviewRequest } from "@/shared/types";
 
 /** The outcomes only the server can work out, read by the job sheet and by a workflow's steps. */

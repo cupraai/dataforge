@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listAllVideoProjects, listVideoProjects } from "@/features/videoEditor/api/videoProjects";
+import { listAllVideoProjects, listVideoProjects } from "@/entities/project/api/videoProjects";
 
 /** Prefix of every draft list, for invalidating them all at once. */
 export const VIDEO_PROJECTS_QUERY_KEY = ["video-projects"] as const;

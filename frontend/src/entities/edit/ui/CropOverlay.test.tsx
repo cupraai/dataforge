@@ -7,7 +7,7 @@ import {
   IDENTITY_CROP,
   type CropRect,
   type Orientation,
-} from "@/features/gallery/lib/crop";
+} from "@/shared/geometry/crop";
 
 const SOURCE = { width: 1920, height: 1080 };
 /** The painted box: jsdom has no layout, so the elements report what a test needs. */

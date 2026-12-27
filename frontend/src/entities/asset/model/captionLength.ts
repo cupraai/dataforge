@@ -1,4 +1,4 @@
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import type { GalleryItem } from "@/shared/types";
 
 // Sorting asks for the same file again and again, and a JSON caption has to be parsed each time.

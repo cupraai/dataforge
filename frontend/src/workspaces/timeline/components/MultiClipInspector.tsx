@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import {
   CLIP_TAB_LABELS,
   FIT_OPTIONS,
   LONGEST_FADE_SLIDER,
   TAB_CHANGED,
   type ClipTab,
-} from "@/features/videoEditor/lib/clipTabs";
-import { percent, seconds } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip, Project } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/clipTabs";
+import { percent, seconds } from "@/entities/edit/sliderUnits";
+import type { Clip, Project } from "@/workspaces/timeline/lib/timeline";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { iconLayers } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";
@@ -17,7 +17,7 @@ import { TabList } from "@/shared/ui/TabList";
 import { GradePresets } from "./GradePresets";
 import { Hint, InspectorHead, InspectorSlider, Section } from "./InspectorParts";
 import { SharedSound } from "./SoundTab";
-import { TimecodeField } from "./TimecodeField";
+import { TimecodeField } from "@/entities/edit/ui/TimecodeField";
 
 /** Returns the change for one clip, or null when the setting does not apply to it. */
 export type BatchEdit = (patch: (clip: Clip) => Partial<Clip> | null, final: boolean) => void;

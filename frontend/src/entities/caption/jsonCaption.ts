@@ -1,4 +1,4 @@
-import { ideogramIssues } from "@/shared/lib/ideogramCaption";
+import { ideogramIssues } from "@/entities/caption/ideogramCaption";
 import type { CaptionSidecarExtension } from "@/shared/types";
 
 /** JSON captions (Ideogram 4, MOSS-Image layouts) are one object, so only `{` opens one. */

@@ -1,7 +1,7 @@
 import { Field, TextArea } from "@/shared/ui/Field";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useCallback, useRef, useState } from "react";
-import { useSaveFolderNote } from "@/features/folder/hooks/useSaveFolderNote";
+import { useSaveFolderNote } from "@/features/files/useSaveFolderNote";
 import { formatApiError } from "@/shared/api/http";
 import { DialogActions } from "@/shared/ui/Dialog";
 

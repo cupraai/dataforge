@@ -6,9 +6,9 @@ import {
   fetchFillOperation,
   fetchFillPresets,
   startImageFill,
-} from "@/features/gallery/api/imageFill";
-import type { Size } from "@/features/gallery/lib/crop";
-import { clamp } from "@/features/gallery/lib/editSpec";
+} from "@/features/editing/image/imageFill";
+import type { Size } from "@/shared/geometry/crop";
+import { clamp } from "@/shared/geometry/editSpec";
 import {
   BRUSH_DEFAULT_FRACTION,
   BRUSH_FRACTION_STEP,
@@ -19,7 +19,7 @@ import {
   rasterizeFillMask,
   type BrushMode,
   type FillStroke,
-} from "@/features/gallery/lib/fillMask";
+} from "@/features/editing/image/fillMask";
 import { ApiError, formatApiError } from "@/shared/api/http";
 import { MAX_IMAGE_FILLS } from "@/shared/constants";
 import { useChanged } from "@/shared/hooks/useChanged";

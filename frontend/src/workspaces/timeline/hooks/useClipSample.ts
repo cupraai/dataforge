@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import { thumbnailUrl } from "@/features/gallery/api/media";
+import { thumbnailUrl } from "@/entities/asset/api/media";
 import {
   EMPTY_SAMPLE,
   readColorSample,
   useColorSample,
   type ColorSample,
-} from "@/features/gallery/hooks/useColorSample";
-import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
-import type { PreviewEngine, SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+} from "@/entities/edit/useColorSample";
+import { filmstripUrl } from "@/entities/project/api/videoProjects";
+import type { PreviewEngine, SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 
 /** Counting a picture again this often keeps up with playback and leaves it smooth. */
 const SAMPLE_INTERVAL_MS = 250;

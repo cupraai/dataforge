@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type Query } from "@tanstack/react-query";
-import { saveFolderNote } from "@/features/folder/api/folders";
-import { folderPathsEqual } from "@/features/folder/lib/folderPath";
+import { saveFolderNote } from "@/entities/folder/api/folders";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
 import type { FolderResponse } from "@/shared/types";
 
 interface FolderNoteSave {

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchTrainingLoss } from "@/features/jobs/api/externalJobs";
+import { fetchTrainingLoss } from "@/entities/operation/api/externalJobs";
 import type { TrainingLossPoint } from "@/shared/types";
 import { externalJob } from "@/test/fixtures";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { useExternalTrainingLoss } from "./useTrainingLoss";
 
-vi.mock("@/features/jobs/api/externalJobs", () => ({
+vi.mock("@/entities/operation/api/externalJobs", () => ({
   fetchTrainingLoss: vi.fn<typeof fetchTrainingLoss>(),
 }));
 

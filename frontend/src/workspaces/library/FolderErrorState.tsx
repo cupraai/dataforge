@@ -6,9 +6,9 @@ import {
   isUnderVolumeParent,
   listDrives,
   type Drive,
-} from "@/features/folder/lib/drives";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { folderKeys, folderRootsQueryOptions } from "@/features/folder/lib/folderQuery";
+} from "@/entities/folder/drives";
+import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
+import { folderKeys, folderRootsQueryOptions } from "@/entities/folder/folderQuery";
 import { FOLDER_NOT_FOUND, type FolderError } from "@/shared/api/http";
 import { iconCircleAlert, iconUnplug } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";

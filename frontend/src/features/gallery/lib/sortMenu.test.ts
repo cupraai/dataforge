@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { SORT_OPTIONS } from "@/features/gallery/lib/query";
+import { SORT_OPTIONS } from "@/entities/folder/query";
 import {
   iconArrowUpAZ,
   iconArrowUpNarrowWide,

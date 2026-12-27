@@ -1,7 +1,7 @@
-import { TrashNote } from "@/features/folder/components/TrashNote";
+import { TrashNote } from "@/entities/folder/ui/TrashNote";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
-import type { SettleAllCandidatesAction } from "@/features/gallery/lib/settleAllCandidates";
+import type { SettleAllCandidatesAction } from "@/features/review/settleAllCandidates";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { DialogActions } from "@/shared/ui/Dialog";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";

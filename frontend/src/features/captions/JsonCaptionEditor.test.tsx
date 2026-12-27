@@ -10,11 +10,11 @@ vi.unmock("@codemirror/state");
 vi.unmock("@codemirror/view");
 vi.unmock("@codemirror/search");
 vi.unmock("@codemirror/lang-json");
-vi.unmock("@/shared/lib/codeEditorIdeogramParts");
-vi.unmock("@/shared/lib/codeEditorJsonEdits");
-vi.unmock("@/shared/lib/codeEditorJsonWidgets");
+vi.unmock("@/entities/caption/editor/codeEditorIdeogramParts");
+vi.unmock("@/entities/caption/editor/codeEditorJsonEdits");
+vi.unmock("@/entities/caption/editor/codeEditorJsonWidgets");
 
-vi.mock("@/features/gallery/lib/pictureColors", () => ({
+vi.mock("@/entities/edit/pictureColors", () => ({
   pictureColors: () => Promise.resolve(["#112233", "#AABBCC"]),
 }));
 

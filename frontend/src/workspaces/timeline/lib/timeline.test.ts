@@ -1,4 +1,4 @@
-import { RESTING_EFFECTS } from "@/shared/lib/audioEffects";
+import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import { describe, expect, it } from "vite-plus/test";
 import type { VideoProjectSourceInfo } from "@/shared/types";
 import {
@@ -27,7 +27,7 @@ import {
   type EditResult,
   type Project,
 } from "./timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 function clip(
   id: string,

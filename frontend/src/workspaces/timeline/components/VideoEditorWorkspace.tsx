@@ -3,8 +3,8 @@ import {
   newVideoProject,
   openVideoProject,
   startVideoProject,
-} from "@/features/videoEditor/api/videoProjects";
-import type { VideoEditorRequest } from "@/features/videoEditor/context/VideoEditorContext";
+} from "@/entities/project/api/videoProjects";
+import type { VideoEditorRequest } from "@/entities/project/VideoEditorContext";
 import { formatApiError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { iconArrowLeft, iconClapperboard, iconLoader2, iconTriangleAlert } from "@/shared/icons";

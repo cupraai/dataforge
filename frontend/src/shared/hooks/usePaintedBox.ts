@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { containedBox } from "@/features/gallery/lib/crop";
+import { containedBox } from "@/shared/geometry/crop";
 
 export interface PaintedBox {
   left: number;

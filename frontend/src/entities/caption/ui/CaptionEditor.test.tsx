@@ -6,10 +6,10 @@ import {
   DEFAULT_EDITOR_OPTIONS,
   EditorOptionsContext,
   type EditorOptions,
-} from "@/shared/preferences/editorPreferences";
+} from "@/entities/preferences/editorPreferences";
 import { CaptionEditor } from "./CaptionEditor";
-import { CodeMirrorEditor } from "./CodeMirrorEditor";
-import { DialogShell } from "./DialogShell";
+import { CodeMirrorEditor } from "@/entities/caption/editor/CodeMirrorEditor";
+import { DialogShell } from "@/shared/ui/DialogShell";
 
 // The real editor renders the attributes and gutters these tests read.
 vi.unmock("@uiw/react-codemirror");

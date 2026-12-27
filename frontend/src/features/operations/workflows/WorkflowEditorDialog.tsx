@@ -1,29 +1,29 @@
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchWatermarkImageInfo } from "@/features/automation/api/jobs";
-import { JobFormSwitch } from "@/features/automation/components/jobSheet/JobFormSwitch";
-import { JobList } from "@/features/automation/components/jobSheet/JobList";
+import { fetchWatermarkImageInfo } from "@/entities/operation/api/startJob";
+import { JobFormSwitch } from "@/features/operations/sheet/JobFormSwitch";
+import { JobList } from "@/features/operations/sheet/JobList";
 import {
   comfyPresetsQueryOptions,
   visionModelQueryOptions,
-} from "@/features/automation/lib/automationQueries";
-import { parseInput } from "@/features/automation/lib/comfyInputs";
+} from "@/entities/service/automationQueries";
+import { parseInput } from "@/entities/operation/comfyInputs";
 import {
   JOB_SHEET_META,
   createInitialJobDrafts,
   validateJobDraft,
   type JobDraftMap,
-} from "@/features/automation/lib/jobSheetRegistry";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
-import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
+} from "@/features/operations/jobSheetRegistry";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
+import type { BulkScopeKind } from "@/shared/lib/bulkScope";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import {
   deleteWorkflow,
   saveWorkflow,
   WORKFLOWS_QUERY_KEY,
-} from "@/features/workflows/api/workflows";
-import { useThinkingChoices } from "@/features/workflows/hooks/useThinkingChoices";
-import { stepSummary } from "@/features/workflows/lib/stepSummary";
+} from "@/entities/operation/api/workflows";
+import { useThinkingChoices } from "@/features/operations/workflows/useThinkingChoices";
+import { stepSummary } from "@/entities/operation/stepSummary";
 import {
   WORKFLOW_STEP_GROUPS,
   addStepBlock,
@@ -34,7 +34,7 @@ import {
   stepFromBody,
   workflowStepsProblem,
   type WorkflowJobType,
-} from "@/features/workflows/lib/workflowSteps";
+} from "@/entities/operation/workflowSteps";
 import { formatApiError } from "@/shared/api/http";
 import { MAX_WORKFLOW_NAME_LENGTH } from "@/shared/constants";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";

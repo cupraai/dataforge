@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { iconFolder } from "@/shared/icons";
-import type { QuickActionItem } from "../types";
+import type { QuickActionItem } from "./types";
 import {
   browseGroups,
   MAX_RECENT_ROWS,

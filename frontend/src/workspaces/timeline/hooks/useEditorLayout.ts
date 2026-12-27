@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { CLIP_TAB_LABELS, type ClipTab } from "@/features/videoEditor/lib/clipTabs";
-import { LANE_SIZES, type LaneSize } from "@/features/videoEditor/lib/lanes";
+import { CLIP_TAB_LABELS, type ClipTab } from "@/workspaces/timeline/lib/clipTabs";
+import { LANE_SIZES, type LaneSize } from "@/workspaces/timeline/lib/lanes";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { readStoredJson, writeStored } from "@/shared/lib/storage";
 

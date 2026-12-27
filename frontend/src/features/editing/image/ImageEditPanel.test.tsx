@@ -7,18 +7,14 @@ import {
   orientationOf,
   outputDimensions,
   type ImageEditDraft,
-} from "@/features/gallery/lib/imageEdit";
-import {
-  DEFAULT_MASK_MODE,
-  DEFAULT_MASK_STRENGTH,
-  newMaskDraft,
-} from "@/features/gallery/lib/mask";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+} from "@/features/editing/image/imageEdit";
+import { DEFAULT_MASK_MODE, DEFAULT_MASK_STRENGTH, newMaskDraft } from "@/entities/edit/mask";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
 import { makeFillControls, makeImageFill } from "@/test/fillControls";
-import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
-import type { CropRect } from "@/features/gallery/lib/crop";
-import type { MaskMode } from "@/features/gallery/lib/mask";
+import type { ImageEdit } from "@/features/editing/image/useImageEdit";
+import type { CropRect } from "@/shared/geometry/crop";
+import type { MaskMode } from "@/entities/edit/mask";
 import type { SizeFit } from "@/shared/types";
 
 const SOURCE = { width: 1920, height: 1080 };

@@ -1,5 +1,5 @@
 import type { MediaDeleteResponse } from "@/shared/types";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 
 /** Deletes whose media went but some related file stayed, such as a caption another app held. */
 export function withLeftovers(responses: readonly MediaDeleteResponse[]): MediaDeleteResponse[] {

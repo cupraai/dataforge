@@ -1,5 +1,5 @@
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
-import { useThemePreference } from "@/shared/theme/theme";
+import { useThemePreference } from "@/entities/preferences/theme";
 
 /** Changes with the theme: a canvas takes its colors when it draws, so it must draw again. */
 export function useCanvasTheme(): string {

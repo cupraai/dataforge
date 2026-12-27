@@ -1,10 +1,10 @@
 import { useId, type ReactNode } from "react";
-import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
-import { appendSnippet } from "@/features/automation/lib/appendSnippet";
+import { SavedSnippetMenu } from "@/features/operations/SavedSnippetMenu";
+import { appendSnippet } from "@/features/operations/appendSnippet";
 import { COMFY_CAPTION_TOKEN } from "@/shared/constants";
 import { iconCircleAlert } from "@/shared/icons";
-import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
-import { CaptionEditor } from "@/shared/ui/CaptionEditor";
+import { isJsonCaption, jsonCaptionNote } from "@/entities/caption/jsonCaption";
+import { CaptionEditor } from "@/entities/caption/ui/CaptionEditor";
 import { Field } from "@/shared/ui/Field";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";

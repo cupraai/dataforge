@@ -1,4 +1,4 @@
-import { upsertJob } from "@/features/jobs/lib/jobs";
+import { upsertJob } from "@/entities/operation/jobs";
 import type { ExternalJobsResponse, Job, JobsResponse } from "@/shared/types";
 
 /** Pushes and listings are ordered by revision, so neither rolls the other back. */

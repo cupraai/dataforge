@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { openSearchPanel } from "@codemirror/search";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
-import type { WorkspaceAction, WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
-import { folderLeafName } from "@/features/folder/lib/folderPath";
-import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
-import { saveInstructionFile, type InstructionKind } from "@/shared/api/folderInstructions";
+import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import { folderLeafName } from "@/shared/lib/folderPath";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { saveInstructionFile, type InstructionKind } from "@/entities/caption/folderInstructions";
 import { formatApiError } from "@/shared/api/http";
 import { CAPTION_RULES_FILENAME, SYSPROMPT_FILENAME } from "@/shared/constants";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
-import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
+import { useFolderInstructions } from "@/entities/caption/useFolderInstructions";
 import { useTabList } from "@/shared/hooks/useTabList";
 import {
   iconCheck,
@@ -23,18 +23,18 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import { INSTRUCTION_STATUS_LABELS } from "@/shared/lib/instructionFileState";
+import { INSTRUCTION_STATUS_LABELS } from "@/entities/caption/instructionFileState";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem, InstructionFileResponse, JobType } from "@/shared/types";
 import { Badge } from "@/shared/ui/Badge";
 import { Button } from "@/shared/ui/Button";
-import { CodeMirrorEditor } from "@/shared/ui/CodeMirrorEditor";
+import { CodeMirrorEditor } from "@/entities/caption/editor/CodeMirrorEditor";
 import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
-import { MarkdownEditor } from "@/shared/ui/MarkdownEditor";
+import { MarkdownEditor } from "@/entities/caption/editor/MarkdownEditor";
 import { TabList } from "@/shared/ui/TabList";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { Tooltip } from "@/shared/ui/Tooltip";

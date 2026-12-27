@@ -5,7 +5,7 @@ import {
   lossGraphGeometry,
   nearestPointIndex,
   type LossGraphGeometry,
-} from "@/features/jobs/lib/lossGraph";
+} from "@/entities/operation/lossGraph";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import type { TrainingLossPoint } from "@/shared/types";

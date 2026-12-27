@@ -12,8 +12,8 @@ import { useGalleryColumns } from "@/features/gallery/hooks/useGalleryColumns";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
 import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCardAnchor";
 import { useScrollViewport } from "@/features/gallery/hooks/useScrollViewport";
-import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
-import { galleryLayoutFor } from "@/features/gallery/lib/layout";
+import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
+import { galleryLayoutFor } from "@/entities/folder/layout";
 import {
   galleryColumnWidth,
   largeCardBox,

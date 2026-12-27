@@ -2,8 +2,8 @@ import type { ReactElement, ReactNode } from "react";
 import {
   GallerySelectionProvider,
   type GallerySelectionValue,
-} from "@/features/gallery/context/GallerySelectionContext";
-import type { GallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
+} from "@/features/gallery/GallerySelectionContext";
+import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 import { GallerySelectionHarness } from "./GallerySelectionHarness";
 
 const noop = () => {};

@@ -1,4 +1,4 @@
-import { openableCardProps } from "@/features/jobs/lib/cardClick";
+import { openableCardProps } from "@/features/activity/cardClick";
 import { iconClapperboard } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { VideoProjectExportState } from "@/shared/types";

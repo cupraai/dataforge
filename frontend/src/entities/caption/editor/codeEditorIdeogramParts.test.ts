@@ -5,9 +5,9 @@ import { captionNotePosition, ideogramPartsOf } from "./codeEditorIdeogramParts"
 vi.unmock("@codemirror/lang-json");
 vi.unmock("@codemirror/state");
 vi.unmock("@codemirror/view");
-vi.unmock("@/shared/lib/codeEditorIdeogramParts");
-vi.unmock("@/shared/lib/codeEditorJsonEdits");
-vi.unmock("@/shared/lib/codeEditorJsonWidgets");
+vi.unmock("@/entities/caption/editor/codeEditorIdeogramParts");
+vi.unmock("@/entities/caption/editor/codeEditorJsonEdits");
+vi.unmock("@/entities/caption/editor/codeEditorJsonWidgets");
 
 const CAPTION = `{
   "high_level_description": "A street.",

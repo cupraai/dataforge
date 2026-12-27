@@ -1,10 +1,10 @@
 import type { KeyboardEvent } from "react";
-import { instructionApplies } from "@/shared/api/folderInstructions";
+import { instructionApplies } from "@/entities/caption/folderInstructions";
 import { SYSPROMPT_FILENAME } from "@/shared/constants";
-import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
+import { useFolderInstructions } from "@/entities/caption/useFolderInstructions";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconCheck, iconChevronDown, iconFileText, iconTriangleAlert } from "@/shared/icons";
-import { instructionFileSummary } from "@/shared/lib/instructionFileState";
+import { instructionFileSummary } from "@/entities/caption/instructionFileState";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 import type { SyspromptPlacement } from "@/shared/types";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";

@@ -1,11 +1,11 @@
-import { qualityCheckLabel } from "@/features/gallery/lib/quality";
+import { qualityCheckLabel } from "@/entities/asset/model/quality";
 import { iconOctagonAlert } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { FindingsCard } from "./FindingsCard";
+import { FindingsCard } from "@/shared/ui/FindingsCard";
 
 interface QualityFindingsProps {
   item: GalleryItem;

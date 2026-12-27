@@ -7,26 +7,26 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { usePaintedBox } from "@/features/gallery/hooks/usePaintedBox";
-import { useVideoFrameLoop } from "@/features/gallery/hooks/useVideoFrameLoop";
+import { usePaintedBox } from "@/shared/hooks/usePaintedBox";
+import { useVideoFrameLoop } from "@/features/editing/video/useVideoFrameLoop";
 import {
   createAdjustedPicture,
   type AdjustedPicture,
   type PublishedPicture,
-} from "@/features/gallery/lib/adjustedPicture";
-import { AdjustRenderer, canZoom, zoomView } from "@/features/gallery/lib/adjustRenderer";
+} from "@/entities/edit/adjustedPicture";
+import { AdjustRenderer, canZoom, zoomView } from "@/entities/edit/adjustRenderer";
 import {
   adjustPixel,
   buildAdjustLut,
   GLOBAL_TOOLS,
   isAdjustIdentity,
   isGlobalIdentity,
-} from "@/features/gallery/lib/colorAdjust";
+} from "@/entities/edit/colorAdjust";
 import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
 import { classNames } from "@/shared/lib/classNames";
 import type { StyleEffect } from "@/shared/types";
-import type { CropRect } from "@/features/gallery/lib/crop";
-import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
+import type { CropRect } from "@/shared/geometry/crop";
+import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 type AdjustMedia = HTMLImageElement | HTMLVideoElement;

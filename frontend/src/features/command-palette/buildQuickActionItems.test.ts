@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { folderLeafName } from "@/features/folder/lib/folderPath";
+import { folderLeafName } from "@/shared/lib/folderPath";
 import {
   iconListFilter,
   iconFilterX,
@@ -9,7 +9,7 @@ import {
 } from "@/shared/icons";
 import type { ExternalJob, Job, SidecarKind, Workflow } from "@/shared/types";
 import { externalJob as makeExternalJob } from "@/test/fixtures";
-import type { QuickActionItem } from "../types";
+import type { QuickActionItem } from "./types";
 import {
   buildSettleAllCandidatesItems,
   buildAppCommandItems,
@@ -42,11 +42,11 @@ import {
   type ItemFilter,
   type MediaTypeFilter,
   type SortOption,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import {
   SETTINGS_SECTIONS,
   type SettingsPageTarget,
-} from "@/features/settings/lib/settingsSections";
+} from "@/entities/preferences/settingsSections";
 import type { GalleryDisplayMode, ThemePreference } from "@/shared/types";
 
 function idsFor(items: QuickActionItem[], query: string) {

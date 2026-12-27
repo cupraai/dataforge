@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import { deleteSidecars } from "@/features/gallery/api/sidecars";
-import { sidecarSweepOutcome } from "@/features/gallery/lib/sidecarSweep";
+import { deleteSidecars } from "@/features/review/sidecars";
+import { sidecarSweepOutcome } from "@/features/review/sidecarSweep";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { SidecarKind } from "@/shared/types";

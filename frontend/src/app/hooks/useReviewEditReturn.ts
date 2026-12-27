@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { FolderTab } from "@/features/folder/lib/folderHistory";
-import type { GalleryItemOpenOutcome } from "@/features/gallery/hooks/useGalleryItemDialog";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import type { FolderTab } from "@/entities/navigation/folderHistory";
+import type { GalleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { GalleryItem } from "@/shared/types";
 

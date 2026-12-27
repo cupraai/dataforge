@@ -1,14 +1,14 @@
-import { FIT_OPTIONS, RESTING_TRANSFORM, TAB_CHANGED } from "@/features/videoEditor/lib/clipTabs";
+import { FIT_OPTIONS, RESTING_TRANSFORM, TAB_CHANGED } from "@/workspaces/timeline/lib/clipTabs";
 import {
   cropEdges,
   cropOf,
   cropPatch,
   withCropEdge,
   type CropEdge,
-} from "@/features/videoEditor/lib/cropEdges";
-import { clipValueAt, setValueAt, timeOnClip } from "@/features/videoEditor/lib/keyframes";
-import { degrees, percent } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/cropEdges";
+import { clipValueAt, setValueAt, timeOnClip } from "@/workspaces/timeline/lib/keyframes";
+import { degrees, percent } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { iconCrop } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";
 import { NumberField } from "@/shared/ui/NumberField";

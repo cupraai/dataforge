@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
-import { folderLeafName } from "@/features/folder/lib/folderPath";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import type { MonitorMode } from "@/features/videoEditor/lib/sourceMonitor";
+import { folderLeafName } from "@/shared/lib/folderPath";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import type { MonitorMode } from "@/workspaces/timeline/lib/sourceMonitor";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { zoomPercent } from "@/features/gallery/lib/stageZoom";
+import { zoomPercent } from "@/shared/zoom/stageZoom";
 import {
   IMAGE_ZOOM_SCALE,
   actualSizeScale,

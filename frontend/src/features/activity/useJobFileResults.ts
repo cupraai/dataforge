@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { fetchJobResults } from "@/features/jobs/api/jobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import { isTerminalJobStatus } from "@/features/jobs/lib/jobs";
-import { sortResultsForDisplay } from "@/features/jobs/lib/jobFileResults";
+import { fetchJobResults } from "@/entities/operation/api/jobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import { isTerminalJobStatus } from "@/entities/operation/jobs";
+import { sortResultsForDisplay } from "@/entities/operation/jobFileResults";
 import type { Job, JobFileResult } from "@/shared/types";
 
 export interface JobFileResultsState {

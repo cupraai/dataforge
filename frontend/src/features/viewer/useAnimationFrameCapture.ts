@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
-import { importFrame } from "@/features/gallery/lib/frameCapture";
+import type { FrameCapture } from "@/entities/asset/frameCapture";
+import { importFrame } from "@/entities/asset/frameCapture";
 import {
   clampFrameIndex,
   animationFrameTargetName,
   stepFrameIndex,
-} from "@/features/gallery/lib/animationFrameCapture";
-import { galleryItemAnimationFrameUrl } from "@/features/gallery/lib/thumbnail";
+} from "@/features/viewer/animationFrameCapture";
+import { galleryItemAnimationFrameUrl } from "@/entities/asset/model/thumbnail";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem } from "@/shared/types";

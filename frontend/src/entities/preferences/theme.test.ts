@@ -1,7 +1,7 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import indexHtml from "../../../index.html?raw";
-import { parseThemePreference, THEME_CACHE_KEY } from "@/shared/preferences/uiPreferences";
+import { parseThemePreference, THEME_CACHE_KEY } from "@/entities/preferences/uiPreferences";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { resolveTheme, setThemePreference, useThemePreference, useThemeSync } from "./theme";
 

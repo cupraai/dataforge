@@ -3,7 +3,7 @@ import type {
   MediaProblem,
   PreviewEngine,
   PreviewFidelity,
-} from "@/features/videoEditor/lib/previewEngine";
+} from "@/workspaces/timeline/lib/previewEngine";
 
 /** Readouts redraw a few times a second; the line moves without React. */
 const READOUT_INTERVAL_MS = 100;

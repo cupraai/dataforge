@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/features/automation/api/jobs";
-import { comfyLorasQueryOptions } from "@/features/automation/api/showcase";
-import { visionModelLabel } from "@/features/automation/api/visionLlm";
+import { fetchWatermarkImageInfo, uploadWatermarkImage } from "@/entities/operation/api/startJob";
+import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
+import { visionModelLabel } from "@/entities/service/visionLlm";
 import {
   AutoCaptionSample,
   BatchRenameSample,
   EditCaptionsDryRunSample,
   ReplaceCaptionsSample,
   RestoreCaptionsSample,
-} from "@/features/automation/components/jobSheet/JobFormsGroupA";
+} from "@/features/operations/sheet/JobFormsGroupA";
 import {
   AutoAdjustSample,
   ComfyRunSample,
@@ -18,24 +18,24 @@ import {
   TrimVideoSample,
   WatermarkSample,
   type PickedWatermarkPng,
-} from "@/features/automation/components/jobSheet/JobFormsGroupB";
-import { JobFormSwitch } from "@/features/automation/components/jobSheet/JobFormSwitch";
-import { JobList } from "@/features/automation/components/jobSheet/JobList";
-import { JobOutcome } from "@/features/automation/components/jobSheet/JobOutcome";
-import { JobServiceLine } from "@/features/automation/components/jobSheet/JobSheetPrimitives";
-import type { ServiceState } from "@/features/automation/components/ServiceStatus";
-import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
+} from "@/features/operations/sheet/JobFormsGroupB";
+import { JobFormSwitch } from "@/features/operations/sheet/JobFormSwitch";
+import { JobList } from "@/features/operations/sheet/JobList";
+import { JobOutcome } from "@/features/operations/sheet/JobOutcome";
+import { JobServiceLine } from "@/features/operations/sheet/JobSheetPrimitives";
+import type { ServiceState } from "@/features/operations/ServiceStatus";
+import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
 import {
   comfyPresetsQueryOptions,
   visionModelQueryOptions,
-} from "@/features/automation/lib/automationQueries";
+} from "@/entities/service/automationQueries";
 import {
   autoCaptionPreviewOptions,
   replacePreviewOptions,
   resizePreviewOptions,
   restorePreviewOptions,
-} from "@/features/automation/lib/jobPreviews";
-import { parseInput } from "@/features/automation/lib/comfyInputs";
+} from "@/features/operations/jobPreviews";
+import { parseInput } from "@/entities/operation/comfyInputs";
 import {
   JOB_SHEET_META,
   comfyDraftFromSaved,
@@ -46,25 +46,25 @@ import {
   validateJobDraft,
   type JobDraftMap,
   type JobOutcomePlan,
-} from "@/features/automation/lib/jobSheetRegistry";
-import { showcaseBody } from "@/features/automation/lib/showcase";
-import { SERVICE_POLL_MS } from "@/features/automation/lib/servicePoll";
-import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/features/automation/lib/thinking";
-import type { AutomationSettings } from "@/features/automation/preferences/automationPreferences";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { folderLeafName } from "@/features/folder/lib/folderPath";
-import { type JobEstimator } from "@/features/jobs/lib/jobEstimate";
-import { jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
-import { formatDuration } from "@/features/jobs/lib/jobs";
-import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
-import { instructionApplies, type InstructionKind } from "@/shared/api/folderInstructions";
-import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
+} from "@/features/operations/jobSheetRegistry";
+import { showcaseBody } from "@/features/operations/showcase";
+import { SERVICE_POLL_MS } from "@/entities/service/servicePoll";
+import { UNKNOWN_THINKING_CHOICES, supportedThinking } from "@/entities/service/thinking";
+import type { AutomationSettings } from "@/entities/operation/automationPreferences";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import { folderLeafName } from "@/shared/lib/folderPath";
+import { type JobEstimator } from "@/entities/operation/jobEstimate";
+import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { formatDuration } from "@/entities/operation/jobs";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import { instructionApplies, type InstructionKind } from "@/entities/caption/folderInstructions";
+import { jobEligibleItems } from "@/entities/asset/model/itemKind";
 import { formatApiError } from "@/shared/api/http";
 import { readStored, writeStored } from "@/shared/lib/storage";
-import type { JobStartBody } from "@/shared/api/jobStartBodies";
+import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
-import { useFolderInstructions } from "@/shared/hooks/useFolderInstructions";
+import { useFolderInstructions } from "@/entities/caption/useFolderInstructions";
 import { iconFolder, iconInfo, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";

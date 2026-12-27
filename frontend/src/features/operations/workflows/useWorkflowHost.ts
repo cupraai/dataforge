@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
-import { workflowsQueryOptions } from "@/features/workflows/api/workflows";
-import type { WorkflowStepDialogContext } from "@/features/workflows/components/WorkflowEditorDialog";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
+import type { BulkScopeKind } from "@/shared/lib/bulkScope";
+import { workflowsQueryOptions } from "@/entities/operation/api/workflows";
+import type { WorkflowStepDialogContext } from "@/features/operations/workflows/WorkflowEditorDialog";
+import { foldersMatch } from "@/shared/lib/folderPath";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { useStepCounts } from "@/features/workflows/hooks/useStepCounts";
+import { useStepCounts } from "@/features/operations/workflows/useStepCounts";
 import type { GalleryItem, Workflow } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
-import { estimateLabel, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
+import { estimateLabel, type JobEstimator } from "@/entities/operation/jobEstimate";
 
 interface UseWorkflowHostOptions {
   folder: string | undefined;

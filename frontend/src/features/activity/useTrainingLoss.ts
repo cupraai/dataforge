@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchTrainingLoss } from "@/features/jobs/api/externalJobs";
-import { externalJobShowsSamples } from "@/features/jobs/lib/externalJobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
+import { fetchTrainingLoss } from "@/entities/operation/api/externalJobs";
+import { externalJobShowsSamples } from "@/entities/operation/externalJobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
 import type { ExternalJob, TrainingLossPoint } from "@/shared/types";
 
 /** A graph of a few hundred points barely moves between polls. */

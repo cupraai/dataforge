@@ -6,8 +6,8 @@ import {
   fetchAudioEditState,
   measureAudioLoudness,
   revertAudioEdit,
-} from "@/features/gallery/api/audioEdit";
-import { audioProxyUrl, prepareAudioProxy } from "@/shared/api/audioProxy";
+} from "@/features/editing/audio/api/audioEdit";
+import { audioProxyUrl, prepareAudioProxy } from "@/entities/edit/audioProxy";
 import {
   AUDIO_TRIM_STEP,
   audioDraftFromSpec,
@@ -20,20 +20,24 @@ import {
   loudnessKey,
   toAudioEditSpec,
   type AudioEditDraft,
-} from "@/features/gallery/lib/audioEdit";
-import { isEditableAudio } from "@/features/gallery/lib/itemKind";
-import { snapTrimEnd, snapTrimStart, trimForLength } from "@/features/gallery/lib/videoEdit";
-import { useVideoPreviewPlayback } from "@/features/gallery/hooks/useVideoPreviewPlayback";
-import { hasUsableDuration } from "@/features/gallery/lib/videoFrameCapture";
+} from "@/features/editing/audio/audioEdit";
+import { isEditableAudio } from "@/entities/asset/model/itemKind";
+import { snapTrimEnd, snapTrimStart, trimForLength } from "@/features/editing/video/videoEdit";
+import { useVideoPreviewPlayback } from "@/features/editing/video/useVideoPreviewPlayback";
+import { hasUsableDuration } from "@/entities/asset/videoFrameCapture";
 import { VIDEO_PROJECT_LOUDNESS_TARGET_LUFS } from "@/shared/constants";
 import { formatApiError, isAbortError } from "@/shared/api/http";
-import { useEditRun } from "@/features/gallery/hooks/useEditRun";
-import { RESTING_EFFECTS, createEffectsChain, type EffectsChain } from "@/shared/lib/audioEffects";
+import { useEditRun } from "@/features/editing/useEditRun";
+import {
+  RESTING_EFFECTS,
+  createEffectsChain,
+  type EffectsChain,
+} from "@/entities/edit/audioEffects";
 import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/shared/types";
 import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
+import { useDraftHistory } from "@/features/editing/useDraftHistory";
 
 /** Settling time before a proxy render or a loudness measurement starts after a change. */
 const PREVIEW_DEBOUNCE_MS = 400;

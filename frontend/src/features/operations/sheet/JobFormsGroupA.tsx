@@ -1,30 +1,27 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
-import { CaptionSampleDiff } from "@/features/automation/components/jobSheet/CaptionSampleDiff";
+import { CaptionSampleDiff } from "@/features/operations/sheet/CaptionSampleDiff";
 import { useQueryClient } from "@tanstack/react-query";
-import { previewCaptionEdits } from "@/features/automation/api/jobs";
-import { visionModelLabel, type VisionLlmInfo } from "@/features/automation/api/visionLlm";
-import { SavedSnippetMenu } from "@/features/automation/components/SavedSnippetMenu";
-import { SyspromptPlacementMenu } from "@/features/automation/components/SyspromptPlacementMenu";
-import {
-  JobBeforeAfterTable,
-  JobNotice,
-} from "@/features/automation/components/jobSheet/JobSheetPrimitives";
-import { appendSnippet } from "@/features/automation/lib/appendSnippet";
+import { previewCaptionEdits } from "@/entities/operation/api/startJob";
+import { visionModelLabel, type VisionLlmInfo } from "@/entities/service/visionLlm";
+import { SavedSnippetMenu } from "@/features/operations/SavedSnippetMenu";
+import { SyspromptPlacementMenu } from "@/features/operations/SyspromptPlacementMenu";
+import { JobBeforeAfterTable, JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
+import { appendSnippet } from "@/features/operations/appendSnippet";
 import {
   formatRenameTarget,
   renamePreviewOrder,
   type JobDraftMap,
-} from "@/features/automation/lib/jobSheetRegistry";
+} from "@/features/operations/jobSheetRegistry";
 import {
   THINKING_LABELS,
   UNKNOWN_THINKING_CHOICES,
   supportedThinking,
-} from "@/features/automation/lib/thinking";
-import { folderKey } from "@/features/folder/lib/folderPath";
-import { saveCaption } from "@/features/gallery/api/captions";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
+} from "@/entities/service/thinking";
+import { folderKey } from "@/shared/lib/folderPath";
+import { saveCaption } from "@/entities/caption/api/captions";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import { formatApiError } from "@/shared/api/http";
 import {
   CAPTION_BACKUP_DIR_NAME,
@@ -46,7 +43,7 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import type {
   CaptionBackupCompareSample,
@@ -61,7 +58,7 @@ import type {
   VideoFrameRate,
 } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import type { CaptionDiffLayout } from "@/shared/ui/CaptionWordDiff";
+import type { CaptionDiffLayout } from "@/entities/caption/ui/CaptionWordDiff";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Field, TextArea, TextInput } from "@/shared/ui/Field";
 import { NumberField } from "@/shared/ui/NumberField";

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { fetchCaption, saveCaption } from "@/features/gallery/api/captions";
-import { captionUpdateDiffers } from "@/features/gallery/lib/folderItemPatch";
-import { isCaptionable } from "@/features/gallery/lib/itemKind";
+import { fetchCaption, saveCaption } from "@/entities/caption/api/captions";
+import { captionUpdateDiffers } from "@/entities/asset/model/folderItemPatch";
+import { isCaptionable } from "@/entities/asset/model/itemKind";
 import type { CaptionReadError, CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { isApiErrorCode } from "@/shared/api/http";
 import { deferNonCriticalWork } from "@/shared/lib/defer";

@@ -9,12 +9,12 @@ import {
   type GalleryRanges,
   type GallerySize,
   type RangeAxis,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import {
   FILTER_OPTIONS,
   MEDIA_TYPE_FILTER_OPTIONS,
   fileFilterLabel,
-} from "@/features/gallery/lib/filters";
+} from "@/entities/folder/filters";
 import { iconFilterX, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatDimensions } from "@/shared/lib/format";

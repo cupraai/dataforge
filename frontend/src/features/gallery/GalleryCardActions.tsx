@@ -1,5 +1,5 @@
-import { CARD_ACTIONS, cardActionsFor } from "@/features/gallery/lib/cardActions";
-import { isStarred } from "@/features/starred/lib/starPatch";
+import { CARD_ACTIONS, cardActionsFor } from "@/entities/asset/model/cardActions";
+import { isStarred } from "@/entities/asset/model/starPatch";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { useRovingToolbar } from "@/shared/hooks/useRovingToolbar";
 import { iconCheck, type AppIcon } from "@/shared/icons";

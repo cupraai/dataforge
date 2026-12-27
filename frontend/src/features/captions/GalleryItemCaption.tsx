@@ -1,11 +1,11 @@
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchCaption } from "@/features/gallery/api/captions";
-import type { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
-import { captionPlaceholder } from "@/features/gallery/lib/captionStatus";
-import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
-import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
-import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
+import { fetchCaption } from "@/entities/caption/api/captions";
+import type { useGalleryItemCaption } from "@/features/captions/useGalleryItemCaption";
+import { captionPlaceholder } from "@/entities/asset/model/captionStatus";
+import { mediaLabelFor } from "@/entities/asset/model/itemKind";
+import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
+import { cleanFindings, flaggedCaptionPhrases } from "@/entities/asset/model/issues";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import {
   iconArchiveRestore,
@@ -16,20 +16,24 @@ import {
   iconMessageSquareSparkle,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { captionPictureOf } from "@/features/gallery/lib/captionPicture";
-import { diffCaptionWords } from "@/shared/lib/captionWordDiff";
-import { captionNotePosition } from "@/shared/lib/codeEditorIdeogramParts";
+import { captionPictureOf } from "@/features/captions/captionPicture";
+import { diffCaptionWords } from "@/entities/caption/captionWordDiff";
+import { captionNotePosition } from "@/entities/caption/editor/codeEditorIdeogramParts";
 import { formatCount, formatShortDate } from "@/shared/lib/format";
-import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
-import { isJsonCaption, jsonCaptionNote } from "@/shared/lib/jsonCaption";
+import { editsAsIdeogram } from "@/entities/caption/ideogramCaption";
+import { isJsonCaption, jsonCaptionNote } from "@/entities/caption/jsonCaption";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { CaptionEditor } from "@/shared/ui/CaptionEditor";
-import { CaptionDiffKey, CaptionDiffView, CaptionWordDiff } from "@/shared/ui/CaptionWordDiff";
+import { CaptionEditor } from "@/entities/caption/ui/CaptionEditor";
+import {
+  CaptionDiffKey,
+  CaptionDiffView,
+  CaptionWordDiff,
+} from "@/entities/caption/ui/CaptionWordDiff";
 import { TokenEstimate } from "@/shared/ui/TokenEstimate";
 import { CaptionSaveStatus } from "./CaptionSaveStatus";
 import { JsonCaptionEditor } from "./JsonCaptionEditor";

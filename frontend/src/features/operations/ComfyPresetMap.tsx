@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { comfyWorkflowMapQueryOptions } from "@/features/automation/lib/automationQueries";
-import { ComfyWorkflowMap } from "@/features/gallery/components/ComfyWorkflowMap";
-import { branchPassInfo } from "@/features/gallery/lib/comfyWorkflow";
+import { comfyWorkflowMapQueryOptions } from "@/entities/service/automationQueries";
+import { ComfyWorkflowMap } from "@/entities/comfy/ui/ComfyWorkflowMap";
+import { branchPassInfo } from "@/entities/comfy/comfyWorkflow";
 import { formatApiError } from "@/shared/api/http";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import type { ComfyOutputBranch, ComfyWorkflowMapRequest } from "@/shared/types";

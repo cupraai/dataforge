@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { JobStartBody } from "@/shared/api/jobStartBodies";
+import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
 import type { ExternalJob, Job, JobType } from "@/shared/types";
 
 export type ActivityTab = "jobs" | "training" | "notifications";

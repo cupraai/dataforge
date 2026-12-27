@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { ToolbarSortMenu } from "./ToolbarSortMenu";
-import type { SortOption } from "@/features/gallery/lib/query";
+import type { SortOption } from "@/entities/folder/query";
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Sort media" }));

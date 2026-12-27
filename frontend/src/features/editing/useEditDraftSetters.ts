@@ -1,12 +1,7 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
-import {
-  cropAspectRatio,
-  cropForAspect,
-  type CropRect,
-  type Size,
-} from "@/features/gallery/lib/crop";
-import type { MaskDraft } from "@/features/gallery/lib/mask";
-import type { AdjustDraft } from "@/features/gallery/hooks/useColorAdjust";
+import { cropAspectRatio, cropForAspect, type CropRect, type Size } from "@/shared/geometry/crop";
+import type { MaskDraft } from "@/entities/edit/mask";
+import type { AdjustDraft } from "@/entities/edit/useColorAdjust";
 import type { SizeFit, StyleEffect } from "@/shared/types";
 
 /** The draft fields the image and video editors share. */

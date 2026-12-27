@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
-import { DEFAULT_CARD_OPTIONS, type GalleryCardOptions } from "@/features/gallery/lib/cardOptions";
-import { DEFAULT_DISPLAY_MODE } from "@/features/gallery/lib/displayMode";
+import { DEFAULT_CARD_OPTIONS, type GalleryCardOptions } from "@/entities/preferences/cardOptions";
+import { DEFAULT_DISPLAY_MODE } from "@/entities/folder/displayMode";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import type { GalleryDisplayMode, GalleryItem } from "@/shared/types";
 import { GalleryJustifiedGrid } from "./GalleryJustifiedGrid";

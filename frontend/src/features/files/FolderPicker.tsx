@@ -1,20 +1,20 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFolder } from "@/features/folder/api/folders";
-import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
+import { createFolder } from "@/entities/folder/api/folders";
+import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
 import {
   folderKey,
   folderLeafName,
   folderPathsEqual,
   parentFolderPath,
-} from "@/features/folder/lib/folderPath";
+} from "@/shared/lib/folderPath";
 import {
   folderChildrenQueryOptions,
   folderCountsQueryOptions,
   folderKeys,
   folderRootsQueryOptions,
-} from "@/features/folder/lib/folderQuery";
-import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
+} from "@/entities/folder/folderQuery";
+import { visibleFolders } from "@/entities/folder/hiddenFolders";
 import { formatApiError } from "@/shared/api/http";
 import {
   iconChevronRight,

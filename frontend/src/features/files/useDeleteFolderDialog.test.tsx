@@ -1,17 +1,17 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { deleteFolder } from "@/features/folder/api/folders";
-import type * as FoldersApi from "@/features/folder/api/folders";
+import { deleteFolder } from "@/entities/folder/api/folders";
+import type * as FoldersApi from "@/entities/folder/api/folders";
 import {
   clearRecentFolders,
   readRecentFolderPaths,
   touchRecentFolder,
-} from "@/features/folder/lib/folderPreferences";
+} from "@/entities/folder/folderPreferences";
 import { AppProviders } from "@/test/AppProviders";
 import { useDeleteFolderDialog } from "./useDeleteFolderDialog";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/folder/api/folders", async (importOriginal) => ({
+vi.mock("@/entities/folder/api/folders", async (importOriginal) => ({
   ...(await importOriginal<typeof FoldersApi>()),
   deleteFolder: vi.fn<typeof deleteFolder>(),
 }));

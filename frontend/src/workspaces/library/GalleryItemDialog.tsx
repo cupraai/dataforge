@@ -16,8 +16,8 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react";
-import type { WorkspaceAction, WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
+import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { InspectorPanel } from "@/shared/ui/InspectorPanel";
 import { DialogShell } from "@/shared/ui/DialogShell";
@@ -28,24 +28,24 @@ import {
   galleryItemMediaUrl,
   galleryItemWaveformUrl,
   mediaCacheKey,
-} from "@/features/gallery/lib/thumbnail";
-import { useComfyWorkflowFlag } from "@/features/gallery/hooks/useComfyWorkflowFlag";
-import { useCaptionBackup } from "@/features/gallery/hooks/useCaptionBackup";
-import { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
-import { useGalleryItemFileActions } from "@/features/gallery/hooks/useGalleryItemFileActions";
-import { useGalleryItemKeys } from "@/features/gallery/hooks/useGalleryItemKeys";
-import { useInspectorWidth } from "@/features/gallery/hooks/useInspectorWidth";
-import { useSaveBeforeLeave } from "@/features/gallery/hooks/useSaveBeforeLeave";
-import { useAnimationFrameCapture } from "@/features/gallery/hooks/useAnimationFrameCapture";
-import { useAnimationFrameCount } from "@/features/gallery/hooks/useAnimationFrameCount";
-import { useAnimationToMp4 } from "@/features/gallery/hooks/useAnimationToMp4";
-import { useMediaResolution } from "@/features/gallery/hooks/useMediaResolution";
-import { useMediaTransfer } from "@/features/gallery/hooks/useMediaTransfer";
-import { useImageEdit } from "@/features/gallery/hooks/useImageEdit";
-import { useVideoEdit } from "@/features/gallery/hooks/useVideoEdit";
-import { useAudioEdit } from "@/features/gallery/hooks/useAudioEdit";
-import { audioOriginalWaveformUrl } from "@/features/gallery/api/audioEdit";
-import { useVideoFrameCapture } from "@/features/gallery/hooks/useVideoFrameCapture";
+} from "@/entities/asset/model/thumbnail";
+import { useComfyWorkflowFlag } from "@/entities/comfy/useComfyWorkflowFlag";
+import { useCaptionBackup } from "@/features/captions/useCaptionBackup";
+import { useGalleryItemCaption } from "@/features/captions/useGalleryItemCaption";
+import { useGalleryItemFileActions } from "@/workspaces/library/useGalleryItemFileActions";
+import { useGalleryItemKeys } from "@/workspaces/library/useGalleryItemKeys";
+import { useInspectorWidth } from "@/features/viewer/useInspectorWidth";
+import { useSaveBeforeLeave } from "@/features/editing/useSaveBeforeLeave";
+import { useAnimationFrameCapture } from "@/features/viewer/useAnimationFrameCapture";
+import { useAnimationFrameCount } from "@/entities/asset/model/useAnimationFrameCount";
+import { useAnimationToMp4 } from "@/features/viewer/useAnimationToMp4";
+import { useMediaResolution } from "@/features/viewer/useMediaResolution";
+import { useMediaTransfer } from "@/features/files/useMediaTransfer";
+import { useImageEdit } from "@/features/editing/image/useImageEdit";
+import { useVideoEdit } from "@/features/editing/video/useVideoEdit";
+import { useAudioEdit } from "@/features/editing/audio/useAudioEdit";
+import { audioOriginalWaveformUrl } from "@/features/editing/audio/api/audioEdit";
+import { useVideoFrameCapture } from "@/features/viewer/useVideoFrameCapture";
 import { useEscapeKey } from "@/shared/hooks/useEscapeKey";
 import {
   iconArrowUpRight,
@@ -66,17 +66,17 @@ import {
   iconVideo,
   iconX,
 } from "@/shared/icons";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { isStarred } from "@/features/starred/lib/starPatch";
+import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
+import { formatAspectRatio } from "@/entities/asset/model/aspectRatio";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isStarred } from "@/entities/asset/model/starPatch";
 import {
   isUncaptionedItem,
   nextIndexWhere,
   reviewProgressLabel,
-} from "@/features/gallery/lib/reviewJump";
-import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
-import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
+} from "@/entities/asset/reviewJump";
+import { isCandidateItem } from "@/entities/asset/model/candidateReview";
+import { isDuplicateItem } from "@/entities/asset/model/duplicates";
 import {
   isAudio,
   isEditableAudio,
@@ -88,20 +88,20 @@ import {
   isVideo,
   isVideoProjectVideo,
   isWebp,
-} from "@/features/gallery/lib/itemKind";
-import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
-import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
-import { formatFrameOrdinal } from "@/features/gallery/lib/animationFrameCapture";
-import { formatFrameTime } from "@/features/gallery/lib/videoFrameCapture";
+} from "@/entities/asset/model/itemKind";
+import type { AdjustedPicture } from "@/entities/edit/adjustedPicture";
+import type { FrameCapture } from "@/entities/asset/frameCapture";
+import { formatFrameOrdinal } from "@/features/viewer/animationFrameCapture";
+import { formatFrameTime } from "@/entities/asset/videoFrameCapture";
 import {
   singleFileCopySuccessMessage,
   singleFileEmptyPreviewMessage,
-} from "@/features/gallery/lib/mediaActionMessages";
-import type { GalleryItemOpenIntent } from "@/features/gallery/hooks/useGalleryOverlays";
+} from "@/entities/asset/mediaActionMessages";
+import type { GalleryItemOpenIntent } from "@/workspaces/library/useGalleryOverlays";
 import {
   collectAdjacentDialogMediaTargets,
   schedulePrefetchDialogMedia,
-} from "@/features/gallery/lib/dialogMediaPrefetch";
+} from "@/entities/asset/dialogMediaPrefetch";
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
 import { ANIMATION_MP4_FRAME_RATE } from "@/shared/constants";
 import { classNames } from "@/shared/lib/classNames";
@@ -113,54 +113,54 @@ import {
   formatMegapixelsPrecise,
   formatModifiedAt,
 } from "@/shared/lib/format";
-import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
+import { buildCaptionVocabulary } from "@/entities/caption/captionVocabulary";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
-import { useIssueResolve } from "@/features/gallery/hooks/useIssueResolve";
-import { useQualityKeep } from "@/features/gallery/hooks/useQualityKeep";
-import { CaptionFindings } from "./CaptionFindings";
-import { FindingsCard } from "./FindingsCard";
-import { GalleryItemCaption } from "./GalleryItemCaption";
-import { FileRenameDialog } from "./FileRenameDialog";
-import { InspectorComfySummary } from "./InspectorComfySummary";
-import { InspectorFilmstrip } from "./InspectorFilmstrip";
-import { useModelInfo } from "@/features/gallery/hooks/useModelInfo";
-import { modelKindLabel } from "@/features/gallery/lib/modelKind";
-import { ModelFactRows, ModelMetadata, ModelSummary } from "./ModelInfoPanel";
-import { QualityFindings } from "./QualityFindings";
+import { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
+import { useIssueResolve } from "@/features/captions/useIssueResolve";
+import { useQualityKeep } from "@/features/review/useQualityKeep";
+import { CaptionFindings } from "@/features/captions/CaptionFindings";
+import { FindingsCard } from "@/shared/ui/FindingsCard";
+import { GalleryItemCaption } from "@/features/captions/GalleryItemCaption";
+import { FileRenameDialog } from "@/features/files/FileRenameDialog";
+import { InspectorComfySummary } from "@/features/viewer/InspectorComfySummary";
+import { InspectorFilmstrip } from "@/features/viewer/InspectorFilmstrip";
+import { useModelInfo } from "@/entities/asset/model/useModelInfo";
+import { modelKindLabel } from "@/entities/asset/model/modelKind";
+import { ModelFactRows, ModelMetadata, ModelSummary } from "@/features/viewer/ModelInfoPanel";
+import { QualityFindings } from "@/features/viewer/QualityFindings";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
-import { DeleteFilesDialog } from "./DeleteFilesDialog";
-import { TransferMediaDialog } from "./TransferMediaDialog";
-import { FrameCaptureBar } from "./FrameCaptureBar";
-import { CropOverlay } from "./CropOverlay";
-import { AdjustCanvas } from "./AdjustCanvas";
-import { MaskOverlay } from "./MaskOverlay";
-import { ImageEditPanel } from "./ImageEditPanel";
-import { ImageEditStage } from "./ImageEditStage";
-import { VideoEditPanel } from "./VideoEditPanel";
-import { AudioEditPanel } from "./AudioEditPanel";
-import { ZoomableImage } from "./ZoomableImage";
-import { IdeogramBoxOverlay } from "./IdeogramBoxOverlay";
-import { useEditorOptions } from "@/shared/preferences/editorPreferences";
+import { ComfyWorkflowDialog } from "@/features/comfy-workflow/ComfyWorkflowDialog";
+import { DeleteFilesDialog } from "@/features/files/DeleteFilesDialog";
+import { TransferMediaDialog } from "@/features/files/TransferMediaDialog";
+import { FrameCaptureBar } from "@/features/viewer/FrameCaptureBar";
+import { CropOverlay } from "@/entities/edit/ui/CropOverlay";
+import { AdjustCanvas } from "@/features/editing/AdjustCanvas";
+import { MaskOverlay } from "@/features/editing/MaskOverlay";
+import { ImageEditPanel } from "@/features/editing/image/ImageEditPanel";
+import { ImageEditStage } from "@/features/editing/image/ImageEditStage";
+import { VideoEditPanel } from "@/features/editing/video/VideoEditPanel";
+import { AudioEditPanel } from "@/features/editing/audio/AudioEditPanel";
+import { ZoomableImage } from "@/shared/zoom/ZoomableImage";
+import { IdeogramBoxOverlay } from "@/features/captions/IdeogramBoxOverlay";
+import { useEditorOptions } from "@/entities/preferences/editorPreferences";
 import {
   ideogramBoxes,
   updateIdeogramBox,
   type IdeogramBox,
   type IdeogramBoxBounds,
-} from "@/shared/lib/ideogramCaption";
-import { isJsonCaption } from "@/shared/lib/jsonCaption";
-import { useStagePaging } from "@/features/gallery/hooks/useStagePaging";
-import { AudioWaveform } from "./AudioWaveform";
-import { imageOriginalUrl } from "@/features/gallery/api/imageEdit";
-import { fillPreviewUrl } from "@/features/gallery/api/imageFill";
-import { videoOriginalUrl } from "@/features/gallery/api/videoEdit";
+} from "@/entities/caption/ideogramCaption";
+import { isJsonCaption } from "@/entities/caption/jsonCaption";
+import { useStagePaging } from "@/features/viewer/useStagePaging";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
+import { imageOriginalUrl } from "@/features/editing/image/api/imageEdit";
+import { fillPreviewUrl } from "@/features/editing/image/imageFill";
+import { videoOriginalUrl } from "@/features/editing/video/api/videoEdit";
 import { useMediaPlaybackProblem } from "@/shared/hooks/useMediaPlaybackProblem";
 import { canTranscodeAway } from "@/shared/lib/mediaProblems";
 import { MediaProblemNotice } from "@/shared/ui/MediaProblemNotice";
-import { evenTrunc } from "@/features/gallery/lib/videoEdit";
-import { applyRememberedSound, rememberSound } from "@/features/gallery/lib/videoSound";
-import { useVideoEditorLauncher } from "@/features/videoEditor/context/VideoEditorContext";
+import { evenTrunc } from "@/features/editing/video/videoEdit";
+import { applyRememberedSound, rememberSound } from "@/features/editing/video/videoSound";
+import { useVideoEditorLauncher } from "@/entities/project/VideoEditorContext";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNotify } from "@/shared/notifications/notifications";
 

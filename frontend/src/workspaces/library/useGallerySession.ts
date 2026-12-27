@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
-import { useGalleryView } from "@/features/gallery/hooks/useGalleryView";
-import { useGalleryOverlays } from "@/features/gallery/hooks/useGalleryOverlays";
+import { useGalleryView } from "@/entities/folder/useGalleryView";
+import { useGalleryOverlays } from "@/workspaces/library/useGalleryOverlays";
 import { useGalleryQuery } from "@/features/gallery/hooks/useGalleryQuery";
 import type { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
 import {
   applyFolderCaptionSave,
   applyFolderItemRename,
   type ListingPatch,
-} from "@/features/gallery/lib/folderItemPatch";
-import { isModel, jobEligibleItems, jobEligiblePaths } from "@/features/gallery/lib/itemKind";
-import { processModels } from "@/features/gallery/lib/models";
-import { searchRegexError } from "@/features/gallery/lib/query";
+} from "@/entities/asset/model/folderItemPatch";
+import { isModel, jobEligibleItems, jobEligiblePaths } from "@/entities/asset/model/itemKind";
+import { processModels } from "@/entities/asset/model/models";
+import { searchRegexError } from "@/entities/folder/query";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
-import { countResolvableIssues } from "@/features/gallery/lib/issues";
-import { instructionApplies, type InstructionKind } from "@/shared/api/folderInstructions";
+import { countResolvableIssues } from "@/entities/asset/model/issues";
+import { instructionApplies, type InstructionKind } from "@/entities/caption/folderInstructions";
 import type {
   CaptionSaveResponse,
   FolderResponse,
   GalleryItem,
   InstructionFileResponse,
 } from "@/shared/types";
-import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
+import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 type GallerySelection = ReturnType<typeof useGallerySelection>;

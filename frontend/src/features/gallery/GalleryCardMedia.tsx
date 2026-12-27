@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+import { galleryItemMediaUrl } from "@/entities/asset/model/thumbnail";
 import { useGalleryCardMedia } from "@/features/gallery/hooks/useGalleryCardMedia";
 import {
   iconAudioLines,
@@ -12,7 +12,7 @@ import {
 import type { GalleryItem } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
-import { AudioWaveform } from "./AudioWaveform";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
 
 const PREVIEW_PLAYBACK_RATE = 2;
 

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { VISION_MODEL_QUERY_KEY } from "@/features/automation/api/visionLlm";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
+import { VISION_MODEL_QUERY_KEY } from "@/entities/service/visionLlm";
+import { jobKeys } from "@/entities/operation/jobQueries";
 import { formatApiError } from "@/shared/api/http";
 import type { AppSettingKey, AppSettingsResponse, AppSettingsUpdate } from "@/shared/types";
-import { fetchAppSettings, saveAppSettings, settingsKeys } from "../api/settings";
-import { parseSetting, savedText, updatedKeys, withUpdate } from "../lib/settingsForm";
+import { fetchAppSettings, saveAppSettings, settingsKeys } from "./settings";
+import { parseSetting, savedText, updatedKeys, withUpdate } from "./settingsForm";
 
 const SAVE_KEY = ["save-app-settings"] as const;
 

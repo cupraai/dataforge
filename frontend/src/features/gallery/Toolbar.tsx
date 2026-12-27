@@ -4,7 +4,7 @@ import {
   PICTURE_SIZE_MAX,
   PICTURE_SIZE_MIN,
 } from "@/features/gallery/hooks/usePictureSize";
-import { DISPLAY_MODE_OPTIONS } from "@/features/gallery/lib/displayMode";
+import { DISPLAY_MODE_OPTIONS } from "@/entities/folder/displayMode";
 import {
   searchRegexError,
   type FileFilter,
@@ -15,7 +15,7 @@ import {
   type MediaTypeFilter,
   type RangeAxis,
   type SortOption,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { iconAsterisk, iconImage, iconSearch, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

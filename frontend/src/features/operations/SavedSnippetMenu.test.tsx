@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";
-import { appendSnippet } from "@/features/automation/lib/appendSnippet";
+import { appendSnippet } from "@/features/operations/appendSnippet";
 import { SavedSnippetMenu } from "./SavedSnippetMenu";
 
 let requestsTo: ReturnType<typeof installMockBackend>["requestsTo"];

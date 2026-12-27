@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { deleteFolder } from "@/features/folder/api/folders";
-import { FAVORITES_QUERY_KEY } from "@/features/folder/hooks/useFolderFavorites";
-import { forgetRecentFolder } from "@/features/folder/lib/folderPreferences";
+import { deleteFolder } from "@/entities/folder/api/folders";
+import { FAVORITES_QUERY_KEY } from "@/entities/folder/useFolderFavorites";
+import { forgetRecentFolder } from "@/entities/folder/folderPreferences";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import { trashName } from "@/shared/lib/platform";

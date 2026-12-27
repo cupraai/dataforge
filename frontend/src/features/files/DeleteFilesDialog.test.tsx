@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import * as foldersApi from "@/features/folder/api/folders";
+import * as foldersApi from "@/entities/folder/api/folders";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { DeleteFilesDialog } from "./DeleteFilesDialog";

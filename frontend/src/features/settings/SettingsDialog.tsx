@@ -1,11 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { GalleryCardOptions } from "@/features/gallery/lib/cardOptions";
+import type { GalleryCardOptions } from "@/entities/preferences/cardOptions";
 import { formatApiError } from "@/shared/api/http";
 import { VIDEO_KEYFRAME_COUNT } from "@/shared/constants";
 import { useTabList } from "@/shared/hooks/useTabList";
 import { iconPlug } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import type {
   AppSettingKey,
   AppSettingsResponse,
@@ -20,9 +20,9 @@ import { Icon } from "@/shared/ui/Icon";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { SegmentedControl } from "@/shared/ui/SegmentedControl";
 import { TabList } from "@/shared/ui/TabList";
-import { probeService } from "../api/settings";
-import { useAppSettings } from "../hooks/useAppSettings";
-import { savedText } from "../lib/settingsForm";
+import { probeService } from "@/entities/service/settings";
+import { useAppSettings } from "@/entities/service/useAppSettings";
+import { savedText } from "@/entities/service/settingsForm";
 import {
   findSettings,
   SETTINGS_SECTIONS,
@@ -30,7 +30,7 @@ import {
   type Page,
   type SettingHit,
   type SettingsPageTarget,
-} from "../lib/settingsSections";
+} from "@/entities/preferences/settingsSections";
 import { AboutSection } from "./AboutSection";
 import { ConnectionStatus, type ProbeState } from "./ConnectionStatus";
 import { DeleteAllJobsRow } from "./DeleteAllJobsRow";

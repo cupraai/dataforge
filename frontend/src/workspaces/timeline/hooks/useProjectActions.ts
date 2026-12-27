@@ -1,15 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { folderPathsEqual } from "@/features/folder/lib/folderPath";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
 import {
   openVideoProject,
   readVideoProjectVersion,
   saveVideoProject,
-} from "@/features/videoEditor/api/videoProjects";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import { VIDEO_PROJECTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoProjectList";
-import { notice, type EditorNotice } from "@/features/videoEditor/lib/editorNotice";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import { newId, type Project } from "@/features/videoEditor/lib/timeline";
+} from "@/entities/project/api/videoProjects";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import { VIDEO_PROJECTS_QUERY_KEY } from "@/entities/project/useVideoProjectList";
+import { notice, type EditorNotice } from "@/workspaces/timeline/lib/editorNotice";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import { newId, type Project } from "@/workspaces/timeline/lib/timeline";
 import { formatApiError } from "@/shared/api/http";
 import type { VideoProjectVersionSummary } from "@/shared/types";
 

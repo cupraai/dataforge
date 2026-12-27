@@ -1,9 +1,9 @@
 import { Fragment, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { fetchComfyEditorWorkflow } from "@/features/gallery/api/captions";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { ComfyWorkflowMap } from "@/features/gallery/components/ComfyWorkflowMap";
-import { useComfyWorkflowPrompts } from "@/features/gallery/hooks/useComfyWorkflowPrompts";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import { fetchComfyEditorWorkflow } from "@/entities/caption/api/captions";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { ComfyWorkflowMap } from "@/entities/comfy/ui/ComfyWorkflowMap";
+import { useComfyWorkflowPrompts } from "@/entities/comfy/useComfyWorkflowPrompts";
 import {
   branchPassInfo,
   outputHint,
@@ -11,8 +11,8 @@ import {
   PASS_NOT_RUN,
   passList,
   splitLora,
-} from "@/features/gallery/lib/comfyWorkflow";
-import { relatedParts } from "@/features/gallery/lib/workflowTrace";
+} from "@/entities/comfy/comfyWorkflow";
+import { relatedParts } from "@/entities/comfy/workflowTrace";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
@@ -24,7 +24,7 @@ import {
   iconWorkflow,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
-import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
+import { isJsonCaption, readableJson } from "@/entities/caption/jsonCaption";
 import { scrollBehavior } from "@/shared/lib/motion";
 import type {
   ComfyMatchProperty,
@@ -34,7 +34,7 @@ import type {
   ComfySharedSettings,
 } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
-import { CaptionEditor } from "@/shared/ui/CaptionEditor";
+import { CaptionEditor } from "@/entities/caption/ui/CaptionEditor";
 import { Dialog } from "@/shared/ui/Dialog";
 import { Icon } from "@/shared/ui/Icon";
 import { IconButton } from "@/shared/ui/IconButton";

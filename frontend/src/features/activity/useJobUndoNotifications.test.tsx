@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type * as JobsApi from "@/features/jobs/api/jobs";
-import { undoJob } from "@/features/jobs/api/jobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
+import type * as JobsApi from "@/entities/operation/api/jobs";
+import { undoJob } from "@/entities/operation/api/jobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import type { LiveJobs } from "@/entities/operation/jobsCache";
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import type { Job, NotificationRecord } from "@/shared/types";
 import { HOME_PATH, job } from "@/test/fixtures";
@@ -14,7 +14,7 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { useJobUndoNotifications } from "./useJobUndoNotifications";
 
-vi.mock("@/features/jobs/api/jobs", async (importOriginal) => ({
+vi.mock("@/entities/operation/api/jobs", async (importOriginal) => ({
   ...(await importOriginal<typeof JobsApi>()),
   undoJob: vi.fn<typeof undoJob>(),
 }));

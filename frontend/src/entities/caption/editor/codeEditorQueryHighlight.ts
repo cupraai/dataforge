@@ -6,7 +6,7 @@ import {
   type EditorView,
   type ViewUpdate,
 } from "@codemirror/view";
-import { findLiteralMatchRanges, findSearchMatchRanges } from "./searchMatchRanges";
+import { findLiteralMatchRanges, findSearchMatchRanges } from "@/shared/lib/searchMatchRanges";
 
 const matchMark = Decoration.mark({ class: "cm-query-match" });
 const issuePhraseMark = Decoration.mark({ class: "cm-query-match cm-issue-phrase" });

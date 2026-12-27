@@ -3,12 +3,12 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { placement } from "@/features/videoEditor/lib/composition";
-import { transformAt } from "@/features/videoEditor/lib/keyframes";
-import type { CanvasPoint } from "@/features/videoEditor/lib/pictureHit";
-import { dragPointer } from "@/features/videoEditor/lib/pointerDrag";
-import { useTitleBox } from "@/features/videoEditor/lib/titleBox";
-import type { Clip, Project } from "@/features/videoEditor/lib/timeline";
+import { placement } from "@/workspaces/timeline/lib/composition";
+import { transformAt } from "@/workspaces/timeline/lib/keyframes";
+import type { CanvasPoint } from "@/workspaces/timeline/lib/pictureHit";
+import { dragPointer } from "@/workspaces/timeline/lib/pointerDrag";
+import { useTitleBox } from "@/workspaces/timeline/lib/titleBox";
+import type { Clip, Project } from "@/workspaces/timeline/lib/timeline";
 import type { VideoProjectTitle } from "@/shared/types";
 
 /** Within this many screen pixels of the middle, a dragged picture snaps to it. */

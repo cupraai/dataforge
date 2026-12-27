@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { isAudio } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { isAudio } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { iconAudioLines } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import type { GalleryItem } from "@/shared/types";

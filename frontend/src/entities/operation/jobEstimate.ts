@@ -3,7 +3,7 @@ import {
   isActiveJobStatus,
   jobElapsedSeconds,
   parseJobTimestamp,
-} from "@/features/jobs/lib/jobs";
+} from "@/entities/operation/jobs";
 import type { Job, JobType } from "@/shared/types";
 
 /** Enough runs to steady the median without reaching back past a model or hardware change. */

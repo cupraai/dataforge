@@ -7,10 +7,10 @@ import {
   type Range,
 } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
-import { ideogramPartsField } from "@/shared/lib/codeEditorIdeogramParts";
-import { setBox, widgetHistory } from "@/shared/lib/codeEditorJsonEdits";
-import { values } from "@/shared/lib/codeEditorJsonTree";
-import { ideogramBoxColor, type IdeogramBoxBounds } from "@/shared/lib/ideogramCaption";
+import { ideogramPartsField } from "@/entities/caption/editor/codeEditorIdeogramParts";
+import { setBox, widgetHistory } from "@/entities/caption/editor/codeEditorJsonEdits";
+import { values } from "@/entities/caption/editor/codeEditorJsonTree";
+import { ideogramBoxColor, type IdeogramBoxBounds } from "@/entities/caption/ideogramCaption";
 
 // Widgets that stand in the text of an Ideogram caption, each beside the value it changes.
 

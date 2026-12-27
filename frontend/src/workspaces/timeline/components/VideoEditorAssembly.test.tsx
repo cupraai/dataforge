@@ -7,9 +7,9 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { chooseClip, clipsNamed, pressKey, seekTo } from "@/test/videoEditor";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import * as api from "@/entities/project/api/videoProjects";
 
-import { setEditorClipboard } from "@/features/videoEditor/lib/clipboardStore";
+import { setEditorClipboard } from "@/workspaces/timeline/lib/clipboardStore";
 import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 import type {
   listVideoProjectExports,
@@ -17,10 +17,10 @@ import type {
   probeVideoProjectSource,
   saveVideoProject,
   startVideoProject,
-} from "@/features/videoEditor/api/videoProjects";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+} from "@/entities/project/api/videoProjects";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => {
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

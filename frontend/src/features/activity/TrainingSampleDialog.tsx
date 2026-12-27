@@ -1,12 +1,12 @@
 import { IconButton } from "@/shared/ui/IconButton";
 import { useCallback, useEffect } from "react";
-import { optionalMediaUrl } from "@/features/gallery/api/media";
-import { ZoomableImage } from "@/features/gallery/components/ZoomableImage";
-import { isVideoName } from "@/features/gallery/lib/itemKind";
+import { optionalMediaUrl } from "@/entities/asset/api/media";
+import { ZoomableImage } from "@/shared/zoom/ZoomableImage";
+import { isVideoName } from "@/entities/asset/model/itemKind";
 import {
   schedulePrefetchDialogMedia,
   type DialogMediaPrefetchTarget,
-} from "@/features/gallery/lib/dialogMediaPrefetch";
+} from "@/entities/asset/dialogMediaPrefetch";
 import { iconChevronLeft, iconChevronRight, iconX } from "@/shared/icons";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { queueIndexAfter, queueStepFor } from "@/shared/lib/shortcuts";

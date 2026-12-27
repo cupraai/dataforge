@@ -1,4 +1,4 @@
-import { screenDeltaToSource, type Orientation, type Size } from "./crop";
+import { screenDeltaToSource, type Orientation, type Size } from "@/shared/geometry/crop";
 import { swapsAxes } from "./imageEdit";
 
 /** Brush strokes in EXIF-oriented original pixels, rasterized at Generate; undo pops a stroke. */

@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as captionsApi from "@/features/gallery/api/captions";
-import * as imageEditApi from "@/features/gallery/api/imageEdit";
+import * as captionsApi from "@/entities/caption/api/captions";
+import * as imageEditApi from "@/features/editing/image/api/imageEdit";
 import { pickSubfolder } from "@/test/folderPicker";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { stubImageElement } from "@/test/imageElement";

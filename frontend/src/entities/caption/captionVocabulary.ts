@@ -1,4 +1,4 @@
-import { mediaCaptions, tokenizeCaptionWords } from "@/features/gallery/lib/captionTokens";
+import { mediaCaptions, tokenizeCaptionWords } from "@/entities/caption/captionTokens";
 import type { GalleryItem } from "@/shared/types";
 
 export interface VocabularyEntry {

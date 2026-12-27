@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
-import {
-  folderKeys,
-  folderQueryOptions,
-  oweSubfolderRecount,
-} from "@/features/folder/lib/folderQuery";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import { folderKeys, folderQueryOptions, oweSubfolderRecount } from "@/entities/folder/folderQuery";
 import { useServerEvent } from "@/shared/events/serverEvents";
 import type { FolderResponse } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";

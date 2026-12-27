@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { FolderPicker } from "@/features/folder/components/FolderPicker";
-import type { MediaTransferMode } from "@/features/gallery/api/media";
+import { FolderPicker } from "@/features/files/FolderPicker";
+import type { MediaTransferMode } from "@/entities/asset/api/media";
 import { formatCount } from "@/shared/lib/format";
 import { DialogActions } from "@/shared/ui/Dialog";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";

@@ -1,4 +1,4 @@
-import { foldersMatch, isInsideFolder } from "@/features/folder/lib/folderPath";
+import { foldersMatch, isInsideFolder } from "@/shared/lib/folderPath";
 
 /** Drops hidden folders, except one holding the open folder; returns `folders` if none drop. */
 export function visibleFolders<T extends { path: string; hidden: boolean }>(

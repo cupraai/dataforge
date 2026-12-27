@@ -1,5 +1,5 @@
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
-import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
+import type { AutomationActions } from "@/entities/operation/automationActions";
+import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { iconFiles, iconFolderInput, iconPlay, iconStar, iconTrash2, iconX } from "@/shared/icons";
 import { formatCount } from "@/shared/lib/format";

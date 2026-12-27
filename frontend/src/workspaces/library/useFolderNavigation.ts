@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { buildBreadcrumbs } from "@/features/folder/lib/breadcrumbs";
+import { buildBreadcrumbs } from "@/entities/folder/breadcrumbs";
 import {
   entryKeyOf,
   folderOfLocation,
@@ -21,21 +21,21 @@ import {
   type FolderTabTarget,
   type HistoryMode,
   type ReviewQueueId,
-} from "@/features/folder/lib/folderHistory";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
-import { getCachedLastFolder, rememberOpenedFolder } from "@/features/folder/lib/folderPreferences";
+} from "@/entities/navigation/folderHistory";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import { getCachedLastFolder, rememberOpenedFolder } from "@/entities/folder/folderPreferences";
 import {
   folderKeys,
   folderQueryOptions,
   openFolderQuery,
   oweSubfolderRecount,
-} from "@/features/folder/lib/folderQuery";
+} from "@/entities/folder/folderQuery";
 import {
   forgetFolderScroll,
   recallFolderScroll,
   rememberFolderScroll,
-} from "@/features/folder/lib/folderScrollMemory";
+} from "@/entities/folder/folderScrollMemory";
 import { resolveFolderError, type FolderError } from "@/shared/api/http";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { getAppScrollElement } from "@/shared/lib/appScroll";

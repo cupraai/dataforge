@@ -1,8 +1,8 @@
-import type { JobStartContext } from "@/features/jobs/lib/jobMeta";
-import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
-import type { WorkflowActions } from "@/features/workflows/hooks/useWorkflowHost";
+import type { JobStartContext } from "@/entities/operation/jobMeta";
+import type { ReviewScope } from "@/entities/folder/reviewScope";
+import type { WorkflowActions } from "@/features/operations/workflows/useWorkflowHost";
 import type { Job, JobType } from "@/shared/types";
-import type { GalleryItemOpenOutcome } from "@/features/gallery/hooks/useGalleryItemDialog";
+import type { GalleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
 
 /** Folder automation state and handlers shared by the workspace actions and quick actions. */
 export interface AutomationActions {

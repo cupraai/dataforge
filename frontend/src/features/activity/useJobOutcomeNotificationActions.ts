@@ -1,17 +1,17 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
-import { fetchJobResults } from "@/features/jobs/api/jobs";
-import { failedCountFromStats, failedResultPaths } from "@/features/jobs/lib/jobFileResults";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import { fetchJobResults } from "@/entities/operation/api/jobs";
+import { failedCountFromStats, failedResultPaths } from "@/entities/operation/jobFileResults";
 import {
   jobReviewFollowUps,
   withFoundCounts,
   type CurrentJobActions,
-} from "@/features/jobs/lib/jobFollowUps";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
-import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
-import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
-import { VIDEO_EXPORTS_QUERY_KEY } from "@/features/videoEditor/hooks/useVideoExports";
+} from "@/features/activity/jobFollowUps";
+import { jobKeys } from "@/entities/operation/jobQueries";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
+import type { LiveJobs } from "@/entities/operation/jobsCache";
+import { VIDEO_EXPORTS_QUERY_KEY } from "@/entities/project/useVideoExports";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotificationActions, type ToastAction } from "@/shared/notifications/notifications";
 import type { Job, NotificationRecord, VideoProjectExportState } from "@/shared/types";

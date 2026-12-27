@@ -2,7 +2,7 @@ import {
   VIDEO_PROJECT_QUALITY_PRESETS,
   VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES,
 } from "@/shared/constants";
-import { fadeCurveLevel } from "@/shared/lib/audioEffects";
+import { fadeCurveLevel } from "@/entities/edit/audioEffects";
 import type { VideoProjectExportSettings, VideoProjectOrientation } from "@/shared/types";
 import {
   clipEnd,

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { iconCircleAlert, iconInfo, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { Icon } from "@/shared/ui/Icon";
-import type { ServiceState } from "@/features/automation/components/ServiceStatus";
+import type { ServiceState } from "@/features/operations/ServiceStatus";
 
 interface JobServiceLineProps {
   state: ServiceState;

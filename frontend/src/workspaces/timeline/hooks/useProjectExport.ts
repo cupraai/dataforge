@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
-import { startVideoProjectExport } from "@/features/videoEditor/api/videoProjects";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import { useVideoExports } from "@/features/videoEditor/hooks/useVideoExports";
+import { startVideoProjectExport } from "@/entities/project/api/videoProjects";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import { useVideoExports } from "@/entities/project/useVideoExports";
 import { formatApiError } from "@/shared/api/http";
 import type { VideoProjectExportSettings, VideoProjectExportSpan } from "@/shared/types";
 

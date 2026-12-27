@@ -1,5 +1,5 @@
-import { frameTargetStem } from "@/features/gallery/lib/frameCapture";
-import { FALLBACK_FPS } from "@/features/gallery/lib/frameGrid";
+import { frameTargetStem } from "@/entities/asset/frameCapture";
+import { FALLBACK_FPS } from "@/shared/geometry/frameGrid";
 
 export const FRAME_STEP_SECONDS = 1 / FALLBACK_FPS;
 

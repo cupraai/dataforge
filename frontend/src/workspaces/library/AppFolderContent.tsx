@@ -1,16 +1,16 @@
 import { useRef, type Ref } from "react";
-import { FolderErrorState } from "@/features/folder/components/FolderErrorState";
-import { FolderLoadingState } from "@/features/folder/components/FolderLoadingState";
-import { FolderNoteBanner } from "@/features/folder/components/FolderNoteBanner";
-import { FolderOverview } from "@/features/folder/components/FolderOverview";
-import type { FolderDropZone } from "@/features/folder/hooks/useFolderFileDrop";
-import { Gallery } from "@/features/gallery/components/Gallery";
-import { GalleryFileDropOverlay } from "@/features/gallery/components/GalleryFileDropOverlay";
-import { GalleryListHeader } from "@/features/gallery/components/GalleryListHeader";
+import { FolderErrorState } from "@/workspaces/library/FolderErrorState";
+import { FolderLoadingState } from "@/workspaces/library/FolderLoadingState";
+import { FolderNoteBanner } from "@/features/files/FolderNoteBanner";
+import { FolderOverview } from "@/workspaces/library/FolderOverview";
+import type { FolderDropZone } from "@/features/files/useFolderFileDrop";
+import { Gallery } from "@/features/gallery/Gallery";
+import { GalleryFileDropOverlay } from "@/features/files/GalleryFileDropOverlay";
+import { GalleryListHeader } from "@/features/gallery/GalleryListHeader";
 import { hasDurations } from "@/features/gallery/lib/listRowCells";
-import { GalleryShelf } from "@/features/gallery/components/GalleryShelf";
+import { GalleryShelf } from "@/features/gallery/GalleryShelf";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
-import type { FilterEmptyState } from "@/features/gallery/lib/filters";
+import type { FilterEmptyState } from "@/entities/folder/filters";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import type { FolderError } from "@/shared/api/http";
 import {
@@ -22,12 +22,12 @@ import {
 } from "@/shared/icons";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { formatCount } from "@/shared/lib/format";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderResponse, GalleryDisplayMode, GalleryItem, Subfolder } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
 import { Button } from "@/shared/ui/Button";
 import { EmptyState } from "@/shared/ui/EmptyState";
-import { useFolderEntrance } from "@/app/hooks/useFolderEntrance";
+import { useFolderEntrance } from "@/workspaces/library/useFolderEntrance";
 import { AppInitialLoading } from "./AppInitialLoading";
 
 type AppFolderContentProps = {

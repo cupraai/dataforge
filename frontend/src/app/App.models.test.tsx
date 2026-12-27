@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { HOME_PATH, homeFolder, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderApp } from "@/test/renderApp";
-import * as modelInfoApi from "@/features/gallery/api/modelInfo";
+import * as modelInfoApi from "@/entities/asset/api/modelInfo";
 import type { FolderResponse, ModelInfoResponse } from "@/shared/types";
 
-vi.mock("@/features/gallery/api/modelInfo", () => ({
+vi.mock("@/entities/asset/api/modelInfo", () => ({
   fetchModelInfo: vi.fn<typeof modelInfoApi.fetchModelInfo>(),
 }));
 

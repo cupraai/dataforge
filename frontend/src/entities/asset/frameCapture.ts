@@ -1,5 +1,5 @@
-import { importFiles } from "@/features/folder/api/files";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { importFiles } from "@/entities/folder/api/files";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import type { FileImportResponse, NotificationVariant } from "@/shared/types";
 
 type FrameNotice = { variant: NotificationVariant; message: string };

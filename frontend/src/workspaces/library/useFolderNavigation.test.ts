@@ -1,14 +1,14 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/folderContents";
-import { entryKeyOf, folderOfLocation } from "@/features/folder/lib/folderHistory";
-import * as folderPreferences from "@/features/folder/lib/folderPreferences";
-import { folderKeys } from "@/features/folder/lib/folderQuery";
+import * as api from "@/entities/folder/api/folderContents";
+import { entryKeyOf, folderOfLocation } from "@/entities/navigation/folderHistory";
+import * as folderPreferences from "@/entities/folder/folderPreferences";
+import { folderKeys } from "@/entities/folder/folderQuery";
 import {
   clearFolderScrollMemory,
   recallFolderScroll,
   rememberFolderScroll,
-} from "@/features/folder/lib/folderScrollMemory";
+} from "@/entities/folder/folderScrollMemory";
 import { ApiError, NetworkError } from "@/shared/api/http";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { HOME_PATH, homeFolder, vacationFolder, VACATION_PATH } from "@/test/fixtures";

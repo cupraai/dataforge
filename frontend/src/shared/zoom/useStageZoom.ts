@@ -18,11 +18,11 @@ import {
   zoomPercent,
   zoomToScale,
   type StageView,
-} from "@/features/gallery/lib/stageZoom";
-import { useZoomKeys } from "@/features/gallery/hooks/useZoomKeys";
+} from "@/shared/zoom/stageZoom";
+import { useZoomKeys } from "@/shared/zoom/useZoomKeys";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
-import type { Size } from "@/features/gallery/lib/crop";
+import type { Size } from "@/shared/geometry/crop";
 
 interface UseStageZoomOptions {
   stageRef: RefObject<HTMLElement | null>;

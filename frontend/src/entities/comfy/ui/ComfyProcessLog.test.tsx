@@ -1,11 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { useComfyProcessLogs } from "@/features/automation/hooks/useComfyProcessLogs";
+import { useComfyProcessLogs } from "@/entities/comfy/useComfyProcessLogs";
 import { job } from "@/test/fixtures";
 import { ComfyProcessLog } from "./ComfyProcessLog";
 
-vi.mock("@/features/automation/hooks/useComfyProcessLogs", () => ({
+vi.mock("@/entities/comfy/useComfyProcessLogs", () => ({
   useComfyProcessLogs: vi.fn<typeof useComfyProcessLogs>(),
 }));
 

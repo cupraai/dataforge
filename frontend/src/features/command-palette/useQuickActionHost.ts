@@ -1,24 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
-import {
-  useFolderFavorites,
-  useToggleFolderFavorite,
-} from "@/features/folder/hooks/useFolderFavorites";
-import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
-import { folderPathsEqual } from "@/features/folder/lib/folderPath";
-import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
-import type { SettleAllCandidatesActions } from "@/features/gallery/hooks/useSettleAllCandidates";
-import type { GallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
-import type { SidecarSweepActions } from "@/features/gallery/hooks/useSidecarSweep";
-import { readRecentFolderPaths } from "@/features/folder/lib/folderPreferences";
-import { fetchFolderRoots, openFolderInExplorer } from "@/features/folder/api/folders";
-import { useJobsActions } from "@/features/jobs/context/jobsActions";
+import type { AutomationActions } from "@/entities/operation/automationActions";
+import { useFolderFavorites, useToggleFolderFavorite } from "@/entities/folder/useFolderFavorites";
+import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
+import { folderPathsEqual } from "@/shared/lib/folderPath";
+import { visibleFolders } from "@/entities/folder/hiddenFolders";
+import type { SettleAllCandidatesActions } from "@/features/review/useSettleAllCandidates";
+import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
+import type { SidecarSweepActions } from "@/features/review/useSidecarSweep";
+import { readRecentFolderPaths } from "@/entities/folder/folderPreferences";
+import { fetchFolderRoots, openFolderInExplorer } from "@/entities/folder/api/folders";
+import { useJobsActions } from "@/entities/operation/jobsActions";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
-import { resolveTheme, setThemePreference, useThemePreference } from "@/shared/theme/theme";
-import type { SortOption } from "@/features/gallery/lib/query";
-import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
+import { resolveTheme, setThemePreference, useThemePreference } from "@/entities/preferences/theme";
+import type { SortOption } from "@/entities/folder/query";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
 import type { FolderResponse, GalleryDisplayMode } from "@/shared/types";
 import {
   buildCommandItems,
@@ -32,11 +29,11 @@ import {
   buildViewCommandItems,
   folderPathFromQuickActionId,
   folderQuickAction,
-} from "../lib/buildQuickActionItems";
-import type { FilterCommandOptions } from "../lib/buildQuickActionItems";
-import { readRecentActionIds } from "../lib/quickActionHistory";
-import { orderQuickActionItems, resolveRecentActions } from "../lib/quickActionResults";
-import type { QuickActionItem } from "../types";
+} from "./buildQuickActionItems";
+import type { FilterCommandOptions } from "./buildQuickActionItems";
+import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
+import { orderQuickActionItems, resolveRecentActions } from "./quickActionResults";
+import type { QuickActionItem } from "./types";
 import { useCommandShortcuts } from "./useCommandShortcuts";
 import { useQuickAction } from "./useQuickAction";
 

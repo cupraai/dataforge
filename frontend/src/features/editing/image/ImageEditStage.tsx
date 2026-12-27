@@ -1,16 +1,16 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { swapsAxes } from "@/features/gallery/lib/imageEdit";
+import { swapsAxes } from "@/features/editing/image/imageEdit";
 import { classNames } from "@/shared/lib/classNames";
-import { imageOriginalUrl } from "@/features/gallery/api/imageEdit";
-import { fillPreviewUrl } from "@/features/gallery/api/imageFill";
-import { useStageZoom } from "@/features/gallery/hooks/useStageZoom";
-import { AdjustCanvas } from "./AdjustCanvas";
-import { CropOverlay } from "./CropOverlay";
+import { imageOriginalUrl } from "@/features/editing/image/api/imageEdit";
+import { fillPreviewUrl } from "@/features/editing/image/imageFill";
+import { useStageZoom } from "@/shared/zoom/useStageZoom";
+import { AdjustCanvas } from "@/features/editing/AdjustCanvas";
+import { CropOverlay } from "@/entities/edit/ui/CropOverlay";
 import { FillOverlay } from "./FillOverlay";
-import { MaskOverlay } from "./MaskOverlay";
-import { ZoomBadge } from "./ZoomBadge";
-import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
-import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
+import { MaskOverlay } from "@/features/editing/MaskOverlay";
+import { ZoomBadge } from "@/shared/zoom/ZoomBadge";
+import type { AdjustedPicture } from "@/entities/edit/adjustedPicture";
+import type { ImageEdit } from "@/features/editing/image/useImageEdit";
 
 interface ImageEditStageProps {
   edit: ImageEdit;

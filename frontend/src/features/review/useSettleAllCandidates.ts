@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
-import { acceptCandidates, rejectCandidates } from "@/features/gallery/api/comfyCandidates";
-import { useKeepCandidateMetadata } from "@/features/gallery/hooks/useKeepCandidateMetadata";
+import { acceptCandidates, rejectCandidates } from "@/entities/comfy/comfyCandidates";
+import { useKeepCandidateMetadata } from "@/features/review/useKeepCandidateMetadata";
 import {
   settleAllCandidatesOutcome,
   type SettleAllCandidatesAction,
-} from "@/features/gallery/lib/settleAllCandidates";
+} from "@/features/review/settleAllCandidates";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { ComfyCandidateBatchResponse } from "@/shared/types";

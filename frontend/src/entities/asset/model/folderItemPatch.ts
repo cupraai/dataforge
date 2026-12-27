@@ -1,5 +1,5 @@
 import type { CaptionSaveResponse, GalleryItem } from "@/shared/types";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 
 /** A folder's listing or the Starred gallery's: anything that lists gallery items. */
 export interface ItemListing {

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { comfyLorasQueryOptions } from "@/features/automation/api/showcase";
+import { comfyLorasQueryOptions } from "@/entities/comfy/showcase";
 import { formatApiError } from "@/shared/api/http";
 import type { ComfyLora } from "@/shared/types";
 import type { SearchSelectOption } from "@/shared/ui/SearchSelect";

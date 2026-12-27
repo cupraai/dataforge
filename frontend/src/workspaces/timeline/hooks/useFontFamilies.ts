@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { listVideoProjectFonts } from "@/features/videoEditor/api/videoProjects";
+import { listVideoProjectFonts } from "@/entities/project/api/videoProjects";
 
 /** The installed families, read once per session: fonts are rarely installed mid-edit. */
 export function useFontFamilies() {

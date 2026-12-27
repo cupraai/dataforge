@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vite-plus/test";
-import * as api from "@/features/gallery/api/captions";
+import * as api from "@/entities/caption/api/captions";
 import { ApiError } from "@/shared/api/http";
 import { HOME_PATH } from "@/test/fixtures";
 import { advanceFakeClock } from "@/test/timers";

@@ -1,12 +1,12 @@
-import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
-import { chooseKeeper, type KeeperChoice } from "@/features/gallery/lib/duplicates";
-import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/issues";
+import { formatAspectRatio } from "@/entities/asset/model/aspectRatio";
+import { chooseKeeper, type KeeperChoice } from "@/entities/asset/model/duplicates";
+import { cleanFindings, flaggedCaptionPhrases } from "@/entities/asset/model/issues";
 import {
   isEditableAudio,
   isEditableImage,
   isEditableVideo,
   isWebp,
-} from "@/features/gallery/lib/itemKind";
+} from "@/entities/asset/model/itemKind";
 import { STAGING_DIR_NAME } from "@/shared/constants";
 import {
   formatCount,

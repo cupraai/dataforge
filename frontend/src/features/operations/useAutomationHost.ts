@@ -1,33 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BulkScopeKind } from "@/features/automation/lib/bulkScope";
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
+import type { BulkScopeKind } from "@/shared/lib/bulkScope";
+import type { AutomationActions } from "@/entities/operation/automationActions";
 import {
   loadAutomationSettings,
   type AutomationSettings,
-} from "@/features/automation/preferences/automationPreferences";
-import { jobEligibleItems } from "@/features/gallery/lib/itemKind";
-import type { JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
-import type { useFolderAutomation } from "@/features/automation/hooks/useFolderAutomation";
-import { useJobStartConfirmation } from "@/features/jobs/hooks/useJobStartConfirmation";
-import { useWorkflowHost } from "@/features/workflows/hooks/useWorkflowHost";
-import { jobStartBlock, type JobStartContext } from "@/features/jobs/lib/jobMeta";
-import { isActiveJobStatus, jobTypeLabel } from "@/features/jobs/lib/jobs";
-import { estimateSeconds, type JobEstimator } from "@/features/jobs/lib/jobEstimate";
-import { quickActionRunJobId } from "@/features/quickAction/lib/buildQuickActionItems";
-import { touchRecentAction } from "@/features/quickAction/lib/quickActionHistory";
+} from "@/entities/operation/automationPreferences";
+import { jobEligibleItems } from "@/entities/asset/model/itemKind";
+import type { JobSheetProps } from "@/features/operations/sheet/JobSheet";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import type { ReviewScope } from "@/entities/folder/reviewScope";
+import type { useFolderAutomation } from "@/features/operations/useFolderAutomation";
+import { useJobStartConfirmation } from "@/features/operations/useJobStartConfirmation";
+import { useWorkflowHost } from "@/features/operations/workflows/useWorkflowHost";
+import { jobStartBlock, type JobStartContext } from "@/entities/operation/jobMeta";
+import { isActiveJobStatus, jobTypeLabel } from "@/entities/operation/jobs";
+import { estimateSeconds, type JobEstimator } from "@/entities/operation/jobEstimate";
+import { quickActionRunJobId } from "@/features/command-palette/buildQuickActionItems";
+import { touchRecentAction } from "@/entities/preferences/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
-import type { JobStartBody } from "@/shared/api/jobStartBodies";
+import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
-import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
-import type { GalleryItemOpenOutcome } from "@/features/gallery/hooks/useGalleryItemDialog";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
+import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import type { GalleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
 
 type FolderAutomation = ReturnType<typeof useFolderAutomation>;
 

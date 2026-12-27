@@ -13,7 +13,7 @@ import type {
   ItemFilter,
   MediaTypeFilter,
   SortOption,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import type { CardBadgeMode, GalleryDisplayMode, GalleryItem } from "@/shared/types";
 import { Toolbar } from "./Toolbar";
 

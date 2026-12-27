@@ -8,19 +8,19 @@ import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { stubImageElement } from "@/test/imageElement";
 import type { CaptionSaveResponse, ImageEditResponse } from "@/shared/types";
-import type * as imageEditApi from "@/features/gallery/api/imageEdit";
-import type * as imageFillApi from "@/features/gallery/api/imageFill";
-import { applyImageEdit, fetchImageEditState } from "@/features/gallery/api/imageEdit";
+import type * as imageEditApi from "@/features/editing/image/api/imageEdit";
+import type * as imageFillApi from "@/features/editing/image/imageFill";
+import { applyImageEdit, fetchImageEditState } from "@/features/editing/image/api/imageEdit";
 import {
   cancelFillOperation,
   discardFillResult,
   fetchFillOperation,
   fetchFillPresets,
   startImageFill,
-} from "@/features/gallery/api/imageFill";
-import { rasterizeFillMask } from "@/features/gallery/lib/fillMask";
-import type * as fillMaskLib from "@/features/gallery/lib/fillMask";
-import { FILL_POLL_INTERVAL_MS } from "@/features/gallery/hooks/useImageFill";
+} from "@/features/editing/image/imageFill";
+import { rasterizeFillMask } from "@/features/editing/image/fillMask";
+import type * as fillMaskLib from "@/features/editing/image/fillMask";
+import { FILL_POLL_INTERVAL_MS } from "@/features/editing/image/useImageFill";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 
 vi.mock("@/shared/lib/defer", () => ({
@@ -30,13 +30,13 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/imageEdit", async (importOriginal) => ({
+vi.mock("@/features/editing/image/api/imageEdit", async (importOriginal) => ({
   ...(await importOriginal<typeof imageEditApi>()),
   fetchImageEditState: vi.fn<typeof fetchImageEditState>(),
   applyImageEdit: vi.fn<typeof applyImageEdit>(),
 }));
 
-vi.mock("@/features/gallery/api/imageFill", async (importOriginal) => ({
+vi.mock("@/features/editing/image/imageFill", async (importOriginal) => ({
   ...(await importOriginal<typeof imageFillApi>()),
   fetchFillPresets: vi.fn<typeof fetchFillPresets>(),
   startImageFill: vi.fn<typeof startImageFill>(),
@@ -45,7 +45,7 @@ vi.mock("@/features/gallery/api/imageFill", async (importOriginal) => ({
   discardFillResult: vi.fn<typeof discardFillResult>(),
 }));
 
-vi.mock("@/features/gallery/lib/fillMask", async (importOriginal) => ({
+vi.mock("@/features/editing/image/fillMask", async (importOriginal) => ({
   ...(await importOriginal<typeof fillMaskLib>()),
   rasterizeFillMask: vi.fn<typeof rasterizeFillMask>(),
 }));

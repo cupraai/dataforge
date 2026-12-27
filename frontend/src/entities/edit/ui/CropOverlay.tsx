@@ -7,7 +7,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { exactAspectRatioLabel } from "@/features/gallery/lib/aspectRatio";
+import { exactAspectRatioLabel } from "@/entities/asset/model/aspectRatio";
 import {
   CROP_HANDLE_NAMES,
   CROP_HANDLES,
@@ -21,9 +21,9 @@ import {
   type CropHandle,
   type CropRect,
   type Orientation,
-} from "@/features/gallery/lib/crop";
-import { usePaintedBox } from "@/features/gallery/hooks/usePaintedBox";
-import { arrowDelta, useRectDrag } from "@/features/gallery/hooks/useRectDrag";
+} from "@/shared/geometry/crop";
+import { usePaintedBox } from "@/shared/hooks/usePaintedBox";
+import { arrowDelta, useRectDrag } from "@/entities/edit/useRectDrag";
 import { classNames } from "@/shared/lib/classNames";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 

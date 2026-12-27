@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import type { SettingsPageTarget } from "../lib/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
 import { SettingsDialog } from "./SettingsDialog";
 
 let backend: ReturnType<typeof installMockBackend>;

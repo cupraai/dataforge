@@ -1,6 +1,6 @@
 import type { Ref } from "react";
-import { percent } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import { percent } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { iconAlignCenter, iconAlignLeft, iconAlignRight } from "@/shared/icons";
 import type { VideoProjectTitle } from "@/shared/types";
 import { TextArea } from "@/shared/ui/Field";

@@ -4,14 +4,14 @@ import {
   fetchFolderFavorites,
   removeFolderFavorite,
   reorderFolderFavorites,
-} from "@/features/folder/api/folders";
+} from "@/entities/folder/api/folders";
 import {
   cacheFolderFavorites,
   optimisticallyAddFavorite,
   optimisticallyRemoveFavorite,
   readCachedFolderFavorites,
-} from "@/features/folder/lib/folderFavorites";
-import { folderPathsEqual, normalizeFolderPath } from "@/features/folder/lib/folderPath";
+} from "@/entities/folder/folderFavorites";
+import { folderPathsEqual, normalizeFolderPath } from "@/shared/lib/folderPath";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";
 import type { FolderFavorite } from "@/shared/types";
 

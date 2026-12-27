@@ -1,13 +1,13 @@
-import { captionLength } from "@/features/gallery/lib/captionLength";
-import { aspectRatioLabel } from "./aspectRatio";
-import { isResolvableIssueItem } from "./issues";
-import { isDuplicateItem } from "./duplicates";
-import { hasQualityFindings } from "./quality";
-import { isCandidateItem } from "./candidateReview";
-import { isUncaptionedItem } from "./reviewJump";
-import { isStarred } from "@/features/starred/lib/starPatch";
-import { isAudio, isMotion, isVideo } from "@/features/gallery/lib/itemKind";
-import { SEARCH_REGEX_FLAGS, compileSearchRegex } from "@/features/gallery/lib/regexSearch";
+import { captionLength } from "@/entities/asset/model/captionLength";
+import { aspectRatioLabel } from "@/entities/asset/model/aspectRatio";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isDuplicateItem } from "@/entities/asset/model/duplicates";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
+import { isCandidateItem } from "@/entities/asset/model/candidateReview";
+import { isUncaptionedItem } from "@/entities/asset/reviewJump";
+import { isStarred } from "@/entities/asset/model/starPatch";
+import { isAudio, isMotion, isVideo } from "@/entities/asset/model/itemKind";
+import { SEARCH_REGEX_FLAGS, compileSearchRegex } from "@/shared/lib/regexSearch";
 import { DEFAULT_GALLERY_SORT } from "@/shared/constants";
 import { durationSeconds } from "@/shared/lib/format";
 import type {

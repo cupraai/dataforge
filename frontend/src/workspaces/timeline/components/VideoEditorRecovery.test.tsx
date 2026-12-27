@@ -5,7 +5,7 @@ import type { VideoProjectDocument, VideoProjectSourceInfo } from "@/shared/type
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import * as api from "@/entities/project/api/videoProjects";
 import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 import type {
   listVideoProjectExports,
@@ -18,9 +18,9 @@ import type {
   saveVideoProject,
   saveVideoProjectVersion,
   startVideoProject,
-} from "@/features/videoEditor/api/videoProjects";
+} from "@/entities/project/api/videoProjects";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => {
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,

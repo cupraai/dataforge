@@ -1,4 +1,4 @@
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
 
 const unsubscribe = () => () => undefined;
 

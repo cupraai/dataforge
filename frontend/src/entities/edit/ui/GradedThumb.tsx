@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
+import type { ColorSample } from "@/entities/edit/useColorSample";
 import type { ColorTransform } from "@/shared/ui/ColorGraph";
 
 /** A few usual tones, shown until the picture itself has been sampled. */

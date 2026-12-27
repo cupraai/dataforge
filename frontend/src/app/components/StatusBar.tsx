@@ -4,20 +4,20 @@ import {
   fetchVisionLlmInfo,
   VISION_MODEL_QUERY_KEY,
   visionModelLabel,
-} from "@/features/automation/api/visionLlm";
-import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/features/automation/hooks/useSystemSpecs";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
+} from "@/entities/service/visionLlm";
+import { REFRESH_INTERVAL_MS, useSystemSpecs } from "@/entities/service/useSystemSpecs";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
 import {
   levelClass,
   memoryPercent,
   temperatureLevel,
   usageLevel,
   type UsageLevel,
-} from "@/features/automation/lib/systemLevels";
-import { useJobs, type ActivityTab } from "@/features/jobs/context/JobsContext";
-import { externalJobProgressPercent } from "@/features/jobs/lib/externalJobs";
-import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/features/jobs/lib/jobs";
-import type { SettingsPageTarget } from "@/features/settings/lib/settingsSections";
+} from "@/entities/service/systemLevels";
+import { useJobs, type ActivityTab } from "@/entities/operation/JobsContext";
+import { externalJobProgressPercent } from "@/entities/operation/externalJobs";
+import { isActiveJobStatus, jobTypeLabel, progressPercent } from "@/entities/operation/jobs";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconLoader2 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

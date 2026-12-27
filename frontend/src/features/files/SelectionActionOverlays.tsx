@@ -1,9 +1,9 @@
-import type { MediaTransferMode } from "@/features/gallery/api/media";
-import type { MediaTransferPrompt } from "@/features/gallery/hooks/useMediaTransfer";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
-import { FileImportOverwriteDialog } from "@/features/folder/components/FileImportOverwriteDialog";
-import { DeleteFilesDialog } from "@/features/gallery/components/DeleteFilesDialog";
-import { TransferMediaDialog } from "@/features/gallery/components/TransferMediaDialog";
+import type { MediaTransferMode } from "@/entities/asset/api/media";
+import type { MediaTransferPrompt } from "@/features/files/useMediaTransfer";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
+import { FileImportOverwriteDialog } from "@/features/files/FileImportOverwriteDialog";
+import { DeleteFilesDialog } from "@/features/files/DeleteFilesDialog";
+import { TransferMediaDialog } from "@/features/files/TransferMediaDialog";
 
 export interface SelectionActionOverlaysProps {
   currentFolder: string | undefined;

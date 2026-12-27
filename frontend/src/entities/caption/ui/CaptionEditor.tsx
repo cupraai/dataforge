@@ -3,23 +3,26 @@ import { useCallback, useMemo, type Ref } from "react";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { SaveState } from "@/shared/hooks/useDebouncedSave";
 import { classNames } from "@/shared/lib/classNames";
-import type { VocabularyEntry } from "@/features/gallery/lib/captionVocabulary";
-import { leaveModEnterToHost } from "@/shared/lib/codeEditorCommitKey";
-import { vocabularyCompletion } from "@/shared/lib/codeEditorCompletion";
-import { ideogramCompletion } from "@/shared/lib/codeEditorIdeogram";
+import type { VocabularyEntry } from "@/entities/caption/captionVocabulary";
+import { leaveModEnterToHost } from "@/entities/caption/editor/codeEditorCommitKey";
+import { vocabularyCompletion } from "@/entities/caption/editor/codeEditorCompletion";
+import { ideogramCompletion } from "@/entities/caption/editor/codeEditorIdeogram";
 import {
   captionWidgets,
   reportElementAtCursor,
   type CaptionWidgetHandlers,
-} from "@/shared/lib/codeEditorJsonWidgets";
-import { editsAsIdeogram } from "@/shared/lib/ideogramCaption";
+} from "@/entities/caption/editor/codeEditorJsonWidgets";
+import { editsAsIdeogram } from "@/entities/caption/ideogramCaption";
 import {
   literalMatchHighlight,
   placeholderTokenHighlight,
   queryMatchHighlight,
-} from "@/shared/lib/codeEditorQueryHighlight";
-import { useEditorOptions } from "@/shared/preferences/editorPreferences";
-import { CodeMirrorEditor, type CodeMirrorEditorProps } from "./CodeMirrorEditor";
+} from "@/entities/caption/editor/codeEditorQueryHighlight";
+import { useEditorOptions } from "@/entities/preferences/editorPreferences";
+import {
+  CodeMirrorEditor,
+  type CodeMirrorEditorProps,
+} from "@/entities/caption/editor/CodeMirrorEditor";
 
 export type CaptionEditorProps = Omit<
   CodeMirrorEditorProps,

@@ -1,12 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
-import { galleryLayoutFor } from "@/features/gallery/lib/layout";
+import { galleryLayoutFor } from "@/entities/folder/layout";
 import type { GalleryScrollHandle } from "@/features/gallery/lib/galleryScrollHandle";
 import { useGalleryVisiblePrefetch } from "@/features/gallery/lib/visiblePrefetch";
 import { useGalleryBackToTop } from "@/features/gallery/hooks/useGalleryBackToTop";
 import { useGalleryScrollMargin } from "@/features/gallery/hooks/useGalleryScrollMargin";
 import { useInspectedCardAnchor } from "@/features/gallery/hooks/useInspectedCardAnchor";
-import { useGallerySelectionContext } from "@/features/gallery/context/GallerySelectionContext";
+import { useGallerySelectionContext } from "@/features/gallery/GallerySelectionContext";
 import type { GalleryItem } from "@/shared/types";
 import { GalleryBackToTop } from "./GalleryBackToTop";
 import { hasDurations } from "@/features/gallery/lib/listRowCells";

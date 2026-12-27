@@ -1,6 +1,6 @@
-import type { AutomationActions } from "@/features/automation/lib/automationActions";
-import { reviewScopeSuffix } from "@/features/gallery/lib/reviewScope";
-import { isActiveJobStatus } from "@/features/jobs/lib/jobs";
+import type { AutomationActions } from "@/entities/operation/automationActions";
+import { reviewScopeSuffix } from "@/entities/folder/reviewScope";
+import { isActiveJobStatus } from "@/entities/operation/jobs";
 import {
   iconOctagonAlert,
   iconCopyCheck,

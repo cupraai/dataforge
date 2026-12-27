@@ -5,17 +5,17 @@ import {
   applyVideoEdit,
   fetchVideoAutoAdjust,
   fetchVideoEditState,
-} from "@/features/gallery/api/videoEdit";
+} from "@/features/editing/video/api/videoEdit";
 import { useVideoEdit, type UseVideoEditOptions } from "./useVideoEdit";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
 import { HOME_PATH } from "@/test/fixtures";
 import type { VideoEditResponse, VideoEditStateResponse } from "@/shared/types";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
-import type { cancelVideoEdit, revertVideoEdit } from "@/features/gallery/api/videoEdit";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import type { cancelVideoEdit, revertVideoEdit } from "@/features/editing/video/api/videoEdit";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/videoEdit", () => ({
+vi.mock("@/features/editing/video/api/videoEdit", () => ({
   videoOriginalUrl: (path: string) => `/api/media?path=${path}&original=1`,
   fetchVideoEditState: vi.fn<typeof fetchVideoEditState>(),
   fetchVideoAutoAdjust: vi.fn<typeof fetchVideoAutoAdjust>(),

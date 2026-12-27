@@ -1,7 +1,7 @@
 import { act, renderHook, screen } from "@testing-library/react";
 import type { DragEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/files";
+import * as api from "@/entities/folder/api/files";
 import type { FileImportPreviewResponse } from "@/shared/types";
 import { AppProviders } from "@/test/AppProviders";
 import { useFolderFileDrop } from "./useFolderFileDrop";

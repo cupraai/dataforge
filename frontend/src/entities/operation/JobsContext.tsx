@@ -10,23 +10,23 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { startAutomationJob } from "@/features/automation/api/jobs";
-import type { JobStartBody } from "@/shared/api/jobStartBodies";
-import { runWorkflow as runWorkflowRequest } from "@/features/workflows/api/workflows";
+import { startAutomationJob } from "@/entities/operation/api/startJob";
+import type { JobStartBody } from "@/entities/operation/api/jobStartBodies";
+import { runWorkflow as runWorkflowRequest } from "@/entities/operation/api/workflows";
 import {
   cancelJob,
   deleteJob,
   fetchJobs,
   fetchLatestFolderJob,
   resumeWorkflow as resumeWorkflowRequest,
-} from "@/features/jobs/api/jobs";
-import { stopExternalJob as stopExternalJobRequest } from "@/features/jobs/api/externalJobs";
+} from "@/entities/operation/api/jobs";
+import { stopExternalJob as stopExternalJobRequest } from "@/entities/operation/api/externalJobs";
 import { useServerEvent, useStreamConnected } from "@/shared/events/serverEvents";
 import { formatApiError } from "@/shared/api/http";
 import {
   FOLDER_INSTRUCTIONS_KEY,
   INSTRUCTION_READING_JOB_TYPES,
-} from "@/shared/hooks/useFolderInstructions";
+} from "@/entities/caption/useFolderInstructions";
 import { useNotify } from "@/shared/notifications/notifications";
 import { mergedRead } from "@/shared/query/queryClient";
 import type {
@@ -36,7 +36,7 @@ import type {
   JobType,
   VideoProjectExportState,
 } from "@/shared/types";
-import { useVideoExports } from "@/features/videoEditor/hooks/useVideoExports";
+import { useVideoExports } from "@/entities/project/useVideoExports";
 import {
   isActiveJobStatus,
   isTerminalJobStatus,
@@ -45,7 +45,7 @@ import {
   queuedFolderJobs,
   runningJobCount,
   selectFolderJob,
-} from "@/features/jobs/lib/jobs";
+} from "@/entities/operation/jobs";
 import {
   isUnseenJob,
   JOBS_SEEN_AT_KEY,
@@ -53,10 +53,10 @@ import {
   parseJobsSeenAt,
   readJobsSeenAt,
   writeJobsSeenAt,
-} from "@/features/jobs/lib/jobSeen";
-import { jobKeys, removeOptimistically } from "@/features/jobs/lib/jobQueries";
-import { externalJobsQueryOptions, NO_EXTERNAL_JOBS } from "@/features/jobs/lib/externalJobsQuery";
-import { externalJobKey } from "@/features/jobs/lib/externalJobs";
+} from "@/entities/operation/jobSeen";
+import { jobKeys, removeOptimistically } from "@/entities/operation/jobQueries";
+import { externalJobsQueryOptions, NO_EXTERNAL_JOBS } from "@/entities/operation/externalJobsQuery";
+import { externalJobKey } from "@/entities/operation/externalJobs";
 import {
   EMPTY_LIVE_JOBS,
   mergeJobsListing,
@@ -64,7 +64,7 @@ import {
   removeJobs,
   upsertByRevision,
   type LiveJobs,
-} from "@/features/jobs/lib/jobsCache";
+} from "@/entities/operation/jobsCache";
 import { JobsActionsContext, type ActivityTab, type JobsActionsContextValue } from "./jobsActions";
 
 export type { ActivityTab };

@@ -12,7 +12,7 @@ vi.mock("@uiw/react-codemirror", async () => {
   return { default: MockCodeMirror };
 });
 
-vi.mock("@/shared/lib/codeEditorTheme", () => ({
+vi.mock("@/entities/caption/editor/codeEditorTheme", () => ({
   getCodeEditorHighlightExtension: () => [],
 }));
 
@@ -61,16 +61,16 @@ vi.mock("@codemirror/state", () => ({
 }));
 
 // The widgets of a JSON caption need the real editor; their own tests bring it back.
-vi.mock("@/shared/lib/codeEditorIdeogramParts", () => ({
+vi.mock("@/entities/caption/editor/codeEditorIdeogramParts", () => ({
   captionNotePosition: () => 0,
   ideogramPartsOf: () => ({ elements: [], colors: [], palettes: [], choices: [], list: null }),
 }));
 
-vi.mock("@/shared/lib/codeEditorJsonEdits", () => ({
+vi.mock("@/entities/caption/editor/codeEditorJsonEdits", () => ({
   NEW_BOX: { top: 350, left: 350, bottom: 650, right: 650 },
 }));
 
-vi.mock("@/shared/lib/codeEditorJsonWidgets", () => ({
+vi.mock("@/entities/caption/editor/codeEditorJsonWidgets", () => ({
   captionWidgets: () => [],
   reportElementAtCursor: () => [],
 }));

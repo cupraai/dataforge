@@ -5,11 +5,11 @@ import {
   cropWithPixelSide,
   type CropRect,
   type Size,
-} from "@/features/gallery/lib/crop";
-import { SCALE_PRESETS } from "@/features/gallery/lib/editSpec";
-import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/gallery/lib/videoEdit";
-import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/features/gallery/lib/mask";
-import type { MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
+} from "@/shared/geometry/crop";
+import { SCALE_PRESETS } from "@/shared/geometry/editSpec";
+import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/editing/video/videoEdit";
+import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/entities/edit/mask";
+import type { MaskRegionControls } from "@/entities/edit/useMaskRegions";
 import {
   iconFlipHorizontal,
   iconFlipVertical,

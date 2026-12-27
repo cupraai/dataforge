@@ -1,6 +1,6 @@
-import type { KeeperChoice } from "@/features/gallery/lib/duplicates";
-import { isVideo } from "@/features/gallery/lib/itemKind";
-import { galleryItemMediaUrl } from "@/features/gallery/lib/thumbnail";
+import type { KeeperChoice } from "@/entities/asset/model/duplicates";
+import { isVideo } from "@/entities/asset/model/itemKind";
+import { galleryItemMediaUrl } from "@/entities/asset/model/thumbnail";
 import { classNames } from "@/shared/lib/classNames";
 import { formatDimensions, formatFileSize } from "@/shared/lib/format";
 import type { GalleryItem } from "@/shared/types";

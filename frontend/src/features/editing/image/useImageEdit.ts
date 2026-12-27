@@ -4,7 +4,7 @@ import {
   fetchImageAutoAdjust,
   fetchImageEditState,
   revertImageEdit,
-} from "@/features/gallery/api/imageEdit";
+} from "@/features/editing/image/api/imageEdit";
 import {
   IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
@@ -12,10 +12,10 @@ import {
   cropAspectRatio,
   type CropRect,
   type Orientation,
-} from "@/features/gallery/lib/crop";
-import { useColorAdjust, type ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
-import { useImageFill, type ImageFillControls } from "@/features/gallery/hooks/useImageFill";
-import { useMaskRegions, type MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
+} from "@/shared/geometry/crop";
+import { useColorAdjust, type ColorAdjustControls } from "@/entities/edit/useColorAdjust";
+import { useImageFill, type ImageFillControls } from "@/features/editing/image/useImageFill";
+import { useMaskRegions, type MaskRegionControls } from "@/entities/edit/useMaskRegions";
 import {
   draftFromSpec,
   emptyDraft,
@@ -27,10 +27,10 @@ import {
   swapsAxes,
   toImageEditSpec,
   type ImageEditDraft,
-} from "@/features/gallery/lib/imageEdit";
-import { useEditRun } from "@/features/gallery/hooks/useEditRun";
-import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
-import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
+} from "@/features/editing/image/imageEdit";
+import { useEditRun } from "@/features/editing/useEditRun";
+import { useEditDraftSetters } from "@/features/editing/useEditDraftSetters";
+import { useDraftHistory } from "@/features/editing/useDraftHistory";
 import type { GalleryItem, StyleEffect, ImageEditSpec, ImageFill, SizeFit } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";

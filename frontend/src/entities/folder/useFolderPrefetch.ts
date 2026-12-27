@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { prefetchFolder } from "@/features/folder/lib/folderQuery";
+import { prefetchFolder } from "@/entities/folder/folderQuery";
 
 /** Long enough that sweeping the pointer across a grid of folders lists none of them. */
 export const PREFETCH_INTENT_MS = 150;

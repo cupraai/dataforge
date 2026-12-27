@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { folderKey } from "@/features/folder/lib/folderPath";
-import { DEFAULT_DISPLAY_MODE } from "@/features/gallery/lib/displayMode";
-import { DEFAULT_SORT, type SortOption } from "@/features/gallery/lib/query";
+import { folderKey } from "@/shared/lib/folderPath";
+import { DEFAULT_DISPLAY_MODE } from "@/entities/folder/displayMode";
+import { DEFAULT_SORT, type SortOption } from "@/entities/folder/query";
 import {
   NO_GALLERY_FILTERS,
   fetchGalleryView,
@@ -10,7 +10,7 @@ import {
   updateGalleryView,
   type GalleryFilters,
   type GalleryView,
-} from "@/features/gallery/preferences/galleryDisplayPreferences";
+} from "@/entities/folder/galleryDisplayPreferences";
 import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY } from "@/shared/constants";
 import type { GalleryDisplayMode } from "@/shared/types";
 import { mirroredPreference } from "@/shared/query/refreshPolicies";

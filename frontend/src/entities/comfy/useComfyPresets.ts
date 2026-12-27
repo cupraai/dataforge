@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   comfyPresetsQueryOptions,
   refreshComfyPresets,
-} from "@/features/automation/lib/automationQueries";
+} from "@/entities/service/automationQueries";
 import { useOptionalServerEvent } from "@/shared/events/serverEvents";
 import type { ComfyPresetSummary } from "@/shared/types";
 

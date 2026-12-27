@@ -1,8 +1,8 @@
-import { isEqAnimated } from "@/features/videoEditor/lib/clipTabs";
-import { eqCurve, eqPosition } from "@/features/videoEditor/lib/eqCurve";
-import { effectsAt, timeOnClip } from "@/features/videoEditor/lib/keyframes";
-import { decibels, highCut, lowCut, strength } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import { isEqAnimated } from "@/workspaces/timeline/lib/clipTabs";
+import { eqCurve, eqPosition } from "@/entities/edit/eqCurve";
+import { effectsAt, timeOnClip } from "@/workspaces/timeline/lib/keyframes";
+import { decibels, highCut, lowCut, strength } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import {
   AUDIO_EQ_MAX_DB,
   AUDIO_HIGH_CUT_MAX_HZ,
@@ -15,7 +15,7 @@ import {
   isEqIdentity,
   lowCutFromDial,
   RESTING_EFFECTS,
-} from "@/shared/lib/audioEffects";
+} from "@/entities/edit/audioEffects";
 import type { AudioEffects } from "@/shared/types";
 import { Hint, InspectorSlider, ResetSection, Section, type ClipEdit } from "./InspectorParts";
 import { KeyedSlider } from "./KeyframeControls";

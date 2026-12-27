@@ -1,9 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/gallery/api/captions";
+import * as api from "@/entities/caption/api/captions";
 import { installMockBackend } from "@/test/mockBackend";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import type { ComfyOutputBranch, ComfyWorkflowPromptsResponse } from "@/shared/types";
 import { ComfyWorkflowDialog } from "./ComfyWorkflowDialog";
 import { renderWithQueryClient } from "@/test/queryClient";

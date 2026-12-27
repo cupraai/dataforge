@@ -15,7 +15,7 @@ import {
   updateClips,
 } from "./assembly";
 import { type Clip, type Project } from "./timeline";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 
 function info(name: string, patch: Partial<VideoProjectSourceInfo> = {}): VideoProjectSourceInfo {
   return {

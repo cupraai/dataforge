@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react";
-import type { AudioEdit } from "@/features/gallery/hooks/useAudioEdit";
-import { AUDIO_LEVELS, AUDIO_TRIM_STEP, formatPitch } from "@/features/gallery/lib/audioEdit";
+import type { AudioEdit } from "@/features/editing/audio/useAudioEdit";
+import { AUDIO_LEVELS, AUDIO_TRIM_STEP, formatPitch } from "@/features/editing/audio/audioEdit";
 import {
   MIN_TRIM_SECONDS,
   TRIM_LENGTH_PRESETS,
   formatVolume,
   hasTrimLength,
   trimForLength,
-} from "@/features/gallery/lib/videoEdit";
+} from "@/features/editing/video/videoEdit";
 import { formatDurationPrecise } from "@/shared/lib/format";
 import {
   AUDIO_EQ_MAX_DB,
@@ -35,7 +35,7 @@ import {
   highCutFromDial,
   isEqIdentity,
   lowCutFromDial,
-} from "@/shared/lib/audioEffects";
+} from "@/entities/edit/audioEffects";
 import { Button } from "@/shared/ui/Button";
 import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
@@ -47,10 +47,14 @@ import {
   OutputNote,
   OutputSummary,
   SpeedControls,
-} from "./EditPanelParts";
-import { EditorPlaybackTime } from "./EditorPlaybackTime";
-import { EditorWorkspace, type EditorChangeChip, type EditorRailTool } from "./EditorWorkspace";
-import { VideoEditTimeline } from "./VideoEditTimeline";
+} from "@/entities/edit/ui/EditPanelParts";
+import { EditorPlaybackTime } from "@/features/editing/video/EditorPlaybackTime";
+import {
+  EditorWorkspace,
+  type EditorChangeChip,
+  type EditorRailTool,
+} from "@/features/editing/EditorWorkspace";
+import { VideoEditTimeline } from "@/features/editing/video/VideoEditTimeline";
 
 type ToolId = "trim" | "fades" | "volume" | "speed" | "eq" | "clean";
 

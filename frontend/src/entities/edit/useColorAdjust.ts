@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { rescaleAuto, withAuto, withoutAuto } from "@/features/gallery/lib/autoAdjust";
-import { RESTING_ADJUST, type AdjustTool } from "@/features/gallery/lib/colorAdjust";
+import { rescaleAuto, withAuto, withoutAuto } from "@/entities/edit/autoAdjust";
+import { RESTING_ADJUST, type AdjustTool } from "@/entities/edit/colorAdjust";
 import { formatApiError } from "@/shared/api/http";
 import { useStaleRequest } from "@/shared/hooks/useStaleRequest";
 import { useNotify } from "@/shared/notifications/notifications";

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { folderTrashQueryOptions } from "@/features/folder/lib/folderQuery";
+import { folderTrashQueryOptions } from "@/entities/folder/folderQuery";
 import { trashName } from "@/shared/lib/platform";
 
 /**

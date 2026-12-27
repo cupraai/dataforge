@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import type { SliderUnit } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import type { SliderUnit } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { iconRotateCcw, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

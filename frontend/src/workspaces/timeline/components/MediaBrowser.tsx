@@ -5,16 +5,16 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
-import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
-import { filmstripUrl } from "@/features/videoEditor/api/videoProjects";
-import type { MediaView } from "@/features/videoEditor/hooks/useEditorLayout";
-import { editorMediaKind, type EditorMediaKind } from "@/features/videoEditor/lib/mediaKinds";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
+import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/entities/asset/model/thumbnail";
+import { filmstripUrl } from "@/entities/project/api/videoProjects";
+import type { MediaView } from "@/workspaces/timeline/hooks/useEditorLayout";
+import { editorMediaKind, type EditorMediaKind } from "@/entities/project/mediaKinds";
 import {
   setDraggedSources,
   SOURCE_DRAG_TYPE,
   type DraggedSource,
-} from "@/features/videoEditor/lib/sourceDrag";
+} from "@/workspaces/timeline/lib/sourceDrag";
 import { VIDEO_PROJECT_VIDEO_EXTENSIONS } from "@/shared/constants";
 import {
   iconCheck,

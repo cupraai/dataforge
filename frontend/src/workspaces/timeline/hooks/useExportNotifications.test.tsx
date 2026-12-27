@@ -5,12 +5,12 @@ import type { NotificationRecord, VideoProjectExportState } from "@/shared/types
 import { useNotificationHistory } from "@/shared/notifications/notifications";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import * as api from "@/features/videoEditor/api/videoProjects";
+import * as api from "@/entities/project/api/videoProjects";
 import { useExportNotifications } from "./useExportNotifications";
-import { useVideoExports } from "./useVideoExports";
-import type { listVideoProjectExports } from "@/features/videoEditor/api/videoProjects";
+import { useVideoExports } from "@/entities/project/useVideoExports";
+import type { listVideoProjectExports } from "@/entities/project/api/videoProjects";
 
-vi.mock("@/features/videoEditor/api/videoProjects", async (importOriginal) => {
+vi.mock("@/entities/project/api/videoProjects", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return { ...actual, listVideoProjectExports: vi.fn<typeof listVideoProjectExports>() };
 });

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { touchRecentFolder } from "@/features/folder/lib/folderPreferences";
+import { touchRecentFolder } from "@/entities/folder/folderPreferences";
 import { job } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";

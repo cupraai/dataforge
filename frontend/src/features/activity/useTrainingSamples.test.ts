@@ -1,12 +1,12 @@
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchTrainingSamples } from "@/features/jobs/api/externalJobs";
+import { fetchTrainingSamples } from "@/entities/operation/api/externalJobs";
 import type { TrainingSamplesResponse } from "@/shared/types";
 import { externalJob } from "@/test/fixtures";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { useExternalTrainingSamples } from "./useTrainingSamples";
 
-vi.mock("@/features/jobs/api/externalJobs", () => ({
+vi.mock("@/entities/operation/api/externalJobs", () => ({
   fetchTrainingSamples: vi.fn<typeof fetchTrainingSamples>(),
 }));
 

@@ -1,11 +1,8 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/folders";
-import {
-  cacheFolderFavorites,
-  readCachedFolderFavorites,
-} from "@/features/folder/lib/folderFavorites";
+import * as api from "@/entities/folder/api/folders";
+import { cacheFolderFavorites, readCachedFolderFavorites } from "@/entities/folder/folderFavorites";
 import type { FolderFavorite } from "@/shared/types";
 import { queryWrapper } from "@/test/queryClient";
 import { useFolderFavorites, useToggleFolderFavorite } from "./useFolderFavorites";

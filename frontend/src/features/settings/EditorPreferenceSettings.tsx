@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { SPELLCHECK_LANGUAGES, type EditorOptions } from "@/shared/preferences/editorPreferences";
+import { SPELLCHECK_LANGUAGES, type EditorOptions } from "@/entities/preferences/editorPreferences";
 import type { SpellcheckLanguage } from "@/shared/types";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { Select } from "@/shared/ui/Select";

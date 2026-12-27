@@ -4,8 +4,8 @@ import {
   folderKeys,
   oweSubfolderRecount,
   subfolderStatsQueryOptions,
-} from "@/features/folder/lib/folderQuery";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+} from "@/entities/folder/folderQuery";
+import { useUiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderCoverOrder, Subfolder } from "@/shared/types";
 
 /** Fills in the counts a listing leaves out of its subfolders, which are slow to gather. */

@@ -1,12 +1,12 @@
 import { memo, type MouseEvent } from "react";
 import { rowMarkers } from "@/features/gallery/lib/listRowCells";
-import { isAudio } from "@/features/gallery/lib/itemKind";
+import { isAudio } from "@/entities/asset/model/itemKind";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
 import { iconAudioLines, iconCheck } from "@/shared/icons";
 import type { GalleryItem } from "@/shared/types";
-import { captionLength } from "@/features/gallery/lib/captionLength";
+import { captionLength } from "@/entities/asset/model/captionLength";
 import { classNames } from "@/shared/lib/classNames";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import {
   formatCount,
   formatDimensions,

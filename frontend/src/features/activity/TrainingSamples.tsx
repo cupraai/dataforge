@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
 import { classNames } from "@/shared/lib/classNames";
-import { sampleRoundLabel, type TrainingSampleRound } from "@/features/jobs/lib/trainingSamples";
+import { sampleRoundLabel, type TrainingSampleRound } from "@/entities/operation/trainingSamples";
 import { Tooltip } from "@/shared/ui/Tooltip";
 import { TrainingSampleDialog } from "./TrainingSampleDialog";
 

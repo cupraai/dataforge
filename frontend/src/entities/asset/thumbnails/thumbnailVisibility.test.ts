@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { installThumbnailIntersections } from "@/test/thumbnailIntersections";
 import { ThumbnailVisibility } from "./thumbnailVisibility";
-import type { GalleryMediaZones } from "@/features/gallery/lib/scrollRoot";
+import type { GalleryMediaZones } from "@/entities/asset/thumbnails/scrollRoot";
 
 afterEach(() => {
   vi.restoreAllMocks();

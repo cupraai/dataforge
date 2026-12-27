@@ -1,6 +1,6 @@
 import { memo, useMemo, type CSSProperties } from "react";
-import { seconds } from "@/features/videoEditor/lib/sliderUnits";
-import { formatTimecode, type Project, type TimeRange } from "@/features/videoEditor/lib/timeline";
+import { seconds } from "@/entities/edit/sliderUnits";
+import { formatTimecode, type Project, type TimeRange } from "@/workspaces/timeline/lib/timeline";
 import { iconX } from "@/shared/icons";
 import { formatClockDuration } from "@/shared/lib/format";
 import { Icon } from "@/shared/ui/Icon";

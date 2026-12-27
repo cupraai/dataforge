@@ -1,5 +1,5 @@
-import { TrashNote } from "@/features/folder/components/TrashNote";
-import { SIDECAR_SWEEP_COPY } from "@/features/gallery/lib/sidecarSweep";
+import { TrashNote } from "@/entities/folder/ui/TrashNote";
+import { SIDECAR_SWEEP_COPY } from "@/features/review/sidecarSweep";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { trashName } from "@/shared/lib/platform";
 import type { SidecarKind } from "@/shared/types";

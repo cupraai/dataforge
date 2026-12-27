@@ -2,7 +2,7 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
 import { galleryColumnCount } from "@/features/gallery/lib/cardGeometry";
-import { galleryLayoutFor } from "@/features/gallery/lib/layout";
+import { galleryLayoutFor } from "@/entities/folder/layout";
 import type { GalleryDisplayMode } from "@/shared/types";
 
 export function useGalleryColumns(

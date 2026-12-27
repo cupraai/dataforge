@@ -1,8 +1,8 @@
 import userEvent from "@testing-library/user-event";
 import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import * as foldersApi from "@/features/folder/api/folders";
-import { folderKeys } from "@/features/folder/lib/folderQuery";
+import * as foldersApi from "@/entities/folder/api/folders";
+import { folderKeys } from "@/entities/folder/folderQuery";
 import { renderWithQueryClient } from "@/test/queryClient";
 import { FolderErrorState } from "./FolderErrorState";
 

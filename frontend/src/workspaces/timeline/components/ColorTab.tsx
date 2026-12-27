@@ -1,15 +1,11 @@
 import { useMemo, useState } from "react";
-import type { ColorSample } from "@/features/gallery/hooks/useColorSample";
-import { ADJUST_GROUPS } from "@/features/gallery/lib/adjustGroups";
-import { rescaleAuto, withoutAuto } from "@/features/gallery/lib/autoAdjust";
-import {
-  adjustRange,
-  compileColorTransform,
-  RESTING_ADJUST,
-} from "@/features/gallery/lib/colorAdjust";
-import { TAB_CHANGED } from "@/features/videoEditor/lib/clipTabs";
-import { adjustUnit, amount } from "@/features/videoEditor/lib/sliderUnits";
-import type { Clip } from "@/features/videoEditor/lib/timeline";
+import type { ColorSample } from "@/entities/edit/useColorSample";
+import { ADJUST_GROUPS } from "@/entities/edit/adjustGroups";
+import { rescaleAuto, withoutAuto } from "@/entities/edit/autoAdjust";
+import { adjustRange, compileColorTransform, RESTING_ADJUST } from "@/entities/edit/colorAdjust";
+import { TAB_CHANGED } from "@/workspaces/timeline/lib/clipTabs";
+import { adjustUnit, amount } from "@/entities/edit/sliderUnits";
+import type { Clip } from "@/workspaces/timeline/lib/timeline";
 import { AUTO_ADJUST_DEFAULT_AMOUNT } from "@/shared/constants";
 import { iconWandSparkles } from "@/shared/icons";
 import { Button } from "@/shared/ui/Button";

@@ -9,7 +9,7 @@ import {
   values,
   type JsonNode,
   type JsonTree,
-} from "@/shared/lib/codeEditorJsonTree";
+} from "@/entities/caption/editor/codeEditorJsonTree";
 import {
   boxBounds,
   ELEMENT_TYPES,
@@ -24,7 +24,7 @@ import {
   MEDIUMS,
   STYLE_KEY,
   type IdeogramBoxBounds,
-} from "@/shared/lib/ideogramCaption";
+} from "@/entities/caption/ideogramCaption";
 
 // Where the parts of an Ideogram caption that a widget stands for are in its text.
 

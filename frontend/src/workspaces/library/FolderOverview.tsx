@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useFolderPrefetch } from "@/features/folder/hooks/useFolderPrefetch";
-import { useOpenFolderInNewTab } from "@/features/folder/hooks/useOpenFolderInNewTab";
-import { folderCardLabel } from "@/features/folder/lib/folderCards";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { useFolderPrefetch } from "@/entities/folder/useFolderPrefetch";
+import { useOpenFolderInNewTab } from "@/entities/folder/useOpenFolderInNewTab";
+import { folderCardLabel } from "@/entities/folder/folderCards";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { iconFolder, iconFolderPlus } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";

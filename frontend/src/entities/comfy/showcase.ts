@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { SavedStore } from "@/features/automation/components/SavedMenu";
+import type { SavedStore } from "@/shared/ui/SavedMenu";
 import { putJson, requestJson } from "@/shared/api/http";
 import type {
   ComfyLorasResponse,

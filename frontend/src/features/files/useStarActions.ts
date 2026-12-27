@@ -1,17 +1,17 @@
 import { useCallback } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { folderKeys, oweStarredCoverRecounts } from "@/features/folder/lib/folderQuery";
-import { folderKey, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { failureMessage } from "@/features/gallery/lib/mediaActionMessages";
-import { updateStars } from "@/features/starred/api/stars";
+import { folderKeys, oweStarredCoverRecounts } from "@/entities/folder/folderQuery";
+import { folderKey, parentFolderPath } from "@/shared/lib/folderPath";
+import { failureMessage } from "@/entities/asset/mediaActionMessages";
+import { updateStars } from "@/entities/folder/stars";
 import {
   applyStarredListingTimes,
   applyStarTimes,
   isStarred,
   starTimes,
   type StarTimes,
-} from "@/features/starred/lib/starPatch";
-import { starredKeys } from "@/features/starred/lib/starredQuery";
+} from "@/entities/asset/model/starPatch";
+import { starredKeys } from "@/entities/folder/starredQuery";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { formatCount } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";

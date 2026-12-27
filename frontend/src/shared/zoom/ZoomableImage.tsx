@@ -1,6 +1,6 @@
 import type { ImgHTMLAttributes, ReactNode } from "react";
 import { useRef } from "react";
-import { useImageZoom } from "@/features/gallery/hooks/useImageZoom";
+import { useImageZoom } from "@/shared/zoom/useImageZoom";
 import { classNames } from "@/shared/lib/classNames";
 import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";
 import { ZoomBadge } from "./ZoomBadge";

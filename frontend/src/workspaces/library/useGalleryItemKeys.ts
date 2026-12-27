@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
-import type { WorkspaceAction } from "@/app/hooks/useWorkspaceTransitions";
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { isUncaptionedItem, nextIndexWhere } from "@/features/gallery/lib/reviewJump";
+import type { WorkspaceAction } from "@/shared/hooks/useWorkspaceTransitions";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isUncaptionedItem, nextIndexWhere } from "@/entities/asset/reviewJump";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";
 import { isEditableTarget } from "@/shared/lib/isEditableTarget";
 import { matchesShortcut, queueIndexAfter, queueStepFor, SHORTCUTS } from "@/shared/lib/shortcuts";

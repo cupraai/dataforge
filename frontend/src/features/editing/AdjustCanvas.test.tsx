@@ -2,13 +2,13 @@ import { StrictMode } from "react";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { AdjustCanvas } from "./AdjustCanvas";
-import { IDENTITY_CROP, type CropRect } from "@/features/gallery/lib/crop";
+import { IDENTITY_CROP, type CropRect } from "@/shared/geometry/crop";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { ADJUST_PREVIEW_LUT_SIZE } from "@/shared/constants";
-import type { ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
-import type * as RendererModule from "@/features/gallery/lib/adjustRenderer";
-import type { AdjustedPicture } from "@/features/gallery/lib/adjustedPicture";
+import type { ColorAdjustControls } from "@/entities/edit/useColorAdjust";
+import type * as RendererModule from "@/entities/edit/adjustRenderer";
+import type { AdjustedPicture } from "@/entities/edit/adjustedPicture";
 import type { StyleEffect } from "@/shared/types";
 
 const gpu = vi.hoisted(() => ({
@@ -23,11 +23,11 @@ const gpu = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/features/gallery/lib/adjustRenderer", async (importOriginal) => ({
+vi.mock("@/entities/edit/adjustRenderer", async (importOriginal) => ({
   ...(await importOriginal<typeof RendererModule>()),
   AdjustRenderer: { create: gpu.create },
 }));
-vi.mock("@/features/gallery/hooks/usePaintedBox", () => ({
+vi.mock("@/shared/hooks/usePaintedBox", () => ({
   usePaintedBox: () => ({ left: 0, top: 0, width: 320, height: 180 }),
 }));
 

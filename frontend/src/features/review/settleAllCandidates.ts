@@ -1,4 +1,4 @@
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import type { NotifyOptions } from "@/shared/notifications/notifications";
 import type { ComfyCandidateBatchResponse } from "@/shared/types";
 

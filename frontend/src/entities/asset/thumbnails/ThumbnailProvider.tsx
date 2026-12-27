@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ThumbnailStore } from "@/features/gallery/lib/thumbnailStore";
-import { ThumbnailVisibility } from "@/features/gallery/lib/thumbnailVisibility";
+import { ThumbnailStore } from "@/entities/asset/thumbnails/thumbnailStore";
+import { ThumbnailVisibility } from "@/entities/asset/thumbnails/thumbnailVisibility";
 import { ThumbnailContext } from "./thumbnailContext";
 
 export function ThumbnailProvider({

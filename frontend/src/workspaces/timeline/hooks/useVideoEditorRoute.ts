@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import type { VideoEditorRequest } from "@/features/videoEditor/context/VideoEditorContext";
+import type { VideoEditorRequest } from "@/entities/project/VideoEditorContext";
 import {
   EDITOR_ROUTE,
   editorFolder,
   editorRequestAt,
   sameRequest,
-} from "@/features/videoEditor/lib/editorLocation";
+} from "@/entities/navigation/editorLocation";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 export interface VideoEditorRoute {

@@ -9,12 +9,12 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useTimelineGestures } from "@/features/videoEditor/hooks/useTimelineGestures";
-import { transitionFades } from "@/features/videoEditor/lib/composition";
-import { lanesOf, type Lane, type LaneSize } from "@/features/videoEditor/lib/lanes";
-import type { PreviewEngine, SourceLocation } from "@/features/videoEditor/lib/previewEngine";
-import type { EditorSelection } from "@/features/videoEditor/lib/selection";
-import { seconds } from "@/features/videoEditor/lib/sliderUnits";
+import { useTimelineGestures } from "@/workspaces/timeline/hooks/useTimelineGestures";
+import { transitionFades } from "@/workspaces/timeline/lib/composition";
+import { lanesOf, type Lane, type LaneSize } from "@/workspaces/timeline/lib/lanes";
+import type { PreviewEngine, SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
+import type { EditorSelection } from "@/workspaces/timeline/lib/selection";
+import { seconds } from "@/entities/edit/sliderUnits";
 import {
   clipEnd,
   clipLabel,
@@ -31,13 +31,13 @@ import {
   type EditResult,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import {
   clampZoom,
   type EdgeMode,
   type TimelineTool,
-} from "@/features/videoEditor/lib/timelineTools";
-import type { TimelineViewStore } from "@/features/videoEditor/lib/timelineView";
+} from "@/workspaces/timeline/lib/timelineTools";
+import type { TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
 import { useDebouncedValue } from "@/shared/hooks/useDebouncedValue";
 import { useMediaQuery } from "@/shared/hooks/useMediaQuery";
 import { useNonPassiveWheel } from "@/shared/hooks/useNonPassiveWheel";

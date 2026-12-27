@@ -7,13 +7,13 @@ import {
   orientationOf,
   outputDimensions,
   type ImageEditDraft,
-} from "@/features/gallery/lib/imageEdit";
-import { DEFAULT_MASK_MODE, DEFAULT_MASK_STRENGTH } from "@/features/gallery/lib/mask";
+} from "@/features/editing/image/imageEdit";
+import { DEFAULT_MASK_MODE, DEFAULT_MASK_STRENGTH } from "@/entities/edit/mask";
 import { makeAdjustControls } from "@/test/colorAdjustControls";
 import { makeFillControls } from "@/test/fillControls";
-import type { ImageEdit } from "@/features/gallery/hooks/useImageEdit";
-import type { CropRect } from "@/features/gallery/lib/crop";
-import type { MaskMode } from "@/features/gallery/lib/mask";
+import type { ImageEdit } from "@/features/editing/image/useImageEdit";
+import type { CropRect } from "@/shared/geometry/crop";
+import type { MaskMode } from "@/entities/edit/mask";
 
 const SOURCE = { width: 1600, height: 1200 };
 

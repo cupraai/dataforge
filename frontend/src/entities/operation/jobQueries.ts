@@ -1,8 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { folderKey } from "@/features/folder/lib/folderPath";
-import type { JobsQuery } from "@/features/jobs/lib/jobFilters";
+import { folderKey } from "@/shared/lib/folderPath";
+import type { JobsQuery } from "@/entities/preferences/jobFilters";
 import type { ExternalTrainer } from "@/shared/types";
-import { PENDING_REMOVAL_REVISION, removeJobs, type LiveJobs } from "@/features/jobs/lib/jobsCache";
+import {
+  PENDING_REMOVAL_REVISION,
+  removeJobs,
+  type LiveJobs,
+} from "@/entities/operation/jobsCache";
 
 export const jobKeys = {
   live: ["jobs", "live"] as const,

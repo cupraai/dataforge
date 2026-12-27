@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as foldersApi from "@/features/folder/api/folders";
+import * as foldersApi from "@/entities/folder/api/folders";
 import { ApiError } from "@/shared/api/http";
 import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { pickSubfolder } from "@/test/folderPicker";

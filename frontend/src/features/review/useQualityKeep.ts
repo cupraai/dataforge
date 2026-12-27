@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { dismissQualityFindings } from "@/features/gallery/api/quality";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import { dismissQualityFindings } from "@/entities/asset/api/quality";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import { formatApiError } from "@/shared/api/http";
 import type { GalleryItem, QualityFinding } from "@/shared/types";
 

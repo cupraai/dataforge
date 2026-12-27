@@ -1,6 +1,6 @@
 import { AUDIO_HIGH_CUT_MAX_HZ } from "@/shared/constants";
-import { formatDecibels, formatHertz, formatHighCut } from "@/shared/lib/audioEffects";
-import { formatAdjustValue, type AdjustTool } from "@/features/gallery/lib/colorAdjust";
+import { formatDecibels, formatHertz, formatHighCut } from "@/entities/edit/audioEffects";
+import { formatAdjustValue, type AdjustTool } from "@/entities/edit/colorAdjust";
 
 /** How an inspector slider shows its value, and reads one typed into its field back. */
 export interface SliderUnit {

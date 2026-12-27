@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { trackPercent } from "@/features/gallery/lib/videoEdit";
-import { VideoPreviewLoop } from "@/features/gallery/lib/videoPreviewLoop";
+import { trackPercent } from "@/features/editing/video/videoEdit";
+import { VideoPreviewLoop } from "@/features/editing/video/videoPreviewLoop";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 

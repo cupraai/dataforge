@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { Orientation } from "./crop";
+import type { Orientation } from "@/shared/geometry/crop";
 import {
   brushRadiusPx,
   clientPointToFraction,

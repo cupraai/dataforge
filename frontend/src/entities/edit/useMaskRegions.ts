@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { CropRect } from "@/features/gallery/lib/crop";
+import type { CropRect } from "@/shared/geometry/crop";
 import {
   DEFAULT_MASK_MODE,
   DEFAULT_MASK_STRENGTH,
@@ -7,7 +7,7 @@ import {
   newMaskDraft,
   type MaskDraft,
   type MaskMode,
-} from "@/features/gallery/lib/mask";
+} from "@/entities/edit/mask";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 
 /** The blur tool's half of an editor, shared so the picture and the video behave alike. */

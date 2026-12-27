@@ -1,23 +1,23 @@
 import { useMemo, useState } from "react";
-import { CreationTimelineChart } from "@/features/gallery/components/CreationTimelineChart";
+import { CreationTimelineChart } from "@/workspaces/statistics/CreationTimelineChart";
 import {
   computeDatasetStats,
   latestCreationDate,
   type CreationTimelineGrouping,
 } from "@/features/gallery/lib/datasetStats";
-import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
-import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { isVideo } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import { isCandidateItem } from "@/entities/asset/model/candidateReview";
+import { isDuplicateItem } from "@/entities/asset/model/duplicates";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isVideo } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import {
   rangeValue,
   type GalleryRange,
   type GallerySize,
   type RangeAxis,
-} from "@/features/gallery/lib/query";
+} from "@/entities/folder/query";
 import { galleryItemToStripTick } from "@/features/gallery/lib/stripTick";
-import { useDraftThreshold } from "@/features/settings/hooks/useDraftThreshold";
+import { useDraftThreshold } from "@/entities/service/useDraftThreshold";
 import { formatCount } from "@/shared/lib/format";
 import { readStored, writeStored } from "@/shared/lib/storage";
 import type { GalleryItem } from "@/shared/types";

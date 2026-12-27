@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { IdeogramBoxOverlay } from "@/features/gallery/components/IdeogramBoxOverlay";
-import type { CaptionPicture } from "@/features/gallery/lib/captionPicture";
-import { pictureColors } from "@/features/gallery/lib/pictureColors";
+import { IdeogramBoxOverlay } from "@/features/captions/IdeogramBoxOverlay";
+import type { CaptionPicture } from "@/features/captions/captionPicture";
+import { pictureColors } from "@/entities/edit/pictureColors";
 import { iconPipette } from "@/shared/icons";
-import { NEW_BOX } from "@/shared/lib/codeEditorJsonEdits";
-import { moveEdge } from "@/shared/lib/codeEditorJsonWidgets";
-import { HEX_COLOR, type IdeogramBox, type IdeogramBoxBounds } from "@/shared/lib/ideogramCaption";
+import { NEW_BOX } from "@/entities/caption/editor/codeEditorJsonEdits";
+import { moveEdge } from "@/entities/caption/editor/codeEditorJsonWidgets";
+import {
+  HEX_COLOR,
+  type IdeogramBox,
+  type IdeogramBoxBounds,
+} from "@/entities/caption/ideogramCaption";
 import { Button } from "@/shared/ui/Button";
 import { TextInput } from "@/shared/ui/Field";
 import { IconButton } from "@/shared/ui/IconButton";

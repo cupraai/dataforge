@@ -6,8 +6,8 @@ import { installMockBackend } from "@/test/mockBackend";
 import { stubPreviewEngine } from "@/test/previewEngine";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { makeClip, makeProject, makeSource } from "@/test/videoProject";
-import type { ClipTab } from "@/features/videoEditor/lib/clipTabs";
-import type { Clip, Project } from "@/features/videoEditor/lib/timeline";
+import type { ClipTab } from "@/workspaces/timeline/lib/clipTabs";
+import type { Clip, Project } from "@/workspaces/timeline/lib/timeline";
 import { ClipInspector, type InspectorActions } from "./ClipInspector";
 
 const video = makeClip("shot", "v1", 0, 2, { kind: "video", source_id: "film", link_id: "pair" });

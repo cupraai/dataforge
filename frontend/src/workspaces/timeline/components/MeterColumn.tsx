@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { useEnginePlaying } from "@/features/videoEditor/hooks/usePlayhead";
+import { useEnginePlaying } from "@/workspaces/timeline/hooks/usePlayhead";
 import {
   HOLD_FALL_DB_PER_SECOND,
   meterAlarm,
   meterFraction,
   toDecibels,
   type MeterAlarm,
-} from "@/features/videoEditor/lib/meter";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
+} from "@/workspaces/timeline/lib/meter";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
 import { VIDEO_PROJECT_TRUE_PEAK_CEILING_DB } from "@/shared/constants";
 import { iconSliders } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

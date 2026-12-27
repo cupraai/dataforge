@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/gallery/api/quality";
+import * as api from "@/entities/asset/api/quality";
 import { makeItem } from "@/test/galleryItemDialog";
 import { useQualityKeep } from "./useQualityKeep";
 

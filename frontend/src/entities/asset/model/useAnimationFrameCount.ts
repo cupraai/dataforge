@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchAnimationInfo } from "@/features/gallery/api/media";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+import { fetchAnimationInfo } from "@/entities/asset/api/media";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { deferNonCriticalWork } from "@/shared/lib/defer";
 import type { GalleryItem } from "@/shared/types";
 

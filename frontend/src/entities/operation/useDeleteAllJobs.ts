@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { deleteAllJobs } from "@/features/jobs/api/jobs";
-import { jobKeys, removeOptimistically } from "@/features/jobs/lib/jobQueries";
-import type { LiveJobs } from "@/features/jobs/lib/jobsCache";
+import { deleteAllJobs } from "@/entities/operation/api/jobs";
+import { jobKeys, removeOptimistically } from "@/entities/operation/jobQueries";
+import type { LiveJobs } from "@/entities/operation/jobsCache";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";

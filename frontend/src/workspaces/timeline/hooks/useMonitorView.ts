@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ReferenceFrame } from "@/features/videoEditor/components/ReferenceWipe";
+import type { ReferenceFrame } from "@/workspaces/timeline/components/ReferenceWipe";
 
 /** Fitted to the panel, or a number of screen pixels for each of the project's. */
 export type PictureZoom = "fit" | 1 | 2;

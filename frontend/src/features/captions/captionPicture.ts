@@ -1,4 +1,4 @@
-import { galleryItemThumbnailPreviewUrl } from "@/features/gallery/lib/thumbnail";
+import { galleryItemThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
 import type { GalleryItem } from "@/shared/types";
 
 /** The picture a JSON caption describes. */

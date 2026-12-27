@@ -5,8 +5,8 @@ import {
   screenDeltaToSource,
   type CropRect,
   type Orientation,
-} from "@/features/gallery/lib/crop";
-import type { PaintedBox } from "@/features/gallery/hooks/usePaintedBox";
+} from "@/shared/geometry/crop";
+import type { PaintedBox } from "@/shared/hooks/usePaintedBox";
 
 const ARROW_MOVES: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],

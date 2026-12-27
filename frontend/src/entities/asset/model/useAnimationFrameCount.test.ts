@@ -1,6 +1,6 @@
 import { waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import * as mediaApi from "@/features/gallery/api/media";
+import * as mediaApi from "@/entities/asset/api/media";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { useAnimationFrameCount } from "./useAnimationFrameCount";
 

@@ -3,9 +3,9 @@ import {
   collapseDiffContext,
   collapseDiffLines,
   diffCaptionWords,
-} from "@/shared/lib/captionWordDiff";
-import { isJsonCaption, readableJson } from "@/shared/lib/jsonCaption";
-import { CaptionDiffView, type CaptionDiffLayout } from "@/shared/ui/CaptionWordDiff";
+} from "@/entities/caption/captionWordDiff";
+import { isJsonCaption, readableJson } from "@/entities/caption/jsonCaption";
+import { CaptionDiffView, type CaptionDiffLayout } from "@/entities/caption/ui/CaptionWordDiff";
 
 /** Unchanged text kept on either side of a change, so a usual caption still shows whole. */
 const CONTEXT_CHARS = 120;

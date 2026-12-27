@@ -1,47 +1,44 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { flushSync } from "react-dom";
-import {
-  deleteVideoProject,
-  renderVideoProjectFrame,
-} from "@/features/videoEditor/api/videoProjects";
-import { useAudioProxies } from "@/features/videoEditor/hooks/useAudioProxies";
-import { useAutoAdjust } from "@/features/videoEditor/hooks/useAutoAdjust";
-import { useEditorCommands } from "@/features/videoEditor/hooks/useEditorCommands";
-import { useEditorKeys } from "@/features/videoEditor/hooks/useEditorKeys";
-import { useEditorLayout } from "@/features/videoEditor/hooks/useEditorLayout";
-import { useEditorNotice } from "@/features/videoEditor/hooks/useEditorNotice";
-import { useExportNotifications } from "@/features/videoEditor/hooks/useExportNotifications";
-import { useMonitorView } from "@/features/videoEditor/hooks/useMonitorView";
-import { useMediaProblems } from "@/features/videoEditor/hooks/usePlayhead";
-import { useProjectActions } from "@/features/videoEditor/hooks/useProjectActions";
-import { useProjectExport } from "@/features/videoEditor/hooks/useProjectExport";
-import { useProjectSources } from "@/features/videoEditor/hooks/useProjectSources";
+import { deleteVideoProject, renderVideoProjectFrame } from "@/entities/project/api/videoProjects";
+import { useAudioProxies } from "@/workspaces/timeline/hooks/useAudioProxies";
+import { useAutoAdjust } from "@/workspaces/timeline/hooks/useAutoAdjust";
+import { useEditorCommands } from "@/workspaces/timeline/hooks/useEditorCommands";
+import { useEditorKeys } from "@/workspaces/timeline/hooks/useEditorKeys";
+import { useEditorLayout } from "@/workspaces/timeline/hooks/useEditorLayout";
+import { useEditorNotice } from "@/workspaces/timeline/hooks/useEditorNotice";
+import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNotifications";
+import { useMonitorView } from "@/workspaces/timeline/hooks/useMonitorView";
+import { useMediaProblems } from "@/workspaces/timeline/hooks/usePlayhead";
+import { useProjectActions } from "@/workspaces/timeline/hooks/useProjectActions";
+import { useProjectExport } from "@/workspaces/timeline/hooks/useProjectExport";
+import { useProjectSources } from "@/workspaces/timeline/hooks/useProjectSources";
 import {
   useVideoProject,
   type VideoProjectState,
-} from "@/features/videoEditor/hooks/useVideoProject";
-import { CLIP_TABS, clipTabOf } from "@/features/videoEditor/lib/clipTabs";
-import { pasteAttributes } from "@/features/videoEditor/lib/clipboard";
-import { useEditorClipboard } from "@/features/videoEditor/lib/clipboardStore";
-import { editorHint } from "@/features/videoEditor/lib/editorHints";
-import { EDITOR_ROUTE } from "@/features/videoEditor/lib/editorLocation";
-import { notice } from "@/features/videoEditor/lib/editorNotice";
-import { editorMediaKind } from "@/features/videoEditor/lib/mediaKinds";
-import { PreviewEngine, type SourceLocation } from "@/features/videoEditor/lib/previewEngine";
+} from "@/workspaces/timeline/hooks/useVideoProject";
+import { CLIP_TABS, clipTabOf } from "@/workspaces/timeline/lib/clipTabs";
+import { pasteAttributes } from "@/workspaces/timeline/lib/clipboard";
+import { useEditorClipboard } from "@/workspaces/timeline/lib/clipboardStore";
+import { editorHint } from "@/workspaces/timeline/lib/editorHints";
+import { EDITOR_ROUTE } from "@/entities/navigation/editorLocation";
+import { notice } from "@/workspaces/timeline/lib/editorNotice";
+import { editorMediaKind } from "@/entities/project/mediaKinds";
+import { PreviewEngine, type SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipSelection,
   isNothingSelected,
   NOTHING_SELECTED,
   prunedSelection,
   type EditorSelection,
-} from "@/features/videoEditor/lib/selection";
+} from "@/workspaces/timeline/lib/selection";
 import {
   WHOLE_SOURCE,
   type MonitorMode,
   type SourceRange,
   type SourceTransport,
-} from "@/features/videoEditor/lib/sourceMonitor";
+} from "@/workspaces/timeline/lib/sourceMonitor";
 import {
   clipEnd,
   clipLabel,
@@ -50,11 +47,11 @@ import {
   snapToFrame,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
-import type { EdgeMode, TimelineTool } from "@/features/videoEditor/lib/timelineTools";
-import { createTimelineView } from "@/features/videoEditor/lib/timelineView";
-import { ShortcutsDialog } from "@/features/shortcuts/components/ShortcutsDialog";
-import { VIDEO_EDITOR_SHORTCUT_LIST } from "@/features/shortcuts/lib/shortcutList";
+} from "@/workspaces/timeline/lib/timeline";
+import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineTools";
+import { createTimelineView } from "@/workspaces/timeline/lib/timelineView";
+import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
+import { VIDEO_EDITOR_SHORTCUT_LIST } from "@/features/shortcuts/shortcutList";
 import { useDialogNavigationDraft } from "@/shared/hooks/useDialogNavigationDraft";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { classNames } from "@/shared/lib/classNames";

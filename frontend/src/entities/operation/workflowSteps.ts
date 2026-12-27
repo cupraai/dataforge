@@ -1,9 +1,9 @@
-import { GENERATING_JOBS } from "@/features/jobs/lib/generatingJobs";
-import { JOB_GROUPS } from "@/features/jobs/lib/jobMeta";
+import { GENERATING_JOBS } from "@/entities/operation/generatingJobs";
+import { JOB_GROUPS } from "@/entities/operation/jobMeta";
 import {
   emptyAutomationSettings,
   type JobSettingsByType,
-} from "@/features/automation/preferences/automationPreferences";
+} from "@/entities/operation/automationPreferences";
 import { MAX_WORKFLOW_STEPS } from "@/shared/constants";
 import type { JobType, OnFailedFiles, Workflow, WorkflowStep } from "@/shared/types";
 

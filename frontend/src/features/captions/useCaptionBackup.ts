@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchCaptionBackup } from "@/features/gallery/api/captions";
+import { fetchCaptionBackup } from "@/entities/caption/api/captions";
 
 export interface CaptionBackup {
   /** The backed-up caption, or `null` when the folder has no backup of the file. */

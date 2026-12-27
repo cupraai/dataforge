@@ -3,7 +3,7 @@ import { Checkbox } from "@/shared/ui/Checkbox";
 import { GuardedDialog } from "@/shared/ui/GuardedDialog";
 import { useState } from "react";
 import { DialogActions } from "@/shared/ui/Dialog";
-import { ATTRIBUTE_LABELS, type AttributeGroup } from "@/features/videoEditor/lib/clipboard";
+import { ATTRIBUTE_LABELS, type AttributeGroup } from "@/workspaces/timeline/lib/clipboard";
 
 interface PasteAttributesDialogProps {
   /** Names the copied clip the settings come from. */

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useUiSettings, useUpdateUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 
 export function useHiddenFolders() {
   const hideHidden = useUiSettings().hideHiddenFolders;

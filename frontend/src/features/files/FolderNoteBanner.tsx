@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { FolderNoteDialog } from "@/features/folder/components/FolderNoteDialog";
-import { useSaveFolderNote } from "@/features/folder/hooks/useSaveFolderNote";
+import { FolderNoteDialog } from "@/features/files/FolderNoteDialog";
+import { useSaveFolderNote } from "@/features/files/useSaveFolderNote";
 import { formatApiError } from "@/shared/api/http";
 import { iconStickyNote, iconTrash2 } from "@/shared/icons";
 import { useNotify } from "@/shared/notifications/notifications";

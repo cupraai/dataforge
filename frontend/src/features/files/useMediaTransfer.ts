@@ -4,9 +4,9 @@ import {
   previewMediaTransfer,
   transferSelectedMedia,
   type MediaTransferMode,
-} from "@/features/gallery/api/media";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { failureMessage } from "@/features/gallery/lib/mediaActionMessages";
+} from "@/entities/asset/api/media";
+import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
+import { failureMessage } from "@/entities/asset/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";

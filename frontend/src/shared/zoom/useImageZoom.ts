@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { useZoomKeys } from "@/features/gallery/hooks/useZoomKeys";
+import { useZoomKeys } from "@/shared/zoom/useZoomKeys";
 import {
   MIDDLE_BUTTON,
   UNZOOMED,
@@ -21,7 +21,7 @@ import {
   zoomToScale,
   type StageView,
   type ZoomBounds,
-} from "@/features/gallery/lib/stageZoom";
+} from "@/shared/zoom/stageZoom";
 import { useChanged } from "@/shared/hooks/useChanged";
 
 /** A click zooms this far relative to the fitted image, so it always magnifies visibly. */

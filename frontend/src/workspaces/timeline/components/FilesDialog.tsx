@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { editorMediaKind } from "@/features/videoEditor/lib/mediaKinds";
-import type { MediaProblem } from "@/features/videoEditor/lib/previewEngine";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+import { editorMediaKind } from "@/entities/project/mediaKinds";
+import type { MediaProblem } from "@/workspaces/timeline/lib/previewEngine";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 import { iconCircleAlert, iconCircleCheck } from "@/shared/icons";
 import { MEDIA_PROBLEM_EXPLANATIONS } from "@/shared/lib/mediaProblems";
 import type { GalleryItem, VideoProjectSource, VideoProjectSourceStatus } from "@/shared/types";

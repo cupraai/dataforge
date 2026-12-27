@@ -1,17 +1,14 @@
 import { useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { WATERMARK_IMAGE_URL } from "@/features/automation/api/jobs";
-import { ComfyPresetMap } from "@/features/automation/components/ComfyPresetMap";
-import { ComfyPromptField } from "@/features/automation/components/ComfyPromptField";
-import { CustomInputField } from "@/features/automation/components/CustomInputField";
-import { ShowcaseSetMenu } from "@/features/automation/components/ShowcaseSetMenu";
-import { ShowcaseSubjects } from "@/features/automation/components/ShowcaseSubjects";
-import { StartFilePicker } from "@/features/automation/components/StartFilePicker";
-import {
-  JobBeforeAfterTable,
-  JobNotice,
-} from "@/features/automation/components/jobSheet/JobSheetPrimitives";
-import type { ShowcaseLoras } from "@/features/automation/hooks/useShowcaseLoras";
-import { parseInput } from "@/features/automation/lib/comfyInputs";
+import { WATERMARK_IMAGE_URL } from "@/entities/operation/api/startJob";
+import { ComfyPresetMap } from "@/features/operations/ComfyPresetMap";
+import { ComfyPromptField } from "@/features/operations/ComfyPromptField";
+import { CustomInputField } from "@/features/operations/CustomInputField";
+import { ShowcaseSetMenu } from "@/features/operations/ShowcaseSetMenu";
+import { ShowcaseSubjects } from "@/features/operations/ShowcaseSubjects";
+import { StartFilePicker } from "@/features/operations/StartFilePicker";
+import { JobBeforeAfterTable, JobNotice } from "@/features/operations/sheet/JobSheetPrimitives";
+import type { ShowcaseLoras } from "@/entities/comfy/useShowcaseLoras";
+import { parseInput } from "@/entities/operation/comfyInputs";
 import {
   hasAnyExtension,
   resizeFrame,
@@ -19,11 +16,11 @@ import {
   type JobDraftMap,
   type ResizeSources,
   createBlankShowcaseItem,
-} from "@/features/automation/lib/jobSheetRegistry";
-import { describeLora, loraLabel } from "@/features/automation/lib/showcase";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+} from "@/features/operations/jobSheetRegistry";
+import { describeLora, loraLabel } from "@/features/operations/showcase";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import {
   COMFY_CAPTION_TOKEN,
   LORA_STRENGTH_LIMIT,
@@ -56,7 +53,7 @@ import {
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
-import { fittedSize } from "@/shared/lib/sizeFit";
+import { fittedSize } from "@/entities/edit/sizeFit";
 import type {
   ComfyInputValue,
   ComfyPresetSummary,

@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { clearRecentFolders, readRecentFolderPaths } from "@/features/folder/lib/folderPreferences";
-import { ALL_GALLERY_VIEWS_KEY } from "@/features/gallery/hooks/useGalleryView";
-import { forgetCachedGalleryViews } from "@/features/gallery/preferences/galleryDisplayPreferences";
-import {
-  clearRecentActions,
-  readRecentActionIds,
-} from "@/features/quickAction/lib/quickActionHistory";
+import { clearRecentFolders, readRecentFolderPaths } from "@/entities/folder/folderPreferences";
+import { ALL_GALLERY_VIEWS_KEY } from "@/entities/folder/useGalleryView";
+import { forgetCachedGalleryViews } from "@/entities/folder/galleryDisplayPreferences";
+import { clearRecentActions, readRecentActionIds } from "@/entities/preferences/quickActionHistory";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { RememberedDataResponse } from "@/shared/types";
-import { fetchRememberedData, forgetRememberedData, settingsKeys } from "../api/settings";
+import {
+  fetchRememberedData,
+  forgetRememberedData,
+  settingsKeys,
+} from "@/entities/service/settings";
 import { Button } from "@/shared/ui/Button";
 import { SettingsGroup, SettingsLine } from "./SettingsGroup";
 

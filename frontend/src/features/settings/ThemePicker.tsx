@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { setThemePreference, useThemePreference } from "@/shared/theme/theme";
+import { setThemePreference, useThemePreference } from "@/entities/preferences/theme";
 import { classNames } from "@/shared/lib/classNames";
 import type { ThemePreference } from "@/shared/types";
 

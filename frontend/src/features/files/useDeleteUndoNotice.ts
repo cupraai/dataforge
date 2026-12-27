@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { restoreDeletedMedia } from "@/features/gallery/api/media";
-import { failureMessage, pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { restoreDeletedMedia } from "@/entities/asset/api/media";
+import { failureMessage, pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { formatApiError } from "@/shared/api/http";
 import { formatCount } from "@/shared/lib/format";
 import { useNotify } from "@/shared/notifications/notifications";

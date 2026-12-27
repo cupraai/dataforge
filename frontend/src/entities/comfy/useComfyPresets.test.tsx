@@ -1,20 +1,20 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useQuery } from "@tanstack/react-query";
-import { comfyPresetsQueryOptions } from "@/features/automation/lib/automationQueries";
-import { fetchComfyPresets } from "@/features/automation/api/jobs";
+import { comfyPresetsQueryOptions } from "@/entities/service/automationQueries";
+import { fetchComfyPresets } from "@/entities/operation/api/startJob";
 import {
   useComfyPresetsAvailable,
   useLiveComfyPresets,
   type ComfyPresetKind,
-} from "@/features/automation/hooks/useComfyPresets";
+} from "@/entities/comfy/useComfyPresets";
 import { ServerEventsProvider } from "@/shared/events/ServerEventsProvider";
 import type { ComfyPresetSummary } from "@/shared/types";
 import { installFakeEventSource, type FakeStream } from "@/test/fakeEventSource";
 import { installMockBackend } from "@/test/mockBackend";
 import { queryWrapper } from "@/test/queryClient";
 
-vi.mock("@/features/automation/api/jobs", () => ({
+vi.mock("@/entities/operation/api/startJob", () => ({
   fetchComfyPresets: vi.fn<typeof fetchComfyPresets>(),
 }));
 

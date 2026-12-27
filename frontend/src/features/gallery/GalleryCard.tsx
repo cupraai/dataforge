@@ -1,7 +1,7 @@
 import { memo, type CSSProperties, type MouseEvent } from "react";
-import { formatAspectRatio } from "@/features/gallery/lib/aspectRatio";
-import { DEFAULT_CARD_OPTIONS } from "@/features/gallery/lib/cardOptions";
-import { getCardCaptionDisplay, getCardModifierClass } from "@/features/gallery/lib/captionStatus";
+import { formatAspectRatio } from "@/entities/asset/model/aspectRatio";
+import { DEFAULT_CARD_OPTIONS } from "@/entities/preferences/cardOptions";
+import { getCardCaptionDisplay, getCardModifierClass } from "@/entities/asset/model/captionStatus";
 import {
   iconAudioLines,
   iconCheck,
@@ -22,10 +22,10 @@ import {
   isGif,
   isMotion,
   isVideo,
-} from "@/features/gallery/lib/itemKind";
+} from "@/entities/asset/model/itemKind";
 import { useHoverVideoPreview } from "@/features/gallery/hooks/useHoverVideoPreview";
 import { selectionIntentFor } from "@/features/gallery/lib/selectionIntent";
-import { isStarred } from "@/features/starred/lib/starPatch";
+import { isStarred } from "@/entities/asset/model/starPatch";
 import type {
   CardBadgeMode,
   GalleryCardAction,
@@ -33,10 +33,10 @@ import type {
   GalleryItem,
 } from "@/shared/types";
 import { classNames } from "@/shared/lib/classNames";
-import { captionPreviewText } from "@/shared/lib/ideogramCaption";
+import { captionPreviewText } from "@/entities/caption/ideogramCaption";
 import { formatDurationSeconds, formatMegapixels } from "@/shared/lib/format";
 import { CardBadge, type CardBadgeVariant } from "./CardBadge";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import { GalleryCardActions } from "./GalleryCardActions";
 import { GalleryCardMedia } from "./GalleryCardMedia";
 import { Icon } from "@/shared/ui/Icon";

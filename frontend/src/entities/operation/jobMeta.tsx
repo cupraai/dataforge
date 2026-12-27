@@ -22,7 +22,7 @@ import {
   iconTimer,
   iconWandSparkles,
 } from "@/shared/icons";
-import { MAY_GENERATE_JOBS } from "@/features/jobs/lib/generatingJobs";
+import { MAY_GENERATE_JOBS } from "@/entities/operation/generatingJobs";
 import type { JobType } from "@/shared/types";
 
 type JobStartUi = "dialog" | "confirm";

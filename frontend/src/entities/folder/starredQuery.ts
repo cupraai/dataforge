@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { FOLDER_STALE_MS } from "@/features/folder/lib/folderQuery";
-import { fetchStarred } from "@/features/starred/api/stars";
+import { FOLDER_STALE_MS } from "@/entities/folder/folderQuery";
+import { fetchStarred } from "@/entities/folder/stars";
 
 export const starredKeys = {
   listing: ["starred"] as const,

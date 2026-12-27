@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { createFolder } from "@/features/folder/api/folders";
+import { createFolder } from "@/entities/folder/api/folders";
 import { formatApiError } from "@/shared/api/http";
 
 type UseCreateFolderDialogOptions = {

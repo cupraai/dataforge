@@ -1,10 +1,10 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { ThumbnailProvider } from "@/features/gallery/context/ThumbnailProvider";
-import { useThumbnailRuntime } from "@/features/gallery/context/thumbnailContext";
+import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
+import { useThumbnailRuntime } from "@/entities/asset/thumbnails/thumbnailContext";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import { collectGalleryPreviewTargets, useGalleryItemPrefetch } from "./visiblePrefetch";
-import type { ThumbnailStore } from "./thumbnailStore";
+import type { ThumbnailStore } from "@/entities/asset/thumbnails/thumbnailStore";
 import type { GalleryItem } from "@/shared/types";
 
 const rows = Array.from({ length: 8 }, (_, i) => [

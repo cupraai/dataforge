@@ -1,7 +1,7 @@
 import { focusManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as systemApi from "@/features/automation/api/system";
+import * as systemApi from "@/entities/service/system";
 import type { SystemSpecs } from "@/shared/types";
 import { queryWrapper } from "@/test/queryClient";
 import { REFRESH_INTERVAL_MS, useSystemSpecs } from "./useSystemSpecs";

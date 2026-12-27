@@ -1,14 +1,19 @@
-import { IDENTITY_CROP, isIdentityCrop, type CropRect, type Size } from "./crop";
-import { snapToFrame } from "./frameGrid";
-import { maskDraftsFromSpec, masksEqual, toMaskRegions, type MaskDraft } from "./mask";
-import { autoAdjustEqual } from "./autoAdjust";
+import { IDENTITY_CROP, isIdentityCrop, type CropRect, type Size } from "@/shared/geometry/crop";
+import { snapToFrame } from "@/shared/geometry/frameGrid";
+import {
+  maskDraftsFromSpec,
+  masksEqual,
+  toMaskRegions,
+  type MaskDraft,
+} from "@/entities/edit/mask";
+import { autoAdjustEqual } from "@/entities/edit/autoAdjust";
 import {
   RESTING_ADJUST,
   adjustEqual,
   clampAdjust,
   effectEqual,
   isAdjustIdentity,
-} from "./colorAdjust";
+} from "@/entities/edit/colorAdjust";
 import {
   IDENTITY_EPSILON,
   MIN_SCALE,
@@ -17,8 +22,8 @@ import {
   sameNumber,
   sizeFitsEqual,
   specCropsEqual,
-} from "./editSpec";
-import { fittedSize } from "@/shared/lib/sizeFit";
+} from "@/shared/geometry/editSpec";
+import { fittedSize } from "@/entities/edit/sizeFit";
 import type {
   AutoAdjust,
   ColorAdjust,

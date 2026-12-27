@@ -16,9 +16,9 @@ import {
   deleteVideoProjectVersion,
   listVideoProjectVersions,
   saveVideoProjectVersion,
-} from "@/features/videoEditor/api/videoProjects";
-import { formatTimecode, type Project } from "@/features/videoEditor/lib/timeline";
-import { groupVersionsByDay } from "@/features/videoEditor/lib/versionDays";
+} from "@/entities/project/api/videoProjects";
+import { formatTimecode, type Project } from "@/workspaces/timeline/lib/timeline";
+import { groupVersionsByDay } from "@/workspaces/timeline/lib/versionDays";
 
 const VIDEO_PROJECT_VERSIONS_QUERY_KEY = ["video-project-versions"] as const;
 

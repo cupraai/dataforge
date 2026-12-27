@@ -1,4 +1,4 @@
-import type { EditorMediaKind } from "./mediaKinds";
+import type { EditorMediaKind } from "@/entities/project/mediaKinds";
 
 /** Drag-and-drop payload type of files from Media: their paths, as JSON. */
 export const SOURCE_DRAG_TYPE = "application/x-dataforge-editor-source";

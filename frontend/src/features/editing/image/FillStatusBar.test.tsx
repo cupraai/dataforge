@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { makeFillControls, makeImageFill } from "@/test/fillControls";
-import type { ImageFillControls } from "@/features/gallery/hooks/useImageFill";
+import type { ImageFillControls } from "@/features/editing/image/useImageFill";
 import { FillStatusBar } from "./FillStatusBar";
 
 function renderBar(overrides: Partial<ImageFillControls> = {}) {

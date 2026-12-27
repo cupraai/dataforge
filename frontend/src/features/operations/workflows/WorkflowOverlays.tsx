@@ -1,4 +1,4 @@
-import type { WorkflowOverlaysState } from "@/features/workflows/hooks/useWorkflowHost";
+import type { WorkflowOverlaysState } from "@/features/operations/workflows/useWorkflowHost";
 import { WorkflowEditorDialog } from "./WorkflowEditorDialog";
 import { WorkflowRunDialog } from "./WorkflowRunDialog";
 

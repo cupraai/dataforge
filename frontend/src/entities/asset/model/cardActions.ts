@@ -1,7 +1,7 @@
-import { isCandidateItem } from "@/features/gallery/lib/candidateReview";
-import { isDuplicateItem } from "@/features/gallery/lib/duplicates";
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { hasQualityFindings } from "@/features/gallery/lib/quality";
+import { isCandidateItem } from "@/entities/asset/model/candidateReview";
+import { isDuplicateItem } from "@/entities/asset/model/duplicates";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { hasQualityFindings } from "@/entities/asset/model/quality";
 import {
   isAudio,
   isEditableAudio,
@@ -10,7 +10,7 @@ import {
   isModel,
   isMotion,
   isVideoProjectVideo,
-} from "@/features/gallery/lib/itemKind";
+} from "@/entities/asset/model/itemKind";
 import {
   iconArrowUpRight,
   iconCamera,

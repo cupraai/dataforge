@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
-import type { FrameCapture } from "@/features/gallery/lib/frameCapture";
-import { JPEG_QUALITY, importFrame } from "@/features/gallery/lib/frameCapture";
+import type { FrameCapture } from "@/entities/asset/frameCapture";
+import { JPEG_QUALITY, importFrame } from "@/entities/asset/frameCapture";
 import {
   clampFrameTime,
   FRAME_STEP_SECONDS,
@@ -10,8 +10,8 @@ import {
   snapFrameTime,
   stepFrameTime,
   videoFrameTargetName,
-} from "@/features/gallery/lib/videoFrameCapture";
-import { encodeVideoFrame, seekVideoTo } from "@/features/gallery/lib/videoFrameEncode";
+} from "@/entities/asset/videoFrameCapture";
+import { encodeVideoFrame, seekVideoTo } from "@/features/viewer/videoFrameEncode";
 import { formatApiError } from "@/shared/api/http";
 import { useNotify } from "@/shared/notifications/notifications";
 import type { GalleryItem } from "@/shared/types";

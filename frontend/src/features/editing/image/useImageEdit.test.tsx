@@ -5,18 +5,18 @@ import {
   fetchImageAutoAdjust,
   fetchImageEditState,
   revertImageEdit,
-} from "@/features/gallery/api/imageEdit";
-import * as qualityApi from "@/features/gallery/api/quality";
+} from "@/features/editing/image/api/imageEdit";
+import * as qualityApi from "@/entities/asset/api/quality";
 import { useImageEdit, type UseImageEditOptions } from "./useImageEdit";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
 import { HOME_PATH } from "@/test/fixtures";
 import type { GalleryItem, ImageEditResponse, ImageEditSpec } from "@/shared/types";
-import { RESTING_ADJUST } from "@/features/gallery/lib/colorAdjust";
+import { RESTING_ADJUST } from "@/entities/edit/colorAdjust";
 import { makeImageFill } from "@/test/fillControls";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/imageEdit", () => ({
+vi.mock("@/features/editing/image/api/imageEdit", () => ({
   imageOriginalUrl: (path: string) => `/api/media?path=${path}&original=1`,
   fetchImageEditState: vi.fn<typeof fetchImageEditState>(),
   fetchImageAutoAdjust: vi.fn<typeof fetchImageAutoAdjust>(),
@@ -24,7 +24,7 @@ vi.mock("@/features/gallery/api/imageEdit", () => ({
   revertImageEdit: vi.fn<typeof revertImageEdit>(),
 }));
 
-vi.mock("@/features/gallery/api/quality", async (importOriginal) => ({
+vi.mock("@/entities/asset/api/quality", async (importOriginal) => ({
   ...(await importOriginal<typeof qualityApi>()),
   checkMediaQuality: vi.fn<typeof qualityApi.checkMediaQuality>(),
 }));

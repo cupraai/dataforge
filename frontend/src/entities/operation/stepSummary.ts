@@ -1,4 +1,4 @@
-import { THINKING_LABELS, supportedThinking } from "@/features/automation/lib/thinking";
+import { THINKING_LABELS, supportedThinking } from "@/entities/service/thinking";
 import { SYSPROMPT_FILENAME } from "@/shared/constants";
 import type {
   ResizeMode,

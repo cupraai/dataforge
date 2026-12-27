@@ -1,9 +1,6 @@
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  convertAnimationToMp4,
-  fetchAnimationToMp4State,
-} from "@/features/gallery/api/animationToMp4";
+import { convertAnimationToMp4, fetchAnimationToMp4State } from "@/features/viewer/animationToMp4";
 import { useAnimationToMp4, type UseAnimationToMp4Options } from "./useAnimationToMp4";
 import { AppProviders } from "@/test/AppProviders";
 import { makeItem } from "@/test/galleryItemDialog";
@@ -11,7 +8,7 @@ import { HOME_PATH } from "@/test/fixtures";
 import type { AnimationToMp4Response } from "@/shared/types";
 import { installMockBackend } from "@/test/mockBackend";
 
-vi.mock("@/features/gallery/api/animationToMp4", () => ({
+vi.mock("@/features/viewer/animationToMp4", () => ({
   fetchAnimationToMp4State: vi.fn<typeof fetchAnimationToMp4State>(),
   convertAnimationToMp4: vi.fn<typeof convertAnimationToMp4>(),
 }));

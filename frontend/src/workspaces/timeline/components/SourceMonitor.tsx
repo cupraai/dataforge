@@ -7,17 +7,17 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { AudioWaveform } from "@/features/gallery/components/AudioWaveform";
-import { isAudioName } from "@/features/gallery/lib/itemKind";
-import { galleryItemMediaUrl, galleryItemWaveformUrl } from "@/features/gallery/lib/thumbnail";
-import type { ReplacePolicy } from "@/features/videoEditor/lib/assembly";
-import { seconds } from "@/features/videoEditor/lib/sliderUnits";
+import { AudioWaveform } from "@/entities/asset/ui/AudioWaveform";
+import { isAudioName } from "@/entities/asset/model/itemKind";
+import { galleryItemMediaUrl, galleryItemWaveformUrl } from "@/entities/asset/model/thumbnail";
+import type { ReplacePolicy } from "@/workspaces/timeline/lib/assembly";
+import { seconds } from "@/entities/edit/sliderUnits";
 import {
   WHOLE_SOURCE,
   type SourceRange,
   type SourceTransport,
-} from "@/features/videoEditor/lib/sourceMonitor";
-import { formatTimecode, snapToFrame } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/sourceMonitor";
+import { formatTimecode, snapToFrame } from "@/workspaces/timeline/lib/timeline";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import {
   iconChevronDown,

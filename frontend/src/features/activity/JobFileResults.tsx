@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { useJobFileResults } from "@/features/jobs/hooks/useJobFileResults";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { useJobFileResults } from "@/features/activity/useJobFileResults";
 import {
   cancelledCountFromStats,
   groupResultsForDisplay,
   resultStatusLabel,
   resultToneOf,
   type ResultGroup,
-} from "@/features/jobs/lib/jobFileResults";
+} from "@/entities/operation/jobFileResults";
 import { classNames } from "@/shared/lib/classNames";
 import { formatCount } from "@/shared/lib/format";
 import type { Job, JobFileResult } from "@/shared/types";

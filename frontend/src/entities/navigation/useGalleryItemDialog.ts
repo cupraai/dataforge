@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { isModel } from "@/features/gallery/lib/itemKind";
+import { isModel } from "@/entities/asset/model/itemKind";
 import type { GalleryItem } from "@/shared/types";
 import { useChanged } from "@/shared/hooks/useChanged";
 

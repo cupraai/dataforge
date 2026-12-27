@@ -1,4 +1,4 @@
-import { EXTERNAL_TRAINER_LABELS } from "@/features/jobs/lib/externalJobs";
+import { EXTERNAL_TRAINER_LABELS } from "@/entities/operation/externalJobs";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import type { ExternalJob } from "@/shared/types";
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/folderContents";
+import * as api from "@/entities/folder/api/folderContents";
 import { NetworkError } from "@/shared/api/http";
 import { HOME_PATH, VACATION_PATH, homeFolder, vacationFolder } from "@/test/fixtures";
 import {

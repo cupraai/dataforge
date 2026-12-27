@@ -3,16 +3,16 @@ import {
   estimateExportBytes,
   exportSize,
   projectOrientation,
-} from "@/features/videoEditor/lib/composition";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import { RESOLUTION_PRESETS } from "@/features/videoEditor/lib/projectFormat";
+} from "@/workspaces/timeline/lib/composition";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import { RESOLUTION_PRESETS } from "@/workspaces/timeline/lib/projectFormat";
 import {
   formatTimecode,
   projectDuration,
   sourceById,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import {
   VIDEO_PROJECT_EXPORT_EXTENSION,
   VIDEO_PROJECT_LOUDNESS_TARGET_LUFS,

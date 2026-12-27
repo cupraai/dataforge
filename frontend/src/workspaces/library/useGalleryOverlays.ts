@@ -3,9 +3,9 @@ import {
   galleryItemOpenOutcome,
   useGalleryItemDialog,
   type GalleryItemOpenOutcome,
-} from "@/features/gallery/hooks/useGalleryItemDialog";
+} from "@/entities/navigation/useGalleryItemDialog";
 import type { GalleryItem } from "@/shared/types";
-import type { WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
+import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
 import { readStored, writeStored } from "@/shared/lib/storage";
 
 export type GalleryItemOpenMode = "edit" | "frame";

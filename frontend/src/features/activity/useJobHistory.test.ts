@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fetchJobs } from "@/features/jobs/api/jobs";
-import type { JobsQuery } from "@/features/jobs/lib/jobFilters";
+import { fetchJobs } from "@/entities/operation/api/jobs";
+import type { JobsQuery } from "@/entities/preferences/jobFilters";
 import { job } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";
 import type { Job, JobsResponse } from "@/shared/types";
 import { JOB_HISTORY_PAGE_SIZE, useJobHistory } from "./useJobHistory";
 
-vi.mock("@/features/jobs/api/jobs", () => ({ fetchJobs: vi.fn<typeof fetchJobs>() }));
+vi.mock("@/entities/operation/api/jobs", () => ({ fetchJobs: vi.fn<typeof fetchJobs>() }));
 
 const fetchJobsMock = vi.mocked(fetchJobs);
 

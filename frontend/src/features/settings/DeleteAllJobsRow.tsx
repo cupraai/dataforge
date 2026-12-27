@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchJobs } from "@/features/jobs/api/jobs";
-import { useDeleteAllJobs } from "@/features/jobs/hooks/useDeleteAllJobs";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
+import { fetchJobs } from "@/entities/operation/api/jobs";
+import { useDeleteAllJobs } from "@/entities/operation/useDeleteAllJobs";
+import { jobKeys } from "@/entities/operation/jobQueries";
 import { formatCount } from "@/shared/lib/format";
 import { Button } from "@/shared/ui/Button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";

@@ -6,15 +6,15 @@ import { HOME_PATH, VACATION_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import * as mediaApi from "@/features/gallery/api/media";
+import * as mediaApi from "@/entities/asset/api/media";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type {
   deleteMedia,
   previewMediaTransfer,
   transferSelectedMedia,
-} from "@/features/gallery/api/media";
-import type { encodeVideoFrame, seekVideoTo } from "@/features/gallery/lib/videoFrameEncode";
-import type { importFiles, previewFileImport } from "@/features/folder/api/files";
+} from "@/entities/asset/api/media";
+import type { encodeVideoFrame, seekVideoTo } from "@/features/viewer/videoFrameEncode";
+import type { importFiles, previewFileImport } from "@/entities/folder/api/files";
 import type { CaptionSaveResponse } from "@/shared/types";
 
 vi.mock("@/shared/lib/defer", () => ({
@@ -24,7 +24,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/media", async (importOriginal) => {
+vi.mock("@/entities/asset/api/media", async (importOriginal) => {
   const actual = await importOriginal<typeof mediaApi>();
   return {
     ...actual,
@@ -35,12 +35,12 @@ vi.mock("@/features/gallery/api/media", async (importOriginal) => {
 });
 
 // jsdom has no video decoder or 2D canvas, hence these mocked modules.
-vi.mock("@/features/gallery/lib/videoFrameEncode", () => ({
+vi.mock("@/features/viewer/videoFrameEncode", () => ({
   seekVideoTo: vi.fn<typeof seekVideoTo>(),
   encodeVideoFrame: vi.fn<typeof encodeVideoFrame>(),
 }));
 
-vi.mock("@/features/folder/api/files", () => ({
+vi.mock("@/entities/folder/api/files", () => ({
   importFiles: vi.fn<typeof importFiles>(),
   previewFileImport: vi.fn<typeof previewFileImport>(),
 }));

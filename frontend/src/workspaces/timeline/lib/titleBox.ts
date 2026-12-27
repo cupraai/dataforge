@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { titleImageUrl } from "@/features/videoEditor/api/videoProjects";
+import { titleImageUrl } from "@/entities/project/api/videoProjects";
 import type { VideoProjectTitle } from "@/shared/types";
 
 /** Where a title's letters reach from its anchor, as fractions of the canvas. */

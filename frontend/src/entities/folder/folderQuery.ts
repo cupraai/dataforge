@@ -3,17 +3,17 @@ import {
   fetchFolderChanges,
   fetchFolderCounts,
   fetchSubfolderStats,
-} from "@/features/folder/api/folderContents";
+} from "@/entities/folder/api/folderContents";
 import {
   fetchFolderChildren,
   fetchFolderRoots,
   fetchFolderTrash,
-} from "@/features/folder/api/folders";
-import { applyFolderDelta } from "@/features/folder/lib/applyFolderDelta";
-import { folderKey } from "@/features/folder/lib/folderPath";
-import { loadFolderContents } from "@/features/folder/lib/folderPreferences";
-import { carrySubfolderCounts } from "@/features/folder/lib/subfolderCounts";
-import { folderInstructionsKey } from "@/shared/hooks/useFolderInstructions";
+} from "@/entities/folder/api/folders";
+import { applyFolderDelta } from "@/entities/folder/applyFolderDelta";
+import { folderKey } from "@/shared/lib/folderPath";
+import { loadFolderContents } from "@/entities/folder/folderPreferences";
+import { carrySubfolderCounts } from "@/entities/folder/subfolderCounts";
+import { folderInstructionsKey } from "@/entities/caption/useFolderInstructions";
 import type {
   FolderChild,
   FolderCoverItem,

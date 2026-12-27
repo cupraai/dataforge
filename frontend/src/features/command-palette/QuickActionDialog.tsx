@@ -8,15 +8,15 @@ import {
   type MouseEvent,
 } from "react";
 import { iconFolder, iconSearch, iconZap } from "@/shared/icons";
-import { folderLeafName, parseDirectFolderPath } from "@/features/folder/lib/folderPath";
+import { folderLeafName, parseDirectFolderPath } from "@/shared/lib/folderPath";
 import { classNames } from "@/shared/lib/classNames";
 import { ariaKeyShortcuts, SHORTCUTS } from "@/shared/lib/shortcuts";
 import { Icon } from "@/shared/ui/Icon";
 import { DialogShell } from "@/shared/ui/DialogShell";
 import { ShortcutKeys } from "@/shared/ui/ShortcutKeys";
-import { touchRecentAction } from "../lib/quickActionHistory";
-import { browseGroups, rankQuickActionItems } from "../lib/quickActionResults";
-import type { QuickActionGroup, QuickActionItem } from "../types";
+import { touchRecentAction } from "@/entities/preferences/quickActionHistory";
+import { browseGroups, rankQuickActionItems } from "./quickActionResults";
+import type { QuickActionGroup, QuickActionItem } from "./types";
 
 interface QuickActionDialogProps {
   items: QuickActionItem[];

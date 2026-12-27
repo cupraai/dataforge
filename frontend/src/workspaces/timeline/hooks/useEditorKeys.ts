@@ -1,11 +1,11 @@
 import { useLayoutEffect, type RefObject } from "react";
-import type { EditorCommands } from "@/features/videoEditor/hooks/useEditorCommands";
-import type { VideoProjectState } from "@/features/videoEditor/hooks/useVideoProject";
-import type { TimelinePanelHandle } from "@/features/videoEditor/components/TimelinePanel";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import type { SourceTransport } from "@/features/videoEditor/lib/sourceMonitor";
-import { snapToFrame } from "@/features/videoEditor/lib/timeline";
-import type { EdgeMode, TimelineTool } from "@/features/videoEditor/lib/timelineTools";
+import type { EditorCommands } from "@/workspaces/timeline/hooks/useEditorCommands";
+import type { VideoProjectState } from "@/workspaces/timeline/hooks/useVideoProject";
+import type { TimelinePanelHandle } from "@/workspaces/timeline/components/TimelinePanel";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import type { SourceTransport } from "@/workspaces/timeline/lib/sourceMonitor";
+import { snapToFrame } from "@/workspaces/timeline/lib/timeline";
+import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineTools";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { isEditableTarget, isTextEntryTarget } from "@/shared/lib/isEditableTarget";
 import { getTopModalDialog } from "@/shared/lib/modalDialogs";

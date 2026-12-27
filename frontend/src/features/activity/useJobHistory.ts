@@ -5,9 +5,9 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { fetchJobs } from "@/features/jobs/api/jobs";
-import type { JobsQuery } from "@/features/jobs/lib/jobFilters";
-import { jobKeys } from "@/features/jobs/lib/jobQueries";
+import { fetchJobs } from "@/entities/operation/api/jobs";
+import type { JobsQuery } from "@/entities/preferences/jobFilters";
+import { jobKeys } from "@/entities/operation/jobQueries";
 import { formatApiError } from "@/shared/api/http";
 import type { JobsResponse } from "@/shared/types";
 

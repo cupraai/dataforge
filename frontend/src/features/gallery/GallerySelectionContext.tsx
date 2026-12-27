@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { GallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
+import type { GallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
 
 /** GalleryCard must not subscribe: selectedPaths changes identity and re-renders the grid. */

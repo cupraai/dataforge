@@ -1,4 +1,4 @@
-import { normalizeFolderPath } from "@/features/folder/lib/folderPath";
+import { normalizeFolderPath } from "@/shared/lib/folderPath";
 import { POSIX_VOLUME_PARENTS } from "@/shared/constants";
 import { iconDisc, iconHardDrive, iconNetwork, iconUsb, type AppIcon } from "@/shared/icons";
 import type { FolderRoot, FolderRootKind } from "@/shared/types";

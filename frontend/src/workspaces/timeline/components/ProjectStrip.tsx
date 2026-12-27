@@ -4,17 +4,17 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { canvasToken, useCanvasTheme } from "@/features/videoEditor/hooks/useCanvasTheme";
-import { usePlayheadTime } from "@/features/videoEditor/hooks/usePlayhead";
-import { dragPointer } from "@/features/videoEditor/lib/pointerDrag";
-import type { PreviewEngine } from "@/features/videoEditor/lib/previewEngine";
-import type { TimelineViewStore } from "@/features/videoEditor/lib/timelineView";
+import { canvasToken, useCanvasTheme } from "@/workspaces/timeline/hooks/useCanvasTheme";
+import { usePlayheadTime } from "@/workspaces/timeline/hooks/usePlayhead";
+import { dragPointer } from "@/workspaces/timeline/lib/pointerDrag";
+import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
+import type { TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
 import {
   formatTimecode,
   projectDuration,
   type Project,
   type TimeRange,
-} from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/timeline";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
 
 /** The shortest stretch the timeline is zoomed to from here. */

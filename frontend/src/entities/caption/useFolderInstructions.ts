@@ -1,7 +1,10 @@
 import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { folderKey } from "@/features/folder/lib/folderPath";
-import { fetchFolderInstructions, type InstructionKind } from "@/shared/api/folderInstructions";
+import { folderKey } from "@/shared/lib/folderPath";
+import {
+  fetchFolderInstructions,
+  type InstructionKind,
+} from "@/entities/caption/folderInstructions";
 import { formatApiError } from "@/shared/api/http";
 import type { FolderInstructionsResponse, InstructionFileResponse, JobType } from "@/shared/types";
 

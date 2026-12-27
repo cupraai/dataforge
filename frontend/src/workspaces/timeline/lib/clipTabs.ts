@@ -1,5 +1,5 @@
-import { isAdjustIdentity } from "@/features/gallery/lib/colorAdjust";
-import { isEffectsIdentity } from "@/shared/lib/audioEffects";
+import { isAdjustIdentity } from "@/entities/edit/colorAdjust";
+import { isEffectsIdentity } from "@/entities/edit/audioEffects";
 import { EQ_PROPERTIES, TRANSFORM_PROPERTIES } from "./keyframes";
 import type { Clip } from "./timeline";
 

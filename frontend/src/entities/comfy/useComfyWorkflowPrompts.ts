@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchComfyWorkflowPrompts } from "@/features/gallery/api/captions";
+import { fetchComfyWorkflowPrompts } from "@/entities/caption/api/captions";
 import { formatApiError } from "@/shared/api/http";
 import type { ComfyWorkflowPromptsResponse } from "@/shared/types";
 

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
-import { foldersMatch } from "@/features/folder/lib/folderPath";
-import { useFolderJob, useJobTransitions, useJobs } from "@/features/jobs/context/JobsContext";
-import { useJobsActions } from "@/features/jobs/context/jobsActions";
+import { foldersMatch } from "@/shared/lib/folderPath";
+import { useFolderJob, useJobTransitions, useJobs } from "@/entities/operation/JobsContext";
+import { useJobsActions } from "@/entities/operation/jobsActions";
 import type { JobType } from "@/shared/types";
 
 export function useFolderAutomation(

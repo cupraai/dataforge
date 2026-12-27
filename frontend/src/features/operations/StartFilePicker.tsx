@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import { optionalThumbnailUrl } from "@/features/gallery/api/media";
-import { groupIntoRows, rowCacheKey } from "@/features/gallery/lib/groupIntoRows";
-import { galleryThumbnailPreviewUrl } from "@/features/gallery/lib/thumbnail";
+import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
+import { optionalThumbnailUrl } from "@/entities/asset/api/media";
+import { groupIntoRows, rowCacheKey } from "@/shared/lib/groupIntoRows";
+import { galleryThumbnailPreviewUrl } from "@/entities/asset/model/thumbnail";
 import { useSearchPopup } from "@/shared/hooks/useSearchPopup";
 import { iconCheck, iconChevronDown, iconImage, iconX } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";

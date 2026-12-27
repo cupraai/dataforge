@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
-import { frameStartTime } from "@/features/gallery/lib/frameGrid";
-import { outputTime } from "@/features/gallery/lib/videoEdit";
+import { frameStartTime } from "@/shared/geometry/frameGrid";
+import { outputTime } from "@/features/editing/video/videoEdit";
 import { formatTimePosition } from "@/shared/lib/format";
 
 interface EditorPlaybackTimeProps {

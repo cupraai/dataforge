@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useUiSettings } from "@/shared/preferences/uiPreferences";
+import { useUiSettings } from "@/entities/preferences/uiPreferences";
 import {
   DesktopNotifierContext,
   loadDesktopIcon,
   readDesktopPermission,
   type DesktopPermission,
-} from "./desktopNotifications";
+} from "@/shared/notifications/desktopNotifications";
 
 const NOTIFIER_LOCK = "dataforge-desktop-notifier";
 

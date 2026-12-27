@@ -2,24 +2,24 @@ import { renderWithThumbnails as render } from "@/test/renderWithThumbnails";
 import { installThumbnailImages } from "@/test/thumbnailImages";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as captionStatus from "@/features/gallery/lib/captionStatus";
-import * as scrollRoot from "@/features/gallery/lib/scrollRoot";
+import * as captionStatus from "@/entities/asset/model/captionStatus";
+import * as scrollRoot from "@/entities/asset/thumbnails/scrollRoot";
 import { PICTURE_SIZE_DEFAULT } from "@/features/gallery/hooks/usePictureSize";
-import { galleryLayoutFor } from "@/features/gallery/lib/layout";
+import { galleryLayoutFor } from "@/entities/folder/layout";
 import {
   galleryColumnCount,
   galleryColumnWidth,
   largeCardHeight,
 } from "@/features/gallery/lib/cardGeometry";
-import { DEFAULT_CARD_OPTIONS } from "@/features/gallery/lib/cardOptions";
+import { DEFAULT_CARD_OPTIONS } from "@/entities/preferences/cardOptions";
 import { HOME_PATH } from "@/test/fixtures";
 import { withGallerySelection } from "@/test/gallerySelection";
 import type { GalleryItem } from "@/shared/types";
 import { Gallery } from "./Gallery";
-import type { getCardModifierClass } from "@/features/gallery/lib/captionStatus";
+import type { getCardModifierClass } from "@/entities/asset/model/captionStatus";
 
 // Not getCardCaptionDisplay: masonry reads that too, so it would count layout passes.
-vi.mock("@/features/gallery/lib/captionStatus", async (importOriginal) => {
+vi.mock("@/entities/asset/model/captionStatus", async (importOriginal) => {
   const actual = await importOriginal<typeof captionStatus>();
   return {
     ...actual,

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type Ref, useMemo } from "react";
-import { JOB_GROUPS, jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
-import { JOB_SHEET_META } from "@/features/automation/lib/jobSheetRegistry";
+import { JOB_GROUPS, jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { JOB_SHEET_META } from "@/features/operations/jobSheetRegistry";
 import { classNames } from "@/shared/lib/classNames";
 import type { JobType } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";

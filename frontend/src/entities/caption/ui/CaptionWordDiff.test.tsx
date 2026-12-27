@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
-import { collapseDiffLines, diffCaptionWords } from "@/shared/lib/captionWordDiff";
+import { collapseDiffLines, diffCaptionWords } from "@/entities/caption/captionWordDiff";
 import {
   CaptionDiffSplit,
   CaptionDiffStat,

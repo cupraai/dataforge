@@ -10,7 +10,7 @@ import {
   propertyName,
   type JsonNode,
   type JsonTree,
-} from "@/shared/lib/codeEditorJsonTree";
+} from "@/entities/caption/editor/codeEditorJsonTree";
 import {
   CAPTION_KEYS,
   DESCRIPTION_KEY,
@@ -25,7 +25,7 @@ import {
   MEDIUMS,
   STYLE_KEY,
   STYLE_KEYS,
-} from "@/shared/lib/ideogramCaption";
+} from "@/entities/caption/ideogramCaption";
 
 /** Paths as {@link container} spells them: the keys leading to an object, `[]` for a list item. */
 const ELEMENT_PATH = `${LAYOUT_KEY}/elements/[]`;

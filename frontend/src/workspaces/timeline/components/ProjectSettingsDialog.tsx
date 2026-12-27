@@ -12,7 +12,7 @@ import {
   even,
   frameFromShortSide,
   projectOrientation,
-} from "@/features/videoEditor/lib/composition";
+} from "@/workspaces/timeline/lib/composition";
 import {
   ASPECT_PRESETS,
   aspectLabel,
@@ -23,8 +23,8 @@ import {
   RESOLUTION_NAMES,
   RESOLUTION_PRESETS,
   type ResolutionPreset,
-} from "@/features/videoEditor/lib/projectFormat";
-import type { Project } from "@/features/videoEditor/lib/timeline";
+} from "@/workspaces/timeline/lib/projectFormat";
+import type { Project } from "@/workspaces/timeline/lib/timeline";
 
 type ProjectSettings = Pick<Project, "width" | "height" | "frame_rate" | "background">;
 

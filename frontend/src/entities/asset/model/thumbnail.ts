@@ -1,4 +1,4 @@
-import { animationFrameUrl, mediaUrl, thumbnailUrl } from "@/features/gallery/api/media";
+import { animationFrameUrl, mediaUrl, thumbnailUrl } from "@/entities/asset/api/media";
 import type { GalleryItem } from "@/shared/types";
 
 const GALLERY_THUMBNAIL_WIDTH = 400;

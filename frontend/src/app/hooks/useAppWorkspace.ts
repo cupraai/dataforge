@@ -1,58 +1,55 @@
-import { splitModels } from "@/features/gallery/lib/models";
+import { splitModels } from "@/entities/asset/model/models";
 import { useCallback, useInsertionEffect, useMemo, useRef, useState } from "react";
-import { useAutomationHost } from "@/features/automation/hooks/useAutomationHost";
-import {
-  useComfyPresetsAvailable,
-  useLiveComfyPresets,
-} from "@/features/automation/hooks/useComfyPresets";
-import { useFolderAutomation } from "@/features/automation/hooks/useFolderAutomation";
-import { useCreateFolderDialog } from "@/features/folder/hooks/useCreateFolderDialog";
-import { useDeleteFolderDialog } from "@/features/folder/hooks/useDeleteFolderDialog";
-import { useFolderChangeDetection } from "@/features/folder/hooks/useFolderChangeDetection";
-import { useFolderFileDrop } from "@/features/folder/hooks/useFolderFileDrop";
-import { useFolderNavigation } from "@/features/folder/hooks/useFolderNavigation";
+import { useAutomationHost } from "@/features/operations/useAutomationHost";
+import { useComfyPresetsAvailable, useLiveComfyPresets } from "@/entities/comfy/useComfyPresets";
+import { useFolderAutomation } from "@/features/operations/useFolderAutomation";
+import { useCreateFolderDialog } from "@/features/files/useCreateFolderDialog";
+import { useDeleteFolderDialog } from "@/features/files/useDeleteFolderDialog";
+import { useFolderChangeDetection } from "@/entities/folder/useFolderChangeDetection";
+import { useFolderFileDrop } from "@/features/files/useFolderFileDrop";
+import { useFolderNavigation } from "@/workspaces/library/useFolderNavigation";
 import type {
   FolderTab,
   FolderTabTarget,
   ReviewQueueId,
-} from "@/features/folder/lib/folderHistory";
-import type { InstructionKind } from "@/shared/api/folderInstructions";
-import { useFolderScrollPosition } from "@/features/folder/hooks/useFolderScrollPosition";
-import { useHiddenFolders } from "@/features/folder/hooks/useHiddenFolders";
-import { visibleFolders } from "@/features/folder/lib/hiddenFolders";
-import { useRenameFolderDialog } from "@/features/folder/hooks/useRenameFolderDialog";
-import { useSubfolderStats } from "@/features/folder/hooks/useSubfolderStats";
-import { folderLeafName, parentFolderPath } from "@/features/folder/lib/folderPath";
-import type { ListingPatch } from "@/features/gallery/lib/folderItemPatch";
-import { useStarActions } from "@/features/starred/hooks/useStarActions";
-import { useStarredGallery } from "@/features/starred/hooks/useStarredGallery";
+} from "@/entities/navigation/folderHistory";
+import type { InstructionKind } from "@/entities/caption/folderInstructions";
+import { useFolderScrollPosition } from "@/workspaces/library/useFolderScrollPosition";
+import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
+import { visibleFolders } from "@/entities/folder/hiddenFolders";
+import { useRenameFolderDialog } from "@/features/files/useRenameFolderDialog";
+import { useSubfolderStats } from "@/entities/folder/useSubfolderStats";
+import { folderLeafName, parentFolderPath } from "@/shared/lib/folderPath";
+import type { ListingPatch } from "@/entities/asset/model/folderItemPatch";
+import { useStarActions } from "@/features/files/useStarActions";
+import { useStarredGallery } from "@/workspaces/library/useStarredGallery";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
 import { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
-import { useGallerySelectionActions } from "@/features/gallery/hooks/useGallerySelectionActions";
-import { useGallerySession } from "@/features/gallery/hooks/useGallerySession";
-import { useSidecarSweep } from "@/features/gallery/hooks/useSidecarSweep";
-import { useSettleAllCandidates } from "@/features/gallery/hooks/useSettleAllCandidates";
+import { useGallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
+import { useGallerySession } from "@/workspaces/library/useGallerySession";
+import { useSidecarSweep } from "@/features/review/useSidecarSweep";
+import { useSettleAllCandidates } from "@/features/review/useSettleAllCandidates";
 import {
   countDuplicateGroups,
   countDuplicates,
   isDuplicateItem,
-} from "@/features/gallery/lib/duplicates";
-import { countQualityFindings, hasQualityFindings } from "@/features/gallery/lib/quality";
-import { countCandidates, isCandidateItem } from "@/features/gallery/lib/candidateReview";
-import { countResolvableIssues, isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { useQuickActionHost } from "@/features/quickAction/hooks/useQuickActionHost";
-import { useSettingsDialogState } from "@/features/settings/hooks/useSettingsDialogState";
-import { sortGalleryItems } from "@/features/gallery/lib/query";
-import { reviewScopeFor } from "@/features/gallery/lib/reviewScope";
+} from "@/entities/asset/model/duplicates";
+import { countQualityFindings, hasQualityFindings } from "@/entities/asset/model/quality";
+import { countCandidates, isCandidateItem } from "@/entities/asset/model/candidateReview";
+import { countResolvableIssues, isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { useQuickActionHost } from "@/features/command-palette/useQuickActionHost";
+import { useSettingsDialogState } from "@/features/settings/useSettingsDialogState";
+import { sortGalleryItems } from "@/entities/folder/query";
+import { reviewScopeFor } from "@/entities/folder/reviewScope";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useOpenState } from "@/shared/hooks/useOpenState";
 import { useGlobalShortcut } from "@/shared/hooks/useGlobalShortcut";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
-import { pathBaseName } from "@/features/gallery/lib/mediaActionMessages";
+import { pathBaseName } from "@/entities/asset/mediaActionMessages";
 import { useNotify, useUndoLast } from "@/shared/notifications/notifications";
 import type { GalleryItem, Job, JobType } from "@/shared/types";
-import { jobDialogSettings } from "@/features/jobs/lib/jobSettings";
-import { useWorkspaceTransitions } from "@/app/hooks/useWorkspaceTransitions";
+import { jobDialogSettings } from "@/entities/operation/jobSettings";
+import { useWorkspaceTransitions } from "@/shared/hooks/useWorkspaceTransitions";
 
 export function useAppWorkspace() {
   const { transitionRef, requestTransition } = useWorkspaceTransitions();

@@ -1,4 +1,4 @@
-import type { MediaTransferMode } from "@/features/gallery/api/media";
+import type { MediaTransferMode } from "@/entities/asset/api/media";
 import { formatApiError } from "@/shared/api/http";
 
 export function pathBaseName(path: string): string {

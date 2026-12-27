@@ -1,42 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { WorkspaceAction, WorkspaceTransition } from "@/app/hooks/useWorkspaceTransitions";
-import type { EmbeddedGenerateWorkflow } from "@/features/automation/types";
-import { fetchFolder } from "@/features/folder/api/folderContents";
-import { REVIEW_QUEUES, type ReviewQueueId } from "@/features/folder/lib/folderHistory";
-import { saveCaption } from "@/features/gallery/api/captions";
-import { acceptCandidate, rejectCandidate } from "@/features/gallery/api/comfyCandidates";
+import type { WorkspaceAction, WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
+import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
+import { fetchFolder } from "@/entities/folder/api/folderContents";
+import { REVIEW_QUEUES, type ReviewQueueId } from "@/entities/navigation/folderHistory";
+import { saveCaption } from "@/entities/caption/api/captions";
+import { acceptCandidate, rejectCandidate } from "@/entities/comfy/comfyCandidates";
 import {
   dismissDuplicateGroup,
   fetchDuplicateGroups,
   resolveDuplicateGroup,
-} from "@/features/gallery/api/duplicates";
-import { deleteMedia } from "@/features/gallery/api/media";
-import { dismissQualityFindings } from "@/features/gallery/api/quality";
-import { DeleteFilesDialog } from "@/features/gallery/components/DeleteFilesDialog";
-import { ComfyWorkflowDialog } from "@/features/gallery/components/ComfyWorkflowDialog";
-import { useCandidateDetails } from "@/features/gallery/hooks/useCandidateDetails";
-import { useComfyWorkflowFlag } from "@/features/gallery/hooks/useComfyWorkflowFlag";
-import { useDeleteLeftoversNotice } from "@/features/gallery/hooks/useDeleteLeftoversNotice";
-import { useDeleteUndoNotice } from "@/features/gallery/hooks/useDeleteUndoNotice";
-import { useGalleryItemCaption } from "@/features/gallery/hooks/useGalleryItemCaption";
-import { useKeepCandidateMetadata } from "@/features/gallery/hooks/useKeepCandidateMetadata";
-import { useMediaResolution } from "@/features/gallery/hooks/useMediaResolution";
+} from "@/features/review/duplicates";
+import { deleteMedia } from "@/entities/asset/api/media";
+import { dismissQualityFindings } from "@/entities/asset/api/quality";
+import { DeleteFilesDialog } from "@/features/files/DeleteFilesDialog";
+import { ComfyWorkflowDialog } from "@/features/comfy-workflow/ComfyWorkflowDialog";
+import { useCandidateDetails } from "@/features/review/useCandidateDetails";
+import { useComfyWorkflowFlag } from "@/entities/comfy/useComfyWorkflowFlag";
+import { useDeleteLeftoversNotice } from "@/features/files/useDeleteLeftoversNotice";
+import { useDeleteUndoNotice } from "@/features/files/useDeleteUndoNotice";
+import { useGalleryItemCaption } from "@/features/captions/useGalleryItemCaption";
+import { useKeepCandidateMetadata } from "@/features/review/useKeepCandidateMetadata";
+import { useMediaResolution } from "@/features/viewer/useMediaResolution";
 import {
   buildCandidateReviewQueue,
   isOrphanedCandidate,
   type CandidateReviewEntry,
-} from "@/features/gallery/lib/candidateReview";
-import { buildCaptionVocabulary } from "@/features/gallery/lib/captionVocabulary";
+} from "@/entities/asset/model/candidateReview";
+import { buildCaptionVocabulary } from "@/entities/caption/captionVocabulary";
 import {
   collectAdjacentDialogMediaTargets,
   schedulePrefetchDialogMedia,
-} from "@/features/gallery/lib/dialogMediaPrefetch";
-import { isResolvableIssueItem } from "@/features/gallery/lib/issues";
-import { isAudio } from "@/features/gallery/lib/itemKind";
-import { hasQualityFindings, qualitySummary } from "@/features/gallery/lib/quality";
-import type { ReviewScope } from "@/features/gallery/lib/reviewScope";
-import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/features/gallery/lib/thumbnail";
+} from "@/entities/asset/dialogMediaPrefetch";
+import { isResolvableIssueItem } from "@/entities/asset/model/issues";
+import { isAudio } from "@/entities/asset/model/itemKind";
+import { hasQualityFindings, qualitySummary } from "@/entities/asset/model/quality";
+import type { ReviewScope } from "@/entities/folder/reviewScope";
+import { galleryItemThumbnailPreviewUrl, mediaCacheKey } from "@/entities/asset/model/thumbnail";
 import { formatApiError, isApiErrorCode, isFolderNotFoundError } from "@/shared/api/http";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useDiscardChanges } from "@/shared/hooks/useDiscardChanges";
@@ -75,22 +75,22 @@ import { DiscardChangesDialog } from "@/shared/ui/DiscardChangesDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Icon } from "@/shared/ui/Icon";
 import { Strip, type StripTick } from "@/shared/ui/Strip";
-import { CandidateCompareStage, type CandidateCompareMode } from "./review/CandidateCompareStage";
-import { DuplicateCompareStage } from "./review/DuplicateCompareStage";
+import { CandidateCompareStage, type CandidateCompareMode } from "./CandidateCompareStage";
+import { DuplicateCompareStage } from "./DuplicateCompareStage";
 import {
   CandidateReviewPanel,
   DuplicateReviewPanel,
   IssueReviewPanel,
   QualityReviewPanel,
-} from "./review/ReviewDecisionPanels";
-import { ReviewMediaStage } from "./review/ReviewMediaStage";
+} from "./ReviewDecisionPanels";
+import { ReviewMediaStage } from "./ReviewMediaStage";
 import {
   isEditableQualityItem,
   issueSubtitle,
   pluralize,
   sortDuplicateMembers,
   stagingFolderPath,
-} from "./review/reviewHelpers";
+} from "./reviewHelpers";
 
 interface QueueMeta {
   id: ReviewQueueId;

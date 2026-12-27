@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchCandidateState } from "@/features/gallery/api/comfyCandidates";
-import type { CandidateReviewEntry } from "@/features/gallery/lib/candidateReview";
+import { fetchCandidateState } from "@/entities/comfy/comfyCandidates";
+import type { CandidateReviewEntry } from "@/entities/asset/model/candidateReview";
 import type { ComfyCandidateStateResponse } from "@/shared/types";
 
 /** Per-entry details. Orphans skip the request: candidate routes resolve the source and 404. */

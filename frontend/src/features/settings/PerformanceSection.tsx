@@ -6,7 +6,7 @@ import {
   temperatureLevel,
   usageLevel,
   type UsageLevel,
-} from "@/features/automation/lib/systemLevels";
+} from "@/entities/service/systemLevels";
 import { formatApiError } from "@/shared/api/http";
 import { iconCpu, iconGpu, iconLayers, iconMemoryStick, type AppIcon } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
@@ -15,8 +15,8 @@ import type { GpuProcessMemory, SystemPerformance } from "@/shared/types";
 import { Icon } from "@/shared/ui/Icon";
 import { RollingNumber } from "@/shared/ui/RollingNumber";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import { fetchSystemPerformance, settingsKeys } from "../api/settings";
-import { assignVramSlots } from "../lib/vramSlots";
+import { fetchSystemPerformance, settingsKeys } from "@/entities/service/settings";
+import { assignVramSlots } from "./vramSlots";
 
 /** One read a second, like the toolbar's system panel; each costs two nvidia-smi calls. */
 const PERFORMANCE_REFRESH_MS = 1_000;

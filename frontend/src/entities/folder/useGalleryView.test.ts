@@ -1,9 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  NO_GALLERY_FILTERS,
-  type GalleryView,
-} from "@/features/gallery/preferences/galleryDisplayPreferences";
+import { NO_GALLERY_FILTERS, type GalleryView } from "@/entities/folder/galleryDisplayPreferences";
 import { DEFAULT_STARRED_SORT, STARRED_VIEW_KEY } from "@/shared/constants";
 import { renderHookWithQueryClient } from "@/test/queryClient";
 import { galleryViewKey, useGalleryView } from "./useGalleryView";
@@ -12,7 +9,7 @@ const loadMock = vi.fn<(...args: unknown[]) => unknown>();
 const updateMock = vi.fn<(...args: unknown[]) => unknown>();
 const readCachedMock = vi.fn<(...args: unknown[]) => unknown>();
 
-vi.mock("@/features/gallery/preferences/galleryDisplayPreferences", async (importOriginal) => ({
+vi.mock("@/entities/folder/galleryDisplayPreferences", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   fetchGalleryView: (...args: unknown[]) => loadMock(...args),
   updateGalleryView: (...args: unknown[]) => updateMock(...args),

@@ -1,9 +1,9 @@
-import { CARD_ACTION_IDS, CARD_ACTIONS, withCardAction } from "@/features/gallery/lib/cardActions";
+import { CARD_ACTION_IDS, CARD_ACTIONS, withCardAction } from "@/entities/asset/model/cardActions";
 import {
   DEFAULT_CARD_OPTIONS,
   MAX_CARD_CAPTION_LINES,
   type GalleryCardOptions,
-} from "@/features/gallery/lib/cardOptions";
+} from "@/entities/preferences/cardOptions";
 import { Checkbox } from "@/shared/ui/Checkbox";
 import { SliderField } from "@/shared/ui/SliderField";
 import { SettingsGroup } from "./SettingsGroup";

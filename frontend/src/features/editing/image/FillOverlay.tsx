@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import type { Orientation } from "@/features/gallery/lib/crop";
+import type { Orientation } from "@/shared/geometry/crop";
 import {
   clientPointToFraction,
   drawStrokes,
   fractionToSource,
   type FillPoint,
   type FillStroke,
-} from "@/features/gallery/lib/fillMask";
-import { usePaintedBox } from "@/features/gallery/hooks/usePaintedBox";
+} from "@/features/editing/image/fillMask";
+import { usePaintedBox } from "@/shared/hooks/usePaintedBox";
 import { classNames } from "@/shared/lib/classNames";
 
 /** A backing store past this many pixels a side buys nothing a screen can show. */

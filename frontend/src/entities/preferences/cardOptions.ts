@@ -1,4 +1,4 @@
-import { CARD_ACTION_IDS } from "@/features/gallery/lib/cardActions";
+import { CARD_ACTION_IDS } from "@/entities/asset/model/cardActions";
 import { DEFAULT_GALLERY_CARD_ACTIONS } from "@/shared/constants";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type { CardBadgeMode, GalleryCardAction, GalleryCardSettings } from "@/shared/types";

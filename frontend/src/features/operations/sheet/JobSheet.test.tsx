@@ -1,10 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
-import * as automationQueries from "@/features/automation/lib/automationQueries";
-import { AutoCaptionSample } from "@/features/automation/components/jobSheet/JobFormsGroupA";
-import { JobSheet, type JobSheetProps } from "@/features/automation/components/jobSheet/JobSheet";
-import { emptyAutomationSettings } from "@/features/automation/preferences/automationPreferences";
+import * as automationQueries from "@/entities/service/automationQueries";
+import { AutoCaptionSample } from "@/features/operations/sheet/JobFormsGroupA";
+import { JobSheet, type JobSheetProps } from "@/features/operations/sheet/JobSheet";
+import { emptyAutomationSettings } from "@/entities/operation/automationPreferences";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithQueryClient } from "@/test/queryClient";

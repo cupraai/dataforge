@@ -1,6 +1,6 @@
-import { jobTypeIconFor, jobTypeLabelFor } from "@/features/jobs/lib/jobMeta";
-import { useThinkingChoices } from "@/features/workflows/hooks/useThinkingChoices";
-import { stepSummary } from "@/features/workflows/lib/stepSummary";
+import { jobTypeIconFor, jobTypeLabelFor } from "@/entities/operation/jobMeta";
+import { useThinkingChoices } from "@/features/operations/workflows/useThinkingChoices";
+import { stepSummary } from "@/entities/operation/stepSummary";
 import { formatCount } from "@/shared/lib/format";
 import type { Workflow } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";

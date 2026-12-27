@@ -3,7 +3,7 @@ import {
   FILL_NEEDS_PAINT,
   type FillProgress,
   type ImageFillControls,
-} from "@/features/gallery/hooks/useImageFill";
+} from "@/features/editing/image/useImageFill";
 import { useChanged } from "@/shared/hooks/useChanged";
 import {
   iconCircleAlert,

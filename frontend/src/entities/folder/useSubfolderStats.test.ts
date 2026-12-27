@@ -1,14 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import * as api from "@/features/folder/api/folderContents";
-import {
-  folderKeys,
-  folderQueryOptions,
-  oweSubfolderRecount,
-} from "@/features/folder/lib/folderQuery";
-import * as preferences from "@/features/folder/lib/folderPreferences";
-import { uiSettingsQueryOptions, type UiSettings } from "@/shared/preferences/uiPreferences";
+import * as api from "@/entities/folder/api/folderContents";
+import { folderKeys, folderQueryOptions, oweSubfolderRecount } from "@/entities/folder/folderQuery";
+import * as preferences from "@/entities/folder/folderPreferences";
+import { uiSettingsQueryOptions, type UiSettings } from "@/entities/preferences/uiPreferences";
 import type { FolderResponse, Subfolder, SubfolderStatsResponse } from "@/shared/types";
 import { queryWrapper } from "@/test/queryClient";
 import { useSubfolderStats } from "./useSubfolderStats";

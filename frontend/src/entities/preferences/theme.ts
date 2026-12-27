@@ -6,7 +6,7 @@ import {
   THEME_CACHE_KEY,
   uiSettingsQueryOptions,
   updateUiSettings,
-} from "@/shared/preferences/uiPreferences";
+} from "@/entities/preferences/uiPreferences";
 import { prefersReducedMotion } from "@/shared/lib/motion";
 import type { ThemePreference } from "@/shared/types";
 

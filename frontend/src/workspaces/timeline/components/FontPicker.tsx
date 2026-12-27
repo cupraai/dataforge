@@ -7,7 +7,7 @@ import { classNames } from "@/shared/lib/classNames";
 import { AnchoredLayer } from "@/shared/ui/AnchoredLayer";
 import { Icon } from "@/shared/ui/Icon";
 import type { VideoProjectFont, VideoProjectFontFamily } from "@/shared/types";
-import { useFontFamilies } from "@/features/videoEditor/hooks/useFontFamilies";
+import { useFontFamilies } from "@/workspaces/timeline/hooks/useFontFamilies";
 import { DURATION_QUICK_MS } from "@/shared/lib/motion";
 
 const DEFAULT_LABEL = "Default";

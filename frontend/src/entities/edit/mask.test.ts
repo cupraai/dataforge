@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MIN_MASK_FRACTION } from "./crop";
+import { MIN_MASK_FRACTION } from "@/shared/geometry/crop";
 import {
   DEFAULT_MASK_MODE,
   DEFAULT_MASK_STRENGTH,

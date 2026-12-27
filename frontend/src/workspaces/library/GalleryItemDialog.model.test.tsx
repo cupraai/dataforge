@@ -5,8 +5,8 @@ import { HOME_PATH } from "@/test/fixtures";
 import { makeItem } from "@/test/galleryItemDialog";
 import { installMockBackend } from "@/test/mockBackend";
 import { renderWithProviders } from "@/test/renderWithProviders";
-import * as captionsApi from "@/features/gallery/api/captions";
-import * as modelInfoApi from "@/features/gallery/api/modelInfo";
+import * as captionsApi from "@/entities/caption/api/captions";
+import * as modelInfoApi from "@/entities/asset/api/modelInfo";
 import { GalleryItemDialog } from "./GalleryItemDialog";
 import type { CaptionSaveResponse, GalleryItem, ModelInfoResponse } from "@/shared/types";
 
@@ -17,7 +17,7 @@ vi.mock("@/shared/lib/defer", () => ({
   },
 }));
 
-vi.mock("@/features/gallery/api/modelInfo", () => ({
+vi.mock("@/entities/asset/api/modelInfo", () => ({
   fetchModelInfo: vi.fn<typeof modelInfoApi.fetchModelInfo>(),
 }));
 

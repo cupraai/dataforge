@@ -5,14 +5,14 @@ import {
   fetchVideoAutoAdjust,
   fetchVideoEditState,
   revertVideoEdit,
-} from "@/features/gallery/api/videoEdit";
+} from "@/features/editing/video/api/videoEdit";
 import {
   IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
   type CropRect,
-} from "@/features/gallery/lib/crop";
+} from "@/shared/geometry/crop";
 import {
   draftForDuration,
   draftFromSpec,
@@ -26,15 +26,15 @@ import {
   toVideoEditSpec,
   trimForLength,
   type VideoEditDraft,
-} from "@/features/gallery/lib/videoEdit";
-import { frameDurationFor, frameIndexAt } from "@/features/gallery/lib/frameGrid";
-import { useVideoPreviewPlayback } from "@/features/gallery/hooks/useVideoPreviewPlayback";
-import { useColorAdjust, type ColorAdjustControls } from "@/features/gallery/hooks/useColorAdjust";
-import { useMaskRegions, type MaskRegionControls } from "@/features/gallery/hooks/useMaskRegions";
-import { hasUsableDuration } from "@/features/gallery/lib/videoFrameCapture";
-import { useEditRun } from "@/features/gallery/hooks/useEditRun";
-import { useEditDraftSetters } from "@/features/gallery/hooks/useEditDraftSetters";
-import { useDraftHistory } from "@/features/gallery/hooks/useDraftHistory";
+} from "@/features/editing/video/videoEdit";
+import { frameDurationFor, frameIndexAt } from "@/shared/geometry/frameGrid";
+import { useVideoPreviewPlayback } from "@/features/editing/video/useVideoPreviewPlayback";
+import { useColorAdjust, type ColorAdjustControls } from "@/entities/edit/useColorAdjust";
+import { useMaskRegions, type MaskRegionControls } from "@/entities/edit/useMaskRegions";
+import { hasUsableDuration } from "@/entities/asset/videoFrameCapture";
+import { useEditRun } from "@/features/editing/useEditRun";
+import { useEditDraftSetters } from "@/features/editing/useEditDraftSetters";
+import { useDraftHistory } from "@/features/editing/useDraftHistory";
 import type {
   GalleryItem,
   SizeFit,
@@ -46,7 +46,7 @@ import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useStoredStore } from "@/shared/lib/storedStore";
-import { previewMuted } from "@/features/gallery/lib/videoSound";
+import { previewMuted } from "@/features/editing/video/videoSound";
 
 export interface UseVideoEditOptions {
   item: GalleryItem | undefined;

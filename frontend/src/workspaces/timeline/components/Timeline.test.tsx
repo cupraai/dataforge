@@ -16,23 +16,20 @@ import {
   makeTrack as track,
 } from "@/test/videoProject";
 
-import {
-  createTimelineView,
-  type TimelineViewStore,
-} from "@/features/videoEditor/lib/timelineView";
-import { PreviewEngine, type SourceLocation } from "@/features/videoEditor/lib/previewEngine";
+import { createTimelineView, type TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
+import { PreviewEngine, type SourceLocation } from "@/workspaces/timeline/lib/previewEngine";
 import {
   clipSelection,
   NOTHING_SELECTED,
   type EditorSelection,
-} from "@/features/videoEditor/lib/selection";
+} from "@/workspaces/timeline/lib/selection";
 import {
   setDraggedSources,
   SOURCE_DRAG_TYPE,
   type DraggedSource,
-} from "@/features/videoEditor/lib/sourceDrag";
-import type { Project, TimeRange } from "@/features/videoEditor/lib/timeline";
-import type { EdgeMode, TimelineTool } from "@/features/videoEditor/lib/timelineTools";
+} from "@/workspaces/timeline/lib/sourceDrag";
+import type { Project, TimeRange } from "@/workspaces/timeline/lib/timeline";
+import type { EdgeMode, TimelineTool } from "@/workspaces/timeline/lib/timelineTools";
 import { Timeline } from "./Timeline";
 import type { MenuPlace } from "./TimelineMenu";
 

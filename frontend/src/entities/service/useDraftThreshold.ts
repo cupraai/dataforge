@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchAppSettings, settingsKeys } from "@/features/settings/api/settings";
+import { fetchAppSettings, settingsKeys } from "@/entities/service/settings";
 
 /** The "Draft threshold" setting; `null` until the settings are loaded. */
 export function useDraftThreshold(): number | null {
