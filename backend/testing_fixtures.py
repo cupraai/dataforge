@@ -19,11 +19,11 @@ from unittest.mock import patch
 import httpx
 import httpx2
 
-from data_dir import DATA_DIR_ENV
-from file_trash import TRASH_DISABLED_ENV
+from dataforge.platform.data_dir import DATA_DIR_ENV
+from dataforge.platform.files.trash import TRASH_DISABLED_ENV
 
 if TYPE_CHECKING:
-    from media_claims import ClaimActivity
+    from dataforge.assets.claims import ClaimActivity
 
 COMFY_TEST_URL = "http://comfy.test"
 
@@ -43,7 +43,7 @@ _requests_refused = False
 def playable_video_bytes(
     *, suffix: str = ".mp4", audio: bool = False, duration: float = 1
 ) -> bytes:
-    from ffmpeg_bin import ffmpeg_path
+    from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
     executable = ffmpeg_path()
     if executable is None:
@@ -114,7 +114,7 @@ def _cleanup_test_database() -> None:
     if _test_data_dir is None:
         return
 
-    from db import close_all_connections
+    from dataforge.platform.db import close_all_connections
 
     close_all_connections()
     _test_data_dir.cleanup()
@@ -151,9 +151,11 @@ def _refuse_real_requests() -> None:
 def stub_served_model() -> None:
     """For ``setUpModule`` where jobs run with their model call patched: the job's look at the
     vision server's model list then finds nothing to change instead of sending a real request."""
-    from automation.served_model import ServedModel
+    from dataforge.platform.model_server.served_model import ServedModel
 
-    patcher = patch("automation.served_model.read_served_model", return_value=ServedModel())
+    patcher = patch(
+        "dataforge.platform.model_server.served_model.read_served_model", return_value=ServedModel()
+    )
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
 
@@ -177,7 +179,7 @@ def isolate_test_database(*, allow_requests: bool = False) -> Path:
         os.environ[DATA_DIR_ENV] = _test_data_dir.name
         db_path = Path(_test_data_dir.name) / "test.db"
         os.environ["DATAFORGE_DB_PATH"] = str(db_path)
-        from db import init_db
+        from dataforge.platform.db import init_db
 
         init_db()
         atexit.register(_cleanup_test_database)
@@ -207,15 +209,15 @@ class CacheFolderTestCase(unittest.TestCase):
 def forget_saved_settings() -> None:
     from typing import get_args
 
-    from app_settings import update_app_settings
-    from schemas import AppSettingKey, AppSettingsUpdate
+    from dataforge.platform.settings import update_app_settings
+    from dataforge.platform.wire import AppSettingKey, AppSettingsUpdate
 
     update_app_settings(AppSettingsUpdate(reset=list(get_args(AppSettingKey.__value__))))
 
 
 def forget_preferences(prefix: str) -> None:
     """Delete every stored preference whose key starts with ``prefix``."""
-    from db import get_connection
+    from dataforge.platform.db import get_connection
 
     with get_connection() as conn:
         conn.execute("DELETE FROM preferences WHERE key LIKE ?", (f"{prefix}%",))
@@ -546,7 +548,7 @@ def write_wav(root: Path, name: str = "tone.wav", *, seconds: float = 2.0) -> Pa
 
 def write_flac(root: Path, name: str = "tone.flac", *, seconds: float = 2.0) -> Path:
     """A playable lossless sine wave for metadata, waveform, and browser playback tests."""
-    from ffmpeg_bin import ffmpeg_path
+    from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
     executable = ffmpeg_path()
     if executable is None:
@@ -634,7 +636,7 @@ def write_json_caption(media: Path, text: str) -> Path:
 
 
 def write_issue_sidecar(media: Path, *fixes: str, rules: tuple[str, ...] = ()) -> Path:
-    from captions import issue_file_path
+    from dataforge.modules.captions.files import issue_file_path
 
     payload: dict[str, list[str]] = {"fixes": list(fixes)}
     if rules:
@@ -649,14 +651,14 @@ def write_issue_sidecar(media: Path, *fixes: str, rules: tuple[str, ...] = ()) -
 
 
 def load_duplicate_finding(media: Path):
-    from duplicates import _finding_from_file, duplicate_file_path
+    from dataforge.modules.review.duplicates import _finding_from_file, duplicate_file_path
 
     sidecar = duplicate_file_path(media)
     return _finding_from_file(sidecar) if sidecar.is_file() else None
 
 
 def write_sysprompt(folder: Path, text: str) -> Path:
-    from constants import SYSPROMPT_FILENAME
+    from dataforge.assets.constants import SYSPROMPT_FILENAME
 
     sysprompt = folder / SYSPROMPT_FILENAME
     sysprompt.write_text(text, encoding="utf-8")
@@ -664,7 +666,7 @@ def write_sysprompt(folder: Path, text: str) -> Path:
 
 
 def write_caption_rules(folder: Path, text: str) -> Path:
-    from constants import CAPTION_RULES_FILENAME
+    from dataforge.assets.constants import CAPTION_RULES_FILENAME
 
     rules = folder / CAPTION_RULES_FILENAME
     rules.write_text(text, encoding="utf-8")
@@ -673,7 +675,7 @@ def write_caption_rules(folder: Path, text: str) -> Path:
 
 def write_edit_spec(media: Path, spec: Any) -> Path:
     """The record an edit leaves, naming the live file as the one it published."""
-    from edit_sidecars import EditRecord, edit_spec_path, fingerprint_of
+    from dataforge.assets.edit_state import EditRecord, edit_spec_path, fingerprint_of
 
     record = EditRecord(spec=spec.model_dump(), published=fingerprint_of(media))
     path = edit_spec_path(media)
@@ -683,7 +685,7 @@ def write_edit_spec(media: Path, spec: Any) -> Path:
 
 def write_edit_backup(media: Path, data: bytes | None = None) -> Path:
     """The original an edit keeps; a copy of the live file unless ``data`` is given."""
-    from edit_sidecars import backup_path_for
+    from dataforge.assets.edit_state import backup_path_for
 
     backup = backup_path_for(media)
     backup.write_bytes(media.read_bytes() if data is None else data)
@@ -695,7 +697,7 @@ def claimed_elsewhere(*paths: Path, activity: ClaimActivity = "render") -> Gener
     """From another thread, since this thread's own claims are reentrant."""
     import threading
 
-    from media_claims import claim
+    from dataforge.assets.claims import claim
 
     held = threading.Event()
     release = threading.Event()
@@ -761,7 +763,7 @@ def private_trash() -> Generator[Path]:
 
 def reset_job_manager() -> None:
     """Clear in-memory and SQLite job state. Wiping memory alone left persisted running rows."""
-    from automation.jobs import job_manager
+    from dataforge.engine.manager import job_manager
 
     job_manager.delete_all_jobs()
 
@@ -770,8 +772,8 @@ def wait_for_job(job_id: str, *, timeout: float = 5.0):
     """Wait until memory and the persisted row agree on a terminal status."""
     import time
 
-    from automation.jobs import ACTIVE_STATUSES, job_manager
-    from automation.jobs_store import get_job as get_job_from_store
+    from dataforge.engine.manager import ACTIVE_STATUSES, job_manager
+    from dataforge.engine.store import get_job as get_job_from_store
 
     deadline = time.time() + timeout
     while time.time() < deadline:

@@ -10,30 +10,30 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 # Before other modules read os.environ.
-from env_file import load_env_file
+from dataforge.platform.env_file import load_env_file
 
 load_env_file()
 
-from api_errors import (
-    ApiError,
-    ConflictError,
+from dataforge.app.api.router import router
+from dataforge.app.errors import (
     api_error_handler,
     conflict_error_handler,
     validation_error_handler,
 )
-from automation.jobs import job_manager
-from comfy_preset_watch import run_comfy_preset_feed
-from data_dir import data_dir
-from db import init_db
-from external_jobs_feed import run_external_jobs_feed
-from folder_watch import run_folder_watch_feed
-from history_retention import run_history_retention
-from logging_config import LOG_DIR_NAME, configure_logging, write_logs_to
-from request_guard import LocalRequestGuard, allowed_host_names
-from routes import router
-from server_settings import get_cors_origins
-from static_site import mount_ui
-from thumbnails import prune_thumbnail_cache
+from dataforge.app.request_guard import LocalRequestGuard, allowed_host_names
+from dataforge.app.server_settings import get_cors_origins
+from dataforge.app.static_site import mount_ui
+from dataforge.assets.errors import ApiError
+from dataforge.assets.media_cache import prune_thumbnail_cache
+from dataforge.engine.manager import job_manager
+from dataforge.engine.retention import run_history_retention
+from dataforge.library.watch import run_folder_watch_feed
+from dataforge.modules.generation.preset_watch import run_comfy_preset_feed
+from dataforge.modules.training.feed import run_external_jobs_feed
+from dataforge.platform.data_dir import data_dir
+from dataforge.platform.db import init_db
+from dataforge.platform.errors import ConflictError
+from dataforge.platform.logging_config import LOG_DIR_NAME, configure_logging, write_logs_to
 
 CORS_ORIGINS = get_cors_origins()
 

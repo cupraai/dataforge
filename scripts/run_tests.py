@@ -165,7 +165,7 @@ if __name__ == "__main__":
     )
     result = runner.run(suite)
     counter.current_test = "after the last test"
-    from db import close_all_connections
+    from dataforge.platform.db import close_all_connections
 
     close_all_connections()
     if collector is not None:

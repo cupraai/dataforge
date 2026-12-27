@@ -77,14 +77,14 @@ if __name__ == "__main__":
     # Set before main:app is imported, which is when it is read.
     os.environ["DATAFORGE_SERVE_UI"] = "1"
 
-    from app_server import run_app_server
-    from env_file import load_env_file
-    from logging_config import configure_logging, resolve_log_level
+    from dataforge.app.app_server import run_app_server
+    from dataforge.platform.env_file import load_env_file
+    from dataforge.platform.logging_config import configure_logging, resolve_log_level
 
     load_env_file()
     configure_logging()
 
-    from server_settings import get_ui_port
+    from dataforge.app.server_settings import get_ui_port
 
     # Parsed after .env so DATAFORGE_UI_PORT can come from there.
     options = _parse_args(None, default_port=get_ui_port())

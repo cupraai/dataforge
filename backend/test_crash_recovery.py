@@ -812,17 +812,32 @@ class _MutationTracer:
         stack.enter_context(patch.object(Image.Image, "save", wrapped_image_save))
 
         ffmpeg_modules: dict[str, tuple[str, ...]] = {
-            "video_edit": ("ffmpeg_run", "video_edit"),
-            "audio_edit": ("ffmpeg_run", "audio_edit"),
-            "gif_conversion": ("ffmpeg_run", "animation_to_mp4"),
-            "export": ("ffmpeg_run", "video_project_export"),
-            "compatible_copy": ("ffmpeg_run", "video_project_compat"),
-            "split_video": ("ffmpeg_run", "automation.split_video"),
-            "watermark": ("ffmpeg_run", "automation.watermark"),
-            "strip_metadata": ("ffmpeg_run", "automation.strip_metadata"),
+            "video_edit": ("dataforge.platform.ffmpeg.run", "dataforge.modules.editing.video"),
+            "audio_edit": ("dataforge.platform.ffmpeg.run", "dataforge.modules.editing.audio"),
+            "gif_conversion": (
+                "dataforge.platform.ffmpeg.run",
+                "dataforge.modules.editing.animation_to_mp4",
+            ),
+            "export": ("dataforge.platform.ffmpeg.run", "dataforge.modules.timeline.export"),
+            "compatible_copy": (
+                "dataforge.platform.ffmpeg.run",
+                "dataforge.modules.timeline.compatible_copy",
+            ),
+            "split_video": (
+                "dataforge.platform.ffmpeg.run",
+                "dataforge.modules.editing.operations.split_video",
+            ),
+            "watermark": (
+                "dataforge.platform.ffmpeg.run",
+                "dataforge.modules.editing.operations.watermark",
+            ),
+            "strip_metadata": (
+                "dataforge.platform.ffmpeg.run",
+                "dataforge.modules.editing.operations.strip_metadata",
+            ),
         }
         if writer in ffmpeg_modules:
-            import ffmpeg_run
+            from dataforge.platform.ffmpeg import run as ffmpeg_run
 
             orig_run_ffmpeg = ffmpeg_run.run_ffmpeg
 
@@ -846,7 +861,7 @@ class _MutationTracer:
                     stack.enter_context(patch.object(mod, "run_ffmpeg", wrapped_run_ffmpeg))
 
         if writer in {"candidate_staging", "comfy_generation"}:
-            from external import comfy_client
+            from dataforge.platform.comfy import client as comfy_client
 
             orig_download_view_to = comfy_client.download_view_to
 
@@ -866,9 +881,9 @@ class _MutationTracer:
                 return result
 
             for mod_name in (
-                "external.comfy_client",
-                "automation.comfy_process",
-                "automation.comfy_generator",
+                "dataforge.platform.comfy.client",
+                "dataforge.modules.generation.operations.process",
+                "dataforge.modules.generation.generator",
             ):
                 mod = __import__(mod_name, fromlist=["download_view_to"])
                 if hasattr(mod, "download_view_to"):
@@ -984,14 +999,14 @@ def _setup_writer_fixture(
         media = write_wav(dataset, "tone.wav", seconds=0.6)
         write_txt_caption(media, "Initial audio caption.")
     elif writer == "revert":
-        from schemas import ImageEditSpec
+        from dataforge.modules.editing.wire import ImageEditSpec
 
         media = write_media(dataset, "photo.png", width=64, height=48)
         write_edit_backup(media, make_png_bytes(32, 24))
         write_edit_spec(media, ImageEditSpec(mirror_h=True))
         write_txt_caption(media, "Caption stays intact.")
     elif writer == "strip_metadata":
-        from schemas import ImageEditSpec
+        from dataforge.modules.editing.wire import ImageEditSpec
 
         media = write_media(
             dataset, "photo.png", width=64, height=48, text_chunks={"comment": "strip me"}
@@ -1019,7 +1034,7 @@ def _setup_writer_fixture(
         dst_media = write_media(dst, "photo.png", width=32, height=24)
         write_txt_caption(dst_media, "Destination caption.")
     elif writer == "import":
-        from schemas import ImageEditSpec
+        from dataforge.modules.editing.wire import ImageEditSpec
 
         media = write_media(dataset, "photo.png", width=32, height=24)
         write_edit_backup(media, make_png_bytes(32, 24))
@@ -1046,7 +1061,7 @@ def _setup_writer_fixture(
         (workflows / "crash_edit.json").write_text(json.dumps(_COMFY_EDIT_PRESET), encoding="utf-8")
         meta["workflows_dir"] = str(workflows)
     elif writer == "candidate_accept":
-        from schemas import ImageEditSpec
+        from dataforge.modules.editing.wire import ImageEditSpec
 
         media = write_jpeg(dataset, "photo.jpg", width=64, height=48, color=(20, 40, 60))
         write_edit_backup(media)
@@ -1081,7 +1096,7 @@ def _setup_writer_fixture(
         write_txt_caption(media, "Original caption.")
         write_issue_sidecar(media, "Fix wording.")
     elif writer == "caption_undo":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         alpha = write_media(dataset, "alpha.png", width=32, height=24)
@@ -1104,15 +1119,15 @@ def _setup_writer_fixture(
         clips_dir.mkdir(parents=True, exist_ok=True)
         (clips_dir / "clip_001.mp4").write_bytes(Path(fixtures["video_short"]).read_bytes())
     elif writer == "watermark":
-        from automation.watermark import save_watermark_image
+        from dataforge.modules.editing.operations.watermark import save_watermark_image
 
         write_media(dataset, "photo.png", width=64, height=48)
         save_watermark_image(io.BytesIO(make_png_bytes(16, 16)))
     elif writer == "gif_conversion":
         write_gif(dataset, "loop.gif", frames=4, width=64, height=48, duration_ms=100)
     elif writer == "export":
-        from schemas import VideoProjectExportSettings
-        from video_project import new_project_for_video
+        from dataforge.modules.timeline.project import new_project_for_video
+        from dataforge.modules.timeline.wire import VideoProjectExportSettings
 
         media = dataset / "clip.mp4"
         media.write_bytes(Path(fixtures["video_short"]).read_bytes())
@@ -1129,7 +1144,7 @@ def _setup_writer_fixture(
         media = dataset / "clip.mp4"
         media.write_bytes(Path(fixtures["video_short"]).read_bytes())
     elif writer == "project_save":
-        from video_project import new_project_for_video, save_project
+        from dataforge.modules.timeline.project import new_project_for_video, save_project
 
         media = dataset / "clip.mp4"
         media.write_bytes(Path(fixtures["video_short"]).read_bytes())
@@ -1148,54 +1163,54 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
     dataset = watched.get("dataset") or watched["src"]
 
     if writer == "image_edit":
-        from image_edit import apply_image_edit
-        from schemas import ImageEditSpec
+        from dataforge.modules.editing.image import apply_image_edit
+        from dataforge.modules.editing.wire import ImageEditSpec
 
         apply_image_edit(dataset / "photo.png", ImageEditSpec(mirror_h=True))
     elif writer == "video_edit":
-        from schemas import VideoEditSpec
-        from video_edit import apply_video_edit
+        from dataforge.modules.editing.video import apply_video_edit
+        from dataforge.modules.editing.wire import VideoEditSpec
 
         apply_video_edit(dataset / "clip.mp4", VideoEditSpec(trim_end=0.3))
     elif writer == "audio_edit":
-        from audio_edit import apply_audio_edit
-        from schemas import AudioEditSpec
+        from dataforge.modules.editing.audio import apply_audio_edit
+        from dataforge.modules.editing.wire import AudioEditSpec
 
         apply_audio_edit(dataset / "tone.wav", AudioEditSpec(trim_end=0.3))
     elif writer == "revert":
-        from image_edit import revert_image_edit
+        from dataforge.modules.editing.image import revert_image_edit
 
         revert_image_edit(dataset / "photo.png")
     elif writer == "strip_metadata":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("strip_metadata", dataset)
         wait_for_job(job.id, timeout=20.0)
     elif writer == "batch_rename":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("batch_rename", dataset, stem="shot", start_number=1)
         wait_for_job(job.id, timeout=20.0)
     elif writer == "single_rename":
-        from media_rename import rename_media_file
+        from dataforge.assets.rename import rename_media_file
 
         rename_media_file(dataset / "alpha.png", "gamma")
     elif writer == "move":
-        from media_transfer import transfer_media_with_sidecars
+        from dataforge.assets.transfer import transfer_media_with_sidecars
 
         transfer_media_with_sidecars(
             dataset / "photo.png", watched["dst"], mode="move", overwrite=True
         )
     elif writer == "copy":
-        from media_transfer import transfer_media_with_sidecars
+        from dataforge.assets.transfer import transfer_media_with_sidecars
 
         transfer_media_with_sidecars(
             dataset / "photo.png", watched["dst"], mode="copy", overwrite=True
         )
     elif writer == "import":
-        from file_import import import_uploaded_files
+        from dataforge.assets.importing import import_uploaded_files
         from testing_fixtures import make_png_bytes
 
         import_uploaded_files(
@@ -1207,28 +1222,28 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
             overwrite=True,
         )
     elif writer == "delete":
-        from media_delete import delete_media_with_sidecars
+        from dataforge.assets.delete import delete_media_with_sidecars
 
         delete_media_with_sidecars(dataset / "photo.png")
     elif writer == "restore":
-        from media_delete import restore_media_with_sidecars
+        from dataforge.assets.delete import restore_media_with_sidecars
 
         restore_media_with_sidecars(
             dataset / "photo.png",
             [dataset / "photo.txt", dataset / "photo.png.issue.json"],
         )
     elif writer == "candidate_staging":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job("comfy_run", dataset, preset="crash_edit")
         wait_for_job(job.id, timeout=20.0)
     elif writer == "candidate_accept":
-        from comfy_candidates import accept_candidate
+        from dataforge.modules.generation.candidates import accept_candidate
 
         accept_candidate(dataset / "photo.jpg", discard_edit=True)
     elif writer == "comfy_generation":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1242,17 +1257,17 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "caption_save":
-        from captions import read_caption, save_caption
+        from dataforge.modules.captions.files import read_caption, save_caption
 
         media = dataset / "photo.png"
         rev = read_caption(media).revision
         save_caption(media, "Updated caption.", base_revision=rev, resolve_issue=True)
     elif writer == "caption_undo":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
 
         job_manager.undo_job(str(meta["undo_job_id"]))
     elif writer == "split_video":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1264,7 +1279,7 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "watermark":
-        from automation.jobs import job_manager
+        from dataforge.engine.manager import job_manager
         from testing_fixtures import wait_for_job
 
         job = job_manager.queue_job(
@@ -1275,12 +1290,12 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
         )
         wait_for_job(job.id, timeout=20.0)
     elif writer == "gif_conversion":
-        from animation_to_mp4 import convert_animation_to_mp4
+        from dataforge.modules.editing.animation_to_mp4 import convert_animation_to_mp4
 
         convert_animation_to_mp4(dataset / "loop.gif")
     elif writer == "export":
-        from schemas import VideoProject
-        from video_project_export import export_manager
+        from dataforge.modules.timeline.export import export_manager
+        from dataforge.modules.timeline.wire import VideoProject
 
         project = VideoProject.model_validate_json(meta["project_json"])
         state = export_manager.start(dataset, project, None)
@@ -1294,15 +1309,15 @@ def _execute_writer(writer: str, watched: dict[str, Path], meta: dict[str, Any])
                 break
             time.sleep(0.05)
     elif writer == "compatible_copy":
-        from ffmpeg_bin import ffmpeg_path
-        from video_project_compat import make_compatible_copy
+        from dataforge.modules.timeline.compatible_copy import make_compatible_copy
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         executable = ffmpeg_path()
         assert executable is not None
         make_compatible_copy(executable, dataset / "clip.mp4")
     elif writer == "project_save":
-        from schemas import VideoProject
-        from video_project import save_project
+        from dataforge.modules.timeline.project import save_project
+        from dataforge.modules.timeline.wire import VideoProject
 
         project = VideoProject.model_validate_json(meta["project_json"]).model_copy(
             update={"name": "draft_v2"}
@@ -1326,7 +1341,7 @@ def _run_worker_cli(config_path: Path) -> int:
     os.environ["DATAFORGE_DB_PATH"] = str(db_path)
     os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(data_dir / "thumbnails")
 
-    from db import init_db
+    from dataforge.platform.db import init_db
     from testing_fixtures import _refuse_real_requests
 
     _refuse_real_requests()
@@ -1355,14 +1370,20 @@ def _run_worker_cli(config_path: Path) -> int:
             )
         if writer in {"candidate_staging", "comfy_generation"}:
             factory = _comfy_mock_factory()
-            stack.enter_context(patch("external.comfy_client.open_comfy_client", factory))
-            stack.enter_context(patch("automation.comfy_process.open_comfy_client", factory))
-            stack.enter_context(patch("automation.comfy_generate.open_comfy_client", factory))
+            stack.enter_context(patch("dataforge.platform.comfy.client.open_comfy_client", factory))
+            stack.enter_context(
+                patch("dataforge.modules.generation.operations.process.open_comfy_client", factory)
+            )
+            stack.enter_context(
+                patch("dataforge.modules.generation.operations.generate.open_comfy_client", factory)
+            )
         if writer in {"delete", "restore"}:
             trash = _IsolatedTrash(Path(meta["trash_dir"]))
-            stack.enter_context(patch("file_trash._send_to_trash", trash.send))
-            stack.enter_context(patch("file_trash.restore_from_trash", trash.restore))
-            stack.enter_context(patch("media_delete.restore_from_trash", trash.restore))
+            stack.enter_context(patch("dataforge.platform.files.trash._send_to_trash", trash.send))
+            stack.enter_context(
+                patch("dataforge.platform.files.trash.restore_from_trash", trash.restore)
+            )
+            stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
 
         tracer = _MutationTracer(watched, crash_at=crash_at, log_path=steps_path)
         tracer.install(stack, writer=writer)
@@ -1375,7 +1396,7 @@ def _run_worker_cli(config_path: Path) -> int:
             encoding="utf-8",
         )
 
-    from db import close_all_connections
+    from dataforge.platform.db import close_all_connections
     from testing_fixtures import refused_requests
 
     close_all_connections()
@@ -1389,13 +1410,13 @@ def _restart_and_recover_in_process(
     work_dir: Path, watched: dict[str, Path]
 ) -> dict[str, FileFingerprint]:
     """Runs today's server startup recovery + folder open against a crashed child's DB/folder."""
-    import app_settings
-    import folder_fingerprint
-    import folder_watch
-    import media_listing
-    from automation.jobs import job_manager
-    from db import close_all_connections, init_db
-    from folder_contents import build_folder_response
+    from dataforge.engine.manager import job_manager
+    from dataforge.library import fingerprint as folder_fingerprint
+    from dataforge.library import listing as media_listing
+    from dataforge.library import watch as folder_watch
+    from dataforge.library.contents import build_folder_response
+    from dataforge.platform import settings as app_settings
+    from dataforge.platform.db import close_all_connections, init_db
     from testing_fixtures import refused_requests
 
     data_dir = work_dir / "data"
@@ -1485,7 +1506,7 @@ _shared_video_fixtures: dict[str, str] = {}
 
 def setUpModule() -> None:
     global _shared_fixtures_dir, _shared_video_fixtures
-    from ffmpeg_bin import ffmpeg_path
+    from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
     if ffmpeg_path():
         _shared_fixtures_dir = tempfile.TemporaryDirectory(prefix="dataforge-crash-fixtures-")
@@ -1503,7 +1524,7 @@ class CrashRecoveryTests(unittest.TestCase):
     maxDiff = None
 
     def _run_writer_crash_matrix(self, writer: str) -> None:
-        from ffmpeg_bin import ffmpeg_path
+        from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
         if not ffmpeg_path() and writer in {
             "video_edit",
@@ -1630,7 +1651,7 @@ class CrashRecoveryTests(unittest.TestCase):
                         seen_known.add(key)
 
             # Restore parent process default test DB cleanly.
-            from db import init_db
+            from dataforge.platform.db import init_db
 
             init_db()
 

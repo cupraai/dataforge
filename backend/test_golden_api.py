@@ -31,27 +31,24 @@ import httpx
 import httpx2
 from PIL import Image
 
-import app_settings
-import automation_settings
-import comfy_loras
-import events
-import folder_fingerprint
-import folder_watch
-import gallery_display_settings
-import image_fill_jobs
-import media_listing
-from automation.served_model import ServedModel
-from automation.watermark import watermark_image_path
-from comfy_settings import DEFAULT_WORKFLOWS_DIR
-from db import close_all_connections, init_db
-from external._test_trainers import fake_trainer, trainers_replaced
-from external_jobs_feed import reset_external_jobs_for_tests
-from ffmpeg_bin import ffmpeg_path
-from image_fill_workflow import FILL_TEMPLATES, load_fill_template
-from main import app
-from notifications_store import clear_notifications_for_tests, init_notifications_table
-from routes._test_client import client
-from schemas import (
+from dataforge.app import operation_settings as automation_settings
+from dataforge.app.api._test_client import client
+from dataforge.engine.notifications_store import (
+    clear_notifications_for_tests,
+    init_notifications_table,
+)
+from dataforge.library import display_settings as gallery_display_settings
+from dataforge.library import fingerprint as folder_fingerprint
+from dataforge.library import listing as media_listing
+from dataforge.library import watch as folder_watch
+from dataforge.modules.editing.fill import operations as image_fill_jobs
+from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_template
+from dataforge.modules.editing.operations.watermark import watermark_image_path
+from dataforge.modules.generation import loras as comfy_loras
+from dataforge.modules.timeline.export import export_manager
+from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
+from dataforge.modules.training.feed import reset_external_jobs_for_tests
+from dataforge.modules.training.wire import (
     ExternalJobResponse,
     ExternalJobStopResponse,
     TrainingLossPoint,
@@ -59,6 +56,13 @@ from schemas import (
     TrainingSample,
     TrainingSamplesResponse,
 )
+from dataforge.platform import events
+from dataforge.platform import settings as app_settings
+from dataforge.platform.comfy.settings import DEFAULT_WORKFLOWS_DIR
+from dataforge.platform.db import close_all_connections, init_db
+from dataforge.platform.ffmpeg.binary import ffmpeg_path
+from dataforge.platform.model_server.served_model import ServedModel
+from main import app
 from testing_fixtures import (
     FakeChatClient,
     forget_saved_settings,
@@ -71,7 +75,6 @@ from testing_fixtures import (
     write_media,
     write_safetensors,
 )
-from video_project_export import export_manager
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_MEDIA_DIR = REPO_ROOT / "sample_media"
@@ -794,18 +797,37 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             with image_fill_jobs._lock:
                 image_fill_jobs._operations.clear()
 
-            stack.enter_context(patch("external.comfy_client.open_comfy_client", comfy_factory))
-            stack.enter_context(patch.object(comfy_loras, "open_comfy_client", comfy_factory))
-            stack.enter_context(patch("routes.media.open_comfy_client", comfy_factory))
-            stack.enter_context(patch("image_fill_jobs.open_comfy_client", comfy_factory))
-            stack.enter_context(patch("automation.comfy_process.open_comfy_client", comfy_factory))
-            stack.enter_context(patch("automation.comfy_generate.open_comfy_client", comfy_factory))
-            stack.enter_context(patch("routes.system.read_served_model", return_value=served))
             stack.enter_context(
-                patch("automation.served_model.read_served_model", return_value=served)
+                patch("dataforge.platform.comfy.client.open_comfy_client", comfy_factory)
             )
-            stack.enter_context(patch("routes.folders.open_folder_in_file_manager"))
-            stack.enter_context(patch("routes.media.open_file_in_default_viewer"))
+            stack.enter_context(patch.object(comfy_loras, "open_comfy_client", comfy_factory))
+            stack.enter_context(patch("dataforge.app.api.media.open_comfy_client", comfy_factory))
+            stack.enter_context(
+                patch("dataforge.modules.editing.fill.operations.open_comfy_client", comfy_factory)
+            )
+            stack.enter_context(
+                patch(
+                    "dataforge.modules.generation.operations.process.open_comfy_client",
+                    comfy_factory,
+                )
+            )
+            stack.enter_context(
+                patch(
+                    "dataforge.modules.generation.operations.generate.open_comfy_client",
+                    comfy_factory,
+                )
+            )
+            stack.enter_context(
+                patch("dataforge.app.api.system.read_served_model", return_value=served)
+            )
+            stack.enter_context(
+                patch(
+                    "dataforge.platform.model_server.served_model.read_served_model",
+                    return_value=served,
+                )
+            )
+            stack.enter_context(patch("dataforge.app.api.folders.open_folder_in_file_manager"))
+            stack.enter_context(patch("dataforge.app.api.media.open_file_in_default_viewer"))
             stack.enter_context(trainers_replaced(ai_toolkit_trainer, fizgig_trainer))
 
             try:
@@ -892,7 +914,7 @@ def _fake_vision_context(reply: str) -> Any:
         finally:
             fake.close()
 
-    return patch("automation.served_model.model_client", _open_client)
+    return patch("dataforge.platform.model_server.served_model.model_client", _open_client)
 
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is required for golden API tests")
@@ -1280,7 +1302,7 @@ class GoldenApiTests(unittest.TestCase):
 
             # SSE events endpoint
             covered_gets.add("/api/events")
-            with patch("routes.events.HEARTBEAT_SECONDS", 0.01):
+            with patch("dataforge.app.api.events.HEARTBEAT_SECONDS", 0.01):
                 with client.stream("GET", "/api/events?tab=golden-tab") as sse:
                     lines: list[str] = []
                     for line in sse.iter_lines():
@@ -1554,7 +1576,7 @@ class GoldenApiTests(unittest.TestCase):
                     json={"folder": str(dataset), "project": sample_project, "time": 0.5},
                 )
             )
-            with patch("service_probe.httpx.Client", _make_probe_client):
+            with patch("dataforge.app.service_probe.httpx.Client", _make_probe_client):
                 results["POST /api/settings/probe"] = self._json_entry(
                     client.post(
                         "/api/settings/probe",

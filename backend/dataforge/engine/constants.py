@@ -1,0 +1,22 @@
+#: Shared so the UI and job notifications cannot drift apart.
+JOB_TYPE_LABELS: dict[str, str] = {
+    "auto_caption": "Auto-caption",
+    "set_captions": "Set captions",
+    "verify_captions": "Verify captions",
+    "check_caption_rules": "Lint captions",
+    "edit_captions": "Edit captions",
+    "replace_captions": "Find & replace",
+    "batch_rename": "Rename",
+    "strip_metadata": "Strip metadata",
+    "find_duplicates": "Find duplicates",
+    "check_quality": "Check quality",
+    "backup_captions": "Backup captions",
+    "restore_captions": "Restore captions",
+    "watermark": "Watermark",
+    "auto_adjust": "Auto-adjust",
+    "resize": "Resize",
+    "split_video": "Split into clips",
+    "trim_video": "Trim to length",
+    "comfy_run": "Run ComfyUI workflow",
+    "comfy_showcase": "LoRA showcase",
+}

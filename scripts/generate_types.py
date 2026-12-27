@@ -49,19 +49,17 @@ def _banner(source: str, note: str) -> str:
     )
 
 
-def _load_backend() -> tuple[dict[str, Any], Any, Any]:
+def _load_backend() -> tuple[dict[str, Any], Any]:
     """Import the app, and merge in the wire models no route mentions."""
     sys.path.insert(0, str(BACKEND))
+    from dataforge.app import contract  # noqa: PLC0415
     from main import app  # noqa: PLC0415  (importable only once the path is set)
     from pydantic import TypeAdapter  # noqa: PLC0415
-
-    import constants  # noqa: PLC0415
-    import schemas  # noqa: PLC0415
 
     spec = app.openapi()
     components: dict[str, Any] = spec["components"]["schemas"]
 
-    for model in schemas.EXTRA_WIRE_MODELS:
+    for model in contract.EXTRA_WIRE_MODELS:
         rendered = TypeAdapter(model).json_schema(
             ref_template="#/components/schemas/{model}",
         )
@@ -69,7 +67,7 @@ def _load_backend() -> tuple[dict[str, Any], Any, Any]:
             components.setdefault(name, definition)
         components.setdefault(model.__name__, rendered)
 
-    return spec, schemas, constants
+    return spec, contract
 
 
 def _refs(node: Any) -> list[str]:
@@ -318,9 +316,9 @@ def _guard_targets(roots: list[str], components: dict[str, Any]) -> list[str]:
     return [name for name in seen if "properties" in components[name]]
 
 
-def render_guards(spec: dict[str, Any], schemas: Any) -> str:
+def render_guards(spec: dict[str, Any], contract: Any) -> str:
     components: dict[str, Any] = spec["components"]["schemas"]
-    roots = [model.__name__ for model in schemas.GUARDED_WIRE_MODELS]
+    roots = [model.__name__ for model in contract.GUARDED_WIRE_MODELS]
     targets = _guard_targets(roots, components)
 
     unions: list[str] = []
@@ -343,8 +341,8 @@ def render_guards(spec: dict[str, Any], schemas: Any) -> str:
     imported = sorted({_ts_name(name) for name in [*targets, *roots]})
     sections = [
         _banner(
-            "backend/schemas.py",
-            "Guards for schemas.GUARDED_WIRE_MODELS: what arrives unvalidated, checked.",
+            "backend/dataforge/app/contract.py",
+            "Guards for contract.GUARDED_WIRE_MODELS: what arrives unvalidated, checked.",
         ),
         "import type {\n" + "".join(f"  {name},\n" for name in imported) + '} from "@/shared/types";',
         GUARD_PRELUDE,
@@ -363,16 +361,16 @@ def _ts_value(value: Any) -> str:
     return _literal(value)
 
 
-def render_constants(constants: Any) -> str:
+def render_constants(contract: Any) -> str:
     lines = [
         _banner(
-            "backend/constants.py",
+            "backend/dataforge/app/contract.py",
             "These drive UI affordances only: the server re-validates every drop.",
         )
     ]
     lines.extend(
         f"export const {name} = {_ts_value(value)};"
-        for name, value in constants.SHARED_CONSTANTS.items()
+        for name, value in contract.SHARED_CONSTANTS.items()
     )
     return "\n\n".join(lines) + "\n"
 
@@ -443,9 +441,12 @@ COLOR_EFFECT_NODES: tuple[tuple[int, int, int], ...] = (
 
 
 def _color_effect_rows() -> list[str]:
-    from color_adjust import adjust_lut  # noqa: PLC0415
-    from constants import STYLE_PRESETS  # noqa: PLC0415
-    from schemas import ColorAdjust, StyleEffect  # noqa: PLC0415
+    from dataforge.modules.editing.color.adjust import adjust_lut  # noqa: PLC0415
+    from dataforge.modules.editing.constants import STYLE_PRESETS  # noqa: PLC0415
+    from dataforge.modules.editing.wire import (  # noqa: PLC0415
+        ColorAdjust,
+        StyleEffect,
+    )
 
     rows: list[str] = []
     last = COLOR_EFFECT_LUT_SIZE - 1
@@ -467,8 +468,8 @@ def _color_effect_rows() -> list[str]:
 def render_color_cases() -> str:
     import numpy as np  # noqa: PLC0415
 
-    from color_adjust import adjust_pixels  # noqa: PLC0415
-    from schemas import ColorAdjust  # noqa: PLC0415
+    from dataforge.modules.editing.color.adjust import adjust_pixels  # noqa: PLC0415
+    from dataforge.modules.editing.wire import ColorAdjust  # noqa: PLC0415
 
     inputs = np.array(COLOR_CASE_INPUTS)
     rows: list[str] = []
@@ -483,7 +484,7 @@ def render_color_cases() -> str:
     return "\n".join(
         [
             _banner(
-                "backend/color_adjust.py",
+                "backend/dataforge/modules/editing/color/adjust.py",
                 "Python's answers the TS port of the pixel pipeline must reproduce.",
             ),
             'import type { ColorAdjust, StyleEffect } from "@/shared/types";',
@@ -538,7 +539,7 @@ def render(spec: dict[str, Any]) -> str:
 
     sections = [
         _banner(
-            "backend/schemas.py",
+            "backend/dataforge/app/contract.py",
             "Frontend-only shapes belong in the module that uses them, never here.",
         ),
         *aliases,
@@ -555,11 +556,11 @@ def render(spec: dict[str, Any]) -> str:
 def main() -> int:
     argparse.ArgumentParser(description=__doc__).parse_args()
 
-    spec, schemas, constants = _load_backend()
+    spec, contract = _load_backend()
     outputs = {
         OUTPUT: render(spec),
-        CONSTANTS_OUTPUT: render_constants(constants),
-        GUARDS_OUTPUT: render_guards(spec, schemas),
+        CONSTANTS_OUTPUT: render_constants(contract),
+        GUARDS_OUTPUT: render_guards(spec, contract),
         COLOR_CASES_OUTPUT: render_color_cases(),
     }
 

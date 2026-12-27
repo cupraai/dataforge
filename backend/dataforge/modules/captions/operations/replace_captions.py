@@ -1,0 +1,359 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+from time import monotonic
+
+import regex
+
+from dataforge.assets.claims import MediaBusyError
+from dataforge.assets.constants import MEDIA_EXTENSIONS
+from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
+from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
+from dataforge.modules.captions.batch import run_caption_job
+from dataforge.modules.captions.constants import CAPTION_REGEX_TIMEOUT_SECONDS
+from dataforge.modules.captions.files import (
+    CAPTION_CHANGED_STATUS,
+    CAPTION_READ_ERROR,
+    CaptionConflictError,
+    CaptionTarget,
+    caption_targets,
+    load_reference_caption,
+    save_caption_undoably,
+)
+from dataforge.modules.captions.ideogram import (
+    DESCRIPTION_KEY,
+    ideogram_prose_strings,
+    is_ideogram_caption,
+    map_ideogram_prose,
+    with_ideogram_prose,
+)
+from dataforge.modules.captions.operations.backup_captions import (
+    back_up_caption,
+    ensure_backup_dir,
+)
+
+REPLACE_MODES = ("replace", "prepend", "append")
+
+DEFAULT_MODE = "replace"
+PREVIEW_BUDGET_SECONDS = 10.0
+
+CaptionReplacer = Callable[[str], str | None]
+
+#: Stops the job, since the next caption may time out too.
+PATTERN_ERROR = "pattern_error"
+
+
+class PatternTooSlowError(ValueError):
+    """The pattern did not finish within ``CAPTION_REGEX_TIMEOUT_SECONDS``."""
+
+
+# $$ first, so $$1 stays the characters $1.
+_DOLLAR_REPL = re.compile(r"\$(\$|\d{1,2})")
+
+
+def _python_replacement(template: str) -> str:
+    def expand(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token == "$":
+            return "$"
+        return rf"\g<{int(token)}>"
+
+    return _DOLLAR_REPL.sub(expand, template)
+
+
+def build_caption_replacer(
+    *,
+    mode: str = DEFAULT_MODE,
+    search: str = "",
+    replacement: str = "",
+    use_regex: bool = False,
+    case_sensitive: bool = False,
+) -> CaptionReplacer:
+    """Raises ``ValueError`` if unusable."""
+    if mode not in REPLACE_MODES:
+        raise ValueError(f"Unknown replace mode: {mode}")
+
+    if mode == "replace":
+        replacer = _build_replacer(
+            search=search,
+            replacement=replacement,
+            use_regex=use_regex,
+            case_sensitive=case_sensitive,
+        )
+    else:
+        replacer = _build_affixer(mode=mode, addition=replacement, case_sensitive=case_sensitive)
+    return _keeping_ideogram_json(replacer, every_field=mode == "replace")
+
+
+def _keeping_ideogram_json(replacer: CaptionReplacer, *, every_field: bool) -> CaptionReplacer:
+    """An Ideogram caption's prose is edited in place, never its keys, boxes or palettes.
+
+    A replacement reaches every text field; added text goes on the description.
+    """
+
+    def edit(text: str) -> str | None:
+        if not is_ideogram_caption(text):
+            return replacer(text)
+        if every_field:
+            return _changed(
+                text,
+                map_ideogram_prose(
+                    text, lambda value: value if (replaced := replacer(value)) is None else replaced
+                ),
+            )
+        description = next(
+            (s.value for s in ideogram_prose_strings(text) if s.path == (DESCRIPTION_KEY,)), None
+        )
+        edited = None if description is None else replacer(description)
+        return None if edited is None else with_ideogram_prose(text, {(DESCRIPTION_KEY,): edited})
+
+    return edit
+
+
+def _build_replacer(
+    *,
+    search: str,
+    replacement: str,
+    use_regex: bool,
+    case_sensitive: bool,
+) -> CaptionReplacer:
+    if not search:
+        raise ValueError("Enter the text to search for")
+
+    # Per-line anchors, as in an editor; ``regex`` reads ``re`` syntax but can time out.
+    flags = regex.MULTILINE if case_sensitive else regex.MULTILINE | regex.IGNORECASE
+    try:
+        pattern = regex.compile(search if use_regex else regex.escape(search), flags)
+    except regex.error as exc:
+        raise ValueError(f"Invalid regular expression: {exc}") from exc
+
+    # As a template, ``\n`` or ``\1`` would be expanded.
+    template: str | Callable[[object], str] = (
+        _python_replacement(replacement) if use_regex else lambda _match: replacement
+    )
+
+    def replace(text: str) -> str | None:
+        try:
+            edited = pattern.sub(template, text, timeout=CAPTION_REGEX_TIMEOUT_SECONDS)
+        except TimeoutError as exc:
+            raise PatternTooSlowError(
+                "The search pattern took too long to evaluate. Simplify it and try again."
+            ) from exc
+        except regex.error as exc:
+            # Group refs like ``\9`` are only resolved against a real match.
+            raise ValueError(f"Invalid replacement text: {exc}") from exc
+        return _changed(text, edited)
+
+    return replace
+
+
+def _build_affixer(*, mode: str, addition: str, case_sensitive: bool) -> CaptionReplacer:
+    # ``save_caption`` strips, so whitespace alone is a no-op.
+    trimmed = addition.strip()
+    if not trimmed:
+        raise ValueError("Enter the text to add")
+
+    needle = trimmed if case_sensitive else trimmed.lower()
+
+    def affix(text: str) -> str | None:
+        haystack = text if case_sensitive else text.lower()
+        if mode == "prepend":
+            if haystack.startswith(needle):
+                return None
+            return _changed(text, f"{addition}{text}")
+
+        if haystack.endswith(needle):
+            return None
+        return _changed(text, f"{text}{addition}")
+
+    return affix
+
+
+def _changed(original: str, edited: str) -> str | None:
+    """None when saving would not change the sidecar."""
+    return edited if edited.strip() != original.strip() else None
+
+
+def list_replace_captions_media(folder: Path) -> list[Path]:
+    return list_folder_media(folder, MEDIA_EXTENSIONS, order="name")
+
+
+def validate_replace_captions_folder(
+    folder: Path,
+    *,
+    mode: str = DEFAULT_MODE,
+    search: str = "",
+    replacement: str = "",
+    use_regex: bool = False,
+    case_sensitive: bool = False,
+) -> CaptionReplacer:
+    require_folder(folder)
+
+    if not list_replace_captions_media(folder):
+        raise ValueError("No supported images or videos found in folder")
+
+    return build_caption_replacer(
+        mode=mode,
+        search=search,
+        replacement=replacement,
+        use_regex=use_regex,
+        case_sensitive=case_sensitive,
+    )
+
+
+def preview_caption_replacements(
+    folder: Path,
+    *,
+    mode: str = DEFAULT_MODE,
+    search: str = "",
+    replacement: str = "",
+    use_regex: bool = False,
+    case_sensitive: bool = False,
+    selected_paths: list[Path] | None = None,
+    sample_limit: int = 3,
+) -> dict[str, object]:
+    replacer = build_caption_replacer(
+        mode=mode,
+        search=search,
+        replacement=replacement,
+        use_regex=use_regex,
+        case_sensitive=case_sensitive,
+    )
+
+    media_files = filter_media_list(list_replace_captions_media(folder), selected_paths)
+    # A shared caption is one match.
+    targets = caption_targets(media_files)
+    matched = 0
+    matched_paths: list[str] = []
+    samples: list[dict[str, str]] = []
+    deadline = monotonic() + PREVIEW_BUDGET_SECONDS
+
+    for target in targets:
+        if monotonic() > deadline:
+            raise PatternTooSlowError(
+                "The preview took too long to evaluate. Simplify the pattern and try again."
+            )
+        text = load_reference_caption(target.primary).text
+        if text is None:
+            continue
+
+        edited = replacer(text)
+        if edited is None:
+            continue
+
+        matched += 1
+        matched_paths.extend(str(media_path) for media_path in target.media)
+        if len(samples) < sample_limit:
+            samples.append({"name": target.primary.name, "before": text, "after": edited.strip()})
+
+    return {
+        "folder": str(folder),
+        "total": len(targets),
+        "matched": matched,
+        "matched_paths": matched_paths,
+        "samples": samples,
+    }
+
+
+def run_replace_captions_job(
+    folder: Path,
+    *,
+    mode: str = DEFAULT_MODE,
+    search: str = "",
+    replacement: str = "",
+    use_regex: bool = False,
+    case_sensitive: bool = False,
+    backup: bool = True,
+    on_progress: ProgressCallback | None = None,
+    should_cancel: ShouldCancel | None = None,
+    selected_paths: list[Path] | None = None,
+) -> dict[str, object]:
+    replacer = validate_replace_captions_folder(
+        folder,
+        mode=mode,
+        search=search,
+        replacement=replacement,
+        use_regex=use_regex,
+        case_sensitive=case_sensitive,
+    )
+    media_files = filter_media_list(list_replace_captions_media(folder), selected_paths)
+
+    backup_dir = ensure_backup_dir(folder) if backup else None
+
+    def backup_before_write(caption_path: Path) -> None:
+        assert backup_dir is not None
+        try:
+            back_up_caption(caption_path, backup_dir)
+        except OSError as exc:
+            raise OSError(f"Could not back up the caption: {exc}") from exc
+
+    def process(target: CaptionTarget) -> FileOutcome:
+        reference = load_reference_caption(target.primary)
+        text = reference.text
+        if text is None:
+            if reference.status == CAPTION_READ_ERROR:
+                return FileOutcome.counted(CAPTION_READ_ERROR, "Could not read the caption")
+            return FileOutcome.counted("no_caption", "No caption to edit")
+
+        try:
+            edited = replacer(text)
+        except PatternTooSlowError as exc:
+            return FileOutcome(
+                status=PATTERN_ERROR,
+                stats={PATTERN_ERROR: 1},
+                fields={"message": str(exc)},
+                stop=True,
+            )
+        except ValueError as exc:
+            return FileOutcome.counted("write_error", exc)
+
+        if edited is None:
+            return FileOutcome.counted("skipped", "No match")
+
+        try:
+            save_caption_undoably(
+                target.primary,
+                edited,
+                base_revision=reference.revision,
+                before_write=backup_before_write if backup_dir is not None else None,
+            )
+        except MediaBusyError as exc:
+            return FileOutcome.counted("busy", exc)
+        except CaptionConflictError as exc:
+            return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
+        except Exception as exc:
+            return FileOutcome.counted("write_error", exc)
+
+        return FileOutcome.counted("success", description=edited.strip())
+
+    return run_caption_job(
+        folder,
+        media_files,
+        stats={
+            "total": len(media_files),
+            "success": 0,
+            "skipped": 0,
+            "no_caption": 0,
+            "busy": 0,
+            "read_error": 0,
+            "write_error": 0,
+            PATTERN_ERROR: 0,
+            CAPTION_CHANGED_STATUS: 0,
+            "cancelled": 0,
+        },
+        process=process,
+        on_progress=on_progress,
+        should_cancel=should_cancel,
+        processed_stat_keys=(
+            "success",
+            "skipped",
+            "no_caption",
+            "busy",
+            "read_error",
+            "write_error",
+            PATTERN_ERROR,
+            CAPTION_CHANGED_STATUS,
+        ),
+    )
