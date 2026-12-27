@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 from dataforge.app.api._media_helpers import ErrorStatus, _http_error
 from dataforge.app.api.resolve import resolve_editable_image
 from dataforge.assets.edit_state import has_backup, original_path_for
-from dataforge.modules.editing.color.auto import image_analysis_pixels, suggest_adjust
+from dataforge.modules.editing.color.auto import suggest_image_adjust
 from dataforge.modules.editing.image import (
     apply_image_edit,
     read_image_edit_spec,
@@ -61,8 +61,7 @@ def auto_adjust_image(
     source = original_path_for(resolve_editable_image(path))
 
     try:
-        pixels = image_analysis_pixels(source, body.masks, body.crop)
-        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
+        return AutoAdjustResponse(suggestion=suggest_image_adjust(source, body.masks, body.crop))
     except (ValueError, ImageReadError, OSError) as exc:
         raise _http_error(exc, _IMAGE_EDIT_ERRORS) from exc
 

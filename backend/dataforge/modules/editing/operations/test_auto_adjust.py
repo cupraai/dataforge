@@ -23,6 +23,7 @@ from dataforge.modules.editing.wire import (
     MaskRegion,
     VideoEditSpec,
 )
+from dataforge.platform.compute import ComputeWorkerError
 from testing_fixtures import (
     TempMediaFolder,
     write_animated_webp,
@@ -59,7 +60,7 @@ class ImageTests(unittest.TestCase):
             apply_image_edit(media, earlier)
 
             with patch(
-                "dataforge.modules.editing.operations.auto_adjust.image_analysis_pixels"
+                "dataforge.modules.editing.operations.auto_adjust.suggest_image_adjust"
             ) as analyse:
                 result = run_auto_adjust_job(root, reset_adjustments=True, replace_adjustments=True)
 
@@ -214,14 +215,39 @@ class ImageTests(unittest.TestCase):
             self.assertEqual(results_by_name(result)["broken.png"]["status"], "read_error")
             self.assertEqual(result["stats"]["success"], 1)
 
+    def test_a_crashed_worker_fails_only_that_file_and_continues(self) -> None:
+        with TempMediaFolder() as root:
+            write_image(root, "a_first.png", color=DARK)
+            write_image(root, "b_second.png", color=DARK)
+
+            seen: list[str] = []
+
+            def fail_first(source, masks, crop):
+                seen.append(source.name)
+                if source.name == "a_first.png":
+                    raise ComputeWorkerError("Compute worker exited unexpectedly (exit code 1)")
+                return ColorAdjust(exposure=0.25)
+
+            with patch(
+                "dataforge.modules.editing.operations.auto_adjust.suggest_image_adjust",
+                side_effect=fail_first,
+            ):
+                result = run_auto_adjust_job(root)
+
+            self.assertEqual(results_by_name(result)["a_first.png"]["status"], "ffmpeg_error")
+            self.assertEqual(results_by_name(result)["b_second.png"]["status"], "success")
+            self.assertEqual(result["stats"]["image_success"], 1)
+            self.assertEqual(result["stats"]["ffmpeg_error"], 1)
+            self.assertEqual(len(seen), 2)
+
 
 @patch(
     "dataforge.modules.editing.operations.auto_adjust.probe_source",
     return_value=SourceProbe(seconds=10.0),
 )
 @patch(
-    "dataforge.modules.editing.operations.auto_adjust.video_analysis_pixels",
-    return_value=(DARK_PIXELS, np.ones(64)),
+    "dataforge.modules.editing.operations.auto_adjust.suggest_video_adjust",
+    return_value=suggest_adjust(DARK_PIXELS, np.ones(64)),
 )
 class VideoTests(unittest.TestCase):
     def test_reset_keeps_all_other_video_edits_and_skips_analysis(self, analyse, probe) -> None:

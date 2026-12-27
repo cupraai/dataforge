@@ -22,11 +22,14 @@ from dataforge.modules.editing.color.auto import (
     NothingToAnalyseError,
     image_analysis_pixels,
     suggest_adjust,
+    suggest_image_adjust,
+    suggest_video_adjust,
     video_analysis_pixels,
     with_auto,
     without_auto,
 )
 from dataforge.modules.editing.wire import AutoAdjust, ColorAdjust, EditCropRect, MaskRegion
+from dataforge.platform.compute import InlineComputePool, use_compute_pool
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 
 
@@ -405,6 +408,24 @@ class ImageAnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(float(weights.sum()), 200.0, delta=1.0)
         self.assertGreater(float(pixels[weights > 0].min()), 0.45)
 
+    def test_suggest_image_adjust_runs_through_the_active_compute_pool(self) -> None:
+        calls: list[str] = []
+
+        class RecordingPool(InlineComputePool):
+            def run(self, fn, /, *args, **kwargs):
+                calls.append(fn.__name__)
+                return super().run(fn, *args, **kwargs)
+
+        frame = scene() * 0.45
+        with TemporaryDirectory() as folder:
+            path = self.write(Path(folder), frame)
+            expected = suggest_adjust(*image_analysis_pixels(path, [], None))
+            with use_compute_pool(RecordingPool()):
+                actual = suggest_image_adjust(path, [], None)
+
+        self.assertEqual(actual, expected)
+        self.assertEqual(calls, ["_suggest_image_adjust_sync"])
+
 
 @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not installed")
 class VideoAnalysisTests(unittest.TestCase):
@@ -473,6 +494,25 @@ class VideoAnalysisTests(unittest.TestCase):
 
         self.assertLess(float(dark.mean()), 0.15)
         self.assertGreater(float(bright.mean()), 0.7)
+
+    def test_suggest_video_adjust_runs_through_the_active_compute_pool(self) -> None:
+        calls: list[str] = []
+
+        class RecordingPool(InlineComputePool):
+            def run(self, fn, /, *args, **kwargs):
+                calls.append(fn.__name__)
+                return super().run(fn, *args, **kwargs)
+
+        with TemporaryDirectory() as folder:
+            clip = self.grey_clip(Path(folder))
+            expected = suggest_adjust(
+                *video_analysis_pixels(clip, [], None, start=0.0, end=None, duration=2.0)
+            )
+            with use_compute_pool(RecordingPool()):
+                actual = suggest_video_adjust(clip, [], None, start=0.0, end=None, duration=2.0)
+
+        self.assertEqual(actual, expected)
+        self.assertEqual(calls, ["_suggest_video_adjust_sync"])
 
 
 if __name__ == "__main__":

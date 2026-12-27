@@ -9,9 +9,8 @@ from dataforge.engine.runner import ProgressCallback
 from dataforge.modules.editing.color.adjust import IDENTITY_EPSILON
 from dataforge.modules.editing.color.auto import (
     NothingToAnalyseError,
-    image_analysis_pixels,
-    suggest_adjust,
-    video_analysis_pixels,
+    suggest_image_adjust,
+    suggest_video_adjust,
     with_auto,
 )
 from dataforge.modules.editing.constants import VIDEO_EDIT_EXTENSIONS
@@ -69,8 +68,8 @@ def auto_adjust_image(media: Path, *, replace: bool = False, reset: bool = False
     if reset:
         adjusted = _reset_adjustments(spec)
     else:
-        pixels = image_analysis_pixels(original_path_for(media), spec.masks, spec.crop)
-        adjusted = _auto_adjusted(spec, suggest_adjust(*pixels), replace=replace)
+        suggestion = suggest_image_adjust(original_path_for(media), spec.masks, spec.crop)
+        adjusted = _auto_adjusted(spec, suggestion, replace=replace)
     save_image_spec(media, adjusted)
 
 
@@ -89,7 +88,7 @@ def auto_adjust_video(
     else:
         source = original_path_for(media)
         probe = probe_source(source)
-        pixels = video_analysis_pixels(
+        suggestion = suggest_video_adjust(
             source,
             spec.masks,
             spec.crop,
@@ -97,7 +96,7 @@ def auto_adjust_video(
             end=spec.trim_end,
             duration=probe.seconds,
         )
-        adjusted = _auto_adjusted(spec, suggest_adjust(*pixels), replace=replace)
+        adjusted = _auto_adjusted(spec, suggestion, replace=replace)
     save_video_spec(media, adjusted, ffmpeg=ffmpeg, should_cancel=should_cancel, probe=probe)
 
 
