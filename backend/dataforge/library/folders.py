@@ -4,11 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-from fastapi import HTTPException
-
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderCoverOrder
 from dataforge.library.listing import FolderSummary, summarize_folder_contents
+from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import resolve_path, sanitize_entry_name
 
 
@@ -37,16 +36,16 @@ def _iter_child_directories(folder: Path) -> list[Path]:
 def create_subfolder(parent: Path, name: str) -> SubfolderSummary:
     folder_name = sanitize_entry_name(name)
     if folder_name is None:
-        raise HTTPException(status_code=400, detail="Invalid folder name")
+        raise InvalidInputError("Invalid folder name")
 
     destination = parent / folder_name
     if destination.exists():
-        raise HTTPException(status_code=409, detail="Folder already exists")
+        raise ConflictError("Folder already exists")
 
     try:
         destination.mkdir()
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to create folder: {exc}") from exc
+        raise StorageError(f"Failed to create folder: {exc}") from exc
 
     return _subfolder_with_stats(resolve_path(destination))
 

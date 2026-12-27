@@ -1,15 +1,12 @@
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
+from dataforge.app.context import AppContext, get_context
 from dataforge.app.service_probe import probe_service
 from dataforge.app.wire import ServiceProbeRequest, ServiceProbeResponse
 from dataforge.assets.thumbnails import clear_thumbnail_cache, thumbnail_cache_stats
 from dataforge.assets.wire import ThumbnailCacheCleared, ThumbnailCacheStats
 from dataforge.engine.retention import prune_history
-from dataforge.platform.settings import (
-    InvalidSettingError,
-    describe_app_settings,
-    update_app_settings,
-)
+from dataforge.platform.settings import InvalidSettingError
 from dataforge.platform.wire import AppSettingsResponse, AppSettingsUpdate
 
 _RETENTION_KEYS = frozenset({"job_history_days", "notification_history_days"})
@@ -18,14 +15,18 @@ router = APIRouter()
 
 
 @router.get("/settings", response_model=AppSettingsResponse)
-def read_app_settings() -> AppSettingsResponse:
-    return describe_app_settings()
+def read_app_settings(context: AppContext = Depends(get_context)) -> AppSettingsResponse:
+    return context.settings.describe()
 
 
 @router.put("/settings", response_model=AppSettingsResponse)
-def write_app_settings(body: AppSettingsUpdate, tasks: BackgroundTasks) -> AppSettingsResponse:
+def write_app_settings(
+    body: AppSettingsUpdate,
+    tasks: BackgroundTasks,
+    context: AppContext = Depends(get_context),
+) -> AppSettingsResponse:
     try:
-        settings = update_app_settings(body)
+        settings = context.settings.update(body)
     except InvalidSettingError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 

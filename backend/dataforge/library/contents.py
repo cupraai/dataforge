@@ -4,8 +4,6 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
-from fastapi import HTTPException
-
 from dataforge.assets.constants import LAST_FOLDER_KEY, STAGING_DIR_NAME, WATERMARK_DIR_NAME
 from dataforge.assets.folders import build_breadcrumbs, get_home_folder
 from dataforge.assets.scan import scan_folder
@@ -28,14 +26,15 @@ from dataforge.library.wire import (
 )
 from dataforge.modules.captions.note import read_folder_note
 from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.errors import UnavailableError
 from dataforge.platform.files.paths import normalize_user_path, resolve_path
 
 logger = logging.getLogger(__name__)
 
 
-def _unreadable_folder() -> HTTPException:
+def _unreadable_folder() -> UnavailableError:
     """Not an empty listing, which would misreport unreachable files."""
-    return HTTPException(status_code=503, detail="This folder can't be read right now.")
+    return UnavailableError("This folder can't be read right now.")
 
 
 def _remember_last_folder(folder: Path) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 #: Older rows are dropped on write.
 MAX_NOTIFICATIONS = 50
@@ -38,6 +38,10 @@ def init_notifications_table() -> None:
             "CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC)"
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("notifications", init_notifications_table)
 
 
 def _row_to_dict(row: tuple[object, ...]) -> dict[str, object]:

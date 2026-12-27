@@ -3,10 +3,9 @@ from __future__ import annotations
 import os
 import unittest
 
-from fastapi import HTTPException
-
 from dataforge.assets.folders import list_child_folders
 from dataforge.library.folders import create_subfolder
+from dataforge.platform.errors import ConflictError
 from dataforge.platform.files.paths import (
     folder_display_name,
     looks_like_windows_path,
@@ -114,10 +113,10 @@ class CreateSubfolderTests(unittest.TestCase):
         with TempMediaFolder() as root:
             (root / "Album").mkdir()
 
-            with self.assertRaises(HTTPException) as ctx:
+            with self.assertRaises(ConflictError) as ctx:
                 create_subfolder(root, "Album")
 
-            self.assertEqual(ctx.exception.status_code, 409)
+            self.assertEqual(ctx.exception.kind, "conflict")
 
 
 if __name__ == "__main__":

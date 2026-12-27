@@ -12,10 +12,8 @@ from functools import partial
 from pathlib import Path
 from typing import Literal
 
-from fastapi import HTTPException
-
 from dataforge.assets.candidate_pairing import candidate_path_for
-from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.claims import claim
 from dataforge.assets.companions import (
     group_target,
     media_group_paths,
@@ -25,6 +23,7 @@ from dataforge.assets.companions import (
 )
 from dataforge.assets.importing import _existing_file_names
 from dataforge.assets.stars import forget_star, move_star
+from dataforge.platform.errors import ConflictError, DomainError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import resolve_path
 from dataforge.platform.files.write import retry_while_locked
 
@@ -182,29 +181,20 @@ def _transfer_claimed(
 ) -> dict[str, object]:
     destination_folder = destination_media.parent
     if source.parent == destination_folder:
-        raise HTTPException(status_code=400, detail="File is already in the destination folder")
+        raise InvalidInputError("File is already in the destination folder")
 
     replacing = destination_media.exists()
     if replacing and not overwrite:
-        raise HTTPException(
-            status_code=409,
-            detail="File already exists in the destination folder",
-        )
+        raise ConflictError("File already exists in the destination folder")
 
     collisions = colliding_sidecars(source, destination_media)
     if collisions and not overwrite:
-        raise HTTPException(
-            status_code=409,
-            detail=f"{collisions[0].name} already exists in the destination folder",
-        )
+        raise ConflictError(f"{collisions[0].name} already exists in the destination folder")
     owners = stem_siblings(destination_media)
     owned = stem_keyed_paths(owners[0]) if owners else set()
     for collision in collisions:
         if collision in owned:
-            raise HTTPException(
-                status_code=409,
-                detail=f"{collision.name} belongs to {owners[0].name} in the destination",
-            )
+            raise ConflictError(f"{collision.name} belongs to {owners[0].name} in the destination")
 
     candidate = candidate_path_for(source)
     # A same-named destination file would claim it.
@@ -213,9 +203,8 @@ def _transfer_claimed(
         and candidate.name != source.name
         and (destination_folder / candidate.name).exists()
     ):
-        raise HTTPException(
-            status_code=409,
-            detail=f"Its staged candidate would pair with {candidate.name} in the destination",
+        raise ConflictError(
+            f"Its staged candidate would pair with {candidate.name} in the destination"
         )
 
     # A move leaves a copy of what a sibling still shares.
@@ -244,9 +233,7 @@ def _transfer_claimed(
             for created in reversed(created_dirs):
                 with suppress(OSError):
                     created.rmdir()
-            raise HTTPException(
-                status_code=500, detail=f"Failed to {mode} {path.name}: {exc}"
-            ) from exc
+            raise StorageError(f"Failed to {mode} {path.name}: {exc}") from exc
 
         done.append((path, destination, path_mode))
 
@@ -297,10 +284,8 @@ def transfer_media_batch(
                     overwrite=overwrite,
                 )
             )
-        except HTTPException as exc:
-            failed.append({"path": str(source), "detail": str(exc.detail)})
-        except MediaBusyError as exc:
-            failed.append({"path": str(source), "detail": str(exc)})
+        except DomainError as exc:
+            failed.append({"path": str(source), "detail": exc.detail})
         except OSError as exc:
             logger.warning("Failed to %s %s: %s", mode, source, exc)
             failed.append({"path": str(source), "detail": str(exc)})

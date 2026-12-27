@@ -1,0 +1,256 @@
+"""Application service graph, startup/shutdown lifecycle, and FastAPI dependency."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from collections.abc import Callable, Coroutine
+from contextlib import suppress
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any
+
+from fastapi import Depends, Request
+
+from dataforge.assets.claims import ClaimRegistry
+from dataforge.platform.context import current_context, fallback_service, set_current_context
+from dataforge.platform.data_dir import data_dir
+from dataforge.platform.db import Database, current_db
+from dataforge.platform.events import EventHub
+from dataforge.platform.logging_config import LOG_DIR_NAME, configure_logging, write_logs_to
+from dataforge.platform.settings import SettingsStore, current_settings_store
+
+if TYPE_CHECKING:
+    from dataforge.engine.manager import JobManager
+
+_default_lock = threading.Lock()
+_default_context: AppContext | None = None
+
+
+def register_all_tables(db: Database) -> None:
+    """Register every package's SQLite table hook on ``db`` in canonical order."""
+    from dataforge.assets import stars as media_stars
+    from dataforge.engine import notifications_store
+    from dataforge.engine import store as jobs_store
+    from dataforge.library import colors as media_colors
+    from dataforge.modules.timeline import grades as timeline_grades
+    from dataforge.modules.timeline import index as timeline_index
+    from dataforge.modules.timeline import versions as timeline_versions
+
+    jobs_store.register_tables(db)
+    media_colors.register_tables(db)
+    media_stars.register_tables(db)
+    notifications_store.register_tables(db)
+    timeline_versions.register_tables(db)
+    timeline_grades.register_tables(db)
+    timeline_index.register_tables(db)
+
+
+def initialize_database(
+    db: Database | None = None,
+    settings: SettingsStore | None = None,
+) -> None:
+    """Register tables, initialize SQLite schema, and load saved settings."""
+    target_db = db if db is not None else current_db()
+    target_settings = settings if settings is not None else current_settings_store()
+    register_all_tables(target_db)
+    target_db.init_db()
+    target_settings.load()
+
+
+type FeedStarter = Callable[[], Coroutine[Any, Any, None]]
+
+
+class AppFeeds:
+    """Background feeds and maintenance tasks managed by the app lifespan."""
+
+    def __init__(
+        self,
+        *,
+        prune_cache: Callable[[], object] | None = None,
+        external_jobs: FeedStarter | None = None,
+        folder_watch: FeedStarter | None = None,
+        preset_watch: FeedStarter | None = None,
+        retention: FeedStarter | None = None,
+    ) -> None:
+        self._prune_cache = prune_cache
+        self._external_jobs = external_jobs
+        self._folder_watch = folder_watch
+        self._preset_watch = preset_watch
+        self._retention = retention
+        self._tasks: tuple[asyncio.Task[object], ...] = ()
+
+    @property
+    def running(self) -> bool:
+        return bool(self._tasks)
+
+    def start(self) -> None:
+        if self._tasks:
+            return
+
+        prune_cache = self._prune_cache
+        if prune_cache is None:
+            from dataforge.assets.media_cache import prune_thumbnail_cache
+
+            prune_cache = prune_thumbnail_cache
+        external_jobs = self._external_jobs
+        if external_jobs is None:
+            from dataforge.modules.training.feed import run_external_jobs_feed
+
+            external_jobs = run_external_jobs_feed
+        folder_watch = self._folder_watch
+        if folder_watch is None:
+            from dataforge.library.watch import run_folder_watch_feed
+
+            folder_watch = run_folder_watch_feed
+        preset_watch = self._preset_watch
+        if preset_watch is None:
+            from dataforge.modules.generation.preset_watch import run_comfy_preset_feed
+
+            preset_watch = run_comfy_preset_feed
+        retention = self._retention
+        if retention is None:
+            from dataforge.engine.retention import run_history_retention
+
+            retention = run_history_retention
+
+        prune = asyncio.create_task(asyncio.to_thread(prune_cache))
+        external_task = asyncio.create_task(external_jobs())
+        folder_task = asyncio.create_task(folder_watch())
+        preset_task = asyncio.create_task(preset_watch())
+        retention_task = asyncio.create_task(retention())
+        # Bounded: cancel does not interrupt the prune thread.
+        self._tasks = (external_task, folder_task, preset_task, retention_task, prune)
+
+    async def stop(self, *, timeout: float = 1.0) -> None:
+        tasks = self._tasks
+        self._tasks = ()
+        if not tasks:
+            return
+        for task in tasks:
+            task.cancel()
+        with suppress(TimeoutError):
+            await asyncio.wait_for(
+                asyncio.gather(*tasks, return_exceptions=True),
+                timeout=timeout,
+            )
+
+
+class AppContext:
+    """Application services constructed once at startup and injected into routes."""
+
+    def __init__(
+        self,
+        *,
+        db: Database,
+        events: EventHub,
+        settings: SettingsStore,
+        claims: ClaimRegistry,
+        engine: JobManager,
+        feeds: AppFeeds,
+    ) -> None:
+        self.db = db
+        self.events = events
+        self.settings = settings
+        self.claims = claims
+        self.engine = engine
+        self.feeds = feeds
+
+    def init_storage(self) -> None:
+        """Create database tables and load persisted settings into memory."""
+        initialize_database(self.db, self.settings)
+
+    async def startup(self) -> None:
+        configure_logging()
+        write_logs_to(data_dir() / LOG_DIR_NAME)
+        set_current_context(self)
+        self.init_storage()
+        self.engine.initialize()
+        self.feeds.start()
+
+    async def shutdown(self) -> None:
+        await self.feeds.stop()
+
+
+def create_context(
+    *,
+    db_path: Path | None = None,
+    db: Database | None = None,
+    events: EventHub | None = None,
+    settings: SettingsStore | None = None,
+    claims: ClaimRegistry | None = None,
+    engine: JobManager | None = None,
+    feeds: AppFeeds | None = None,
+) -> AppContext:
+    """Build an isolated ``AppContext`` with all package tables registered."""
+    database = db if db is not None else Database(path=db_path)
+    register_all_tables(database)
+    event_hub = events if events is not None else EventHub()
+    settings_store = settings if settings is not None else SettingsStore(db=database)
+    claim_registry = claims if claims is not None else ClaimRegistry()
+    if engine is None:
+        from dataforge.engine.manager import JobManager
+
+        job_engine = JobManager()
+    else:
+        job_engine = engine
+    app_feeds = feeds if feeds is not None else AppFeeds()
+    return AppContext(
+        db=database,
+        events=event_hub,
+        settings=settings_store,
+        claims=claim_registry,
+        engine=job_engine,
+        feeds=app_feeds,
+    )
+
+
+def get_default_context() -> AppContext:
+    """Return the process-wide default ``AppContext``, constructing it once if needed."""
+    global _default_context
+    with _default_lock:
+        if _default_context is None:
+            from dataforge.engine.manager import job_manager
+
+            # Adopt services already touched before main.py imported (e.g. isolate_test_database).
+            existing_db = fallback_service("db")
+            existing_events = fallback_service("events")
+            existing_settings = fallback_service("settings")
+            existing_claims = fallback_service("claims")
+            database = existing_db if isinstance(existing_db, Database) else Database()
+            event_hub = existing_events if isinstance(existing_events, EventHub) else EventHub()
+            settings_store = (
+                existing_settings
+                if isinstance(existing_settings, SettingsStore)
+                else SettingsStore(db=database)
+            )
+            claim_registry = (
+                existing_claims if isinstance(existing_claims, ClaimRegistry) else ClaimRegistry()
+            )
+            _default_context = create_context(
+                db=database,
+                events=event_hub,
+                settings=settings_store,
+                claims=claim_registry,
+                engine=job_manager,
+            )
+            if current_context() is None:
+                set_current_context(_default_context)
+        return _default_context
+
+
+def install_default_context() -> AppContext:
+    """Create (if needed) and install the process-wide ``AppContext``."""
+    context = get_default_context()
+    set_current_context(context)
+    return context
+
+
+def get_context(request: Request) -> AppContext:
+    """FastAPI dependency returning the ``AppContext`` attached to the app."""
+    context = getattr(request.app.state, "context", None)
+    if isinstance(context, AppContext):
+        return context
+    return get_default_context()
+
+
+type ContextDep = Annotated[AppContext, Depends(get_context)]

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-from dataforge.platform.db import get_preference, set_preference
+from dataforge.platform.db import Database, get_preference, set_preference
 
 
 def validated_or_default[T: BaseModel](
@@ -33,8 +33,8 @@ def validated_or_default[T: BaseModel](
         return model()
 
 
-def _stored_mapping(key: str) -> dict | None:
-    raw = get_preference(key)
+def _stored_mapping(key: str, *, db: Database | None = None) -> dict | None:
+    raw = db.get_preference(key) if db is not None else get_preference(key)
     if not raw:
         return None
 
@@ -55,14 +55,16 @@ class JsonPreference[T: BaseModel]:
         model: type[T],
         *,
         list_field: tuple[str, type[BaseModel]] | None = None,
+        db: Database | None = None,
     ) -> None:
         self.key = key
         self._model = model
         self._list_field = list_field
+        self._db = db
         self._lock = threading.Lock()
 
     def _get_unlocked(self) -> T:
-        data = _stored_mapping(self.key)
+        data = _stored_mapping(self.key, db=self._db)
         return (
             self._model()
             if data is None
@@ -70,7 +72,11 @@ class JsonPreference[T: BaseModel]:
         )
 
     def _save_unlocked(self, settings: T) -> T:
-        set_preference(self.key, settings.model_dump_json())
+        encoded = settings.model_dump_json()
+        if self._db is not None:
+            self._db.set_preference(self.key, encoded)
+        else:
+            set_preference(self.key, encoded)
         return settings
 
     def get(self) -> T:

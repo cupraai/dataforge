@@ -1341,11 +1341,11 @@ def _run_worker_cli(config_path: Path) -> int:
     os.environ["DATAFORGE_DB_PATH"] = str(db_path)
     os.environ["DATAFORGE_THUMBNAIL_CACHE"] = str(data_dir / "thumbnails")
 
-    from dataforge.platform.db import init_db
+    from dataforge.app.context import initialize_database
     from testing_fixtures import _refuse_real_requests
 
     _refuse_real_requests()
-    init_db()
+    initialize_database()
 
     writer: str = config["writer"]
     crash_at: int | None = config.get("crash_at")
@@ -1410,13 +1410,13 @@ def _restart_and_recover_in_process(
     work_dir: Path, watched: dict[str, Path]
 ) -> dict[str, FileFingerprint]:
     """Runs today's server startup recovery + folder open against a crashed child's DB/folder."""
+    from dataforge.app.context import initialize_database
     from dataforge.engine.manager import job_manager
     from dataforge.library import fingerprint as folder_fingerprint
     from dataforge.library import listing as media_listing
     from dataforge.library import watch as folder_watch
     from dataforge.library.contents import build_folder_response
-    from dataforge.platform import settings as app_settings
-    from dataforge.platform.db import close_all_connections, init_db
+    from dataforge.platform.db import close_all_connections
     from testing_fixtures import refused_requests
 
     data_dir = work_dir / "data"
@@ -1437,7 +1437,7 @@ def _restart_and_recover_in_process(
         folder_fingerprint.clear_remembered_signatures_for_tests()
         media_listing.clear_folder_summary_cache_for_tests()
         try:
-            init_db()
+            initialize_database()
             job_manager.initialize()
             for folder in watched.values():
                 if folder.is_dir():
@@ -1454,8 +1454,7 @@ def _restart_and_recover_in_process(
             media_listing.clear_folder_summary_cache_for_tests()
             close_all_connections()
     # Re-bind the parent process's test DB once patch exits.
-    init_db()
-    app_settings.load_saved_settings()
+    initialize_database()
     if refused_requests:
         raise AssertionError(f"Real HTTP request attempted during recovery: {refused_requests}")
     return recovered
@@ -1651,9 +1650,9 @@ class CrashRecoveryTests(unittest.TestCase):
                         seen_known.add(key)
 
             # Restore parent process default test DB cleanly.
-            from dataforge.platform.db import init_db
+            from dataforge.app.context import initialize_database
 
-            init_db()
+            initialize_database()
 
             expected_for_writer = {k for k in KNOWN_CRASH_FAILURES if k[0] == writer}
             valid_keys = {(writer, numbered_steps[i - 1]) for i in range(1, len(steps))}

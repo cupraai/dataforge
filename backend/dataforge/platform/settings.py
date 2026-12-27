@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, TypeAdapter
 
 from dataforge.platform.constants import MEGAPIXEL
+from dataforge.platform.context import current_service
+from dataforge.platform.db import Database
 from dataforge.platform.env_file import env_str
 from dataforge.platform.preferences import JsonPreference
 from dataforge.platform.wire import (
@@ -222,13 +224,6 @@ _PARSERS = {
     for key, field in EffectiveSettings.model_fields.items()
 }
 
-_store: JsonPreference[AppSettingsOverrides] = JsonPreference(
-    APP_SETTINGS_KEY, AppSettingsOverrides
-)
-_write_lock = threading.Lock()
-# A snapshot keeps per-request getters off the database.
-_saved: dict[str, Any] = {}
-
 
 def _checked(stored: AppSettingsOverrides) -> dict[str, Any]:
     valid: dict[str, Any] = {}
@@ -238,11 +233,6 @@ def _checked(stored: AppSettingsOverrides) -> dict[str, Any]:
         except ValueError:
             continue
     return valid
-
-
-def load_saved_settings() -> None:
-    global _saved
-    _saved = _checked(_store.get())
 
 
 def _fallback(key: str) -> tuple[Any, FallbackSource]:
@@ -264,48 +254,6 @@ def _vision_key_fallback(saved: dict[str, Any]) -> tuple[Any, FallbackSource]:
     return _fallback("vision_api_key")
 
 
-def effective_settings() -> EffectiveSettings:
-    saved = _saved
-    values: dict[str, Any] = {}
-    for key in _RULES:
-        if key in saved:
-            values[key] = saved[key]
-        elif key == "vision_api_key":
-            values[key] = _vision_key_fallback(saved)[0]
-        else:
-            values[key] = _fallback(key)[0]
-    return EffectiveSettings.model_construct(**values)
-
-
-def _state(key: str) -> TextSettingState | NumberSettingState | SecretSettingState:
-    rule = _RULES[key]
-    saved = _saved
-    fallback, fallback_source = (
-        _vision_key_fallback(saved) if key == "vision_api_key" else _fallback(key)
-    )
-    value = saved.get(key, fallback)
-    source = "saved" if key in saved else fallback_source
-    if key == "vision_api_key":
-        return SecretSettingState(
-            is_set=value != NO_API_KEY, source=source, fallback_source=fallback_source
-        )
-    state = {
-        "value": value,
-        "source": source,
-        "fallback": fallback,
-        "fallback_source": fallback_source,
-    }
-    if isinstance(rule.check, _Range):
-        return NumberSettingState.model_validate(
-            {**state, "minimum": rule.check.minimum, "maximum": rule.check.maximum}
-        )
-    return TextSettingState.model_validate(state)
-
-
-def describe_app_settings() -> AppSettingsResponse:
-    return AppSettingsResponse.model_validate({key: _state(key) for key in _RULES})
-
-
 def _validated_changes(update: AppSettingsUpdate) -> dict[str, Any]:
     changes: dict[str, Any] = dict.fromkeys(update.reset)
     for key, value in update.model_dump(exclude={"reset"}, exclude_none=True).items():
@@ -317,17 +265,89 @@ def _validated_changes(update: AppSettingsUpdate) -> dict[str, Any]:
     return changes
 
 
+class SettingsStore:
+    """In-memory snapshot of persisted app settings backed by ``preferences``."""
+
+    def __init__(self, db: Database | None = None) -> None:
+        self._store: JsonPreference[AppSettingsOverrides] = JsonPreference(
+            APP_SETTINGS_KEY, AppSettingsOverrides, db=db
+        )
+        self._write_lock = threading.Lock()
+        # A snapshot keeps per-request getters off the database.
+        self._saved: dict[str, Any] = {}
+
+    def load(self) -> None:
+        self._saved = _checked(self._store.get())
+
+    def effective(self) -> EffectiveSettings:
+        saved = self._saved
+        values: dict[str, Any] = {}
+        for key in _RULES:
+            if key in saved:
+                values[key] = saved[key]
+            elif key == "vision_api_key":
+                values[key] = _vision_key_fallback(saved)[0]
+            else:
+                values[key] = _fallback(key)[0]
+        return EffectiveSettings.model_construct(**values)
+
+    def _state(self, key: str) -> TextSettingState | NumberSettingState | SecretSettingState:
+        rule = _RULES[key]
+        saved = self._saved
+        fallback, fallback_source = (
+            _vision_key_fallback(saved) if key == "vision_api_key" else _fallback(key)
+        )
+        value = saved.get(key, fallback)
+        source = "saved" if key in saved else fallback_source
+        if key == "vision_api_key":
+            return SecretSettingState(
+                is_set=value != NO_API_KEY, source=source, fallback_source=fallback_source
+            )
+        state = {
+            "value": value,
+            "source": source,
+            "fallback": fallback,
+            "fallback_source": fallback_source,
+        }
+        if isinstance(rule.check, _Range):
+            return NumberSettingState.model_validate(
+                {**state, "minimum": rule.check.minimum, "maximum": rule.check.maximum}
+            )
+        return TextSettingState.model_validate(state)
+
+    def describe(self) -> AppSettingsResponse:
+        return AppSettingsResponse.model_validate({key: self._state(key) for key in _RULES})
+
+    def update(self, update: AppSettingsUpdate) -> AppSettingsResponse:
+        changes = _validated_changes(update)
+        with self._write_lock:
+            current = self._store.get()
+            if "vision_base_url" in changes and changes.get("vision_api_key") is None:
+                fallback_url = _fallback("vision_base_url")[0]
+                old_url = current.vision_base_url or fallback_url
+                new_url = changes["vision_base_url"] or fallback_url
+                if url_origin(old_url) != url_origin(new_url):
+                    # Do not send the old server's saved key to a different origin.
+                    changes["vision_api_key"] = None
+            self._saved = _checked(self._store.save(current.model_copy(update=changes)))
+        return self.describe()
+
+
+def current_settings_store() -> SettingsStore:
+    return current_service("settings", SettingsStore)
+
+
+def load_saved_settings() -> None:
+    current_settings_store().load()
+
+
+def effective_settings() -> EffectiveSettings:
+    return current_settings_store().effective()
+
+
+def describe_app_settings() -> AppSettingsResponse:
+    return current_settings_store().describe()
+
+
 def update_app_settings(update: AppSettingsUpdate) -> AppSettingsResponse:
-    global _saved
-    changes = _validated_changes(update)
-    with _write_lock:
-        current = _store.get()
-        if "vision_base_url" in changes and changes.get("vision_api_key") is None:
-            fallback_url = _fallback("vision_base_url")[0]
-            old_url = current.vision_base_url or fallback_url
-            new_url = changes["vision_base_url"] or fallback_url
-            if url_origin(old_url) != url_origin(new_url):
-                # Do not send the old server's saved key to a different origin.
-                changes["vision_api_key"] = None
-        _saved = _checked(_store.save(current.model_copy(update=changes)))
-    return describe_app_settings()
+    return current_settings_store().update(update)

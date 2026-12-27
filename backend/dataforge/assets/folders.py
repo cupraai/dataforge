@@ -4,13 +4,12 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from fastapi import HTTPException
-
 from dataforge.assets.constants import LAST_FOLDER_KEY
 from dataforge.assets.errors import folder_not_found
 from dataforge.assets.scan import scan_folder
 from dataforge.assets.wire import FolderRoot
 from dataforge.platform.db import get_preference
+from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import (
     folder_display_name,
     normalize_user_path,
@@ -50,7 +49,7 @@ def resolve_folder(path: str) -> Path:
     if not folder.exists():
         raise folder_not_found()
     if not folder.is_dir():
-        raise HTTPException(status_code=400, detail="Path is not a directory")
+        raise InvalidInputError("Path is not a directory")
     return resolve_path(folder)
 
 
@@ -85,20 +84,17 @@ def _empty_folder_parent(folder: Path, action: str) -> Path:
     """The parent of an empty non-root ``folder``; hidden entries count."""
     parent = folder.parent
     if parent == folder:
-        raise HTTPException(status_code=400, detail=f"Cannot {action} a drive root")
+        raise InvalidInputError(f"Cannot {action} a drive root")
 
     try:
         with os.scandir(folder) as entries:
             names = sorted((entry.name for entry in entries), key=lambda name: (name.lower(), name))
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to read folder: {exc}") from exc
+        raise StorageError(f"Failed to read folder: {exc}") from exc
 
     if names:
         extra = f" and {len(names) - 1} more" if len(names) > 1 else ""
-        raise HTTPException(
-            status_code=409,
-            detail=f"Folder is not empty: contains {names[0]}{extra}",
-        )
+        raise ConflictError(f"Folder is not empty: contains {names[0]}{extra}")
 
     return parent
 
@@ -113,7 +109,7 @@ def delete_empty_folder(folder: Path) -> tuple[Path, bool]:
     try:
         recycled = delete_empty_dir(folder)
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to delete folder: {exc}") from exc
+        raise StorageError(f"Failed to delete folder: {exc}") from exc
 
     return parent, recycled
 
@@ -122,19 +118,19 @@ def rename_empty_folder(folder: Path, name: str) -> Path:
     """Rename ``folder`` only if empty, hidden entries included; returns the new path."""
     new_name = sanitize_entry_name(name)
     if new_name is None:
-        raise HTTPException(status_code=400, detail="Invalid folder name")
+        raise InvalidInputError("Invalid folder name")
 
     destination = _empty_folder_parent(folder, "rename") / new_name
     if new_name == folder.name:
         return folder
     # A change of case on a case-insensitive disk is no clash.
     if destination.exists() and not destination.samefile(folder):
-        raise HTTPException(status_code=409, detail="Folder already exists")
+        raise ConflictError("Folder already exists")
 
     try:
         retry_while_locked(partial(folder.rename, destination))
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to rename folder: {exc}") from exc
+        raise StorageError(f"Failed to rename folder: {exc}") from exc
 
     return destination
 

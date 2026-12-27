@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,10 @@ def init_media_stars_table() -> None:
             """
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("media_stars", init_media_stars_table)
 
 
 def folder_star_times(folder: Path) -> dict[str, int]:

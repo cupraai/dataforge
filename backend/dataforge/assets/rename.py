@@ -8,13 +8,12 @@ import shutil
 from functools import partial
 from pathlib import Path
 
-from fastapi import HTTPException
-
 from dataforge.assets.candidate_pairing import candidate_path_for
 from dataforge.assets.claims import claim
 from dataforge.assets.companions import group_target, media_group_paths, shared_stem_paths
 from dataforge.assets.stars import move_star
 from dataforge.modules.generation.candidates import read_candidate_sidecar, write_candidate_sidecar
+from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from dataforge.platform.files.paths import resolve_path, sanitize_entry_name
 from dataforge.platform.files.write import retry_while_locked
 
@@ -116,7 +115,7 @@ def _rename_by_case_only(source_media: Path, target_media: Path) -> None:
 
 def rename_media_file(source: Path, stem: str) -> dict[str, str]:
     if sanitize_entry_name(stem) is None:
-        raise HTTPException(status_code=400, detail="Invalid file name")
+        raise InvalidInputError("Invalid file name")
 
     target = source.with_name(stem + source.suffix)
     result = {"source": str(source), "destination": str(target)}
@@ -134,10 +133,8 @@ def rename_media_file(source: Path, stem: str) -> dict[str, str]:
             else:
                 rename_media_group(source, target)
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise ConflictError(str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Failed to rename {source.name}: {exc}"
-        ) from exc
+        raise StorageError(f"Failed to rename {source.name}: {exc}") from exc
 
     return result
