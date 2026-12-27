@@ -8,6 +8,10 @@ version heading when a minor or major version is cut.
 
 ## Unreleased
 
+### Changed
+
+- The gallery snowfall is subtler, with smaller snowflakes and occasional breezes that sweep snow off the bottom drift so it stays low.
+
 ## 0.22.0 - 2026-12-26
 
 ### Added
