@@ -336,7 +336,7 @@ class AutoAdjustVideoTests(unittest.TestCase):
                     return_value=SourceProbe(seconds=8.0),
                 ),
                 patch(
-                    "dataforge.app.api.video_edits.video_analysis_pixels",
+                    "dataforge.app.api.video_edits.suggest_video_adjust",
                     side_effect=ValueError("read"),
                 ) as read,
             ):
@@ -352,6 +352,8 @@ class AutoAdjustVideoTests(unittest.TestCase):
     def test_a_suggestion_comes_back_for_the_sampled_pixels(self) -> None:
         import numpy as np
 
+        from dataforge.modules.editing.color.auto import suggest_adjust
+
         with TempMediaFolder() as root:
             media = write_mp4_video(root, "clip.mp4")
             dark = np.full((100, 3), 0.1)
@@ -363,8 +365,8 @@ class AutoAdjustVideoTests(unittest.TestCase):
                     return_value=SourceProbe(seconds=4.0),
                 ),
                 patch(
-                    "dataforge.app.api.video_edits.video_analysis_pixels",
-                    return_value=(dark, np.ones(100)),
+                    "dataforge.app.api.video_edits.suggest_video_adjust",
+                    return_value=suggest_adjust(dark, np.ones(100)),
                 ),
             ):
                 response = client.post(edit_url(media, "/auto"), json={})

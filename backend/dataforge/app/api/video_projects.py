@@ -13,9 +13,8 @@ from dataforge.assets.edit_state import original_path_for
 from dataforge.assets.media_cache import ThumbnailError
 from dataforge.assets.probe.video import probe_stream_color
 from dataforge.modules.editing.color.auto import (
-    image_analysis_pixels,
-    suggest_adjust,
-    video_analysis_pixels,
+    suggest_image_adjust,
+    suggest_video_adjust,
 )
 from dataforge.modules.editing.wire import MAX_TIMELINE_SECONDS, AutoAdjustResponse
 from dataforge.modules.timeline.compatible_copy import make_compatible_copy
@@ -348,12 +347,12 @@ def auto_adjust_video_project_clip(body: VideoProjectAutoAdjustRequest) -> AutoA
         raise HTTPException(status_code=400, detail="Sound has no colors to adjust")
     try:
         if kind == "image":
-            pixels = image_analysis_pixels(media, [], body.crop)
+            suggestion = suggest_image_adjust(media, [], body.crop)
         else:
-            pixels = video_analysis_pixels(
+            suggestion = suggest_video_adjust(
                 media, [], body.crop, start=body.start, end=body.end, duration=None
             )
-        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
+        return AutoAdjustResponse(suggestion=suggestion)
     except (ValueError, ImageReadError, OSError) as exc:
         raise HTTPException(
             status_code=400, detail=f"Could not analyse {media.name}: {exc}"

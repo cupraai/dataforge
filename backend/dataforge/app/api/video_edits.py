@@ -7,7 +7,7 @@ from dataforge.app.api.resolve import resolve_editable_video
 from dataforge.assets.claims import cancel
 from dataforge.assets.edit_state import has_backup, original_path_for
 from dataforge.assets.probe.video import probe_source
-from dataforge.modules.editing.color.auto import suggest_adjust, video_analysis_pixels
+from dataforge.modules.editing.color.auto import suggest_video_adjust
 from dataforge.modules.editing.video import (
     FFMPEG_MISSING_MESSAGE,
     apply_video_edit,
@@ -87,7 +87,7 @@ def auto_adjust_video(
     source = original_path_for(resolve_editable_video(path))
 
     try:
-        pixels = video_analysis_pixels(
+        suggestion = suggest_video_adjust(
             source,
             body.masks,
             body.crop,
@@ -95,7 +95,7 @@ def auto_adjust_video(
             end=body.trim_end,
             duration=probe_source(source).seconds,
         )
-        return AutoAdjustResponse(suggestion=suggest_adjust(*pixels))
+        return AutoAdjustResponse(suggestion=suggestion)
     except (ValueError, OSError) as exc:
         raise _http_error(exc, _RENDER_EDIT_ERRORS) from exc
 
