@@ -58,8 +58,12 @@ class Glyphs:
     bar_empty: str
 
 
-FANCY_GLYPHS = Glyphs(passed="✓", failed="✗", running="·", bar_filled="█", bar_empty="░")
-PLAIN_GLYPHS = Glyphs(passed="+", failed="x", running=">", bar_filled="#", bar_empty="-")
+FANCY_GLYPHS = Glyphs(
+    passed="✓", failed="✗", running="·", bar_filled="█", bar_empty="░"
+)
+PLAIN_GLYPHS = Glyphs(
+    passed="+", failed="x", running=">", bar_filled="#", bar_empty="-"
+)
 
 
 @dataclass(frozen=True)
@@ -72,7 +76,9 @@ class Step:
     @property
     def shown_command(self) -> str:
         executable = Path(self.command[0]).stem
-        return " ".join([executable, *(_relative(argument) for argument in self.command[1:])])
+        return " ".join(
+            [executable, *(_relative(argument) for argument in self.command[1:])]
+        )
 
     @property
     def shown_location(self) -> str:
@@ -121,7 +127,9 @@ class Console:
         self._percent = -1
 
     @classmethod
-    def detect(cls, stream: TextIO, environ: Mapping[str, str], *, label_width: int) -> Console:
+    def detect(
+        cls, stream: TextIO, environ: Mapping[str, str], *, label_width: int
+    ) -> Console:
         interactive = stream.isatty() and environ.get("TERM") != "dumb"
         forced = environ.get("FORCE_COLOR", "0") not in ("", "0")
         color = "NO_COLOR" not in environ and (interactive or forced)
@@ -286,9 +294,13 @@ def _collect_coverage(
 ) -> dict[str, CoverageTotals | None]:
     results: dict[str, CoverageTotals | None] = {}
     if backend:
-        results["backend"] = _read_totals(directory / BACKEND_COVERAGE_FILE, _backend_totals)
+        results["backend"] = _read_totals(
+            directory / BACKEND_COVERAGE_FILE, _backend_totals
+        )
     if frontend:
-        results["frontend"] = _read_totals(directory / FRONTEND_COVERAGE_FILE, _frontend_totals)
+        results["frontend"] = _read_totals(
+            directory / FRONTEND_COVERAGE_FILE, _frontend_totals
+        )
     return results
 
 
@@ -362,7 +374,9 @@ def _resolve_npm(environ: dict[str, str]) -> str:
     portable = ROOT / ".node" / "npm.cmd"
     if os.name == "nt" and portable.is_file():
         # npm scripts and Playwright also launch node by name.
-        environ["PATH"] = os.pathsep.join((str(portable.parent), environ.get("PATH", "")))
+        environ["PATH"] = os.pathsep.join(
+            (str(portable.parent), environ.get("PATH", ""))
+        )
         return str(portable)
     npm = shutil.which("npm", path=environ.get("PATH"))
     if npm:
@@ -410,24 +424,42 @@ def _check_steps(
     """``None`` for either tool means that side of the stack is out of scope."""
     steps: list[Step] = []
     if python is not None:
-        steps.append(Step("Backend format + lint", [str(python), str(SCRIPTS / "run_lint.py")]))
+        steps.append(
+            Step("Backend format + lint", [str(python), str(SCRIPTS / "run_lint.py")])
+        )
         # Grouped with static checks for the same reason as the frontend typecheck below.
-        steps.append(Step("Backend typecheck", [str(python), str(SCRIPTS / "run_typecheck.py")]))
+        steps.append(
+            Step("Backend typecheck", [str(python), str(SCRIPTS / "run_typecheck.py")])
+        )
     if npm is not None:
         steps.append(Step("Frontend oxlint", [npm, "run", "lint"], FRONTEND))
         steps.append(Step("Frontend Oxfmt", [npm, "run", "format:check"], FRONTEND))
         # Grouped with static checks so ``--lint-only`` still catches type errors; vitest does not.
         steps.append(Step("Frontend typecheck", [npm, "run", "typecheck"], FRONTEND))
-        steps.append(Step("Theme colors", [str(interpreter), str(SCRIPTS / "check_colors.py")]))
-        steps.append(Step("Design tokens", [str(interpreter), str(SCRIPTS / "check_tokens.py")]))
         steps.append(
-            Step("Transitions", [str(interpreter), str(SCRIPTS / "check_transitions.py")])
+            Step("Theme colors", [str(interpreter), str(SCRIPTS / "check_colors.py")])
         )
-        steps.append(Step("Focus rings", [str(interpreter), str(SCRIPTS / "check_focus.py")]))
+        steps.append(
+            Step("Design tokens", [str(interpreter), str(SCRIPTS / "check_tokens.py")])
+        )
+        steps.append(
+            Step(
+                "Transitions", [str(interpreter), str(SCRIPTS / "check_transitions.py")]
+            )
+        )
+        steps.append(
+            Step("Focus rings", [str(interpreter), str(SCRIPTS / "check_focus.py")])
+        )
     steps.append(
         Step(
             "Comments",
             [str(interpreter), str(SCRIPTS / "check_comments.py"), "--scope", scope],
+        )
+    )
+    steps.append(
+        Step(
+            "Layers",
+            [str(interpreter), str(SCRIPTS / "check_layers.py"), "--scope", scope],
         )
     )
     if lint_only:
@@ -445,7 +477,13 @@ def _check_steps(
         steps.append(
             Step(
                 "Frontend tests",
-                [npm, "test", "--", "--reporter=dot", "--reporter=./vitest.progress.ts"],
+                [
+                    npm,
+                    "test",
+                    "--",
+                    "--reporter=dot",
+                    "--reporter=./vitest.progress.ts",
+                ],
                 FRONTEND,
                 test_count=FRONTEND_TEST_COUNT,
             )
@@ -454,7 +492,13 @@ def _check_steps(
             steps.append(
                 Step(
                     "Frontend E2E tests",
-                    [npm, "run", "test:e2e", "--", "--reporter=list,./playwright.progress.ts"],
+                    [
+                        npm,
+                        "run",
+                        "test:e2e",
+                        "--",
+                        "--reporter=list,./playwright.progress.ts",
+                    ],
                     FRONTEND,
                     test_count=E2E_TEST_COUNT,
                 )
@@ -519,7 +563,9 @@ def _detail(step: Step, output: str) -> str:
 
 def _execute(console: Console, step: Step, environ: Mapping[str, str]) -> bool:
     console.running(step.label)
-    outcome = _capture(step, environ, lambda fraction: console.progress(step.label, fraction))
+    outcome = _capture(
+        step, environ, lambda fraction: console.progress(step.label, fraction)
+    )
     passed = outcome.returncode == 0
     detail = _detail(step, outcome.output) if passed else ""
     console.finished(
@@ -558,7 +604,9 @@ def _auto_fix(
         )
     changed = _changed_status(before, _git_status_lines())
     detail = f"{_plural(len(changed), 'file')} changed" if changed else "nothing to fix"
-    console.finished(AUTO_FIX_LABEL, passed=True, seconds=time.monotonic() - started, detail=detail)
+    console.finished(
+        AUTO_FIX_LABEL, passed=True, seconds=time.monotonic() - started, detail=detail
+    )
     return changed
 
 
@@ -599,7 +647,9 @@ def main() -> int:
     if args.e2e and args.lint_only:
         parser.error("--e2e runs tests, so it cannot be combined with --lint-only")
     if args.e2e and args.scope == "backend":
-        parser.error("--e2e is a frontend check, so it cannot be combined with --scope backend")
+        parser.error(
+            "--e2e is a frontend check, so it cannot be combined with --scope backend"
+        )
 
     # The backend venv is always needed: frontend API types are generated.
     python = _resolve_python()
@@ -607,7 +657,9 @@ def main() -> int:
     base_environ = dict(os.environ)
     npm = _resolve_npm(base_environ) if args.scope != "backend" else None
 
-    generate = Step("Generate API types", [str(python), str(SCRIPTS / "generate_types.py")])
+    generate = Step(
+        "Generate API types", [str(python), str(SCRIPTS / "generate_types.py")]
+    )
     checks = _check_steps(
         backend_python,
         npm,
@@ -661,7 +713,9 @@ def main() -> int:
         if measure_coverage:
             console.coverage(
                 _collect_coverage(
-                    coverage_dir, backend=backend_python is not None, frontend=npm is not None
+                    coverage_dir,
+                    backend=backend_python is not None,
+                    frontend=npm is not None,
                 )
             )
 
