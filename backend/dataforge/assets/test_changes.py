@@ -1085,6 +1085,186 @@ class ChangesEdgeCaseTests(unittest.TestCase):
             self.assertIsNotNone(vol_a)
             self.assertEqual(vol_a, vol_b)
 
+    def test_move_without_overwrite_unlinks_source_on_posix_and_recovers(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            src_dir = root / "src"
+            dst_dir = root / "dst"
+            src_dir.mkdir()
+            dst_dir.mkdir()
+
+            changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+            self.addCleanup(db.close_all_connections)
+
+            src = src_dir / "item.txt"
+            dst = dst_dir / "item.txt"
+            src.write_bytes(b"posix-move-body")
+
+            def _posix_link_clone(source: Path, target: Path) -> None:
+                # Simulates POSIX os.link (identical content + mtime_ns, leaving source on disk)
+                # without requiring Windows hardlink privileges inside restricted sandboxes.
+                stat = source.stat()
+                shutil.copy2(source, target)
+                os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+            def posix_link_publish(source: Path, target: Path) -> bool:
+                if target.exists():
+                    return False
+                _posix_link_clone(source, target)
+                return True
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=posix_link_publish),
+                patch("dataforge.assets.changes.os.name", "posix"),
+            ):
+                with self.assertRaises(RuntimeError):
+                    with changes.begin([src], "move", direction="undo") as change:
+                        change.move(src, dst, overwrite=False)
+                        # Source must already be unlinked on POSIX right after move completes.
+                        self.assertFalse(src.exists())
+                        self.assertTrue(dst.is_file())
+                        raise RuntimeError("boom after posix move")
+
+            # Recovery recognizes k=1 (src absent, dst present) and restores src cleanly.
+            settled = changes.settle_folder(dst_dir)
+            self.assertEqual(settled, 1)
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"posix-move-body")
+            self.assertFalse(dst.exists())
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_same_volume_half_move_crash_recovers_by_unlinking_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+
+            changes, db = _isolated_changes(root, volume_id_of=lambda _p: "vol-1")
+            self.addCleanup(db.close_all_connections)
+
+            src = dataset / "old.txt"
+            dst = dataset / "new.txt"
+            src.write_bytes(b"half-linked")
+
+            def crash_after_link(source: Path, target: Path) -> bool:
+                stat = source.stat()
+                shutil.copy2(source, target)
+                os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                raise SystemExit("simulated crash between os.link and source.unlink")
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                patch("dataforge.assets.changes.os.name", "posix"),
+            ):
+                with self.assertRaises(SystemExit):
+                    with changes.begin([src], "move", direction="undo") as change:
+                        change.move(src, dst, overwrite=False)
+
+            # Both src and dst exist on disk with identical stamps while step status is "started".
+            self.assertTrue(src.is_file())
+            self.assertTrue(dst.is_file())
+            rows = changes.list_rows(status="open")
+            self.assertEqual(len(rows), 1)
+
+            settled = changes.settle_folder(dataset)
+            self.assertEqual(settled, 1)
+            self.assertTrue(src.is_file())
+            self.assertEqual(src.read_bytes(), b"half-linked")
+            self.assertFalse(dst.exists())
+            self.assertEqual(changes.list_rows(), [])
+
+    def test_create_crash_with_surviving_posix_hardlink_temp_recovers_and_rejects_tampering(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            dataset = root / "dataset"
+            dataset.mkdir()
+
+            warnings: list[str] = []
+            changes, db = _isolated_changes(
+                root, volume_id_of=lambda _p: "vol-1", on_warning=warnings.append
+            )
+            self.addCleanup(db.close_all_connections)
+
+            media = dataset / "photo.png"
+            backup = dataset / "photo.png.bak"
+            pending = dataset / "photo.png.bak-tmp"
+            media.write_bytes(b"original-image")
+            pending.write_bytes(b"original-image")
+
+            # Normal POSIX create unlinks the hard-linked temp before returning.
+            normal_backup = dataset / "normal.png.bak"
+            normal_pending = dataset / "normal.png.bak-tmp"
+            normal_pending.write_bytes(b"original-image")
+
+            def posix_link_publish(staged: Path, target: Path) -> bool:
+                if target.exists():
+                    return False
+                stat = staged.stat()
+                shutil.copy2(staged, target)
+                os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                return True
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=posix_link_publish),
+                patch("dataforge.assets.changes.os.name", "posix"),
+            ):
+                with changes.begin([media], "edit", direction="replace") as change:
+                    change.create(normal_backup, normal_pending, rollback_on_abort=True)
+                    self.assertTrue(normal_backup.is_file())
+                    self.assertFalse(normal_pending.exists())
+            normal_backup.unlink()
+
+            def crash_after_link(staged: Path, target: Path) -> bool:
+                stat = staged.stat()
+                shutil.copy2(staged, target)
+                os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                raise SystemExit("simulated crash right after POSIX os.link")
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                patch("dataforge.assets.changes.os.name", "posix"),
+            ):
+                with self.assertRaises(SystemExit):
+                    with changes.begin([media], "edit", direction="replace") as change:
+                        change.create(backup, pending, rollback_on_abort=True)
+
+            # Both backup and pending survive on disk with staged_stamp.
+            self.assertTrue(backup.is_file())
+            self.assertTrue(pending.is_file())
+
+            settled = changes.settle_folder(dataset)
+            self.assertEqual(settled, 1)
+            self.assertFalse(backup.exists())
+            self.assertFalse(pending.exists())
+            self.assertEqual(media.read_bytes(), b"original-image")
+            self.assertEqual(changes.list_rows(), [])
+            self.assertEqual(warnings, [])
+
+            # If pending was externally tampered with after the crash, recovery refuses to touch it.
+            pending.write_bytes(b"original-image")
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                patch("dataforge.assets.changes.os.name", "posix"),
+            ):
+                with self.assertRaises(SystemExit):
+                    with changes.begin([media], "edit", direction="replace") as change:
+                        change.create(backup, pending, rollback_on_abort=True)
+
+            # Break the hard link and overwrite pending with unexpected content.
+            pending.unlink()
+            pending.write_bytes(b"tampered-bytes!!")
+
+            settled_tampered = changes.settle_folder(dataset)
+            self.assertEqual(settled_tampered, 0)
+            self.assertTrue(backup.is_file())
+            self.assertTrue(pending.is_file())
+            self.assertEqual(pending.read_bytes(), b"tampered-bytes!!")
+            attention_rows = changes.list_rows(status="needs_attention")
+            self.assertEqual(len(attention_rows), 1)
+            self.assertEqual(len(warnings), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
