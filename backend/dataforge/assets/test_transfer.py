@@ -12,8 +12,6 @@ from testing_fixtures import isolate_test_database
 
 isolate_test_database()
 
-from fastapi import HTTPException
-
 from dataforge.assets.candidate_pairing import candidate_path_for, candidate_sidecar_path
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
 from dataforge.assets.transfer import (
@@ -23,6 +21,7 @@ from dataforge.assets.transfer import (
 )
 from dataforge.library.contents import build_folder_changes
 from dataforge.modules.captions.files import issue_file_path
+from dataforge.platform.errors import ConflictError, InvalidInputError, StorageError
 from testing_fixtures import (
     TempMediaFolder,
     write_media,
@@ -103,10 +102,10 @@ class TransferMediaWithSidecarsTests(unittest.TestCase):
                 source = write_media(source_dir, "sunset.png")
                 write_media(destination_dir, "sunset.png")
 
-                with self.assertRaises(HTTPException) as ctx:
+                with self.assertRaises(ConflictError) as ctx:
                     transfer_media_with_sidecars(source, destination_dir, mode=mode)
 
-                self.assertEqual(ctx.exception.status_code, 409)
+                self.assertEqual(ctx.exception.kind, "conflict")
                 self.assertTrue(source.is_file())
 
     def test_replacing_drops_sidecars_the_source_does_not_have(self) -> None:
@@ -220,7 +219,7 @@ class LockedFileRetryTests(unittest.TestCase):
 
             with (
                 patch("dataforge.assets.transfer.os.replace", replace),
-                self.assertRaises(HTTPException),
+                self.assertRaises(StorageError),
             ):
                 transfer_media_with_sidecars(media, destination_dir, mode="move")
 
@@ -245,7 +244,7 @@ class LockedFileRetryTests(unittest.TestCase):
 
             with (
                 patch("dataforge.assets.transfer.os.replace", replace),
-                self.assertRaises(HTTPException),
+                self.assertRaises(StorageError),
             ):
                 transfer_media_with_sidecars(media, destination_dir, mode="move", overwrite=True)
 
@@ -268,10 +267,10 @@ class AbortedMoveTests(unittest.TestCase):
             write_txt_caption(media, "Golden hour.")
 
             with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.png")):
-                with self.assertRaises(HTTPException) as ctx:
+                with self.assertRaises(StorageError) as ctx:
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 
-            self.assertEqual(ctx.exception.status_code, 500)
+            self.assertEqual(ctx.exception.kind, "internal")
             self.assertTrue(media.is_file())
             self.assertTrue(media.with_suffix(".txt").is_file())
             self.assertFalse((destination_dir / "sunset.png").exists())
@@ -288,10 +287,10 @@ class AbortedMoveTests(unittest.TestCase):
             write_txt_caption(media, "Golden hour.")
 
             with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.txt")):
-                with self.assertRaises(HTTPException) as ctx:
+                with self.assertRaises(StorageError) as ctx:
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 
-            self.assertEqual(ctx.exception.status_code, 500)
+            self.assertEqual(ctx.exception.kind, "internal")
             self.assertTrue(media.is_file())
             self.assertTrue(media.with_suffix(".txt").is_file())
             self.assertFalse((destination_dir / "sunset.png").exists())
@@ -310,7 +309,7 @@ class AbortedMoveTests(unittest.TestCase):
             write_txt_caption(existing, "The caption already in the dataset.")
 
             with patch("dataforge.assets.transfer.os.replace", _blocking_replace("sunset.png")):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(StorageError):
                     transfer_media_with_sidecars(
                         media, destination_dir, overwrite=True, mode="move"
                     )
@@ -377,7 +376,7 @@ class TransferRollbackTests(unittest.TestCase):
                 patch("dataforge.assets.transfer.os.replace", replace),
                 self.assertLogs("dataforge.assets.transfer", level="WARNING"),
             ):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(StorageError):
                     transfer_media_with_sidecars(
                         media, destination_dir, mode="move", overwrite=True
                     )
@@ -434,10 +433,10 @@ class TransferRollbackTests(unittest.TestCase):
                 patch("dataforge.assets.transfer.os.replace", replace),
                 patch("dataforge.assets.transfer.shutil.copy2", copy),
             ):
-                with self.assertRaises(HTTPException) as caught:
+                with self.assertRaises(StorageError) as caught:
                     transfer_media_with_sidecars(media, destination_dir, mode=mode, overwrite=True)
 
-            self.assertEqual(caught.exception.status_code, 500)
+            self.assertEqual(caught.exception.kind, "internal")
             after = {
                 path.relative_to(root): path.read_bytes()
                 for path in root.rglob("*")
@@ -458,7 +457,7 @@ class TransferRollbackTests(unittest.TestCase):
                 raise OSError(errno.ENOSPC, "Disk is full")
 
             with patch("dataforge.assets.transfer.shutil.copy2", copy):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(StorageError):
                     transfer_media_with_sidecars(media, destination_dir, mode="copy")
 
             self.assertEqual(media.read_bytes(), original)
@@ -495,10 +494,10 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
 
-            with self.assertRaises(HTTPException) as caught:
+            with self.assertRaises(InvalidInputError) as caught:
                 transfer_media_with_sidecars(media, root, mode="copy")
 
-            self.assertEqual(caught.exception.status_code, 400)
+            self.assertEqual(caught.exception.kind, "invalid")
 
     def test_a_failed_sidecar_copy_leaves_nothing_behind(self) -> None:
         with TempMediaFolder() as root:
@@ -515,7 +514,7 @@ class CopyMediaWithSidecarsTests(unittest.TestCase):
                 return real_copy(source, destination, *args, **kwargs)
 
             with patch("dataforge.assets.transfer.shutil.copy2", failing_copy):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(StorageError):
                     transfer_media_with_sidecars(media, destination_dir, mode="copy")
 
             self.assertFalse((destination_dir / "sunset.png").exists())
@@ -596,10 +595,10 @@ class TransferNameLinkedFilesTests(unittest.TestCase):
             media = _with_backup_and_candidate(source_dir)
             write_media(destination_dir, "photo.png")
 
-            with self.assertRaises(HTTPException) as caught:
+            with self.assertRaises(ConflictError) as caught:
                 transfer_media_with_sidecars(media, destination_dir, mode="move")
 
-            self.assertEqual(caught.exception.status_code, 409)
+            self.assertEqual(caught.exception.kind, "conflict")
             self.assertTrue(media.is_file())
 
     @patch("dataforge.platform.files.write.LOCKED_RETRY_DELAYS", ())
@@ -611,7 +610,7 @@ class TransferNameLinkedFilesTests(unittest.TestCase):
             media = _with_backup_and_candidate(source_dir)
 
             with patch("dataforge.assets.transfer.os.replace", _blocking_replace("photo.png")):
-                with self.assertRaises(HTTPException):
+                with self.assertRaises(StorageError):
                     transfer_media_with_sidecars(media, destination_dir, mode="move")
 
             self.assertTrue(media.is_file())
@@ -678,10 +677,10 @@ class SidecarCollisionTests(unittest.TestCase):
             write_txt_caption(jpg, "Source caption.")
             kept = write_txt_caption(write_media(destination_dir, "item.png"), "Destination.")
 
-            with self.assertRaises(HTTPException) as caught:
+            with self.assertRaises(ConflictError) as caught:
                 transfer_media_with_sidecars(jpg, destination_dir, mode="copy", overwrite=False)
 
-            self.assertEqual(caught.exception.status_code, 409)
+            self.assertEqual(caught.exception.kind, "conflict")
             self.assertEqual(kept.read_text(encoding="utf-8"), "Destination.")
             self.assertFalse((destination_dir / "item.jpg").exists())
 
@@ -692,10 +691,10 @@ class SidecarCollisionTests(unittest.TestCase):
             write_txt_caption(jpg, "Source caption.")
             kept = write_txt_caption(write_media(destination_dir, "item.png"), "Destination.")
 
-            with self.assertRaises(HTTPException) as caught:
+            with self.assertRaises(ConflictError) as caught:
                 transfer_media_with_sidecars(jpg, destination_dir, mode="copy", overwrite=True)
 
-            self.assertEqual(caught.exception.status_code, 409)
+            self.assertEqual(caught.exception.kind, "conflict")
             self.assertIn("item.png", str(caught.exception.detail))
             self.assertEqual(kept.read_text(encoding="utf-8"), "Destination.")
 
@@ -707,7 +706,7 @@ class SidecarCollisionTests(unittest.TestCase):
             orphan = destination_dir / "item.txt"
             orphan.write_text("Orphan.", encoding="utf-8")
 
-            with self.assertRaises(HTTPException):
+            with self.assertRaises(ConflictError):
                 transfer_media_with_sidecars(jpg, destination_dir, mode="copy", overwrite=False)
             self.assertEqual(orphan.read_text(encoding="utf-8"), "Orphan.")
 

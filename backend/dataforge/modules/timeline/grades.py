@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from dataforge.modules.editing.wire import ColorAdjust
 from dataforge.modules.timeline.wire import VideoProjectGrade
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 
 def init_video_project_grades_table() -> None:
@@ -23,6 +23,10 @@ def init_video_project_grades_table() -> None:
             """
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("video_project_grades", init_video_project_grades_table)
 
 
 def _grade(row: tuple) -> VideoProjectGrade:

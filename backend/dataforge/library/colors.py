@@ -17,7 +17,7 @@ from typing import NamedTuple
 from PIL import Image, UnidentifiedImageError
 
 from dataforge.assets.constants import AUDIO_EXTENSIONS
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,10 @@ def init_media_colors_table() -> None:
             """
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("media_colors", init_media_colors_table)
 
 
 def folder_color_rows(folder: Path) -> dict[str, ColorRow]:

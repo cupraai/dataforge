@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 
 from dataforge.engine.wire import JobHistoryStatus
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 from dataforge.platform.files.paths import normalize_user_path, path_leaf_name
 from dataforge.platform.revisions import next_revision
 
@@ -90,6 +90,10 @@ def init_jobs_table() -> None:
             """
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("jobs", init_jobs_table)
 
 
 def recover_stale_jobs() -> list[str]:

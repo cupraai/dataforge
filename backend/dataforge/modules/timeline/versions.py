@@ -15,7 +15,7 @@ from dataforge.modules.timeline.project import (
     serialize_project,
 )
 from dataforge.modules.timeline.wire import VideoProject, VideoProjectVersionSummary
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 _SUMMARY_COLUMNS = "id, created_at, label, revision, name, duration, clip_count"
 #: ISO timestamps sort lexicographically; rowid breaks ties inside the same microsecond.
@@ -44,6 +44,10 @@ def init_video_project_versions_table() -> None:
             " ON video_project_versions(project_id, created_at DESC)"
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("video_project_versions", init_video_project_versions_table)
 
 
 def _insert(conn, project: VideoProject, label: str | None, stamp: datetime) -> str:

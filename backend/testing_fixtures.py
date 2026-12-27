@@ -179,9 +179,9 @@ def isolate_test_database(*, allow_requests: bool = False) -> Path:
         os.environ[DATA_DIR_ENV] = _test_data_dir.name
         db_path = Path(_test_data_dir.name) / "test.db"
         os.environ["DATAFORGE_DB_PATH"] = str(db_path)
-        from dataforge.platform.db import init_db
+        from dataforge.app.context import initialize_database
 
-        init_db()
+        initialize_database()
         atexit.register(_cleanup_test_database)
 
     return Path(os.environ["DATAFORGE_DB_PATH"])

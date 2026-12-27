@@ -6,7 +6,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from dataforge.platform.db import get_connection
+from dataforge.platform.db import Database, get_connection
 
 
 def _key(path: Path) -> str:
@@ -24,6 +24,10 @@ def init_video_project_index_table() -> None:
             """
         )
         conn.commit()
+
+
+def register_tables(db: Database) -> None:
+    db.register_table("video_project_drafts", init_video_project_index_table)
 
 
 def remember_drafts(paths: Iterable[Path]) -> None:

@@ -1,4 +1,4 @@
-"""HTTP errors the client tells apart by ``code``."""
+"""HTTP mapping for domain and validation errors."""
 
 from __future__ import annotations
 
@@ -10,9 +10,22 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from dataforge.assets.errors import ApiError
-from dataforge.platform.errors import ConflictError
+from dataforge.platform.errors import DomainError, DomainErrorKind
 from dataforge.platform.wire import ApiErrorResponse
+
+_KIND_TO_STATUS: dict[DomainErrorKind, int] = {
+    "invalid": 400,
+    "not_found": 404,
+    "conflict": 409,
+    "unprocessable": 422,
+    "locked": 423,
+    "unavailable": 503,
+    "internal": 500,
+}
+
+
+def status_code_for_domain_error(exc: DomainError) -> int:
+    return _KIND_TO_STATUS[exc.kind]
 
 
 def _json_safe(value: Any) -> Any:
@@ -35,15 +48,12 @@ async def validation_error_handler(_request: Request, exc: Exception) -> JSONRes
     )
 
 
-async def api_error_handler(_request: Request, exc: Exception) -> JSONResponse:
-    if not isinstance(exc, ApiError):
+async def domain_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, DomainError):
         raise exc
-    body = ApiErrorResponse(detail=str(exc.detail), code=exc.code)
-    return JSONResponse(status_code=exc.status_code, content=body.model_dump(), headers=exc.headers)
-
-
-async def conflict_error_handler(_request: Request, exc: Exception) -> JSONResponse:
-    if not isinstance(exc, ConflictError):
-        raise exc
-    body = ApiErrorResponse(detail=str(exc), code=exc.code)
-    return JSONResponse(status_code=409, content=body.model_dump())
+    status_code = status_code_for_domain_error(exc)
+    if exc.code is not None:
+        content: dict[str, Any] = ApiErrorResponse(detail=exc.detail, code=exc.code).model_dump()
+    else:
+        content = {"detail": exc.detail}
+    return JSONResponse(status_code=status_code, content=content, headers=exc.headers)

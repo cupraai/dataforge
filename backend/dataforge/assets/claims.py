@@ -5,12 +5,13 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable, Generator, Iterable
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
 from typing import Literal
 
+from dataforge.platform.context import current_service
 from dataforge.platform.errors import ConflictError
 
 type ClaimActivity = Literal[
@@ -75,68 +76,97 @@ class Claim:
         return lambda: self.should_cancel() or also()
 
 
-_claims: dict[str, Claim] = {}
-_changed = threading.Condition()
-
-
 def claim_key(path: Path) -> str:
     return os.path.normcase(os.path.abspath(path))
 
 
-@contextmanager
+class ClaimRegistry:
+    """In-flight file mutation claims constructed by ``dataforge.app.context``."""
+
+    def __init__(self) -> None:
+        self._claims: dict[str, Claim] = {}
+        self._changed = threading.Condition()
+
+    @contextmanager
+    def claim(
+        self, paths: Iterable[Path], activity: ClaimActivity, *, wait_s: float = 0.0
+    ) -> Generator[Claim]:
+        """All of ``paths`` or none; reentrant per thread."""
+        wanted = {claim_key(path): path for path in paths}
+        held = Claim(activity)
+        deadline = monotonic() + wait_s
+
+        with self._changed:
+            while True:
+                busy = next(
+                    (
+                        key
+                        for key in wanted
+                        if key in self._claims and self._claims[key].owner != held.owner
+                    ),
+                    None,
+                )
+                if busy is None:
+                    break
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise MediaBusyError(wanted[busy], self._claims[busy].activity)
+                self._changed.wait(remaining)
+            taken = [key for key in wanted if key not in self._claims]
+            for key in taken:
+                self._claims[key] = held
+            outer = {id(self._claims[key]): self._claims[key] for key in wanted}
+            if not taken and len(outer) == 1:
+                held = next(iter(outer.values()))
+
+        try:
+            yield held
+        finally:
+            with self._changed:
+                for key in taken:
+                    self._claims.pop(key, None)
+                self._changed.notify_all()
+
+    def is_claimed(self, path: Path) -> bool:
+        with self._changed:
+            return claim_key(path) in self._claims
+
+    def holds_claim(self, path: Path) -> bool:
+        """Publication points assert it."""
+        with self._changed:
+            held = self._claims.get(claim_key(path))
+            return held is not None and held.owner == threading.get_ident()
+
+    def cancel(self, path: Path, activity: ClaimActivity) -> bool:
+        """False if nothing holds it."""
+        with self._changed:
+            held = self._claims.get(claim_key(path))
+        if held is None or held.activity != activity:
+            return False
+        held.cancelled.set()
+        return True
+
+
+def current_claim_registry() -> ClaimRegistry:
+    return current_service("claims", ClaimRegistry)
+
+
 def claim(
     paths: Iterable[Path], activity: ClaimActivity, *, wait_s: float = 0.0
-) -> Generator[Claim]:
+) -> AbstractContextManager[Claim]:
     """All of ``paths`` or none; reentrant per thread."""
-    wanted = {claim_key(path): path for path in paths}
-    held = Claim(activity)
-    deadline = monotonic() + wait_s
-
-    with _changed:
-        while True:
-            busy = next(
-                (key for key in wanted if key in _claims and _claims[key].owner != held.owner),
-                None,
-            )
-            if busy is None:
-                break
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise MediaBusyError(wanted[busy], _claims[busy].activity)
-            _changed.wait(remaining)
-        taken = [key for key in wanted if key not in _claims]
-        for key in taken:
-            _claims[key] = held
-        outer = {id(_claims[key]): _claims[key] for key in wanted}
-        if not taken and len(outer) == 1:
-            held = next(iter(outer.values()))
-
-    try:
-        yield held
-    finally:
-        with _changed:
-            for key in taken:
-                _claims.pop(key, None)
-            _changed.notify_all()
+    return current_claim_registry().claim(paths, activity, wait_s=wait_s)
 
 
 def is_claimed(path: Path) -> bool:
-    with _changed:
-        return claim_key(path) in _claims
+    return current_claim_registry().is_claimed(path)
 
 
 def holds_claim(path: Path) -> bool:
     """Publication points assert it."""
-    with _changed:
-        held = _claims.get(claim_key(path))
-        return held is not None and held.owner == threading.get_ident()
+    return current_claim_registry().holds_claim(path)
 
 
 def cancel(path: Path, activity: ClaimActivity) -> bool:
     """False if nothing holds it."""
-    with _changed:
-        held = _claims.get(claim_key(path))
-    if held is None or held.activity != activity:
-        return False
-    held.cancelled.set()
-    return True
+    return current_claim_registry().cancel(path, activity)
