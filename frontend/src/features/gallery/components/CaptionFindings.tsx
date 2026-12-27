@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { cleanFindings, issueGroups, splitFlaggedPhrase } from "@/features/gallery/lib/issues";
-import { iconBrain, iconSpellCheck2 } from "@/shared/icons";
+import { iconMessageSquareSquiggle, iconMessageSquareWarning } from "@/shared/icons";
 import { SHORTCUTS } from "@/shared/lib/shortcuts";
 import type { GalleryItem } from "@/shared/types";
 import { Button } from "@/shared/ui/Button";
@@ -92,7 +92,7 @@ export function CaptionFindings({
         <ul className="findings-card__entries">
           {groups.flatMap((group) => {
             const isRule = group.label.toLowerCase().includes("rule");
-            const icon = isRule ? iconSpellCheck2 : iconBrain;
+            const icon = isRule ? iconMessageSquareSquiggle : iconMessageSquareWarning;
             return group.entries.map((entry) => (
               <li key={`${group.label}:${entry}`} className="findings-card__entry">
                 <Icon icon={icon} className="findings-card__entry-icon" />

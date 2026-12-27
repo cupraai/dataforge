@@ -1087,6 +1087,7 @@ describe("GalleryItemDialog", () => {
         onPrevious={vi.fn<() => void>()}
         onNext={vi.fn<() => void>()}
         onCaptionSaved={onCaptionSaved}
+        onAutoCaptionItem={vi.fn<(item: GalleryItem) => void>()}
       />,
     );
     const dialog = await screen.findByRole("dialog", { name: "Viewing sunset.png" });
@@ -1096,6 +1097,13 @@ describe("GalleryItemDialog", () => {
     // Every finding renders directly on the card, so a review pass needs no extra click.
     expect(findings).toHaveTextContent('Replace "lake" with "river".');
     expect(findings).toHaveTextContent("Caption is under 8 words.");
+    expect(findings.querySelector(".lucide-message-square-exclamation-point")).not.toBeNull();
+    expect(findings.querySelector(".lucide-message-square-squiggle")).not.toBeNull();
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Auto-caption sunset.png" })
+        .querySelector(".lucide-message-square-sparkle"),
+    ).not.toBeNull();
 
     (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard("r");

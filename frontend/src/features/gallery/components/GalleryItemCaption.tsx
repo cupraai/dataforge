@@ -9,11 +9,11 @@ import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/iss
 import { useCopyFeedback } from "@/shared/hooks/useCopyFeedback";
 import {
   iconArchiveRestore,
-  iconCaptions,
   iconCheck,
   iconCircleAlert,
   iconCopy,
   iconFileDiff,
+  iconMessageSquareSparkle,
 } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
 import { captionPictureOf } from "@/features/gallery/lib/captionPicture";
@@ -216,7 +216,7 @@ export function GalleryItemCaption({
           )}
           {onAutoCaption && (
             <IconButton
-              icon={iconCaptions}
+              icon={iconMessageSquareSparkle}
               size="xs"
               variant="ghost"
               label={`Auto-caption ${item.name}`}

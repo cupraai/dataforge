@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   iconCircleCheck,
-  iconCircleDashed,
   iconImage,
+  iconMessageSquareCheck,
+  iconMessageSquareDashed,
+  iconMessageSquareWarning,
   iconSearch,
   iconVideo,
   iconAudioLines,
 } from "@/shared/icons";
-import { getFilterEmptyState } from "./filters";
+import { FILTER_OPTIONS, getFilterEmptyState } from "./filters";
 
 const baseOptions = {
   filter: "all" as const,
@@ -105,13 +107,20 @@ describe("getFilterEmptyState", () => {
     expect(state.variant).toBe("muted");
   });
 
+  it("uses message-square variants across caption status filters", () => {
+    const byValue = Object.fromEntries(FILTER_OPTIONS.map((option) => [option.value, option.icon]));
+    expect(byValue.captioned).toBe(iconMessageSquareCheck);
+    expect(byValue.issue).toBe(iconMessageSquareWarning);
+    expect(byValue.uncaptioned).toBe(iconMessageSquareDashed);
+  });
+
   it("describes an empty captioned filter", () => {
     const state = getFilterEmptyState({
       ...baseOptions,
       filter: "captioned",
     });
 
-    expect(state.icon).toBe(iconCircleDashed);
+    expect(state.icon).toBe(iconMessageSquareDashed);
     expect(state.title).toBe("No captioned files");
     expect(state.variant).toBe("default");
   });

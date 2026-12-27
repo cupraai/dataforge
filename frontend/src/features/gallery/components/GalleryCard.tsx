@@ -6,7 +6,7 @@ import {
   iconAudioLines,
   iconCheck,
   iconCopyCheck,
-  iconCircleDashed,
+  iconMessageSquareDashed,
   iconMessageSquareWarning,
   iconOctagonAlert,
   iconPencil,
@@ -135,7 +135,8 @@ export const GalleryCard = memo(function GalleryCard({
   onAction,
 }: GalleryCardProps) {
   const captionDisplay = getCardCaptionDisplay(item);
-  const statusIcon = captionDisplay?.variant === "warning" ? iconTriangleAlert : iconCircleDashed;
+  const statusIcon =
+    captionDisplay?.variant === "warning" ? iconTriangleAlert : iconMessageSquareDashed;
   const itemIsVideo = isVideo(item);
   const itemIsGif = isGif(item);
   const itemIsAudio = isAudio(item);

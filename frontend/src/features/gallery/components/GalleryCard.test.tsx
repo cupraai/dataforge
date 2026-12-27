@@ -181,9 +181,14 @@ describe("GalleryCard", () => {
   });
 
   it("falls back to the caption status when there is no caption", () => {
-    render(<GalleryCard item={uncaptionedItem} onSelect={vi.fn<(path: string) => void>()} />);
+    const { container } = render(
+      <GalleryCard item={uncaptionedItem} onSelect={vi.fn<(path: string) => void>()} />,
+    );
 
     expect(screen.getByText("No caption")).toBeInTheDocument();
+    expect(
+      container.querySelector(".card__caption-status .lucide-message-square-dashed"),
+    ).not.toBeNull();
   });
 
   it("carries the display mode as a modifier so small cards can tighten", () => {

@@ -198,8 +198,16 @@ describe("FolderReviewView", () => {
       });
 
       expect(screen.getByRole("heading", { name: "ridge_020.png" })).toBeInTheDocument();
-      expect(screen.getByText("Verify captions")).toBeInTheDocument();
-      expect(screen.getByText("Caption rule")).toBeInTheDocument();
+      const verifySource = screen.getByText("Verify captions");
+      const ruleSource = screen.getByText("Caption rule");
+      expect(verifySource).toBeInTheDocument();
+      expect(ruleSource).toBeInTheDocument();
+      expect(
+        verifySource.closest("li")?.querySelector(".lucide-message-square-exclamation-point"),
+      ).not.toBeNull();
+      expect(
+        ruleSource.closest("li")?.querySelector(".lucide-message-square-squiggle"),
+      ).not.toBeNull();
       expect(screen.getByText("1 of 2")).toBeInTheDocument();
 
       // Arrow keys navigate the queue when focus is not in the editor.

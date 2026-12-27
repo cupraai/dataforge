@@ -16,6 +16,8 @@ import {
   iconAdjustHue,
   iconAdjustDefinition,
   iconAdjustNoiseReduction,
+  iconMessageSquareSparkle,
+  iconMessageSquareSquiggle,
   iconVae,
 } from "./icons";
 import { Icon } from "./ui/Icon";
@@ -36,6 +38,8 @@ describe.each([
   ["Hue", iconAdjustHue],
   ["Definition", iconAdjustDefinition],
   ["NoiseReduction", iconAdjustNoiseReduction],
+  ["MessageSquareSparkle", iconMessageSquareSparkle],
+  ["MessageSquareSquiggle", iconMessageSquareSquiggle],
   ["Vae", iconVae],
 ])("%s custom icon", (_name, glyph) => {
   it("uses the shared Lucide outline styling through the icon registry", () => {

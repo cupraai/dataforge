@@ -25,7 +25,12 @@ import {
   upsertJob,
 } from "./jobs";
 import { externalJob as makeExternalJob, job } from "@/test/fixtures";
-import { iconCaptions } from "@/shared/icons";
+import {
+  iconMessageSquareSparkle,
+  iconMessageSquareSquiggle,
+  iconMessageSquareText,
+  iconMessageSquareWarning,
+} from "@/shared/icons";
 
 function makeJob(overrides: Partial<Job> = {}): Job {
   return job({
@@ -72,7 +77,10 @@ describe("job type display", () => {
   it("uses registry metadata for known job types", () => {
     const job = makeJob({ job_type: "auto_caption" });
     expect(jobTypeLabel(job)).toBe("Auto-caption");
-    expect(jobIcon(job)).toBe(iconCaptions);
+    expect(jobIcon(job)).toBe(iconMessageSquareSparkle);
+    expect(jobIcon(makeJob({ job_type: "set_captions" }))).toBe(iconMessageSquareText);
+    expect(jobIcon(makeJob({ job_type: "check_caption_rules" }))).toBe(iconMessageSquareSquiggle);
+    expect(jobIcon(makeJob({ job_type: "verify_captions" }))).toBe(iconMessageSquareWarning);
   });
 });
 

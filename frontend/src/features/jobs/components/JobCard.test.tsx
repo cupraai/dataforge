@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchJobResults } from "@/features/jobs/api/jobs";
-import { iconMessageCheck } from "@/shared/icons";
+import { iconMessageSquareCheck } from "@/shared/icons";
 import type { Job } from "@/shared/types";
 import { JobCard } from "./JobCard";
 import { renderWithQueryClient } from "@/test/queryClient";
@@ -251,7 +251,9 @@ describe("JobCard", () => {
   it("offers the follow-ups it was given once the job has finished", async () => {
     const user = userEvent.setup();
     const onReview = vi.fn<() => void>();
-    const followUps = [{ label: "Review 3 issues", icon: iconMessageCheck, onClick: onReview }];
+    const followUps = [
+      { label: "Review 3 issues", icon: iconMessageSquareCheck, onClick: onReview },
+    ];
     const finished: Job = { ...runningJob, status: "completed", effective_status: "completed" };
 
     const { rerender } = renderWithQueryClient(<JobCard job={runningJob} followUps={followUps} />);

@@ -3,8 +3,8 @@ import { formatCount } from "@/shared/lib/format";
 import {
   iconCircleCheck,
   iconCopyCheck,
-  iconMessageCheck,
-  iconCircleDashed,
+  iconMessageSquareCheck,
+  iconMessageSquareDashed,
   iconMessageSquareWarning,
   iconPencil,
   iconOctagonAlert,
@@ -44,7 +44,7 @@ export const FILTER_OPTIONS = [
     value: "captioned" as const,
     label: "Captioned",
     ariaLabel: "Captioned",
-    icon: iconMessageCheck,
+    icon: iconMessageSquareCheck,
   },
   {
     value: "issue" as const,
@@ -56,7 +56,7 @@ export const FILTER_OPTIONS = [
     value: "uncaptioned" as const,
     label: "Missing",
     ariaLabel: "Missing caption",
-    icon: iconCircleDashed,
+    icon: iconMessageSquareDashed,
   },
 ] satisfies ReadonlyArray<{
   value: ItemFilter;
@@ -424,14 +424,14 @@ export function getFilterEmptyState(options: {
   if (options.filter === "captioned") {
     if (options.mediaTypeFilter !== "all") {
       return {
-        icon: iconCircleDashed,
+        icon: iconMessageSquareDashed,
         title: "No captioned matches",
         description: "None of the files matching the media type filter have caption text yet.",
         variant: "muted",
       };
     }
     return {
-      icon: iconCircleDashed,
+      icon: iconMessageSquareDashed,
       title: "No captioned files",
       description: "None of the files in this folder have caption text yet.",
       variant: "default",

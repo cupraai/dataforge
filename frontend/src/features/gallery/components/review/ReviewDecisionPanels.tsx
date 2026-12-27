@@ -13,12 +13,12 @@ import { cleanFindings, flaggedCaptionPhrases } from "@/features/gallery/lib/iss
 import { mediaLabelFor } from "@/features/gallery/lib/itemKind";
 import { qualityCheckLabel } from "@/features/gallery/lib/quality";
 import {
-  iconBrain,
   iconCheck,
   iconCircleAlert,
   iconCrop,
   iconInfo,
-  iconSpellCheck2,
+  iconMessageSquareSquiggle,
+  iconMessageSquareWarning,
   iconPencil,
   iconTriangleAlert,
   iconWorkflow,
@@ -182,7 +182,9 @@ export function IssueReviewPanel({
           findings.map((finding) => (
             <li key={finding.id} className="review-says__item">
               <Icon
-                icon={finding.source === "rule" ? iconSpellCheck2 : iconBrain}
+                icon={
+                  finding.source === "rule" ? iconMessageSquareSquiggle : iconMessageSquareWarning
+                }
                 className="review-says__icon"
               />
               <div className="review-says__body">
