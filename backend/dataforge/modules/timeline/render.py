@@ -6,7 +6,6 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
@@ -19,7 +18,6 @@ from dataforge.modules.editing.color.adjust import (
     is_global_identity,
     write_cube,
 )
-from dataforge.modules.editing.constants import VIDEO_PROJECT_TIME_EPSILON
 from dataforge.modules.editing.image import adjusted_image
 from dataforge.modules.editing.video import (
     IDENTITY_EPSILON,
@@ -30,19 +28,29 @@ from dataforge.modules.editing.video import (
 from dataforge.modules.editing.wire import VideoEditSpec
 from dataforge.modules.timeline.animation import (
     duck_expression,
-    is_animated,
     keyframe_expression,
-    speech_spans,
+    overlap_audio_fade_expression,
+    overlap_picture_fade_links,
 )
 from dataforge.modules.timeline.constants import (
     VIDEO_PROJECT_DUCK_RAMP_SECONDS,
     VIDEO_PROJECT_MIN_CLIP_SECONDS,
     VIDEO_PROJECT_QUALITY_PRESETS,
-    VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES,
 )
 from dataforge.modules.timeline.project import project_duration, resolve_project_source_path
+from dataforge.modules.timeline.rules import (
+    MAX_RENDER_DIMENSION,
+    cropped_size,
+    effective_fades,
+    export_size,
+    fades_overlap,
+    fit_factor,
+    is_animated,
+    placed_size,
+    speech_spans,
+    transition_overlaps,
+)
 from dataforge.modules.timeline.wire import (
-    MAX_PROJECT_DIMENSION,
     VideoProject,
     VideoProjectClip,
     VideoProjectExportSettings,
@@ -57,6 +65,7 @@ from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filte
 from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS
 from dataforge.platform.fonts import find_face, resolve_watermark_font
 from dataforge.platform.imaging.io import displayed_image
+from dataforge.platform.imaging.size_fit import even_crop_part
 
 AUDIO_SAMPLE_RATE = 48000
 GRAPH_FILE_NAME = "graph.txt"
@@ -68,43 +77,10 @@ COMMAND_INTERVAL_END = "86400"
 
 #: Line spacing of a multi-line title, as a fraction of its size.
 TITLE_LINE_SPACING = 0.2
-#: Bounds scaled/padded intermediate layers so huge canvases at 8x scale cannot OOM ffmpeg.
-MAX_RENDER_DIMENSION = MAX_PROJECT_DIMENSION * 2
-
-
-def _even(value: float) -> int:
-    return max(2, round(value) // 2 * 2)
 
 
 def _seconds(value: float) -> str:
     return f"{value:.6f}"
-
-
-def project_orientation(width: int, height: int) -> str:
-    if width > height:
-        return "landscape"
-    if width < height:
-        return "portrait"
-    return "square"
-
-
-def export_size(project: VideoProject, settings: VideoProjectExportSettings) -> tuple[int, int]:
-    """Source size only swaps or squares for orientation; presets fix the short side."""
-    orientation = settings.orientation or project_orientation(project.width, project.height)
-    long_side = max(project.width, project.height)
-    short_side = min(project.width, project.height)
-    if settings.size != "source":
-        preset = VIDEO_PROJECT_SIZE_PRESET_SHORT_SIDES[settings.size]
-        long_side = round(preset * long_side / short_side)
-        short_side = preset
-        if long_side > MAX_PROJECT_DIMENSION:
-            short_side = round(short_side * MAX_PROJECT_DIMENSION / long_side)
-            long_side = MAX_PROJECT_DIMENSION
-    if orientation == "landscape":
-        return _even(long_side), _even(short_side)
-    if orientation == "portrait":
-        return _even(short_side), _even(long_side)
-    return _even(short_side), _even(short_side)
 
 
 def _ffmpeg_color(color: str) -> str:
@@ -175,75 +151,9 @@ def audible_tracks(project: VideoProject) -> list[VideoProjectTrack]:
     return [track for track in audio if not track.muted and (track.solo or not soloed)]
 
 
-def transition_overlaps(project: VideoProject) -> tuple[dict[str, float], dict[str, float]]:
-    """Seconds each clip fades over: dissolves, and both sides of each sound overlap."""
-    clips = {clip.id: clip for clip in project.clips}
-    fade_in: dict[str, float] = {}
-    fade_out: dict[str, float] = {}
-    for transition in project.transitions:
-        first = clips[transition.from_clip_id]
-        second = clips[transition.to_clip_id]
-        overlap = first.end - second.start
-        fade_in[second.id] = max(fade_in.get(second.id, 0.0), overlap)
-    for track in project.tracks:
-        if track.kind != "audio":
-            continue
-        ordered = sorted(
-            (clip for clip in project.clips if clip.track_id == track.id),
-            key=lambda clip: clip.start,
-        )
-        for first, second in pairwise(ordered):
-            overlap = first.end - second.start
-            if overlap > VIDEO_PROJECT_TIME_EPSILON:
-                fade_out[first.id] = max(fade_out.get(first.id, 0.0), overlap)
-                fade_in[second.id] = max(fade_in.get(second.id, 0.0), overlap)
-    return fade_in, fade_out
-
-
 def constant_value(keys: list[VideoProjectKeyframe], fallback: float) -> float:
     """A property that does not change over the clip: its one keyed value, or the static one."""
     return keys[0].value if keys else fallback
-
-
-def effective_fades(
-    clip: VideoProjectClip, overlaps: tuple[dict[str, float], dict[str, float]]
-) -> tuple[float, float]:
-    fade_in = max(clip.fade_in, overlaps[0].get(clip.id, 0.0))
-    fade_out = max(clip.fade_out, overlaps[1].get(clip.id, 0.0))
-    return min(fade_in, clip.duration), min(fade_out, clip.duration)
-
-
-def _even_part(size: int, fraction: float) -> int:
-    """``trunc(size*f/2)*2`` on the six decimals the crop filter is given, as the quick editor."""
-    return max(2, math.trunc(size * float(f"{fraction:.6f}") / 2) * 2)
-
-
-def cropped_size(source_size: tuple[int, int], clip: VideoProjectClip) -> tuple[int, int]:
-    width, height = source_size
-    if clip.crop is None:
-        return width, height
-    return _even_part(width, clip.crop.width), _even_part(height, clip.crop.height)
-
-
-def fit_factor(frame: tuple[int, int], canvas: tuple[int, int], clip: VideoProjectClip) -> float:
-    """Fit or fill the canvas. A title is drawn at the canvas size, so it is 1 for a title."""
-    pick = min if clip.fit == "fit" else max
-    return pick(canvas[0] / frame[0], canvas[1] / frame[1])
-
-
-def placed_size(
-    frame: tuple[int, int], canvas: tuple[int, int], clip: VideoProjectClip, scale: float
-) -> tuple[int, int]:
-    """Fit or fill, then ``scale``, the clip's own. The preview uses the same rule."""
-    factor = fit_factor(frame, canvas, clip) * scale
-    width = max(2, round(frame[0] * factor))
-    height = max(2, round(frame[1] * factor))
-    largest = max(width, height)
-    if largest > MAX_RENDER_DIMENSION:
-        clamp = MAX_RENDER_DIMENSION / largest
-        width = max(2, round(width * clamp))
-        height = max(2, round(height * clamp))
-    return width, height
 
 
 @dataclass(slots=True)
@@ -422,6 +332,13 @@ def _visual_chain(
         if opacity < 1.0 - IDENTITY_EPSILON:
             tail.append(f"colorchannelmixer=aa={opacity:.6f}")
     fade_in, fade_out = fades
+    if fades_overlap(clip.duration, fade_in, fade_out):
+        pre_fade = f"prefade{index}"
+        links.append(f"[{input_label}]{','.join(head + tail)}[{pre_fade}]")
+        links += overlap_picture_fade_links(
+            pre_fade, f"layer{index}", index, clip.duration, fade_in, fade_out, clip.start
+        )
+        return links
     if fade_in > IDENTITY_EPSILON:
         tail.append(f"fade=t=in:st=0:d={_seconds(fade_in)}:alpha=1")
     if fade_out > IDENTITY_EPSILON:
@@ -497,7 +414,11 @@ def _audio_chain(
     filters.append(f"atrim=duration={_seconds(clip.duration)}")
     filters.append("asetpts=PTS-STARTPTS")
     envelope = clip.keyframes.gain
-    if any(is_animated(getattr(clip.keyframes, name)) for name in ("gain", *EQ_BAND_FILTERS)):
+    fade_in, fade_out = fades
+    overlapping_fades = fades_overlap(clip.duration, fade_in, fade_out)
+    if overlapping_fades or any(
+        is_animated(getattr(clip.keyframes, name)) for name in ("gain", *EQ_BAND_FILTERS)
+    ):
         filters.append(f"asetnsamples=n={ENVELOPE_SAMPLES}:p=0")
     filters += _eq_filters(clip, index, workspace)
     if is_animated(envelope):
@@ -506,13 +427,16 @@ def _audio_chain(
         gain = constant_value(envelope, clip.gain)
         if abs(gain - 1.0) > IDENTITY_EPSILON:
             filters.append(f"volume={gain:.6f}")
-    fade_in, fade_out = fades
-    curve = FADE_CURVES[clip.fade_curve]
-    if fade_in > IDENTITY_EPSILON:
-        filters.append(f"afade=t=in:st=0:d={_seconds(fade_in)}:curve={curve}")
-    if fade_out > IDENTITY_EPSILON:
-        start = max(0.0, clip.duration - fade_out)
-        filters.append(f"afade=t=out:st={_seconds(start)}:d={_seconds(fade_out)}:curve={curve}")
+    if overlapping_fades:
+        expr = overlap_audio_fade_expression(clip.duration, fade_in, fade_out, clip.fade_curve)
+        filters.append(f"volume=volume='{expr}':eval=frame")
+    else:
+        curve = FADE_CURVES[clip.fade_curve]
+        if fade_in > IDENTITY_EPSILON:
+            filters.append(f"afade=t=in:st=0:d={_seconds(fade_in)}:curve={curve}")
+        if fade_out > IDENTITY_EPSILON:
+            start = max(0.0, clip.duration - fade_out)
+            filters.append(f"afade=t=out:st={_seconds(start)}:d={_seconds(fade_out)}:curve={curve}")
     delay = round(clip.start * 1000)
     if delay > 0:
         filters.append(f"adelay=delays={delay}:all=1")
@@ -583,8 +507,8 @@ def _picture_links(
                             math.trunc(shown.height * float(f"{crop.y:.6f}") / 2) * 2,
                             max(0, shown.height - 1),
                         )
-                        crop_w = min(_even_part(shown.width, crop.width), shown.width - left)
-                        crop_h = min(_even_part(shown.height, crop.height), shown.height - top)
+                        crop_w = min(even_crop_part(shown.width, crop.width), shown.width - left)
+                        crop_h = min(even_crop_part(shown.height, crop.height), shown.height - top)
                         shown = shown.crop((left, top, left + max(1, crop_w), top + max(1, crop_h)))
                     if not is_adjust_identity(clip.adjust, clip.effect):
                         shown = adjusted_image(shown, clip.adjust, clip.effect)

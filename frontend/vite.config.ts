@@ -241,6 +241,7 @@ export default defineConfig(({ mode }) => {
         "src/shared/constants.ts",
         "src/shared/wireGuards.ts",
         "src/test/colorAdjustCases.ts",
+        "src/test/parityCases.ts",
       ],
     },
     plugins: lazyPlugins(() => [react()]),

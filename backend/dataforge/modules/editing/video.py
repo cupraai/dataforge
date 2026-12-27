@@ -33,7 +33,12 @@ from dataforge.platform.ffmpeg.run import (
     ShouldCancel,
     run_ffmpeg,
 )
-from dataforge.platform.imaging.size_fit import cover_size, fit_scale, fitted_size
+from dataforge.platform.imaging.size_fit import (
+    cover_size,
+    even_crop_part,
+    fit_scale,
+    fitted_size,
+)
 from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
@@ -127,17 +132,12 @@ def _even(value: float) -> int:
     return int(value) // 2 * 2
 
 
-def _even_part(size: int, fraction: float) -> int:
-    """``trunc(size*f/2)*2`` on the same six-decimal ``f`` the crop and scale filters are given."""
-    return max(2, math.trunc(size * float(_fraction(fraction)) / 2) * 2)
-
-
 def cropped_frame_size(source_size: tuple[int, int], spec: VideoEditSpec) -> tuple[int, int]:
     """The frame the scale step receives."""
     width, height = source_size
     if spec.crop is not None:
-        width = _even_part(width, spec.crop.width)
-        height = _even_part(height, spec.crop.height)
+        width = even_crop_part(width, spec.crop.width)
+        height = even_crop_part(height, spec.crop.height)
     return width, height
 
 
@@ -146,8 +146,8 @@ def output_frame_size(source_size: tuple[int, int], spec: VideoEditSpec) -> tupl
     if spec.fit is not None:
         return fitted_size((width, height), spec.fit, even=True) or (width, height)
     if abs(spec.scale - 1.0) > IDENTITY_EPSILON:
-        width = _even_part(width, spec.scale)
-        height = _even_part(height, spec.scale)
+        width = even_crop_part(width, spec.scale)
+        height = even_crop_part(height, spec.scale)
     return width, height
 
 

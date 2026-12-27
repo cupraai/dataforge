@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  estimateExportBytes,
-  exportSize,
-  projectOrientation,
-} from "@/workspaces/timeline/lib/composition";
+import { estimateExportBytes } from "@/workspaces/timeline/lib/composition";
+import { exportSize, projectOrientation } from "@/workspaces/timeline/lib/rules";
 import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
 import { RESOLUTION_PRESETS } from "@/workspaces/timeline/lib/projectFormat";
 import {

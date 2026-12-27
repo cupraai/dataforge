@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-from math import floor, lcm, sqrt
+from math import floor, lcm, sqrt, trunc
 
 from dataforge.platform.constants import MEGAPIXEL
 from dataforge.platform.wire import SizeFit
 
 
-def _round_half_up(value: float) -> int:
+def round_half_up(value: float) -> int:
     """``Math.round``, not banker's rounding, so both ports agree on a ``.5``."""
     return floor(value + 0.5)
+
+
+def even_crop_part(size: int, fraction: float) -> int:
+    """``trunc(size*f/2)*2`` on the six decimals ffmpeg crop/scale filters receive."""
+    return max(2, trunc(size * float(f"{fraction:.6f}") / 2) * 2)
 
 
 def grid_multiple(fit: SizeFit, *, even: bool = False) -> int:
@@ -40,8 +45,8 @@ def fitted_size(
 
     scale = fit_scale(size, fit)
     target = (
-        max(multiple, _round_half_up(width * scale / multiple) * multiple),
-        max(multiple, _round_half_up(height * scale / multiple) * multiple),
+        max(multiple, round_half_up(width * scale / multiple) * multiple),
+        max(multiple, round_half_up(height * scale / multiple) * multiple),
     )
     if scale > 1.0:
         return target
