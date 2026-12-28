@@ -150,7 +150,6 @@ class AppContextIsolationTests(unittest.TestCase):
 
         for attr in (
             "revisions",
-            "comfy_gate",
             "trash",
             "media_cache",
             "thumbnails",

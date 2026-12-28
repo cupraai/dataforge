@@ -181,8 +181,13 @@ def run_with(handler, folder: Path, *, preset: str = "txt2img", **kwargs: object
     with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
         from testing_fixtures import get_test_context
 
+        ctx = get_test_context()
         return run_comfy_generate_job(
-            folder, preset=preset, changes=get_test_context().changes, **kwargs
+            folder,
+            preset=preset,
+            changes=ctx.changes,
+            app_settings=ctx.settings.effective(),
+            **kwargs,
         )
 
 

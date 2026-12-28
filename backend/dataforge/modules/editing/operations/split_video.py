@@ -35,6 +35,7 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import OutcomeRules, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
@@ -45,7 +46,6 @@ from dataforge.modules.editing.constants import (
     MIN_SPLIT_CLIP_SECONDS,
 )
 from dataforge.modules.editing.messages import ffmpeg_job_error_message
-from dataforge.modules.editing.operation_settings import SETTINGS_STORES
 from dataforge.modules.editing.video import AAC_OUTPUT_ARGS, H264_OUTPUT_ARGS
 from dataforge.modules.editing.wire import SplitVideoJobSettings
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
@@ -517,14 +517,8 @@ def verdict_split_video(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-SPLIT_VIDEO_MEMORY: SettingsMemory[SplitVideoJobSettings] = SettingsMemory(
-    response=SplitVideoJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["split_video"].get(db, folder_key),
-    save=lambda db, folder_key, settings: SETTINGS_STORES["split_video"].save(
-        db, folder_key, settings
-    ),
-    folder_keys=lambda db: SETTINGS_STORES["split_video"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["split_video"].forget_folders(db),
+SPLIT_VIDEO_MEMORY: SettingsMemory[SplitVideoJobSettings] = folder_settings_memory(
+    "split_video", SplitVideoJobSettings
 )
 
 

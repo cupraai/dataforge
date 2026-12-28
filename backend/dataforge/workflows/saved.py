@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from dataforge.engine.operation import Catalog
+from dataforge.engine.wire import OnFailedFiles
 from dataforge.platform.db import Database
 from dataforge.platform.preferences import JsonPreference
 from dataforge.workflows.constants import MAX_WORKFLOWS
@@ -31,10 +32,13 @@ class WorkflowValidationError(ValueError):
     pass
 
 
-def validate_workflow_steps(steps: Sequence[WorkflowStep], catalog: Catalog) -> None:
+def validate_workflow_steps(
+    steps: Sequence[WorkflowStep], catalog: Catalog
+) -> list[tuple[str, BaseModel, OnFailedFiles]]:
     """Validate workflow steps strictly through ``catalog`` metadata and step schemas."""
     if not steps:
         raise WorkflowValidationError("A workflow needs at least one step")
+    validated: list[tuple[str, BaseModel, OnFailedFiles]] = []
     last_index = len(steps) - 1
     for index, step in enumerate(steps):
         op = catalog.maybe_get(step.job_type)
@@ -43,12 +47,12 @@ def validate_workflow_steps(steps: Sequence[WorkflowStep], catalog: Catalog) -> 
             raise WorkflowValidationError(f"{label} cannot be used as a workflow step")
         if op.step_last and index != last_index:
             raise WorkflowValidationError(f"{op.label} must be the last step")
-        disallowed = step.settings.model_fields_set - set(op.step_settings.model_fields)
+        disallowed = set(step.settings) - set(op.step_settings.model_fields)
         if disallowed:
             joined = ", ".join(sorted(disallowed))
             raise WorkflowValidationError(f"{op.label} step settings do not accept: {joined}")
         try:
-            validated_step = op.step_settings.model_validate(step.settings.model_dump())
+            validated_step = op.step_settings.model_validate(step.settings)
             step_data = validated_step.model_dump()
             validated_run = op.settings.model_validate(
                 {key: value for key, value in step_data.items() if key in op.settings.model_fields}
@@ -59,6 +63,8 @@ def validate_workflow_steps(steps: Sequence[WorkflowStep], catalog: Catalog) -> 
             raise WorkflowValidationError(
                 f"{op.label} generates new files and cannot be used as a workflow step"
             )
+        validated.append((step.job_type, validated_step, step.on_failed_files))
+    return validated
 
 
 def _name_key(workflow: Workflow) -> str:
@@ -88,7 +94,19 @@ def save_workflow(
 ) -> WorkflowsResponse:
     """Validate steps against ``catalog``, then add or replace ``previous_name``."""
     if catalog is not None:
-        validate_workflow_steps(workflow.steps, catalog)
+        normalized = validate_workflow_steps(workflow.steps, catalog)
+        workflow = workflow.model_copy(
+            update={
+                "steps": [
+                    WorkflowStep(
+                        job_type=job_type,
+                        settings=validated_step.model_dump(mode="json"),
+                        on_failed_files=on_failed,
+                    )
+                    for job_type, validated_step, on_failed in normalized
+                ]
+            }
+        )
 
     key = _name_key(workflow)
     replaced = (previous_name or workflow.name).strip().casefold()

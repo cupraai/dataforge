@@ -6,10 +6,13 @@ from functools import partial
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client, context
-from dataforge.app.operation_settings import (
-    AUTOMATION_SETTINGS_KEY_PREFIX,
-    JOB_SETTINGS_MODELS,
-)
+from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX
+
+JOB_SETTINGS_MODELS = {
+    op.id: op.memory.response
+    for op in context.catalog.queued_operations()
+    if op.memory is not None and op.id != "comfy_run"
+}
 from dataforge.app.operation_settings import (
     remember_job_settings as _remember_job_settings,
 )

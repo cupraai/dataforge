@@ -29,6 +29,7 @@ from dataforge.engine.operation import (
     Verdict,
     make_plan_file_entry,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.engine.wire import OperationPlan
@@ -43,7 +44,6 @@ from dataforge.modules.generation.generator import (
     validate_plan_prefix,
 )
 from dataforge.modules.generation.loras import describe_lora
-from dataforge.modules.generation.operation_settings import SETTINGS_STORES
 from dataforge.modules.generation.operations.comfy_run import comfy_generate_error_message
 from dataforge.modules.generation.showcase_plan import (
     ShowcaseEntry,
@@ -471,14 +471,8 @@ def verdict_comfy_showcase(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-COMFY_SHOWCASE_MEMORY: SettingsMemory[ComfyShowcaseJobSettings] = SettingsMemory(
-    response=ComfyShowcaseJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["comfy_showcase"].get(db, folder_key),
-    save=lambda db, folder_key, settings: SETTINGS_STORES["comfy_showcase"].save(
-        db, folder_key, settings
-    ),
-    folder_keys=lambda db: SETTINGS_STORES["comfy_showcase"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["comfy_showcase"].forget_folders(db),
+COMFY_SHOWCASE_MEMORY: SettingsMemory[ComfyShowcaseJobSettings] = folder_settings_memory(
+    "comfy_showcase", ComfyShowcaseJobSettings
 )
 
 

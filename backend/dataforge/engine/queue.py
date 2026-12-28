@@ -42,7 +42,7 @@ def lets_queue_go_on(job: Job, catalog: Catalog) -> bool:
 def queue_stop_reason(previous: Job | None, catalog: Catalog) -> str:
     if previous is None:
         return "Not run: the job before it was deleted."
-    label = job_outcome.job_type_label(previous.job_type)
+    label = job_outcome.job_type_label(previous.job_type, labels=catalog.labels())
     outcome = job_outcome.effective_status(
         previous.job_type, previous.status, previous.stats, rules=catalog.outcome_rules()
     )

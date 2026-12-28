@@ -1,8 +1,6 @@
 import unittest
-from typing import get_args
 
 from dataforge.app.catalog import create_catalog
-from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.outcome import (
     OutcomeRules,
     completion_notification,
@@ -11,9 +9,10 @@ from dataforge.engine.outcome import (
     job_response,
     warning_message,
 )
-from dataforge.engine.wire import JobType
 
-OUTCOME_RULES = create_catalog().outcome_rules()
+CATALOG = create_catalog()
+OUTCOME_RULES = CATALOG.outcome_rules()
+LABELS = CATALOG.labels()
 
 
 def snapshot(**overrides: object) -> dict[str, object]:
@@ -200,7 +199,7 @@ class CompletionNotificationTests(unittest.TestCase):
 
     def test_it_returns_a_success_notification_for_a_clean_completion(self) -> None:
         self.assertEqual(
-            completion_notification(snapshot(), rules=OUTCOME_RULES),
+            completion_notification(snapshot(), rules=OUTCOME_RULES, labels=LABELS),
             ("success", 'Auto-caption completed in "Photos".'),
         )
 
@@ -214,6 +213,7 @@ class CompletionNotificationTests(unittest.TestCase):
                     stats={"success": 1, "no_caption": 1},
                 ),
                 rules=OUTCOME_RULES,
+                labels=LABELS,
             ),
             (
                 "warning",
@@ -227,6 +227,7 @@ class CompletionNotificationTests(unittest.TestCase):
             completion_notification(
                 snapshot(status="failed", stats={}, error="Model server unavailable"),
                 rules=OUTCOME_RULES,
+                labels=LABELS,
             ),
             ("danger", 'Auto-caption failed in "Photos": Model server unavailable'),
         )
@@ -234,7 +235,9 @@ class CompletionNotificationTests(unittest.TestCase):
     def test_a_failure_without_a_stored_error_still_names_the_folder(self) -> None:
         self.assertEqual(
             completion_notification(
-                snapshot(status="failed", stats={}, error=None), rules=OUTCOME_RULES
+                snapshot(status="failed", stats={}, error=None),
+                rules=OUTCOME_RULES,
+                labels=LABELS,
             ),
             ("danger", 'Auto-caption failed in "Photos".'),
         )
@@ -242,19 +245,23 @@ class CompletionNotificationTests(unittest.TestCase):
     def test_it_returns_a_warning_notification_when_a_job_is_cancelled(self) -> None:
         self.assertEqual(
             completion_notification(
-                snapshot(status="cancelled", processed=2, total=10), rules=OUTCOME_RULES
+                snapshot(status="cancelled", processed=2, total=10),
+                rules=OUTCOME_RULES,
+                labels=LABELS,
             ),
             ("warning", 'Auto-caption cancelled in "Photos".'),
         )
 
     def test_an_interrupted_job_reads_as_a_failure(self) -> None:
-        outcome = completion_notification(snapshot(status="interrupted"), rules=OUTCOME_RULES)
+        outcome = completion_notification(
+            snapshot(status="interrupted"), rules=OUTCOME_RULES, labels=LABELS
+        )
         assert outcome is not None
         self.assertEqual(outcome[0], "danger")
 
     def test_it_falls_back_to_the_folder_leaf_when_no_name_was_stored(self) -> None:
         self.assertEqual(
-            completion_notification(snapshot(folder_name=""), rules=OUTCOME_RULES),
+            completion_notification(snapshot(folder_name=""), rules=OUTCOME_RULES, labels=LABELS),
             ("success", 'Auto-caption completed in "Photos".'),
         )
 
@@ -285,10 +292,15 @@ class JobResponseTests(unittest.TestCase):
 
 class JobTypeLabelTests(unittest.TestCase):
     def test_every_job_type_has_a_user_facing_label(self) -> None:
-        self.assertEqual(set(JOB_TYPE_LABELS), set(get_args(JobType.__value__)))
+        ids = {op.id for op in CATALOG.queued_operations()}
+        labels = CATALOG.labels()
+        self.assertLessEqual(ids, set(labels))
+        for op_id in ids:
+            self.assertTrue(labels[op_id].strip())
 
     def test_every_job_type_registers_outcome_rules(self) -> None:
-        self.assertLessEqual(set(get_args(JobType.__value__)), set(OUTCOME_RULES))
+        ids = {op.id for op in CATALOG.queued_operations()}
+        self.assertLessEqual(ids, set(OUTCOME_RULES))
 
 
 class FinishedCleanlyTests(unittest.TestCase):

@@ -2,7 +2,6 @@ from fastapi import APIRouter, HTTPException
 
 from dataforge.app.api.resolve import resolve_media_file
 from dataforge.app.context import ContextDep
-from dataforge.app.operation_settings import get_automation_settings
 from dataforge.assets.constants import MEDIA_EXTENSIONS, VIDEO_EXTENSIONS
 from dataforge.assets.errors import folder_not_found
 from dataforge.assets.scan import scan_folder
@@ -15,11 +14,13 @@ from dataforge.modules.review.operations.check_quality import (
 )
 from dataforge.modules.review.quality_findings import delete_quality_file, save_quality_findings
 from dataforge.modules.review.wire import (
+    CheckQualityJobSettings,
     QualityCheckRequest,
     QualityDismissRequest,
     QualityDismissResponse,
 )
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
+from dataforge.platform.files.paths import preference_folder_key
 
 router = APIRouter()
 
@@ -52,7 +53,11 @@ def check_media_quality(request: QualityCheckRequest, context: ContextDep) -> Qu
     if path.suffix.lower() not in MEDIA_EXTENSIONS:
         raise HTTPException(status_code=400, detail="Check quality only checks images and videos")
 
-    settings = get_automation_settings(context.db, folder_path=str(path.parent)).check_quality
+    quality_memory = context.catalog.get("check_quality").memory
+    assert quality_memory is not None
+    settings = CheckQualityJobSettings.model_validate(
+        quality_memory.load(context.db, preference_folder_key(str(path.parent)))
+    )
     try:
         ffmpeg = (
             require_ffmpeg(None, FFMPEG_MISSING_MESSAGE)

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from dataforge.assets.constants import CAPTION_SIDECAR_EXTENSIONS
-from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.wire import JobResponse, NotificationVariant
 from dataforge.platform.files.paths import path_leaf_name
 
@@ -39,10 +38,11 @@ DEFAULT_OUTCOME_RULES = OutcomeRules()
 NO_WARNING_OUTCOME_RULES = OutcomeRules(warning_rules=())
 type OutcomeRulesMap = Mapping[str, OutcomeRules]
 _EMPTY_RULES: OutcomeRulesMap = MappingProxyType({})
+_EMPTY_LABELS: Mapping[str, str] = MappingProxyType({})
 
 
-def job_type_label(job_type: str) -> str:
-    return JOB_TYPE_LABELS.get(job_type) or job_type.strip() or "Job"
+def job_type_label(job_type: str, *, labels: Mapping[str, str] = _EMPTY_LABELS) -> str:
+    return labels.get(job_type) or job_type.strip() or "Job"
 
 
 def _count(stats: dict[str, int], *keys: str) -> int:
@@ -109,6 +109,7 @@ def completion_notification(
     snapshot: dict[str, object],
     *,
     rules: OutcomeRulesMap = _EMPTY_RULES,
+    labels: Mapping[str, str] = _EMPTY_LABELS,
 ) -> tuple[NotificationVariant, str] | None:
     """``None`` while the job is still running."""
     status = str(snapshot.get("status") or "")
@@ -121,7 +122,7 @@ def completion_notification(
     folder = str(snapshot.get("folder_name") or "") or path_leaf_name(
         str(snapshot.get("folder") or "")
     )
-    label = job_type_label(job_type)
+    label = job_type_label(job_type, labels=labels)
     outcome = effective_status(job_type, status, stats, rules=rules)
 
     if outcome in ("failed", "interrupted"):

@@ -9,6 +9,7 @@ import json
 import subprocess
 import time
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import quote
@@ -18,12 +19,11 @@ from dataforge.assets import stat_cache
 from dataforge.assets.edit_state import backup_path_for, edit_spec_path
 from dataforge.assets.probe.dimensions import MediaInfo
 from dataforge.assets.probe.video import SourceProbe
-from dataforge.engine.operation import FolderFile, PlanContext, Scope
+from dataforge.engine.operation import FolderFile, PlanContext, RunContext, Scope
 from dataforge.modules.editing.operations.trim_video import (
     TRIM_VIDEO_OPERATION,
     AlreadyTrimmedError,
     plan_trim_video,
-    run_trim_video_job,
     trimmed_spec,
     validate_trim_video_folder,
 )
@@ -49,6 +49,47 @@ PROBE = SourceProbe(frame_rate=24.0, size=(640, 360), seconds=10.0)
 def _trim(spec: VideoEditSpec, seconds: float, keep: str = "start", probe=PROBE) -> tuple:
     trimmed = trimmed_spec(spec, probe, seconds, keep)  # type: ignore[arg-type]
     return trimmed.trim_start, trimmed.trim_end
+
+
+def _run_trim(
+    root: Path,
+    *,
+    max_seconds: float,
+    keep: str = "start",
+    reset_trim: bool = False,
+    ffmpeg: str | None = None,
+    changes=None,
+) -> dict[str, int]:
+    app_ctx = get_test_context()
+    run_ctx = RunContext(
+        run_id="trim-test",
+        changes=changes if changes is not None else app_ctx.changes,
+        compute=app_ctx.compute,
+        settings=app_ctx.settings.effective(),
+        should_cancel=lambda: False,
+        on_progress=None,
+        slot=lambda _resource: nullcontext(),
+        undo_journal=lambda _record: None,
+        thinking_recorder=lambda _t: None,
+        events=app_ctx.events,
+        media_cache=app_ctx.media_cache,
+        claims=app_ctx.claims,
+        db=app_ctx.db,
+        revisions=app_ctx.revisions,
+        trash=app_ctx.trash,
+    )
+    settings = TrimVideoRunSettings(
+        max_seconds=max_seconds,
+        keep=keep,  # type: ignore[arg-type]
+        reset_trim=reset_trim,
+    )
+    if ffmpeg is not None:
+        with patch(
+            "dataforge.modules.editing.operations.trim_video.ffmpeg_path", return_value=ffmpeg
+        ):
+            return TRIM_VIDEO_OPERATION.run(run_ctx, Scope(folder=root), settings, ffmpeg).stats
+    resolved = ffmpeg_path()
+    return TRIM_VIDEO_OPERATION.run(run_ctx, Scope(folder=root), settings, resolved).stats
 
 
 class TrimmedSpecTests(unittest.TestCase):
@@ -115,11 +156,11 @@ class TrimJobTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(scale=0.5))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_trim_video_job(
+                stats = _run_trim(
                     root, max_seconds=3.0, keep="end", ffmpeg="ffmpeg", changes=self.changes
                 )
 
-            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(stats["success"], 1)
             spec = apply.call_args.args[1]
             self.assertEqual((spec.trim_start, spec.trim_end, spec.scale), (7.0, 10.0, 0.5))
             self.assertIs(apply.call_args.kwargs["probe"], probe.return_value)
@@ -130,22 +171,18 @@ class TrimJobTests(unittest.TestCase):
             write_image(root, "still.png")
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit"):
-                result = run_trim_video_job(
-                    root, max_seconds=3.0, ffmpeg="ffmpeg", changes=self.changes
-                )
+                stats = _run_trim(root, max_seconds=3.0, ffmpeg="ffmpeg", changes=self.changes)
 
-            self.assertEqual(result["stats"]["total"], 1)
+            self.assertEqual(stats["total"], 1)
 
     def test_a_short_video_is_counted_unchanged(self, _probe) -> None:
         with TempMediaFolder() as root:
             media = write_mp4_video(root)
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_trim_video_job(
-                    root, max_seconds=20.0, ffmpeg="ffmpeg", changes=self.changes
-                )
+                stats = _run_trim(root, max_seconds=20.0, ffmpeg="ffmpeg", changes=self.changes)
 
-            self.assertEqual(result["stats"]["unchanged"], 1)
+            self.assertEqual(stats["unchanged"], 1)
             apply.assert_not_called()
             self.assertIsNone(read_edit_spec(media))
 
@@ -154,11 +191,9 @@ class TrimJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_mp4_video(root)
 
-            result = run_trim_video_job(
-                root, max_seconds=3.0, ffmpeg="ffmpeg", changes=self.changes
-            )
+            stats = _run_trim(root, max_seconds=3.0, ffmpeg="ffmpeg", changes=self.changes)
 
-            self.assertEqual(result["stats"]["read_error"], 1)
+            self.assertEqual(stats["read_error"], 1)
 
     def test_reset_clears_the_trim_and_keeps_other_edits_without_probing(self, probe) -> None:
         with TempMediaFolder() as root:
@@ -167,11 +202,11 @@ class TrimJobTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(trim_start=1.0, trim_end=4.0, scale=0.5))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_trim_video_job(
+                stats = _run_trim(
                     root, max_seconds=3.0, reset_trim=True, ffmpeg="ffmpeg", changes=self.changes
                 )
 
-            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(stats["success"], 1)
             spec = apply.call_args.args[1]
             self.assertEqual((spec.trim_start, spec.trim_end, spec.scale), (0.0, None, 0.5))
             probe.assert_not_called()
@@ -185,11 +220,11 @@ class TrimJobTests(unittest.TestCase):
             write_edit_spec(media, VideoEditSpec(trim_end=4.0))
 
             with patch("dataforge.modules.editing.operations.spec_batch.apply_video_edit") as apply:
-                result = run_trim_video_job(
+                stats = _run_trim(
                     root, max_seconds=3.0, reset_trim=True, ffmpeg="ffmpeg", changes=self.changes
                 )
 
-            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(stats["success"], 1)
             apply.assert_not_called()
             self.assertEqual(media.read_bytes(), original)
             self.assertFalse(edit_spec_path(media).exists())
@@ -198,11 +233,11 @@ class TrimJobTests(unittest.TestCase):
         with TempMediaFolder() as root:
             write_mp4_video(root)
 
-            result = run_trim_video_job(
+            stats = _run_trim(
                 root, max_seconds=3.0, reset_trim=True, ffmpeg="ffmpeg", changes=self.changes
             )
 
-            self.assertEqual(result["stats"]["unchanged"], 1)
+            self.assertEqual(stats["unchanged"], 1)
 
 
 def _frame_count(executable: str, media: Path) -> int:
@@ -238,9 +273,9 @@ class RenderTests(unittest.TestCase):
             original = media.read_bytes()
 
             changes = create_test_changes()
-            result = run_trim_video_job(root, max_seconds=1.0, keep="middle", changes=changes)
+            stats = _run_trim(root, max_seconds=1.0, keep="middle", changes=changes)
 
-            self.assertEqual(result["stats"]["success"], 1)
+            self.assertEqual(stats["success"], 1)
             self.assertEqual(_frame_count(self.ffmpeg, media), 24)
             self.assertEqual(backup_path_for(media).read_bytes(), original)
 

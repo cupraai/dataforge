@@ -16,7 +16,13 @@ from urllib.parse import quote
 from PIL import Image
 
 from dataforge.app.api._test_client import client, context
-from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
+from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX
+
+JOB_SETTINGS_MODELS = {
+    op.id: op.memory.response
+    for op in context.catalog.queued_operations()
+    if op.memory is not None and op.id != "comfy_run"
+}
 from dataforge.engine.operation import RunResult
 from dataforge.modules.captions.operations.backup_captions import (
     run_backup_captions_job as _run_backup_captions_job,
@@ -494,7 +500,7 @@ class EditCaptionsPreviewEndpointTests(unittest.TestCase):
                     "dataforge.modules.captions.operations.edit_captions.edit_caption",
                     return_value=edited,
                 ) as model,
-                patch.object(job_manager, "queue_job") as queue,
+                patch.object(job_manager, "start") as queue,
             ):
                 response = _post(
                     "edit-captions/preview",

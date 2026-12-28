@@ -8,18 +8,21 @@ from testing_fixtures import create_test_db, isolate_test_database
 
 isolate_test_database()
 
-from dataforge.app.operation_settings import (
-    COMFY_RUN_JOB_TYPE,
-    JOB_SETTINGS_MODELS,
-    automation_settings_key,
-)
+from dataforge.app.catalog import AutomationSettingsResponse, create_catalog
+from dataforge.app.operation_settings import automation_settings_key
+
+COMFY_RUN_JOB_TYPE = "comfy_run"
+JOB_SETTINGS_MODELS = {
+    op.id: op.memory.response
+    for op in create_catalog().queued_operations()
+    if op.memory is not None and op.id != COMFY_RUN_JOB_TYPE
+}
 from dataforge.app.operation_settings import (
     get_automation_settings as _get_automation_settings,
 )
 from dataforge.app.operation_settings import (
     remember_job_settings as _remember_job_settings,
 )
-from dataforge.app.wire import AutomationSettingsResponse
 from dataforge.library.wire import BatchRenameJobSettings
 from dataforge.modules.captions.wire import (
     AutoCaptionJobSettings,

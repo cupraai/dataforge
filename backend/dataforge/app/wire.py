@@ -14,32 +14,12 @@ from dataforge.engine.wire import (
     RunProgressKind,
 )
 from dataforge.library.wire import (
-    BatchRenameJobSettings,
     FolderEvent,
     GalleryDisplayMode,
     GalleryRanges,
 )
-from dataforge.modules.captions.wire import (
-    AutoCaptionJobSettings,
-    BackupCaptionsJobSettings,
-    EditCaptionsJobSettings,
-    ReplaceCaptionsJobSettings,
-    SetCaptionsJobSettings,
-    VerifyCaptionsJobSettings,
-)
-from dataforge.modules.editing.wire import (
-    ImageFillOperationResponse,
-    ResizeJobSettings,
-    SplitVideoJobSettings,
-    TrimVideoJobSettings,
-    WatermarkJobSettings,
-)
-from dataforge.modules.generation.wire import (
-    ComfyPresetsEvent,
-    ComfyRunSettingsResponse,
-    ComfyShowcaseJobSettings,
-)
-from dataforge.modules.review.wire import CheckQualityJobSettings, FindDuplicatesJobSettings
+from dataforge.modules.editing.wire import ImageFillOperationResponse
+from dataforge.modules.generation.wire import ComfyPresetsEvent
 from dataforge.modules.timeline.wire import VideoProjectExportState
 from dataforge.modules.training.wire import ExternalJobsEvent
 from dataforge.platform.wire import FfmpegSource, HeartbeatEvent, ResyncEvent, _FiniteModel
@@ -210,27 +190,6 @@ class GalleryDisplaySettingsUpdate(BaseModel):
     #: The whole set: an axis left out is cleared.
     ranges: GalleryRanges | None = None
     folder_path: str
-
-
-class AutomationSettingsResponse(BaseModel):
-    """Each field is named after its job type."""
-
-    folder_path: str
-    auto_caption: AutoCaptionJobSettings = Field(default_factory=AutoCaptionJobSettings)
-    set_captions: SetCaptionsJobSettings = Field(default_factory=SetCaptionsJobSettings)
-    replace_captions: ReplaceCaptionsJobSettings = Field(default_factory=ReplaceCaptionsJobSettings)
-    backup_captions: BackupCaptionsJobSettings = Field(default_factory=BackupCaptionsJobSettings)
-    verify_captions: VerifyCaptionsJobSettings = Field(default_factory=VerifyCaptionsJobSettings)
-    edit_captions: EditCaptionsJobSettings = Field(default_factory=EditCaptionsJobSettings)
-    batch_rename: BatchRenameJobSettings = Field(default_factory=BatchRenameJobSettings)
-    find_duplicates: FindDuplicatesJobSettings = Field(default_factory=FindDuplicatesJobSettings)
-    check_quality: CheckQualityJobSettings = Field(default_factory=CheckQualityJobSettings)
-    watermark: WatermarkJobSettings = Field(default_factory=WatermarkJobSettings)
-    resize: ResizeJobSettings = Field(default_factory=ResizeJobSettings)
-    split_video: SplitVideoJobSettings = Field(default_factory=SplitVideoJobSettings)
-    trim_video: TrimVideoJobSettings = Field(default_factory=TrimVideoJobSettings)
-    comfy_run: ComfyRunSettingsResponse = Field(default_factory=ComfyRunSettingsResponse)
-    comfy_showcase: ComfyShowcaseJobSettings = Field(default_factory=ComfyShowcaseJobSettings)
 
 
 class RunProgressEvent(_FiniteModel):

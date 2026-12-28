@@ -387,7 +387,12 @@ class FolderQueueTests(unittest.TestCase):
             waiting = _start_job(_manager(), "set_captions", root, caption="x", overwrite=True)
 
             self.assertEqual(_manager().get_job(waiting.id).status, "queued")
-            self.assertEqual([job.id for job in _manager().queued_jobs(str(root))], [waiting.id])
+            queued = [
+                job.id
+                for job in _manager().list_jobs(folder=str(root.resolve()), status="active")
+                if job.status == "queued"
+            ]
+            self.assertEqual(queued, [waiting.id])
             self.assertEqual(ran, [])
 
             first.release.set()
@@ -440,7 +445,12 @@ class FolderQueueTests(unittest.TestCase):
             ):
                 _start_workflow(_manager(), root, steps, "Flow")
 
-            self.assertEqual(_manager().queued_jobs(str(root)), [])
+            queued = [
+                job
+                for job in _manager().list_jobs(folder=str(root.resolve()), status="active")
+                if job.status == "queued"
+            ]
+            self.assertEqual(queued, [])
             self.assertIsNone(_manager().get_active_job_for_folder(str(root.resolve())))
             self.assertIsNone(get_job_from_store(_ctx().db, saves[0]))
 

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import suppress
 from time import monotonic
+from types import MappingProxyType
 
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine.notifications import NotificationService
@@ -15,6 +17,9 @@ from dataforge.platform.revisions import RevisionCounter
 
 # Mid-run frames go out at most this often; a status change always goes out.
 JOB_EVENT_MIN_INTERVAL_SECONDS = 0.25
+
+
+_EMPTY_LABELS: Mapping[str, str] = MappingProxyType({})
 
 
 class JobAnnouncer:
@@ -47,6 +52,7 @@ class JobAnnouncer:
         snapshot: dict[str, object],
         *,
         rules: OutcomeRulesMap,
+        labels: Mapping[str, str] = _EMPTY_LABELS,
         notify: bool = True,
     ) -> None:
         status = str(snapshot.get("status") or "")
@@ -73,7 +79,7 @@ class JobAnnouncer:
         )
 
         if notify and previous_status and previous_status != status:
-            self.notify_outcome(snapshot, rules=rules)
+            self.notify_outcome(snapshot, rules=rules, labels=labels)
 
     def publish_removed(self, job_ids: list[str]) -> None:
         """Caller holds ``JobManager._lock``, so the revision orders against concurrent saves."""
@@ -98,8 +104,14 @@ class JobAnnouncer:
         with suppress(Exception):
             self._notifications.record(message, "warning", source="job", job_id=finished_id)
 
-    def notify_outcome(self, snapshot: dict[str, object], *, rules: OutcomeRulesMap) -> None:
-        outcome = job_outcome.completion_notification(snapshot, rules=rules)
+    def notify_outcome(
+        self,
+        snapshot: dict[str, object],
+        *,
+        rules: OutcomeRulesMap,
+        labels: Mapping[str, str] = _EMPTY_LABELS,
+    ) -> None:
+        outcome = job_outcome.completion_notification(snapshot, rules=rules, labels=labels)
         if outcome is None:
             return
 

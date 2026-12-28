@@ -20,7 +20,6 @@ from dataforge.assets.constants import (
     VIDEO_KEYFRAME_COUNT,
     WEBP_EXTENSION,
 )
-from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.wire import JobStatus, JobType, OperationId
 from dataforge.library.constants import DEFAULT_GALLERY_SORT, DEFAULT_STARRED_SORT, STARRED_VIEW_KEY
 from dataforge.modules.captions.constants import (
@@ -115,6 +114,9 @@ from dataforge.workflows.constants import (
     MAX_WORKFLOWS,
 )
 
+_CATALOG = create_catalog()
+_QUEUED_OPERATIONS = _CATALOG.queued_operations()
+
 #: Emitted into ``frontend/src/shared/constants.ts``.
 SHARED_CONSTANTS: dict[str, object] = {
     "IMPORT_EXTENSIONS": sorted(IMPORT_EXTENSIONS),
@@ -166,7 +168,8 @@ SHARED_CONSTANTS: dict[str, object] = {
     "POSIX_VOLUME_PARENTS": sorted(
         {path for paths in POSIX_VOLUME_PARENTS.values() for path in paths}
     ),
-    "JOB_TYPE_LABELS": JOB_TYPE_LABELS,
+    "OPERATION_ORDER": [op.id for op in _QUEUED_OPERATIONS],
+    "JOB_TYPE_LABELS": {op.id: op.label for op in _QUEUED_OPERATIONS},
     "ADJUST_MAX_HUE": ADJUST_MAX_HUE,
     "COLOR_ADJUST": COLOR_ADJUST,
     "STYLE_PRESETS": STYLE_PRESETS,
@@ -233,7 +236,7 @@ def operation_catalog_type_maps() -> tuple[
     dict[str, type[BaseModel] | None],
 ]:
     """Return ``(ids, settings, remembered, step, sample)`` model maps for TS generation."""
-    ops = create_catalog().queued_operations()
+    ops = _QUEUED_OPERATIONS
     ids = tuple(op.id for op in ops)
     settings_models: dict[str, type[BaseModel]] = {op.id: op.settings for op in ops}
     remembered_models: dict[str, type[BaseModel] | None] = {

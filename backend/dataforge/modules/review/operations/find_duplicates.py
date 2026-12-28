@@ -24,6 +24,7 @@ from dataforge.engine.operation import (
     Verdict,
     build_plan,
 )
+from dataforge.engine.operation_settings import folder_settings_memory
 from dataforge.engine.outcome import DEFAULT_OUTCOME_RULES, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
@@ -33,7 +34,6 @@ from dataforge.modules.review.duplicates import (
     group_id_for,
     save_duplicate_finding,
 )
-from dataforge.modules.review.operation_settings import SETTINGS_STORES
 from dataforge.modules.review.wire import FindDuplicatesJobSettings
 from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 from dataforge.platform.settings import EffectiveSettings
@@ -330,14 +330,8 @@ def verdict_find_duplicates(stats: RunStats, _generates: bool) -> Verdict:
     return Verdict(status="completed", warning=warning, lets_next_start=clean)
 
 
-FIND_DUPLICATES_MEMORY: SettingsMemory[FindDuplicatesJobSettings] = SettingsMemory(
-    response=FindDuplicatesJobSettings,
-    load=lambda db, folder_key: SETTINGS_STORES["find_duplicates"].get(db, folder_key),
-    save=lambda db, folder_key, settings: SETTINGS_STORES["find_duplicates"].save(
-        db, folder_key, settings
-    ),
-    folder_keys=lambda db: SETTINGS_STORES["find_duplicates"].folder_keys(db),
-    forget_folders=lambda db: SETTINGS_STORES["find_duplicates"].forget_folders(db),
+FIND_DUPLICATES_MEMORY: SettingsMemory[FindDuplicatesJobSettings] = folder_settings_memory(
+    "find_duplicates", FindDuplicatesJobSettings
 )
 
 

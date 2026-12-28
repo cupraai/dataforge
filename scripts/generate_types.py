@@ -61,11 +61,13 @@ def _load_backend() -> tuple[dict[str, Any], Any]:
     components: dict[str, Any] = spec["components"]["schemas"]
 
     extra_models: list[Any] = list(contract.EXTRA_WIRE_MODELS)
+    catalog_ids: tuple[str, ...] = ()
+    catalog_step_models: dict[str, Any] = {}
     if hasattr(contract, "operation_catalog_type_maps"):
-        _ids, settings_models, remembered_models, step_models, sample_models = (
+        catalog_ids, settings_models, remembered_models, catalog_step_models, sample_models = (
             contract.operation_catalog_type_maps()
         )
-        for mapping in (settings_models, remembered_models, step_models, sample_models):
+        for mapping in (settings_models, remembered_models, catalog_step_models, sample_models):
             for model in mapping.values():
                 if model is not None and model not in extra_models:
                     extra_models.append(model)
@@ -77,6 +79,37 @@ def _load_backend() -> tuple[dict[str, Any], Any]:
         for name, definition in rendered.pop("$defs", {}).items():
             components.setdefault(name, definition)
         components.setdefault(model.__name__, rendered)
+
+    if catalog_ids:
+        components["JobType"] = {"enum": list(catalog_ids)}
+        components["OperationId"] = {"enum": list(catalog_ids)}
+        job_type_ref = {"$ref": "#/components/schemas/JobType"}
+        op_id_ref = {"$ref": "#/components/schemas/OperationId"}
+        if "JobResponse" in components:
+            components["JobResponse"]["properties"]["job_type"] = job_type_ref
+        if "JobsDialogFilters" in components:
+            components["JobsDialogFilters"]["properties"]["job_types"]["items"] = job_type_ref
+        if "OperationCatalogEntry" in components:
+            components["OperationCatalogEntry"]["properties"]["id"] = op_id_ref
+
+        step_refs: list[dict[str, str]] = []
+        for op_id in catalog_ids:
+            step_model = catalog_step_models.get(op_id)
+            if step_model is None:
+                continue
+            step_name = "".join(part.capitalize() for part in op_id.split("_")) + "Step"
+            components[step_name] = {
+                "type": "object",
+                "properties": {
+                    "on_failed_files": {"$ref": "#/components/schemas/OnFailedFiles"},
+                    "job_type": {"const": op_id},
+                    "settings": {"$ref": f"#/components/schemas/{step_model.__name__}"},
+                },
+                "required": ["on_failed_files", "job_type", "settings"],
+            }
+            step_refs.append({"$ref": f"#/components/schemas/{step_name}"})
+        if step_refs:
+            components["WorkflowStep"] = {"anyOf": step_refs}
 
     return spec, contract
 

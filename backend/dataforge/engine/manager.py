@@ -27,7 +27,6 @@ from dataforge.engine.direct import DirectRunRegistry
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.model import (
     ACTIVE_STATUSES,
-    JOB_TYPES,
     Job,
     JobStep,
     JobUndoError,
@@ -35,7 +34,6 @@ from dataforge.engine.model import (
     WorkflowResumeError,
     copy_job,
     run_step,
-    stored_literal,
     utc_now,
 )
 from dataforge.engine.notifications import NotificationService
@@ -156,8 +154,9 @@ class JobManager:
     def initialize(self) -> None:
         catalog = self._catalog()
         rules = catalog.outcome_rules()
+        labels = catalog.labels()
         for stored in self._store.recover_stale_jobs():
-            self._announcer.notify_outcome(stored, rules=rules)
+            self._announcer.notify_outcome(stored, rules=rules, labels=labels)
 
     def acquire_slot(
         self, resource: Resource, cancel_event: threading.Event
@@ -179,7 +178,7 @@ class JobManager:
             as_step=scope.as_step,
         )
         op = self._get_operation(operation_id)
-        job_type = stored_literal({"id": op.id}, "id", JOB_TYPES)
+        job_type = op.id
         validated = op.settings.model_validate(settings.model_dump())
         step = JobStep(
             job_type=job_type,
@@ -221,7 +220,7 @@ class JobManager:
             if disallowed:
                 joined = ", ".join(sorted(disallowed))
                 raise ValueError(f"{op.label} step settings do not accept: {joined}")
-            job_type = stored_literal({"id": op.id}, "id", JOB_TYPES)
+            job_type = op.id
             validated_step = op.step_settings.model_validate(step_settings.model_dump())
             step_raw = validated_step.model_dump()
             validated_run = op.settings.model_validate(step_raw)
@@ -255,13 +254,6 @@ class JobManager:
         )
         if start_now is not None:
             self._spawn_worker(start_now)
-        catalog = self._catalog()
-        return [job.to_run(catalog=catalog) for job in jobs]
-
-    def resume_chain(self, run_id: str) -> list[Run] | None:
-        jobs = self.resume_workflow(run_id)
-        if jobs is None:
-            return None
         catalog = self._catalog()
         return [job.to_run(catalog=catalog) for job in jobs]
 
@@ -528,11 +520,6 @@ class JobManager:
             on_failed_files=on_failed,
             as_step=True,
         )
-
-    def queued_jobs(self, folder: str) -> list[Job]:
-        with self._lock:
-            runs = self._queue.queued_for(str(normalize_user_path(folder)))
-            return [copy_job(self._jobs[run.job_id]) for run in runs if run.job_id in self._jobs]
 
     def cancel_job(self, job_id: str) -> Job | None:
         with self._lock:
@@ -1109,6 +1096,11 @@ class JobManager:
             return
 
         self._store.save_job(snapshot)
+        catalog = self._catalog()
         self._announcer.publish_snapshot(
-            job_id, snapshot, rules=self._catalog().outcome_rules(), notify=notify
+            job_id,
+            snapshot,
+            rules=catalog.outcome_rules(),
+            labels=catalog.labels(),
+            notify=notify,
         )

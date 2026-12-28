@@ -163,7 +163,13 @@ def run_with(handler, folder: Path, **params: object) -> dict:
     with patch("dataforge.platform.comfy.client.httpx.Client", make_client):
         from testing_fixtures import get_test_context
 
-        return run_comfy_showcase_job(folder, changes=get_test_context().changes, **params)
+        ctx = get_test_context()
+        return run_comfy_showcase_job(
+            folder,
+            changes=ctx.changes,
+            app_settings=ctx.settings.effective(),
+            **params,
+        )
 
 
 def item(prompt: str = "", **fields: object) -> dict[str, object]:

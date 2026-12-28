@@ -15,10 +15,13 @@ from PIL import Image
 
 from dataforge.assets.constants import VIDEO_KEYFRAME_COUNT
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames
+from dataforge.engine.folder_view import ScanFolderView
+from dataforge.engine.operation import PlanContext, PlanServices, Scope
 from dataforge.modules.captions.model_media import load_media_images
 from dataforge.modules.captions.operations.auto_caption import (
     AUDIO_OBJECTIVE_SENTENCE,
     AUDIO_USER_SENTENCE,
+    AUTO_CAPTION_OPERATION,
     MOTION_OBJECTIVE_SENTENCE,
     CaptionPrompts,
     _build_user_text,
@@ -26,11 +29,11 @@ from dataforge.modules.captions.operations.auto_caption import (
     build_system_prompt,
     complete_caption,
     list_auto_caption_media,
-    preview_auto_caption,
     process_media,
     run_auto_caption_job,
     validate_auto_caption_folder,
 )
+from dataforge.modules.captions.wire import AutoCaptionJobSettings
 from dataforge.platform.model_server.client import MAX_MODEL_ATTEMPTS, ModelSettings
 from dataforge.platform.settings import resolve_env_settings
 from testing_fixtures import (
@@ -475,26 +478,31 @@ class AutoCaptionJobRunTests(unittest.TestCase):
             shared_jpg = write_media(root, "shared.jpg")
             shared_png = write_media(root, "shared.png")
 
-            preview = preview_auto_caption(root, settings=_settings())
+            preview = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings(),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(),
+            )
+            counts = {entry.key: entry.count for entry in preview.legend}
+            effects = {entry.name: entry.effect for entry in preview.files}
 
         self.assertEqual(
-            preview,
+            counts,
+            {"from_scratch": 2, "draft": 1, "keep": 1, "unsupported": 1},
+        )
+        self.assertEqual(
+            effects,
             {
-                "total": 5,
-                "drafts": 1,
-                "from_scratch": 2,
-                "unreadable": 1,
-                "long_enough": 1,
-                "complete": 0,
-                "videos": 0,
-                "outcomes": {
-                    str(draft): "draft",
-                    str(fresh): "from_scratch",
-                    str(long_media): "long_enough",
-                    str(broken): "unreadable",
-                    str(shared_jpg): "from_scratch",
-                    str(shared_png): "from_scratch",
-                },
+                draft.name: "draft",
+                fresh.name: "from_scratch",
+                long_media.name: "keep",
+                broken.name: "unsupported",
+                shared_jpg.name: "from_scratch",
+                shared_png.name: "from_scratch",
             },
         )
 
@@ -633,12 +641,17 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 },
             )
 
-            self.assertEqual(
-                preview_auto_caption(root, caption_format="ideogram", settings=_settings())[
-                    "drafts"
-                ],
-                1,
+            plan = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings(),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(caption_format="ideogram"),
             )
+            counts = {entry.key: entry.count for entry in plan.legend}
+            self.assertEqual(counts["draft"], 1)
             result, _mock = self._run(root)
             caption = _read_json_caption(media.with_suffix(".json"))
 
@@ -696,7 +709,16 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             broken = write_media(root, "broken.png")
             broken.with_suffix(".json").write_text('{"high_level_description": "A', "utf-8")
 
-            preview = preview_auto_caption(root, caption_format="ideogram", settings=_settings())
+            preview = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings(),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(caption_format="ideogram"),
+            )
+            counts = {entry.key: entry.count for entry in preview.legend}
             result, mock_request = self._run(root)
 
             self.assertEqual(
@@ -706,8 +728,8 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             self.assertFalse((root / "clip.json").exists())
 
         self.assertEqual(
-            {key: preview[key] for key in ("complete", "videos", "unreadable", "drafts")},
-            {"complete": 1, "videos": 1, "unreadable": 1, "drafts": 0},
+            {key: counts[key] for key in ("keep", "unsupported", "draft")},
+            {"keep": 1, "unsupported": 2, "draft": 0},
         )
         self.assertEqual(
             {key: result["stats"][key] for key in ("skipped_complete", "skipped_video")},
@@ -744,12 +766,16 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
                 },
             )
 
-            self.assertEqual(
-                preview_auto_caption(root, caption_format="ideogram", settings=_settings())[
-                    "complete"
-                ],
-                1,
+            plan = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings(),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(caption_format="ideogram"),
             )
+            self.assertEqual({entry.key: entry.count for entry in plan.legend}["keep"], 1)
             result, mock_request = self._run(root)
 
         self.assertEqual(result["stats"]["skipped_complete"], 1)
@@ -776,7 +802,16 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             layout = {"background": "A beach.", "elements": [{"type": "obj", "desc": "A dog."}]}
             _write_json_caption(media, {"high_level_description": "A dog.", LAYOUT: layout})
 
-            self.assertEqual(preview_auto_caption(root, settings=_settings())["drafts"], 1)
+            plan = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings(),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(),
+            )
+            self.assertEqual({entry.key: entry.count for entry in plan.legend}["draft"], 1)
             with patch(
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=POLISHED_CAPTION,
@@ -793,11 +828,16 @@ class AutoCaptionIdeogramTests(unittest.TestCase):
             media = write_media(root, "photo.png")
             media.with_suffix(".json").write_text('{"layout": []}', encoding="utf-8")
 
-            with patch(
-                "dataforge.modules.captions.operations.auto_caption.get_draft_caption_threshold",
-                return_value=5,
-            ):
-                self.assertEqual(preview_auto_caption(root, settings=_settings())["long_enough"], 1)
+            plan = AUTO_CAPTION_OPERATION.plan(
+                PlanContext(
+                    folder_view=ScanFolderView(root),
+                    settings=_settings().model_copy(update={"draft_caption_threshold": 5}),
+                    services=PlanServices(vision="ready"),
+                ),
+                Scope(folder=root),
+                AutoCaptionJobSettings(),
+            )
+            self.assertEqual({entry.key: entry.count for entry in plan.legend}["keep"], 1)
 
 
 class AutoCaptionAudioPromptTests(unittest.TestCase):
