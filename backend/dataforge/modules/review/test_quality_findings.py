@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import json
 import os
 import unittest
@@ -94,6 +98,20 @@ class QualityFindingsTests(unittest.TestCase):
             quality_file_path(media).write_text("{not json", encoding="utf-8")
 
             self.assertEqual(findings_for(media), [])
+
+    def test_refuses_busy_sidecar_and_closes_changes_row(self) -> None:
+        from dataforge.assets.changes import current_changes
+        from dataforge.assets.claims import MediaBusyError
+        from testing_fixtures import claimed_elsewhere
+
+        with TempMediaFolder() as root:
+            media = write_media(root, "photo.png")
+            sidecar = quality_file_path(media)
+            with claimed_elsewhere(sidecar, activity="move"), self.assertRaises(MediaBusyError):
+                save_for(media, [SOFT])
+
+            save_for(media, [SOFT])
+            self.assertEqual(current_changes().list_rows(), [])
 
 
 if __name__ == "__main__":

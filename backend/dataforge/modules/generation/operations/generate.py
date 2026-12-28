@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from dataforge.assets.numbered_files import sweep_temporary_files
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.engine.operation import SlotAcquirer
 from dataforge.engine.runner import CANCELLED, ProgressCallback, ShouldCancel
 from dataforge.modules.generation.constants import COMFY_CAPTION_TOKEN, COMFY_WORKFLOW_EXTENSIONS
@@ -190,6 +190,8 @@ def run_comfy_generate_job(
     source: Mapping[str, object] | None = None,
     start_path: str | None = None,
     acquire_slot: SlotAcquirer | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     # The preset, file or start file may have changed while queued.
     workflow = validate_comfy_generate_folder(
@@ -203,13 +205,16 @@ def run_comfy_generate_job(
     )
     start = start_file(workflow, start_path)
     prompt_text = prompt_text.strip()
-    sweep_temporary_files(folder)
+    active_changes = changes if changes is not None else current_changes()
+    active_changes.sweep(folder)
     generator = Generator(
         folder,
         workflow,
         prefix=name_prefix_for(_default_prefix(preset, workflow, source), name_prefix),
         should_cancel=should_cancel,
         acquire_slot=acquire_slot,
+        changes=active_changes,
+        run_id=run_id,
     )
     custom_values = resolve_custom_inputs(workflow, inputs or {})
     caption_text = caption_text_for(workflow, prompt_text) if caption_from_prompt else None

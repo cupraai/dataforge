@@ -13,8 +13,9 @@ from typing import Any
 
 import httpx
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.constants import STAGING_DIR_NAME
-from dataforge.assets.numbered_files import NameConflict, sweep_temporary_files
+from dataforge.assets.numbered_files import NameConflict
 from dataforge.engine.messages import count_stats
 from dataforge.engine.operation import (
     Operation,
@@ -125,11 +126,15 @@ class _ShowcaseRun:
         on_progress: ProgressCallback | None,
         should_cancel: ShouldCancel | None,
         acquire_slot: SlotAcquirer | None = None,
+        changes: Changes | None = None,
+        run_id: str | None = None,
     ) -> None:
         self.folder = folder
         self.plan = plan
         self.on_progress = on_progress
         self.should_cancel = should_cancel
+        self.changes = changes
+        self.run_id = run_id
         self.workflow = replace(plan.workflow, seed_nodes=generation_seed_nodes(plan.workflow))
         self.generator = Generator(
             folder,
@@ -137,6 +142,8 @@ class _ShowcaseRun:
             prefix=plan.prefix,
             should_cancel=should_cancel,
             acquire_slot=acquire_slot,
+            changes=changes,
+            run_id=run_id,
         )
         self.stats: dict[str, int] = {"total": plan.total}
         self.results: list[dict[str, object]] = []
@@ -294,6 +301,8 @@ class _ShowcaseRun:
                 showcase_grid(self.plan, self.made),
                 should_cancel=self.should_cancel,
                 report=self.report,
+                changes=self.changes,
+                run_id=self.run_id,
             )
         except FfmpegCancelled:
             # Everything the showcase renders is done; the job itself ends cancelled.
@@ -328,14 +337,25 @@ def run_comfy_showcase_job(
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
     **params: object,
 ) -> dict[str, object]:
     del selected_paths
     # The preset or a start file may have changed while queued.
     plan = plan_showcase(folder, **params)
-    sweep_temporary_files(folder)
+    active_changes = changes if changes is not None else current_changes()
+    active_changes.sweep(folder)
 
-    showcase = _ShowcaseRun(folder, plan, on_progress, should_cancel, acquire_slot=acquire_slot)
+    showcase = _ShowcaseRun(
+        folder,
+        plan,
+        on_progress,
+        should_cancel,
+        acquire_slot=acquire_slot,
+        changes=active_changes,
+        run_id=run_id,
+    )
     showcase.run()
     stats = showcase.stats
     return {
@@ -428,6 +448,8 @@ def _run_comfy_showcase(
         on_progress=ctx.on_progress,
         should_cancel=ctx.should_cancel,
         acquire_slot=ctx.slot,
+        changes=ctx.changes,
+        run_id=ctx.run_id,
         **settings.model_dump(),
     )
     return generation_result(raw)

@@ -10,6 +10,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 import httpx
 from PIL import Image
 
@@ -543,6 +547,31 @@ class RunJobTests(unittest.TestCase):
 
             self.assertEqual(result["stats"]["comfy_error"], 2)
             self.assertIn("not reachable", result["results"][0]["message"])
+
+    def test_waiting_on_comfy_holds_no_file_claim_and_staging_does(self) -> None:
+        from dataforge.assets.changes import current_changes
+        from dataforge.assets.claims import is_claimed
+
+        observed: dict[str, bool] = {}
+        serve = comfy_handler()
+
+        with Workspace(names=("a.png",)) as workspace:
+            media = workspace.folder / "a.png"
+            dest = candidate_write_path(media)
+
+            def checking_handler(request: httpx.Request) -> httpx.Response:
+                if request.url.path.startswith("/history/"):
+                    observed["claimed_during_wait"] = is_claimed(media) or is_claimed(dest)
+                elif request.url.path == "/view":
+                    observed["claimed_during_stage"] = is_claimed(media) and is_claimed(dest)
+                return serve(request)
+
+            result = run_with(checking_handler, workspace.folder)
+
+            self.assertEqual(result["stats"]["success"], 1)
+            self.assertFalse(observed["claimed_during_wait"])
+            self.assertTrue(observed["claimed_during_stage"])
+            self.assertEqual(current_changes().list_rows(), [])
 
 
 class VideoJobTests(unittest.TestCase):

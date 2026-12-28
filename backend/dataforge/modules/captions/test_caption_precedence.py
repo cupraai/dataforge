@@ -10,10 +10,10 @@ import unittest
 
 from dataforge.assets.importing import is_importable_filename
 from dataforge.modules.captions.files import (
-    _caption_bytes,
     build_caption_response,
     caption_path_for,
     caption_targets,
+    encode_caption_bytes,
     is_caption_sidecar_name,
     load_reference_caption,
     read_caption,
@@ -136,13 +136,127 @@ class NonCaptionJsonTests(unittest.TestCase):
             self.assertEqual(caption_path_for(media), root / "photo.png.issue.txt")
 
     def test_caption_bytes_no_double_cr_and_safe_json_collision_fallback(self) -> None:
-        encoded = _caption_bytes("line1\r\nline2", trailing_newline=True)
+        encoded = encode_caption_bytes("line1\r\nline2", trailing_newline=True)
         self.assertNotIn(b"\r\r\n", encoded)
 
         with TempMediaFolder() as root:
             tricky = write_media(root, "photo.png.issue.png")
             target = caption_path_for(tricky, new_extension=".json")
             self.assertEqual(target.suffix, ".txt")
+
+
+class CaptionChangesTests(unittest.TestCase):
+    def test_partial_busy_caption_undo_restores_free_and_returns_busy_for_retry(self) -> None:
+        from unittest.mock import patch
+
+        from dataforge.assets.changes import current_changes
+        from dataforge.modules.captions.undo import undo_caption_writes, undo_record
+        from testing_fixtures import claimed_elsewhere
+
+        with TempMediaFolder() as root:
+            locked = write_media(root, "locked.png")
+            free = write_media(root, "free.png")
+            write_txt_caption(locked, "Old locked.")
+            write_txt_caption(free, "Old free.")
+
+            undo_locked = save_caption_undoably(
+                locked, "New locked.", base_revision=read_caption(locked).revision
+            )
+            undo_free = save_caption_undoably(
+                free, "New free.", base_revision=read_caption(free).revision
+            )
+            records = [undo_record(undo_locked), undo_record(undo_free)]
+
+            with (
+                patch("dataforge.modules.captions.undo.CAPTION_CLAIM_WAIT_SECONDS", 0.05),
+                claimed_elsewhere(locked.with_suffix(".txt"), activity="caption"),
+            ):
+                outcome, retry = undo_caption_writes(records)
+
+            self.assertEqual(outcome["restored"], [str(free)])
+            self.assertEqual([item["path"] for item in outcome["failed"]], [str(locked)])  # type: ignore[index]
+            self.assertEqual(retry, [records[0]])
+            self.assertEqual(read_caption(free).text, "Old free.")
+            self.assertEqual(read_caption(locked).text, "New locked.")
+            self.assertEqual(current_changes().list_rows(), [])
+
+            # Once the claim drops, retrying restores the remaining file cleanly.
+            retry_outcome, remaining = undo_caption_writes(retry)
+            self.assertEqual(retry_outcome["restored"], [str(locked)])
+            self.assertEqual(remaining, [])
+            self.assertEqual(read_caption(locked).text, "Old locked.")
+
+    def test_put_back_json_recovery_removes_shadowing_txt_after_crash(self) -> None:
+        import base64
+        import hashlib
+
+        from dataforge.assets.changes import FileStamp, current_changes, os_volume_id, stamp_file
+
+        with TempMediaFolder() as root:
+            folder = root.resolve()
+            json_path = folder / "photo.json"
+            txt_path = folder / "photo.txt"
+            txt_path.write_text("stale txt", encoding="utf-8")
+            before_txt = stamp_file(txt_path)
+            json_raw = b'{"description": "restored"}\n'
+            # Simulate crash right after photo.json landed, before shadowing photo.txt was removed.
+            json_path.write_bytes(json_raw)
+            json_expected = FileStamp(
+                exists=True,
+                size=len(json_raw),
+                mtime_ns=0,
+                sha256=hashlib.sha256(json_raw).hexdigest(),
+            )
+
+            changes = current_changes()
+            vol = os_volume_id(folder) or "unknown"
+            changes._ensure_table()
+            changes._insert_row(
+                "test-put-back-shadow",
+                folder,
+                vol,
+                "caption",
+                "replace",
+                None,
+                {
+                    "folders": [str(folder)],
+                    "volumes": {str(folder): vol},
+                    "initial": {
+                        str(json_path): FileStamp(exists=False).to_dict(),
+                        str(txt_path): before_txt.to_dict(),
+                    },
+                    "steps": [
+                        {
+                            "seq": 0,
+                            "kind": "write",
+                            "status": "started",
+                            "target": str(json_path),
+                            "commit_point": True,
+                            "content_b64": base64.b64encode(json_raw).decode("ascii"),
+                            "before_target": FileStamp(exists=False).to_dict(),
+                            "staged_stamp": json_expected.to_dict(),
+                            "after_target": None,
+                        },
+                        {
+                            "seq": 1,
+                            "kind": "remove",
+                            "status": "planned",
+                            "target": str(txt_path),
+                            "commit_point": False,
+                            "before_target": before_txt.to_dict(),
+                            "after_target": FileStamp(exists=False).to_dict(),
+                        },
+                    ],
+                    "created_dirs": [],
+                },
+            )
+
+            changes.recover(wait=True)
+
+            self.assertTrue(json_path.is_file())
+            self.assertEqual(json_path.read_bytes(), json_raw)
+            self.assertFalse(txt_path.exists())
+            self.assertEqual(changes.list_rows(), [])
 
 
 if __name__ == "__main__":

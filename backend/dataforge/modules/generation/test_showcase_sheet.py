@@ -6,6 +6,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from testing_fixtures import isolate_test_database
+
+isolate_test_database()
+
 from PIL import Image
 
 from dataforge.modules.generation.showcase_sheet import (

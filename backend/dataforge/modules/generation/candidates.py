@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 
 from PIL import Image
@@ -15,7 +15,7 @@ from dataforge.assets.candidate_pairing import (
     candidate_path_for,
     candidate_sidecar_path,
 )
-from dataforge.assets.claims import claim, is_claimed
+from dataforge.assets.changes import FileChange, current_changes
 from dataforge.assets.companions import current_companions
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIX,
@@ -24,7 +24,7 @@ from dataforge.assets.constants import (
     MEDIA_EXTENSIONS,
     STAGING_DIR_NAME,
 )
-from dataforge.assets.edit_state import backup_path_for, discard_edit_state
+from dataforge.assets.edit_state import backup_path_for, edit_spec_path, fill_assets_path
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video_frames import validate_candidate_media
 from dataforge.assets.scan import get_media_type
@@ -36,13 +36,8 @@ from dataforge.modules.generation.wire import (
     ComfyCandidateSidecar,
     ComfyCandidateStateResponse,
 )
-from dataforge.platform.files.publish import (
-    publish_replacing,
-    sweep_publish_leftovers,
-    unlink_quietly,
-)
+from dataforge.platform.files.publish import publish_replacing, unlink_quietly
 from dataforge.platform.files.trash import delete_path
-from dataforge.platform.files.write import write_text_atomic
 from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 from dataforge.platform.time_format import format_iso_timestamp
 
@@ -108,9 +103,10 @@ def validate_candidate_destination(media: Path, destination: Path) -> None:
         )
 
 
-def discard_stale_candidate(media: Path, keeping: Path) -> None:
-    """A re-run into a new container would leave two."""
+def stale_candidate_paths(media: Path, keeping: Path) -> list[Path]:
+    """Existing candidates and sidecars under other containers that a re-run replaces."""
     staging = staging_dir(media.parent)
+    paths: list[Path] = []
 
     for suffix in COMFY_CANDIDATE_SUFFIXES:
         stale = staging / f"{media.stem}{suffix}"
@@ -119,7 +115,11 @@ def discard_stale_candidate(media: Path, keeping: Path) -> None:
         # That candidate is this file's by exact match.
         if stale.name != media.name and (media.parent / stale.name).exists():
             continue
-        _discard_candidate(stale)
+        paths.append(stale)
+        sidecar = candidate_sidecar_path(stale)
+        if sidecar.is_file():
+            paths.append(sidecar)
+    return paths
 
 
 def temp_path_for(media: Path) -> Path:
@@ -135,13 +135,26 @@ def has_candidate(media: Path) -> bool:
 
 
 def sweep_comfy_temp_files(folder: Path) -> None:
-    sweep_publish_leftovers(
-        folder, temp_suffix=COMFY_TEMP_SUFFIX, stale_suffix=COMFY_STALE_SUFFIX, is_busy=is_claimed
-    )
+    current_changes().sweep(folder)
 
 
-def write_candidate_sidecar(candidate: Path, sidecar: ComfyCandidateSidecar) -> None:
-    write_text_atomic(candidate_sidecar_path(candidate), json.dumps(sidecar.model_dump(), indent=2))
+def encode_candidate_sidecar(sidecar: ComfyCandidateSidecar) -> str:
+    return json.dumps(sidecar.model_dump(), indent=2)
+
+
+def write_candidate_sidecar(
+    candidate: Path,
+    sidecar: ComfyCandidateSidecar,
+    *,
+    change: FileChange | None = None,
+) -> None:
+    sidecar_path = candidate_sidecar_path(candidate)
+    encoded = encode_candidate_sidecar(sidecar)
+    if change is not None:
+        change.write(sidecar_path, encoded)
+        return
+    with current_changes().begin([sidecar_path], "stage", direction="replace") as own_change:
+        own_change.write(sidecar_path, encoded, commit_point=True)
 
 
 def read_candidate_sidecar(candidate: Path) -> ComfyCandidateSidecar | None:
@@ -209,43 +222,50 @@ _MANAGED_REPLACE_COMPANIONS = frozenset(
 )
 
 
-def _drop_replaced_companions(media: Path) -> None:
+def _drop_replaced_companions(
+    unlinks: Sequence[Path], trashes: Sequence[Path], *, change: FileChange
+) -> None:
     """Drop stale pixel findings; trash authored companions so nothing is lost silently."""
-    for companion, path in current_companions().drop_on_replace(
-        media, exclude_ids=_MANAGED_REPLACE_COMPANIONS
-    ):
+    for path in unlinks:
         try:
-            if companion.in_fingerprint:
-                path.unlink(missing_ok=True)
-            else:
-                delete_path(path)
+            change.remove(path)
+        except OSError as error:
+            logger.warning("Failed to drop %s after accept: %s", path.name, error)
+    for path in trashes:
+        try:
+            change.trash(path, trasher=delete_path)
         except OSError as error:
             logger.warning("Failed to drop %s after accept: %s", path.name, error)
 
 
-def _migrate_finding_sidecars(media: Path, target: Path) -> None:
+def _migrate_finding_sidecars(
+    carried: Sequence[tuple[Path, Path, bytes]], target: Path, *, change: FileChange
+) -> None:
     """Carry ``on_replaced == "carry"`` companions (issues, duplicates); caption stays on stem."""
-    for source_finding, target_finding in current_companions().carry_on_replace(media, target):
+    for source_finding, target_finding, payload in carried:
         try:
-            os.replace(source_finding, target_finding)
+            change.write(target_finding, payload)
+            change.remove(source_finding)
         except OSError as error:
             logger.warning("Failed to move %s onto %s: %s", source_finding.name, target.name, error)
 
 
-def _discard_candidate(candidate: Path) -> None:
-    for path in (candidate, candidate_sidecar_path(candidate)):
+def discard_candidate_paths(paths: Sequence[Path], *, change: FileChange) -> None:
+    for path in paths:
         if not path.is_file():
             continue
         try:
-            delete_path(path)
+            change.trash(path, trasher=delete_path)
         except OSError as error:
             logger.warning("Failed to discard %s: %s", path.name, error)
 
 
-def _discard_edit(media: Path) -> None:
+def _discard_edit(media: Path, paths: Sequence[Path], *, change: FileChange) -> None:
     """Drop the edit state so the candidate becomes the new base; recycled, never deleted."""
     try:
-        discard_edit_state(media)
+        for path in paths:
+            if path.is_file():
+                change.trash(path, trasher=delete_path)
     except OSError as error:
         raise ValueError(f"Could not discard the edit of {media.name}: {error}") from error
 
@@ -260,9 +280,13 @@ def accept_candidate(
 
     # ComfyUI writes PNG; the published file keeps that format.
     target = media.with_suffix(candidate.suffix)
+    sidecar = candidate_sidecar_path(candidate)
+    claim_paths = [media, target, candidate]
+    if sidecar.is_file():
+        claim_paths.append(sidecar)
 
     # A sweep must treat its temp file as in use.
-    with claim([media, target], "settle"):
+    with current_changes().begin(claim_paths, "settle", direction="replace") as change:
         # Inside the claim, so no render creates the backup after the check.
         if backup_path_for(media).is_file() and not discard_edit:
             raise ValueError(EDITED_MESSAGE)
@@ -270,31 +294,88 @@ def accept_candidate(
         validate_candidate_media(candidate, complete=True)
         sweep_comfy_temp_files(media.parent)
 
+        edit_paths: list[Path] = []
+        if discard_edit:
+            edit_paths = [
+                path
+                for path in (
+                    backup_path_for(media),
+                    edit_spec_path(media),
+                    fill_assets_path(media),
+                )
+                if path.is_file()
+            ]
+        drop_unlinks: list[Path] = []
+        drop_trashes: list[Path] = []
+        for companion, path in current_companions().drop_on_replace(
+            media, exclude_ids=_MANAGED_REPLACE_COMPANIONS
+        ):
+            if companion.in_fingerprint:
+                drop_unlinks.append(path)
+            else:
+                drop_trashes.append(path)
+
+        carried: list[tuple[Path, Path, bytes]] = []
+        if target != media:
+            for source_finding, target_finding in current_companions().carry_on_replace(
+                media, target
+            ):
+                try:
+                    carried.append((source_finding, target_finding, source_finding.read_bytes()))
+                except OSError as error:
+                    logger.warning(
+                        "Failed to move %s onto %s: %s",
+                        source_finding.name,
+                        target.name,
+                        error,
+                    )
+
+        discard_paths = [path for path in (candidate, sidecar) if path.is_file()]
+
         temp_path = temp_path_for(target)
+        stale_path = stale_path_for(target)
         try:
             if keep_metadata:
                 write_with_source_metadata(media, candidate, temp_path)
             else:
                 shutil.copy2(candidate, temp_path)
-            publish_replacing(temp_path, target, stale_path_for(target))
+
+            # Plan every post-commit step before replacing so crash recovery finishes all of them.
+            change.plan_replace(target, temp_path, stale_path=stale_path)
+            if edit_paths:
+                change.plan_trash(*edit_paths)
+            if drop_unlinks:
+                change.plan_remove(*drop_unlinks)
+            if drop_trashes:
+                change.plan_trash(*drop_trashes)
+            for source_finding, target_finding, payload in carried:
+                change.plan_write(target_finding, payload)
+                change.plan_remove(source_finding)
+            if target != media and media.is_file():
+                change.plan_trash(media)
+            if discard_paths:
+                change.plan_trash(*discard_paths)
+
+            change.replace(target, temp_path, stale_path=stale_path, publish=publish_replacing)
         finally:
             unlink_quietly(temp_path)
 
         # Discard edit state only after the replacement landed, so a failed publish keeps it.
-        if discard_edit:
-            _discard_edit(media)
+        if edit_paths:
+            _discard_edit(media, edit_paths, change=change)
 
         # Drop findings tied to the replaced pixels and trash obsolete authored companions.
-        _drop_replaced_companions(media)
+        _drop_replaced_companions(drop_unlinks, drop_trashes, change=change)
         if target != media:
-            _migrate_finding_sidecars(media, target)
+            _migrate_finding_sidecars(carried, target, change=change)
             move_star(media, target)
-            try:
-                delete_path(media)
-            except OSError as error:
-                logger.warning("Failed to remove replaced source %s: %s", media.name, error)
+            if media.is_file():
+                try:
+                    change.trash(media, trasher=delete_path)
+                except OSError as error:
+                    logger.warning("Failed to remove replaced source %s: %s", media.name, error)
 
-        _discard_candidate(candidate)
+        discard_candidate_paths(discard_paths, change=change)
 
     return _describe(target, accepted=True)
 
@@ -305,9 +386,13 @@ def reject_candidate(media: Path) -> ComfyCandidateResponse:
     if candidate is None:
         raise NoCandidateError(NO_CANDIDATE_MESSAGE)
 
-    with claim([media], "settle"):
+    sidecar = candidate_sidecar_path(candidate)
+    discard_paths = [path for path in (candidate, sidecar) if path.is_file()]
+    claim_paths = [media, *discard_paths]
+
+    with current_changes().begin(claim_paths, "settle", direction="delete") as change:
         stats_from = media if media.is_file() else candidate
         described = _describe(stats_from, accepted=False, path=media)
-        _discard_candidate(candidate)
+        discard_candidate_paths(discard_paths, change=change)
 
     return described

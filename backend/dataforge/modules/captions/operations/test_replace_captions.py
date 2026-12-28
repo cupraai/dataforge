@@ -300,7 +300,7 @@ class ReplaceCaptionsJobTests(unittest.TestCase):
             write_txt_caption(media, "a dog")
 
             with patch(
-                "dataforge.modules.captions.files.write_bytes_atomic",
+                "dataforge.assets.changes.write_bytes_atomic",
                 side_effect=OSError("disk full"),
             ):
                 result = run_replace_captions_job(root, search="dog", replacement="cat")

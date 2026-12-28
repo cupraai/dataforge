@@ -204,6 +204,20 @@ class SidecarNamingTests(unittest.TestCase):
             self.assertTrue(duplicate_file_path(first).is_file())
             self.assertTrue(duplicate_file_path(second).is_file())
 
+    def test_refuses_busy_sidecar_and_closes_changes_row(self) -> None:
+        from dataforge.assets.changes import current_changes
+        from dataforge.assets.claims import MediaBusyError
+        from testing_fixtures import claimed_elsewhere
+
+        with TempMediaFolder() as root:
+            media = write_media(root, "clip.png")
+            sidecar = duplicate_file_path(media)
+            with claimed_elsewhere(sidecar, activity="move"), self.assertRaises(MediaBusyError):
+                save_duplicate_finding(media, FINDING)
+
+            save_duplicate_finding(media, FINDING)
+            self.assertEqual(current_changes().list_rows(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,9 @@ from pathlib import Path
 import httpx
 from PIL import Image, UnidentifiedImageError
 
-from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.candidate_pairing import candidate_sidecar_path
+from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import (
     COMFY_CANDIDATE_SUFFIXES,
     MOTION_EXTENSIONS,
@@ -31,9 +33,11 @@ from dataforge.modules.captions.files import read_caption
 from dataforge.modules.generation.candidates import (
     candidate_write_path,
     difference_percent,
-    discard_stale_candidate,
+    discard_candidate_paths,
+    encode_candidate_sidecar,
     has_candidate,
     staging_dir,
+    stale_candidate_paths,
     stale_path_for,
     sweep_comfy_temp_files,
     temp_path_for,
@@ -169,23 +173,17 @@ def validate_comfy_process_folder(
         raise ValueError("No media to process in this folder")
 
 
-def _stage_image_candidate(source: Path, temp_path: Path, destination: Path) -> CandidateFacts:
-    """Stage ComfyUI's PNG bytes untouched."""
+def _validate_image_candidate(source: Path, temp_path: Path) -> CandidateFacts:
+    """Validate and measure ComfyUI's PNG bytes before publishing."""
     try:
-        try:
-            with Image.open(temp_path) as opened:
-                opened.load()
-                produced = opened.convert("RGBA")
-        except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
-            raise ComfyError(f"ComfyUI returned something that is not an image: {exc}") from exc
+        with Image.open(temp_path) as opened:
+            opened.load()
+            produced = opened.convert("RGBA")
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise ComfyError(f"ComfyUI returned something that is not an image: {exc}") from exc
 
-        original, _ = load_image_for_edit(source)
-        facts = CandidateFacts(difference_percent=difference_percent(original, produced))
-        publish_replacing(temp_path, destination, stale_path_for(destination))
-    finally:
-        unlink_quietly(temp_path)
-
-    return facts
+    original, _ = load_image_for_edit(source)
+    return CandidateFacts(difference_percent=difference_percent(original, produced))
 
 
 def _frame_count(probe: SourceProbe) -> int | None:
@@ -241,22 +239,13 @@ def _measure_video_candidate(
     )
 
 
-def _stage_video_candidate(
-    source: Path, temp_path: Path, destination: Path, *, suffix: str
-) -> CandidateFacts:
+def _validate_video_candidate(source: Path, temp_path: Path, *, suffix: str) -> CandidateFacts:
     """Validate before publishing, so a bad clip never replaces a staged candidate."""
     try:
-        try:
-            validate_candidate_media(temp_path, suffix=suffix)
-            facts = _measure_video_candidate(source, temp_path, suffix=suffix)
-        except ValueError as error:
-            raise ComfyError(str(error)) from error
-
-        publish_replacing(temp_path, destination, stale_path_for(destination))
-    finally:
-        unlink_quietly(temp_path)
-
-    return facts
+        validate_candidate_media(temp_path, suffix=suffix)
+        return _measure_video_candidate(source, temp_path, suffix=suffix)
+    except ValueError as error:
+        raise ComfyError(str(error)) from error
 
 
 def _process_one(
@@ -273,6 +262,8 @@ def _process_one(
     client_id: str,
     should_cancel: ShouldCancel | None,
     acquire_slot: SlotAcquirer | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> Path:
     media_type = get_media_type(media_path)
     upload_name = f"{job_tag}_{index:05d}{media_path.suffix.lower()}"
@@ -287,6 +278,7 @@ def _process_one(
         custom_values=custom_values,
     )
 
+    # Waiting on ComfyUI claims nothing; only staging the result claims the file.
     with ExitStack() as stack:
         if acquire_slot is not None:
             stack.enter_context(acquire_slot("comfy"))
@@ -302,48 +294,65 @@ def _process_one(
             should_cancel=should_cancel,
         )
 
-        suffix = Path(ref["filename"]).suffix.lower()
-        if suffix not in COMFY_CANDIDATE_SUFFIXES:
-            staged = ", ".join(COMFY_CANDIDATE_SUFFIXES)
-            raise ComfyError(
-                f'The workflow returned a "{suffix}" file, which cannot be staged. '
-                f"Set the output node's format to one of {staged}."
-            )
+    suffix = Path(ref["filename"]).suffix.lower()
+    if suffix not in COMFY_CANDIDATE_SUFFIXES:
+        staged = ", ".join(COMFY_CANDIDATE_SUFFIXES)
+        raise ComfyError(
+            f'The workflow returned a "{suffix}" file, which cannot be staged. '
+            f"Set the output node's format to one of {staged}."
+        )
 
-        destination = candidate_write_path(media_path, suffix)
-        # Before the transfer, so a contested name costs no download.
-        try:
-            validate_candidate_destination(media_path, destination)
-        except ValueError as error:
-            raise CandidateConflictError(str(error)) from error
-
-        temp_path = temp_path_for(destination)
-        download_view_to(client, ref, temp_path, should_cancel=should_cancel)
-
-    # Only staging competes with an accept, rename or delete.
+    destination = candidate_write_path(media_path, suffix)
+    # Before the transfer, so a contested name costs no download.
     try:
-        with claim([media_path, destination], "stage"):
-            if _is_motion(suffix):
-                facts = _stage_video_candidate(media_path, temp_path, destination, suffix=suffix)
-            else:
-                facts = _stage_image_candidate(media_path, temp_path, destination)
+        validate_candidate_destination(media_path, destination)
+    except ValueError as error:
+        raise CandidateConflictError(str(error)) from error
 
-            discard_stale_candidate(media_path, keeping=destination)
-            write_candidate_sidecar(
-                destination,
-                ComfyCandidateSidecar(
-                    source_name=media_path.name,
-                    preset=workflow.preset,
-                    prompt_id=prompt_id,
-                    seed=seed,
-                    prompt_text=prompt_text,
-                    inputs=custom_values,
-                    created_at=datetime.now(tz=UTC).isoformat(),
-                    **asdict(facts),
-                ),
+    sidecar_path = candidate_sidecar_path(destination)
+    temp_path = temp_path_for(destination)
+    stale_path = stale_path_for(destination)
+    active_changes = changes if changes is not None else current_changes()
+
+    # Open Changes before downloading so even a mid-download crash sweeps `.comfy-tmp`.
+    with active_changes.begin(
+        [media_path, destination, sidecar_path],
+        "stage",
+        run_id=run_id,
+        direction="replace",
+    ) as change:
+        try:
+            download_view_to(client, ref, temp_path, should_cancel=should_cancel)
+            if _is_motion(suffix):
+                facts = _validate_video_candidate(media_path, temp_path, suffix=suffix)
+            else:
+                facts = _validate_image_candidate(media_path, temp_path)
+
+            sidecar = ComfyCandidateSidecar(
+                source_name=media_path.name,
+                preset=workflow.preset,
+                prompt_id=prompt_id,
+                seed=seed,
+                prompt_text=prompt_text,
+                inputs=custom_values,
+                created_at=datetime.now(tz=UTC).isoformat(),
+                **asdict(facts),
             )
-    finally:
-        unlink_quietly(temp_path)
+            stale_paths = stale_candidate_paths(media_path, keeping=destination)
+
+            # Plan candidate replace, stale cleanup, and sidecar write before touching disk.
+            change.plan_replace(destination, temp_path, stale_path=stale_path)
+            if stale_paths:
+                change.plan_trash(*stale_paths)
+            change.plan_write(sidecar_path, encode_candidate_sidecar(sidecar))
+
+            change.replace(destination, temp_path, stale_path=stale_path, publish=publish_replacing)
+        finally:
+            unlink_quietly(temp_path)
+
+        if stale_paths:
+            discard_candidate_paths(stale_paths, change=change)
+        write_candidate_sidecar(destination, sidecar, change=change)
 
     return destination
 
@@ -360,6 +369,8 @@ def run_comfy_process_job(
     overwrite_candidates: bool = False,
     selected_paths: list[Path] | None = None,
     acquire_slot: SlotAcquirer | None = None,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> dict[str, object]:
     validate_comfy_process_folder(
         folder,
@@ -375,7 +386,7 @@ def run_comfy_process_job(
 
     output_dir = staging_dir(folder)
     output_dir.mkdir(exist_ok=True)
-    sweep_comfy_temp_files(output_dir)
+    sweep_comfy_temp_files(folder)
 
     stats: dict[str, int] = {"total": len(media_files)}
     job_tag = uuid.uuid4().hex[:8]
@@ -406,6 +417,8 @@ def run_comfy_process_job(
                 client_id=client_id,
                 should_cancel=should_cancel,
                 acquire_slot=acquire_slot,
+                changes=changes,
+                run_id=run_id,
             )
         except ComfyRunCancelled, ComfyDownloadCancelled:
             return FileOutcome.cancelled()
