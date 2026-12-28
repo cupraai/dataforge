@@ -5,8 +5,6 @@ from fastapi import APIRouter, Depends
 from dataforge.app.about import describe_installation
 from dataforge.app.context import AppContext, get_context
 from dataforge.app.wire import AboutResponse
-from dataforge.modules.system.performance import get_system_performance
-from dataforge.modules.system.specs import get_system_specs
 from dataforge.modules.system.wire import (
     SystemPerformanceResponse,
     SystemSpecsResponse,
@@ -20,13 +18,15 @@ router = APIRouter()
 
 
 @router.get("/system/specs", response_model=SystemSpecsResponse)
-def read_system_specs() -> SystemSpecsResponse:
-    return SystemSpecsResponse.model_validate(asdict(get_system_specs()))
+def read_system_specs(context: AppContext = Depends(get_context)) -> SystemSpecsResponse:
+    return SystemSpecsResponse.model_validate(asdict(context.system.specs()))
 
 
 @router.get("/system/performance", response_model=SystemPerformanceResponse)
-def read_system_performance() -> SystemPerformanceResponse:
-    return SystemPerformanceResponse.model_validate(asdict(get_system_performance()))
+def read_system_performance(
+    context: AppContext = Depends(get_context),
+) -> SystemPerformanceResponse:
+    return SystemPerformanceResponse.model_validate(asdict(context.system.performance()))
 
 
 @router.get("/system/vision-llm", response_model=VisionLlmInfoResponse)

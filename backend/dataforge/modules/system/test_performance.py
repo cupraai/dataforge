@@ -7,11 +7,11 @@ from unittest.mock import MagicMock, patch
 
 from dataforge.modules.system import performance as system_performance
 from dataforge.modules.system.performance import (
-    _RateMeter,
+    RateMeter,
     disk_usage,
-    get_system_performance,
     gpu_details,
 )
+from dataforge.modules.system.service import SystemMonitor
 from dataforge.modules.system.wire import SystemPerformanceResponse
 
 Partition = namedtuple("Partition", "device mountpoint fstype opts")
@@ -98,7 +98,7 @@ class DiskUsageTests(unittest.TestCase):
 class RateMeterTests(unittest.TestCase):
     @patch("dataforge.modules.system.performance.time.monotonic")
     def test_rates_cover_the_time_since_the_previous_read(self, clock: MagicMock) -> None:
-        meter = _RateMeter()
+        meter = RateMeter()
         clock.return_value = 10.0
         self.assertEqual(meter.read((1_000, 5_000)), (None, None))
 
@@ -107,7 +107,7 @@ class RateMeterTests(unittest.TestCase):
 
     @patch("dataforge.modules.system.performance.time.monotonic")
     def test_a_read_moments_after_the_last_repeats_its_rates(self, clock: MagicMock) -> None:
-        meter = _RateMeter()
+        meter = RateMeter()
         clock.return_value = 10.0
         meter.read((0, 0))
         clock.return_value = 11.0
@@ -121,7 +121,7 @@ class RateMeterTests(unittest.TestCase):
 
     @patch("dataforge.modules.system.performance.time.monotonic")
     def test_a_reset_counter_reads_zero_not_negative(self, clock: MagicMock) -> None:
-        meter = _RateMeter()
+        meter = RateMeter()
         clock.return_value = 1.0
         meter.read((9_000, 9_000))
         clock.return_value = 2.0
@@ -141,14 +141,14 @@ class NetworkTests(unittest.TestCase):
 
 class SystemPerformanceTests(unittest.TestCase):
     def setUp(self) -> None:
-        system_performance.reset_rates_for_tests()
+        self.monitor = SystemMonitor(prime_cpu=False)
 
-    @patch("dataforge.modules.system.performance.gpu_details")
+    @patch("dataforge.modules.system.service.gpu_details")
     def test_reads_this_machine_into_the_wire_shape(self, details: MagicMock) -> None:
         details.return_value = system_performance.GpuDetails()
 
-        first = SystemPerformanceResponse.model_validate(asdict(get_system_performance()))
-        second = SystemPerformanceResponse.model_validate(asdict(get_system_performance()))
+        first = SystemPerformanceResponse.model_validate(asdict(self.monitor.performance()))
+        second = SystemPerformanceResponse.model_validate(asdict(self.monitor.performance()))
 
         self.assertGreater(first.cpu_threads, 0)
         self.assertGreater(first.memory_total_bytes, 0)
@@ -157,31 +157,33 @@ class SystemPerformanceTests(unittest.TestCase):
         # Rates need a previous read.
         self.assertIsNone(first.disk_read_bytes_per_second)
 
-    @patch("dataforge.modules.system.performance.gpu_details")
-    @patch("dataforge.modules.system.performance.get_system_specs")
-    def test_asks_nvidia_smi_for_details_only_when_there_is_a_gpu(self, specs, details) -> None:
+    @patch("dataforge.modules.system.service.gpu_details")
+    def test_asks_nvidia_smi_for_details_only_when_there_is_a_gpu(self, details) -> None:
         from dataforge.modules.system.specs import SystemSpecs
 
-        specs.return_value = SystemSpecs(
-            cpu_name="CPU",
-            cpu_cores=4,
-            cpu_load_percent=None,
-            cpu_temperature_celsius=None,
-            cpu_power_watts=None,
-            memory_total_bytes=100,
-            memory_used_bytes=50,
-            gpu_name=None,
-            gpu_memory_bytes=None,
-            gpu_memory_used_bytes=None,
-            gpu_load_percent=None,
-            gpu_temperature_celsius=None,
-            gpu_power_watts=None,
-            gpu_power_limit_watts=None,
-            gpu_fan_percent=None,
-            gpu_available=False,
-        )
-
-        performance = get_system_performance()
+        with patch.object(
+            self.monitor,
+            "specs",
+            return_value=SystemSpecs(
+                cpu_name="CPU",
+                cpu_cores=4,
+                cpu_load_percent=None,
+                cpu_temperature_celsius=None,
+                cpu_power_watts=None,
+                memory_total_bytes=100,
+                memory_used_bytes=50,
+                gpu_name=None,
+                gpu_memory_bytes=None,
+                gpu_memory_used_bytes=None,
+                gpu_load_percent=None,
+                gpu_temperature_celsius=None,
+                gpu_power_watts=None,
+                gpu_power_limit_watts=None,
+                gpu_fan_percent=None,
+                gpu_available=False,
+            ),
+        ):
+            performance = self.monitor.performance()
 
         details.assert_not_called()
         self.assertFalse(performance.gpu_available)

@@ -7,12 +7,7 @@ from typing import cast
 from unittest.mock import patch
 
 from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
-from dataforge.modules.training.feed import (
-    observe_external_jobs,
-    read_external_jobs,
-    reset_external_jobs_for_tests,
-    run_external_jobs_feed,
-)
+from dataforge.modules.training.feed import TrainingService
 from dataforge.modules.training.port import TrainerSnapshot
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
 from dataforge.platform import events
@@ -104,11 +99,11 @@ class EventFanOutTests(unittest.IsolatedAsyncioTestCase):
 class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         events.clear_subscribers_for_tests()
-        reset_external_jobs_for_tests()
+        self.service = TrainingService()
 
     @asynccontextmanager
     async def _running_feed(self):
-        task = asyncio.create_task(run_external_jobs_feed())
+        task = asyncio.create_task(self.service.run_feed())
         try:
             yield
         finally:
@@ -120,7 +115,7 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_publishes_a_change_once_and_stays_quiet_after(self) -> None:
         with (
             events.subscribe() as subscriber,
-            trainers_replaced(fake_trainer("ai_toolkit")),
+            trainers_replaced(fake_trainer("ai_toolkit"), service=self.service),
             patch("dataforge.modules.training.feed.POLL_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
@@ -135,7 +130,7 @@ class ExternalJobsFeedTests(unittest.IsolatedAsyncioTestCase):
     async def test_does_not_poll_while_nobody_is_listening(self) -> None:
         trainer = fake_trainer("ai_toolkit")
         with (
-            trainers_replaced(trainer),
+            trainers_replaced(trainer, service=self.service),
             patch("dataforge.modules.training.feed.IDLE_INTERVAL_SECONDS", 0.01),
         ):
             async with self._running_feed():
@@ -151,12 +146,12 @@ def _job(provider: ExternalTrainer, name: str) -> ExternalJobResponse:
 class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         events.clear_subscribers_for_tests()
-        reset_external_jobs_for_tests()
+        self.service = TrainingService()
 
     async def test_the_revision_moves_only_when_the_content_changes(self) -> None:
-        first = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=True)])
-        same = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=True)])
-        changed = observe_external_jobs([TrainerSnapshot("ai_toolkit", available=False)])
+        first = self.service.observe([TrainerSnapshot("ai_toolkit", available=True)])
+        same = self.service.observe([TrainerSnapshot("ai_toolkit", available=True)])
+        changed = self.service.observe([TrainerSnapshot("ai_toolkit", available=False)])
 
         self.assertEqual(same["revision"], first["revision"])
         self.assertGreater(cast(int, changed["revision"]), cast(int, first["revision"]))
@@ -165,8 +160,9 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
         with trainers_replaced(
             fake_trainer("ai_toolkit", jobs=[_job("ai_toolkit", "toolkit_run")]),
             fake_trainer("fizgig", jobs=[_job("fizgig", "fizgig_run")]),
+            service=self.service,
         ):
-            snapshot = read_external_jobs()
+            snapshot = self.service.read_jobs()
 
         self.assertEqual([job["name"] for job in snapshot["jobs"]], ["toolkit_run", "fizgig_run"])
         self.assertEqual(snapshot["active_count"], 2)
@@ -175,9 +171,11 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
         broken = fake_trainer("fizgig")
         broken.fetch_active_jobs.side_effect = RuntimeError("unexpected payload")
         with trainers_replaced(
-            fake_trainer("ai_toolkit", jobs=[_job("ai_toolkit", "toolkit_run")]), broken
+            fake_trainer("ai_toolkit", jobs=[_job("ai_toolkit", "toolkit_run")]),
+            broken,
+            service=self.service,
         ):
-            snapshot = read_external_jobs()
+            snapshot = self.service.read_jobs()
 
         self.assertEqual([job["name"] for job in snapshot["jobs"]], ["toolkit_run"])
         self.assertEqual(
@@ -190,16 +188,19 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_change_seen_by_a_rest_read_is_pushed_to_listeners(self) -> None:
         """Otherwise the feed's next poll matches the snapshot and nobody else hears of it."""
-        with events.subscribe() as subscriber, trainers_replaced(fake_trainer("ai_toolkit")):
-            snapshot = await asyncio.to_thread(read_external_jobs)
+        with (
+            events.subscribe() as subscriber,
+            trainers_replaced(fake_trainer("ai_toolkit"), service=self.service),
+        ):
+            snapshot = await asyncio.to_thread(self.service.read_jobs)
 
             self.assertEqual(await subscriber.next_event(1.0), snapshot)
 
     async def test_a_fresh_snapshot_is_served_without_asking_again(self) -> None:
         trainer = fake_trainer("ai_toolkit")
-        with trainers_replaced(trainer):
-            first = read_external_jobs()
-            second = read_external_jobs()
+        with trainers_replaced(trainer, service=self.service):
+            first = self.service.read_jobs()
+            second = self.service.read_jobs()
 
         self.assertEqual(trainer.fetch_active_jobs.call_count, 1)
         self.assertIs(second, first)
@@ -207,11 +208,11 @@ class ExternalJobsSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_stale_snapshot_is_read_again(self) -> None:
         trainer = fake_trainer("ai_toolkit")
         with (
-            trainers_replaced(trainer),
+            trainers_replaced(trainer, service=self.service),
             patch("dataforge.modules.training.feed.POLL_INTERVAL_SECONDS", 0),
         ):
-            read_external_jobs()
-            read_external_jobs()
+            self.service.read_jobs()
+            self.service.read_jobs()
 
         self.assertEqual(trainer.fetch_active_jobs.call_count, 2)
 

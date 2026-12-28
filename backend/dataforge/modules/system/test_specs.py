@@ -11,11 +11,11 @@ from unittest.mock import MagicMock, patch
 
 from dataforge.modules.system import specs as system_specs
 from dataforge.modules.system.specs import (
+    SystemSpecsReader,
     _cpu_name,
     _gpu_from_nvidia_smi,
     _json_number,
     _macos_memory_bytes,
-    get_system_specs,
     parse_finite_float,
 )
 
@@ -78,26 +78,24 @@ class NvidiaSmiGpuTests(unittest.TestCase):
 
 class CpuUsageTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = patch.multiple(
-            system_specs, _previous_cpu_times=(100, 1000), _last_cpu_load_percent=None
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.tracker = system_specs._CpuLoadTracker()
+        self.tracker._previous_cpu_times = (100, 1000)
+        self.tracker._last_cpu_load_percent = None
 
     def test_measures_busy_share_since_the_previous_sample(self) -> None:
         # 400 of the 1000 ticks since the last sample were idle.
         with patch("dataforge.modules.system.specs._cpu_times", return_value=(500, 2000)):
-            self.assertEqual(system_specs._cpu_load_percent(), 60.0)
+            self.assertEqual(self.tracker.read(), 60.0)
 
     def test_repeats_the_last_reading_when_no_time_has_passed(self) -> None:
         with patch("dataforge.modules.system.specs._cpu_times", return_value=(500, 2000)):
-            system_specs._cpu_load_percent()
+            self.tracker.read()
             # A second request in the same tick must not blank the readout.
-            self.assertEqual(system_specs._cpu_load_percent(), 60.0)
+            self.assertEqual(self.tracker.read(), 60.0)
 
     def test_is_none_without_a_counter(self) -> None:
         with patch("dataforge.modules.system.specs._cpu_times", return_value=None):
-            self.assertIsNone(system_specs._cpu_load_percent())
+            self.assertIsNone(self.tracker.read())
 
 
 class CpuTemperatureTests(unittest.TestCase):
@@ -119,7 +117,9 @@ class CpuTemperatureTests(unittest.TestCase):
                     return_value=[str(unrelated), str(cpu)],
                 ),
             ):
-                self.assertEqual(system_specs._board_sensors().cpu_temperature_celsius, 54.321)
+                self.assertEqual(
+                    SystemSpecsReader()._board_sensors().cpu_temperature_celsius, 54.321
+                )
 
     def test_is_none_when_no_hwmon_belongs_to_the_cpu(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -131,14 +131,14 @@ class CpuTemperatureTests(unittest.TestCase):
                 patch("dataforge.modules.system.specs.sys.platform", "linux"),
                 patch("dataforge.modules.system.specs.glob.glob", return_value=[str(other)]),
             ):
-                self.assertIsNone(system_specs._board_sensors().cpu_temperature_celsius)
+                self.assertIsNone(SystemSpecsReader()._board_sensors().cpu_temperature_celsius)
 
     def test_reads_no_sensor_on_macos(self) -> None:
         with (
             patch("dataforge.modules.system.specs.sys.platform", "darwin"),
             patch("dataforge.modules.system.specs.glob.glob") as glob_mock,
         ):
-            self.assertIsNone(system_specs._board_sensors().cpu_temperature_celsius)
+            self.assertIsNone(SystemSpecsReader()._board_sensors().cpu_temperature_celsius)
 
         glob_mock.assert_not_called()
 
@@ -220,29 +220,27 @@ class MacCpuLoadTests(unittest.TestCase):
 
 class LinuxCpuPowerTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = patch.multiple(
-            system_specs, _previous_rapl_sample=(1_000_000, 10.0), _last_cpu_power_watts=None
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.tracker = system_specs._RaplPowerTracker()
+        self.tracker._previous_sample = (1_000_000, 10.0)
+        self.tracker._last_watts = None
 
     def test_averages_package_energy_since_the_previous_sample(self) -> None:
         # 130 J over two seconds.
         with patch("dataforge.modules.system.specs._rapl_sample", return_value=(131_000_000, 12.0)):
-            self.assertEqual(system_specs._linux_cpu_power_watts(), 65.0)
+            self.assertEqual(self.tracker.read(), 65.0)
 
     def test_survives_the_counter_wrapping(self) -> None:
+        self.tracker._previous_sample = (95_000_000, 10.0)
         with (
-            patch.object(system_specs, "_previous_rapl_sample", (95_000_000, 10.0)),
             patch("dataforge.modules.system.specs._rapl_sample", return_value=(3_000_000, 12.0)),
             patch("dataforge.modules.system.specs._read_int", return_value=100_000_000),
         ):
             # (100 - 95 + 3) J over two seconds.
-            self.assertEqual(system_specs._linux_cpu_power_watts(), 4.0)
+            self.assertEqual(self.tracker.read(), 4.0)
 
     def test_is_none_when_the_counter_is_root_only(self) -> None:
         with patch("dataforge.modules.system.specs._rapl_sample", return_value=None):
-            self.assertIsNone(system_specs._linux_cpu_power_watts())
+            self.assertIsNone(self.tracker.read())
 
 
 class WindowsSensorFileTests(unittest.TestCase):
@@ -263,7 +261,7 @@ class WindowsSensorFileTests(unittest.TestCase):
 
     def read_on_windows(self) -> system_specs._BoardSensors:
         with patch("dataforge.modules.system.specs.sys.platform", "win32"):
-            return system_specs._board_sensors()
+            return SystemSpecsReader()._board_sensors()
 
     def write_readings(self, age_seconds: float = 0, **readings: object) -> None:
         self.write_sensor_file(json.dumps(readings), age_seconds)
@@ -318,7 +316,7 @@ class SystemMemoryTests(unittest.TestCase):
         _gpu_mock: MagicMock,
     ) -> None:
         """The platform APIs report free memory; the panel wants used, like it shows for VRAM."""
-        specs = get_system_specs()
+        specs = SystemSpecsReader().read()
 
         self.assertEqual(specs.memory_total_bytes, 32 * 1024**3)
         self.assertEqual(specs.memory_used_bytes, 8 * 1024**3)

@@ -11,7 +11,6 @@ from dataforge.assets.claims import MediaBusyError, is_claimed
 from dataforge.modules.captions.constants import CAPTION_CLAIM_WAIT_SECONDS
 from dataforge.modules.captions.files import (
     CaptionUndo,
-    batch_caption_undo_change,
     caption_claim_paths,
     caption_revision,
     read_caption_file,
@@ -95,15 +94,14 @@ def undo_caption_writes(
                 direction="replace",
             ) as change:
                 _plan_caption_restores(pending, change)
-                with batch_caption_undo_change(change):
-                    for record, undo in pending:
-                        try:
-                            (restored if restore_caption(undo) else changed).append(
-                                str(undo.media_path)
-                            )
-                        except (OSError, MediaBusyError) as exc:
-                            failed.append({"path": str(undo.media_path), "detail": str(exc)})
-                            retry.append(record)
+                for record, undo in pending:
+                    try:
+                        (restored if restore_caption(undo, change=change) else changed).append(
+                            str(undo.media_path)
+                        )
+                    except (OSError, MediaBusyError) as exc:
+                        failed.append({"path": str(undo.media_path), "detail": str(exc)})
+                        retry.append(record)
             break
         except MediaBusyError as exc:
             busy_key = os.path.normcase(os.path.abspath(exc.path))

@@ -34,13 +34,14 @@ from dataforge.modules.captions.backup_dir import (
 )
 from dataforge.modules.captions.batch import (
     caption_result,
-    caption_run_context,
+    caption_undo_journal,
     caption_verdict,
 )
 from dataforge.modules.captions.files import (
     CAPTION_READ_ERROR,
     NO_CAPTION_FILE,
     CaptionConflictError,
+    CaptionJournal,
     CaptionRead,
     caption_from_sidecar,
     caption_path_for,
@@ -178,6 +179,7 @@ def run_restore_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> dict[str, object]:
     validate_restore_captions_folder(folder)
 
@@ -200,6 +202,7 @@ def run_restore_captions_job(
                 folder / sidecar.name,
                 sidecar.read_bytes(),
                 remove_shadowing=remove_shadowing,
+                journal=journal,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -385,13 +388,13 @@ def _run_restore_captions(
     _settings: RestoreCaptionsJobSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, undo=True):
-        raw = run_restore_captions_job(
-            scope.folder,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-        )
+    raw = run_restore_captions_job(
+        scope.folder,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        journal=caption_undo_journal(ctx),
+    )
     return caption_result(raw)
 
 

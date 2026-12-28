@@ -12,7 +12,7 @@ from dataforge.app.catalog import OperationCatalog, get_default_catalog
 from dataforge.engine.manager import Job, job_manager
 from dataforge.engine.store import get_job as get_job_from_store
 from dataforge.engine.store import save_job
-from dataforge.modules.captions.files import journal_caption_writes, restore_caption
+from dataforge.modules.captions.files import restore_caption
 from dataforge.modules.captions.operations.set_captions import run_set_captions_job
 from dataforge.platform.files.write import write_bytes_atomic
 from testing_fixtures import (
@@ -377,10 +377,10 @@ class JobUndoTests(unittest.TestCase):
             job_id = self._set_captions(root, "Replaced.")
             real_restore = restore_caption
 
-            def restore_unless_locked(undo):
+            def restore_unless_locked(undo, *, change=None):
                 if undo.media_path == locked:
                     raise PermissionError("The caption is in use")
-                return real_restore(undo)
+                return real_restore(undo, change=change)
 
             with patch("dataforge.modules.captions.undo.restore_caption", restore_unless_locked):
                 first = client.post(f"/api/jobs/{job_id}/undo").json()
@@ -457,13 +457,17 @@ class JobUndoTests(unittest.TestCase):
             from dataforge.modules.captions.undo import undo_record
 
             with (
-                journal_caption_writes(
-                    lambda undo: job_manager._journal_undo_record(job.id, undo_record(undo))
-                ),
                 patch("dataforge.assets.changes.write_bytes_atomic", die_on_the_second_write),
                 suppress(ProcessKilled),
             ):
-                run_set_captions_job(root, caption="Replaced.", overwrite=True)
+                run_set_captions_job(
+                    root,
+                    caption="Replaced.",
+                    overwrite=True,
+                    journal=lambda undo: job_manager._journal_undo_record(
+                        job.id, undo_record(undo)
+                    ),
+                )
             self.assertEqual(self._caption(first), "Replaced.")
 
             job_manager.initialize()

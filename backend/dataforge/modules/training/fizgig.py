@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any, Literal
@@ -17,6 +17,7 @@ from dataforge.modules.training.fizgig_client import (
     FIZGIG_LOSS_TIMEOUT_SECONDS,
     FizgigRefused,
     FizgigSession,
+    FizgigTokenStore,
     FizgigUnavailable,
 )
 from dataforge.modules.training.port import (
@@ -213,31 +214,14 @@ def _current_run(session: FizgigSession, name: str) -> _RunReport | None:
     return run if run.name == name and run.status is not None else None
 
 
-_families_lock = threading.Lock()
-_families_cache: tuple[str, dict[str, _Family]] | None = None
-
-
-def _families(session: FizgigSession) -> dict[str, _Family]:
-    global _families_cache
-    token = session.server_token
-    with _families_lock:
-        if _families_cache is not None and _families_cache[0] == token:
-            return _families_cache[1]
-
-    try:
-        schema = session.get_json(SCHEMA_PATH)
-    except FizgigUnavailable, FizgigRefused:
-        return {}
-    families = {
+def _parse_families(schema: dict[str, Any]) -> dict[str, _Family]:
+    return {
         _text(family, "key"): _Family(
             label=_text(family, "display_name"), takes_requests=family.get("no_pause") is not True
         )
         for family in _dicts(schema.get("families"))
         if _text(family, "key")
     }
-    with _families_lock:
-        _families_cache = (token, families)
-    return families
 
 
 def _model_label(families: Mapping[str, _Family], key: str) -> str | None:
@@ -361,7 +345,11 @@ def _stop_run(session: FizgigSession, job_id: str) -> None:
     raise ExternalJobStopError(STOP_TIMEOUT_MESSAGE)
 
 
-def _stop(session: FizgigSession, job_id: str) -> str:
+def _stop(
+    session: FizgigSession,
+    job_id: str,
+    families: Callable[[FizgigSession], dict[str, _Family]],
+) -> str:
     run = _read_run(session)
 
     if job_id.startswith(_QUEUE_ID_PREFIX):
@@ -374,7 +362,7 @@ def _stop(session: FizgigSession, job_id: str) -> str:
     if run.status is None or run.job_id != job_id:
         raise ExternalJobStopError(GONE_MESSAGE)
 
-    if run.state == "paused" or not run.saves_on_stop(_families(session)):
+    if run.state == "paused" or not run.saves_on_stop(families(session)):
         _stop_run(session, job_id)
         return "Job stopped."
 
@@ -457,12 +445,32 @@ def latest_samples(
 class FizgigTrainer:
     provider: Literal["fizgig"] = "fizgig"
 
+    def __init__(self, *, tokens: FizgigTokenStore | None = None) -> None:
+        self.tokens = tokens if tokens is not None else FizgigTokenStore()
+        self._families_lock = threading.Lock()
+        self._families_cache: tuple[str, dict[str, _Family]] | None = None
+
+    def _families(self, session: FizgigSession) -> dict[str, _Family]:
+        token = session.server_token
+        with self._families_lock:
+            if self._families_cache is not None and self._families_cache[0] == token:
+                return self._families_cache[1]
+
+        try:
+            schema = session.get_json(SCHEMA_PATH)
+        except FizgigUnavailable, FizgigRefused:
+            return {}
+        families = _parse_families(schema)
+        with self._families_lock:
+            self._families_cache = (token, families)
+        return families
+
     def fetch_active_jobs(self) -> TrainerSnapshot:
         try:
-            with FizgigSession() as session:
+            with FizgigSession(tokens=self.tokens) as session:
                 run = _read_run(session)
                 listed = run.status is not None or bool(run.queue)
-                families = _families(session) if listed else {}
+                families = self._families(session) if listed else {}
         except FizgigUnavailable, FizgigRefused:
             return TrainerSnapshot("fizgig", available=False)
 
@@ -471,8 +479,8 @@ class FizgigTrainer:
 
     def stop_job(self, job_id: str) -> ExternalJobStopResponse:
         try:
-            with FizgigSession(FIZGIG_CONTROL_TIMEOUT_SECONDS) as session:
-                message = _stop(session, job_id)
+            with FizgigSession(FIZGIG_CONTROL_TIMEOUT_SECONDS, tokens=self.tokens) as session:
+                message = _stop(session, job_id, self._families)
         except (FizgigUnavailable, FizgigRefused) as error:
             raise ExternalJobStopError(str(error)) from error
         return ExternalJobStopResponse(success=True, message=message)
@@ -480,7 +488,7 @@ class FizgigTrainer:
     def list_samples(self, name: str) -> TrainingSamplesResponse:
         """Only the current run's: a queued or finished run of the same name shows none."""
         try:
-            with FizgigSession() as session:
+            with FizgigSession(tokens=self.tokens) as session:
                 run = _current_run(session, name)
                 if run is None or not run.output_dir or is_unc_path(run.output_dir):
                     return TrainingSamplesResponse(unit="epoch", available=True)
@@ -493,7 +501,7 @@ class FizgigTrainer:
     def loss_history(self, name: str) -> TrainingLossResponse:
         """Only the current run's, as its samples are."""
         try:
-            with FizgigSession(FIZGIG_LOSS_TIMEOUT_SECONDS) as session:
+            with FizgigSession(FIZGIG_LOSS_TIMEOUT_SECONDS, tokens=self.tokens) as session:
                 if _current_run(session, name) is None:
                     return TrainingLossResponse(available=True)
                 graph = session.get_json(LOSS_PATH, live="1")

@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 import httpx
 
 from dataforge.app.wire import ServiceProbeRequest, ServiceProbeResponse
-from dataforge.modules.training.fizgig_client import FizgigUnavailable, probe_fizgig
+from dataforge.modules.training.fizgig_client import (
+    FizgigTokenStore,
+    FizgigUnavailable,
+    probe_fizgig,
+)
 from dataforge.platform.settings import effective_settings, url_origin, validate_url
 
 PROBE_TIMEOUT_SECONDS = 5.0
@@ -49,13 +54,21 @@ def _read_bounded(response: httpx.Response, limit: int) -> bytes:
     return b"".join(chunks)
 
 
-def probe_service(request: ServiceProbeRequest) -> ServiceProbeResponse:
+def probe_service(
+    request: ServiceProbeRequest,
+    *,
+    fizgig_tokens: FizgigTokenStore | None = None,
+    probe_fizgig_fn: Callable[[str], None] | None = None,
+) -> ServiceProbeResponse:
     """Raises ``ValueError`` for an unusable URL. Details never repeat the key."""
     base_url = validate_url(request.base_url)
     if request.service == "fizgig":
         # Fizgig's API wants the token its page carries, so it has its own client.
         try:
-            probe_fizgig(base_url)
+            if probe_fizgig_fn is not None:
+                probe_fizgig_fn(base_url)
+            else:
+                probe_fizgig(base_url, tokens=fizgig_tokens)
         except FizgigUnavailable as error:
             return _unreachable(str(error))
         return ServiceProbeResponse(reachable=True)

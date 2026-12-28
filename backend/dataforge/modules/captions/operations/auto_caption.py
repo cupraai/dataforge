@@ -27,6 +27,7 @@ from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
     caption_run_context,
+    caption_undo_journal,
     caption_verdict,
     run_caption_job,
     vision_plan_problem,
@@ -36,6 +37,7 @@ from dataforge.modules.captions.files import (
     NO_CAPTION_FILE,
     NO_CAPTION_STATUS,
     CaptionConflictError,
+    CaptionJournal,
     CaptionTarget,
     ReferenceCaption,
     caption_targets,
@@ -552,6 +554,7 @@ def _caption_outcome(
     *,
     reference: ReferenceCaption,
     caption_format: CaptionFormat = "text",
+    journal: CaptionJournal | None = None,
 ) -> FileOutcome:
     """``clean_text`` is the caption as written, JSON and all for an Ideogram caption."""
     if status == "cancelled":
@@ -569,6 +572,7 @@ def _caption_outcome(
                 base_revision=reference.revision,
                 trailing_newline=False,
                 new_extension=".json" if ideogram else ".txt",
+                journal=journal,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -594,6 +598,7 @@ def run_auto_caption_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> dict[str, object]:
     ideogram = caption_format == "ideogram"
     # An Ideogram 4 run captions images alone, so there is no audio to send.
@@ -630,6 +635,7 @@ def run_auto_caption_job(
                 should_cancel,
                 reference=reference,
                 caption_format=caption_format,
+                journal=journal,
             )
             if not audio_missing or outcome.status == "cancelled":
                 return outcome
@@ -777,7 +783,7 @@ def _run_auto_caption(
     settings: AutoCaptionJobSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, undo=True, thinking=True):
+    with caption_run_context(ctx, thinking=True):
         raw = run_auto_caption_job(
             scope.folder,
             thinking=settings.thinking,
@@ -787,6 +793,7 @@ def _run_auto_caption(
             on_progress=ctx.on_progress,
             should_cancel=ctx.should_cancel,
             selected_paths=scope.files,
+            journal=caption_undo_journal(ctx),
         )
     return caption_result(raw)
 

@@ -33,6 +33,7 @@ from PIL import Image
 
 from dataforge.app import operation_settings as automation_settings
 from dataforge.app.api._test_client import client
+from dataforge.app.context import get_default_context
 from dataforge.engine.manager import job_manager
 from dataforge.engine.notifications_store import (
     clear_notifications_for_tests,
@@ -46,7 +47,6 @@ from dataforge.modules.editing.fill.workflow import FILL_TEMPLATES, load_fill_te
 from dataforge.modules.editing.operations.watermark import watermark_image_path
 from dataforge.modules.generation import loras as comfy_loras
 from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
-from dataforge.modules.training.feed import reset_external_jobs_for_tests
 from dataforge.modules.training.wire import (
     ExternalJobResponse,
     ExternalJobStopResponse,
@@ -885,7 +885,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             events.clear_subscribers_for_tests()
             folder_watch.clear_watches_for_tests()
             clear_snapshots_for_tests()
-            reset_external_jobs_for_tests()
+            get_default_context().training.reset_snapshot()
             job_manager.clear_direct_runs()
 
             stack.enter_context(
@@ -921,7 +921,13 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
             )
             stack.enter_context(patch("dataforge.app.api.folders.open_folder_in_file_manager"))
             stack.enter_context(patch("dataforge.app.api.media_files.open_file_in_default_viewer"))
-            stack.enter_context(trainers_replaced(ai_toolkit_trainer, fizgig_trainer))
+            stack.enter_context(
+                trainers_replaced(
+                    ai_toolkit_trainer,
+                    fizgig_trainer,
+                    service=get_default_context().training,
+                )
+            )
 
             try:
                 yield {
@@ -939,7 +945,7 @@ def _isolated_golden_environment() -> Generator[dict[str, Path]]:
                 events.clear_subscribers_for_tests()
                 folder_watch.clear_watches_for_tests()
                 clear_snapshots_for_tests()
-                reset_external_jobs_for_tests()
+                get_default_context().training.reset_snapshot()
                 job_manager.clear_direct_runs()
                 close_all_connections()
         # Re-initialize the default test DB for any test running after this one.

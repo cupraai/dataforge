@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import httpx
 
-from dataforge.modules.training.fizgig_client import FizgigSession, forget_fizgig_tokens_for_tests
+from dataforge.modules.training.fizgig_client import FizgigSession, FizgigTokenStore
 
 BASE_URL = "http://127.0.0.1:8081"
 
@@ -89,11 +89,13 @@ class FakeFizgig:
 def serving(
     fake: FakeFizgig, module: str = "dataforge.modules.training.fizgig"
 ) -> Generator[FakeFizgig]:
-    """Points ``module``'s sessions at ``fake``, with a token cache of their own."""
-    forget_fizgig_tokens_for_tests()
-    session = partial(FizgigSession, base_url=BASE_URL, transport=httpx.MockTransport(fake.handler))
+    """Points ``module``'s sessions at ``fake``, with a token store of their own."""
+    tokens = FizgigTokenStore()
+    session = partial(
+        FizgigSession, base_url=BASE_URL, tokens=tokens, transport=httpx.MockTransport(fake.handler)
+    )
     try:
         with patch(f"{module}.FizgigSession", session):
             yield fake
     finally:
-        forget_fizgig_tokens_for_tests()
+        tokens.clear()

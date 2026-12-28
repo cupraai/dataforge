@@ -62,7 +62,7 @@ def probe_settings_service(
     context: AppContext = Depends(get_context),
 ) -> ServiceProbeResponse:
     try:
-        result = probe_service(body)
+        result = probe_service(body, probe_fizgig_fn=context.training.probe_fizgig)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=f"URL {error}.") from error
     _record_probe_result(context, body, reachable=result.reachable)

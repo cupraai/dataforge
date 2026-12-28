@@ -4,9 +4,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Callable, Generator, Iterable
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -367,29 +365,6 @@ class CaptionUndo(NamedTuple):
 #: Takes each undoable write's record before the write lands, so a crash cannot outrun it.
 type CaptionJournal = Callable[[CaptionUndo], None]
 
-_journal: ContextVar[CaptionJournal | None] = ContextVar("caption_journal", default=None)
-_active_undo_change: ContextVar[FileChange | None] = ContextVar("caption_undo_change", default=None)
-
-
-@contextmanager
-def journal_caption_writes(journal: CaptionJournal) -> Generator[None]:
-    """Undoable writes made inside, on this thread, are recorded through ``journal`` first."""
-    token = _journal.set(journal)
-    try:
-        yield
-    finally:
-        _journal.reset(token)
-
-
-@contextmanager
-def batch_caption_undo_change(change: FileChange) -> Generator[None]:
-    """Share one :class:`FileChange` across a multi-file caption undo batch on this thread."""
-    token = _active_undo_change.set(change)
-    try:
-        yield
-    finally:
-        _active_undo_change.reset(token)
-
 
 def _validate_caption_replace(
     media_path: Path,
@@ -476,8 +451,9 @@ def save_caption_undoably(
     trailing_newline: bool = True,
     new_extension: CaptionSidecarExtension = CAPTION_SIDECAR_EXTENSIONS[0],
     before_write: Callable[[Path], None] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> CaptionUndo:
-    """:func:`save_caption` for jobs; inside :func:`journal_caption_writes` it is journaled."""
+    """:func:`save_caption` for jobs; when ``journal`` is given it is recorded first."""
     with current_changes().begin(
         caption_claim_paths(media_path),
         "caption",
@@ -490,7 +466,7 @@ def save_caption_undoably(
             caption_path,
             encode_caption_bytes(text, trailing_newline=trailing_newline),
             base_revision=base_revision,
-            journal=_journal.get(),
+            journal=journal,
             change=change,
             before_write=before_write,
         )
@@ -502,6 +478,7 @@ def put_back_caption_bytes(
     data: bytes,
     *,
     remove_shadowing: bool = False,
+    journal: CaptionJournal | None = None,
 ) -> CaptionUndo:
     """Write ``data`` over whatever ``caption_path`` holds, undoably, as a restore does."""
     with current_changes().begin(
@@ -511,7 +488,6 @@ def put_back_caption_bytes(
         direction="replace",
     ) as change:
         current = read_caption_file(caption_path)
-        journal = _journal.get()
         previous = _validate_caption_replace(
             media_path, caption_path, base_revision=current.revision
         )
@@ -557,22 +533,21 @@ def _apply_caption_restore(undo: CaptionUndo, change: FileChange) -> bool:
     return True
 
 
-def restore_caption(undo: CaptionUndo) -> bool:
+def restore_caption(undo: CaptionUndo, *, change: FileChange | None = None) -> bool:
     """Put back what a job replaced; ``False`` when the caption changed since.
 
     A write the job never got to leaves the caption as it was, which counts as restored.
     """
-    active_change = _active_undo_change.get()
-    if active_change is not None:
-        return _apply_caption_restore(undo, active_change)
+    if change is not None:
+        return _apply_caption_restore(undo, change)
     caption_path = undo.caption_path
     with current_changes().begin(
         caption_claim_paths(undo.media_path, caption_path),
         "caption",
         wait_s=CAPTION_CLAIM_WAIT_SECONDS,
         direction="replace",
-    ) as change:
-        return _apply_caption_restore(undo, change)
+    ) as owned_change:
+        return _apply_caption_restore(undo, owned_change)
 
 
 def issue_file_path(media_path: Path) -> Path:

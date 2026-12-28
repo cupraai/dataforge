@@ -7,7 +7,7 @@ import httpx
 
 from dataforge.app.service_probe import probe_service
 from dataforge.app.wire import ServiceProbeRequest
-from dataforge.modules.training.fizgig_client import forget_fizgig_tokens_for_tests
+from dataforge.modules.training.fizgig_client import FizgigTokenStore
 from dataforge.platform.settings import update_app_settings
 from dataforge.platform.wire import AppSettingsUpdate
 from testing_fixtures import forget_saved_settings, isolate_test_database
@@ -40,9 +40,12 @@ def serving_fizgig(handler):
 
 
 class ProbeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fizgig_tokens = FizgigTokenStore()
+
     def tearDown(self) -> None:
         forget_saved_settings()
-        forget_fizgig_tokens_for_tests()
+        self.fizgig_tokens.clear()
 
     def test_the_vision_server_lists_its_models(self) -> None:
         seen: list[httpx.Request] = []
@@ -149,10 +152,10 @@ class ProbeTests(unittest.TestCase):
 
         request = ServiceProbeRequest(service="fizgig", base_url="http://127.0.0.1:8081")
         with serving_fizgig(fizgig):
-            self.assertTrue(probe_service(request).reachable)
-        forget_fizgig_tokens_for_tests()
+            self.assertTrue(probe_service(request, fizgig_tokens=self.fizgig_tokens).reachable)
+        self.fizgig_tokens.clear()
         with serving_fizgig(another_app):
-            result = probe_service(request)
+            result = probe_service(request, fizgig_tokens=self.fizgig_tokens)
 
         self.assertFalse(result.reachable)
         self.assertEqual(result.detail, "Not a Fizgig server")

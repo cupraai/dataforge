@@ -11,39 +11,39 @@ from dataforge.modules.training.fizgig_client import (
     PASSWORD_PROTECTED_MESSAGE,
     FizgigRefused,
     FizgigSession,
+    FizgigTokenStore,
     FizgigUnavailable,
-    forget_fizgig_tokens_for_tests,
 )
 
 
-def _session(handler) -> FizgigSession:
-    return FizgigSession(base_url=BASE_URL, transport=httpx.MockTransport(handler))
+def _session(handler, tokens: FizgigTokenStore | None = None) -> FizgigSession:
+    return FizgigSession(base_url=BASE_URL, tokens=tokens, transport=httpx.MockTransport(handler))
 
 
 class FizgigSessionTests(unittest.TestCase):
     def setUp(self) -> None:
-        forget_fizgig_tokens_for_tests()
+        self.tokens = FizgigTokenStore()
 
     def tearDown(self) -> None:
-        forget_fizgig_tokens_for_tests()
+        self.tokens.clear()
 
     def test_reads_the_token_from_the_page_once(self) -> None:
         fake = FakeFizgig()
 
-        with _session(fake.handler) as session:
+        with _session(fake.handler, self.tokens) as session:
             session.get_json("/api/run")
-        with _session(fake.handler) as session:
+        with _session(fake.handler, self.tokens) as session:
             session.get_json("/api/run")
 
         self.assertEqual(fake.page_reads, 1)
 
     def test_a_restarted_fizgig_is_asked_for_its_new_token_once(self) -> None:
         fake = FakeFizgig()
-        with _session(fake.handler) as session:
+        with _session(fake.handler, self.tokens) as session:
             session.get_json("/api/run")
 
         fake.token = "token-2"
-        with _session(fake.handler) as session:
+        with _session(fake.handler, self.tokens) as session:
             self.assertEqual(session.get_json("/api/run")["state"], "idle")
 
         self.assertEqual(fake.page_reads, 2)

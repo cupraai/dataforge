@@ -35,8 +35,25 @@ PASSWORD_PROTECTED_MESSAGE = "Fizgig asks for a password; DataForge works with i
 LOCAL_ONLY_MESSAGE = "Fizgig only answers addresses on this computer"
 NOT_FIZGIG_MESSAGE = "Not a Fizgig server"
 
-_tokens: dict[str, str] = {}
-_tokens_lock = threading.Lock()
+
+class FizgigTokenStore:
+    """Thread-safe cache mapping Fizgig base URLs to their current session token."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tokens: dict[str, str] = {}
+
+    def get(self, base_url: str) -> str | None:
+        with self._lock:
+            return self._tokens.get(base_url)
+
+    def set(self, base_url: str, token: str) -> None:
+        with self._lock:
+            self._tokens[base_url] = token
+
+    def clear(self) -> None:
+        with self._lock:
+            self._tokens.clear()
 
 
 class FizgigUnavailable(Exception):
@@ -90,10 +107,12 @@ class FizgigSession:
         *,
         base_url: str | None = None,
         transport: httpx.BaseTransport | None = None,
+        tokens: FizgigTokenStore | None = None,
     ) -> None:
         self.base_url = base_url or effective_settings().fizgig_base_url
         if not is_local_url(self.base_url):
             raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
+        self._tokens = tokens if tokens is not None else FizgigTokenStore()
         self._client = httpx.Client(base_url=self.base_url, timeout=timeout, transport=transport)
 
     def __enter__(self) -> FizgigSession:
@@ -133,14 +152,12 @@ class FizgigSession:
 
     def _token(self, *, refresh: bool) -> str:
         if not refresh:
-            with _tokens_lock:
-                cached = _tokens.get(self.base_url)
+            cached = self._tokens.get(self.base_url)
             if cached is not None:
                 return cached
 
         token = self._read_token()
-        with _tokens_lock:
-            _tokens[self.base_url] = token
+        self._tokens.set(self.base_url, token)
         return token
 
     def _read_token(self) -> str:
@@ -158,14 +175,14 @@ class FizgigSession:
         return match.group(1)
 
 
-def probe_fizgig(base_url: str, *, transport: httpx.BaseTransport | None = None) -> None:
+def probe_fizgig(
+    base_url: str,
+    *,
+    tokens: FizgigTokenStore | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
     """Raises ``FizgigUnavailable`` with what is wrong, before the address is saved."""
     if not is_local_url(base_url):
         raise FizgigUnavailable(LOCAL_ONLY_MESSAGE)
-    with FizgigSession(base_url=base_url, transport=transport) as session:
+    with FizgigSession(base_url=base_url, tokens=tokens, transport=transport) as session:
         session.get_json("/api/run")
-
-
-def forget_fizgig_tokens_for_tests() -> None:
-    with _tokens_lock:
-        _tokens.clear()

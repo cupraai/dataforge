@@ -21,10 +21,10 @@ from dataforge.engine.operation import (
 from dataforge.engine.outcome import OutcomeRules, finished_cleanly, warning_message
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel, run_media_job
 from dataforge.modules.captions.files import (
+    CaptionJournal,
     CaptionTarget,
     CaptionUndo,
     caption_targets,
-    journal_caption_writes,
 )
 from dataforge.modules.captions.operation_settings import SETTINGS_STORES
 from dataforge.modules.captions.undo import undo_record
@@ -129,18 +129,19 @@ def caption_memory[S: BaseModel, M: BaseModel](
     )
 
 
-@contextmanager
-def caption_run_context(
-    ctx: RunContext, *, undo: bool = False, thinking: bool = False
-) -> Generator[None]:
-    """Wire ``ctx.undo_journal`` and ``ctx.thinking_recorder`` for one native caption run."""
+def caption_undo_journal(ctx: RunContext) -> CaptionJournal:
+    """Adapt ``ctx.undo_journal`` into a :data:`CaptionJournal` callback."""
 
     def record_undo(item: CaptionUndo) -> None:
         ctx.undo_journal(undo_record(item))
 
+    return record_undo
+
+
+@contextmanager
+def caption_run_context(ctx: RunContext, *, thinking: bool = False) -> Generator[None]:
+    """Wire ``ctx.thinking_recorder`` for one native caption run."""
     with ExitStack() as stack:
-        if undo:
-            stack.enter_context(journal_caption_writes(record_undo))
         if thinking:
             stack.enter_context(observe_thinking(ctx.thinking_recorder))
         yield

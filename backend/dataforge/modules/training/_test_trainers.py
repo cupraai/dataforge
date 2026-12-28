@@ -6,8 +6,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
+from dataforge.modules.training.feed import TrainingService
 from dataforge.modules.training.port import TrainerSnapshot
-from dataforge.modules.training.trainers import TRAINERS
 from dataforge.modules.training.wire import ExternalJobResponse, ExternalTrainer
 
 
@@ -26,6 +26,8 @@ def fake_trainer(
 
 
 @contextmanager
-def trainers_replaced(*trainers: Mock) -> Generator[None]:
-    with patch.dict(TRAINERS, {trainer.provider: trainer for trainer in trainers}, clear=True):
+def trainers_replaced(*trainers: Mock, service: TrainingService) -> Generator[None]:
+    with patch.dict(
+        service.trainers, {trainer.provider: trainer for trainer in trainers}, clear=True
+    ):
         yield
