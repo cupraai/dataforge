@@ -988,67 +988,67 @@ class BatchRenameOperationTests(unittest.TestCase):
         self.assertIsNotNone(op.prepare)
         self.assertIsNotNone(op.memory)
 
-        with TempMediaFolder() as root:
-            db = create_test_db(root / "op_changes.db")
-            self.addCleanup(db.close_all_connections)
-            changes = create_test_changes(db=db, claims=ClaimRegistry())
+        root = self.enterContext(TempMediaFolder())
+        db = create_test_db(root / "op_changes.db")
+        self.addCleanup(db.close_all_connections)
+        changes = create_test_changes(db=db, claims=ClaimRegistry())
 
-            dataset = root / "dataset"
-            dataset.mkdir()
-            first = write_media(dataset, "alpha.png")
-            second = write_media(dataset, "beta.png")
-            write_txt_caption(first, "First caption.")
-            now = time.time()
-            os.utime(first, (now - 20, now - 20))
-            os.utime(second, (now - 10, now - 10))
+        dataset = root / "dataset"
+        dataset.mkdir()
+        first = write_media(dataset, "alpha.png")
+        second = write_media(dataset, "beta.png")
+        write_txt_caption(first, "First caption.")
+        now = time.time()
+        os.utime(first, (now - 20, now - 20))
+        os.utime(second, (now - 10, now - 10))
 
-            progress: list[tuple[int, int]] = []
-            ctx = RunContext(
-                run_id="run-rename-1",
-                changes=changes,
-                compute=None,
-                settings=get_test_context().settings.effective(),
-                should_cancel=lambda: False,
-                on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
-                slot=lambda _r: nullcontext(),
-                undo_journal=lambda _rec: None,
-                thinking_recorder=lambda _t: None,
-            )
-            scope = Scope(folder=dataset)
-            settings = BatchRenameJobSettings(stem="shot", start_number=5)
+        progress: list[tuple[int, int]] = []
+        ctx = RunContext(
+            run_id="run-rename-1",
+            changes=changes,
+            compute=None,
+            settings=get_test_context().settings.effective(),
+            should_cancel=lambda: False,
+            on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
+            slot=lambda _r: nullcontext(),
+            undo_journal=lambda _rec: None,
+            thinking_recorder=lambda _t: None,
+        )
+        scope = Scope(folder=dataset)
+        settings = BatchRenameJobSettings(stem="shot", start_number=5)
 
-            assert op.prepare is not None
-            prepared = op.prepare(ctx, scope, settings)
-            result = op.run(ctx, scope, settings, prepared)
+        assert op.prepare is not None
+        prepared = op.prepare(ctx, scope, settings)
+        result = op.run(ctx, scope, settings, prepared)
 
-            self.assertEqual(result.total, 2)
-            self.assertEqual(result.processed, 2)
-            self.assertEqual(result.stats["success"], 2)
-            self.assertTrue((dataset / "shot_005.png").is_file())
-            self.assertTrue((dataset / "shot_006.png").is_file())
-            self.assertEqual(
-                (dataset / "shot_005.txt").read_text(encoding="utf-8").strip(), "First caption."
-            )
-            self.assertEqual(changes.list_rows(), [])
-            self.assertTrue(progress)
+        self.assertEqual(result.total, 2)
+        self.assertEqual(result.processed, 2)
+        self.assertEqual(result.stats["success"], 2)
+        self.assertTrue((dataset / "shot_005.png").is_file())
+        self.assertTrue((dataset / "shot_006.png").is_file())
+        self.assertEqual(
+            (dataset / "shot_005.txt").read_text(encoding="utf-8").strip(), "First caption."
+        )
+        self.assertEqual(changes.list_rows(), [])
+        self.assertTrue(progress)
 
-            ok = op.verdict(result.stats, False)
-            self.assertEqual(ok.status, "completed")
-            self.assertTrue(ok.lets_next_start)
+        ok = op.verdict(result.stats, False)
+        self.assertEqual(ok.status, "completed")
+        self.assertTrue(ok.lets_next_start)
 
-            busy = op.verdict({"total": 2, "success": 1, "busy": 1}, False)
-            self.assertEqual(busy.status, "completed")
-            self.assertFalse(busy.lets_next_start)
+        busy = op.verdict({"total": 2, "success": 1, "busy": 1}, False)
+        self.assertEqual(busy.status, "completed")
+        self.assertFalse(busy.lets_next_start)
 
-            failed = op.verdict({"total": 2, "success": 0, "rename_error": 1}, False)
-            self.assertEqual(failed.status, "failed")
-            self.assertIsNotNone(failed.error)
-            self.assertFalse(failed.lets_next_start)
+        failed = op.verdict({"total": 2, "success": 0, "rename_error": 1}, False)
+        self.assertEqual(failed.status, "failed")
+        self.assertIsNotNone(failed.error)
+        self.assertFalse(failed.lets_next_start)
 
-            assert op.memory is not None
-            folder_key = str(dataset)
-            op.memory.save(db, folder_key, settings)
-            loaded = op.memory.load(db, folder_key)
-            self.assertEqual(loaded, settings)
-            assert op.memory.folder_keys is not None
-            self.assertIn(folder_key, op.memory.folder_keys(db))
+        assert op.memory is not None
+        folder_key = str(dataset)
+        op.memory.save(db, folder_key, settings)
+        loaded = op.memory.load(db, folder_key)
+        self.assertEqual(loaded, settings)
+        assert op.memory.folder_keys is not None
+        self.assertIn(folder_key, op.memory.folder_keys(db))

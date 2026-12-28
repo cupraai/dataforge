@@ -131,9 +131,9 @@ def start_operation(
 
     validated = _validated_settings(op, body.settings)
     folder = resolve_folder(path)
-    folder_view = context.snapshots.folder_view(folder)
+    folder_view = context.snapshots.folder_view(folder) if body.paths is not None else None
     try:
-        selected_paths = folder_view.resolve_paths(body.paths)
+        selected_paths = folder_view.resolve_paths(body.paths) if folder_view is not None else None
         scope = Scope(folder=folder, files=selected_paths, requested=body.paths)
         run = context.engine.start(op.id, scope, validated)
     except ValueError as exc:

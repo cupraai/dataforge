@@ -80,6 +80,7 @@ def edit_video(
 
 @router.post("/media/video-edit/auto", response_model=AutoAdjustResponse)
 def auto_adjust_video(
+    context: ContextDep,
     path: str = Query(..., description="Absolute path to a video file"),
     body: VideoEditSpec = ...,
 ) -> AutoAdjustResponse:
@@ -94,6 +95,7 @@ def auto_adjust_video(
             start=body.trim_start,
             end=body.trim_end,
             duration=probe_source(source).seconds,
+            pool=context.compute,
         )
         return AutoAdjustResponse(suggestion=suggestion)
     except (ValueError, OSError) as exc:

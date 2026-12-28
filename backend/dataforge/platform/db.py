@@ -26,8 +26,9 @@ class Database:
 
     def __init__(self, path: Path | None = None) -> None:
         self._path = path
-        self._connections: list[sqlite3.Connection] = []
+        self._connections: dict[int, sqlite3.Connection] = {}
         self._connections_lock = threading.Lock()
+        self._local = threading.local()
         self._tables: dict[str, TableInitializer] = {}
         self._tables_lock = threading.Lock()
         self._prefs_lock = threading.Lock()
@@ -48,11 +49,46 @@ class Database:
 
     def close_all_connections(self) -> None:
         with self._connections_lock:
-            open_connections = list(self._connections)
+            open_connections = list(self._connections.values())
             self._connections.clear()
 
         for conn in open_connections:
             conn.close()
+
+    def _thread_connection(self, db_path: Path) -> sqlite3.Connection:
+        tid = threading.get_ident()
+        cached_conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        cached_path: Path | None = getattr(self._local, "path", None)
+        if cached_conn is not None and cached_path == db_path:
+            with self._connections_lock:
+                if self._connections.get(tid) is cached_conn:
+                    return cached_conn
+
+        stale: sqlite3.Connection | None = None
+        if cached_conn is not None:
+            with self._connections_lock:
+                if self._connections.get(tid) is cached_conn:
+                    stale = self._connections.pop(tid)
+        if stale is not None:
+            stale.close()
+
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        # Allow close_all_connections() to close idle worker-thread connections during teardown;
+        # each active thread still uses only its own thread-local connection.
+        conn = sqlite3.connect(db_path, check_same_thread=False)
+        # Per-connection, unlike journal_mode.
+        conn.execute("PRAGMA synchronous=NORMAL")
+        replaced: sqlite3.Connection | None = None
+        with self._connections_lock:
+            existing = self._connections.get(tid)
+            if existing is not None and existing is not conn:
+                replaced = existing
+            self._connections[tid] = conn
+        if replaced is not None:
+            replaced.close()
+        self._local.conn = conn
+        self._local.path = db_path
+        return conn
 
     @contextmanager
     def get_connection(self) -> Generator[sqlite3.Connection]:
@@ -63,19 +99,17 @@ class Database:
                 "testing_fixtures.isolate_test_database() before importing app modules"
             )
         db_path = self.db_path()
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(db_path)
-        # Per-connection, unlike journal_mode.
-        conn.execute("PRAGMA synchronous=NORMAL")
-        with self._connections_lock:
-            self._connections.append(conn)
+        conn = self._thread_connection(db_path)
+        depth: int = getattr(self._local, "depth", 0)
+        self._local.depth = depth + 1
         try:
             yield conn
+        except BaseException:
+            if depth == 0 and conn.in_transaction:
+                conn.rollback()
+            raise
         finally:
-            with self._connections_lock:
-                if conn in self._connections:
-                    self._connections.remove(conn)
-            conn.close()
+            self._local.depth = depth
 
     def init_db(self) -> None:
         with self.get_connection() as conn:

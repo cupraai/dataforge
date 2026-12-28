@@ -62,10 +62,23 @@ _SELECT_JOB_SUMMARY = f"{_JOB_SUMMARY_COLUMNS}, {_UNDOABLE}"
 _DELETE_ORPHAN_UNDO = "DELETE FROM job_undo_records WHERE job_id NOT IN (SELECT id FROM jobs)"
 
 
+_REQUIRED_VERDICT_COLUMNS = ("warning", "lets_next_start")
+
+
 def init_jobs_table(db: Database) -> None:
     columns = ", ".join(f"{name} {definition}" for name, definition in _JOB_SCHEMA)
     with db.get_connection() as conn:
         conn.execute(f"CREATE TABLE IF NOT EXISTS jobs ({columns})")
+        existing = {str(row[1]) for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        missing = [col for col in _REQUIRED_VERDICT_COLUMNS if col not in existing]
+        if missing:
+            raise RuntimeError(
+                f"Existing jobs table is missing column(s): {', '.join(missing)}. "
+                "DataForge does not auto-migrate existing databases; back up your DB and run:\n"
+                "  ALTER TABLE jobs ADD COLUMN warning TEXT;\n"
+                "  ALTER TABLE jobs ADD COLUMN lets_next_start INTEGER NOT NULL DEFAULT 1;\n"
+                "  UPDATE jobs SET lets_next_start = 0 WHERE status != 'completed';"
+            )
         conn.execute(
             "CREATE TABLE IF NOT EXISTS job_undo_records"
             " (id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, record_json TEXT NOT NULL)"

@@ -1155,6 +1155,7 @@ class Changes:
         self._recover_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._active_ids: set[str] = set()
+        self._open_row_folders: dict[str, tuple[str, ...]] | None = None
         self._folder_locks: dict[str, threading.Lock] = {}
         self._active_recovery_threads: list[threading.Thread] = []
         self._in_settlement = threading.local()
@@ -1246,6 +1247,33 @@ class Changes:
             conn.executescript(_SCHEMA)
             conn.commit()
 
+    def _folder_strings_from_payload(
+        self, primary_folder: str, raw_payload: str
+    ) -> tuple[str, ...]:
+        try:
+            payload = json.loads(raw_payload)
+            raw_folders = payload.get("folders") or [primary_folder]
+        except ValueError:
+            raw_folders = [primary_folder]
+        return tuple(str(item) for item in raw_folders)
+
+    def _ensure_open_row_folders(self, *, force: bool = False) -> dict[str, tuple[str, ...]]:
+        with self._state_lock:
+            if not force and self._open_row_folders is not None:
+                return dict(self._open_row_folders)
+            loaded: dict[str, tuple[str, ...]] = {}
+            try:
+                with self._database().get_connection() as conn:
+                    rows = conn.execute(
+                        "SELECT id, folder, payload FROM file_changes WHERE status = 'open'"
+                    ).fetchall()
+            except Exception:
+                rows = []
+            for row_id, folder, payload in rows:
+                loaded[str(row_id)] = self._folder_strings_from_payload(str(folder), str(payload))
+            self._open_row_folders = loaded
+            return dict(loaded)
+
     def _insert_row(
         self,
         change_id: str,
@@ -1257,6 +1285,7 @@ class Changes:
         payload: dict[str, Any],
     ) -> None:
         now = _utc_now()
+        folder_strings = tuple(str(item) for item in (payload.get("folders") or [str(folder)]))
         with self._database().get_connection() as conn:
             conn.execute(
                 """
@@ -1278,19 +1307,31 @@ class Changes:
                 ),
             )
             conn.commit()
+        with self._state_lock:
+            if self._open_row_folders is not None:
+                self._open_row_folders[change_id] = folder_strings
 
     def _update_row(self, change_id: str, payload: dict[str, Any]) -> None:
+        raw_folders = payload.get("folders")
         with self._database().get_connection() as conn:
             conn.execute(
                 "UPDATE file_changes SET payload = ?, updated_at = ? WHERE id = ?",
                 (json.dumps(payload), _utc_now(), change_id),
             )
             conn.commit()
+        if raw_folders:
+            folder_strings = tuple(str(item) for item in raw_folders)
+            with self._state_lock:
+                if self._open_row_folders is not None and change_id in self._open_row_folders:
+                    self._open_row_folders[change_id] = folder_strings
 
     def _delete_row(self, change_id: str) -> None:
         with self._database().get_connection() as conn:
             conn.execute("DELETE FROM file_changes WHERE id = ?", (change_id,))
             conn.commit()
+        with self._state_lock:
+            if self._open_row_folders is not None:
+                self._open_row_folders.pop(change_id, None)
 
     def _mark_attention(self, change_id: str, warning: str, *, already_notified: bool) -> None:
         with self._database().get_connection() as conn:
@@ -1303,6 +1344,9 @@ class Changes:
                 (warning, _utc_now(), change_id),
             )
             conn.commit()
+        with self._state_lock:
+            if self._open_row_folders is not None:
+                self._open_row_folders.pop(change_id, None)
         if not already_notified:
             self._notify_warning(warning)
 
@@ -1391,7 +1435,6 @@ class Changes:
             self.settle_folder(folder)
 
         with self._claim_registry().claim(resolved_paths, activity, wait_s=wait_s):
-            self._ensure_table()
             volumes = {str(folder): self._volume_id(folder) or "unknown" for folder in folders}
             primary_folder = folders[0] if folders else Path(".")
             primary_volume = volumes.get(str(primary_folder), "unknown")
@@ -1528,6 +1571,14 @@ class Changes:
         if getattr(self._in_settlement, "active", False):
             return 0
         folder = resolve_path(folder)
+        folder_key = _norm_key(folder)
+        open_map = self._ensure_open_row_folders()
+        if not any(
+            os.path.normcase(os.path.normpath(item)) == folder_key
+            for keys in open_map.values()
+            for item in keys
+        ):
+            return 0
         active_ids = self._active_snapshot()
         crashed = [
             row for row in self._list_open_rows(folder=folder) if row["id"] not in active_ids
@@ -1543,6 +1594,7 @@ class Changes:
 
     def recover(self, *, wait: bool = False) -> list[threading.Thread]:
         """Recover all open ``file_changes`` rows with one worker thread per volume."""
+        self._ensure_open_row_folders(force=True)
         active_ids = self._active_snapshot()
         open_rows = [row for row in self._list_open_rows() if row["id"] not in active_ids]
         if not open_rows:
