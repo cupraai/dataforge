@@ -744,6 +744,12 @@ class SnapshotService:
                 self._snapshots.move_to_end(key)
             return snap
 
+    def _held(self, key: str, folder: Path) -> FolderSnapshot | None:
+        """The snapshot to build on; one under another letter case would mix path spellings."""
+        with self._lock:
+            held = self._snapshots.get(key)
+        return held if held is not None and str(held.folder) == str(folder) else None
+
     def _evict_locked(self) -> None:
         if len(self._snapshots) <= self._max_snapshots:
             return
@@ -843,9 +849,7 @@ class SnapshotService:
         folder = _spelled_as_on_disk(folder)
         key = os.path.normcase(str(folder))
         with self._folder_lock(key):
-            with self._lock:
-                prev = self._snapshots.get(key)
-
+            prev = self._held(key, folder)
             current_scan = scan_folder(folder) if scan is None else scan
             if current_scan is None:
                 with self._lock:
@@ -1006,9 +1010,7 @@ class SnapshotService:
         selected = [media for media in scan.media if media.name in names]
         if not selected:
             return []
-        key = _folder_key(scan.folder)
-        with self._lock:
-            prev = self._snapshots.get(key)
+        prev = self._held(_folder_key(scan.folder), scan.folder)
         prev_entries = None if prev is None else prev.entries
         entries, _added, _updated = self._build_entries(scan, selected, prev_entries)
         return [entry.item for entry in entries]

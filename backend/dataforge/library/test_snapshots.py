@@ -20,6 +20,7 @@ from dataforge.assets.constants import (
     STUDIO_PROJECT_SUFFIX,
     VIDEO_PROJECT_SUFFIX,
 )
+from dataforge.assets.scan import scan_folder
 from dataforge.assets.stars import set_star_times
 from dataforge.engine.folder_view import ScanFolderView
 from dataforge.engine.operation import Scope
@@ -191,6 +192,32 @@ class SnapshotDeltaAndHistoryTests(unittest.TestCase):
                 [item["file"]["path"] for item in delta.added],
                 [str(real / "beta.png"), str(real / "gamma.png")],
             )
+
+    def test_a_folder_renamed_in_letter_case_is_listed_anew(self) -> None:
+        """Items kept under the old spelling would show every later change as a second file."""
+        service = _new_service()
+        with TempMediaFolder() as root:
+            folder = root.resolve() / "harbor"
+            folder.mkdir()
+            write_media(folder, "alpha.png")
+            write_media(folder, "beta.png")
+            opened = service.refresh(folder)
+            assert opened is not None
+
+            renamed = folder.rename(folder.with_name("Harbor"))
+            scan = scan_folder(renamed)
+            assert scan is not None
+            [named] = service.items_named(scan, {"alpha.png"})
+            self.assertEqual(named["file"]["path"], str(renamed / "alpha.png"))
+
+            write_media(renamed, "beta.png", width=80)
+            relisted = service.refresh(renamed)
+            assert relisted is not None
+            self.assertEqual(
+                [item["file"]["path"] for item in relisted.items],
+                [str(renamed / "alpha.png"), str(renamed / "beta.png")],
+            )
+            self.assertIsNone(service.changes_since(renamed, opened.revision))
 
     def test_unknown_or_evicted_revision_requests_full_resync(self) -> None:
         service = _new_service(max_history=2)
