@@ -11,17 +11,16 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { usePaletteHost } from "@/app/commands/usePaletteHost";
 import { ActivityButton } from "@/app/components/ActivityButton";
 import { AppOverlays } from "@/app/components/AppOverlays";
 import { StatusBar } from "@/app/components/StatusBar";
 import { TopBar } from "@/app/components/TopBar";
 import { WorkspaceSidebar } from "@/app/components/WorkspaceSidebar";
-import { usePaletteHost } from "@/app/commands/usePaletteHost";
 import { useFolderAutomationHost } from "@/app/hooks/useFolderAutomationHost";
 import { useFolderShellDialogs } from "@/app/hooks/useFolderShellDialogs";
 import { useReviewEditReturn } from "@/app/hooks/useReviewEditReturn";
 import { useSidebarState } from "@/app/hooks/useSidebarState";
-import { computeReviewSummary } from "@/features/review/reviewSummary";
 import { ThumbnailProvider } from "@/entities/asset/thumbnails/ThumbnailProvider";
 import { useActivityPanelStore } from "@/entities/operation/activityPanelStore";
 import { useExternalJobs } from "@/entities/operation/externalJobsQuery";
@@ -37,6 +36,7 @@ import { useStarActions } from "@/features/files/useStarActions";
 import { GallerySelectionProvider } from "@/features/gallery/GallerySelectionContext";
 import { useGalleryCardActions } from "@/features/gallery/hooks/useGalleryCardActions";
 import { useGallerySelection } from "@/features/gallery/hooks/useGallerySelection";
+import { computeReviewSummary } from "@/features/review/reviewSummary";
 import { useSettingsDialogState } from "@/features/settings/useSettingsDialogState";
 import { openShortcutsDialog } from "@/features/shortcuts/openShortcutsDialog";
 import { STARRED_VIEW_KEY } from "@/shared/constants";
@@ -48,30 +48,18 @@ import { OverlayHost } from "@/shared/overlays/OverlayHost";
 import { useHasOpenOverlay } from "@/shared/overlays/overlayStore";
 import type { GalleryItem } from "@/shared/types";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
+import { InstructionsWorkspace } from "@/workspaces/instructions/InstructionsWorkspace";
+import { LibraryInspector } from "@/workspaces/library/LibraryInspector";
 import { LibraryWorkspace } from "@/workspaces/library/LibraryWorkspace";
 import { useGallerySelectionActions } from "@/workspaces/library/useGallerySelectionActions";
 import { useGallerySession } from "@/workspaces/library/useGallerySession";
 import { useLibraryFolder } from "@/workspaces/library/useLibraryFolder";
-import { FolderReviewView } from "@/workspaces/review/FolderReviewView";
+import { ReviewWorkspace } from "@/workspaces/review/ReviewWorkspace";
 import { useReviewActions } from "@/workspaces/review/useReviewActions";
+import { StatisticsWorkspace } from "@/workspaces/statistics/StatisticsWorkspace";
 import { useExportNotifications } from "@/workspaces/timeline/hooks/useExportNotifications";
 import { useVideoEditorRoute } from "@/workspaces/timeline/hooks/useVideoEditorRoute";
 
-const GalleryItemDialog = lazy(() =>
-  import("@/workspaces/library/GalleryItemDialog").then((module) => ({
-    default: module.GalleryItemDialog,
-  })),
-);
-const FolderStatisticsView = lazy(() =>
-  import("@/workspaces/statistics/FolderStatisticsView").then((module) => ({
-    default: module.FolderStatisticsView,
-  })),
-);
-const FolderInstructionsView = lazy(() =>
-  import("@/workspaces/instructions/FolderInstructionsView").then((module) => ({
-    default: module.FolderInstructionsView,
-  })),
-);
 const VideoEditorWorkspace = lazy(() =>
   import("@/workspaces/timeline/components/VideoEditorWorkspace").then((module) => ({
     default: module.VideoEditorWorkspace,
@@ -102,7 +90,6 @@ function SidebarHost(
 
 export function AppContent() {
   const { transitionRef, requestTransition } = useWorkspaceTransitions();
-  const mainRef = useRef<HTMLElement>(null);
   const sidebarToggleRef = useRef<(() => void) | null>(null);
   const openVideoEditorRef = useRef<(() => void) | null>(null);
   const toggleSidebar = useCallback(() => sidebarToggleRef.current?.(), []);
@@ -113,7 +100,17 @@ export function AppContent() {
   const narrowActivity = useMediaQuery("(max-width: 979px)");
 
   const lib = useLibraryFolder({ clearSelection: selection.clearSelection, requestTransition });
-  const { folder, folderNotFound, folderIsEmpty, starredView, items, loading } = lib;
+  const {
+    folder,
+    folderNotFound,
+    folderIsEmpty,
+    starredView,
+    items,
+    loading,
+    selectTab,
+    navigateTo,
+    showFolderUnderEditor,
+  } = lib;
 
   const gallery = useGallerySession({
     selection,
@@ -127,8 +124,9 @@ export function AppContent() {
     syncBaseline: lib.syncBaseline,
     requestTransition,
   });
-  const { query, openGalleryItem, itemDialog } = gallery;
+  const { query, openGalleryItem, closeGalleryItem, itemDialog } = gallery;
   const { onFocusViewChange } = itemDialog;
+  const { resetFilters, setSearchQuery, hasActiveSearch } = query;
 
   const activeSelectionPaths =
     selection.selectionMode && gallery.visibleSelectedCount > 0
@@ -147,7 +145,6 @@ export function AppContent() {
     onMoved: gallery.onGalleryItemsMoved,
     onCopied: gallery.onGalleryItemsCopied,
   });
-
   const folderDialogs = useFolderShellDialogs({
     folderPath: folder?.path,
     folderLabel: lib.folderLabel,
@@ -156,11 +153,11 @@ export function AppContent() {
     loading,
     hasFolder: Boolean(folder),
     refreshFolder: lib.refreshFolder,
-    navigateTo: lib.navigateTo,
+    navigateTo,
     syncBaseline: lib.syncBaseline,
   });
 
-  const isFiltered = query.hasActiveSearch || query.hasActiveFilters;
+  const isFiltered = hasActiveSearch || query.hasActiveFilters;
   const reviewSummary = useMemo(
     () =>
       computeReviewSummary(
@@ -180,11 +177,10 @@ export function AppContent() {
     issueCount: gallery.issueCount,
     selectedPaths: activeSelectionPaths,
     refreshFolder: lib.refreshFolder,
-    closeGalleryItem: gallery.closeGalleryItem,
-    selectTab: lib.selectTab,
+    closeGalleryItem,
+    selectTab,
     openFolderTab: lib.openFolderTab,
   });
-
   const { automation, autoCaptionSingle } = useFolderAutomationHost({
     folder,
     folderNotFound,
@@ -193,7 +189,7 @@ export function AppContent() {
     selectedPaths: activeSelectionPaths,
     folderAutomation: folderDialogs.folderAutomation,
     requestTransition,
-    selectTab: lib.selectTab,
+    selectTab,
     openReviewTab: review.openTab,
   });
 
@@ -250,7 +246,7 @@ export function AppContent() {
       onSelectMediaType: query.setMediaTypeFilter,
       onSelectCaption: query.setFilter,
       onSelectFile: query.setFileFilter,
-      onReset: query.resetFilters,
+      onReset: resetFilters,
     }),
     [
       query.fileFilter,
@@ -260,22 +256,22 @@ export function AppContent() {
       query.hasActiveFilters,
       query.mediaTypeFilter,
       query.mediaTypeFilterCounts,
-      query.resetFilters,
       query.setFileFilter,
       query.setFilter,
       query.setMediaTypeFilter,
+      resetFilters,
     ],
   );
   const openCaptionRulesTab = useCallback(
-    () => void lib.selectTab("instructions", { doc: "caption_rules" }),
-    [lib],
+    () => void selectTab("instructions", { doc: "caption_rules" }),
+    [selectTab],
   );
-  const openStatisticsTab = useCallback(() => void lib.selectTab("statistics"), [lib]);
+  const openStatisticsTab = useCallback(() => void selectTab("statistics"), [selectTab]);
   const quickAction = usePaletteHost({
     folder,
     folderNotFound,
     starredView,
-    navigateTo: lib.navigateTo,
+    navigateTo,
     onOpenStarred: lib.openStarred,
     refreshFolder: lib.refreshFolderAndCounts,
     onCreateFolder: folderDialogs.createFolder.openDialog,
@@ -304,7 +300,7 @@ export function AppContent() {
     onSortChange: query.setSort,
     onToggleSidebar: toggleSidebar,
     onShowStats: openStatisticsTab,
-    onSearchGallery: query.setSearchQuery,
+    onSearchGallery: setSearchQuery,
   });
 
   // A file to open once its folder is shown: a fresh export, or a starred file's own folder.
@@ -329,18 +325,16 @@ export function AppContent() {
     (path: string) => {
       closeEditor(() => {
         const target = parentFolderPath(path);
-        if (!foldersMatch(folder?.path, target)) void lib.navigateTo(target);
+        if (!foldersMatch(folder?.path, target)) void navigateTo(target);
         setPendingOpen({ path, folder: target });
       });
     },
-    [closeEditor, folder?.path, lib],
+    [closeEditor, folder?.path, navigateTo],
   );
   const openProjectElsewhere = useCallback(
     (path: string) =>
-      switchEditor({ kind: "project", path }, () =>
-        lib.showFolderUnderEditor(parentFolderPath(path)),
-      ),
-    [lib, switchEditor],
+      switchEditor({ kind: "project", path }, () => showFolderUnderEditor(parentFolderPath(path))),
+    [showFolderUnderEditor, switchEditor],
   );
   const openFocusItem = useCallback(
     (path: string) => {
@@ -352,11 +346,15 @@ export function AppContent() {
   const showInFolder = useCallback(
     (item: GalleryItem) => {
       const target = parentFolderPath(item.file.path);
-      void lib.navigateTo(target);
+      void navigateTo(target);
       setPendingOpen({ path: item.file.path, folder: target });
     },
-    [lib],
+    [navigateTo],
   );
+  const handleResetAllFilters = useCallback(() => {
+    resetFilters();
+    if (hasActiveSearch) setSearchQuery("");
+  }, [hasActiveSearch, resetFilters, setSearchQuery]);
 
   useExportNotifications(editorRequest === null ? openExport : null);
   useJobUndoNotifications();
@@ -377,33 +375,12 @@ export function AppContent() {
     tab: activeTab,
     editing: gallery.editExpanded,
     items,
-    selectTab: lib.selectTab,
+    selectTab,
     openGalleryItem,
-    closeGalleryItem: gallery.closeGalleryItem,
+    closeGalleryItem,
     focusReviewOn: review.focusReviewOn,
     goBack: () => router.history.back(),
   });
-
-  const handleResetAllFilters = useCallback(() => {
-    query.resetFilters();
-    if (query.hasActiveSearch) query.setSearchQuery("");
-  }, [query]);
-  // Statistics cover the whole folder, so a pick shows its own files, not those of a filter in use.
-  const showStatsPick = (applyPick: () => void) => {
-    handleResetAllFilters();
-    applyPick();
-    void lib.selectTab("files");
-  };
-  const openStatsItem = (path: string) => {
-    if (!folder) return;
-    if (!query.filteredItems.some((item) => item.file.path === path)) handleResetAllFilters();
-    void lib.selectTab("files");
-    setPendingOpen({ path, folder: folder.path });
-  };
-  const showAllForReview = useCallback(() => {
-    gallery.clearSelectedPaths();
-    handleResetAllFilters();
-  }, [gallery, handleResetAllFilters]);
 
   const hasOpenOverlay = useHasOpenOverlay();
   const reviewSuspended =
@@ -418,13 +395,10 @@ export function AppContent() {
     Boolean(folderDialogs.createFolder.overlay) ||
     Boolean(folderDialogs.renameFolder.overlay) ||
     Boolean(folderDialogs.deleteFolder.overlay);
-
   const currentFolderStats = useMemo(
     () => (folder ? { total: items.length, captioned: query.captionedCount } : undefined),
     [folder, items.length, query.captionedCount],
   );
-  const itemFolder =
-    starredView && gallery.selectedPath ? parentFolderPath(gallery.selectedPath) : folder?.path;
 
   return (
     <ThumbnailProvider
@@ -458,7 +432,7 @@ export function AppContent() {
               currentFolder={folder?.path}
               currentFolderStats={currentFolderStats}
               currentSubfolders={lib.subfolders}
-              onNavigate={lib.navigateTo}
+              onNavigate={navigateTo}
               onCreateFolder={folderDialogs.createFolder.openDialog}
               onOpenSettings={settings.show}
               onOpenStarred={lib.openStarred}
@@ -478,11 +452,11 @@ export function AppContent() {
                   sidebarOpen={sidebar.open}
                   onShowSidebar={sidebar.show}
                   activeTab={activeTab}
-                  onSelectTab={(nextTab) => void lib.selectTab(nextTab)}
+                  onSelectTab={(nextTab) => void selectTab(nextTab)}
                   fileCount={items.length}
                   reviewCount={reviewSummary.totalReviewCount}
                   reviewTotal={reviewSummary.folderReviewCount}
-                  onNavigate={lib.navigateTo}
+                  onNavigate={navigateTo}
                   onOpenQuickActions={quickAction.show}
                   automation={automation.actions}
                   onImportFiles={
@@ -501,7 +475,6 @@ export function AppContent() {
                 <div className="app__work">
                   {activeTab === "files" && (
                     <LibraryWorkspace
-                      mainRef={mainRef}
                       folder={folder}
                       folderNotFound={folderNotFound}
                       folderIsEmpty={folderIsEmpty}
@@ -517,72 +490,43 @@ export function AppContent() {
                       onCreateFolder={folderDialogs.createFolder.openDialog}
                       onRenameFolder={folderDialogs.renameFolder.openDialog}
                       onDeleteFolder={folderDialogs.deleteFolder.openDialog}
-                      onNavigate={lib.navigateTo}
+                      onNavigate={navigateTo}
                       onOpenFocusItem={openFocusItem}
                       onOpenVideoProject={editorLauncher.openProject}
                       onResetAllFilters={handleResetAllFilters}
                       automationActions={automation.actions}
                     />
                   )}
-
                   {!starredView && folder && activeTab === "statistics" && (
-                    <Suspense fallback={null}>
-                      <FolderStatisticsView
-                        items={reviewSummary.orderedItems}
-                        onOpenItem={openStatsItem}
-                        onShowUncaptioned={() =>
-                          showStatsPick(() => query.setFilter("uncaptioned"))
-                        }
-                        onOpenReview={() => void lib.selectTab("review")}
-                        onSearchWord={(word) => showStatsPick(() => query.setSearchQuery(word))}
-                        onFilterRange={(axis, range) =>
-                          showStatsPick(() => query.setRange(axis, range))
-                        }
-                        onFilterSize={(size) => showStatsPick(() => query.setSizeFilter(size))}
-                        onFilterAspect={(label) =>
-                          showStatsPick(() => query.setAspectFilter(label))
-                        }
-                        onFilterExtension={(extension) =>
-                          showStatsPick(() => query.setExtensionFilter(extension))
-                        }
-                      />
-                    </Suspense>
+                    <StatisticsWorkspace
+                      folderPath={folder.path}
+                      items={reviewSummary.orderedItems}
+                      filteredItems={query.filteredItems}
+                      onOpenFiles={() => void selectTab("files")}
+                      onOpenReview={() => void selectTab("review")}
+                      onOpenItem={(path) => setPendingOpen({ path, folder: folder.path })}
+                    />
                   )}
-
                   {!starredView && folder && activeTab === "instructions" && (
-                    <Suspense fallback={null}>
-                      <FolderInstructionsView
-                        key={folder.path}
-                        folderPath={folder.path}
-                        items={items}
-                        doc={lib.instructionDoc ?? "sysprompt"}
-                        onDocChange={(doc) =>
-                          void lib.selectTab("instructions", { doc, replace: true })
-                        }
-                        onSaved={gallery.onInstructionsSaved}
-                        onRequestJob={automation.requestStart}
-                        transitionRef={transitionRef}
-                      />
-                    </Suspense>
+                    <InstructionsWorkspace
+                      folderPath={folder.path}
+                      items={items}
+                      doc={lib.instructionDoc ?? "sysprompt"}
+                      onDocChange={(doc) => void selectTab("instructions", { doc, replace: true })}
+                      onSaved={gallery.onInstructionsSaved}
+                      onRequestJob={automation.requestStart}
+                      transitionRef={transitionRef}
+                    />
                   )}
-
                   {!starredView && folder && activeTab === "review" && (
-                    <FolderReviewView
+                    <ReviewWorkspace
                       folderPath={folder.path}
                       loading={loading}
-                      allItems={reviewSummary.orderedItems}
-                      items={reviewSummary.reviewItems}
-                      reviewPaths={reviewSummary.reviewPaths}
+                      summary={reviewSummary}
                       queue={lib.reviewQueue}
                       focusPath={review.focusPath}
                       onConsumeFocusPath={review.consumeFocusPath}
-                      onSelectQueue={(queue) =>
-                        void lib.selectTab("review", { queue, replace: true })
-                      }
-                      scope={reviewSummary.reviewScope}
-                      folderCount={reviewSummary.folderReviewCount}
-                      onShowAll={showAllForReview}
-                      counts={reviewSummary.counts}
+                      onSelectQueue={(queue) => void selectTab("review", { queue, replace: true })}
                       onCaptionSaved={gallery.onCaptionSaved}
                       onItemsDeleted={gallery.onGalleryItemsDeleted}
                       onRefreshFolder={lib.refreshFolder}
@@ -596,39 +540,34 @@ export function AppContent() {
                 </div>
 
                 {showInspector && (
-                  <Suspense fallback={null}>
-                    <GalleryItemDialog
-                      {...itemDialog}
-                      onResolveIssue={review.resolveIssue}
-                      hasCaptionBackup={folder?.has_caption_backup ?? false}
-                      transitionRef={transitionRef}
-                      onReviewCandidate={review.reviewCandidate}
-                      onResolveDuplicate={review.resolveDuplicate}
-                      onReviewQuality={review.reviewQuality}
-                      onAutoCaptionItem={!starredView ? autoCaptionSingle : undefined}
-                      suspended={editorRequest !== null || Boolean(automation.jobSheet)}
-                      onGenerateFromWorkflow={automation.openEmbeddedGenerate}
-                      onShowcaseModel={
-                        starredView
-                          ? undefined
-                          : () => automation.actions.onOpenJobSheet?.("comfy_showcase")
-                      }
-                      onToggleStar={stars.toggleStar}
-                      onShowInFolder={starredView ? showInFolder : undefined}
-                      currentFolder={itemFolder}
-                      onCaptionSaved={gallery.onCaptionSaved}
-                      selected={gallery.selectedPaths.has(itemDialog.selectedPath!)}
-                      selecting={gallery.selectedPaths.size > 0}
-                      onToggleSelect={gallery.handleToggleSelectPath}
-                    />
-                  </Suspense>
+                  <LibraryInspector
+                    itemDialog={itemDialog}
+                    folderPath={folder?.path}
+                    starredView={starredView}
+                    hasCaptionBackup={folder?.has_caption_backup ?? false}
+                    transitionRef={transitionRef}
+                    suspended={editorRequest !== null || Boolean(automation.jobSheet)}
+                    onCaptionSaved={gallery.onCaptionSaved}
+                    onResolveIssue={review.resolveIssue}
+                    onReviewCandidate={review.reviewCandidate}
+                    onResolveDuplicate={review.resolveDuplicate}
+                    onReviewQuality={review.reviewQuality}
+                    onAutoCaptionItem={!starredView ? autoCaptionSingle : undefined}
+                    onGenerateFromWorkflow={automation.openEmbeddedGenerate}
+                    onShowcaseModel={
+                      starredView
+                        ? undefined
+                        : () => automation.actions.onOpenJobSheet?.("comfy_showcase")
+                    }
+                    onToggleStar={stars.toggleStar}
+                    onShowInFolder={starredView ? showInFolder : undefined}
+                  />
                 )}
 
-                {/* The open editor covers this one and shows its own. */}
                 {editorRequest === null && (
                   <ActivityPanel
                     currentFolder={folder?.path}
-                    onOpenFolder={lib.navigateTo}
+                    onOpenFolder={navigateTo}
                     onOpenSettingsPage={settings.showPage}
                     currentActions={automation.actions}
                     inspectorOpen={inspectorDocked}
@@ -666,7 +605,6 @@ export function AppContent() {
               deleteFolder={folderDialogs.deleteFolder.overlay}
               settings={settings}
             />
-
             <OverlayHost />
 
             {editorRequest && (
@@ -686,7 +624,7 @@ export function AppContent() {
                         <ActivityPanel
                           currentFolder={folder?.path}
                           onOpenFolder={(path) =>
-                            leave(() => closeEditor(() => void lib.navigateTo(path)))
+                            leave(() => closeEditor(() => void navigateTo(path)))
                           }
                           overlay
                           dialogDepth={1}

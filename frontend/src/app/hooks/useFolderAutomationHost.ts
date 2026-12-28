@@ -85,12 +85,13 @@ export function useFolderAutomationHost({
     ) => void
   >(() => {});
 
+  const { selectOnlyPaths } = gallery;
   const retryFailedFiles = useCallback(
     (job: Job, paths: string[]) => {
-      gallery.selectOnlyPaths(paths);
+      selectOnlyPaths(paths);
       requestJobStartRef.current(job.job_type, paths, "selected", jobDialogSettings(job));
     },
-    [gallery],
+    [selectOnlyPaths],
   );
   const runJobAgain = useCallback((job: Job) => {
     requestJobStartRef.current(job.job_type, undefined, undefined, jobDialogSettings(job));
@@ -145,9 +146,9 @@ export function useFolderAutomationHost({
 
   const autoCaptionSingle = useCallback(
     (item: GalleryItem) => {
-      automation.requestStart("auto_caption", [item.file.path], "selected");
+      requestStart("auto_caption", [item.file.path], "selected");
     },
-    [automation],
+    [requestStart],
   );
 
   return { automation, autoCaptionSingle };

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { FolderError } from "@/shared/api/http";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
@@ -16,7 +16,6 @@ import type { useGallerySession } from "@/workspaces/library/useGallerySession";
 import type { useFolderFileDrop } from "@/features/files/useFolderFileDrop";
 
 interface LibraryWorkspaceProps {
-  mainRef: RefObject<HTMLElement | null>;
   folder: FolderResponse | null;
   folderNotFound: boolean;
   folderIsEmpty: boolean;
@@ -44,7 +43,6 @@ interface LibraryWorkspaceProps {
  * selection controls, and drag-drop/file-picker import controls.
  */
 export function LibraryWorkspace({
-  mainRef,
   folder,
   folderNotFound,
   folderIsEmpty,
@@ -164,7 +162,7 @@ export function LibraryWorkspace({
         </>
       )}
 
-      <main ref={mainRef} className="main files__scroller">
+      <main className="main files__scroller">
         {gallerySnowfall && <GallerySnowfall />}
         <div className="main__inner">
           <AppFolderContent
