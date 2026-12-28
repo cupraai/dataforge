@@ -22,15 +22,29 @@ interface SizeMapProps {
   className?: string;
 }
 
-const PAD_LEFT = 34;
-const PAD_RIGHT = 10;
+const PAD_LEFT = 42;
+const PAD_RIGHT = 18;
 const PAD_TOP = 10;
 const PAD_BOTTOM = 24;
 const ONE_MEGAPIXEL = 1024 * 1024;
-const GRID_STOPS = [1024, 2048, 3072] as const;
+const GRID_STEP = 1024;
+const MIN_COLUMN_GAP = 44;
+const MIN_ROW_GAP = 24;
+/** Least an axis spans, in picture pixels, so folders of ordinary sizes share one scale. */
+const MIN_AXIS = 2600;
+const CURVE_SEGMENTS = 60;
 
 function pluralFiles(count: number): string {
   return count === 1 ? "1 file" : `${formatCount(count)} files`;
+}
+
+/** Multiples of 1024 below `max`, thinned by doubling until they sit `minGap` apart. */
+function gridStops(max: number, length: number, minGap: number): number[] {
+  const doublings = Math.ceil(Math.log2((minGap * max) / length / GRID_STEP));
+  const step = GRID_STEP * 2 ** Math.max(0, doublings);
+  const stops: number[] = [];
+  for (let stop = step; stop < max; stop += step) stops.push(stop);
+  return stops;
 }
 
 /** Scatter plot of image dimensions over a dashed 1 MP training threshold curve. */
@@ -46,36 +60,44 @@ export function SizeMap({
   const width = useElementWidth(containerRef);
   const [active, setActive] = useState<SizeMapBucket | null>(null);
 
-  const { buckets, maxSide } = useMemo(() => {
+  const { buckets, maxWidth, maxHeight } = useMemo(() => {
     const grouped = new Map<string, SizeMapBucket>();
-    let largest = 2600;
+    let widest = MIN_AXIS;
+    let tallest = MIN_AXIS;
     for (const item of items) {
       if (item.width <= 0 || item.height <= 0) continue;
-      largest = Math.max(largest, item.width, item.height);
+      widest = Math.max(widest, item.width);
+      tallest = Math.max(tallest, item.height);
       const key = `${item.width}x${item.height}`;
       const existing = grouped.get(key);
       if (existing) existing.count += 1;
       else grouped.set(key, { width: item.width, height: item.height, count: 1 });
     }
-    return { buckets: [...grouped.values()], maxSide: largest * 1.05 };
+    return {
+      buckets: [...grouped.values()],
+      maxWidth: widest * 1.05,
+      maxHeight: tallest * 1.05,
+    };
   }, [items]);
 
-  const toX = (value: number) => PAD_LEFT + (value / maxSide) * (width - PAD_LEFT - PAD_RIGHT);
-  const toY = (value: number) =>
-    height - PAD_BOTTOM - (value / maxSide) * (height - PAD_TOP - PAD_BOTTOM);
+  const plotWidth = width - PAD_LEFT - PAD_RIGHT;
+  const plotHeight = height - PAD_TOP - PAD_BOTTOM;
+  const toX = (value: number) => PAD_LEFT + (value / maxWidth) * plotWidth;
+  const toY = (value: number) => height - PAD_BOTTOM - (value / maxHeight) * plotHeight;
 
   const curvePath = useMemo(() => {
     if (width <= 0) return "";
     const parts: string[] = [];
-    for (let i = 0; i < 60; i += 1) {
-      const w = 420 + (i * (maxSide - 420)) / 60;
-      const h = Math.min(maxSide, ONE_MEGAPIXEL / w);
-      parts.push(`${toX(w).toFixed(1)},${toY(h).toFixed(1)}`);
+    // Even ratios between points keep the curve smooth where it is steep.
+    const start = ONE_MEGAPIXEL / maxHeight;
+    for (let i = 0; i <= CURVE_SEGMENTS; i += 1) {
+      const w = start * (maxWidth / start) ** (i / CURVE_SEGMENTS);
+      parts.push(`${toX(w).toFixed(1)},${toY(ONE_MEGAPIXEL / w).toFixed(1)}`);
     }
     return `M${parts.join("L")}`;
-    // `toX` and `toY` derive purely from `width`, `height`, and `maxSide`.
+    // `toX` and `toY` derive purely from the four values below.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [width, height, maxSide]);
+  }, [width, height, maxWidth, maxHeight]);
 
   const handleDotKeyDown = (event: KeyboardEvent<SVGCircleElement>, bucket: SizeMapBucket) => {
     if (!onPick) return;
@@ -89,7 +111,7 @@ export function SizeMap({
     <div ref={containerRef} className={classNames("size-map", className)}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={label}>
-          {GRID_STOPS.filter((stop) => stop < maxSide).map((stop) => (
+          {gridStops(maxWidth, plotWidth, MIN_COLUMN_GAP).map((stop) => (
             <g key={stop}>
               <line
                 className="size-map__grid"
@@ -98,6 +120,13 @@ export function SizeMap({
                 y1={PAD_TOP}
                 y2={height - PAD_BOTTOM}
               />
+              <text className="size-map__axis" x={toX(stop)} y={height - 8} textAnchor="middle">
+                {stop}
+              </text>
+            </g>
+          ))}
+          {gridStops(maxHeight, plotHeight, MIN_ROW_GAP).map((stop) => (
+            <g key={stop}>
               <line
                 className="size-map__grid"
                 x1={PAD_LEFT}
@@ -105,9 +134,6 @@ export function SizeMap({
                 y1={toY(stop)}
                 y2={toY(stop)}
               />
-              <text className="size-map__axis" x={toX(stop)} y={height - 8} textAnchor="middle">
-                {stop}
-              </text>
               <text className="size-map__axis" x={PAD_LEFT - 6} y={toY(stop) + 4} textAnchor="end">
                 {stop}
               </text>
@@ -116,8 +142,8 @@ export function SizeMap({
           <path className="size-map__threshold" d={curvePath} />
           <text
             className="size-map__axis"
-            x={toX(maxSide) - 6}
-            y={toY(ONE_MEGAPIXEL / maxSide) - 8}
+            x={toX(maxWidth) - 6}
+            y={toY(ONE_MEGAPIXEL / maxWidth) - 8}
             textAnchor="end"
           >
             1 MP training size

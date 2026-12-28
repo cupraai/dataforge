@@ -39,4 +39,36 @@ describe("SizeMap", () => {
     fireEvent.keyDown(smallDot, { key: "Enter" });
     expect(onPick).toHaveBeenLastCalledWith({ width: 640, height: 480, count: 1 });
   });
+
+  it("stretches only the axis an outlier lies on, with grid stops that reach it", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 260 }),
+    );
+    const usual = { width: 1920, height: 1080 };
+    const draw = (outliers: { width: number; height: number }[]) => {
+      const { container, unmount } = render(
+        <SizeMap items={[usual, ...outliers]} onPick={() => undefined} />,
+      );
+      const dot = screen.getByRole("button", { name: "1920 × 1080, 1 file" });
+      const drawn = {
+        x: Number(dot.getAttribute("cx")),
+        y: Number(dot.getAttribute("cy")),
+        stops: [...container.querySelectorAll("text")].map((text) => text.textContent),
+      };
+      unmount();
+      return drawn;
+    };
+
+    const plain = draw([]);
+    const wide = draw([{ width: 12_000, height: 800 }]);
+    const tall = draw([{ width: 800, height: 12_000 }]);
+
+    expect(wide.x).toBeLessThan(plain.x);
+    expect(wide.y).toBe(plain.y);
+    expect(wide.stops).toContain("10240");
+
+    expect(tall.y).toBeGreaterThan(plain.y);
+    expect(tall.x).toBe(plain.x);
+    expect(tall.stops).toContain("10240");
+  });
 });
