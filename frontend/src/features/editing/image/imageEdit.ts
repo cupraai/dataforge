@@ -158,6 +158,14 @@ export function scaleForTargetHeight(
   return clamp(targetHeight / full.height, MIN_SCALE, 1);
 }
 
+/** Scale that lands the longer cropped side on `targetLongSide`, never upscaling. */
+export function scaleForLongSide(source: Size, crop: CropRect, targetLongSide: number): number {
+  const cropped = croppedSize(source, crop);
+  const longSide = Math.max(cropped.width, cropped.height);
+  if (longSide <= 0) return 1;
+  return clamp(targetLongSide / longSide, MIN_SCALE, 1);
+}
+
 export function toImageEditSpec(draft: ImageEditDraft): ImageEditSpec {
   return {
     fills: [...draft.fills],

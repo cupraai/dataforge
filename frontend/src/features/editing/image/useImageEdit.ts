@@ -6,13 +6,13 @@ import {
   revertImageEdit,
 } from "@/features/editing/image/api/imageEdit";
 import {
-  IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
   type CropRect,
   type Orientation,
 } from "@/shared/geometry/crop";
+import { MIN_SCALE, initialSizeIntent, type SizeIntent } from "@/shared/geometry/editSpec";
 import { useColorAdjust, type ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { useImageFill, type ImageFillControls } from "@/features/editing/image/useImageFill";
 import { useMaskRegions, type MaskRegionControls } from "@/entities/edit/useMaskRegions";
@@ -23,6 +23,7 @@ import {
   orientationOf,
   outputDimensions,
   rotateBy,
+  scaleForLongSide,
   specsEqual,
   swapsAxes,
   toImageEditSpec,
@@ -71,7 +72,9 @@ export interface ImageEdit extends MaskRegionControls {
   resetCrop?: () => void;
   setEffect: (effect: StyleEffect | null) => void;
   setScale: (scale: number) => void;
+  setLongSide?: (pixels: number) => void;
   setFit?: (fit: SizeFit | null) => void;
+  sizeIntent?: SizeIntent | null;
   adjust: ColorAdjustControls;
   fill: ImageFillControls;
   fillActive: boolean;
@@ -150,8 +153,27 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   } = session;
   const turnedRef = useLatestRef(swapsAxes(draft.rotate));
 
-  const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
-    useEditDraftSetters({ setDraft, sourceRef, turnedRef, setAspectId, setCropActive });
+  const {
+    sizeIntent,
+    setSizeIntent,
+    resetSizeIntent,
+    setMasks,
+    setCrop,
+    resetCrop,
+    selectAspect,
+    setEffect,
+    setScale,
+    setLongSide,
+    setFit,
+    updateAdjust,
+  } = useEditDraftSetters({
+    setDraft,
+    sourceRef,
+    turnedRef,
+    setAspectId,
+    setCropActive,
+    scaleForLongSide,
+  });
 
   const {
     clearSelection: clearMaskSelection,
@@ -167,6 +189,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     setSavedSpec(null);
     setStateLoaded(false);
     setAspectId(ORIGINAL_ASPECT_ID);
+    resetSizeIntent();
     clearMaskSelection();
   }
 
@@ -179,10 +202,17 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     (spec: ImageEditSpec | null) => {
       const seeded = draftFromSpec(spec);
       setDraft(seeded);
-      setAspectId(aspectIdForCrop(seeded.crop, sourceRef.current, swapsAxes(seeded.rotate)));
+      const src = sourceRef.current;
+      setAspectId(aspectIdForCrop(seeded.crop, src, swapsAxes(seeded.rotate)));
+      const cropped = outputDimensions(src, seeded.crop, seeded.rotate, 1);
+      const output = outputDimensions(src, seeded.crop, seeded.rotate, seeded.scale, seeded.fit);
+      const croppedLong = Math.max(cropped.width, cropped.height);
+      const outputLong = Math.max(output.width, output.height);
+      const minLong = Math.max(1, Math.round(croppedLong * MIN_SCALE));
+      setSizeIntent(initialSizeIntent(seeded.scale, seeded.fit, croppedLong, outputLong, minLong));
       clearMaskSelection();
     },
-    [clearMaskSelection, setDraft, sourceRef],
+    [clearMaskSelection, setDraft, setSizeIntent, sourceRef],
   );
 
   // Wait for a real size; keyed on path so a refresh keeps the draft.
@@ -246,11 +276,6 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
 
   const resetRotateAndFlip = useCallback(() => {
     setDraft((current) => ({ ...current, rotate: 0, mirrorH: false, mirrorV: false }));
-  }, [setDraft]);
-
-  const resetCrop = useCallback(() => {
-    setAspectId(ORIGINAL_ASPECT_ID);
-    setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
   }, [setDraft]);
 
   const clearFills = useCallback(() => {
@@ -321,6 +346,19 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     setEditMode(true);
   }, [applyingRef, editMode, exitEditMode, setEditMode]);
 
+  const { undoDraft: sessionUndo, redoDraft: sessionRedo } = session;
+  const undoDraft = useCallback(() => {
+    const restored = sessionUndo();
+    if (restored) setSizeIntent(null);
+    return restored;
+  }, [sessionUndo, setSizeIntent]);
+
+  const redoDraft = useCallback(() => {
+    const restored = sessionRedo();
+    if (restored) setSizeIntent(null);
+    return restored;
+  }, [sessionRedo, setSizeIntent]);
+
   const output = outputDimensions(
     { width: sourceWidth, height: sourceHeight },
     draft.crop,
@@ -349,6 +387,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     orientation: orientationOf(draft),
     outputWidth: output.width,
     outputHeight: output.height,
+    sizeIntent,
     toggleEditMode,
     exitEditMode,
     setCrop,
@@ -361,6 +400,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     resetRotateAndFlip,
     resetCrop,
     setScale,
+    setLongSide,
     setFit,
     setEffect,
     adjust,
@@ -371,8 +411,8 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     clearFills,
     pending: adjust.autoPending || fill.pending,
     resetDraft: session.resetDraft,
-    undoDraft: session.undoDraft,
-    redoDraft: session.redoDraft,
+    undoDraft,
+    redoDraft,
     canUndo: session.canUndo,
     canRedo: session.canRedo,
     apply: session.apply,

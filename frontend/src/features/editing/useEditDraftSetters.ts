@@ -1,7 +1,16 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { cropAspectRatio, cropForAspect, type CropRect, type Size } from "@/shared/geometry/crop";
+import { useCallback, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  IDENTITY_CROP,
+  ORIGINAL_ASPECT_ID,
+  cropAspectRatio,
+  cropForAspect,
+  type CropRect,
+  type Size,
+} from "@/shared/geometry/crop";
+import { sameNumber, sizeFitsEqual, type SizeIntent } from "@/shared/geometry/editSpec";
 import type { MaskDraft } from "@/entities/edit/mask";
 import type { AdjustDraft } from "@/entities/edit/useColorAdjust";
+import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import type { SizeFit, StyleEffect } from "@/shared/types";
 
 /** The draft fields the image and video editors share. */
@@ -19,6 +28,7 @@ interface EditDraftSetterOptions<D extends PictureEditDraft> {
   turnedRef?: RefObject<boolean>;
   setAspectId: (aspectId: string) => void;
   setCropActive: (active: boolean) => void;
+  scaleForLongSide: (source: Size, crop: CropRect, pixels: number) => number;
 }
 
 /** Setters for the draft fields the image and video editors share. */
@@ -28,7 +38,42 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
   turnedRef,
   setAspectId,
   setCropActive,
+  scaleForLongSide,
 }: EditDraftSetterOptions<D>) {
+  const [sizeIntent, setSizeIntentState] = useState<SizeIntent | null>(null);
+  const sizeIntentRef = useLatestRef(sizeIntent);
+
+  const setSizeIntent = useCallback(
+    (next: SizeIntent | null) => {
+      sizeIntentRef.current = next;
+      setSizeIntentState(next);
+    },
+    [sizeIntentRef],
+  );
+
+  // Safe during render (item swap) because it touches only state, not the ref.
+  const resetSizeIntent = useCallback(() => {
+    setSizeIntentState(null);
+  }, []);
+
+  const applyCrop = useCallback(
+    (nextCrop: CropRect) => {
+      setDraft((current) => {
+        const intent = sizeIntentRef.current;
+        if (intent?.kind === "long" && current.fit === null) {
+          const source = sourceRef.current;
+          const expected = scaleForLongSide(source, current.crop, intent.pixels);
+          if (sameNumber(current.scale, expected)) {
+            const nextScale = scaleForLongSide(source, nextCrop, intent.pixels);
+            return { ...current, crop: nextCrop, scale: nextScale };
+          }
+        }
+        return { ...current, crop: nextCrop };
+      });
+    },
+    [scaleForLongSide, setDraft, sizeIntentRef, sourceRef],
+  );
+
   const setMasks = useCallback(
     (update: (current: MaskDraft[]) => MaskDraft[]) => {
       setDraft((current) => ({ ...current, masks: update(current.masks) }));
@@ -38,10 +83,15 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
 
   const setCrop = useCallback(
     (crop: CropRect) => {
-      setDraft((current) => ({ ...current, crop }));
+      applyCrop(crop);
     },
-    [setDraft],
+    [applyCrop],
   );
+
+  const resetCrop = useCallback(() => {
+    setAspectId(ORIGINAL_ASPECT_ID);
+    applyCrop(IDENTITY_CROP);
+  }, [applyCrop, setAspectId]);
 
   // Owned here so it resets with the item and restores with a stored spec.
   const selectAspect = useCallback(
@@ -56,9 +106,9 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
       // Frame fractions, so the source's own aspect divides out first.
       const frame = sourceRef.current.width / sourceRef.current.height;
       if (!Number.isFinite(frame) || frame <= 0) return;
-      setDraft((current) => ({ ...current, crop: cropForAspect(ratio / frame) }));
+      applyCrop(cropForAspect(ratio / frame));
     },
-    [setAspectId, setCropActive, setDraft, sourceRef, turnedRef],
+    [applyCrop, setAspectId, setCropActive, sourceRef, turnedRef],
   );
 
   const setEffect = useCallback(
@@ -70,16 +120,39 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
 
   const setScale = useCallback(
     (scale: number) => {
-      setDraft((current) => ({ ...current, scale, fit: null }));
+      setSizeIntent(Math.abs(scale - 1) < 1e-6 ? null : { kind: "scale", scale });
+      setDraft((current) =>
+        current.fit === null && sameNumber(current.scale, scale)
+          ? current
+          : { ...current, scale, fit: null },
+      );
     },
-    [setDraft],
+    [setDraft, setSizeIntent],
+  );
+
+  const setLongSide = useCallback(
+    (pixels: number) => {
+      setSizeIntent({ kind: "long", pixels });
+      setDraft((current) => {
+        const nextScale = scaleForLongSide(sourceRef.current, current.crop, pixels);
+        return current.fit === null && sameNumber(current.scale, nextScale)
+          ? current
+          : { ...current, scale: nextScale, fit: null };
+      });
+    },
+    [scaleForLongSide, setDraft, setSizeIntent, sourceRef],
   );
 
   const setFit = useCallback(
     (fit: SizeFit | null) => {
-      setDraft((current) => ({ ...current, fit, scale: 1 }));
+      setSizeIntent(null);
+      setDraft((current) =>
+        sizeFitsEqual(current.fit, fit) && sameNumber(current.scale, 1)
+          ? current
+          : { ...current, fit, scale: 1 },
+      );
     },
-    [setDraft],
+    [setDraft, setSizeIntent],
   );
 
   const updateAdjust = useCallback(
@@ -92,5 +165,18 @@ export function useEditDraftSetters<D extends PictureEditDraft>({
     [setDraft],
   );
 
-  return { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust };
+  return {
+    sizeIntent,
+    setSizeIntent,
+    resetSizeIntent,
+    setMasks,
+    setCrop,
+    resetCrop,
+    selectAspect,
+    setEffect,
+    setScale,
+    setLongSide,
+    setFit,
+    updateAdjust,
+  };
 }

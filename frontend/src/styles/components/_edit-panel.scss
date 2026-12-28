@@ -645,6 +645,12 @@
   justify-self: start;
 }
 
+// Saved size mixes short labels ("MP") with "Long side", so let options grow from their text
+// instead of squeezing the longest label into a quarter of the narrow inspector.
+.editor-size-mode .segmented__option {
+  flex: 1 1 auto;
+}
+
 @media (max-width: 979px) {
   .editor:not(.editor--compact) {
     grid-template-columns: minmax(0, 1fr) 4rem 17.5rem;

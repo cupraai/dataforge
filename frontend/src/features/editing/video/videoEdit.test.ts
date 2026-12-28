@@ -382,6 +382,24 @@ describe("readouts", () => {
     expect(scaleForTargetHeight(HD, IDENTITY_CROP, 4000)).toBe(1);
   });
 
+  it("lands on the requested even pixels after 6-decimal ffmpeg truncation", () => {
+    const ffmpegPart = (size: number, scale: number) =>
+      Math.max(2, evenTrunc(size * Number(scale.toFixed(6))));
+
+    const scale1024 = scaleForTargetWidth(HD, IDENTITY_CROP, 1024);
+    expect(outputDimensions(HD, IDENTITY_CROP, scale1024)).toEqual({ width: 1024, height: 576 });
+    expect(ffmpegPart(1920, scale1024)).toBe(1024);
+    expect(ffmpegPart(1080, scale1024)).toBe(576);
+
+    const scale512 = scaleForTargetWidth({ width: 784, height: 440 }, IDENTITY_CROP, 512);
+    expect(outputDimensions({ width: 784, height: 440 }, IDENTITY_CROP, scale512).width).toBe(512);
+    expect(ffmpegPart(784, scale512)).toBe(512);
+
+    const scale768 = scaleForTargetWidth({ width: 1250, height: 700 }, IDENTITY_CROP, 768);
+    expect(outputDimensions({ width: 1250, height: 700 }, IDENTITY_CROP, scale768).width).toBe(768);
+    expect(ffmpegPart(1250, scale768)).toBe(768);
+  });
+
   it("labels the volume, and calls a zero gain a mute", () => {
     expect(formatVolume(1.5)).toBe("150%");
     expect(formatVolume(0.5)).toBe("50%");

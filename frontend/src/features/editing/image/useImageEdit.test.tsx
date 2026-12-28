@@ -285,6 +285,52 @@ describe("useImageEdit", () => {
       expect(result.current.aspectRatio).toBeNull();
       expect(result.current.draft.crop).toEqual(shaped);
     });
+
+    it("keeps a pinned Long side target across aspect, crop, and crop reset changes", async () => {
+      const { result } = await renderReady();
+
+      act(() => result.current.setLongSide?.(1024));
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.outputHeight).toBe(576);
+      expect(result.current.sizeIntent).toEqual({ kind: "long", pixels: 1024 });
+
+      act(() => result.current.selectAspect("1:1"));
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.outputHeight).toBe(1024);
+
+      // Cropping below the target clamps at 1x instead of upscaling, then re-locks when widened.
+      act(() => result.current.setCrop({ x: 0, y: 0, width: 800 / 1920, height: 600 / 1080 }));
+      expect(result.current.draft.scale).toBe(1);
+      expect(result.current.outputWidth).toBe(800);
+      expect(result.current.outputHeight).toBe(600);
+
+      act(() => result.current.resetCrop?.());
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.outputHeight).toBe(576);
+    });
+
+    it("releases a Long side pin after Undo and skips no-op scale updates in history", async () => {
+      const { result } = await renderReady();
+
+      act(() => result.current.setScale(1));
+      expect(result.current.canUndo).toBe(false);
+
+      act(() => result.current.setLongSide?.(1024));
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.canUndo).toBe(true);
+
+      act(() => {
+        result.current.undoDraft();
+      });
+      expect(result.current.draft.scale).toBe(1);
+      expect(result.current.sizeIntent).toBeNull();
+
+      // Cropping below 1024 and widening again must not resurrect the undone 1024 pin.
+      act(() => result.current.setCrop({ x: 0, y: 0, width: 800 / 1920, height: 600 / 1080 }));
+      act(() => result.current.resetCrop?.());
+      expect(result.current.draft.scale).toBe(1);
+      expect(result.current.outputWidth).toBe(1920);
+    });
   });
 
   describe("adjust", () => {
@@ -513,6 +559,33 @@ describe("useImageEdit", () => {
       const { result } = await renderReady();
 
       await waitFor(() => expect(result.current.aspectId).toBe("1:1"));
+    });
+
+    it("restores Long side intent from a stored bucket scale and Scale intent from a 50% scale", async () => {
+      fetchStateMock.mockResolvedValue({
+        path: PHOTO,
+        has_backup: true,
+        spec: spec({ scale: 1024 / 1920 }),
+      });
+      const first = await renderReady();
+
+      await waitFor(() =>
+        expect(first.result.current.sizeIntent).toEqual({ kind: "long", pixels: 1024 }),
+      );
+
+      fetchStateMock.mockResolvedValue({
+        path: PHOTO,
+        has_backup: true,
+        spec: spec({ scale: 0.5 }),
+      });
+      const second = renderEdit();
+      await act(async () => {
+        second.result.current.handleLoad(decoded(2048, 2048));
+      });
+
+      await waitFor(() =>
+        expect(second.result.current.sizeIntent).toEqual({ kind: "scale", scale: 0.5 }),
+      );
     });
 
     it("re-opens on the regions stored beside the file", async () => {

@@ -85,6 +85,27 @@ export function evenTrunc(value: number): number {
   return Math.trunc(value / 2) * 2;
 }
 
+/** Matches backend `even_crop_part`: even-truncates on the six decimals ffmpeg receives. */
+function evenPart(size: number, fraction: number): number {
+  if (size <= 0) return 0;
+  return Math.max(2, evenTrunc(size * Number(fraction.toFixed(6))));
+}
+
+/** Smallest 6-decimal scale whose `evenPart` lands on `target` (even-truncated), never > 1. */
+function scaleForEvenAxis(full: number, target: number): number {
+  if (full <= 0 || !Number.isFinite(target)) return 1;
+  const evenTarget = Math.max(2, evenTrunc(target));
+  if (evenTarget >= full) return 1;
+  const raw = clamp(evenTarget / full, MIN_SCALE, 1);
+  let scaled = Math.ceil(raw * 1_000_000);
+  let factor = Math.min(1, scaled / 1_000_000);
+  while (factor < 1 && evenPart(full, factor) < evenTarget) {
+    scaled += 1;
+    factor = Math.min(1, scaled / 1_000_000);
+  }
+  return factor;
+}
+
 export function emptyDraft(duration: number): VideoEditDraft {
   return {
     trimStart: 0,
@@ -212,19 +233,21 @@ export function outputDimensions(
   if (Math.abs(scale - 1) < IDENTITY_EPSILON) {
     return cropped;
   }
-  return { width: evenTrunc(cropped.width * scale), height: evenTrunc(cropped.height * scale) };
+  return { width: evenPart(cropped.width, scale), height: evenPart(cropped.height, scale) };
 }
 
 export function scaleForTargetWidth(source: Size, crop: CropRect, targetWidth: number): number {
-  const cropped = croppedSize(source, crop);
-  if (cropped.width <= 0) return 1;
-  return clamp(targetWidth / cropped.width, MIN_SCALE, 1);
+  return scaleForEvenAxis(croppedSize(source, crop).width, targetWidth);
 }
 
 export function scaleForTargetHeight(source: Size, crop: CropRect, targetHeight: number): number {
+  return scaleForEvenAxis(croppedSize(source, crop).height, targetHeight);
+}
+
+/** Scale that lands the longer cropped side on `targetLongSide`, never upscaling. */
+export function scaleForLongSide(source: Size, crop: CropRect, targetLongSide: number): number {
   const cropped = croppedSize(source, crop);
-  if (cropped.height <= 0) return 1;
-  return clamp(targetHeight / cropped.height, MIN_SCALE, 1);
+  return scaleForEvenAxis(Math.max(cropped.width, cropped.height), targetLongSide);
 }
 
 export function outputDuration(draft: TrimDraft): number {

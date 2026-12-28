@@ -14,19 +14,21 @@ import {
   revertVideoEdit,
 } from "@/features/editing/video/api/videoEdit";
 import {
-  IDENTITY_CROP,
   ORIGINAL_ASPECT_ID,
   aspectIdForCrop,
   cropAspectRatio,
   type CropRect,
 } from "@/shared/geometry/crop";
+import { MIN_SCALE, initialSizeIntent, type SizeIntent } from "@/shared/geometry/editSpec";
 import {
   draftForDuration,
   draftFromSpec,
   emptyDraft,
+  evenTrunc,
   isIdentityEdit,
   outputDimensions,
   outputDuration,
+  scaleForLongSide,
   snapTrimEnd,
   snapTrimStart,
   specsEqual,
@@ -111,7 +113,9 @@ export interface VideoEdit extends MaskRegionControls {
   setFrameRate: (frameRate: VideoFrameRate | null) => void;
   setEffect: (effect: StyleEffect | null) => void;
   setScale: (scale: number) => void;
+  setLongSide?: (pixels: number) => void;
   setFit?: (fit: SizeFit | null) => void;
+  sizeIntent?: SizeIntent | null;
   setVolume: (volume: number) => void;
   adjust: ColorAdjustControls;
   seekTo: (seconds: number) => void;
@@ -190,8 +194,26 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     mountedRef,
   } = session;
 
-  const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
-    useEditDraftSetters({ setDraft, sourceRef, setAspectId, setCropActive });
+  const {
+    sizeIntent,
+    setSizeIntent,
+    resetSizeIntent,
+    setMasks,
+    setCrop,
+    resetCrop,
+    selectAspect,
+    setEffect,
+    setScale,
+    setLongSide,
+    setFit,
+    updateAdjust,
+  } = useEditDraftSetters({
+    setDraft,
+    sourceRef,
+    setAspectId,
+    setCropActive,
+    scaleForLongSide,
+  });
 
   const {
     clearSelection: clearMaskSelection,
@@ -227,6 +249,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setSourceFrameRate(null);
     setSavedSpec(null);
     setAspectId(ORIGINAL_ASPECT_ID);
+    resetSizeIntent();
     clearMaskSelection();
   }
   // Before the seeding effect below, which runs in the same commit.
@@ -265,12 +288,19 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     (spec: VideoEditSpec | null, forDuration: number) => {
       const seeded = draftFromSpec(spec, forDuration);
       setDraft(seeded);
-      setAspectId(aspectIdForCrop(seeded.crop, sourceRef.current));
+      const src = sourceRef.current;
+      setAspectId(aspectIdForCrop(seeded.crop, src));
+      const cropped = outputDimensions(src, seeded.crop, 1);
+      const output = outputDimensions(src, seeded.crop, seeded.scale, seeded.fit);
+      const croppedLong = Math.max(cropped.width, cropped.height);
+      const outputLong = Math.max(output.width, output.height);
+      const minLong = Math.max(2, evenTrunc(croppedLong * MIN_SCALE));
+      setSizeIntent(initialSizeIntent(seeded.scale, seeded.fit, croppedLong, outputLong, minLong));
       clearMaskSelection();
       // Half a frame in: a seek to a boundary can land on either of the frames it divides.
       seekTo(seeded.trimStart + frameSecondsRef.current / 2);
     },
-    [clearMaskSelection, frameSecondsRef, seekTo, setDraft, sourceRef],
+    [clearMaskSelection, frameSecondsRef, seekTo, setDraft, setSizeIntent, sourceRef],
   );
 
   // Wait for a real duration; keyed on path so a refresh keeps the draft.
@@ -399,11 +429,6 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     seekTo(frameSecondsRef.current / 2);
   }, [durationRef, frameSecondsRef, seekTo, setDraft]);
 
-  const resetCrop = useCallback(() => {
-    setAspectId(ORIGINAL_ASPECT_ID);
-    setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
-  }, [setDraft]);
-
   const setVolume = useCallback(
     (volume: number) => {
       setDraft((current) => ({ ...current, volume }));
@@ -458,6 +483,19 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     enterEditMode();
   }, [applyingRef, editMode, enterEditMode, exitEditMode]);
 
+  const { undoDraft: sessionUndo, redoDraft: sessionRedo } = session;
+  const undoDraft = useCallback(() => {
+    const restored = sessionUndo();
+    if (restored) setSizeIntent(null);
+    return restored;
+  }, [sessionUndo, setSizeIntent]);
+
+  const redoDraft = useCallback(() => {
+    const restored = sessionRedo();
+    if (restored) setSizeIntent(null);
+    return restored;
+  }, [sessionRedo, setSizeIntent]);
+
   const output = outputDimensions(
     { width: sourceWidth, height: sourceHeight },
     draft.crop,
@@ -489,6 +527,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     outputWidth: output.width,
     outputHeight: output.height,
     outputSeconds: outputDuration(draft),
+    sizeIntent,
     toggleEditMode,
     exitEditMode,
     setTrimStart,
@@ -505,6 +544,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     setSpeed,
     setFrameRate,
     setScale,
+    setLongSide,
     setFit,
     setEffect,
     setVolume,
@@ -513,8 +553,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     seekTo,
     togglePlay,
     resetDraft: session.resetDraft,
-    undoDraft: session.undoDraft,
-    redoDraft: session.redoDraft,
+    undoDraft,
+    redoDraft,
     canUndo: session.canUndo,
     canRedo: session.canRedo,
     apply: session.apply,

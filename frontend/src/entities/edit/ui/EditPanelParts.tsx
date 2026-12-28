@@ -6,7 +6,20 @@ import {
   type CropRect,
   type Size,
 } from "@/shared/geometry/crop";
-import { MAX_SPEED, MIN_SPEED, SCALE_PRESETS, SPEED_STEP } from "@/shared/geometry/editSpec";
+import {
+  LONG_SIDE_PRESETS,
+  MAX_SPEED,
+  MIN_SCALE,
+  MIN_SPEED,
+  SCALE_DOWN_PRESETS,
+  SPEED_STEP,
+  clamp,
+  defaultLongSidePreset,
+  fittingLongSidePresets,
+  isScalePreset,
+  type SavedSizeMode,
+  type SizeIntent,
+} from "@/shared/geometry/editSpec";
 import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/entities/edit/mask";
 import { megapixels, speed } from "@/entities/edit/sliderUnits";
 import type { MaskRegionControls } from "@/entities/edit/useMaskRegions";
@@ -32,16 +45,12 @@ import type { SizeFit } from "@/shared/types";
 
 /** Shared controls for the 330px editor tool panels and footer readouts. */
 
-const BUCKET_SIZE_PRESETS = [512, 768, 1024, 1280, 1536] as const;
-const SCALE_OPTIONS = SCALE_PRESETS.filter((value) => value < 1);
 const MP_GRID_OPTIONS: ReadonlyArray<SegmentOption<number>> = [
   { value: 8, label: "8" },
   { value: 16, label: "16" },
   { value: 32, label: "32" },
   { value: 64, label: "64" },
 ];
-
-type SavedSizeMode = "keep" | "scale" | "long" | "mp";
 
 const SAVED_SIZE_OPTIONS: ReadonlyArray<SegmentOption<SavedSizeMode>> = [
   { value: "keep", label: "Keep" },
@@ -197,12 +206,14 @@ export function CropAndSizeTools({
   round = Math.round,
   scale,
   fit,
+  sizeIntent: externalSizeIntent,
   outputWidth,
   outputHeight,
   disabled,
   onSelectAspect,
   onCrop,
   onScale,
+  onLongSide,
   onFit,
   onOutputWidth,
   onOutputHeight,
@@ -217,12 +228,14 @@ export function CropAndSizeTools({
   round?: (value: number) => number;
   scale: number;
   fit: SizeFit | null;
+  sizeIntent?: SizeIntent | null;
   outputWidth: number;
   outputHeight: number;
   disabled: boolean;
   onSelectAspect: (aspectId: string) => void;
   onCrop: (crop: CropRect) => void;
   onScale: (scale: number) => void;
+  onLongSide?: (pixels: number) => void;
   onFit?: (fit: SizeFit | null) => void;
   onOutputWidth: (width: number) => void;
   onOutputHeight: (height: number) => void;
@@ -235,21 +248,53 @@ export function CropAndSizeTools({
     onFlipV: () => void;
   };
 }) {
-  const [sizeTab, setSizeTab] = useState<SavedSizeMode | null>(null);
+  const [localSizeIntent, setLocalSizeIntent] = useState<SizeIntent | null>(null);
   const shown = cropPixelSize(crop, source, quarterTurn, round);
+  const croppedLongSide = Math.max(shown.width, shown.height);
+  const minOutputWidth = shown.width > 0 ? Math.max(step, round(shown.width * MIN_SCALE)) : step;
+  const minOutputHeight = shown.height > 0 ? Math.max(step, round(shown.height * MIN_SCALE)) : step;
+  const maxOutputWidth = shown.width > 0 ? Math.max(step, shown.width) : 8192;
+  const maxOutputHeight = shown.height > 0 ? Math.max(step, shown.height) : 8192;
+  const minOutputLongSide = Math.max(minOutputWidth, minOutputHeight);
+
+  const fittingLongPresets = fittingLongSidePresets(croppedLongSide, minOutputLongSide);
+  const longSideDisabled = croppedLongSide > 0 && fittingLongPresets.length === 0;
   const longSide = Math.max(outputWidth, outputHeight);
-  const isBucket =
+  const isScaled = !fit && Math.abs(scale - 1) > 1e-6;
+  const isFittingBucket = isScaled && fittingLongPresets.includes(longSide);
+
+  const intent = externalSizeIntent !== undefined ? externalSizeIntent : localSizeIntent;
+  const longSideActive =
+    intent?.kind === "long" &&
     !fit &&
-    Math.abs(scale - 1) > 1e-6 &&
-    BUCKET_SIZE_PRESETS.includes(longSide as (typeof BUCKET_SIZE_PRESETS)[number]);
+    !longSideDisabled &&
+    (croppedLongSide <= intent.pixels
+      ? Math.abs(scale - 1) < 1e-6
+      : isScaled && longSide === intent.pixels);
+
   const derivedMode: SavedSizeMode = fit
     ? "mp"
-    : Math.abs(scale - 1) < 1e-6
+    : !isScaled
       ? "keep"
-      : isBucket
-        ? "long"
-        : "scale";
-  const activeMode = sizeTab === "long" && !fit && scale < 1 ? "long" : derivedMode;
+      : isScalePreset(scale)
+        ? "scale"
+        : isFittingBucket
+          ? "long"
+          : "scale";
+
+  const activeMode: SavedSizeMode = fit
+    ? "mp"
+    : longSideActive
+      ? "long"
+      : !isScaled
+        ? "keep"
+        : intent?.kind === "scale" && Math.abs(scale - intent.scale) < 1e-5
+          ? "scale"
+          : derivedMode;
+
+  const setLocalIntent = (next: SizeIntent | null) => {
+    if (externalSizeIntent === undefined) setLocalSizeIntent(next);
+  };
 
   const setCropSide = (side: "width" | "height", pixels: number | null) => {
     if (pixels === null || pixels <= 0) return;
@@ -257,19 +302,48 @@ export function CropAndSizeTools({
     onCrop(cropWithPixelSide(crop, source, side, snapped, quarterTurn, ratio));
   };
 
+  const applyScale = (next: number) => {
+    setLocalIntent(Math.abs(next - 1) < 1e-6 ? null : { kind: "scale", scale: next });
+    onScale(next);
+  };
+
+  const applyLongSide = (pixels: number) => {
+    setLocalIntent({ kind: "long", pixels });
+    if (onLongSide) {
+      onLongSide(pixels);
+    } else if (shown.width >= shown.height) {
+      onOutputWidth(pixels);
+    } else {
+      onOutputHeight(pixels);
+    }
+  };
+
   const handleSizeModeChange = (mode: SavedSizeMode) => {
-    setSizeTab(mode);
     if (mode === "keep") {
-      onScale(1);
+      applyScale(1);
     } else if (mode === "scale") {
-      onScale(0.5);
+      applyScale(!fit && isScalePreset(scale) ? scale : 0.5);
     } else if (mode === "long") {
-      if (outputWidth >= outputHeight) onOutputWidth(1024);
-      else onOutputHeight(1024);
+      const target = isFittingBucket ? longSide : defaultLongSidePreset(fittingLongPresets);
+      if (target !== null) applyLongSide(target);
     } else if (mode === "mp") {
+      setLocalIntent(null);
       onFit?.(fit ?? { megapixels: 1, multiple: 32, mode: "both" });
     }
   };
+
+  const savedSizeOptions = (
+    onFit ? SAVED_SIZE_OPTIONS : SAVED_SIZE_OPTIONS.filter((opt) => opt.value !== "mp")
+  ).map((option) => {
+    if (option.value !== "long" || !longSideDisabled) return option;
+    const hint =
+      !disabled && croppedLongSide <= LONG_SIDE_PRESETS[0]
+        ? `Frame is already ${LONG_SIDE_PRESETS[0]} px or smaller`
+        : !disabled
+          ? "No preset fits this frame size"
+          : undefined;
+    return { ...option, disabled: true, hint };
+  });
 
   return (
     <>
@@ -377,11 +451,10 @@ export function CropAndSizeTools({
       <EditorField label="Saved size">
         <SegmentedControl
           label="Saved size"
+          className="editor-size-mode"
           stretch
           value={activeMode}
-          options={
-            onFit ? SAVED_SIZE_OPTIONS : SAVED_SIZE_OPTIONS.filter((opt) => opt.value !== "mp")
-          }
+          options={savedSizeOptions}
           disabled={disabled}
           onChange={handleSizeModeChange}
         />
@@ -389,14 +462,14 @@ export function CropAndSizeTools({
 
       {activeMode === "scale" && (
         <div className="editor-opts" role="group" aria-label="Scale">
-          {SCALE_OPTIONS.map((preset) => (
+          {SCALE_DOWN_PRESETS.map((preset) => (
             <button
               key={preset}
               type="button"
               className="editor-opts__btn"
               aria-pressed={!fit && Math.abs(scale - preset) < 1e-6}
               disabled={disabled}
-              onClick={() => onScale(preset)}
+              onClick={() => applyScale(preset)}
             >
               {Math.round(preset * 100)}%
             </button>
@@ -406,22 +479,21 @@ export function CropAndSizeTools({
 
       {activeMode === "long" && (
         <div className="editor-opts editor-opts--five" role="group" aria-label="Long side">
-          {BUCKET_SIZE_PRESETS.map((pixels) => (
-            <button
-              key={pixels}
-              type="button"
-              className="editor-opts__btn"
-              aria-pressed={!fit && longSide === pixels}
-              disabled={disabled}
-              onClick={() => {
-                setSizeTab("long");
-                if (outputWidth >= outputHeight) onOutputWidth(pixels);
-                else onOutputHeight(pixels);
-              }}
-            >
-              {pixels}
-            </button>
-          ))}
+          {LONG_SIDE_PRESETS.map((pixels) => {
+            const fits = fittingLongPresets.includes(pixels);
+            return (
+              <button
+                key={pixels}
+                type="button"
+                className="editor-opts__btn"
+                aria-pressed={isScaled && longSide === pixels}
+                disabled={disabled || !fits}
+                onClick={() => applyLongSide(pixels)}
+              >
+                {pixels}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -457,23 +529,37 @@ export function CropAndSizeTools({
             label="W"
             name="Output width"
             unit="px"
-            min={step}
-            max={8192}
+            min={minOutputWidth}
+            max={maxOutputWidth}
             step={step}
             value={outputWidth}
             disabled={disabled}
-            onChange={(value) => value !== null && value > 0 && onOutputWidth(value)}
+            onChange={(value) => {
+              if (value === null || value <= 0 || value === outputWidth) return;
+              const nextScale = shown.width > 0 ? clamp(value / shown.width, MIN_SCALE, 1) : 1;
+              setLocalIntent(
+                Math.abs(nextScale - 1) < 1e-6 ? null : { kind: "scale", scale: nextScale },
+              );
+              onOutputWidth(value);
+            }}
           />
           <NumberField
             label="H"
             name="Output height"
             unit="px"
-            min={step}
-            max={8192}
+            min={minOutputHeight}
+            max={maxOutputHeight}
             step={step}
             value={outputHeight}
             disabled={disabled}
-            onChange={(value) => value !== null && value > 0 && onOutputHeight(value)}
+            onChange={(value) => {
+              if (value === null || value <= 0 || value === outputHeight) return;
+              const nextScale = shown.height > 0 ? clamp(value / shown.height, MIN_SCALE, 1) : 1;
+              setLocalIntent(
+                Math.abs(nextScale - 1) < 1e-6 ? null : { kind: "scale", scale: nextScale },
+              );
+              onOutputHeight(value);
+            }}
           />
         </div>
       </EditorField>

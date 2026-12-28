@@ -27,6 +27,7 @@ version heading when a minor or major version is cut.
 - File changes across edits, renames, moves, copies, imports, caption saves, candidate staging and acceptance, splits, watermarks, GIF conversions, and video editor exports/saves are now crash-safe: if DataForge stops mid-write, unfinished work settles cleanly on restart or when the folder is opened without damaging originals or leaving stray files behind.
 - `Ctrl+Enter` runs a job with the number you are still typing, instead of the one before it.
 - Video editor exports now match preview behavior when clip fade-ins and fade-outs overlap (using the lower level for both picture and sound), export size presets and file-size estimates in the export dialog cap at 7680 px to match actual exports, and **Edit captions**, **Backup captions**, and **Restore captions** plans count shared-stem captions once to match what runs.
+- **Crop and size** in the image and video editors no longer bounces **Long side** back to **Keep** on frames 1024 px or smaller (it picks the largest smaller preset and disables presets that would not shrink the frame, or disables **Long side** when the frame is already 512 px or smaller), keeps a chosen **Long side** pinned as you change the crop or aspect ratio, stays in **Scale** on bucket-sized frames and **Output** pixel edits, and lands video outputs on exact even dimensions instead of rounding two pixels short.
 
 ## 0.22.0 - 2026-12-26
 

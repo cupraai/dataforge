@@ -11,6 +11,7 @@ import {
   evenTrunc,
   formatVolume,
   hasTrimLength,
+  scaleForLongSide,
   scaleForTargetHeight,
   scaleForTargetWidth,
   secondsForFrameCount,
@@ -507,12 +508,17 @@ export function VideoEditPanel({
           round={evenTrunc}
           scale={edit.draft.scale}
           fit={edit.draft.fit}
+          sizeIntent={edit.sizeIntent}
           outputWidth={edit.outputWidth}
           outputHeight={edit.outputHeight}
           disabled={locked}
           onSelectAspect={edit.selectAspect}
           onCrop={edit.setCrop}
           onScale={edit.setScale}
+          onLongSide={
+            edit.setLongSide ??
+            ((pixels) => edit.setScale(scaleForLongSide(source, edit.draft.crop, pixels)))
+          }
           onFit={edit.setFit}
           onOutputWidth={(width) =>
             edit.setScale(scaleForTargetWidth(source, edit.draft.crop, width))

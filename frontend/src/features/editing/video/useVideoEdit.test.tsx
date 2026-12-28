@@ -449,6 +449,19 @@ describe("useVideoEdit", () => {
       expect(video.currentTime).toBeCloseTo(2.04 + FRAME / 2);
     });
 
+    it("keeps a pinned Long side target on exact even dimensions across crop changes", async () => {
+      const { result } = await renderOnGrid();
+
+      act(() => result.current.setLongSide?.(1024));
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.outputHeight).toBe(576);
+      expect(result.current.sizeIntent).toEqual({ kind: "long", pixels: 1024 });
+
+      act(() => result.current.selectAspect("1:1"));
+      expect(result.current.outputWidth).toBe(1024);
+      expect(result.current.outputHeight).toBe(1024);
+    });
+
     it("makes the frame on screen the first one kept when the in point is set", async () => {
       const { result, video } = await renderOnGrid();
       video.currentTime = 5.21;

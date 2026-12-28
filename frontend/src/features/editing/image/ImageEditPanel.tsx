@@ -5,6 +5,7 @@ import { changedAdjustCount, formatEffect, isAdjustIdentity } from "@/entities/e
 import { isIdentityCrop } from "@/shared/geometry/crop";
 import {
   formatRotation,
+  scaleForLongSide,
   scaleForTargetHeight,
   scaleForTargetWidth,
   swapsAxes,
@@ -240,12 +241,17 @@ export function ImageEditPanel({
           quarterTurn={swapsAxes(edit.draft.rotate)}
           scale={edit.draft.scale}
           fit={edit.draft.fit}
+          sizeIntent={edit.sizeIntent}
           outputWidth={edit.outputWidth}
           outputHeight={edit.outputHeight}
           disabled={locked}
           onSelectAspect={edit.selectAspect}
           onCrop={edit.setCrop}
           onScale={edit.setScale}
+          onLongSide={
+            edit.setLongSide ??
+            ((pixels) => edit.setScale(scaleForLongSide(source, edit.draft.crop, pixels)))
+          }
           onFit={edit.setFit}
           onOutputWidth={(width) =>
             edit.setScale(scaleForTargetWidth(source, edit.draft.crop, edit.draft.rotate, width))
