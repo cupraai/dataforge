@@ -90,47 +90,7 @@ KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
     ("delete", "replace:out:photo.txt#1"): KnownCrashFailure(
         "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
     ),
-    # Timeline export (T3.8)
-    ("export", "ffmpeg:proj.mp4.export-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "No startup sweep removes stray .export-tmp."
-    ),
-    ("export", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "Stray .write-*.tmp and .export-tmp left on disk."
-    ),
-    ("export", "replace:proj.mp4.video-project.json#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "Export snapshot written before caption and MP4 published."
-    ),
-    ("export", "copy2:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "Stray caption .write-*.tmp and .export-tmp left on disk."
-    ),
-    ("export", "publish:proj.txt#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "Snapshot and caption written before MP4 published."
-    ),
-    # Compatible copy (T3.8)
-    ("compatible_copy", "ffmpeg:clip-h264.mp4.compat-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "No startup sweep removes stray .compat-tmp."
-    ),
-    # Project save (T3.8)
-    ("project_save", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.8", "No startup sweep removes stray project-save .write-*.tmp."
-    ),
 }
-
-if os.name != "nt":
-    # POSIX publish_new_file uses os.link + unlink, adding intermediate stray-temp cuts.
-    KNOWN_CRASH_FAILURES.update(
-        {
-            ("export", "unlink:.write-tmp#1"): KnownCrashFailure(
-                "stray_files", "T3.8", "Snapshot and caption written before MP4 published."
-            ),
-            ("export", "publish:proj.mp4#1"): KnownCrashFailure(
-                "stray_files", "T3.8", "Hardlinked .export-tmp not yet unlinked after publish."
-            ),
-            ("compatible_copy", "publish:clip-h264.mp4#1"): KnownCrashFailure(
-                "stray_files", "T3.8", "Hardlinked .compat-tmp not yet unlinked after publish."
-            ),
-        }
-    )
 
 
 def _normalize_temp_name(name: str) -> str:
@@ -188,12 +148,34 @@ def _normalized_json_bytes(path: Path) -> bytes:
         if "prompt_id" in data:
             data["prompt_id"] = "<prompt-id>"
     elif name.endswith(".video-project.json") and isinstance(data, dict):
+        id_map: dict[str, str] = {}
+
+        def _norm_id(value: Any) -> Any:
+            if not isinstance(value, str) or not value:
+                return value
+            return id_map.setdefault(value, f"<id-{len(id_map)}>")
+
         for key in ("created_at", "updated_at"):
             if key in data:
                 data[key] = "<timestamp>"
+        if "id" in data:
+            data["id"] = _norm_id(data["id"])
         for source in data.get("sources") or ():
-            if isinstance(source, dict) and "modified_us" in source:
-                source["modified_us"] = "<modified-us>"
+            if isinstance(source, dict):
+                if "modified_us" in source:
+                    source["modified_us"] = "<modified-us>"
+                if "id" in source:
+                    source["id"] = _norm_id(source["id"])
+        for track in data.get("tracks") or ():
+            if isinstance(track, dict) and "id" in track:
+                track["id"] = _norm_id(track["id"])
+        for clip in data.get("clips") or ():
+            if isinstance(clip, dict):
+                for key in ("id", "source_id", "track_id", "link_id"):
+                    if key in clip:
+                        clip[key] = _norm_id(clip[key])
+        if "initial_source_id" in data:
+            data["initial_source_id"] = _norm_id(data["initial_source_id"])
     return (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 

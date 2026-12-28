@@ -8,6 +8,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -41,6 +42,7 @@ from dataforge.modules.editing.color.detail import (
 )
 from dataforge.modules.editing.constants import VIDEO_EDIT_MUXERS
 from dataforge.modules.editing.wire import (
+    EditCropRect,
     MaskRegion,
     VideoEditEvent,
     VideoEditResponse,
@@ -255,6 +257,86 @@ def build_audio_filters(spec: VideoEditSpec) -> str:
     return ",".join(link for link in links if link)
 
 
+def crop_filter(crop: EditCropRect) -> str:
+    """Normalized crop aligned to even edges for ``yuv420p`` chroma subsampling."""
+    return (
+        "crop="
+        f"'max(2,trunc(iw*{_fraction(crop.width)}/2)*2)':"
+        f"'max(2,trunc(ih*{_fraction(crop.height)}/2)*2)':"
+        f"trunc(iw*{_fraction(crop.x)}/2)*2:"
+        f"trunc(ih*{_fraction(crop.y)}/2)*2"
+    )
+
+
+def scaled_expression_axis(
+    axis: Literal["iw", "ih"],
+    factor: str,
+    *,
+    rounding: Literal["trunc_even", "round"],
+) -> str:
+    """Dimension expression preserving each caller's rounding rule."""
+    if rounding == "trunc_even":
+        return f"'max(2,trunc({axis}*{factor}/2)*2)'"
+    return f"'max(2,round({axis}*{factor}))'"
+
+
+def scale_filter(
+    width: int | str,
+    height: int | str,
+    *,
+    flags: str | None = None,
+    force_aspect: str | None = None,
+    eval_frame: bool = False,
+    named_axes: bool = False,
+) -> str:
+    """Shared ffmpeg ``scale`` stage; callers supply explicit flags and rounding."""
+    parts = [f"w={width}", f"h={height}"] if named_axes else [f"{width}", f"{height}"]
+    if force_aspect is not None:
+        parts.append(f"force_original_aspect_ratio={force_aspect}")
+    if eval_frame:
+        parts.append("eval=frame")
+    if flags is not None:
+        parts.append(f"flags={flags}")
+    return f"scale={':'.join(parts)}"
+
+
+def retime_filters(speed: float, frame_rate: float | None = None) -> list[str]:
+    """Speed change via ``setpts``, followed by optional frame-rate pinning."""
+    filters: list[str] = []
+    if abs(speed - 1.0) > IDENTITY_EPSILON:
+        filters.append(f"setpts=PTS/{_fraction(speed)}")
+    if frame_rate is not None:
+        filters.append(f"fps={_fraction(frame_rate)}")
+    return filters
+
+
+def video_seek_args(
+    start_seconds: float,
+    length_seconds: float | None,
+    frame_rate: float | None,
+    *,
+    end_margin: Literal["trim_half_frame", "include_half_frame"],
+    precision: int,
+) -> list[str]:
+    """Input ``-ss``/``-t`` window shifted half a source frame early."""
+    half_frame = 0.5 / frame_rate if frame_rate else 0.0
+    start = max(0.0, start_seconds - half_frame)
+    arguments: list[str] = []
+    if start > 0:
+        arguments += ["-ss", f"{start:.{precision}f}"]
+    if length_seconds is not None:
+        if end_margin == "include_half_frame":
+            duration = length_seconds + (start_seconds - start) + half_frame
+        else:
+            duration = (
+                length_seconds - half_frame
+                if length_seconds > half_frame + 1e-3
+                else length_seconds
+            )
+        arguments += ["-t", f"{duration:.{precision}f}"]
+    return arguments
+
+
 def fit_filters(cropped: tuple[int, int], spec: VideoEditSpec) -> list[str]:
     """Scale to cover, then trim the grid's sliver on even offsets."""
     if spec.fit is None:
@@ -264,7 +346,7 @@ def fit_filters(cropped: tuple[int, int], spec: VideoEditSpec) -> list[str]:
         return []
     # A frame the mode does not scale is only cropped to the grid, never resampled.
     cover = cropped if fit_scale(cropped, spec.fit) == 1.0 else cover_size(cropped, target)
-    scale = f"scale={cover[0]}:{cover[1]}:flags=lanczos+accurate_rnd"
+    scale = scale_filter(cover[0], cover[1], flags="lanczos+accurate_rnd")
     filters = [] if cover == cropped else [scale]
     if cover != target:
         left = (cover[0] - target[0]) // 4 * 2
@@ -286,13 +368,7 @@ def geometry_filters(
 
     crop = spec.crop
     if crop is not None:
-        filters.append(
-            "crop="
-            f"'max(2,trunc(iw*{_fraction(crop.width)}/2)*2)':"
-            f"'max(2,trunc(ih*{_fraction(crop.height)}/2)*2)':"
-            f"trunc(iw*{_fraction(crop.x)}/2)*2:"
-            f"trunc(ih*{_fraction(crop.y)}/2)*2"
-        )
+        filters.append(crop_filter(crop))
 
     if spec.fit is not None:
         if source_size is None:
@@ -300,20 +376,19 @@ def geometry_filters(
         filters += fit_filters(cropped_frame_size(source_size, spec), spec)
     elif abs(spec.scale - 1.0) > IDENTITY_EPSILON:
         # Both axes, not `-2`: that rounds to even where this truncates, disagreeing by a pixel.
+        factor = _fraction(spec.scale)
         filters.append(
-            f"scale='max(2,trunc(iw*{_fraction(spec.scale)}/2)*2)':"
-            f"'max(2,trunc(ih*{_fraction(spec.scale)}/2)*2)'"
+            scale_filter(
+                scaled_expression_axis("iw", factor, rounding="trunc_even"),
+                scaled_expression_axis("ih", factor, rounding="trunc_even"),
+            )
         )
-
-    if abs(spec.speed - 1.0) > IDENTITY_EPSILON:
-        filters.append(f"setpts=PTS/{_fraction(spec.speed)}")
 
     # After setpts, which keeps every frame: without a pin a 2x 24fps clip would play at 48fps.
     output_rate = spec.frame_rate or (
         frame_rate if abs(spec.speed - 1.0) > IDENTITY_EPSILON else None
     )
-    if output_rate is not None:
-        filters.append(f"fps={_fraction(output_rate)}")
+    filters += retime_filters(spec.speed, output_rate)
 
     return filters
 
@@ -458,14 +533,14 @@ def build_video_edit_command(
         "-y",
     ]
 
-    half_frame = 0.5 / frame_rate if frame_rate else 0.0
-    start = max(0.0, spec.trim_start - half_frame)
-    if start > 0:
-        command += ["-ss", _seconds(start)]
-    if spec.trim_end is not None:
-        span = spec.trim_end - spec.trim_start
-        duration = span - half_frame if span > half_frame + 1e-3 else span
-        command += ["-t", _seconds(duration)]
+    span = spec.trim_end - spec.trim_start if spec.trim_end is not None else None
+    command += video_seek_args(
+        spec.trim_start,
+        span,
+        frame_rate,
+        end_margin="trim_half_frame",
+        precision=3,
+    )
 
     command += ["-i", str(source)]
 

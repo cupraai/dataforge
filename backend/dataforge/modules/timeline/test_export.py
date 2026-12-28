@@ -346,7 +346,7 @@ class ExportTests(unittest.TestCase):
 
             with (
                 patch(
-                    "dataforge.modules.timeline.export.publish_new_file",
+                    "dataforge.assets.changes.publish_new_file",
                     side_effect=OSError("locked"),
                 ),
                 self.assertLogs("dataforge.modules.timeline.export", "WARNING"),
@@ -453,6 +453,215 @@ class SnapshotFollowsItsVideoTests(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 check_sources(root, project)
+
+
+class TimelineChangesRecoveryTests(unittest.TestCase):
+    def test_posix_hardlink_cut_range_export_recovers_cleanly(self) -> None:
+        import shutil
+
+        from dataforge.assets.changes import Changes
+
+        class _HardlinkCrash(RuntimeError):
+            pass
+
+        def crash_after_link(staged: Path, target: Path) -> bool:
+            shutil.copy2(staged, target)
+            raise _HardlinkCrash("simulated POSIX cut after os.link")
+
+        with TempMediaFolder() as root:
+            changes = Changes()
+            output = root / "clip-range.mp4"
+            temp_path = root / f"clip-range.mp4{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}"
+            temp_path.write_bytes(b"mp4-range")
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                self.assertRaises(_HardlinkCrash),
+                changes.begin([output], "export", direction="create") as change,
+            ):
+                change.create(output, temp_path)
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(temp_path.is_file())
+            changes.recover(wait=True)
+            self.assertEqual(output.read_bytes(), b"mp4-range")
+            self.assertFalse(temp_path.exists())
+
+    def test_posix_hardlink_cut_full_export_rolls_back_before_snapshot_commit(self) -> None:
+        import shutil
+
+        from dataforge.assets.changes import Changes
+
+        class _HardlinkCrash(RuntimeError):
+            pass
+
+        def crash_after_link(staged: Path, target: Path) -> bool:
+            shutil.copy2(staged, target)
+            raise _HardlinkCrash("simulated POSIX cut after os.link")
+
+        with TempMediaFolder() as root:
+            changes = Changes()
+            output = root / "trip.mp4"
+            snapshot = snapshot_path_for(output)
+            caption = root / "trip.txt"
+            temp_path = root / f"trip.mp4{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}"
+            temp_path.write_bytes(b"mp4-full")
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                self.assertRaises(_HardlinkCrash),
+                changes.begin([output, snapshot, caption], "export", direction="replace") as change,
+            ):
+                change.create(output, temp_path, rollback_on_abort=True)
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(temp_path.is_file())
+            changes.recover(wait=True)
+            self.assertFalse(output.exists())
+            self.assertFalse(temp_path.exists())
+            self.assertFalse(snapshot.exists())
+            self.assertFalse(caption.exists())
+
+    def test_full_export_crash_after_snapshot_commit_finishes_caption(self) -> None:
+        from dataforge.assets.changes import Changes
+
+        class _CrashAfterSnapshot(RuntimeError):
+            pass
+
+        with TempMediaFolder() as root:
+            changes = Changes()
+            output = root / "trip.mp4"
+            snapshot = snapshot_path_for(output)
+            caption = root / "trip.txt"
+            temp_path = root / f"trip.mp4{VIDEO_PROJECT_EXPORT_TEMP_SUFFIX}"
+            temp_path.write_bytes(b"mp4-full")
+
+            with (
+                self.assertRaises(_CrashAfterSnapshot),
+                changes.begin([output, snapshot, caption], "export", direction="replace") as change,
+            ):
+                change.create(output, temp_path, rollback_on_abort=True)
+                change.plan_write(snapshot, b'{"ok":true}', commit_point=True)
+                change.plan_write(caption, b"Caption text.")
+                change.write(snapshot, b'{"ok":true}', commit_point=True)
+                raise _CrashAfterSnapshot("simulated crash before caption write")
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(snapshot.is_file())
+            self.assertFalse(caption.exists())
+            changes.recover(wait=True)
+            self.assertEqual(output.read_bytes(), b"mp4-full")
+            self.assertEqual(snapshot.read_bytes(), b'{"ok":true}')
+            self.assertEqual(caption.read_bytes(), b"Caption text.")
+
+    def test_posix_hardlink_cut_compatible_copy_recovers_cleanly(self) -> None:
+        import shutil
+
+        from dataforge.assets.changes import Changes
+        from dataforge.modules.timeline.compatible_copy import COMPATIBLE_COPY_TEMP_SUFFIX
+
+        class _HardlinkCrash(RuntimeError):
+            pass
+
+        def crash_after_link(staged: Path, target: Path) -> bool:
+            shutil.copy2(staged, target)
+            raise _HardlinkCrash("simulated POSIX cut after os.link")
+
+        with TempMediaFolder() as root:
+            changes = Changes()
+            output = root / "clip-h264.mp4"
+            temp_path = root / f"clip-h264.mp4{COMPATIBLE_COPY_TEMP_SUFFIX}"
+            temp_path.write_bytes(b"compat-mp4")
+
+            with (
+                patch("dataforge.assets.changes.publish_new_file", side_effect=crash_after_link),
+                self.assertRaises(_HardlinkCrash),
+                changes.begin([output], "export", direction="create") as change,
+            ):
+                change.create(output, temp_path)
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(temp_path.is_file())
+            changes.recover(wait=True)
+            self.assertEqual(output.read_bytes(), b"compat-mp4")
+            self.assertFalse(temp_path.exists())
+
+    def test_compatible_copy_direct_runs_reserve_distinct_names(self) -> None:
+        from dataforge.app.catalog import create_catalog
+        from dataforge.modules.timeline.compatible_copy import (
+            COMPATIBLE_COPY_OPERATION_ID,
+            CompatibleCopyDetails,
+            CompatibleCopySettings,
+        )
+
+        with TempMediaFolder() as root:
+            source = write_video(root, "source.mp4")
+            engine = JobManager(catalog=create_catalog())
+            both_entered = threading.Barrier(2, timeout=10)
+
+            def fake_ffmpeg(command, **_kwargs) -> str:
+                both_entered.wait()
+                Path(command[-1]).write_bytes(b"compat")
+                return ""
+
+            with patch("dataforge.modules.timeline.compatible_copy.run_ffmpeg", fake_ffmpeg):
+                first = engine.start_direct(
+                    COMPATIBLE_COPY_OPERATION_ID,
+                    source,
+                    CompatibleCopySettings(executable="ffmpeg"),
+                )
+                second = engine.start_direct(
+                    COMPATIBLE_COPY_OPERATION_ID,
+                    source,
+                    CompatibleCopySettings(executable="ffmpeg"),
+                )
+                res_first = engine.wait(first.id)
+                res_second = engine.wait(second.id)
+
+            assert isinstance(res_first.details, CompatibleCopyDetails)
+            assert isinstance(res_second.details, CompatibleCopyDetails)
+            self.assertEqual(
+                {res_first.details.output_name, res_second.details.output_name},
+                {"source-h264.mp4", "source-h264-2.mp4"},
+            )
+            self.assertTrue((root / "source-h264.mp4").is_file())
+            self.assertTrue((root / "source-h264-2.mp4").is_file())
+
+    def test_project_save_mid_write_crash_preserves_old_draft_and_sweeps_temp(self) -> None:
+        from dataforge.assets.changes import Changes
+        from dataforge.modules.timeline.project import save_project
+
+        class _WriteCrash(RuntimeError):
+            pass
+
+        with TempMediaFolder() as root:
+            changes = Changes()
+            project = new_project_for_video(write_video(root))
+            draft, saved = save_project(root, None, None, project, changes=changes)
+            original_text = draft.read_text(encoding="utf-8")
+            stray_tmp = root / ".write-project-crash.tmp"
+
+            def crash_write(_target: Path, _data: bytes) -> None:
+                stray_tmp.write_bytes(b"partial")
+                raise _WriteCrash("simulated crash during draft write")
+
+            with (
+                patch("dataforge.assets.changes.write_bytes_atomic", side_effect=crash_write),
+                self.assertRaises(_WriteCrash),
+            ):
+                save_project(
+                    root,
+                    draft,
+                    saved.revision,
+                    saved.model_copy(update={"name": "updated"}),
+                    changes=changes,
+                )
+
+            self.assertTrue(stray_tmp.exists())
+            # Normal Python exceptions close clean rows; hard crashes leave the temp for sweep.
+            changes.sweep(root)
+            self.assertFalse(stray_tmp.exists())
+            self.assertEqual(draft.read_text(encoding="utf-8"), original_text)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
+from dataforge.assets.changes import Changes, current_changes
 from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video import probe_source
@@ -32,7 +33,6 @@ from dataforge.modules.timeline.wire import (
     VideoProjectTrack,
 )
 from dataforge.platform.files.paths import is_plain_filename, sanitize_entry_name
-from dataforge.platform.files.write import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -375,9 +375,16 @@ def checked_draft_path(folder: Path, path: Path) -> Path:
 
 
 def save_project(
-    folder: Path, path: Path | None, base_revision: int | None, project: VideoProject
+    folder: Path,
+    path: Path | None,
+    base_revision: int | None,
+    project: VideoProject,
+    *,
+    changes: Changes | None = None,
+    run_id: str | None = None,
 ) -> tuple[Path, VideoProject]:
     """Write the next revision; a draft not at ``base_revision`` on disk is refused."""
+    active_changes = changes if changes is not None else current_changes()
     with _save_lock:
         if path is None:
             target = allocate_draft_path(folder, _draft_stem(project))
@@ -393,7 +400,8 @@ def save_project(
                 revision = (base_revision or 0) + 1
 
         saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
-        write_text_atomic(target, serialize_project(saved))
+        with active_changes.begin([target], "caption", run_id=run_id, direction="replace") as ch:
+            ch.write(target, serialize_project(saved))
     return target, saved
 
 

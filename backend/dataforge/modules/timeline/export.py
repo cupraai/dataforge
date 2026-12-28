@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
-from dataforge.assets.claims import claim
+from dataforge.assets.changes import Direction, FileChange, current_changes
 from dataforge.assets.companions import media_group_paths
 from dataforge.assets.constants import GALLERY_EXTENSIONS
 from dataforge.assets.probe.video import probe_stream_color
@@ -64,8 +64,6 @@ from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
 from dataforge.platform.ffmpeg.run import FfmpegCancelled, ShouldCancel, run_ffmpeg
 from dataforge.platform.files.publish import unlink_quietly
-from dataforge.platform.files.write import copy_file_atomic, write_text_atomic
-from dataforge.platform.files.write import publish_new_file as _publish_new_file
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
@@ -206,58 +204,50 @@ def sweep_export_leftovers(folder: Path, running_outputs: set[str]) -> None:
                 unlink_quietly(leftover)
 
 
-def publish_new_file(temp_path: Path, final_path: Path) -> None:
-    """Never replaces: fails with ``FileExistsError`` if ``final_path`` already exists."""
-    if not _publish_new_file(temp_path, final_path):
-        raise FileExistsError(f"{final_path.name} already exists")
-    if os.name != "nt":
-        temp_path.unlink()
-
-
-def _finite(value: float) -> float | None:
-    """Silence measures -inf, which JSON cannot carry; it reads as no measurement."""
-    return value if math.isfinite(value) else None
-
-
-def publish_export(folder: Path, project: VideoProject, temp_path: Path, output: Path) -> None:
-    """Snapshot, caption, then video; a failure takes back what was written."""
-    snapshot = snapshot_path_for(output)
-    caption = caption_path_for(output)
-    with claim([output, caption], "export"):
-        _publish_claimed(folder, project, temp_path, output, snapshot, caption)
-
-
-def _publish_claimed(
+def _publish_export_claimed(
     folder: Path,
     project: VideoProject,
     temp_path: Path,
     output: Path,
     snapshot: Path,
     caption: Path,
+    change: FileChange,
 ) -> None:
-    written: list[Path] = []
+    """Validate targets, publish MP4 first with rollback, then commit snapshot and caption."""
+    if snapshot.exists():
+        raise FileExistsError(f"{snapshot.name} already exists")
+    caption_bytes: bytes | None = None
+    if project.export.copy_caption:
+        initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
+        source_media = (
+            resolve_project_source_path(folder, initial.name) if initial is not None else None
+        )
+        source_caption = caption_path_for(source_media) if source_media is not None else None
+        if source_caption is not None and source_caption.is_file():
+            if caption.exists():
+                raise FileExistsError(f"{caption.name} already exists")
+            caption_bytes = source_caption.read_bytes()
+
+    snapshot_bytes = serialize_project(project).encode("utf-8")
+    change.create(output, temp_path, rollback_on_abort=True)
+    # Pre-plan post-commit writes so crash recovery finishes forward once snapshot lands.
+    change.plan_write(snapshot, snapshot_bytes, commit_point=True)
+    if caption_bytes is not None:
+        change.plan_write(caption, caption_bytes)
     try:
-        if snapshot.exists():
-            raise FileExistsError(f"{snapshot.name} already exists")
-        write_text_atomic(snapshot, serialize_project(project))
-        written.append(snapshot)
-
-        if project.export.copy_caption:
-            initial = next((s for s in project.sources if s.id == project.initial_source_id), None)
-            source_media = (
-                resolve_project_source_path(folder, initial.name) if initial is not None else None
-            )
-            source_caption = caption_path_for(source_media) if source_media is not None else None
-            if source_caption is not None and source_caption.is_file():
-                if not copy_file_atomic(source_caption, caption, overwrite=False):
-                    raise FileExistsError(f"{caption.name} already exists")
-                written.append(caption)
-
-        publish_new_file(temp_path, output)
+        change.write(snapshot, snapshot_bytes, commit_point=True)
     except Exception:
-        for path in written:
-            unlink_quietly(path)
+        if not snapshot.exists() and output.exists():
+            with suppress(Exception):
+                change.remove(output)
         raise
+    if caption_bytes is not None:
+        change.write(caption, caption_bytes)
+
+
+def _finite(value: float) -> float | None:
+    """Silence measures -inf, which JSON cannot carry; it reads as no measurement."""
+    return value if math.isfinite(value) else None
 
 
 def _publish_export_event(state: VideoProjectExportState) -> None:
@@ -442,8 +432,18 @@ def _run_timeline_export(
     _publish_export_event(build_state("running", progress=0.0))
 
     sound_source = clip_sound_source(executable, should_cancel=ctx.should_cancel)
+    snapshot = snapshot_path_for(output)
+    caption = caption_path_for(output)
+    claim_paths = [output] if span is not None else [output, snapshot, caption]
+    direction: Direction = "create" if span is not None else "replace"
+    active_changes = ctx.changes if ctx.changes is not None else current_changes()
     try:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
+        with (
+            active_changes.begin(
+                claim_paths, "export", run_id=ctx.run_id, direction=direction
+            ) as change,
+            tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace,
+        ):
             measured = None
             if project.export.audio_level == "normalize":
                 log = run_ffmpeg(
@@ -483,20 +483,22 @@ def _run_timeline_export(
                 timeout=EXPORT_TIMEOUT_SECONDS,
                 cwd=Path(workspace),
             )
-        if ctx.should_cancel():
-            raise FfmpegCancelled
-        loudness_lufs, true_peak_db = _measure_output(
-            executable, temp_path, should_cancel=ctx.should_cancel
-        )
-        details = details.model_copy(
-            update={"loudness_lufs": loudness_lufs, "true_peak_db": true_peak_db}
-        )
-        if isinstance(ctx, DirectRunContext):
-            ctx.update_details(details)
-        if span is None:
-            publish_export(folder, project, temp_path, output)
-        else:
-            publish_new_file(temp_path, output)
+            if ctx.should_cancel():
+                raise FfmpegCancelled
+            loudness_lufs, true_peak_db = _measure_output(
+                executable, temp_path, should_cancel=ctx.should_cancel
+            )
+            details = details.model_copy(
+                update={"loudness_lufs": loudness_lufs, "true_peak_db": true_peak_db}
+            )
+            if isinstance(ctx, DirectRunContext):
+                ctx.update_details(details)
+            if span is None:
+                _publish_export_claimed(
+                    folder, project, temp_path, output, snapshot, caption, change
+                )
+            else:
+                change.create(output, temp_path)
     except FfmpegCancelled:
         unlink_quietly(temp_path)
         _publish_export_event(build_state("cancelled", finished_at=now_iso()))

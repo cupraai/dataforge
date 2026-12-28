@@ -261,6 +261,22 @@ class ExportEndpointTests(unittest.TestCase):
     def test_cancelling_an_unknown_export_is_not_found(self) -> None:
         self.assertEqual(client.post("/api/video-projects/exports/nope/cancel").status_code, 404)
 
+    def test_compatible_copy_is_direct_only_and_excluded_from_queued_catalog(self) -> None:
+        catalog = client.get("/api/operations/catalog")
+        self.assertEqual(catalog.status_code, 200)
+        ids = {entry["id"] for entry in catalog.json()["operations"]}
+        self.assertNotIn("compatible_copy", ids)
+
+        with TempMediaFolder() as root:
+            for action in ("plan", "start", "sample"):
+                with self.subTest(action=action):
+                    response = client.post(
+                        f"/api/operations/compatible_copy/{action}",
+                        params={"path": str(root)},
+                        json={"settings": {}},
+                    )
+                    self.assertEqual(response.status_code, 404)
+
     def test_timeline_export_is_direct_only_and_excluded_from_queued_catalog(self) -> None:
         catalog = client.get("/api/operations/catalog")
         self.assertEqual(catalog.status_code, 200)

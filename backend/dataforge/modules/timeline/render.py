@@ -11,7 +11,12 @@ from pathlib import Path
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 from dataforge.assets.probe.video import StreamColor
-from dataforge.modules.editing.audio_effects import EQ_BAND_FILTERS, FADE_CURVES, eq_filters
+from dataforge.modules.editing.audio_effects import (
+    EQ_BAND_FILTERS,
+    audio_fade_filters,
+    eq_filters,
+    volume_filter,
+)
 from dataforge.modules.editing.color.adjust import (
     adjust_lut,
     is_adjust_identity,
@@ -23,7 +28,12 @@ from dataforge.modules.editing.video import (
     IDENTITY_EPSILON,
     atempo_chain,
     build_adjust_stage,
+    crop_filter,
     definition_links,
+    retime_filters,
+    scale_filter,
+    scaled_expression_axis,
+    video_seek_args,
 )
 from dataforge.modules.editing.wire import VideoEditSpec
 from dataforge.modules.timeline.animation import (
@@ -245,19 +255,12 @@ def _visual_chain(
     links: list[str] = []
     head: list[str] = ["setpts=PTS-STARTPTS"]
     if clip.kind == "video":
-        if abs(clip.speed - 1.0) > IDENTITY_EPSILON:
-            head.append(f"setpts=PTS/{clip.speed:.6f}")
-        head.append(f"fps={project.frame_rate:.6f}")
+        head += retime_filters(clip.speed, project.frame_rate)
     head.append(f"trim=duration={_seconds(clip.duration)}")
     head.append("setpts=PTS-STARTPTS")
 
     if clip.kind == "video" and clip.crop is not None:
-        crop = clip.crop
-        # Even on every edge: a yuv420p source has no half chroma sample to cut on.
-        head.append(
-            f"crop='max(2,trunc(iw*{crop.width:.6f}/2)*2)':'max(2,trunc(ih*{crop.height:.6f}/2)*2)':"
-            f"trunc(iw*{crop.x:.6f}/2)*2:trunc(ih*{crop.y:.6f}/2)*2"
-        )
+        head.append(crop_filter(clip.crop))
 
     tail: list[str] = []
     stage_label = f"pre{index}"
@@ -297,8 +300,13 @@ def _visual_chain(
         box = (peak[0] + 2, peak[1] + 2)
         tail += [
             "format=rgba",
-            f"scale=w='max(2,round(iw*{factor}))':h='max(2,round(ih*{factor}))'"
-            ":eval=frame:flags=lanczos",
+            scale_filter(
+                scaled_expression_axis("iw", factor, rounding="round"),
+                scaled_expression_axis("ih", factor, rounding="round"),
+                flags="lanczos",
+                eval_frame=True,
+                named_axes=True,
+            ),
             f"pad=w='max({box[0]},iw)':h='max({box[1]},ih)'"
             ":x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame",
             "format=rgba",
@@ -307,7 +315,7 @@ def _visual_chain(
         width, height = placed_size(
             shown, canvas, clip, constant_value(keys.scale, transform.scale)
         )
-        tail += [f"scale={width}:{height}:flags=lanczos", "format=rgba"]
+        tail += [scale_filter(width, height, flags="lanczos"), "format=rgba"]
 
     if is_animated(keys.rotation):
         # Clear corners: with c=none the turning layer would leave its last frames behind.
@@ -425,18 +433,13 @@ def _audio_chain(
         filters.append(f"volume=volume='{keyframe_expression(envelope, 't')}':eval=frame")
     else:
         gain = constant_value(envelope, clip.gain)
-        if abs(gain - 1.0) > IDENTITY_EPSILON:
-            filters.append(f"volume={gain:.6f}")
+        if (gain_filter := volume_filter(gain)) is not None:
+            filters.append(gain_filter)
     if overlapping_fades:
         expr = overlap_audio_fade_expression(clip.duration, fade_in, fade_out, clip.fade_curve)
         filters.append(f"volume=volume='{expr}':eval=frame")
     else:
-        curve = FADE_CURVES[clip.fade_curve]
-        if fade_in > IDENTITY_EPSILON:
-            filters.append(f"afade=t=in:st=0:d={_seconds(fade_in)}:curve={curve}")
-        if fade_out > IDENTITY_EPSILON:
-            start = max(0.0, clip.duration - fade_out)
-            filters.append(f"afade=t=out:st={_seconds(start)}:d={_seconds(fade_out)}:curve={curve}")
+        filters += audio_fade_filters(clip.duration, fade_in, fade_out, clip.fade_curve)
     delay = round(clip.start * 1000)
     if delay > 0:
         filters.append(f"adelay=delays={delay}:all=1")
@@ -641,7 +644,7 @@ def build_render(
     if (width, height) != (project.width, project.height):
         background = _ffmpeg_color(project.background)
         finish = [
-            f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos",
+            scale_filter(width, height, force_aspect="decrease", flags="lanczos"),
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color={background}",
             "setsar=1",
         ]
@@ -838,11 +841,14 @@ def _video_input(
     inputs: RenderInputs, path: Path, clip: VideoProjectClip, source: VideoProjectSource
 ) -> int:
     """Seeks half a source frame early, so the frame showing at ``source_in`` is the first kept."""
-    half_frame = 0.5 / source.frame_rate if source.frame_rate else 0.0
-    start = max(0.0, clip.source_in - half_frame)
-    span = clip.duration * clip.speed + (clip.source_in - start) + half_frame
-    arguments = ["-ss", _seconds(start)] if start > 0 else []
-    return inputs.add(*arguments, "-t", _seconds(span), "-i", str(path))
+    arguments = video_seek_args(
+        clip.source_in,
+        clip.duration * clip.speed,
+        source.frame_rate,
+        end_margin="include_half_frame",
+        precision=6,
+    )
+    return inputs.add(*arguments, "-i", str(path))
 
 
 def _audio_input(inputs: RenderInputs, path: Path, clip: VideoProjectClip) -> int:

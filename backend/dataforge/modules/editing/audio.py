@@ -24,13 +24,14 @@ from dataforge.engine.operation import (
 )
 from dataforge.engine.wire import OperationPlan
 from dataforge.modules.editing.audio_effects import (
-    FADE_CURVES,
     AudioProbe,
+    audio_fade_filters,
     audio_proxy,
     eq_filters,
     is_effects_identity,
     needs_proxy,
     probe_audio,
+    volume_filter,
 )
 from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
 from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
@@ -115,18 +116,13 @@ def build_audio_filters(
     if abs(spec.speed - 1.0) > IDENTITY_EPSILON:
         filters.append(atempo_chain(spec.speed))
     filters += eq_filters(spec.effects)
-    if abs(spec.volume - 1.0) > IDENTITY_EPSILON:
-        filters.append(f"volume={spec.volume:.6f}")
-    curve = FADE_CURVES[spec.fade_curve]
-    if spec.fade_in > IDENTITY_EPSILON:
-        filters.append(f"afade=t=in:st=0:d={_seconds(spec.fade_in)}:curve={curve}")
-    if spec.fade_out > IDENTITY_EPSILON:
-        if output_seconds is None:
-            raise ValueError("The sound's length could not be read, so it cannot fade out")
-        start = max(0.0, output_seconds - spec.fade_out)
-        filters.append(
-            f"afade=t=out:st={_seconds(start)}:d={_seconds(spec.fade_out)}:curve={curve}"
-        )
+    if (gain := volume_filter(spec.volume)) is not None:
+        filters.append(gain)
+    if spec.fade_out > IDENTITY_EPSILON and output_seconds is None:
+        raise ValueError("The sound's length could not be read, so it cannot fade out")
+    filters += audio_fade_filters(
+        output_seconds or 0.0, spec.fade_in, spec.fade_out, spec.fade_curve
+    )
     return [*filters, *(level or [])]
 
 
