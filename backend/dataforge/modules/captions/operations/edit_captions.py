@@ -29,6 +29,7 @@ from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
     caption_run_context,
+    caption_undo_journal,
     caption_verdict,
     run_caption_job,
     vision_plan_problem,
@@ -39,6 +40,7 @@ from dataforge.modules.captions.files import (
     NO_CAPTION_FILE,
     NO_CAPTION_STATUS,
     CaptionConflictError,
+    CaptionJournal,
     CaptionTarget,
     caption_targets,
     load_reference_caption,
@@ -539,6 +541,7 @@ def run_edit_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> dict[str, object]:
     validate_edit_captions_folder(folder, instruction=instruction)
 
@@ -600,6 +603,7 @@ def run_edit_captions_job(
                     edited,
                     base_revision=reference.revision,
                     before_write=backup_before_write if backup_dir is not None else None,
+                    journal=journal,
                 )
             except MediaBusyError as exc:
                 return FileOutcome.counted("busy", exc)
@@ -732,7 +736,7 @@ def _run_edit_captions(
     settings: EditCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, undo=True, thinking=True):
+    with caption_run_context(ctx, thinking=True):
         raw = run_edit_captions_job(
             scope.folder,
             instruction=settings.instruction,
@@ -744,6 +748,7 @@ def _run_edit_captions(
             on_progress=ctx.on_progress,
             should_cancel=ctx.should_cancel,
             selected_paths=scope.files,
+            journal=caption_undo_journal(ctx),
         )
     return caption_result(raw)
 

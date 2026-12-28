@@ -254,27 +254,28 @@ def _cpu_times() -> tuple[int, int] | None:
     return None
 
 
-_state_lock = threading.Lock()
-_previous_cpu_times = _cpu_times()
-_last_cpu_load_percent: float | None = None
+class _CpuLoadTracker:
+    """System-wide CPU load sampled between consecutive reads."""
 
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._previous_cpu_times = _cpu_times()
+        self._last_cpu_load_percent: float | None = None
 
-def _cpu_load_percent() -> float | None:
-    """System-wide load since the previous call, so the panel's poll cadence sets the window."""
-    global _previous_cpu_times, _last_cpu_load_percent
-    with _state_lock:
-        current = _cpu_times()
-        if current is None or _previous_cpu_times is None:
-            _previous_cpu_times = current
-            return None
-        idle_delta = current[0] - _previous_cpu_times[0]
-        total_delta = current[1] - _previous_cpu_times[1]
-        # Two requests inside one scheduler tick see no elapsed time; repeat the last reading.
-        if total_delta > 0:
-            busy = 100.0 * (1 - idle_delta / total_delta)
-            _last_cpu_load_percent = round(max(0.0, min(100.0, busy)), 1)
-            _previous_cpu_times = current
-        return _last_cpu_load_percent
+    def read(self) -> float | None:
+        with self._lock:
+            current = _cpu_times()
+            if current is None or self._previous_cpu_times is None:
+                self._previous_cpu_times = current
+                return None
+            idle_delta = current[0] - self._previous_cpu_times[0]
+            total_delta = current[1] - self._previous_cpu_times[1]
+            # Two requests inside one scheduler tick see no elapsed time; repeat the last reading.
+            if total_delta > 0:
+                busy = 100.0 * (1 - idle_delta / total_delta)
+                self._last_cpu_load_percent = round(max(0.0, min(100.0, busy)), 1)
+                self._previous_cpu_times = current
+            return self._last_cpu_load_percent
 
 
 #: hwmon drivers that report a package/die temperature for the CPU.
@@ -351,42 +352,33 @@ def _rapl_sample() -> tuple[int, float] | None:
         return None
 
 
-_previous_rapl_sample = _rapl_sample()
-_last_cpu_power_watts: float | None = None
+class _RaplPowerTracker:
+    """Average Linux package power sampled between consecutive RAPL reads."""
 
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._previous_sample = _rapl_sample()
+        self._last_watts: float | None = None
 
-def _linux_cpu_power_watts() -> float | None:
-    """Average package power since the previous call, like the load figure."""
-    global _previous_rapl_sample, _last_cpu_power_watts
-    with _state_lock:
-        current = _rapl_sample()
-        previous = _previous_rapl_sample
-        if current is None or previous is None:
-            _previous_rapl_sample = current
-            return None
-        elapsed = current[1] - previous[1]
-        if elapsed <= 0:
-            return _last_cpu_power_watts
-        energy_uj = current[0] - previous[0]
-        if energy_uj < 0:
-            try:
-                energy_uj += _read_int(os.path.join(_LINUX_RAPL_DIR, "max_energy_range_uj"))
-            except OSError, ValueError:
-                energy_uj = -1
-        _last_cpu_power_watts = round(energy_uj / 1e6 / elapsed, 1) if energy_uj >= 0 else None
-        _previous_rapl_sample = current
-        return _last_cpu_power_watts
-
-
-def _board_sensors() -> _BoardSensors:
-    if sys.platform == "win32":
-        return _windows_sensors()
-    if sys.platform.startswith("linux"):
-        return _BoardSensors(
-            cpu_temperature_celsius=_linux_cpu_temperature(),
-            cpu_power_watts=_linux_cpu_power_watts(),
-        )
-    return _BoardSensors()
+    def read(self) -> float | None:
+        with self._lock:
+            current = _rapl_sample()
+            previous = self._previous_sample
+            if current is None or previous is None:
+                self._previous_sample = current
+                return None
+            elapsed = current[1] - previous[1]
+            if elapsed <= 0:
+                return self._last_watts
+            energy_uj = current[0] - previous[0]
+            if energy_uj < 0:
+                try:
+                    energy_uj += _read_int(os.path.join(_LINUX_RAPL_DIR, "max_energy_range_uj"))
+                except OSError, ValueError:
+                    energy_uj = -1
+            self._last_watts = round(energy_uj / 1e6 / elapsed, 1) if energy_uj >= 0 else None
+            self._previous_sample = current
+            return self._last_watts
 
 
 def _sanitize_cpu_name(name: str) -> str:
@@ -499,25 +491,42 @@ def _gpu_from_ioreg(memory_total_bytes: int) -> _GpuInfo | None:
     return parse_ioreg_accelerators(result.stdout, memory_total_bytes)
 
 
-def get_system_specs() -> SystemSpecs:
-    total_bytes, available_bytes = _memory_bytes()
-    gpu = _gpu_from_nvidia_smi() or _gpu_from_ioreg(total_bytes)
-    board = _board_sensors()
-    return SystemSpecs(
-        cpu_name=_sanitize_cpu_name(_cpu_name()),
-        cpu_cores=os.cpu_count() or 1,
-        cpu_load_percent=_cpu_load_percent(),
-        cpu_temperature_celsius=board.cpu_temperature_celsius,
-        cpu_power_watts=board.cpu_power_watts,
-        memory_total_bytes=total_bytes,
-        memory_used_bytes=total_bytes - available_bytes,
-        gpu_name=gpu.name if gpu else None,
-        gpu_memory_bytes=gpu.memory_total_bytes if gpu else None,
-        gpu_memory_used_bytes=gpu.memory_used_bytes if gpu else None,
-        gpu_load_percent=gpu.load_percent if gpu else None,
-        gpu_temperature_celsius=gpu.temperature_celsius if gpu else None,
-        gpu_power_watts=gpu.power_watts if gpu else None,
-        gpu_power_limit_watts=gpu.power_limit_watts if gpu else None,
-        gpu_fan_percent=gpu.fan_percent if gpu else None,
-        gpu_available=gpu is not None,
-    )
+class SystemSpecsReader:
+    """Stateful reader for CPU load and Linux RAPL power deltas across polls."""
+
+    def __init__(self) -> None:
+        self._cpu_load = _CpuLoadTracker()
+        self._rapl = _RaplPowerTracker()
+
+    def _board_sensors(self) -> _BoardSensors:
+        if sys.platform == "win32":
+            return _windows_sensors()
+        if sys.platform.startswith("linux"):
+            return _BoardSensors(
+                cpu_temperature_celsius=_linux_cpu_temperature(),
+                cpu_power_watts=self._rapl.read(),
+            )
+        return _BoardSensors()
+
+    def read(self) -> SystemSpecs:
+        total_bytes, available_bytes = _memory_bytes()
+        gpu = _gpu_from_nvidia_smi() or _gpu_from_ioreg(total_bytes)
+        board = self._board_sensors()
+        return SystemSpecs(
+            cpu_name=_sanitize_cpu_name(_cpu_name()),
+            cpu_cores=os.cpu_count() or 1,
+            cpu_load_percent=self._cpu_load.read(),
+            cpu_temperature_celsius=board.cpu_temperature_celsius,
+            cpu_power_watts=board.cpu_power_watts,
+            memory_total_bytes=total_bytes,
+            memory_used_bytes=total_bytes - available_bytes,
+            gpu_name=gpu.name if gpu else None,
+            gpu_memory_bytes=gpu.memory_total_bytes if gpu else None,
+            gpu_memory_used_bytes=gpu.memory_used_bytes if gpu else None,
+            gpu_load_percent=gpu.load_percent if gpu else None,
+            gpu_temperature_celsius=gpu.temperature_celsius if gpu else None,
+            gpu_power_watts=gpu.power_watts if gpu else None,
+            gpu_power_limit_watts=gpu.power_limit_watts if gpu else None,
+            gpu_fan_percent=gpu.fan_percent if gpu else None,
+            gpu_available=gpu is not None,
+        )

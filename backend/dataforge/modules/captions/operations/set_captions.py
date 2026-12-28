@@ -21,7 +21,7 @@ from dataforge.engine.wire import OperationPlan
 from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
-    caption_run_context,
+    caption_undo_journal,
     caption_verdict,
     run_caption_job,
 )
@@ -30,6 +30,7 @@ from dataforge.modules.captions.files import (
     CAPTION_READ_ERROR,
     NO_CAPTION_FILE,
     CaptionConflictError,
+    CaptionJournal,
     CaptionTarget,
     load_reference_caption,
     read_folder_captions,
@@ -71,6 +72,7 @@ def run_set_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> dict[str, object]:
     validate_set_captions_folder(folder)
 
@@ -106,6 +108,7 @@ def run_set_captions_job(
                 with_ideogram_description(reference.text, text) if ideogram else text,
                 base_revision=reference.revision,
                 new_extension=".json" if ideogram else ".txt",
+                journal=journal,
             )
         except CaptionConflictError as exc:
             return FileOutcome.counted(CAPTION_CHANGED_STATUS, exc)
@@ -230,16 +233,16 @@ def _run_set_captions(
     settings: SetCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, undo=True):
-        raw = run_set_captions_job(
-            scope.folder,
-            caption=settings.caption,
-            overwrite=settings.overwrite,
-            caption_format=settings.caption_format,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-        )
+    raw = run_set_captions_job(
+        scope.folder,
+        caption=settings.caption,
+        overwrite=settings.overwrite,
+        caption_format=settings.caption_format,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        journal=caption_undo_journal(ctx),
+    )
     return caption_result(raw)
 
 

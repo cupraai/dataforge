@@ -8,11 +8,11 @@ from dataforge.platform.model_server.served_model import ServedModel
 
 
 class SystemSpecsEndpointTests(unittest.TestCase):
-    @patch("dataforge.app.api.system.get_system_specs")
-    def test_returns_system_specs(self, get_specs_mock) -> None:
+    def test_returns_system_specs(self) -> None:
+        from dataforge.app.context import get_default_context
         from dataforge.modules.system.specs import SystemSpecs
 
-        get_specs_mock.return_value = SystemSpecs(
+        expected = SystemSpecs(
             cpu_name="Intel Core i7-12700K",
             cpu_cores=16,
             cpu_load_percent=37.5,
@@ -31,7 +31,8 @@ class SystemSpecsEndpointTests(unittest.TestCase):
             gpu_available=True,
         )
 
-        response = client.get("/api/system/specs")
+        with patch.object(get_default_context().system, "specs", return_value=expected):
+            response = client.get("/api/system/specs")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -58,7 +59,7 @@ class SystemSpecsEndpointTests(unittest.TestCase):
 
 
 class SystemPerformanceEndpointTests(unittest.TestCase):
-    @patch("dataforge.modules.system.performance.gpu_details")
+    @patch("dataforge.modules.system.service.gpu_details")
     def test_serves_the_machine_with_drives_and_per_core_load(self, details) -> None:
         from dataforge.modules.system.performance import GpuDetails
 

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.claims import claim
 from dataforge.assets.constants import GALLERY_EXTENSIONS, VIDEO_PROJECT_SUFFIX
 from dataforge.assets.probe.dimensions import media_info
 from dataforge.assets.probe.video import probe_source
@@ -353,7 +353,7 @@ def start_document(media: Path) -> VideoProjectDocument:
     return document_for(None, media.parent, new_project_for_video(media))
 
 
-_save_lock = threading.Lock()
+PROJECT_CREATE_LOCK_NAME = ".df-project-create.lock"
 
 
 def _draft_stem(project: VideoProject) -> str:
@@ -385,23 +385,30 @@ def save_project(
 ) -> tuple[Path, VideoProject]:
     """Write the next revision; a draft not at ``base_revision`` on disk is refused."""
     active_changes = changes if changes is not None else current_changes()
-    with _save_lock:
-        if path is None:
+    if path is None:
+        with claim([folder / PROJECT_CREATE_LOCK_NAME], "caption", wait_s=5.0):
             target = allocate_draft_path(folder, _draft_stem(project))
             revision = 1
-        else:
-            target = checked_draft_path(folder, path)
-            if target.exists():
-                current = read_project_file(target)
-                if current.id != project.id or current.revision != base_revision:
-                    raise ProjectConflictError(CONFLICT_MESSAGE)
-                revision = current.revision + 1
-            else:
-                revision = (base_revision or 0) + 1
+            saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
+            with active_changes.begin(
+                [target], "caption", wait_s=5.0, run_id=run_id, direction="replace"
+            ) as ch:
+                ch.write(target, serialize_project(saved))
+        return target, saved
 
+    target = checked_draft_path(folder, path)
+    with active_changes.begin(
+        [target], "caption", wait_s=5.0, run_id=run_id, direction="replace"
+    ) as ch:
+        if target.exists():
+            current = read_project_file(target)
+            if current.id != project.id or current.revision != base_revision:
+                raise ProjectConflictError(CONFLICT_MESSAGE)
+            revision = current.revision + 1
+        else:
+            revision = (base_revision or 0) + 1
         saved = project.model_copy(update={"revision": revision, "updated_at": now_iso()})
-        with active_changes.begin([target], "caption", run_id=run_id, direction="replace") as ch:
-            ch.write(target, serialize_project(saved))
+        ch.write(target, serialize_project(saved))
     return target, saved
 
 
@@ -458,5 +465,5 @@ def list_drafts(folder: Path) -> list[VideoProjectSummary]:
 def delete_draft(folder: Path, path: Path) -> None:
     """Only the draft's own file; its sources and earlier exports are not touched."""
     target = checked_draft_path(folder, path)
-    with _save_lock:
+    with claim([target], "delete", wait_s=5.0):
         target.unlink()

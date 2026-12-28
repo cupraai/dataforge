@@ -318,27 +318,73 @@ def service_ports() -> dict[int, str]:
     return ports
 
 
-_cache_lock = threading.Lock()
-_listeners: tuple[float, dict[int, set[int]]] | None = None
+class GpuProcessMemoryCache:
+    """Thread-safe cache of listening TCP ports and per-PID GPU process metadata."""
 
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._listeners: tuple[float, dict[int, set[int]]] | None = None
+        #: ``pid -> (looked up at, display name, service)``.
+        self._services: dict[int, tuple[float, str, str | None]] = {}
 
-def _listening_ports() -> dict[int, set[int]]:
-    """Listening TCP ports by pid, reread every few seconds."""
-    global _listeners
-    now = time.monotonic()
-    with _cache_lock:
-        if _listeners is not None and now - _listeners[0] < _LISTENERS_MAX_AGE_SECONDS:
-            return _listeners[1]
-    by_pid: dict[int, set[int]] = {}
-    try:
-        for connection in psutil.net_connections(kind="tcp"):
-            if connection.status == psutil.CONN_LISTEN and connection.pid and connection.laddr:
-                by_pid.setdefault(connection.pid, set()).add(connection.laddr.port)
-    except psutil.Error, OSError:
-        pass
-    with _cache_lock:
-        _listeners = (now, by_pid)
-    return by_pid
+    def _listening_ports(self) -> dict[int, set[int]]:
+        """Listening TCP ports by pid, reread every few seconds."""
+        now = time.monotonic()
+        with self._lock:
+            if (
+                self._listeners is not None
+                and now - self._listeners[0] < _LISTENERS_MAX_AGE_SECONDS
+            ):
+                return self._listeners[1]
+        by_pid: dict[int, set[int]] = {}
+        try:
+            for connection in psutil.net_connections(kind="tcp"):
+                if connection.status == psutil.CONN_LISTEN and connection.pid and connection.laddr:
+                    by_pid.setdefault(connection.pid, set()).add(connection.laddr.port)
+        except psutil.Error, OSError:
+            pass
+        with self._lock:
+            self._listeners = (now, by_pid)
+        return by_pid
+
+    def gpu_memory_by_process(self) -> list[GpuProcessMemory] | None:
+        """Largest holders first; ``None`` where per-process figures cannot be read."""
+        usage = _usage_by_pid()
+        if usage is None:
+            return None
+        holders = sorted(
+            ((pid, used) for pid, used in usage.items() if used >= MIN_PROCESS_BYTES),
+            key=lambda entry: entry[1],
+            reverse=True,
+        )[:MAX_PROCESSES]
+        if not holders:
+            return []
+        now = time.monotonic()
+        processes: list[GpuProcessMemory] = []
+        for pid, used in holders:
+            with self._lock:
+                cached = self._services.get(pid)
+            if cached is None or now - cached[0] > _SERVICE_MAX_AGE_SECONDS:
+                try:
+                    process = psutil.Process(pid)
+                except psutil.Error:
+                    continue
+                cached = (
+                    now,
+                    _display_name(process),
+                    service_of(process, service_ports(), self._listening_ports()),
+                )
+                with self._lock:
+                    self._services[pid] = cached
+            processes.append(
+                GpuProcessMemory(pid=pid, name=cached[1], service=cached[2], used_bytes=used)
+            )
+        # Forget processes that have let go, so a reused pid is looked up afresh.
+        active_pids = {pid for pid, _ in holders}
+        with self._lock:
+            for pid in list(self._services.keys() - active_pids):
+                self._services.pop(pid, None)
+        return processes
 
 
 def service_of(process: psutil.Process, ports: dict[int, str], listeners: dict[int, set[int]]):
@@ -366,54 +412,3 @@ def _display_name(process: psutil.Process) -> str:
     except psutil.Error:
         return f"Process {process.pid}"
     return name[:-4] if name.lower().endswith(".exe") else name
-
-
-#: ``pid -> (looked up at, display name, service)``.
-_services: dict[int, tuple[float, str, str | None]] = {}
-
-
-def clear_caches_for_tests() -> None:
-    global _listeners
-    with _cache_lock:
-        _listeners = None
-        _services.clear()
-
-
-def gpu_memory_by_process() -> list[GpuProcessMemory] | None:
-    """Largest holders first; ``None`` where per-process figures cannot be read."""
-    usage = _usage_by_pid()
-    if usage is None:
-        return None
-    holders = sorted(
-        ((pid, used) for pid, used in usage.items() if used >= MIN_PROCESS_BYTES),
-        key=lambda entry: entry[1],
-        reverse=True,
-    )[:MAX_PROCESSES]
-    if not holders:
-        return []
-    now = time.monotonic()
-    processes: list[GpuProcessMemory] = []
-    for pid, used in holders:
-        with _cache_lock:
-            cached = _services.get(pid)
-        if cached is None or now - cached[0] > _SERVICE_MAX_AGE_SECONDS:
-            try:
-                process = psutil.Process(pid)
-            except psutil.Error:
-                continue
-            cached = (
-                now,
-                _display_name(process),
-                service_of(process, service_ports(), _listening_ports()),
-            )
-            with _cache_lock:
-                _services[pid] = cached
-        processes.append(
-            GpuProcessMemory(pid=pid, name=cached[1], service=cached[2], used_bytes=used)
-        )
-    # Forget processes that have let go, so a reused pid is looked up afresh.
-    active_pids = {pid for pid, _ in holders}
-    with _cache_lock:
-        for pid in list(_services.keys() - active_pids):
-            _services.pop(pid, None)
-    return processes

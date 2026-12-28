@@ -3,8 +3,8 @@ from __future__ import annotations
 import unittest
 
 from dataforge.app.api._test_client import client
+from dataforge.app.context import get_default_context
 from dataforge.modules.training._test_trainers import fake_trainer, trainers_replaced
-from dataforge.modules.training.feed import reset_external_jobs_for_tests
 from dataforge.modules.training.port import ExternalJobStopError
 from dataforge.modules.training.wire import (
     ExternalJobResponse,
@@ -18,7 +18,7 @@ from dataforge.modules.training.wire import (
 
 class ExternalJobsEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
-        reset_external_jobs_for_tests()
+        get_default_context().training.reset_snapshot()
 
     def test_lists_the_active_jobs_of_every_trainer(self) -> None:
         job = ExternalJobResponse(
@@ -34,7 +34,9 @@ class ExternalJobsEndpointTests(unittest.TestCase):
         )
 
         with trainers_replaced(
-            fake_trainer("ai_toolkit", available=False), fake_trainer("fizgig", jobs=[job])
+            fake_trainer("ai_toolkit", available=False),
+            fake_trainer("fizgig", jobs=[job]),
+            service=get_default_context().training,
         ):
             response = client.get("/api/external/jobs")
 
@@ -57,7 +59,9 @@ class ExternalJobStopEndpointTests(unittest.TestCase):
         fizgig = fake_trainer("fizgig")
         fizgig.stop_job.return_value = ExternalJobStopResponse(success=True, message="Job stopped.")
 
-        with trainers_replaced(fake_trainer("ai_toolkit"), fizgig):
+        with trainers_replaced(
+            fake_trainer("ai_toolkit"), fizgig, service=get_default_context().training
+        ):
             # A Fizgig id carries a colon, which the client encodes.
             response = client.post("/api/external/fizgig/jobs/queue%3Aabc/stop")
 
@@ -69,7 +73,7 @@ class ExternalJobStopEndpointTests(unittest.TestCase):
         toolkit = fake_trainer("ai_toolkit")
         toolkit.stop_job.side_effect = ExternalJobStopError("Only running jobs can be stopped.")
 
-        with trainers_replaced(toolkit):
+        with trainers_replaced(toolkit, service=get_default_context().training):
             response = client.post("/api/external/ai_toolkit/jobs/job-1/stop")
 
         self.assertEqual(response.status_code, 400)
@@ -97,7 +101,7 @@ class TrainingSamplesEndpointTests(unittest.TestCase):
             available=True,
         )
 
-        with trainers_replaced(fizgig):
+        with trainers_replaced(fizgig, service=get_default_context().training):
             response = client.get("/api/external/fizgig/training/sample_train_v1/samples")
 
         self.assertEqual(response.status_code, 200)
@@ -108,7 +112,7 @@ class TrainingSamplesEndpointTests(unittest.TestCase):
 
     def test_rejects_a_name_that_would_escape_the_training_folder(self) -> None:
         toolkit = fake_trainer("ai_toolkit")
-        with trainers_replaced(toolkit):
+        with trainers_replaced(toolkit, service=get_default_context().training):
             response = client.get("/api/external/ai_toolkit/training/..%5Csecrets/samples")
 
         self.assertEqual(response.status_code, 400)
@@ -122,7 +126,7 @@ class TrainingLossEndpointTests(unittest.TestCase):
             points=[TrainingLossPoint(step=10, loss=0.12)], available=True
         )
 
-        with trainers_replaced(fizgig):
+        with trainers_replaced(fizgig, service=get_default_context().training):
             response = client.get("/api/external/fizgig/training/sample_train_v1/loss")
 
         self.assertEqual(response.status_code, 200)
@@ -131,7 +135,7 @@ class TrainingLossEndpointTests(unittest.TestCase):
 
     def test_rejects_a_name_that_would_escape_the_training_folder(self) -> None:
         toolkit = fake_trainer("ai_toolkit")
-        with trainers_replaced(toolkit):
+        with trainers_replaced(toolkit, service=get_default_context().training):
             response = client.get("/api/external/ai_toolkit/training/..%5Csecrets/loss")
 
         self.assertEqual(response.status_code, 400)

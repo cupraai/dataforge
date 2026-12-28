@@ -34,6 +34,8 @@ from dataforge.library.snapshots import (
     set_default_snapshots,
 )
 from dataforge.modules.editing.color.auto import warm_auto_adjust_worker
+from dataforge.modules.system.service import SystemMonitor
+from dataforge.modules.training.feed import TrainingService
 from dataforge.platform.compute import (
     ComputeExecutor,
     ComputePool,
@@ -160,9 +162,7 @@ class AppFeeds:
             prune_cache = prune_thumbnail_cache
         external_jobs = self._external_jobs
         if external_jobs is None:
-            from dataforge.modules.training.feed import run_external_jobs_feed
-
-            external_jobs = run_external_jobs_feed
+            raise RuntimeError("AppFeeds requires an external_jobs starter from AppContext")
         folder_watch = self._folder_watch
         if folder_watch is None:
             from dataforge.library.watch import run_folder_watch_feed
@@ -220,6 +220,8 @@ class AppContext:
         feeds: AppFeeds,
         compute: ComputeExecutor,
         service_status: ServiceStatusCache,
+        system: SystemMonitor,
+        training: TrainingService,
     ) -> None:
         self.db = db
         self.events = events
@@ -234,6 +236,8 @@ class AppContext:
         self.feeds = feeds
         self.compute = compute
         self.service_status = service_status
+        self.system = system
+        self.training = training
 
     def init_storage(self) -> None:
         """Create database tables and load persisted settings into memory."""
@@ -271,6 +275,8 @@ def create_context(
     feeds: AppFeeds | None = None,
     compute: ComputeExecutor | None = None,
     service_status: ServiceStatusCache | None = None,
+    system: SystemMonitor | None = None,
+    training: TrainingService | None = None,
 ) -> AppContext:
     """Build an isolated ``AppContext`` with all package tables registered."""
     database = db if db is not None else Database(path=db_path)
@@ -324,7 +330,9 @@ def create_context(
         )
     else:
         job_engine = engine
-    app_feeds = feeds if feeds is not None else AppFeeds()
+    training_service = training if training is not None else TrainingService()
+    system_monitor = system if system is not None else SystemMonitor()
+    app_feeds = feeds if feeds is not None else AppFeeds(external_jobs=training_service.run_feed)
     status_cache = service_status if service_status is not None else ServiceStatusCache()
     return AppContext(
         db=database,
@@ -340,6 +348,8 @@ def create_context(
         feeds=app_feeds,
         compute=compute_pool,
         service_status=status_cache,
+        system=system_monitor,
+        training=training_service,
     )
 
 

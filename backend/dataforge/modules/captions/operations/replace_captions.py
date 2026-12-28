@@ -28,7 +28,7 @@ from dataforge.modules.captions.backup_dir import back_up_caption, ensure_backup
 from dataforge.modules.captions.batch import (
     caption_memory,
     caption_result,
-    caption_run_context,
+    caption_undo_journal,
     caption_verdict,
     run_caption_job,
 )
@@ -37,6 +37,7 @@ from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
     CAPTION_READ_ERROR,
     CaptionConflictError,
+    CaptionJournal,
     CaptionTarget,
     caption_targets,
     load_reference_caption,
@@ -293,6 +294,7 @@ def run_replace_captions_job(
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
     selected_paths: list[Path] | None = None,
+    journal: CaptionJournal | None = None,
 ) -> dict[str, object]:
     replacer = validate_replace_captions_folder(
         folder,
@@ -342,6 +344,7 @@ def run_replace_captions_job(
                 edited,
                 base_revision=reference.revision,
                 before_write=backup_before_write if backup_dir is not None else None,
+                journal=journal,
             )
         except MediaBusyError as exc:
             return FileOutcome.counted("busy", exc)
@@ -514,19 +517,19 @@ def _run_replace_captions(
     settings: ReplaceCaptionsRunSettings,
     _prepared: object,
 ) -> RunResult:
-    with caption_run_context(ctx, undo=True):
-        raw = run_replace_captions_job(
-            scope.folder,
-            mode=settings.mode,
-            search=settings.search,
-            replacement=settings.replacement,
-            use_regex=settings.use_regex,
-            case_sensitive=settings.case_sensitive,
-            backup=settings.backup,
-            on_progress=ctx.on_progress,
-            should_cancel=ctx.should_cancel,
-            selected_paths=scope.files,
-        )
+    raw = run_replace_captions_job(
+        scope.folder,
+        mode=settings.mode,
+        search=settings.search,
+        replacement=settings.replacement,
+        use_regex=settings.use_regex,
+        case_sensitive=settings.case_sensitive,
+        backup=settings.backup,
+        on_progress=ctx.on_progress,
+        should_cancel=ctx.should_cancel,
+        selected_paths=scope.files,
+        journal=caption_undo_journal(ctx),
+    )
     return caption_result(raw)
 
 

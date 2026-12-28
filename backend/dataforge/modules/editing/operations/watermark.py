@@ -7,7 +7,6 @@ import math
 import os
 import re
 import tempfile
-import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import BinaryIO, Literal, get_args
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
 from dataforge.assets.changes import Changes, current_changes
+from dataforge.assets.claims import claim
 from dataforge.assets.constants import (
     GIF_EXTENSION,
     VIDEO_EXTENSIONS,
@@ -132,7 +132,6 @@ MAX_WATERMARK_IMAGE_PIXELS = 40_000_000
 
 WATERMARK_TEMP_MARKER = ".watermark-tmp"
 WATERMARK_STALE_MARKER = ".watermark-stale"
-_watermark_image_lock = threading.Lock()
 
 #: libwebp's 0-100 scale for a lossy source; a batch job over copies can afford a high one.
 WATERMARK_WEBP_QUALITY = 90
@@ -222,8 +221,8 @@ def save_watermark_image(stream: BinaryIO) -> WatermarkImageInfo:
         limit_mp = MAX_WATERMARK_IMAGE_PIXELS // 1_000_000
         raise ValueError(f"The PNG watermark cannot be larger than {limit_mp} megapixels")
 
-    with _watermark_image_lock:
-        target = watermark_image_path()
+    target = watermark_image_path()
+    with claim([target], "export", wait_s=5.0):
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temp_name = tempfile.mkstemp(
             dir=target.parent, prefix="watermark-", suffix=f"{WATERMARK_TEMP_MARKER}.png"

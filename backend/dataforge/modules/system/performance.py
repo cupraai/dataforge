@@ -17,8 +17,8 @@ from dataclasses import dataclass, field
 
 import psutil
 
-from dataforge.modules.system.gpu_memory import GpuProcessMemory, gpu_memory_by_process
-from dataforge.modules.system.specs import get_system_specs, parse_finite_float
+from dataforge.modules.system.gpu_memory import GpuProcessMemory
+from dataforge.modules.system.specs import parse_finite_float
 
 #: Drives past this many are left out; the page has room for one row of them.
 MAX_DISKS = 8
@@ -124,9 +124,9 @@ def _cpu_clock() -> tuple[float | None, bool]:
     return (frequency.current or None), bool(frequency.current)
 
 
-def _core_loads() -> list[float]:
+def _core_loads(lock: threading.Lock) -> list[float]:
     try:
-        with _cpu_lock:
+        with lock:
             loads = psutil.cpu_percent(percpu=True)
         return [round(float(load), 1) for load in loads if math.isfinite(float(load))]
     except OSError, RuntimeError:
@@ -250,7 +250,7 @@ def _network_bytes() -> tuple[int, int] | None:
 _MIN_RATE_WINDOW_SECONDS = 0.5
 
 
-class _RateMeter:
+class RateMeter:
     """Bytes per second for a pair of growing counters, since the previous read."""
 
     def __init__(self) -> None:
@@ -281,81 +281,16 @@ class _RateMeter:
             return self._last
 
 
-_cpu_lock = threading.Lock()
-_disk_rates = _RateMeter()
-_network_rates = _RateMeter()
-_process = psutil.Process()
-# The first CPU reads measure from nothing and answer 0; these make the page's first one real.
-psutil.cpu_percent(percpu=True)
-_process.cpu_percent()
-
-
-def _process_figures() -> tuple[float | None, int | None, int | None, float | None]:
+def read_process_figures(
+    process: psutil.Process, lock: threading.Lock
+) -> tuple[float | None, int | None, int | None, float | None]:
     """The backend's CPU share of the whole machine, its memory, threads and age."""
     try:
-        with _cpu_lock, _process.oneshot():
-            cpu = _process.cpu_percent() / (psutil.cpu_count() or 1)
-            memory = int(_process.memory_info().rss)
-            threads = _process.num_threads()
-            age = max(0.0, time.time() - _process.create_time())
+        with lock, process.oneshot():
+            cpu = process.cpu_percent() / (psutil.cpu_count() or 1)
+            memory = int(process.memory_info().rss)
+            threads = process.num_threads()
+            age = max(0.0, time.time() - process.create_time())
     except psutil.Error, OSError:
         return None, None, None, None
     return round(cpu, 1) if math.isfinite(cpu) else None, memory, threads, age
-
-
-def reset_rates_for_tests() -> None:
-    global _disk_rates, _network_rates
-    _disk_rates = _RateMeter()
-    _network_rates = _RateMeter()
-
-
-def get_system_performance() -> SystemPerformance:
-    specs = get_system_specs()
-    gpu = gpu_details() if specs.gpu_available else GpuDetails()
-    clock, clock_live = _cpu_clock()
-    swap_total, swap_used = _swap()
-    disk_read, disk_write = _disk_rates.read(_disk_bytes())
-    received, sent = _network_rates.read(_network_bytes())
-    process_cpu, process_memory, process_threads, process_age = _process_figures()
-    return SystemPerformance(
-        os_name=_os_name(),
-        architecture=platform.machine(),
-        uptime_seconds=_uptime_seconds(),
-        cpu_name=specs.cpu_name,
-        cpu_cores=psutil.cpu_count(logical=False),
-        cpu_threads=psutil.cpu_count() or specs.cpu_cores,
-        cpu_clock_mhz=clock,
-        cpu_clock_is_live=clock_live,
-        cpu_load_percent=specs.cpu_load_percent,
-        cpu_core_load_percents=_core_loads(),
-        cpu_temperature_celsius=specs.cpu_temperature_celsius,
-        cpu_power_watts=specs.cpu_power_watts,
-        memory_total_bytes=specs.memory_total_bytes,
-        memory_used_bytes=specs.memory_used_bytes,
-        swap_total_bytes=swap_total,
-        swap_used_bytes=swap_used,
-        gpu_available=specs.gpu_available,
-        gpu_name=specs.gpu_name,
-        gpu_driver=gpu.driver,
-        gpu_memory_bytes=specs.gpu_memory_bytes,
-        gpu_memory_used_bytes=specs.gpu_memory_used_bytes,
-        gpu_load_percent=specs.gpu_load_percent,
-        gpu_temperature_celsius=specs.gpu_temperature_celsius,
-        gpu_power_watts=specs.gpu_power_watts,
-        gpu_power_limit_watts=specs.gpu_power_limit_watts,
-        gpu_clock_mhz=gpu.clock_mhz,
-        gpu_max_clock_mhz=gpu.max_clock_mhz,
-        gpu_memory_clock_mhz=gpu.memory_clock_mhz,
-        gpu_pcie_generation=gpu.pcie_generation,
-        gpu_pcie_width=gpu.pcie_width,
-        gpu_processes=gpu_memory_by_process() if specs.gpu_available else None,
-        disk_read_bytes_per_second=disk_read,
-        disk_write_bytes_per_second=disk_write,
-        network_received_bytes_per_second=received,
-        network_sent_bytes_per_second=sent,
-        process_cpu_percent=process_cpu,
-        process_memory_bytes=process_memory,
-        process_threads=process_threads,
-        process_uptime_seconds=process_age,
-        disks=disk_usage(),
-    )

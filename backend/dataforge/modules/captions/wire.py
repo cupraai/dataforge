@@ -212,36 +212,6 @@ class RestoreCaptionsJobSettings(BaseModel):
     """Restore captions takes no per-run settings; backups live in ``.backup``."""
 
 
-AutoCaptionOutcome = Literal[
-    "from_scratch",
-    "draft",
-    "long_enough",
-    "complete",
-    "video",
-    "unreadable",
-]
-
-
-class AutoCaptionPreviewResponse(BaseModel):
-    """What Auto-caption would do with each caption in scope; same-stem files count once."""
-
-    total: int
-    #: Short captions it expands.
-    drafts: int
-    #: Missing or empty captions it writes from the media alone.
-    from_scratch: int
-    #: Left alone: their text cannot be read.
-    unreadable: int
-    #: Left alone: already longer than the draft threshold.
-    long_enough: int
-    #: Left alone by an Ideogram 4 run: every field is filled.
-    complete: int
-    #: Left alone by an Ideogram 4 run, which captions images only.
-    videos: int
-    #: Per-media-file outcome, keyed by absolute path, for the job sheet's strip.
-    outcomes: dict[str, AutoCaptionOutcome] = Field(default_factory=dict)
-
-
 class CaptionBackupCompareSample(BaseModel):
     name: str
     #: The media file, for its thumbnail; ``version`` busts the browser cache when it changes.

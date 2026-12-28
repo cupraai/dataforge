@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from dataforge.modules.system import gpu_memory as gpu_process_memory
 from dataforge.modules.system.gpu_memory import (
     MIN_PROCESS_BYTES,
-    gpu_memory_by_process,
+    GpuProcessMemoryCache,
     service_of,
     service_ports,
     windows_usage_by_pid,
@@ -71,25 +71,23 @@ class ServiceTests(unittest.TestCase):
 
 class ByProcessTests(unittest.TestCase):
     def setUp(self) -> None:
-        gpu_process_memory.clear_caches_for_tests()
+        self.cache = GpuProcessMemoryCache()
 
     @patch("dataforge.modules.system.gpu_memory._usage_by_pid", return_value=None)
     def test_says_nothing_where_the_platform_cannot_attribute_vram(self, _usage) -> None:
-        self.assertIsNone(gpu_memory_by_process())
+        self.assertIsNone(self.cache.gpu_memory_by_process())
 
-    @patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={2: {8188}})
     @patch("dataforge.modules.system.gpu_memory.service_ports", return_value={8188: "ComfyUI"})
     @patch("dataforge.modules.system.gpu_memory.psutil.Process")
     @patch("dataforge.modules.system.gpu_memory._usage_by_pid")
-    def test_lists_the_largest_holders_by_name_and_service(
-        self, usage, process, _ports, _listeners
-    ) -> None:
+    def test_lists_the_largest_holders_by_name_and_service(self, usage, process, _ports) -> None:
         usage.return_value = {1: GB, 2: 3 * GB, 3: MIN_PROCESS_BYTES - 1}
         process.side_effect = lambda pid: fake_process(
             pid, name={1: "llama-server.exe", 2: "python.exe"}[pid]
         )
 
-        holders = gpu_memory_by_process()
+        with patch.object(self.cache, "_listening_ports", return_value={2: {8188}}):
+            holders = self.cache.gpu_memory_by_process()
 
         assert holders is not None
         self.assertEqual(
@@ -97,15 +95,15 @@ class ByProcessTests(unittest.TestCase):
             [(2, "python", "ComfyUI", 3 * GB), (1, "llama-server", None, GB)],
         )
 
-    @patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={})
     @patch("dataforge.modules.system.gpu_memory.service_ports", return_value={})
     @patch("dataforge.modules.system.gpu_memory.psutil.Process")
     @patch("dataforge.modules.system.gpu_memory._usage_by_pid", return_value={7: GB})
-    def test_looks_a_process_up_once_while_it_holds_memory(self, _usage, process, *_):
+    def test_looks_a_process_up_once_while_it_holds_memory(self, _usage, process, _ports):
         process.side_effect = lambda pid: fake_process(pid)
 
-        gpu_memory_by_process()
-        gpu_memory_by_process()
+        with patch.object(self.cache, "_listening_ports", return_value={}):
+            self.cache.gpu_memory_by_process()
+            self.cache.gpu_memory_by_process()
 
         self.assertEqual(process.call_count, 1)
 
@@ -117,8 +115,7 @@ class NvidiaSmiTests(unittest.TestCase):
         self.assertEqual(gpu_process_memory._nvidia_smi_usage_by_pid(), {4242: 2 * GB})
 
     def test_gpu_memory_by_process_is_thread_safe_under_pid_churn(self) -> None:
-        gpu_process_memory.clear_caches_for_tests()
-        self.addCleanup(gpu_process_memory.clear_caches_for_tests)
+        cache = GpuProcessMemoryCache()
         cycle = 0
         cycle_lock = threading.Lock()
         errors: list[Exception] = []
@@ -143,7 +140,7 @@ class NvidiaSmiTests(unittest.TestCase):
         def worker() -> None:
             try:
                 for _ in range(30):
-                    result = gpu_memory_by_process()
+                    result = cache.gpu_memory_by_process()
                     assert result is not None
             except Exception as exc:
                 errors.append(exc)
@@ -151,7 +148,7 @@ class NvidiaSmiTests(unittest.TestCase):
         with (
             patch("dataforge.modules.system.gpu_memory._usage_by_pid", side_effect=fake_usage),
             patch("dataforge.modules.system.gpu_memory.psutil.Process", side_effect=FakeProc),
-            patch("dataforge.modules.system.gpu_memory._listening_ports", return_value={}),
+            patch.object(cache, "_listening_ports", return_value={}),
             patch("dataforge.modules.system.gpu_memory.service_ports", return_value={}),
         ):
             threads = [threading.Thread(target=worker) for _ in range(6)]
