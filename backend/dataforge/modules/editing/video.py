@@ -27,7 +27,7 @@ from dataforge.engine.operation import (
     Scope,
     Verdict,
 )
-from dataforge.engine.wire import OperationPlan
+from dataforge.engine.wire import OperationPlan, run_progress_payload
 from dataforge.modules.editing.color.adjust import (
     adjust_lut,
     is_adjust_identity,
@@ -44,7 +44,6 @@ from dataforge.modules.editing.constants import VIDEO_EDIT_MUXERS
 from dataforge.modules.editing.wire import (
     EditCropRect,
     MaskRegion,
-    VideoEditEvent,
     VideoEditResponse,
     VideoEditSpec,
 )
@@ -62,6 +61,7 @@ from dataforge.platform.imaging.size_fit import (
     fit_scale,
     fitted_size,
 )
+from dataforge.platform.revisions import next_revision
 from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
@@ -744,7 +744,22 @@ def _run_video_edit_direct(
             last_published = now
             events.publish_to_tabs(
                 [tab],
-                VideoEditEvent(path=str(media), seconds=seconds, duration=duration).model_dump(),
+                run_progress_payload(
+                    kind="edit",
+                    id=ctx.run_id,
+                    operation=VIDEO_EDIT_DIRECT_OPERATION_ID,
+                    revision=next_revision(),
+                    status="running",
+                    folder=str(media.parent),
+                    target=str(media),
+                    progress=(
+                        min(1.0, max(0.0, seconds / duration))
+                        if duration and duration > 0
+                        else None
+                    ),
+                    seconds=seconds,
+                    duration=duration,
+                ),
             )
             if ctx.on_progress is not None:
                 total = max(1, round(duration * 1000)) if duration else 0

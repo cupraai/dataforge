@@ -23,8 +23,8 @@ from dataforge.modules.captions.instructions import save_instruction_file
 from dataforge.modules.captions.operations.backup_captions import (
     back_up_caption,
     run_backup_captions_job,
-    run_restore_captions_job,
 )
+from dataforge.modules.captions.operations.restore_captions import run_restore_captions_job
 from dataforge.modules.editing.wire import ImageEditSpec
 from dataforge.modules.generation.candidates import write_candidate_sidecar
 from dataforge.modules.generation.wire import ComfyCandidateSidecar

@@ -12,6 +12,7 @@ isolate_test_database()
 
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
+from dataforge.assets.changes import current_changes
 from dataforge.assets.edit_state import has_backup, read_spec
 from dataforge.modules.editing.operations.strip_metadata import (
     copy_webp_metadata,
@@ -21,7 +22,6 @@ from dataforge.modules.editing.operations.strip_metadata import (
     run_strip_metadata_job,
     strip_file_metadata,
     strip_isobmff_metadata,
-    sweep_strip_leftovers,
     validate_strip_metadata_folder,
 )
 from dataforge.modules.editing.wire import ImageEditSpec
@@ -177,7 +177,7 @@ class StripMetadataFileTests(unittest.TestCase):
                 real_unlink(path, missing_ok=missing_ok)
 
             with patch.object(Path, "unlink", unlink):
-                sweep_strip_leftovers(root)
+                current_changes().sweep(root)
 
             self.assertTrue(locked.exists())
             self.assertFalse(other.exists())
@@ -440,7 +440,11 @@ class StripFileMetadataDispatchTests(unittest.TestCase):
 
             def fake_ffmpeg(command, **_kwargs) -> None:
                 observed["claimed"] = is_claimed(media)
-                observed["open_rows"] = len(current_changes().list_rows(status="open"))
+                observed["open_rows"] = sum(
+                    1
+                    for row in current_changes().list_rows(status="open")
+                    if Path(str(row["folder"])) == root
+                )
                 Path(command[-1]).write_bytes(b"stripped")
 
             with patch(

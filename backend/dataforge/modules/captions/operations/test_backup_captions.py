@@ -18,10 +18,12 @@ from dataforge.modules.captions.operations.backup_captions import (
     caption_backup_dir,
     has_caption_backup,
     list_backup_sidecars,
-    preview_restore_captions,
     run_backup_captions_job,
-    run_restore_captions_job,
     validate_backup_captions_folder,
+)
+from dataforge.modules.captions.operations.restore_captions import (
+    preview_restore_captions,
+    run_restore_captions_job,
     validate_restore_captions_folder,
 )
 from testing_fixtures import (

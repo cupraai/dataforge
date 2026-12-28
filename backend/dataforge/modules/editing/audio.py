@@ -22,7 +22,7 @@ from dataforge.engine.operation import (
     Scope,
     Verdict,
 )
-from dataforge.engine.wire import OperationPlan
+from dataforge.engine.wire import OperationPlan, run_progress_payload
 from dataforge.modules.editing.audio_effects import (
     AudioProbe,
     audio_fade_filters,
@@ -35,7 +35,7 @@ from dataforge.modules.editing.audio_effects import (
 )
 from dataforge.modules.editing.constants import AUDIO_COVER_MUXERS, AUDIO_EDIT_MUXERS
 from dataforge.modules.editing.video import IDENTITY_EPSILON, atempo_chain
-from dataforge.modules.editing.wire import AudioEditEvent, AudioEditResponse, AudioEditSpec
+from dataforge.modules.editing.wire import AudioEditResponse, AudioEditSpec
 from dataforge.platform import events
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.loudness import MEASURE_FILTER, audio_level_filters, parse_loudness
@@ -45,6 +45,7 @@ from dataforge.platform.ffmpeg.run import (
     ShouldCancel,
     run_ffmpeg,
 )
+from dataforge.platform.revisions import next_revision
 from dataforge.platform.time_format import format_iso_timestamp
 
 logger = logging.getLogger(__name__)
@@ -399,7 +400,22 @@ def _run_audio_edit_direct(
             last_published = now
             events.publish_to_tabs(
                 [tab],
-                AudioEditEvent(path=str(media), seconds=seconds, duration=duration).model_dump(),
+                run_progress_payload(
+                    kind="edit",
+                    id=ctx.run_id,
+                    operation=AUDIO_EDIT_DIRECT_OPERATION_ID,
+                    revision=next_revision(),
+                    status="running",
+                    folder=str(media.parent),
+                    target=str(media),
+                    progress=(
+                        min(1.0, max(0.0, seconds / duration))
+                        if duration and duration > 0
+                        else None
+                    ),
+                    seconds=seconds,
+                    duration=duration,
+                ),
             )
             if ctx.on_progress is not None:
                 total = max(1, round(duration * 1000)) if duration else 0

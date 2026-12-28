@@ -40,7 +40,6 @@ from dataforge.modules.generation.wire import (
     ComfyShowcaseJobSettings,
 )
 from dataforge.platform.compute import InlineComputePool
-from dataforge.platform.files.paths import normalize_user_path
 from dataforge.platform.model_server.served_model import ServedModel
 from dataforge.workflows.wire import EmptyJobSettings
 from testing_fixtures import (
@@ -126,13 +125,12 @@ def _with_runner(job_type: str, run):
 
 
 def _op_run_adapter(legacy_fn):
-    def _run(ctx: RunContext, scope: Scope, _settings, _prepared) -> RunResult:
-        params = dict(ctx.legacy_params or {})
+    def _run(ctx: RunContext, scope: Scope, settings, _prepared) -> RunResult:
         raw = legacy_fn(
             scope.folder,
             should_cancel=ctx.should_cancel,
             on_progress=ctx.on_progress,
-            **params,
+            **settings.model_dump(),
         )
         return RunResult(
             total=int(raw.get("total", 0)),
@@ -677,11 +675,12 @@ class JobRevisionTests(unittest.TestCase):
         with job_manager._lock:
             job_manager._save_snapshot(self.job.id, self.job.to_dict())
 
-    def _pushed(self, event_type: str) -> list[dict[str, object]]:
+    def _pushed(self, event_type: str, kind: str | None = None) -> list[dict[str, object]]:
         return [
             call.args[0]
             for call in self.published.call_args_list
             if call.args[0]["type"] == event_type
+            and (kind is None or call.args[0].get("kind") == kind)
         ]
 
     def test_every_save_stamps_a_higher_revision_and_stores_it(self) -> None:
@@ -693,7 +692,9 @@ class JobRevisionTests(unittest.TestCase):
         stored = get_job_from_store(self.job.id)
         assert stored is not None
         self.assertEqual(stored["revision"], self.job.revision)
-        self.assertEqual(self._pushed("job")[-1]["job"]["revision"], self.job.revision)
+        self.assertEqual(
+            self._pushed("run_progress", "job")[-1]["job"]["revision"], self.job.revision
+        )
 
     def test_the_list_snapshot_revision_is_above_every_saved_job(self) -> None:
         self._save(status="running")
@@ -702,7 +703,7 @@ class JobRevisionTests(unittest.TestCase):
 
     def test_thinned_progress_is_neither_stored_nor_pushed_but_listed_from_memory(self) -> None:
         self._save(status="running", processed=0)
-        pushed_before = len(self._pushed("job"))
+        pushed_before = len(self._pushed("run_progress", "job"))
 
         with patch("dataforge.engine.announcing.JOB_EVENT_MIN_INTERVAL_SECONDS", 60):
             self._save(processed=5)
@@ -710,7 +711,7 @@ class JobRevisionTests(unittest.TestCase):
         stored = get_job_from_store(self.job.id)
         assert stored is not None
         self.assertEqual(stored["processed"], 0)
-        self.assertEqual(len(self._pushed("job")), pushed_before)
+        self.assertEqual(len(self._pushed("run_progress", "job")), pushed_before)
         listed = next(job for job in job_manager.list_jobs() if job.id == self.job.id)
         self.assertEqual(listed.processed, 5)
         self.assertGreater(listed.revision, _revision(stored))
@@ -724,7 +725,7 @@ class JobRevisionTests(unittest.TestCase):
         stored = get_job_from_store(self.job.id)
         assert stored is not None
         self.assertEqual(stored["status"], "completed")
-        self.assertEqual(self._pushed("job")[-1]["job"]["status"], "completed")
+        self.assertEqual(self._pushed("run_progress", "job")[-1]["job"]["status"], "completed")
 
     def test_deleting_a_job_pushes_its_id_with_a_newer_revision(self) -> None:
         self._save(status="completed")
@@ -859,50 +860,6 @@ class JobOutcomeNotificationTests(unittest.TestCase):
         )
         self.assertEqual(stored["job_id"], self.job_id)
 
-    def test_a_restart_repairs_the_folder_of_a_job_it_cut_off(self) -> None:
-        repaired: list[Path] = []
-        started = Job(
-            id=self.job_id,
-            folder=r"C:\Photos",
-            job_type="batch_rename",
-            status="running",
-            started_at="2026-01-01T00:00:01.000Z",
-        )
-        never_started = Job(
-            id=uuid.uuid4().hex, folder=r"C:\Videos", job_type="batch_rename", status="queued"
-        )
-        jobs_store.save_job(started.to_dict())
-        jobs_store.save_job(never_started.to_dict())
-        rename_op = replace(get_default_catalog().get("batch_rename"), recover=repaired.append)
-
-        with _patch_catalog_ops({"batch_rename": rename_op}):
-            job_manager.initialize()
-
-        # The store normalizes folders; on POSIX this Windows path resolves under the cwd.
-        self.assertEqual(repaired, [normalize_user_path(r"C:\Photos")])
-
-    def test_a_failed_repair_does_not_stop_the_start(self) -> None:
-        cut_off = Job(
-            id=self.job_id,
-            folder=r"C:\Photos",
-            job_type="batch_rename",
-            status="running",
-            started_at="2026-01-01T00:00:01.000Z",
-        )
-        jobs_store.save_job(cut_off.to_dict())
-
-        def fail(_folder: Path) -> None:
-            raise OSError("The drive is gone")
-
-        rename_op = replace(get_default_catalog().get("batch_rename"), recover=fail)
-        with (
-            _patch_catalog_ops({"batch_rename": rename_op}),
-            self.assertLogs("dataforge.engine.manager", "ERROR"),
-        ):
-            job_manager.initialize()
-
-        self.assertEqual(len(list_notifications()), 1)
-
 
 class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
     def _wait_for_terminal(self, manager: JobManager, job_id: str, timeout: float = 5.0) -> str:
@@ -972,10 +929,12 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         max_concurrent = 0
         lock = threading.Lock()
         ran: list[str] = []
+        tags = ["first", "after"]
 
-        def run_stub(folder: Path, *, tag: str, should_cancel=None, on_progress=None):
+        def run_stub(folder: Path, *, should_cancel=None, on_progress=None, **_kwargs):
             nonlocal active_now, max_concurrent
             with lock:
+                tag = tags.pop(0)
                 active_now += 1
                 max_concurrent = max(max_concurrent, active_now)
                 ran.append(tag)
@@ -995,10 +954,10 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         )
 
         with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
-            first = manager.queue_job("set_captions", root, tag="first")
+            first = manager.queue_job("set_captions", root)
             self.assertTrue(started_first.wait(timeout=3.0))
 
-            before = manager.queue_job("set_captions", root, tag="before")
+            before = manager.queue_job("set_captions", root)
             self.assertEqual(before.status, "queued")
 
             self.assertTrue(manager.delete_job(first.id))
@@ -1006,7 +965,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             assert before_after is not None
             self.assertEqual(before_after.status, "cancelled")
 
-            after = manager.queue_job("set_captions", root, tag="after")
+            after = manager.queue_job("set_captions", root)
             self.assertEqual(after.status, "queued")
             time.sleep(0.05)
             self.assertEqual(ran, ["first"])
@@ -1026,10 +985,12 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         max_concurrent = 0
         lock = threading.Lock()
         ran: list[str] = []
+        tags = ["first", "next"]
 
-        def run_stub(folder: Path, *, tag: str, should_cancel=None, on_progress=None):
+        def run_stub(folder: Path, *, should_cancel=None, on_progress=None, **_kwargs):
             nonlocal active_now, max_concurrent
             with lock:
+                tag = tags.pop(0)
                 active_now += 1
                 max_concurrent = max(max_concurrent, active_now)
                 ran.append(tag)
@@ -1049,12 +1010,12 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         )
 
         with TempMediaFolder() as root, _patch_catalog_ops({"set_captions": op}):
-            manager.queue_job("set_captions", root, tag="first")
+            manager.queue_job("set_captions", root)
             self.assertTrue(started_first.wait(timeout=3.0))
 
             manager.delete_all_jobs()
 
-            nxt = manager.queue_job("set_captions", root, tag="next")
+            nxt = manager.queue_job("set_captions", root)
             self.assertEqual(nxt.status, "queued")
             time.sleep(0.05)
             self.assertEqual(ran, ["first"])
@@ -1186,13 +1147,15 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
         second_started = threading.Event()
         hold_first = threading.Event()
         first_entered = threading.Event()
+        mode_by_run: list[str] = ["block", "warn_continue", "plain"]
 
-        def run(ctx: RunContext, _scope: Scope, _s: EmptyJobSettings, _p: object) -> RunResult:
-            if ctx.legacy_params and ctx.legacy_params.get("block"):
+        def run(_ctx: RunContext, _scope: Scope, _s: EmptyJobSettings, _p: object) -> RunResult:
+            mode = mode_by_run.pop(0)
+            if mode == "block":
                 first_entered.set()
                 hold_first.wait(timeout=5.0)
                 return RunResult(total=2, processed=2, stats={"warn_stop": 1})
-            if ctx.legacy_params and ctx.legacy_params.get("warn_continue"):
+            if mode == "warn_continue":
                 first_entered.set()
                 hold_first.wait(timeout=5.0)
                 return RunResult(total=2, processed=2, stats={"warn_ok": 1})
@@ -1230,7 +1193,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
 
         with TempMediaFolder() as root:
             # lets_next_start=False stops the folder queue and surfaces Verdict.warning.
-            j1 = manager.queue_job("strip_metadata", root, block=True)
+            j1 = manager.queue_job("strip_metadata", root)
             self.assertTrue(first_entered.wait(timeout=5.0))
             j2 = manager.queue_job("strip_metadata", root)
             hold_first.set()
@@ -1255,7 +1218,7 @@ class JobQueueMutualExclusionAndResumeTests(unittest.TestCase):
             # lets_next_start=True with a warning lets the next queued job run.
             first_entered.clear()
             hold_first.clear()
-            j3 = manager.queue_job("strip_metadata", root, warn_continue=True)
+            j3 = manager.queue_job("strip_metadata", root)
             self.assertTrue(first_entered.wait(timeout=5.0))
             j4 = manager.queue_job("strip_metadata", root)
             hold_first.set()

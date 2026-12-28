@@ -3,7 +3,6 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dataforge.assets.wire import FolderRoot, MediaType
-from dataforge.engine.wire import JobSelectionRequest
 from dataforge.library.constants import DEFAULT_GALLERY_SORT
 from dataforge.modules.captions.wire import CaptionReadError, CaptionSidecarExtension, CaptionStatus
 from dataforge.modules.models.wire import ModelKind
@@ -288,10 +287,6 @@ class BatchRenameJobSettings(BaseModel):
     stem: str = ""
     # Unconstrained so an out-of-range number is the job's own 400.
     start_number: int = 1
-
-
-class BatchRenameStartRequest(JobSelectionRequest, BatchRenameJobSettings):
-    pass
 
 
 class FolderRootsResponse(BaseModel):

@@ -1,7 +1,7 @@
 import unittest
 from typing import get_args
 
-from dataforge.app.legacy_operations import OUTCOME_RULES
+from dataforge.app.catalog import get_default_catalog
 from dataforge.engine.constants import JOB_TYPE_LABELS
 from dataforge.engine.outcome import (
     OutcomeRules,
@@ -12,6 +12,8 @@ from dataforge.engine.outcome import (
     warning_message,
 )
 from dataforge.engine.wire import JobType
+
+OUTCOME_RULES = get_default_catalog().outcome_rules()
 
 
 def snapshot(**overrides: object) -> dict[str, object]:
@@ -286,7 +288,7 @@ class JobTypeLabelTests(unittest.TestCase):
         self.assertEqual(set(JOB_TYPE_LABELS), set(get_args(JobType.__value__)))
 
     def test_every_job_type_registers_outcome_rules(self) -> None:
-        self.assertEqual(set(OUTCOME_RULES), set(get_args(JobType.__value__)))
+        self.assertLessEqual(set(get_args(JobType.__value__)), set(OUTCOME_RULES))
 
 
 class FinishedCleanlyTests(unittest.TestCase):

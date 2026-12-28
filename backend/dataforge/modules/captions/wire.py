@@ -2,7 +2,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from dataforge.engine.wire import JobSelectionRequest
 from dataforge.modules.captions.constants import (
     MAX_SAVED_SNIPPET_NAME_LENGTH,
     MAX_SAVED_SNIPPET_TEXT_LENGTH,
@@ -152,10 +151,6 @@ class AutoCaptionJobSettings(BaseModel):
     )
 
 
-class AutoCaptionStartRequest(JobSelectionRequest, AutoCaptionJobSettings):
-    pass
-
-
 class SetCaptionsJobSettings(BaseModel):
     caption: str = ""
     caption_format: CaptionFormat = Field(
@@ -167,10 +162,6 @@ class SetCaptionsJobSettings(BaseModel):
 class SetCaptionsRunSettings(SetCaptionsJobSettings):
     # Never remembered: overwriting must be re-chosen every run.
     overwrite: bool = False
-
-
-class SetCaptionsStartRequest(JobSelectionRequest, SetCaptionsRunSettings):
-    pass
 
 
 class ReplaceCaptionsJobSettings(BaseModel):
@@ -189,14 +180,6 @@ class ReplaceCaptionsRunSettings(ReplaceCaptionsJobSettings):
         default=True,
         description="Copy each caption into .backup before overwriting it.",
     )
-
-
-class ReplaceCaptionsStartRequest(JobSelectionRequest, ReplaceCaptionsRunSettings):
-    pass
-
-
-class ReplaceCaptionsPreviewRequest(JobSelectionRequest, ReplaceCaptionsJobSettings):
-    pass
 
 
 class CaptionReplacePreviewSample(BaseModel):
@@ -221,32 +204,12 @@ class CheckCaptionRulesJobSettings(BaseModel):
     """Lint captions takes no per-run settings; rules live in ``.captionrules``."""
 
 
-class CheckCaptionRulesStartRequest(JobSelectionRequest):
-    pass
-
-
 class BackupCaptionsJobSettings(BaseModel):
     """Registered so every dialog job travels the same path, with no settings to remember."""
 
 
-class BackupCaptionsStartRequest(JobSelectionRequest, BackupCaptionsJobSettings):
-    pass
-
-
 class RestoreCaptionsJobSettings(BaseModel):
     """Restore captions takes no per-run settings; backups live in ``.backup``."""
-
-
-class RestoreCaptionsStartRequest(JobSelectionRequest):
-    pass
-
-
-class RestoreCaptionsPreviewRequest(JobSelectionRequest):
-    pass
-
-
-class AutoCaptionPreviewRequest(JobSelectionRequest):
-    caption_format: CaptionFormat = "text"
 
 
 AutoCaptionOutcome = Literal[
@@ -320,10 +283,6 @@ class VerifyCaptionsJobSettings(BaseModel):
     )
 
 
-class VerifyCaptionsStartRequest(JobSelectionRequest, VerifyCaptionsJobSettings):
-    pass
-
-
 class EditCaptionsJobSettings(BaseModel):
     thinking: Thinking = "max"
     preserve_thinking: bool = Field(
@@ -348,14 +307,6 @@ class EditCaptionsRunSettings(EditCaptionsJobSettings):
         default=True,
         description="Copy each caption into .backup before overwriting it.",
     )
-
-
-class EditCaptionsStartRequest(JobSelectionRequest, EditCaptionsRunSettings):
-    pass
-
-
-class EditCaptionsPreviewRequest(JobSelectionRequest, EditCaptionsJobSettings):
-    pass
 
 
 class CaptionEditPreviewSample(BaseModel):

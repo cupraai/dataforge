@@ -8,7 +8,7 @@ from time import monotonic
 from dataforge.engine import notifications
 from dataforge.engine import outcome as job_outcome
 from dataforge.engine.outcome import OutcomeRulesMap
-from dataforge.engine.wire import JobEvent, JobsRemovedEvent
+from dataforge.engine.wire import JobsRemovedEvent, run_progress_payload
 from dataforge.platform import events
 from dataforge.platform.files.paths import path_leaf_name
 from dataforge.platform.revisions import next_revision
@@ -45,7 +45,23 @@ class JobAnnouncer:
         previous_status = published[1] if published is not None else ""
 
         self.published[job_id] = (monotonic(), status)
-        events.publish(JobEvent(job=job_outcome.job_response(snapshot, rules=rules)).model_dump())
+        response = job_outcome.job_response(snapshot, rules=rules)
+        progress = (
+            min(1.0, max(0.0, response.processed / response.total)) if response.total > 0 else None
+        )
+        events.publish(
+            run_progress_payload(
+                kind="job",
+                id=response.id,
+                operation=response.job_type,
+                revision=response.revision,
+                status=response.status,
+                folder=response.folder,
+                progress=progress,
+                error=response.error,
+                job=response.model_dump(),
+            )
+        )
 
         if notify and previous_status and previous_status != status:
             self.notify_outcome(snapshot, rules=rules)

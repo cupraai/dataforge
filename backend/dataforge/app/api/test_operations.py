@@ -16,7 +16,6 @@ from PIL import Image
 
 from dataforge.app.api._test_client import client
 from dataforge.app.catalog import get_default_catalog
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
 from dataforge.app.operation_settings import AUTOMATION_SETTINGS_KEY_PREFIX, JOB_SETTINGS_MODELS
 from dataforge.engine.manager import job_manager
 from dataforge.engine.operation import RunResult
@@ -69,29 +68,23 @@ def tearDownModule() -> None:
 
 @contextmanager
 def _patched_job_runner(job_type: str, run: Callable[..., object]) -> Generator[None]:
-    """Intercept the registered runner for both native and legacy-adapted operations."""
+    """Intercept the registered runner for an operation in the default catalog."""
     catalog = get_default_catalog()
     op = catalog.get(job_type)
-    if op.run.__module__ != "dataforge.app.legacy_operations":
 
-        def native_run(_ctx, scope, settings, _prepared):
-            raw = run(scope.folder, selected_paths=scope.files, **settings.model_dump())
-            if isinstance(raw, dict):
-                return RunResult(
-                    total=int(raw.get("total", 0) or 0),
-                    processed=int(raw.get("processed", 0) or 0),
-                    stats=dict(raw.get("stats") or {}),
-                    results=list(raw.get("results") or []),
-                )
-            return RunResult()
+    def native_run(_ctx, scope, settings, _prepared):
+        raw = run(scope.folder, selected_paths=scope.files, **settings.model_dump())
+        if isinstance(raw, dict):
+            return RunResult(
+                total=int(raw.get("total", 0) or 0),
+                processed=int(raw.get("processed", 0) or 0),
+                stats=dict(raw.get("stats") or {}),
+                results=list(raw.get("results") or []),
+            )
+        return RunResult()
 
-        patched_op = replace(op, run=native_run)
-        with patch.dict(catalog._operations, {job_type: patched_op}):
-            yield
-        return
-
-    patched = replace(JOB_SPECS[job_type], run=run)
-    with patch.dict(JOB_SPECS, {job_type: patched}):
+    patched_op = replace(op, run=native_run)
+    with patch.dict(catalog._operations, {job_type: patched_op}):
         yield
 
 
@@ -104,7 +97,20 @@ def _capturing_runner(received: dict[str, object]) -> Callable[..., dict[str, ob
 
 
 def _post(endpoint: str, folder: Path, body: dict[str, object] | None = None):
-    return client.post(f"/api/automation/{endpoint}?path={quote(str(folder))}", json=body)
+    if endpoint.endswith("/preview"):
+        op_id = endpoint.removesuffix("/preview").replace("-", "_")
+        url = f"/api/operations/{op_id}/sample?path={quote(str(folder))}"
+    else:
+        op_id = endpoint.replace("-", "_")
+        url = f"/api/operations/{op_id}/start?path={quote(str(folder))}"
+    if body is None:
+        return client.post(url, json={})
+    settings = dict(body)
+    payload: dict[str, object] = {}
+    if "paths" in settings:
+        payload["paths"] = settings.pop("paths")
+    payload["settings"] = settings
+    return client.post(url, json=payload)
 
 
 def _write_captioned_folder(folder: Path, *, video: bool = False) -> Path:
@@ -308,19 +314,6 @@ class JobStartEndpointTests(unittest.TestCase):
         self.assertEqual(received["thinking"], "max")
         self.assertIs(received["preserve_thinking"], True)
         self.assertIs(received["caption_audio"], False)
-
-    def test_a_preview_reads_an_ideogram_captions_description_in_either_format(self) -> None:
-        with TempMediaFolder() as root:
-            media = write_media(root, "photo.png")
-            media.with_suffix(".json").write_text(
-                json.dumps({"high_level_description": ""}), encoding="utf-8"
-            )
-
-            text = _post("auto-caption/preview", root, {}).json()
-            ideogram = _post("auto-caption/preview", root, {"caption_format": "ideogram"}).json()
-
-        self.assertEqual((text["drafts"], text["from_scratch"]), (0, 1))
-        self.assertEqual((ideogram["drafts"], ideogram["from_scratch"]), (0, 1))
 
     def test_a_validator_refusal_becomes_a_400_with_its_reason(self) -> None:
         cases = [

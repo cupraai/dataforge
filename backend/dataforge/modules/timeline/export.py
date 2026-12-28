@@ -32,7 +32,7 @@ from dataforge.engine.operation import (
     Scope,
     Verdict,
 )
-from dataforge.engine.wire import NotificationVariant, OperationPlan
+from dataforge.engine.wire import NotificationVariant, OperationPlan, run_progress_payload
 from dataforge.modules.captions.files import caption_path_for
 from dataforge.modules.editing.audio_effects import audio_proxy, needs_proxy
 from dataforge.modules.timeline.constants import (
@@ -54,7 +54,6 @@ from dataforge.modules.timeline.render import SoundSource, build_mix_measure, bu
 from dataforge.modules.timeline.wire import (
     VideoProject,
     VideoProjectClip,
-    VideoProjectExportEvent,
     VideoProjectExportSpan,
     VideoProjectExportState,
     VideoProjectExportStatus,
@@ -64,6 +63,7 @@ from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.ffmpeg.loudness import build_file_measure, parse_loudness
 from dataforge.platform.ffmpeg.run import FfmpegCancelled, ShouldCancel, run_ffmpeg
 from dataforge.platform.files.publish import unlink_quietly
+from dataforge.platform.revisions import next_revision
 
 if TYPE_CHECKING:
     from dataforge.engine.manager import JobManager
@@ -251,7 +251,20 @@ def _finite(value: float) -> float | None:
 
 
 def _publish_export_event(state: VideoProjectExportState) -> None:
-    events.publish(VideoProjectExportEvent(export=state.model_copy()).model_dump())
+    events.publish(
+        run_progress_payload(
+            kind="export",
+            id=state.id,
+            operation=TIMELINE_EXPORT_OPERATION_ID,
+            revision=next_revision(),
+            status=state.status,
+            folder=state.folder,
+            target=state.output_path,
+            progress=state.progress,
+            error=state.error,
+            export=state.model_dump(),
+        )
+    )
 
 
 def export_state_from_run(run: Run) -> VideoProjectExportState:

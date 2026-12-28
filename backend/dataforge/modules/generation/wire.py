@@ -2,7 +2,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from dataforge.engine.wire import JobSelectionRequest
 from dataforge.modules.generation.constants import (
     DEFAULT_COMFY_GENERATE_COUNT,
     LORA_STRENGTH_LIMIT,
@@ -79,15 +78,6 @@ class ComfyEmbeddedSource(BaseModel):
 
     path: str = Field(description="Absolute path to the image or video file")
     node_id: str = Field(description="The output node the workflow is trimmed to")
-
-
-class ComfyRunStartRequest(JobSelectionRequest, ComfyRunJobSettings):
-    """A generation preset accepts ``paths`` like every job and ignores them."""
-
-    #: Uses the file's embedded workflow for each generation. Its settings are not remembered.
-    source: ComfyEmbeddedSource | None = None
-    #: What a generation's source loader loads; none runs the workflow without the loader.
-    start_path: str | None = None
 
 
 class ComfyRunPresetSettings(ComfyPresetSettings):
@@ -225,10 +215,6 @@ class ComfyShowcaseJobSettings(ComfyShowcaseContent):
     caption_from_prompt: bool = False
     #: Lays the finished results out on one labelled grid.
     make_sheet: bool = False
-
-
-class ComfyShowcaseStartRequest(JobSelectionRequest, ComfyShowcaseJobSettings):
-    """``paths`` is accepted like every job's and ignored: a showcase writes new files."""
 
 
 class ComfyShowcaseSet(ComfyShowcaseContent):

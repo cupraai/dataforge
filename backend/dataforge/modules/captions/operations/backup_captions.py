@@ -39,21 +39,11 @@ from dataforge.modules.captions.files import (
     caption_sidecar_stems,
     stem_key_for_name,
 )
-
-# Temporary until T3.9 removes legacy callers importing restore symbols from backup_captions.
-from dataforge.modules.captions.operations.restore_captions import (
-    RESTORE_OUTCOME_RULES,
-    preview_restore_captions,
-    restore_captions_error_message,
-    run_restore_captions_job,
-    validate_restore_captions_folder,
-)
 from dataforge.modules.captions.wire import BackupCaptionsJobSettings
 
 __all__ = [
     "BACKUP_CAPTIONS_OPERATION",
     "BACKUP_OUTCOME_RULES",
-    "RESTORE_OUTCOME_RULES",
     "back_up_caption",
     "backup_captions_error_message",
     "caption_backup_dir",
@@ -62,12 +52,8 @@ __all__ = [
     "list_backup_captions_media",
     "list_backup_sidecars",
     "plan_backup_captions",
-    "preview_restore_captions",
-    "restore_captions_error_message",
     "run_backup_captions_job",
-    "run_restore_captions_job",
     "validate_backup_captions_folder",
-    "validate_restore_captions_folder",
 ]
 
 _NON_MEDIA_TYPES = frozenset({"audio", "model"})

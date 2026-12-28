@@ -206,7 +206,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                 "dataforge.modules.editing.video.run_ffmpeg", side_effect=render_with_progress
             ):
                 with patch(
-                    "dataforge.app.api._media_helpers.events.publish_to_tabs",
+                    "dataforge.modules.editing.video.events.publish_to_tabs",
                     side_effect=lambda tabs, event: published.append((list(tabs), event)),
                 ):
                     client.post(
@@ -214,11 +214,15 @@ class ApplyVideoEditTests(unittest.TestCase):
                         json={"trim_start": 0.0, "trim_end": 4.0, "speed": 2.0},
                     )
 
+            from dataforge.app.wire import RunProgressEvent
+
             self.assertEqual(len(published), 1)
             tabs, event = published[0]
+            RunProgressEvent.model_validate(event)
             self.assertEqual(tabs, ["tab-7"])
-            self.assertEqual(event["type"], "video_edit")
-            self.assertEqual(event["path"], str(media))
+            self.assertEqual(event["type"], "run_progress")
+            self.assertEqual(event["kind"], "edit")
+            self.assertEqual(event["target"], str(media))
             self.assertEqual(event["seconds"], 1.25)
             self.assertEqual(event["duration"], 2.0)
 
@@ -240,7 +244,7 @@ class ApplyVideoEditTests(unittest.TestCase):
                     return_value=SourceProbe(seconds=10.0),
                 ):
                     with patch(
-                        "dataforge.app.api._media_helpers.events.publish_to_tabs",
+                        "dataforge.modules.editing.video.events.publish_to_tabs",
                         side_effect=lambda tabs, event: published.append(event),
                     ):
                         client.post(edit_url(media, tab="tab-9"), json={"speed": 2.0})

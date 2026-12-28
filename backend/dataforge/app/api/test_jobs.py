@@ -53,7 +53,9 @@ class JobsEndpointTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=None,
             ):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                started = client.post(
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                )
                 job_id = started.json()["id"]
                 finished = wait_for_job(job_id)
 
@@ -78,7 +80,9 @@ class JobsEndpointTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=CAPTION,
             ):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                started = client.post(
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                )
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
 
@@ -98,7 +102,9 @@ class JobsEndpointTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=CAPTION,
             ):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                started = client.post(
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                )
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
 
@@ -144,7 +150,9 @@ class JobsEndpointTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=CAPTION,
             ):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                started = client.post(
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                )
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
 
@@ -197,8 +205,11 @@ class JobSettingsTests(unittest.TestCase):
         with TempMediaFolder() as root:
             chosen = write_media(root, "lake.png")
             started = client.post(
-                f"/api/automation/set-captions?path={quote(str(root))}",
-                json={"caption": "A lake.", "overwrite": True, "paths": [str(chosen)]},
+                f"/api/operations/set_captions/start?path={quote(str(root))}",
+                json={
+                    "settings": {"caption": "A lake.", "overwrite": True},
+                    "paths": [str(chosen)],
+                },
             )
             self.assertEqual(started.status_code, 200, started.text)
             job_id = started.json()["id"]
@@ -229,7 +240,9 @@ class JobHistoryTests(unittest.TestCase):
                 return_value=None,
             ):
                 for _ in range(2):
-                    started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                    started = client.post(
+                        f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                    )
                     job_ids.append(started.json()["id"])
                     wait_for_job(job_ids[-1])
 
@@ -304,8 +317,8 @@ class JobUndoTests(unittest.TestCase):
 
     def _set_captions(self, root, caption: str) -> str:
         started = client.post(
-            f"/api/automation/set-captions?path={quote(str(root))}",
-            json={"caption": caption, "overwrite": True},
+            f"/api/operations/set_captions/start?path={quote(str(root))}",
+            json={"settings": {"caption": caption, "overwrite": True}},
         )
         job_id = started.json()["id"]
         wait_for_job(job_id)
@@ -471,7 +484,9 @@ class JobUndoTests(unittest.TestCase):
                 "dataforge.modules.captions.operations.auto_caption.complete_caption",
                 return_value=CAPTION,
             ):
-                started = client.post(f"/api/automation/auto-caption?path={quote(str(root))}")
+                started = client.post(
+                    f"/api/operations/auto_caption/start?path={quote(str(root))}", json={}
+                )
                 job_id = started.json()["id"]
                 wait_for_job(job_id)
             self.assertEqual(self._caption(media), CAPTION)
@@ -483,11 +498,15 @@ class JobUndoTests(unittest.TestCase):
         with TempMediaFolder() as root:
             media = write_media(root, "lake.png")
             write_txt_caption(media, "A lake.")
-            backed_up = client.post(f"/api/automation/backup-captions?path={quote(str(root))}")
+            backed_up = client.post(
+                f"/api/operations/backup_captions/start?path={quote(str(root))}", json={}
+            )
             wait_for_job(backed_up.json()["id"])
             write_txt_caption(media, "A lake at dawn.")
 
-            started = client.post(f"/api/automation/restore-captions?path={quote(str(root))}")
+            started = client.post(
+                f"/api/operations/restore_captions/start?path={quote(str(root))}", json={}
+            )
             job_id = started.json()["id"]
             wait_for_job(job_id)
             self.assertEqual(self._caption(media), "A lake.")
@@ -498,7 +517,9 @@ class JobUndoTests(unittest.TestCase):
     def test_a_job_that_wrote_nothing_has_nothing_to_undo(self) -> None:
         with TempMediaFolder() as root:
             write_media(root, "photo.png")
-            started = client.post(f"/api/automation/strip-metadata?path={quote(str(root))}")
+            started = client.post(
+                f"/api/operations/strip_metadata/start?path={quote(str(root))}", json={}
+            )
             job_id = started.json()["id"]
             wait_for_job(job_id)
 

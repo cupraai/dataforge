@@ -53,7 +53,6 @@ class GenericOperationRoutesTests(unittest.TestCase):
         self.assertEqual(by_id["trim_video"]["undo_kind"], "originals")
         self.assertEqual(by_id["batch_rename"]["step_last"], True)
         self.assertEqual(by_id["comfy_showcase"]["step_eligible"], False)
-        self.assertEqual(by_id["edit_captions"]["has_sample"], True)
         self.assertEqual(by_id["edit_captions"]["sample_mode"], "manual")
         self.assertEqual(by_id["edit_captions"]["needs"], "vision")
         self.assertEqual(by_id["comfy_run"]["needs"], "comfy")
@@ -65,7 +64,6 @@ class GenericOperationRoutesTests(unittest.TestCase):
             else:
                 expected_mode = "none"
             self.assertEqual(entry["sample_mode"], expected_mode)
-            self.assertEqual(entry["has_sample"], expected_mode != "none")
 
     def test_unknown_operation_returns_404_on_plan_start_and_sample(self) -> None:
         with TempMediaFolder() as root:

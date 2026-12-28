@@ -154,9 +154,44 @@ class JobDeleteResponse(BaseModel):
     deleted_count: int
 
 
-class JobEvent(BaseModel):
-    type: Literal["job"] = "job"
-    job: JobResponse
+type RunProgressKind = Literal["job", "export", "edit", "fill"]
+
+
+def run_progress_payload(
+    *,
+    kind: RunProgressKind,
+    id: str,
+    operation: str,
+    revision: int,
+    status: JobStatus,
+    folder: str,
+    target: str | None = None,
+    progress: float | None = None,
+    seconds: float | None = None,
+    duration: float | None = None,
+    error: str | None = None,
+    job: dict[str, object] | None = None,
+    export: dict[str, object] | None = None,
+    fill: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Build a ``RunProgressEvent`` payload matching ``dataforge.app.wire.RunProgressEvent``."""
+    return {
+        "type": "run_progress",
+        "kind": kind,
+        "id": id,
+        "operation": operation,
+        "revision": revision,
+        "status": status,
+        "folder": folder,
+        "target": target,
+        "progress": progress,
+        "seconds": seconds,
+        "duration": duration,
+        "error": error,
+        "job": job,
+        "export": export,
+        "fill": fill,
+    }
 
 
 class JobsRemovedEvent(BaseModel):
@@ -266,7 +301,6 @@ class OperationCatalogEntry(BaseModel):
     needs: ServiceNeed | None = None
     step_eligible: bool = True
     step_last: bool = False
-    has_sample: bool = False
     sample_mode: SampleMode = "none"
 
 

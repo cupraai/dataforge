@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from dataforge.assets.wire import SceneSensitivity
-from dataforge.engine.wire import JobSelectionRequest, VideoFrameRate
+from dataforge.engine.wire import VideoFrameRate
 from dataforge.modules.editing.constants import (
     ADJUST_MAX_HUE,
     AUDIO_EQ_MAX_DB,
@@ -54,10 +54,6 @@ class StripMetadataJobSettings(BaseModel):
     """Strip metadata takes no per-run settings."""
 
 
-class StripMetadataStartRequest(JobSelectionRequest):
-    pass
-
-
 class AutoAdjustRunSettings(BaseModel):
     # Never remembered: discarding earlier adjustments must be re-chosen every run.
     replace_adjustments: bool = Field(
@@ -68,10 +64,6 @@ class AutoAdjustRunSettings(BaseModel):
         default=False,
         description="Reset only color adjustments to zero without applying the wand; overrides replace.",
     )
-
-
-class AutoAdjustStartRequest(JobSelectionRequest, AutoAdjustRunSettings):
-    pass
 
 
 class WatermarkJobSettings(BaseModel):
@@ -94,10 +86,6 @@ class WatermarkJobSettings(BaseModel):
         default=False,
         description="Remove EXIF and container metadata from the watermarked copies.",
     )
-
-
-class WatermarkStartRequest(JobSelectionRequest, WatermarkJobSettings):
-    pass
 
 
 class WatermarkImageInfo(BaseModel):
@@ -136,10 +124,6 @@ class SplitVideoJobSettings(_FiniteModel):
         return self
 
 
-class SplitVideoStartRequest(JobSelectionRequest, SplitVideoJobSettings):
-    pass
-
-
 #: Which part of an overlong video Trim to length keeps.
 type TrimVideoKeep = Literal["start", "middle", "end"]
 
@@ -160,10 +144,6 @@ class TrimVideoRunSettings(TrimVideoJobSettings):
     )
 
 
-class TrimVideoStartRequest(JobSelectionRequest, TrimVideoRunSettings):
-    pass
-
-
 class ResizeJobSettings(_FiniteModel):
     megapixels: float = Field(DEFAULT_RESIZE_MEGAPIXELS, gt=0, le=MAX_RESIZE_MEGAPIXELS)
     multiple: int = Field(DEFAULT_RESIZE_MULTIPLE, ge=1, le=MAX_RESIZE_MULTIPLE)
@@ -178,14 +158,6 @@ class ResizeRunSettings(ResizeJobSettings):
         default=False,
         description="Clear the size fit and scale instead of applying the budget.",
     )
-
-
-class ResizeStartRequest(JobSelectionRequest, ResizeRunSettings):
-    pass
-
-
-class ResizePreviewRequest(JobSelectionRequest):
-    pass
 
 
 class ResizeSource(_FiniteModel):
@@ -618,26 +590,3 @@ class AudioEditResponse(_FiniteModel):
 class AudioLoudnessResponse(_FiniteModel):
     #: ``None`` for silence, which loudness gating leaves out entirely.
     integrated_lufs: float | None
-
-
-#: Every event is a complete snapshot, never a delta.
-class VideoEditEvent(_FiniteModel):
-    """Addressed to the tab that asked, not broadcast."""
-
-    type: Literal["video_edit"] = "video_edit"
-    path: str
-    #: Position in the rendered output, in seconds.
-    seconds: float
-    #: ``None`` when the source duration was unknown.
-    duration: float | None = None
-
-
-class AudioEditEvent(_FiniteModel):
-    """Addressed to the tab that asked, not broadcast."""
-
-    type: Literal["audio_edit"] = "audio_edit"
-    path: str
-    #: Position in the rendered output, in seconds.
-    seconds: float
-    #: ``None`` when the source duration was unknown.
-    duration: float | None = None

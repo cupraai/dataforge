@@ -236,12 +236,6 @@ def _sweep_temp_files(output_dir: Path, *, changes: Changes | None = None) -> No
     (changes if changes is not None else current_changes()).sweep(output_dir.parent)
 
 
-def recover_split_video_folder(folder: Path) -> None:
-    output_dir = folder / CLIPS_DIR_NAME
-    if output_dir.is_dir() and not output_dir.is_symlink():
-        _sweep_temp_files(output_dir)
-
-
 def split_file(
     source: Path,
     output_dir: Path,
@@ -546,7 +540,6 @@ SPLIT_VIDEO_OPERATION: Operation[SplitVideoJobSettings] = Operation(
     undo=None,
     undo_kind="none",
     slot="cpu",
-    recover=recover_split_video_folder,
     outcome_rules=OUTCOME_RULES,
     thread_prefix="split-video",
 )
