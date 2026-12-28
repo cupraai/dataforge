@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import ANY, patch
 
 from dataforge.platform.files.trash import (
+    TrashService,
     delete_empty_dir,
     delete_path,
     format_trashinfo,
@@ -76,9 +77,10 @@ class DisabledTrashTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
 
             self.assertFalse(trash_available(root))
-            self.assertFalse(delete_path(media))
+            trash = TrashService()
+            self.assertFalse(delete_path(media, trash=trash))
             self.assertFalse(media.exists())
-            self.assertFalse(restore_from_trash(media))
+            self.assertFalse(restore_from_trash(media, trash=trash))
 
 
 class RecycleBinTests(unittest.TestCase):
@@ -86,6 +88,7 @@ class RecycleBinTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(private_trash())
+        self.trash = TrashService()
 
     @unittest.skipUnless(sys.platform == "win32", "Recycle Bin is a Windows concern")
     def test_round_trips_through_the_recycle_bin(self) -> None:
@@ -93,33 +96,34 @@ class RecycleBinTests(unittest.TestCase):
             media = write_media(root, "sunset.png")
             original = media.read_bytes()
 
-            self.assertTrue(delete_path(media))
+            self.assertTrue(delete_path(media, trash=self.trash))
             self.assertFalse(media.exists())
 
-            self.assertTrue(restore_from_trash(media))
+            self.assertTrue(restore_from_trash(media, trash=self.trash))
             self.assertEqual(media.read_bytes(), original)
             # The record went with it, so a second undo finds nothing.
             media.unlink()
-            self.assertFalse(restore_from_trash(media))
+            self.assertFalse(restore_from_trash(media, trash=self.trash))
 
     @unittest.skipUnless(sys.platform == "win32", "Recycle Bin is a Windows concern")
     def test_never_restores_over_a_file_that_took_the_name(self) -> None:
         with TempMediaFolder() as root:
             media = write_media(root, "sunset.png")
-            delete_path(media)
+            delete_path(media, trash=self.trash)
             write_media(root, "sunset.png")
 
             with self.assertRaises(FileExistsError):
-                restore_from_trash(media)
+                restore_from_trash(media, trash=self.trash)
 
             media.unlink()
-            self.assertTrue(restore_from_trash(media))
+            self.assertTrue(restore_from_trash(media, trash=self.trash))
 
 
 @unittest.skipUnless(sys.platform == "win32", "Drive types are a Windows concern")
 class DriveWithoutRecycleBinTests(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(private_trash())
+        self.trash = TrashService()
 
     def test_a_delete_there_is_final_and_says_so(self) -> None:
         for kind in ("network", "removable", None):
@@ -131,7 +135,7 @@ class DriveWithoutRecycleBinTests(unittest.TestCase):
                 media = write_media(root, "sunset.png")
 
                 self.assertFalse(trash_available(root))
-                self.assertFalse(delete_path(media))
+                self.assertFalse(delete_path(media, trash=self.trash))
                 self.assertFalse(media.exists())
 
     def test_a_fixed_drive_has_one(self) -> None:
@@ -144,6 +148,7 @@ class DriveWithoutRecycleBinTests(unittest.TestCase):
 class FreedesktopTrashTests(unittest.TestCase):
     def setUp(self) -> None:
         self.trash = self.enterContext(private_trash())
+        self.trash_service = TrashService()
         self.root = self.enterContext(TempMediaFolder())
         if os.stat(self.root).st_dev != os.stat(self.trash.parent).st_dev:
             self.skipTest("the temp folder is on another volume than the test's home trash")
@@ -153,7 +158,7 @@ class FreedesktopTrashTests(unittest.TestCase):
         original = media.read_bytes()
 
         self.assertTrue(trash_available(self.root))
-        self.assertTrue(delete_path(media))
+        self.assertTrue(delete_path(media, trash=self.trash_service))
 
         self.assertFalse(media.exists())
         self.assertEqual((self.trash / "files" / "sunset.png").read_bytes(), original)
@@ -161,46 +166,46 @@ class FreedesktopTrashTests(unittest.TestCase):
         expected = str(Path(os.path.realpath(self.root)) / "sunset.png")
         self.assertEqual(parse_trashinfo(info), (expected, ANY))
 
-        self.assertTrue(restore_from_trash(media))
+        self.assertTrue(restore_from_trash(media, trash=self.trash_service))
         self.assertEqual(media.read_bytes(), original)
         self.assertEqual(list((self.trash / "info").iterdir()), [])
         media.unlink()
-        self.assertFalse(restore_from_trash(media))
+        self.assertFalse(restore_from_trash(media, trash=self.trash_service))
 
     def test_a_name_deleted_twice_keeps_both_and_restores_the_newest(self) -> None:
         media = write_media(self.root, "sunset.png")
-        delete_path(media)
+        delete_path(media, trash=self.trash_service)
         first = self.trash / "info" / "sunset.png.trashinfo"
         expected = str(Path(os.path.realpath(self.root)) / "sunset.png")
         first.write_text(format_trashinfo(expected, time.localtime(0)), encoding="utf-8")
         media.write_bytes(b"newer")
-        delete_path(media)
+        delete_path(media, trash=self.trash_service)
 
         names = sorted(path.name for path in (self.trash / "files").iterdir())
         self.assertEqual(names, ["sunset.2.png", "sunset.png"])
 
-        self.assertTrue(restore_from_trash(media))
+        self.assertTrue(restore_from_trash(media, trash=self.trash_service))
         self.assertEqual(media.read_bytes(), b"newer")
 
     def test_never_restores_over_a_file_that_took_the_name(self) -> None:
         media = write_media(self.root, "sunset.png")
-        delete_path(media)
+        delete_path(media, trash=self.trash_service)
         write_media(self.root, "sunset.png")
 
         with self.assertRaises(FileExistsError):
-            restore_from_trash(media)
+            restore_from_trash(media, trash=self.trash_service)
 
     def test_an_empty_folder_goes_to_the_trash(self) -> None:
         folder = self.root / "empty"
         folder.mkdir()
 
-        self.assertTrue(delete_empty_dir(folder))
+        self.assertTrue(delete_empty_dir(folder, trash=self.trash_service))
 
         self.assertFalse(folder.exists())
         self.assertTrue((self.trash / "files" / "empty").is_dir())
 
     def test_the_trash_is_private_to_the_user(self) -> None:
-        delete_path(write_media(self.root, "sunset.png"))
+        delete_path(write_media(self.root, "sunset.png"), trash=self.trash_service)
 
         for folder in (self.trash, self.trash / "files", self.trash / "info"):
             with self.subTest(folder=folder.name):

@@ -52,7 +52,6 @@ from dataforge.modules.captions.model_media import (
 from dataforge.modules.captions.sysprompt import load_placed_sysprompt, place_sysprompt
 from dataforge.modules.captions.wire import SyspromptPlacement, VerifyCaptionsJobSettings
 from dataforge.platform.model_server.client import (
-    DEFAULT_MODEL_SETTINGS,
     ModelOutcome,
     ModelSettings,
     call_with_retries,
@@ -358,7 +357,7 @@ def verify_caption(
     ref_caption: str,
     *,
     frames: MediaFrames,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     attempt: int = 1,
 ) -> str | None:
     media_kind = media_kind_for(media_path)
@@ -378,7 +377,7 @@ def process_media(
     media_path: Path,
     system_prompts: dict[MediaKind, str],
     *,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     should_cancel: ShouldCancel | None = None,
 ) -> tuple[VerificationResult | None, str, str | None]:
     # Per file: a shared caption is checked against each file.
@@ -387,8 +386,6 @@ def process_media(
         return None, status, None
 
     media_kind = media_kind_for(media_path)
-    if settings.app_settings is None:
-        raise ValueError("ModelSettings.app_settings is required")
     frames = load_media_images(media_path, settings=settings.app_settings)
     if isinstance(frames, MediaLoadError):
         return None, frames.status, frames.message
@@ -533,6 +530,7 @@ def run_verify_captions_job(
             process=process,
             on_progress=on_progress,
             should_cancel=should_cancel,
+            claims=changes.claims,
         )
 
 

@@ -148,6 +148,7 @@ def run_set_captions_job(
             JSON_ERROR,
             CAPTION_CHANGED_STATUS,
         ),
+        claims=changes.claims,
     )
 
 

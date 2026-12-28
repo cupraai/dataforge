@@ -386,6 +386,7 @@ def run_replace_captions_job(
             PATTERN_ERROR,
             CAPTION_CHANGED_STATUS,
         ),
+        claims=changes.claims,
     )
 
 

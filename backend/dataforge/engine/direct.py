@@ -99,9 +99,9 @@ class DirectRunRegistry:
         revisions: RevisionCounter,
         events: EventHub,
         media_cache: MediaCache,
-        claims: ClaimRegistry | None = None,
-        db: Database | None = None,
-        trash: TrashService | None = None,
+        claims: ClaimRegistry,
+        db: Database,
+        trash: TrashService,
     ) -> None:
         self._resources = resources
         self._changes = changes

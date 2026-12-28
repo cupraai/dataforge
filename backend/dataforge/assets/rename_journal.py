@@ -251,7 +251,7 @@ def restore_interrupted_rename(
     *,
     rename_group: RenameGroupFn,
     log: logging.Logger = logger,
-    claims: ClaimRegistry | None = None,
+    claims: ClaimRegistry,
 ) -> bool:
     """Put back every name an interrupted rename moved; returns True if a journal was present."""
     path = folder / RENAME_JOURNAL_NAME
@@ -275,8 +275,6 @@ def restore_interrupted_rename(
         )
         for original, temp, target in journal.entries
     ]
-    if claims is None:
-        raise RuntimeError("restore_interrupted_rename requires an explicit ClaimRegistry")
     with claims.claim([entry_path for entry in entries for entry_path in entry], "rename"):
         log.warning("Restoring the names an interrupted rename in %s changed", folder)
         phase2_undone = (

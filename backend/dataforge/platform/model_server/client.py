@@ -126,24 +126,19 @@ def describe_empty_completion(response: object) -> str:
 class ModelSettings:
     """How a job's requests ask the served model to answer; ``model`` None is the configured one."""
 
+    app_settings: EffectiveSettings
     model: str | None = None
     thinking: str = DEFAULT_THINKING
     preserve_thinking: bool = DEFAULT_PRESERVE_THINKING
-    app_settings: EffectiveSettings | None = None
-
-
-DEFAULT_MODEL_SETTINGS = ModelSettings()
 
 
 def run_chat_completion(
     client,
     messages: list[dict],
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
 ) -> str | None:
     thinking_off = settings.thinking == "off"
     app = settings.app_settings
-    if app is None:
-        raise ValueError("ModelSettings.app_settings is required")
     profile = get_sampling_profile(settings.thinking, settings=app)
     resolved_model = settings.model if settings.model is not None else get_openai_model(app)
     outbound = messages

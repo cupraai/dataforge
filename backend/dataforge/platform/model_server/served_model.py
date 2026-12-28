@@ -150,5 +150,10 @@ def model_session(
             on_thinking(resolved)
         yield (
             client,
-            ModelSettings(resolved_model, resolved, preserve_thinking, app_settings=app_settings),
+            ModelSettings(
+                app_settings=app_settings,
+                model=resolved_model,
+                thinking=resolved,
+                preserve_thinking=preserve_thinking,
+            ),
         )

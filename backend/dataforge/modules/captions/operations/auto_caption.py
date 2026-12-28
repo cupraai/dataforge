@@ -76,7 +76,6 @@ from dataforge.modules.captions.undo import undo_caption_writes
 from dataforge.modules.captions.wire import AutoCaptionJobSettings, CaptionFormat
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.client import (
-    DEFAULT_MODEL_SETTINGS,
     ModelOutcome,
     ModelSettings,
     call_with_retries,
@@ -292,7 +291,7 @@ def complete_caption(
     ref_caption: str,
     *,
     frames: MediaFrames,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     audio_wav: bytes | None = None,
     attempt: int = 1,
 ) -> str | None:
@@ -372,7 +371,7 @@ def process_media(
     media_path: Path,
     system_prompts: CaptionPrompts,
     *,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     caption_audio: bool = False,
     caption_format: CaptionFormat = "text",
     should_cancel: ShouldCancel | None = None,
@@ -384,8 +383,6 @@ def process_media(
     """
     reference = reference or load_reference_caption(media_path)
     media_kind = media_kind_for(media_path)
-    if settings.app_settings is None:
-        raise ValueError("ModelSettings.app_settings is required")
     threshold = get_draft_caption_threshold(settings.app_settings)
     ref_caption, status = _draft_caption(
         reference, caption_format, media_kind=media_kind, threshold=threshold
@@ -668,6 +665,7 @@ def run_auto_caption_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
+            claims=changes.claims,
         )
 
 

@@ -91,7 +91,6 @@ from dataforge.platform.wire import Thinking
 REJECTED = "rejected"
 UNCHANGED = "unchanged"
 
-INSTRUCT_SETTINGS = ModelSettings(thinking="off")
 
 # Omit one and the progress bar stops short of ``total``.
 PROCESSED_STAT_KEYS = (
@@ -311,7 +310,7 @@ def edit_caption(
     system_prompt: str,
     caption: str,
     *,
-    settings: ModelSettings = INSTRUCT_SETTINGS,
+    settings: ModelSettings,
     frames: MediaFrames | None = None,
     media_kind: MediaKind = "image",
     attempt: int = 1,
@@ -347,7 +346,7 @@ def process_media(
     system_prompts: dict[MediaKind, str],
     *,
     vision: bool = False,
-    settings: ModelSettings = INSTRUCT_SETTINGS,
+    settings: ModelSettings,
     should_cancel: ShouldCancel | None = None,
     reference_caption: str | None = None,
     ideogram_prompts: dict[MediaKind, str] | None = None,
@@ -372,8 +371,6 @@ def process_media(
         model_caption, prompts = ref_caption, system_prompts
     frames: MediaFrames | None = None
     if vision:
-        if settings.app_settings is None:
-            raise ValueError("ModelSettings.app_settings is required")
         loaded = load_media_images(media_path, settings=settings.app_settings)
         if isinstance(loaded, MediaLoadError):
             return None, loaded.status, loaded.message or "Could not read the media."
@@ -644,6 +641,7 @@ def run_edit_captions_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
+            claims=changes.claims,
         )
 
 

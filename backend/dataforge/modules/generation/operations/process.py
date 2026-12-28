@@ -444,6 +444,7 @@ def run_comfy_process_job(
             on_progress=on_progress,
             should_cancel=should_cancel,
             processed_stat_keys=PROCESSED_STAT_KEYS,
+            claims=changes.claims,
         )
     finally:
         client.close()

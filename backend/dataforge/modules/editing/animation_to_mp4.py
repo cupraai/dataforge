@@ -30,7 +30,6 @@ from dataforge.modules.editing.wire import AnimationToMp4Response, AnimationToMp
 from dataforge.platform.ffmpeg.binary import require_ffmpeg
 from dataforge.platform.ffmpeg.run import FFMPEG_QUIET_ARGS, ShouldCancel, run_ffmpeg
 from dataforge.platform.files.publish import publish_replacing, unlink_quietly
-from dataforge.platform.files.trash import delete_path
 from dataforge.platform.time_format import format_iso_timestamp
 
 FFMPEG_MISSING_MESSAGE = "ffmpeg is required to convert an animation to MP4"
@@ -128,7 +127,7 @@ def convert_animation_to_mp4(
 
         # Otherwise the next edit would render from a gone file's backup.
         for path in edit_state:
-            change.trash(path, trasher=delete_path)
+            change.trash(path)
 
     stat = target.stat()
     return AnimationToMp4Response(

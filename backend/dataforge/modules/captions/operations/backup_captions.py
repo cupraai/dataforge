@@ -117,6 +117,7 @@ def run_backup_captions_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
         processed_stat_keys=("success", "skipped", "write_error"),
+        claims=changes.claims,
     )
 
 

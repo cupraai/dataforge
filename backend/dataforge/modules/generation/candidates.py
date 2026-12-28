@@ -36,7 +36,6 @@ from dataforge.modules.generation.wire import (
     ComfyCandidateStateResponse,
 )
 from dataforge.platform.files.publish import publish_replacing, unlink_quietly
-from dataforge.platform.files.trash import delete_path
 from dataforge.platform.imaging.hashing import difference_hash, hamming_distance
 from dataforge.platform.time_format import format_iso_timestamp
 
@@ -235,7 +234,7 @@ def _drop_replaced_companions(
             logger.warning("Failed to drop %s after accept: %s", path.name, error)
     for path in trashes:
         try:
-            change.trash(path, trasher=delete_path)
+            change.trash(path)
         except OSError as error:
             logger.warning("Failed to drop %s after accept: %s", path.name, error)
 
@@ -257,7 +256,7 @@ def discard_candidate_paths(paths: Sequence[Path], *, change: FileChange) -> Non
         if not path.is_file():
             continue
         try:
-            change.trash(path, trasher=delete_path)
+            change.trash(path)
         except OSError as error:
             logger.warning("Failed to discard %s: %s", path.name, error)
 
@@ -267,7 +266,7 @@ def _discard_edit(media: Path, paths: Sequence[Path], *, change: FileChange) -> 
     try:
         for path in paths:
             if path.is_file():
-                change.trash(path, trasher=delete_path)
+                change.trash(path)
     except OSError as error:
         raise ValueError(f"Could not discard the edit of {media.name}: {error}") from error
 
@@ -377,7 +376,7 @@ def accept_candidate(
             move_star(changes.db, media, target)
             if media.is_file():
                 try:
-                    change.trash(media, trasher=delete_path)
+                    change.trash(media)
                 except OSError as error:
                     logger.warning("Failed to remove replaced source %s: %s", media.name, error)
 

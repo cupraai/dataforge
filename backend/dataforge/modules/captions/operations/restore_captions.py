@@ -229,6 +229,7 @@ def run_restore_captions_job(
         on_progress=on_progress,
         should_cancel=should_cancel,
         processed_stat_keys=("success", "orphaned", "busy", "write_error"),
+        claims=changes.claims,
     )
 
 

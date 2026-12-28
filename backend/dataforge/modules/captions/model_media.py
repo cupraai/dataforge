@@ -21,7 +21,6 @@ from dataforge.assets.probe.stills import (
 )
 from dataforge.modules.captions.model_audio import AUDIO_FORMAT
 from dataforge.platform.model_server.client import (
-    DEFAULT_MODEL_SETTINGS,
     ModelSettings,
     run_chat_completion,
 )
@@ -183,13 +182,11 @@ def request_vision_text(
     user_text: str,
     *,
     media_kind: MediaKind,
-    settings: ModelSettings = DEFAULT_MODEL_SETTINGS,
+    settings: ModelSettings,
     audio_wav: bytes | None = None,
     attempt: int = 1,
 ) -> str | None:
     """``attempt`` only reaches JPEG quality."""
-    if settings.app_settings is None:
-        raise ValueError("ModelSettings.app_settings is required")
     images_b64 = prepare_images_for_api(
         frames.images,
         max_pixels=media_kind_max_pixels(

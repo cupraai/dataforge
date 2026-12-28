@@ -310,6 +310,10 @@ class PerFileHelperTests(unittest.TestCase):
                 thinking_recorder=thought.append,
                 events=test_ctx.events,
                 media_cache=test_ctx.media_cache,
+                claims=test_ctx.claims,
+                db=test_ctx.db,
+                revisions=test_ctx.revisions,
+                trash=test_ctx.trash,
             )
 
             result = runner(ctx, Scope(folder=root, files=[a, b]), _EmptySettings(), "prep-val")

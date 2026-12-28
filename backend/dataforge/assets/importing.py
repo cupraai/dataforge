@@ -17,7 +17,6 @@ from dataforge.assets.constants import (
     SIDECAR_EXTENSIONS,
     SYSPROMPT_FILENAME,
 )
-from dataforge.platform.files.trash import delete_path
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +146,7 @@ def _stage_and_publish(
 
                         for path in replaced_state:
                             try:
-                                change.trash(path, trasher=delete_path)
+                                change.trash(path)
                             except OSError as error:
                                 logger.warning(
                                     "Failed to discard %s after an overwrite: %s",

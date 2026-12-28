@@ -1117,6 +1117,7 @@ def run_watermark_job(
             claim_activity="export",
             # Sub-stats of success, which must not be counted twice.
             processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
+            claims=changes.claims,
         )
 
 

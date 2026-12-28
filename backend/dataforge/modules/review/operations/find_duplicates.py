@@ -208,6 +208,7 @@ def run_find_duplicates_job(
         process=process,
         on_progress=on_progress,
         should_cancel=should_cancel,
+        claims=changes.claims,
     )
 
     stats = result["stats"]

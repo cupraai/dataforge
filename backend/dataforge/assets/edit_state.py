@@ -144,16 +144,14 @@ def _require_claim(media: Path, claims: ClaimRegistry) -> None:
         raise RuntimeError(f"{media.name} was written without claiming it")
 
 
-def discard_edit_state(media: Path, *, trash: TrashService | None = None) -> None:
+def discard_edit_state(media: Path, *, trash: TrashService) -> None:
     """Send the backup, record and fill pixels to the bin."""
     for path in (backup_path_for(media), edit_spec_path(media), fill_assets_path(media)):
         if path.is_file():
             delete_path(path, trash=trash)
 
 
-def adopt_if_replaced(
-    media: Path, *, claims: ClaimRegistry, trash: TrashService | None = None
-) -> bool:
+def adopt_if_replaced(media: Path, *, claims: ClaimRegistry, trash: TrashService) -> bool:
     """Make an externally replaced live file the new original; True if it was replaced."""
     _require_claim(media, claims)
     if not backup_path_for(media).is_file() or not _is_replaced(media, _read_record(media)):

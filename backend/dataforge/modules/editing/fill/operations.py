@@ -254,7 +254,6 @@ def _prepare_image_fill(ctx: RunContext, scope: Scope, request: ImageFillRequest
     )
     sweep_results(active_ids)
 
-    assert ctx.claims is not None
     with ctx.claims.claim([media], "fill"):
         source = original_path_for(media)
         image, _ = load_image_for_edit(source)

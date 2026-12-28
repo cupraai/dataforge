@@ -169,12 +169,12 @@ class RunContext:
     thinking_recorder: ThinkingRecorder
     events: EventHub
     media_cache: MediaCache
+    claims: ClaimRegistry
+    db: Database
+    revisions: RevisionCounter
+    trash: TrashService
     tab: str | None = None
     folder_view: FolderView | None = None
-    claims: ClaimRegistry | None = None
-    db: Database | None = None
-    revisions: RevisionCounter | None = None
-    trash: TrashService | None = None
 
 
 @dataclass(frozen=True)

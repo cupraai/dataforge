@@ -364,7 +364,7 @@ def _has_recycle_bin(location: Path) -> bool:
     return drive_kind(location.resolve(strict=False).anchor) == "fixed"
 
 
-def _send_to_trash(path: Path, *, trash: TrashService | None = None) -> bool:
+def _send_to_trash(path: Path, *, trash: TrashService) -> bool:
     """``False`` where nothing took it, so the caller deletes it for good."""
     if _trash_disabled():
         return False
@@ -376,15 +376,14 @@ def _send_to_trash(path: Path, *, trash: TrashService | None = None) -> bool:
         return True
     if sys.platform == "darwin":
         trashed = _send_to_macos_trash(path)
-        if trash is not None:
-            trash.remember_macos_trashed(path, trashed)
+        trash.remember_macos_trashed(path, trashed)
         return True
     if sys.platform.startswith("linux"):
         return _send_to_linux_trash(path)
     return False
 
 
-def delete_path(path: Path, *, trash: TrashService | None = None) -> bool:
+def delete_path(path: Path, *, trash: TrashService) -> bool:
     """``True`` when it went to the trash; ``False`` when it was deleted for good."""
     if _send_to_trash(path, trash=trash):
         return True
@@ -392,7 +391,7 @@ def delete_path(path: Path, *, trash: TrashService | None = None) -> bool:
     return False
 
 
-def delete_empty_dir(path: Path, *, trash: TrashService | None = None) -> bool:
+def delete_empty_dir(path: Path, *, trash: TrashService) -> bool:
     """Like ``delete_path``; refuses non-empty folders and symlinks."""
     if path.is_symlink():
         raise OSError(errno.EINVAL, "Cannot delete a symbolic link as an empty folder", str(path))
@@ -478,12 +477,12 @@ def _recycled_copies(original: Path) -> list[tuple[int, Path]]:
     return found
 
 
-def restore_from_trash(original: Path, *, trash: TrashService | None = None) -> bool:
+def restore_from_trash(original: Path, *, trash: TrashService) -> bool:
     """Restore the newest trashed copy; ``False`` if none, ``FileExistsError`` if taken."""
     if _trash_disabled():
         return False
     if sys.platform == "darwin":
-        return trash.restore_macos(original) if trash is not None else False
+        return trash.restore_macos(original)
     if sys.platform.startswith("linux"):
         return _restore_linux(original)
     if sys.platform != "win32":

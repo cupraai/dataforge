@@ -87,6 +87,8 @@ def _new_manager(*, catalog=None, changes=None, compute=None) -> JobManager:
         revisions=ctx.revisions,
         notifications=ctx.notifications,
         media_cache=ctx.media_cache,
+        claims=ctx.claims,
+        trash=ctx.trash,
     )
 
 

@@ -99,7 +99,7 @@ def _empty_folder_parent(folder: Path, action: str) -> Path:
     return parent
 
 
-def delete_empty_folder(folder: Path, *, trash: TrashService | None = None) -> tuple[Path, bool]:
+def delete_empty_folder(folder: Path, *, trash: TrashService) -> tuple[Path, bool]:
     """Delete ``folder`` only if empty, hidden entries included.
 
     Returns the parent and whether the folder went to the trash.

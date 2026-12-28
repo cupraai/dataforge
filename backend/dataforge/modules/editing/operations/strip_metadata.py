@@ -472,6 +472,7 @@ def run_strip_metadata_job(
         claim_activity="strip",
         # Sub-stats of success, which must not be counted twice.
         processed_stat_keys=("success", "busy", "read_error", "write_error", "ffmpeg_error"),
+        claims=changes.claims,
     )
 
 

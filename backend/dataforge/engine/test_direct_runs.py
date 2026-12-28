@@ -42,6 +42,8 @@ def _new_engine(catalog: OperationCatalog, *, changes=None, compute=None) -> Job
         revisions=ctx.revisions,
         notifications=ctx.notifications,
         media_cache=ctx.media_cache,
+        claims=ctx.claims,
+        trash=ctx.trash,
     )
 
 

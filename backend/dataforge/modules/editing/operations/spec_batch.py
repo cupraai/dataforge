@@ -76,12 +76,11 @@ def run_edit_spec_job(
     by_kind: bool = False,
     on_progress: ProgressCallback | None = None,
     should_cancel: ShouldCancel | None = None,
-    claims: ClaimRegistry | None = None,
+    claims: ClaimRegistry,
 ) -> dict[str, object]:
     """``by_kind`` counts successes per kind; ``edit`` then returns ``image`` or ``video``."""
     # A file whose last publish a crash cut off would otherwise read as already done.
-    if claims is not None:
-        sweep_edit_temp_files(folder, claims=claims)
+    sweep_edit_temp_files(folder, claims=claims)
 
     def process(media_path: Path) -> FileOutcome:
         try:
@@ -123,4 +122,5 @@ def run_edit_spec_job(
             if by_kind
             else None
         ),
+        claims=claims,
     )

@@ -47,7 +47,7 @@ def run_media_job(
     should_cancel: ShouldCancel | None = None,
     processed_stat_keys: tuple[str, ...] | None = None,
     claim_activity: ClaimActivity | None = None,
-    claims: ClaimRegistry | None = None,
+    claims: ClaimRegistry,
 ) -> dict[str, object]:
     """Run ``process`` over ``media_files``; a file another operation holds is reported ``busy``."""
     file_results: list[dict[str, object]] = []
@@ -101,10 +101,10 @@ def _process_claimed(
     media_path: Path,
     process: ProcessFile,
     activity: ClaimActivity | None,
-    claims: ClaimRegistry | None,
+    claims: ClaimRegistry,
 ) -> FileOutcome:
     try:
-        if activity is None or claims is None:
+        if activity is None:
             return process(media_path)
         with claims.claim([media_path], activity):
             return process(media_path)
