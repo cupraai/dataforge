@@ -2,8 +2,8 @@ import { useCallback } from "react";
 import {
   galleryItemOpenOutcome,
   useGalleryItemDialog,
-  type GalleryItemOpenOutcome,
 } from "@/entities/navigation/useGalleryItemDialog";
+import type { GalleryItemOpenOutcome } from "@/entities/operation/automationActions";
 import {
   useViewerEditExpanded,
   useViewerFocusView,

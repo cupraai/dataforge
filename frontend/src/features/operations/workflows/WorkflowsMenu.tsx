@@ -2,7 +2,7 @@ import {
   createWorkflowRunCommands,
   MANAGE_WORKFLOWS_COMMAND,
 } from "@/features/operations/operationCommands";
-import type { WorkflowActions } from "@/features/operations/workflows/useWorkflowHost";
+import type { WorkflowActions } from "@/entities/operation/automationActions";
 import { resolveCommand } from "@/shared/commands/command";
 import { iconLoader2 } from "@/shared/icons";
 import { MenuGroup, MenuItem, MenuSeparator } from "@/shared/ui/Menu";

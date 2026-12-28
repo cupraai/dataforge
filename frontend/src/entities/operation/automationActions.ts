@@ -1,8 +1,19 @@
-import type { JobStartContext } from "@/entities/operation/jobMeta";
 import type { ReviewScope } from "@/entities/folder/reviewScope";
-import type { WorkflowActions } from "@/features/operations/workflows/useWorkflowHost";
-import type { Job, JobType } from "@/shared/types";
-import type { GalleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
+import type { JobStartContext } from "@/entities/operation/jobMeta";
+import type { Job, JobType, Workflow } from "@/shared/types";
+
+/** Whether opening a gallery item path succeeded or why it could not. */
+export type GalleryItemOpenOutcome = "opened" | "hidden" | "missing";
+
+/** Saved workflows for the toolbar menu and Quick actions. */
+export interface WorkflowActions {
+  workflows: readonly Workflow[];
+  /** The workflow whose run is being queued in this folder. */
+  startingWorkflow: string | null;
+  onRunWorkflow: (name: string) => void;
+  /** Opens the editor on `name`, or on a new workflow when null. */
+  onEditWorkflows: (name: string | null) => void;
+}
 
 /** Folder automation state and handlers shared by the workspace actions and quick actions. */
 export interface AutomationActions {

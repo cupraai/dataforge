@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 
 interface SettingsDialogOpen {
   open: boolean;

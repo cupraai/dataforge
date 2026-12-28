@@ -4,8 +4,8 @@ import { VISION_MODEL_QUERY_KEY } from "@/entities/service/visionLlm";
 import { jobKeys } from "@/entities/operation/jobQueries";
 import { formatApiError } from "@/shared/api/http";
 import type { AppSettingKey, AppSettingsResponse, AppSettingsUpdate } from "@/shared/types";
-import { fetchAppSettings, saveAppSettings, settingsKeys } from "./settings";
-import { parseSetting, savedText, updatedKeys, withUpdate } from "./settingsForm";
+import { fetchAppSettings, saveAppSettings, settingsKeys } from "@/entities/service/settings";
+import { parseSetting, savedText, updatedKeys, withUpdate } from "@/entities/service/settingsForm";
 
 const SAVE_KEY = ["save-app-settings"] as const;
 

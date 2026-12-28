@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BulkScopeKind } from "@/shared/lib/bulkScope";
-import type { AutomationActions } from "@/entities/operation/automationActions";
+import type {
+  AutomationActions,
+  GalleryItemOpenOutcome,
+} from "@/entities/operation/automationActions";
 import {
   loadAutomationSettings,
   type AutomationSettings,
@@ -27,7 +30,6 @@ import type { Breadcrumb, GalleryItem, Job, JobType } from "@/shared/types";
 import type { DialogScopeInfo } from "@/shared/ui/DialogScope";
 import type { InstructionKind } from "@/entities/caption/folderInstructions";
 import type { WorkspaceTransition } from "@/shared/hooks/useWorkspaceTransitions";
-import type { GalleryItemOpenOutcome } from "@/entities/navigation/useGalleryItemDialog";
 
 type FolderAutomation = ReturnType<typeof useFolderAutomation>;
 

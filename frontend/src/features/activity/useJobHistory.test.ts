@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { fetchJobs } from "@/entities/operation/api/jobs";
-import type { JobsQuery } from "@/entities/preferences/jobFilters";
+import type { JobsQuery } from "@/entities/operation/jobFilters";
 import { job } from "@/test/fixtures";
 import { queryWrapper } from "@/test/queryClient";
 import type { Job, JobsResponse } from "@/shared/types";

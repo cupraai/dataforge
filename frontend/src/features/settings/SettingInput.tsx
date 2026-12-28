@@ -7,7 +7,7 @@ import { IconButton } from "@/shared/ui/IconButton";
 import { NumberField } from "@/shared/ui/NumberField";
 import { SliderField } from "@/shared/ui/SliderField";
 import { Tooltip } from "@/shared/ui/Tooltip";
-import type { SettingRefusal } from "@/entities/service/useAppSettings";
+import type { SettingRefusal } from "@/features/settings/useAppSettings";
 import { useDeferredSave } from "./useDeferredSave";
 import {
   savedText,

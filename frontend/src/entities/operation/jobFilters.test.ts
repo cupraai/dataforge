@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { job } from "@/test/fixtures";
+import { JOB_TYPES } from "@/entities/operation/jobMeta";
 import {
   DEFAULT_JOB_FILTERS,
+  JOB_TYPE_ORDER,
+  jobFiltersFromWire,
+} from "@/entities/preferences/jobFilterPreferences";
+import { job } from "@/test/fixtures";
+import {
   jobHistoryStatusOf,
   jobsQueryFor,
   matchesJobFilters,
@@ -41,6 +46,17 @@ describe("toggleJobType", () => {
 
     expect(picked).toEqual(["auto_caption", "watermark"]);
     expect(toggleJobType(picked, "watermark")).toEqual(["auto_caption"]);
+  });
+
+  it("keeps JOB_TYPE_ORDER in exact menu order and normalizes wire filters to it", () => {
+    expect(JOB_TYPE_ORDER).toEqual(JOB_TYPES);
+
+    const parsed = jobFiltersFromWire({
+      job_types: ["watermark", "verify_captions", "replace_captions"],
+      status: "all",
+      folder: "all",
+    });
+    expect(parsed.jobTypes).toEqual(["replace_captions", "verify_captions", "watermark"]);
   });
 });
 

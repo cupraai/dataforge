@@ -9,7 +9,7 @@ import { useHiddenFolders } from "@/entities/folder/useHiddenFolders";
 import type { AutomationActions } from "@/entities/operation/automationActions";
 import { useJobsActions } from "@/entities/operation/jobsActions";
 import { readRecentActionIds } from "@/entities/preferences/quickActionHistory";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { resolveTheme, setThemePreference, useThemePreference } from "@/entities/preferences/theme";
 import { useUiSettings, useUpdateUiSettings } from "@/entities/preferences/uiPreferences";
 import {

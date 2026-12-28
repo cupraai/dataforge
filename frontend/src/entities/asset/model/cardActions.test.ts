@@ -3,12 +3,8 @@ import { resolveCommands } from "@/shared/commands/command";
 import { iconCheck, iconCopy } from "@/shared/icons";
 import { makeItem } from "@/test/galleryItemDialog";
 import type { GalleryCardAction, GalleryItem } from "@/shared/types";
-import {
-  CARD_ACTION_COMMANDS,
-  CARD_ACTION_IDS,
-  cardActionsFor,
-  withCardAction,
-} from "./cardActions";
+import { CARD_ACTION_IDS } from "@/entities/preferences/cardOptions";
+import { CARD_ACTION_COMMANDS, cardActionsFor, withCardAction } from "./cardActions";
 
 const IMAGE = makeItem("photo.png", { file: { media_type: "image" } });
 const VIDEO = makeItem("clip.mp4", { file: { media_type: "video" } });
@@ -20,6 +16,12 @@ const MODEL = makeItem("style.safetensors", { file: { media_type: "model" } });
 function applies(item: GalleryItem, action: GalleryCardAction): boolean {
   return cardActionsFor(item, [action], false).includes(action);
 }
+
+describe("CARD_ACTION_IDS", () => {
+  it("matches CARD_ACTION_COMMANDS order", () => {
+    expect(CARD_ACTION_IDS).toEqual(CARD_ACTION_COMMANDS.map((command) => command.action));
+  });
+});
 
 describe("cardActionsFor", () => {
   it.each([

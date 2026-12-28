@@ -18,15 +18,17 @@ import { useJobHistory } from "@/features/activity/useJobHistory";
 import { useUndoJob } from "@/features/activity/useJobUndoNotifications";
 import { externalJobKey } from "@/entities/operation/externalJobs";
 import {
-  DEFAULT_JOB_FILTERS,
   isDefaultJobFilters,
-  JOB_STATUS_FILTER_OPTIONS,
   jobHistoryStatusOf,
   jobsQueryFor,
   matchesJobFilters,
   mergeJobLists,
+} from "@/entities/operation/jobFilters";
+import {
+  DEFAULT_JOB_FILTERS,
+  JOB_STATUS_FILTER_OPTIONS,
   type JobFilters,
-} from "@/entities/preferences/jobFilters";
+} from "@/entities/preferences/jobFilterPreferences";
 import {
   jobReviewFollowUps,
   type CurrentJobActions,
@@ -36,7 +38,7 @@ import { groupJobsForDrawer } from "@/entities/operation/jobInsights";
 import { jobDialogSettings } from "@/entities/operation/jobSettings";
 import { isActiveJobStatus, queuedFolderJobs, queueSpot } from "@/entities/operation/jobs";
 import { stoppedWorkflowSteps } from "@/entities/operation/workflowResume";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { ANVIL_BUDDY_SCENES, NAPS, type AnvilBuddyScene } from "@/shared/anvilBuddy/scenes";
 import { pickOne, useAnvilBuddyAnimation } from "@/shared/anvilBuddy/useAnvilBuddyAnimation";
 import { getScrollLockDepth } from "@/shared/hooks/scrollLockManager";

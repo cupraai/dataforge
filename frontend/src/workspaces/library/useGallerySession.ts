@@ -9,7 +9,7 @@ import {
   type ListingPatch,
 } from "@/entities/asset/model/folderItemPatch";
 import { isModel, jobEligibleItems, jobEligiblePaths } from "@/entities/asset/model/itemKind";
-import { processModels } from "@/entities/asset/model/models";
+import { processModels } from "@/entities/folder/models";
 import { searchRegexError } from "@/entities/folder/query";
 import { useRegexSearch } from "@/features/gallery/hooks/useRegexSearch";
 import { countResolvableIssues } from "@/entities/asset/model/issues";

@@ -1,4 +1,4 @@
-import type { JobsQuery } from "@/entities/preferences/jobFilters";
+import type { JobsQuery } from "@/entities/operation/jobFilters";
 import { requestJson } from "@/shared/api/http";
 import type {
   Job,

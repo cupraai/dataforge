@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 import type { FrameCapture } from "@/entities/asset/frameCapture";
-import { JPEG_QUALITY, importFrame } from "@/entities/asset/frameCapture";
+import { JPEG_QUALITY } from "@/entities/asset/frameCapture";
+import { importFrame } from "@/features/viewer/importFrame";
 import {
   clampFrameTime,
   FRAME_STEP_SECONDS,

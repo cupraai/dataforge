@@ -6,7 +6,7 @@ import {
   readCardOptions,
   type GalleryCardOptions,
 } from "@/entities/preferences/cardOptions";
-import type { JobFilters } from "@/entities/preferences/jobFilters";
+import type { JobFilters } from "@/entities/preferences/jobFilterPreferences";
 import {
   cacheJobFilters,
   jobFiltersFromWire,

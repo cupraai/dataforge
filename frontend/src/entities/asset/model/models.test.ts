@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { HOME_PATH, mediaItem } from "@/test/fixtures";
-import { processModels, splitModels, type ModelQuery } from "./models";
+import { processModels, type ModelQuery } from "@/entities/folder/models";
+import { splitModels } from "./models";
 
 const NO_QUERY: ModelQuery = {
   searchQuery: "",

@@ -8,30 +8,8 @@ import {
   type AppIcon,
 } from "@/shared/icons";
 import type { AppSettingKey, ProbedService } from "@/shared/types";
+import type { PageId, SectionId, SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { SETTING_FIELDS } from "@/entities/service/settingsForm";
-
-export type SectionId =
-  | "appearance"
-  | "notifications"
-  | "vision"
-  | "integrations"
-  | "data"
-  | "about";
-
-export type PageId =
-  | "appearance"
-  | "gallery"
-  | "editor"
-  | "notifications"
-  | "server"
-  | "sampling"
-  | "media"
-  | "integrations"
-  | "trainers"
-  | "data"
-  | "storage"
-  | "about"
-  | "performance";
 
 export interface Group {
   title: string;
@@ -283,12 +261,6 @@ export const SETTINGS_SECTIONS: readonly Section[] = [
     ],
   },
 ];
-
-/** A page of the Settings dialog, for opening it there. */
-export interface SettingsPageTarget {
-  section: SectionId;
-  page: PageId;
-}
 
 /** What a page holds, by the names its settings show. */
 export function pageTerms(page: Page): string[] {

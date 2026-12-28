@@ -54,7 +54,7 @@ import type { EmbeddedGenerateWorkflow } from "@/entities/operation/types";
 import { type JobEstimator } from "@/entities/operation/jobEstimate";
 import { jobTypeLabelFor } from "@/entities/operation/jobMeta";
 import { formatDuration } from "@/entities/operation/jobs";
-import type { SettingsPageTarget } from "@/entities/preferences/settingsSections";
+import type { SettingsPageTarget } from "@/entities/preferences/settingsPage";
 import { instructionApplies, type InstructionKind } from "@/entities/caption/folderInstructions";
 import { jobEligibleItems } from "@/entities/asset/model/itemKind";
 import { formatApiError } from "@/shared/api/http";

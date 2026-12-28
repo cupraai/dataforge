@@ -1,5 +1,6 @@
-import { CARD_ACTION_IDS, CARD_ACTIONS, withCardAction } from "@/entities/asset/model/cardActions";
+import { CARD_ACTIONS, withCardAction } from "@/entities/asset/model/cardActions";
 import {
+  CARD_ACTION_IDS,
   DEFAULT_CARD_OPTIONS,
   MAX_CARD_CAPTION_LINES,
   type GalleryCardOptions,

@@ -1,7 +1,25 @@
-import { CARD_ACTION_IDS } from "@/entities/asset/model/cardActions";
 import { DEFAULT_GALLERY_CARD_ACTIONS } from "@/shared/constants";
 import { readStoredJson, writeStoredJson } from "@/shared/lib/storage";
 import type { CardBadgeMode, GalleryCardAction, GalleryCardSettings } from "@/shared/types";
+
+/** Catalog order for gallery card action buttons; `cardActions.ts` defines their behavior. */
+export const CARD_ACTION_IDS = [
+  "star",
+  "open",
+  "open_in_video_editor",
+  "open_in_image_preview",
+  "edit",
+  "save_frame",
+  "copy_caption",
+  "copy_file",
+  "move_file",
+  "rename_file",
+  "resolve_issue",
+  "review_candidate",
+  "resolve_duplicate",
+  "review_quality",
+  "delete",
+] as const satisfies readonly GalleryCardAction[];
 
 export interface GalleryCardOptions {
   /** 0 hides the caption and its status. */

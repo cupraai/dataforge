@@ -1,6 +1,6 @@
 import { Button } from "@/shared/ui/Button";
 import type { KeyboardEvent } from "react";
-import { JOB_TYPE_FILTER_OPTIONS, toggleJobType } from "@/entities/preferences/jobFilters";
+import { JOB_TYPE_FILTER_OPTIONS, toggleJobType } from "@/entities/operation/jobFilters";
 import { usePopupMenu } from "@/shared/hooks/usePopupMenu";
 import { iconChevronsUpDown } from "@/shared/icons";
 import { classNames } from "@/shared/lib/classNames";
