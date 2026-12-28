@@ -9,19 +9,41 @@ from dataforge.assets.claims import MediaBusyError
 from dataforge.assets.constants import MEDIA_EXTENSIONS, SYSPROMPT_FILENAME
 from dataforge.assets.probe.stills import AUDIO_MAX_SECONDS, MediaFrames, MediaKind, media_kind_for
 from dataforge.engine.messages import count_stats, plural_message
+from dataforge.engine.operation import (
+    FolderFile,
+    Operation,
+    PlanContext,
+    PlanOutcome,
+    RunContext,
+    RunResult,
+    Scope,
+    build_plan,
+)
 from dataforge.engine.outcome import NO_CAPTION_WARNING, OutcomeRules
 from dataforge.engine.runner import FileOutcome, ProgressCallback, ShouldCancel
 from dataforge.engine.scope import filter_media_list, list_folder_media, require_folder
-from dataforge.modules.captions.batch import run_caption_job
+from dataforge.engine.wire import OperationPlan
+from dataforge.modules.captions.batch import (
+    caption_memory,
+    caption_result,
+    caption_run_context,
+    caption_verdict,
+    run_caption_job,
+    vision_plan_problem,
+)
 from dataforge.modules.captions.files import (
     CAPTION_CHANGED_STATUS,
+    NO_CAPTION_FILE,
     NO_CAPTION_STATUS,
     CaptionConflictError,
     CaptionTarget,
     ReferenceCaption,
     caption_targets,
     load_reference_caption,
+    read_folder_captions,
+    reference_from_read,
     save_caption_undoably,
+    stem_key_for_name,
 )
 from dataforge.modules.captions.ideogram import (
     JSON_ERROR,
@@ -48,7 +70,8 @@ from dataforge.modules.captions.operations.ideogram_auto_caption import (
     parse_ideogram_reply,
 )
 from dataforge.modules.captions.sysprompt import load_sysprompt
-from dataforge.modules.captions.wire import CaptionFormat
+from dataforge.modules.captions.undo import undo_caption_writes
+from dataforge.modules.captions.wire import AutoCaptionJobSettings, CaptionFormat
 from dataforge.platform.ffmpeg.binary import ffmpeg_path
 from dataforge.platform.model_server.client import (
     DEFAULT_MODEL_SETTINGS,
@@ -296,6 +319,7 @@ def _draft_caption(
     caption_format: CaptionFormat = "text",
     *,
     media_kind: MediaKind = "image",
+    threshold: int | None = None,
 ) -> tuple[str | None, str]:
     """The draft to expand, ``""`` to caption from scratch, or ``None`` with why not.
 
@@ -312,7 +336,8 @@ def _draft_caption(
         return None, status
     if is_ideogram_caption(ref_caption):
         ref_caption = ideogram_description(ref_caption)
-    if len(ref_caption) > get_draft_caption_threshold():
+    limit = get_draft_caption_threshold() if threshold is None else threshold
+    if len(ref_caption) > limit:
         return None, "skipped_long"
     return ref_caption, "ok"
 
@@ -675,4 +700,110 @@ def _no_audio_warning(count: int) -> str | None:
 OUTCOME_RULES = OutcomeRules(
     failure_keys=("api_error", "read_error", "frame_error", "parse_error", "too_short"),
     warning_rules=(NO_CAPTION_WARNING, ("audio_error", _no_audio_warning)),
+)
+
+_NON_MEDIA_TYPES = frozenset({"audio", "model"})
+
+
+def _auto_caption_outcomes(caption_format: CaptionFormat) -> tuple[PlanOutcome, ...]:
+    keep_label = "Keep, complete" if caption_format == "ideogram" else "Keep, long enough"
+    return (
+        PlanOutcome(key="from_scratch", tone="run", label="Write a caption", active=True),
+        PlanOutcome(key="draft", tone="attn", label="Expand a short draft", active=True),
+        PlanOutcome(key="keep", tone="dim", label=keep_label),
+        PlanOutcome(key="unsupported", tone="dim", label="Skip, format not supported", rare=True),
+    )
+
+
+def _auto_caption_problem(ctx: PlanContext, scope: Scope) -> str | None:
+    if scope.as_step:
+        return None
+    if load_sysprompt(scope.folder) is None:
+        return "Add a system prompt in Instructions first."
+    return vision_plan_problem(ctx, scope)
+
+
+def plan_auto_caption(
+    ctx: PlanContext, scope: Scope, settings: AutoCaptionJobSettings
+) -> OperationPlan:
+    """Classify scoped captions using one folder scandir, counting shared stems once."""
+    problem = _auto_caption_problem(ctx, scope)
+    items = ctx.folder_view.files(scope)
+    stems = (
+        None
+        if scope.files is None
+        else (
+            stem_key_for_name(item.name)
+            for item in items
+            if item.media_type not in _NON_MEDIA_TYPES
+        )
+    )
+    captions = read_folder_captions(scope.folder, stems)
+    threshold = ctx.settings.draft_caption_threshold
+
+    def classify(item: FolderFile) -> str:
+        read = captions.get(stem_key_for_name(item.name), NO_CAPTION_FILE)
+        draft, status = _draft_caption(
+            reference_from_read(read),
+            settings.caption_format,
+            media_kind=media_kind_for(item.path),
+            threshold=threshold,
+        )
+        if status in ("skipped_long", SKIPPED_COMPLETE):
+            return "keep"
+        if status == SKIPPED_VIDEO or draft is None:
+            return "unsupported"
+        return "from_scratch" if not draft else "draft"
+
+    return build_plan(
+        items,
+        _auto_caption_outcomes(settings.caption_format),
+        classify,
+        problem=problem,
+        shared_stem=True,
+    )
+
+
+def _prepare_auto_caption(_ctx: RunContext, scope: Scope, settings: AutoCaptionJobSettings) -> None:
+    # An Ideogram 4 run captions images alone, so it never sends audio.
+    audio = settings.caption_audio and settings.caption_format != "ideogram"
+    validate_auto_caption_folder(scope.folder, caption_audio=audio)
+
+
+def _run_auto_caption(
+    ctx: RunContext,
+    scope: Scope,
+    settings: AutoCaptionJobSettings,
+    _prepared: object,
+) -> RunResult:
+    with caption_run_context(ctx, undo=True, thinking=True):
+        raw = run_auto_caption_job(
+            scope.folder,
+            thinking=settings.thinking,
+            preserve_thinking=settings.preserve_thinking,
+            caption_audio=settings.caption_audio,
+            caption_format=settings.caption_format,
+            on_progress=ctx.on_progress,
+            should_cancel=ctx.should_cancel,
+            selected_paths=scope.files,
+        )
+    return caption_result(raw)
+
+
+AUTO_CAPTION_OPERATION: Operation[AutoCaptionJobSettings] = Operation(
+    id="auto_caption",
+    label="Auto-caption",
+    settings=AutoCaptionJobSettings,
+    plan=plan_auto_caption,
+    prepare=_prepare_auto_caption,
+    run=_run_auto_caption,
+    verdict=caption_verdict("auto_caption", auto_caption_failure_message, OUTCOME_RULES),
+    memory=caption_memory("auto_caption", AutoCaptionJobSettings),
+    step_settings=AutoCaptionJobSettings,
+    undo=undo_caption_writes,
+    undo_kind="undo",
+    needs="vision",
+    instruction_files=lambda _settings: frozenset({SYSPROMPT_FILENAME}),
+    outcome_rules=OUTCOME_RULES,
+    thread_prefix="auto-caption",
 )
