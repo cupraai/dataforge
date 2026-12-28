@@ -32,9 +32,8 @@ import { useVideoPreviewPlayback } from "@/features/editing/video/useVideoPrevie
 import { useColorAdjust, type ColorAdjustControls } from "@/entities/edit/useColorAdjust";
 import { useMaskRegions, type MaskRegionControls } from "@/entities/edit/useMaskRegions";
 import { hasUsableDuration } from "@/entities/asset/videoFrameCapture";
-import { useEditRun } from "@/features/editing/useEditRun";
 import { useEditDraftSetters } from "@/features/editing/useEditDraftSetters";
-import { useDraftHistory } from "@/features/editing/useDraftHistory";
+import { useEditSession } from "@/features/editing/useEditSession";
 import type {
   GalleryItem,
   SizeFit,
@@ -132,23 +131,57 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   const [sourceFrameRate, setSourceFrameRate] = useState<number | null>(null);
   const [sourceWidth, setSourceWidth] = useState(0);
   const [sourceHeight, setSourceHeight] = useState(0);
-  const [draft, setDraft] = useState<VideoEditDraft>(() => emptyDraft(Number.NaN));
-  // Spec (no duration) so it survives the gap between an item swap and the new element reporting one.
-  const [savedSpec, setSavedSpec] = useState<VideoEditSpec | null>(null);
   const [aspectId, setAspectId] = useState(ORIGINAL_ASPECT_ID);
   const [cropActive, setCropActive] = useState(false);
   // Shared with the viewer's controls; remounts pick it up from the muted effect and
   // handleLoadedMetadata.
   const muted = useStoredStore(previewMuted);
 
-  const draftRef = useLatestRef(draft);
   const durationRef = useLatestRef(duration);
   const frameSeconds = frameDurationFor(sourceFrameRate);
   const frameSecondsRef = useLatestRef(frameSeconds);
   const seededPathRef = useRef<string | null>(null);
   const mutedRef = useLatestRef(muted);
-  const savedSpecRef = useLatestRef(savedSpec);
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
+  const beforeActionRef = useRef<() => void>(() => {});
+  const seedDraftRef = useRef<(spec: VideoEditSpec | null) => void>(() => {});
+
+  const path = item?.path;
+  // The saved spec has been read for this path; editing before then would apply a draft missing it.
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
+  const ready =
+    hasUsableDuration(duration) && sourceWidth > 0 && sourceHeight > 0 && loadedPath === path;
+
+  const session = useEditSession<VideoEditDraft, VideoEditSpec>({
+    item,
+    onEdited: options.onEdited,
+    initialDraft: () => emptyDraft(Number.NaN),
+    ready,
+    progressEvent: "video_edit",
+    beforeAction: () => beforeActionRef.current(),
+    isIdentity: (currentDraft) => isIdentityEdit(currentDraft, durationRef.current),
+    toSpec: (currentDraft) => toVideoEditSpec(currentDraft, durationRef.current),
+    specsEqual,
+    applyRequest: applyVideoEdit,
+    describeApply: (name, currentDraft) =>
+      `Edited ${name} - ${formatDurationPrecise(outputDuration(currentDraft))} long.`,
+    revertRequest: revertVideoEdit,
+    cancelRequest: cancelVideoEdit,
+    onSeed: (spec) => seedDraftRef.current(spec),
+  });
+
+  const {
+    draft,
+    setDraft,
+    draftRef,
+    setSavedSpec,
+    applying,
+    progress,
+    hasBackup,
+    setHasBackup,
+    applyingRef,
+    mountedRef,
+  } = session;
 
   const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
     useEditDraftSetters({ setDraft, sourceRef, setAspectId, setCropActive });
@@ -158,22 +191,6 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     deactivate: deactivateMasks,
     ...maskControls
   } = useMaskRegions(draft.masks, setMasks);
-
-  const path = item?.path;
-  // The saved spec has been read for this path; editing before then would apply a draft missing it.
-  const [loadedPath, setLoadedPath] = useState<string | null>(null);
-  const ready =
-    hasUsableDuration(duration) && sourceWidth > 0 && sourceHeight > 0 && loadedPath === path;
-  const history = useDraftHistory(draft, setDraft, ready ? (path ?? null) : null, savedSpec);
-  const {
-    applying,
-    progress,
-    hasBackup,
-    setHasBackup,
-    applyingRef,
-    mountedRef,
-    run: runEdit,
-  } = useEditRun({ item, onEdited: options.onEdited, ready, progressEvent: "video_edit" });
 
   // Read per frame rather than captured, so a handle dragged mid-playback lands on the next lap.
   const getRange = useCallback(
@@ -221,8 +238,8 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       if (!hasUsableDuration(video.duration)) return;
       // A later durationchange is still this source. Wiping here throws away trim/crop/speed.
       if (hasUsableDuration(previousDuration)) {
-        const duration = video.duration;
-        setDraft((current) => draftForDuration(current, previousDuration, duration));
+        const nextDuration = video.duration;
+        setDraft((current) => draftForDuration(current, previousDuration, nextDuration));
         return;
       }
 
@@ -234,7 +251,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
         syncFrom(video);
       }
     },
-    [durationRef, mutedRef, optionsRef, syncFrom],
+    [durationRef, mutedRef, optionsRef, setDraft, syncFrom],
   );
 
   const seedDraft = useCallback(
@@ -246,7 +263,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       // Half a frame in: a seek to a boundary can land on either of the frames it divides.
       seekTo(seeded.trimStart + frameSecondsRef.current / 2);
     },
-    [clearMaskSelection, frameSecondsRef, seekTo, sourceRef],
+    [clearMaskSelection, frameSecondsRef, seekTo, setDraft, sourceRef],
   );
 
   // Wait for a real duration; keyed on path so a refresh keeps the draft.
@@ -287,6 +304,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     path,
     seedDraft,
     setHasBackup,
+    setSavedSpec,
   ]);
 
   // Preview plays every source frame at the chosen rate; setpts drops frames instead.
@@ -314,7 +332,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       setDraft((current) => ({ ...current, trimStart: next }));
       seekTo(next + frame / 2);
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo],
+    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
   );
 
   const setTrimEnd = useCallback(
@@ -324,7 +342,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       setDraft((current) => ({ ...current, trimEnd: next }));
       seekTo(Math.max(draftRef.current.trimStart + frame / 2, next - frame / 2));
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo],
+    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
   );
 
   // The frame on screen becomes the first kept one, or the last: a boundary either side of it.
@@ -350,31 +368,40 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
       setDraft((current) => ({ ...current, ...range }));
       seekTo(range.trimStart + frame / 2);
     },
-    [draftRef, durationRef, frameSecondsRef, seekTo],
+    [draftRef, durationRef, frameSecondsRef, seekTo, setDraft],
   );
 
-  const setSpeed = useCallback((speed: number) => {
-    setDraft((current) => ({ ...current, speed }));
-  }, []);
+  const setSpeed = useCallback(
+    (speed: number) => {
+      setDraft((current) => ({ ...current, speed }));
+    },
+    [setDraft],
+  );
 
-  const setFrameRate = useCallback((frameRate: VideoFrameRate | null) => {
-    setDraft((current) => ({ ...current, frameRate }));
-  }, []);
+  const setFrameRate = useCallback(
+    (frameRate: VideoFrameRate | null) => {
+      setDraft((current) => ({ ...current, frameRate }));
+    },
+    [setDraft],
+  );
 
   const resetTrim = useCallback(() => {
     const full = durationRef.current;
     setDraft((current) => ({ ...current, trimStart: 0, trimEnd: full }));
     seekTo(frameSecondsRef.current / 2);
-  }, [durationRef, frameSecondsRef, seekTo]);
+  }, [durationRef, frameSecondsRef, seekTo, setDraft]);
 
   const resetCrop = useCallback(() => {
     setAspectId(ORIGINAL_ASPECT_ID);
     setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
-  }, []);
+  }, [setDraft]);
 
-  const setVolume = useCallback((volume: number) => {
-    setDraft((current) => ({ ...current, volume }));
-  }, []);
+  const setVolume = useCallback(
+    (volume: number) => {
+      setDraft((current) => ({ ...current, volume }));
+    },
+    [setDraft],
+  );
 
   const requestSuggestion = useCallback(
     async (mediaPath: string) =>
@@ -396,10 +423,10 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
   });
   const { cancelAuto } = adjust;
 
-  const resetDraft = useCallback(() => {
-    cancelAuto();
-    seedDraft(savedSpecRef.current, durationRef.current);
-  }, [cancelAuto, durationRef, savedSpecRef, seedDraft]);
+  useEffect(() => {
+    beforeActionRef.current = cancelAuto;
+    seedDraftRef.current = (spec) => seedDraft(spec, durationRef.current);
+  }, [cancelAuto, durationRef, seedDraft]);
 
   const enterEditMode = useCallback(() => {
     // The element remounts on the mode, and the playback hook re-reads the fresh one.
@@ -423,52 +450,6 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     enterEditMode();
   }, [applyingRef, editMode, enterEditMode, exitEditMode]);
 
-  const revert = useCallback(() => {
-    cancelAuto();
-    runEdit(
-      revertVideoEdit,
-      (name) => `Restored the original ${name}.`,
-      () => {
-        setSavedSpec(null);
-        seedDraft(null, durationRef.current);
-      },
-    );
-  }, [cancelAuto, durationRef, runEdit, seedDraft]);
-
-  const apply = useCallback(() => {
-    cancelAuto();
-    const currentDraft = draftRef.current;
-    const currentDuration = durationRef.current;
-
-    // Identity draft restores the backup instead of re-encoding; else only Revert returns to 1x.
-    if (isIdentityEdit(currentDraft, currentDuration)) {
-      revert();
-      return;
-    }
-
-    const spec = toVideoEditSpec(currentDraft, currentDuration);
-    const seconds = outputDuration(currentDraft);
-
-    runEdit(
-      (mediaPath) => applyVideoEdit(mediaPath, spec),
-      (name) => `Edited ${name} - ${formatDurationPrecise(seconds)} long.`,
-      () => setSavedSpec(spec),
-    );
-  }, [cancelAuto, draftRef, durationRef, revert, runEdit]);
-
-  const cancel = useCallback(() => {
-    const currentItem = optionsRef.current.item;
-    if (!currentItem || !applyingRef.current) return;
-    void cancelVideoEdit(currentItem.path);
-  }, [applyingRef, optionsRef]);
-
-  // Dirty vs disk, not an untouched source: an identity draft after a write means Revert.
-  const dirty =
-    ready &&
-    (savedSpec === null
-      ? !isIdentityEdit(draft, duration)
-      : !specsEqual(toVideoEditSpec(draft, duration), savedSpec));
-
   const output = outputDimensions(
     { width: sourceWidth, height: sourceHeight },
     draft.crop,
@@ -488,7 +469,7 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     sourceWidth,
     sourceHeight,
     hasBackup,
-    dirty,
+    dirty: session.dirty,
     cropActive,
     ...maskControls,
     aspectId,
@@ -523,14 +504,14 @@ export function useVideoEdit(options: UseVideoEditOptions): VideoEdit {
     pending: adjust.autoPending,
     seekTo,
     togglePlay,
-    resetDraft,
-    undoDraft: history.undo,
-    redoDraft: history.redo,
-    canUndo: history.canUndo,
-    canRedo: history.canRedo,
-    apply,
-    cancel,
-    revert,
+    resetDraft: session.resetDraft,
+    undoDraft: session.undoDraft,
+    redoDraft: session.redoDraft,
+    canUndo: session.canUndo,
+    canRedo: session.canRedo,
+    apply: session.apply,
+    cancel: session.cancel,
+    revert: session.revert,
     handleLoadedMetadata,
   };
 }

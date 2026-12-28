@@ -1,4 +1,11 @@
 import { useCallback, useState } from "react";
+import {
+  emptyHistoryStack,
+  pushHistoryStep,
+  redoHistoryStep,
+  undoHistoryStep,
+  type HistoryStack,
+} from "@/entities/edit/historyCore";
 import { useChanged } from "@/shared/hooks/useChanged";
 
 /** Changes closer together than this are one gesture, such as one slider drag. */
@@ -7,19 +14,17 @@ export const DRAFT_GESTURE_MS = 500;
 /** Steps kept; the oldest fall off first. */
 const HISTORY_LIMIT = 50;
 
-interface Track<D> {
+interface Track<D> extends HistoryStack<D> {
   /** The draft the history last saw. */
   last: D;
   /** When it last changed, to fold a gesture's changes into one step. */
   at: number;
-  past: D[];
-  future: D[];
   /** A draft set by undo or redo, which must not be recorded as a new step. */
   restoring: D | null;
 }
 
 function fresh<D>(draft: D): Track<D> {
-  return { last: draft, at: 0, past: [], future: [], restoring: null };
+  return { ...emptyHistoryStack<D>(), last: draft, at: 0, restoring: null };
 }
 
 /**
@@ -49,41 +54,41 @@ export function useDraftHistory<D>(
     } else {
       const at = now();
       const startsStep = at - track.at > DRAFT_GESTURE_MS;
+      const nextStack = startsStep
+        ? pushHistoryStep(track, track.last, HISTORY_LIMIT)
+        : { past: track.past, future: [] };
       setTrack({
+        ...nextStack,
         last: draft,
         at,
-        past: startsStep ? [...track.past, track.last].slice(-HISTORY_LIMIT) : track.past,
-        future: [],
         restoring: null,
       });
     }
   }
 
   const undo = useCallback(() => {
-    const previous = track.past.at(-1);
-    if (previous === undefined) return false;
+    const transition = undoHistoryStep(track, track.last);
+    if (!transition) return false;
     setTrack({
+      ...transition.stack,
       last: track.last,
       at: 0,
-      past: track.past.slice(0, -1),
-      future: [...track.future, track.last],
-      restoring: previous,
+      restoring: transition.value,
     });
-    setDraft(previous);
+    setDraft(transition.value);
     return true;
   }, [setDraft, track]);
 
   const redo = useCallback(() => {
-    const next = track.future.at(-1);
-    if (next === undefined) return false;
+    const transition = redoHistoryStep(track, track.last);
+    if (!transition) return false;
     setTrack({
+      ...transition.stack,
       last: track.last,
       at: 0,
-      past: [...track.past, track.last],
-      future: track.future.slice(0, -1),
-      restoring: next,
+      restoring: transition.value,
     });
-    setDraft(next);
+    setDraft(transition.value);
     return true;
   }, [setDraft, track]);
 

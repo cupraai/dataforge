@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import {
   useEffect,
   useImperativeHandle,
@@ -21,7 +22,6 @@ import { MAX_ADJUST_WIDTH, type PreviewEngine } from "@/workspaces/timeline/lib/
 import { formatClockSeconds } from "@/entities/edit/timecode";
 import {
   clipEnd,
-  formatTimecode,
   projectDuration,
   snapToFrame,
   sourceById,

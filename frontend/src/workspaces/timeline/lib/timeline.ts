@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import { RESTING_EFFECTS } from "@/entities/edit/audioEffects";
 import {
   VIDEO_PROJECT_UNTITLED_NAME,
@@ -1080,21 +1081,4 @@ export function snapBlockDelta(
   if (startShift === null) return endShift ?? delta;
   if (endShift === null) return startShift;
   return Math.abs(startShift - delta) <= Math.abs(endShift - delta) ? startShift : endShift;
-}
-
-/** `MM:SS`, with a rate `MM:SS:FF`, frames rounded as `snapToFrame` does; hours once there are. */
-export function formatTimecode(seconds: number, frameRate?: number): string {
-  const safe = Math.max(0, seconds);
-  const two = (value: number) => String(value).padStart(2, "0");
-  if (!frameRate) {
-    return `${two(Math.floor(safe / 60))}:${two(Math.floor(safe % 60))}`;
-  }
-  const perSecond = Math.max(1, Math.round(frameRate));
-  const frames = Math.round(safe * frameRate);
-  const whole = Math.floor(frames / perSecond);
-  const frame = frames - whole * perSecond;
-  const minutes = Math.floor(whole / 60);
-  const hours = Math.floor(minutes / 60);
-  const rest = `${two(minutes % 60)}:${two(whole % 60)}:${two(frame)}`;
-  return hours > 0 ? `${two(hours)}:${rest}` : rest;
 }

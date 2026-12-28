@@ -27,7 +27,7 @@ import { useVideoPreviewPlayback } from "@/features/editing/video/useVideoPrevie
 import { hasUsableDuration } from "@/entities/asset/videoFrameCapture";
 import { VIDEO_PROJECT_LOUDNESS_TARGET_LUFS } from "@/shared/constants";
 import { formatApiError, isAbortError } from "@/shared/api/http";
-import { useEditRun } from "@/features/editing/useEditRun";
+import { useEditSession } from "@/features/editing/useEditSession";
 import {
   RESTING_EFFECTS,
   createEffectsChain,
@@ -37,7 +37,6 @@ import type { AudioEditSpec, AudioEffects, AudioLevel, GalleryItem } from "@/sha
 import { formatDurationPrecise } from "@/shared/lib/format";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
-import { useDraftHistory } from "@/features/editing/useDraftHistory";
 
 /** Settling time before a proxy render or a loudness measurement starts after a change. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -136,8 +135,6 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   const path = item?.path;
 
   const [duration, setDuration] = useState(Number.NaN);
-  const [draft, setDraft] = useState<AudioEditDraft>(() => emptyAudioDraft(Number.NaN));
-  const [savedSpec, setSavedSpec] = useState<AudioEditSpec | null>(null);
   // The saved spec has been read for this path; editing before then would apply a draft missing it.
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [proxy, setProxy] = useState<ReadyProxy | null>(null);
@@ -145,39 +142,50 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
   const [loudness, setLoudness] = useState<{ key: string; lufs: number | null } | null>(null);
   const [previewLimited, setPreviewLimited] = useState(false);
   const [comparing, setComparingState] = useState(false);
-
-  const draftRef = useLatestRef(draft);
-  const comparingRef = useLatestRef(comparing);
-  const durationRef = useLatestRef(duration);
-  const savedSpecRef = useLatestRef(savedSpec);
-  const seededPathRef = useRef<string | null>(null);
-  const graphRef = useRef<PreviewGraph | null>(null);
-
-  const ready = hasUsableDuration(duration) && loadedPath === path;
   // The seed lands a render after ready; history from then on, or Undo would empty the draft.
   const [seededPath, setSeededPath] = useState<string | null>(null);
-  const history = useDraftHistory(
+
+  const durationRef = useLatestRef(duration);
+  const comparingRef = useLatestRef(comparing);
+  const seededPathRef = useRef<string | null>(null);
+  const graphRef = useRef<PreviewGraph | null>(null);
+  const seedDraftRef = useRef<(spec: AudioEditSpec | null) => void>(() => {});
+
+  const ready = hasUsableDuration(duration) && loadedPath === path;
+  const pause = useCallback(() => audioRef.current?.pause(), [audioRef]);
+
+  const session = useEditSession<AudioEditDraft, AudioEditSpec>({
+    item,
+    onEdited: options.onEdited,
+    initialDraft: () => emptyAudioDraft(Number.NaN),
+    ready,
+    historyScope: ready && seededPath === path ? (path ?? null) : null,
+    progressEvent: "audio_edit",
+    beforeRun: pause,
+    isIdentity: (currentDraft) => isIdentityAudioEdit(currentDraft, durationRef.current),
+    toSpec: (currentDraft) => toAudioEditSpec(currentDraft, durationRef.current),
+    specsEqual: audioSpecsEqual,
+    applyRequest: applyAudioEdit,
+    describeApply: (name, currentDraft) =>
+      `Edited ${name} - ${formatDurationPrecise(audioOutputDuration(currentDraft))} long.`,
+    revertRequest: revertAudioEdit,
+    cancelRequest: cancelAudioEdit,
+    onSeed: (spec) => seedDraftRef.current(spec),
+  });
+
+  const {
     draft,
     setDraft,
-    ready && seededPath === path ? path : null,
-    savedSpec,
-  );
-  const pause = useCallback(() => audioRef.current?.pause(), [audioRef]);
-  const {
+    draftRef,
+    savedSpecRef,
+    setSavedSpec,
     applying,
     progress,
     hasBackup,
     setHasBackup,
     applyingRef,
     mountedRef,
-    run: runEdit,
-  } = useEditRun({
-    item,
-    onEdited: options.onEdited,
-    ready,
-    progressEvent: "audio_edit",
-    beforeRun: pause,
-  });
+  } = session;
 
   const getRange = useCallback(
     () => ({ start: draftRef.current.trimStart, end: draftRef.current.trimEnd }),
@@ -219,8 +227,12 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
       setDraft(seeded);
       seekTo(seeded.trimStart);
     },
-    [seekTo],
+    [seekTo, setDraft],
   );
+
+  useEffect(() => {
+    seedDraftRef.current = (spec) => seedDraft(spec, durationRef.current);
+  }, [durationRef, seedDraft]);
 
   // Spec and length from the server; the element fills an unread length.
   const audioPath = item && isEditableAudio(item) ? item.path : undefined;
@@ -244,7 +256,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
       }
       if (mountedRef.current && optionsRef.current.item?.path === forPath) setLoadedPath(forPath);
     })();
-  }, [audioPath, editMode, mountedRef, optionsRef, setHasBackup]);
+  }, [audioPath, editMode, mountedRef, optionsRef, setHasBackup, setSavedSpec]);
 
   // Seeded once spec and length are both in; reset while unloaded so a return reseeds.
   const seededForRef = useRef<string | null>(null);
@@ -445,9 +457,12 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     [audioRef, playing, togglePlay],
   );
 
-  const update = useCallback((change: (current: AudioEditDraft) => AudioEditDraft) => {
-    setDraft((current) => fittedFades(change(current)));
-  }, []);
+  const update = useCallback(
+    (change: (current: AudioEditDraft) => AudioEditDraft) => {
+      setDraft((current) => fittedFades(change(current)));
+    },
+    [setDraft],
+  );
 
   const setTrimStart = useCallback(
     (seconds: number) => {
@@ -518,10 +533,6 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     [update],
   );
 
-  const resetDraft = useCallback(() => {
-    seedDraft(savedSpecRef.current, durationRef.current);
-  }, [durationRef, savedSpecRef, seedDraft]);
-
   const exitEditMode = useCallback(() => {
     audioRef.current?.pause();
     setEditMode(false);
@@ -537,62 +548,22 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     setEditMode(true);
   }, [applyingRef, audioRef, editMode, exitEditMode, setEditMode]);
 
-  const revert = useCallback(() => {
-    runEdit(
-      revertAudioEdit,
-      (name) => `Restored the original ${name}.`,
-      () => {
-        setSavedSpec(null);
-        seedDraft(null, durationRef.current);
-      },
-    );
-  }, [durationRef, runEdit, seedDraft]);
-
-  const apply = useCallback(() => {
-    const currentDraft = draftRef.current;
-    const currentDuration = durationRef.current;
-    // An identity draft restores the backup instead of re-encoding.
-    if (isIdentityAudioEdit(currentDraft, currentDuration)) {
-      revert();
-      return;
-    }
-    const next = toAudioEditSpec(currentDraft, currentDuration);
-    const seconds = audioOutputDuration(currentDraft);
-    runEdit(
-      (mediaPath) => applyAudioEdit(mediaPath, next),
-      (name) => `Edited ${name} - ${formatDurationPrecise(seconds)} long.`,
-      () => setSavedSpec(next),
-    );
-  }, [draftRef, durationRef, revert, runEdit]);
-
-  const cancel = useCallback(() => {
-    const currentItem = optionsRef.current.item;
-    if (!currentItem || !applyingRef.current) return;
-    void cancelAudioEdit(currentItem.path);
-  }, [applyingRef, optionsRef]);
-
   const resetTrim = useCallback(() => {
     const full = durationRef.current;
     setDraft((current) => ({ ...current, trimStart: 0, trimEnd: full }));
     seekTo(0);
-  }, [durationRef, seekTo]);
+  }, [durationRef, seekTo, setDraft]);
 
   const resetFades = useCallback(() => {
     setDraft((current) => ({ ...current, fadeIn: 0, fadeOut: 0 }));
-  }, []);
+  }, [setDraft]);
 
   const resetEq = useCallback(() => {
     setDraft((current) => ({
       ...current,
       effects: { ...RESTING_EFFECTS, noise_reduction: current.effects.noise_reduction },
     }));
-  }, []);
-
-  const dirty =
-    ready &&
-    (savedSpec === null
-      ? !isIdentityAudioEdit(draft, duration)
-      : !audioSpecsEqual(spec, savedSpec));
+  }, [setDraft]);
 
   return {
     editMode,
@@ -602,7 +573,7 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     draft,
     duration,
     hasBackup,
-    dirty,
+    dirty: session.dirty,
     activeMediaRef,
     playing,
     playheadTime,
@@ -635,14 +606,14 @@ export function useAudioEdit(options: UseAudioEditOptions): AudioEdit {
     resetEq,
     seekTo,
     togglePlay,
-    resetDraft,
-    undoDraft: history.undo,
-    redoDraft: history.redo,
-    canUndo: history.canUndo,
-    canRedo: history.canRedo,
-    apply,
-    cancel,
-    revert,
+    resetDraft: session.resetDraft,
+    undoDraft: session.undoDraft,
+    redoDraft: session.redoDraft,
+    canUndo: session.canUndo,
+    canRedo: session.canRedo,
+    apply: session.apply,
+    cancel: session.cancel,
+    revert: session.revert,
     handleLoadedMetadata,
   };
 }

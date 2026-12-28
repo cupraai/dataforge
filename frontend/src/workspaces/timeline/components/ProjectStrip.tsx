@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import {
   useEffect,
   useRef,
@@ -9,12 +10,7 @@ import { usePlayheadTime } from "@/workspaces/timeline/hooks/usePlayhead";
 import { dragPointer } from "@/workspaces/timeline/lib/pointerDrag";
 import type { PreviewEngine } from "@/workspaces/timeline/lib/previewEngine";
 import type { TimelineViewStore } from "@/workspaces/timeline/lib/timelineView";
-import {
-  formatTimecode,
-  projectDuration,
-  type Project,
-  type TimeRange,
-} from "@/workspaces/timeline/lib/timeline";
+import { projectDuration, type Project, type TimeRange } from "@/workspaces/timeline/lib/timeline";
 import { useElementWidth } from "@/shared/hooks/useElementWidth";
 
 /** The shortest stretch the timeline is zoomed to from here. */

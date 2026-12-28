@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyImageEdit,
   fetchImageAutoAdjust,
@@ -28,9 +28,8 @@ import {
   toImageEditSpec,
   type ImageEditDraft,
 } from "@/features/editing/image/imageEdit";
-import { useEditRun } from "@/features/editing/useEditRun";
 import { useEditDraftSetters } from "@/features/editing/useEditDraftSetters";
-import { useDraftHistory } from "@/features/editing/useDraftHistory";
+import { useEditSession } from "@/features/editing/useEditSession";
 import type { GalleryItem, StyleEffect, ImageEditSpec, ImageFill, SizeFit } from "@/shared/types";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
@@ -98,18 +97,57 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
 
   const [sourceWidth, setSourceWidth] = useState(0);
   const [sourceHeight, setSourceHeight] = useState(0);
-  const [draft, setDraft] = useState<ImageEditDraft>(emptyDraft);
-  // On-disk spec, kept apart so dirty can compare and one can survive a re-seed alone.
-  const [savedSpec, setSavedSpec] = useState<ImageEditSpec | null>(null);
   const [aspectId, setAspectId] = useState(ORIGINAL_ASPECT_ID);
   const [cropActive, setCropActive] = useState(false);
   const [fillActive, setFillActive] = useState(false);
   // The saved spec has been read; editing before then would apply a draft missing it.
   const [stateLoaded, setStateLoaded] = useState(false);
 
-  const draftRef = useLatestRef(draft);
-  const savedSpecRef = useLatestRef(savedSpec);
   const sourceRef = useLatestRef({ width: sourceWidth, height: sourceHeight });
+  const beforeActionRef = useRef<() => void>(() => {});
+  const canApplyRef = useRef<() => boolean>(() => true);
+  const seedDraftRef = useRef<(spec: ImageEditSpec | null) => void>(() => {});
+
+  const path = item?.path;
+  const sized = sourceWidth > 0 && sourceHeight > 0;
+  const ready = sized && stateLoaded;
+
+  const session = useEditSession<ImageEditDraft, ImageEditSpec>({
+    item,
+    onEdited: options.onEdited,
+    initialDraft: emptyDraft,
+    ready,
+    beforeAction: () => beforeActionRef.current(),
+    canApply: () => canApplyRef.current(),
+    isIdentity: isIdentityEdit,
+    toSpec: toImageEditSpec,
+    specsEqual,
+    applyRequest: applyImageEdit,
+    describeApply: (name, currentDraft) => {
+      const size = outputDimensions(
+        sourceRef.current,
+        currentDraft.crop,
+        currentDraft.rotate,
+        currentDraft.scale,
+        currentDraft.fit,
+      );
+      return `Edited ${name} - ${formatDimensions(size.width, size.height)}.`;
+    },
+    revertRequest: revertImageEdit,
+    onSeed: (spec) => seedDraftRef.current(spec),
+  });
+
+  const {
+    draft,
+    setDraft,
+    draftRef,
+    setSavedSpec,
+    applying,
+    hasBackup,
+    setHasBackup,
+    applyingRef,
+    mountedRef,
+  } = session;
   const turnedRef = useLatestRef(swapsAxes(draft.rotate));
 
   const { setMasks, setCrop, selectAspect, setEffect, setScale, setFit, updateAdjust } =
@@ -120,19 +158,6 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     deactivate: deactivateMasks,
     ...maskControls
   } = useMaskRegions(draft.masks, setMasks);
-
-  const path = item?.path;
-  const sized = sourceWidth > 0 && sourceHeight > 0;
-  const ready = sized && stateLoaded;
-  const history = useDraftHistory(draft, setDraft, ready ? (path ?? null) : null, savedSpec);
-  const {
-    applying,
-    hasBackup,
-    setHasBackup,
-    applyingRef,
-    mountedRef,
-    run: runEdit,
-  } = useEditRun({ item, onEdited: options.onEdited, ready });
 
   // Keyed on path alone; has_backup, applying and cropActive would race paging.
   if (useChanged(path)) {
@@ -157,7 +182,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
       setAspectId(aspectIdForCrop(seeded.crop, sourceRef.current, swapsAxes(seeded.rotate)));
       clearMaskSelection();
     },
-    [clearMaskSelection, sourceRef],
+    [clearMaskSelection, setDraft, sourceRef],
   );
 
   // Wait for a real size; keyed on path so a refresh keeps the draft.
@@ -183,7 +208,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     return () => {
       cancelled = true;
     };
-  }, [editMode, mountedRef, path, seedDraft, setHasBackup, sized]);
+  }, [editMode, mountedRef, path, seedDraft, setHasBackup, setSavedSpec, sized]);
 
   const aspectIdRef = useLatestRef(aspectId);
   const turn = useCallback(
@@ -196,7 +221,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
         );
       }
     },
-    [aspectIdRef, draftRef, sourceRef],
+    [aspectIdRef, draftRef, setDraft, sourceRef],
   );
 
   const rotateClockwise = useCallback(() => turn(1), [turn]);
@@ -209,7 +234,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
         ? { ...current, mirrorV: !current.mirrorV }
         : { ...current, mirrorH: !current.mirrorH },
     );
-  }, []);
+  }, [setDraft]);
 
   const toggleMirrorV = useCallback(() => {
     setDraft((current) =>
@@ -217,20 +242,20 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
         ? { ...current, mirrorH: !current.mirrorH }
         : { ...current, mirrorV: !current.mirrorV },
     );
-  }, []);
+  }, [setDraft]);
 
   const resetRotateAndFlip = useCallback(() => {
     setDraft((current) => ({ ...current, rotate: 0, mirrorH: false, mirrorV: false }));
-  }, []);
+  }, [setDraft]);
 
   const resetCrop = useCallback(() => {
     setAspectId(ORIGINAL_ASPECT_ID);
     setDraft((current) => ({ ...current, crop: IDENTITY_CROP }));
-  }, []);
+  }, [setDraft]);
 
   const clearFills = useCallback(() => {
     setDraft((current) => ({ ...current, fills: [] }));
-  }, []);
+  }, [setDraft]);
 
   const requestSuggestion = useCallback(
     async (mediaPath: string) =>
@@ -247,13 +272,16 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   });
   const { cancelAuto } = adjust;
 
-  const keepFill = useCallback((kept: ImageFill) => {
-    setDraft((current) => ({ ...current, fills: [...current.fills, kept] }));
-  }, []);
+  const keepFill = useCallback(
+    (kept: ImageFill) => {
+      setDraft((current) => ({ ...current, fills: [...current.fills, kept] }));
+    },
+    [setDraft],
+  );
 
   const undoFill = useCallback(() => {
     setDraft((current) => ({ ...current, fills: current.fills.slice(0, -1) }));
-  }, []);
+  }, [setDraft]);
 
   const fill = useImageFill({
     path,
@@ -265,11 +293,15 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
   const { reset: resetFill } = fill;
   const fillPendingRef = useLatestRef(fill.pending);
 
-  const resetDraft = useCallback(() => {
-    cancelAuto();
-    resetFill();
-    seedDraft(savedSpecRef.current);
-  }, [cancelAuto, resetFill, savedSpecRef, seedDraft]);
+  useEffect(() => {
+    seedDraftRef.current = seedDraft;
+    beforeActionRef.current = () => {
+      cancelAuto();
+      resetFill();
+    };
+    // Keep or discard the result first: Apply never generates, and never drops one unasked.
+    canApplyRef.current = () => !fillPendingRef.current;
+  }, [cancelAuto, fillPendingRef, resetFill, seedDraft]);
 
   const exitEditMode = useCallback(() => {
     cancelAuto();
@@ -289,52 +321,6 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     setEditMode(true);
   }, [applyingRef, editMode, exitEditMode, setEditMode]);
 
-  const revert = useCallback(() => {
-    cancelAuto();
-    resetFill();
-    runEdit(
-      revertImageEdit,
-      (name) => `Restored the original ${name}.`,
-      () => {
-        setSavedSpec(null);
-        seedDraft(null);
-      },
-    );
-  }, [cancelAuto, resetFill, runEdit, seedDraft]);
-
-  const apply = useCallback(() => {
-    // Keep or discard the result first: Apply never generates, and never drops one unasked.
-    if (fillPendingRef.current) return;
-    cancelAuto();
-    const currentDraft = draftRef.current;
-
-    // Identity draft restores the backup instead of re-encoding; else only Revert returns upright.
-    if (isIdentityEdit(currentDraft)) {
-      revert();
-      return;
-    }
-
-    const spec = toImageEditSpec(currentDraft);
-    const size = outputDimensions(
-      sourceRef.current,
-      currentDraft.crop,
-      currentDraft.rotate,
-      currentDraft.scale,
-      currentDraft.fit,
-    );
-
-    runEdit(
-      (mediaPath) => applyImageEdit(mediaPath, spec),
-      (name) => `Edited ${name} - ${formatDimensions(size.width, size.height)}.`,
-      () => setSavedSpec(spec),
-    );
-  }, [cancelAuto, draftRef, fillPendingRef, revert, runEdit, sourceRef]);
-
-  // Dirty vs disk, not an untouched source: an identity draft after a write means Revert.
-  const dirty =
-    ready &&
-    (savedSpec === null ? !isIdentityEdit(draft) : !specsEqual(toImageEditSpec(draft), savedSpec));
-
   const output = outputDimensions(
     { width: sourceWidth, height: sourceHeight },
     draft.crop,
@@ -351,7 +337,7 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     sourceWidth,
     sourceHeight,
     hasBackup,
-    dirty,
+    dirty: session.dirty,
     cropActive,
     ...maskControls,
     aspectId,
@@ -384,13 +370,13 @@ export function useImageEdit(options: UseImageEditOptions): ImageEdit {
     undoFill,
     clearFills,
     pending: adjust.autoPending || fill.pending,
-    resetDraft,
-    undoDraft: history.undo,
-    redoDraft: history.redo,
-    canUndo: history.canUndo,
-    canRedo: history.canRedo,
-    apply,
-    revert,
+    resetDraft: session.resetDraft,
+    undoDraft: session.undoDraft,
+    redoDraft: session.redoDraft,
+    canUndo: session.canUndo,
+    canRedo: session.canRedo,
+    apply: session.apply,
+    revert: session.revert,
     handleLoad,
   };
 }

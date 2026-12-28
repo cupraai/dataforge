@@ -1,3 +1,4 @@
+import { formatTimecode } from "@/entities/edit/timecode";
 import {
   useRef,
   useState,
@@ -30,7 +31,6 @@ import {
   clipEnd,
   clipTrackKind,
   EPSILON,
-  formatTimecode,
   MIN_CLIP_SECONDS,
   moveClipsFlush,
   moveTrack,

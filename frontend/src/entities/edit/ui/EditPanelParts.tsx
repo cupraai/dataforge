@@ -6,8 +6,7 @@ import {
   type CropRect,
   type Size,
 } from "@/shared/geometry/crop";
-import { SCALE_PRESETS } from "@/shared/geometry/editSpec";
-import { MAX_SPEED, MIN_SPEED, SPEED_STEP } from "@/features/editing/video/videoEdit";
+import { MAX_SPEED, MIN_SPEED, SCALE_PRESETS, SPEED_STEP } from "@/shared/geometry/editSpec";
 import { MASK_MODES, MASK_STRENGTHS, type MaskDraft } from "@/entities/edit/mask";
 import type { MaskRegionControls } from "@/entities/edit/useMaskRegions";
 import {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatTimecode } from "@/workspaces/timeline/lib/timeline";
-import { formatClockSeconds, parseTimecode } from "./timecode";
+import { formatClockSeconds, formatTimecode, parseTimecode } from "./timecode";
 
 describe("parseTimecode", () => {
   it("reads back every timecode the editor shows", () => {

@@ -6,6 +6,10 @@ import { checkMediaQuality } from "@/entities/asset/api/quality";
 import { hasQualityFindings, qualityCheckLabel } from "@/entities/asset/model/quality";
 import { replacedExternallyMessage } from "@/entities/asset/mediaActionMessages";
 import type { GalleryItem } from "@/shared/types";
+import {
+  editProgressFromEvent,
+  type EditProgressEventKind,
+} from "@/features/editing/editProgressEvent";
 import { useLatestRef } from "@/shared/hooks/useLatestRef";
 import { useChanged } from "@/shared/hooks/useChanged";
 import { useMountedRef } from "@/shared/hooks/useMountedRef";
@@ -16,7 +20,7 @@ export interface EditRunOptions {
   /** The saved spec has seeded the draft; a run before then would write a draft missing it. */
   ready: boolean;
   /** A server-side render whose events of this type report its progress. */
-  progressEvent?: "video_edit" | "audio_edit";
+  progressEvent?: EditProgressEventKind;
   /** Runs right before the request, such as pausing playback. */
   beforeRun?: () => void;
 }
@@ -62,13 +66,9 @@ export function useEditRun(options: EditRunOptions): EditRun {
 
   useOptionalServerEvent((event) => {
     const { progressEvent, item: current } = optionsRef.current;
-    if (!progressEvent || event.type !== progressEvent) return;
-    if (!current || event.path !== current.path) return;
-    setProgress(
-      event.duration && event.duration > 0
-        ? Math.min(1, Math.max(0, event.seconds / event.duration))
-        : null,
-    );
+    if (!progressEvent || !current) return;
+    const nextProgress = editProgressFromEvent(event, progressEvent, current.path);
+    if (nextProgress !== undefined) setProgress(nextProgress);
   });
 
   // An edit drops the findings of the file it changes, whether or not it solved them. Not part of
