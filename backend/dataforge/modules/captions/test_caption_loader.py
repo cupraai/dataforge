@@ -46,9 +46,9 @@ class UnreadableSidecarTests(unittest.TestCase):
 
             response = build_folder_response(root, remember_last=False)
 
-            by_name = {Path(item.path).name: item for item in response.items}
-            self.assertEqual(by_name["fine.png"].description, "Readable.")
-            self.assertIsNone(by_name["broken.png"].description)
+            by_name = {Path(item.file.path).name: item for item in response.items}
+            self.assertEqual(by_name["fine.png"].caption.description, "Readable.")
+            self.assertIsNone(by_name["broken.png"].caption.description)
 
     def test_non_utf8_finding_sidecars_read_as_absent(self) -> None:
         from dataforge.modules.captions.files import issue_file_path, load_issue_summary

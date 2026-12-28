@@ -9,8 +9,10 @@ from dataforge.assets.facets import Facet, FacetContext
 
 def read_editing_facet(ctx: FacetContext) -> dict[str, Any]:
     return {
-        "has_backup": ctx.companion("edit_backup") is not None,
-        "has_watermarked_copy": ctx.companion("watermarked_copy") is not None,
+        "edit": {
+            "has_backup": ctx.companion("edit_backup") is not None,
+            "has_watermarked_copy": ctx.companion("watermarked_copy") is not None,
+        }
     }
 
 

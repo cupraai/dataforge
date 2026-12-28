@@ -495,7 +495,9 @@ class Normalizer:
         if isinstance(value, float):
             return value
         if isinstance(value, str):
-            if key == "caption_revision" and normalize_caption_revision:
+            if normalize_caption_revision and (
+                key == "caption_revision" or (key == "revision" and _HEX_16_RE.match(value))
+            ):
                 if not _HEX_16_RE.match(value):
                     raise AssertionError(f"Expected 16-char hex caption_revision, got {value!r}")
                 return self.map_id("caption-revision", value)
@@ -1775,7 +1777,8 @@ class GoldenApiTests(unittest.TestCase):
                 )
             )
             changed_revs = {
-                item["name"]: item["caption_revision"] for item in delta_resp.json()["changed"]
+                item["file"]["name"]: item["caption"]["revision"]
+                for item in delta_resp.json()["changed"]
             }
             self.assertEqual(
                 changed_revs,
@@ -2545,7 +2548,10 @@ class GoldenApiTests(unittest.TestCase):
             def revisions_for(folder: Path) -> dict[str, str | None]:
                 resp = client.get(_query("/api/folders/contents", path=folder, tab="eol-tab"))
                 self.assertEqual(resp.status_code, 200, resp.text)
-                return {item["name"]: item["caption_revision"] for item in resp.json()["items"]}
+                return {
+                    item["file"]["name"]: item["caption"]["revision"]
+                    for item in resp.json()["items"]
+                }
 
             with _isolated_golden_environment():
                 raw_crlf_revs = revisions_for(crlf_source)

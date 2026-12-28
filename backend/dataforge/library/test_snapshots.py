@@ -60,7 +60,9 @@ class SnapshotFacetReuseTests(unittest.TestCase):
             # Unchanged items reuse the exact same dict objects.
             self.assertIs(second.entries["beta.png"].item, first.entries["beta.png"].item)
             self.assertIs(second.entries["gamma.png"].item, first.entries["gamma.png"].item)
-            self.assertEqual(second.entries["alpha.png"].item["description"], "Updated caption.")
+            self.assertEqual(
+                second.entries["alpha.png"].item["caption"]["description"], "Updated caption."
+            )
 
     def test_unchanged_refresh_keeps_revision_and_skips_rebuilds(self) -> None:
         service = SnapshotService()
@@ -91,7 +93,7 @@ class SnapshotFacetReuseTests(unittest.TestCase):
 
             assert snap is not None
             self.assertEqual(snap.counts["duplicate_count"], 1)
-            self.assertFalse(snap.entries["alpha.png"].item["has_duplicate_file"])
+            self.assertFalse(snap.entries["alpha.png"].item["review"]["has_duplicate_file"])
 
     def test_models_receive_model_kind_and_caption_defaults(self) -> None:
         service = SnapshotService()
@@ -102,9 +104,9 @@ class SnapshotFacetReuseTests(unittest.TestCase):
 
             assert snap is not None
             item = snap.entries["adapter.safetensors"].item
-            self.assertEqual(item["media_type"], "model")
-            self.assertIn("model_kind", item)
-            self.assertEqual(item["caption_status"], "none")
+            self.assertEqual(item["file"]["media_type"], "model")
+            self.assertIn("kind", item["model"])
+            self.assertEqual(item["caption"]["status"], "none")
             self.assertEqual(snap.counts["file_count"], 0)
 
 
@@ -141,7 +143,9 @@ class SnapshotDeltaAndHistoryTests(unittest.TestCase):
             self.assertEqual(delta.revision, s4.revision)
             self.assertEqual(delta.added, ())
             self.assertEqual(delta.removed, ())
-            self.assertEqual({item["name"] for item in delta.updated}, {"alpha.png", "beta.png"})
+            self.assertEqual(
+                {item["file"]["name"] for item in delta.updated}, {"alpha.png", "beta.png"}
+            )
 
     def test_unknown_or_evicted_revision_requests_full_resync(self) -> None:
         service = SnapshotService(max_history=2)
@@ -172,19 +176,19 @@ class SnapshotMetadataTests(unittest.TestCase):
             media = write_media(root, "alpha.png", width=64, height=48)
             s0 = service.refresh(root)
             assert s0 is not None
-            self.assertIsNone(s0.entries["alpha.png"].item["starred_at"])
-            self.assertIsNone(s0.entries["alpha.png"].item["placeholder_color"])
+            self.assertIsNone(s0.entries["alpha.png"].item["file"]["starred_at"])
+            self.assertIsNone(s0.entries["alpha.png"].item["file"]["placeholder_color"])
 
             set_star_times({media: 1_700_000_000_000_000})
             s1 = service.refresh(root)
             assert s1 is not None
-            self.assertIsNotNone(s1.entries["alpha.png"].item["starred_at"])
+            self.assertIsNotNone(s1.entries["alpha.png"].item["file"]["starred_at"])
             self.assertGreater(s1.revision, s0.revision)
 
             remember_thumbnail_color(media, media)
             s2 = service.refresh(root)
             assert s2 is not None
-            self.assertIsNotNone(s2.entries["alpha.png"].item["placeholder_color"])
+            self.assertIsNotNone(s2.entries["alpha.png"].item["file"]["placeholder_color"])
             self.assertGreater(s2.revision, s1.revision)
 
     def test_folder_view_matches_scan_folder_view_and_uses_snapshot_dimensions(self) -> None:
@@ -241,7 +245,7 @@ class SnapshotMetadataTests(unittest.TestCase):
 
             s1 = service.refresh(root)
             assert s1 is not None
-            self.assertEqual(s1.entries["alpha.png"].item["candidate_name"], "alpha.png")
+            self.assertEqual(s1.entries["alpha.png"].item["candidate"]["name"], "alpha.png")
 
             # Swap candidate extension while preserving identical (mtime_ns, size).
             second = staging / "alpha.mp4"
@@ -250,7 +254,7 @@ class SnapshotMetadataTests(unittest.TestCase):
 
             s2 = service.refresh(root)
             assert s2 is not None
-            self.assertEqual(s2.entries["alpha.png"].item["candidate_name"], "alpha.mp4")
+            self.assertEqual(s2.entries["alpha.png"].item["candidate"]["name"], "alpha.mp4")
             self.assertGreater(s2.revision, s1.revision)
 
     def test_current_facets_and_snapshots_respect_use_context(self) -> None:

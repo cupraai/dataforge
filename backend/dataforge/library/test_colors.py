@@ -30,7 +30,7 @@ def _solid(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (40,
 
 def _placeholders(folder: Path) -> dict[str, str | None]:
     return {
-        item["name"]: item["placeholder_color"]
+        item["file"]["name"]: item["file"]["placeholder_color"]
         for item in list_media_from_scan(scan_folder(folder))
     }
 

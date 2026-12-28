@@ -358,9 +358,10 @@ class ScanBackedListingTests(unittest.TestCase):
                     item = list_media_from_scan(replace(scan, media=[media]))[0]
 
                     self.assertEqual(
-                        item["created_at"], created.isoformat() if birthtime is not None else None
+                        item["file"]["created_at"],
+                        created.isoformat() if birthtime is not None else None,
                     )
-                    self.assertEqual(item["modified_at"], modified.isoformat())
+                    self.assertEqual(item["file"]["modified_at"], modified.isoformat())
 
     def test_listing_reports_caption_and_issue_metadata(self) -> None:
         with TempMediaFolder() as root:
@@ -369,21 +370,23 @@ class ScanBackedListingTests(unittest.TestCase):
             write_issue_sidecar(captioned, 'Replace "a" with "b".')
             write_media(root, "plain.png")
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
             self.assertEqual(sorted(by_name), ["captioned.png", "plain.png"])
-            self.assertEqual(by_name["captioned.png"]["description"], "Has text.")
-            self.assertEqual(by_name["captioned.png"]["caption_status"], "text")
-            self.assertTrue(by_name["captioned.png"]["has_issue_file"])
+            self.assertEqual(by_name["captioned.png"]["caption"]["description"], "Has text.")
+            self.assertEqual(by_name["captioned.png"]["caption"]["status"], "text")
+            self.assertTrue(by_name["captioned.png"]["review"]["has_issue_file"])
             self.assertEqual(
-                by_name["captioned.png"]["issue_fixes"],
+                by_name["captioned.png"]["review"]["issue_fixes"],
                 ['Replace "a" with "b".'],
             )
-            self.assertFalse(by_name["plain.png"]["has_description"])
-            self.assertEqual(by_name["plain.png"]["caption_status"], "none")
-            self.assertFalse(by_name["plain.png"]["has_issue_file"])
-            self.assertEqual(by_name["plain.png"]["size"], (root / "plain.png").stat().st_size)
-            self.assertTrue(by_name["plain.png"]["modified_at"])
+            self.assertFalse(by_name["plain.png"]["caption"]["has_description"])
+            self.assertEqual(by_name["plain.png"]["caption"]["status"], "none")
+            self.assertFalse(by_name["plain.png"]["review"]["has_issue_file"])
+            self.assertEqual(
+                by_name["plain.png"]["file"]["size"], (root / "plain.png").stat().st_size
+            )
+            self.assertTrue(by_name["plain.png"]["file"]["modified_at"])
 
     def test_listing_reports_whether_a_file_has_a_candidate(self) -> None:
         with TempMediaFolder() as root:
@@ -393,10 +396,10 @@ class ScanBackedListingTests(unittest.TestCase):
             staging.mkdir()
             write_media(staging, "upscaled.png")
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
-            self.assertTrue(by_name["upscaled.png"]["has_candidate"])
-            self.assertFalse(by_name["plain.png"]["has_candidate"])
+            self.assertTrue(by_name["upscaled.png"]["candidate"]["has_candidate"])
+            self.assertFalse(by_name["plain.png"]["candidate"]["has_candidate"])
             self.assertEqual(sorted(by_name), ["plain.png", "upscaled.png"])
 
     def test_listing_names_the_preset_a_candidate_came_from(self) -> None:
@@ -417,12 +420,12 @@ class ScanBackedListingTests(unittest.TestCase):
                 record.model_dump_json(), encoding="utf-8"
             )
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
-            self.assertEqual(by_name["upscaled.png"]["candidate_preset"], "Upscale")
+            self.assertEqual(by_name["upscaled.png"]["candidate"]["preset"], "Upscale")
             # A candidate without a readable record still counts, only unnamed.
-            self.assertTrue(by_name["older.png"]["has_candidate"])
-            self.assertIsNone(by_name["older.png"]["candidate_preset"])
+            self.assertTrue(by_name["older.png"]["candidate"]["has_candidate"])
+            self.assertIsNone(by_name["older.png"]["candidate"]["preset"])
 
     def test_listing_reports_whether_a_file_has_a_watermarked_copy(self) -> None:
         with TempMediaFolder() as root:
@@ -434,10 +437,10 @@ class ScanBackedListingTests(unittest.TestCase):
             # Copies pair by exact name, never by stem.
             write_media(watermarked, "plain.jpg")
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
-            self.assertTrue(by_name["marked.png"]["has_watermarked_copy"])
-            self.assertFalse(by_name["plain.png"]["has_watermarked_copy"])
+            self.assertTrue(by_name["marked.png"]["edit"]["has_watermarked_copy"])
+            self.assertFalse(by_name["plain.png"]["edit"]["has_watermarked_copy"])
             self.assertEqual(sorted(by_name), ["marked.png", "plain.png"])
 
     def test_listing_carries_dimensions_for_every_media_type(self) -> None:
@@ -446,31 +449,34 @@ class ScanBackedListingTests(unittest.TestCase):
             write_gif(root, "loop.gif", width=320, height=240)
             write_mp4_video(root, "clip.mp4", width=1920, height=1080)
 
-            by_name = {item["name"]: item for item in _listing(root)}
-            sizes = {name: (item["width"], item["height"]) for name, item in by_name.items()}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
+            sizes = {
+                name: (item["file"]["width"], item["file"]["height"])
+                for name, item in by_name.items()
+            }
 
             self.assertEqual(sizes["alpha.png"], (800, 600))
             self.assertEqual(sizes["loop.gif"], (320, 240))
             self.assertEqual(sizes["clip.mp4"], (1920, 1080))
-            self.assertIsNone(by_name["alpha.png"]["duration"])
-            self.assertIsNone(by_name["loop.gif"]["duration"])
-            self.assertEqual(by_name["clip.mp4"]["duration"], 10.0)
+            self.assertIsNone(by_name["alpha.png"]["file"]["duration"])
+            self.assertIsNone(by_name["loop.gif"]["file"]["duration"])
+            self.assertEqual(by_name["clip.mp4"]["file"]["duration"], 10.0)
 
     def test_listing_carries_audio_duration_without_dimensions(self) -> None:
         with TempMediaFolder() as root:
             write_wav(root, "voice.wav", seconds=2.0)
             write_mp3(root, "song.mp3", frames=100)
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
-            self.assertEqual(by_name["voice.wav"]["media_type"], "audio")
-            self.assertEqual(by_name["voice.wav"]["duration"], 2.0)
-            self.assertEqual(by_name["song.mp3"]["media_type"], "audio")
+            self.assertEqual(by_name["voice.wav"]["file"]["media_type"], "audio")
+            self.assertEqual(by_name["voice.wav"]["file"]["duration"], 2.0)
+            self.assertEqual(by_name["song.mp3"]["file"]["media_type"], "audio")
             # 100 frames of 1152 samples at 44.1 kHz.
-            self.assertAlmostEqual(by_name["song.mp3"]["duration"], 2.6, delta=0.05)
+            self.assertAlmostEqual(by_name["song.mp3"]["file"]["duration"], 2.6, delta=0.05)
             for item in by_name.values():
-                self.assertIsNone(item["width"])
-                self.assertIsNone(item["height"])
+                self.assertIsNone(item["file"]["width"])
+                self.assertIsNone(item["file"]["height"])
 
     @unittest.skipUnless(ffmpeg_path(), "ffmpeg is not available")
     def test_listing_carries_flac_duration_without_dimensions(self) -> None:
@@ -479,10 +485,10 @@ class ScanBackedListingTests(unittest.TestCase):
 
             item = _listing(root)[0]
 
-            self.assertEqual(item["media_type"], "audio")
-            self.assertEqual(item["duration"], 2.0)
-            self.assertIsNone(item["width"])
-            self.assertIsNone(item["height"])
+            self.assertEqual(item["file"]["media_type"], "audio")
+            self.assertEqual(item["file"]["duration"], 2.0)
+            self.assertIsNone(item["file"]["width"])
+            self.assertIsNone(item["file"]["height"])
 
     def test_listing_leaves_audio_duration_empty_when_unreadable(self) -> None:
         with TempMediaFolder() as root:
@@ -490,19 +496,19 @@ class ScanBackedListingTests(unittest.TestCase):
 
             item = _listing(root)[0]
 
-            self.assertEqual(item["media_type"], "audio")
-            self.assertIsNone(item["duration"])
+            self.assertEqual(item["file"]["media_type"], "audio")
+            self.assertIsNone(item["file"]["duration"])
 
     def test_listing_leaves_dimensions_empty_when_they_cannot_be_read(self) -> None:
         with TempMediaFolder() as root:
             (root / "headerless.mp4").write_bytes(b"\x00\x00\x00\x10ftypisom\x00\x00\x02\x00")
             (root / "truncated.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
             for name in ("headerless.mp4", "truncated.png"):
-                self.assertIsNone(by_name[name]["width"])
-                self.assertIsNone(by_name[name]["height"])
+                self.assertIsNone(by_name[name]["file"]["width"])
+                self.assertIsNone(by_name[name]["file"]["height"])
 
     def test_a_model_is_listed_without_the_same_stem_caption(self) -> None:
         with TempMediaFolder() as root:
@@ -510,14 +516,16 @@ class ScanBackedListingTests(unittest.TestCase):
             image = write_media(root, "subject.png")
             write_txt_caption(image, "A caption for the image.")
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
             model = by_name["subject.safetensors"]
-            self.assertEqual(model["media_type"], "model")
-            self.assertEqual(model["caption_status"], "none")
-            self.assertIsNone(model["description"])
-            self.assertEqual(model["size"], (root / "subject.safetensors").stat().st_size)
-            self.assertEqual(by_name["subject.png"]["description"], "A caption for the image.")
+            self.assertEqual(model["file"]["media_type"], "model")
+            self.assertEqual(model["caption"]["status"], "none")
+            self.assertIsNone(model["caption"]["description"])
+            self.assertEqual(model["file"]["size"], (root / "subject.safetensors").stat().st_size)
+            self.assertEqual(
+                by_name["subject.png"]["caption"]["description"], "A caption for the image."
+            )
 
     def test_a_model_is_listed_with_its_kind(self) -> None:
         lora = {"blocks.0.attn.lora_A.weight": ("BF16", [16, 64])}
@@ -526,11 +534,11 @@ class ScanBackedListingTests(unittest.TestCase):
             write_safetensors(root, "unknown.safetensors")
             (root / "broken.safetensors").write_bytes(bytes(8))
 
-            by_name = {item["name"]: item for item in _listing(root)}
+            by_name = {item["file"]["name"]: item for item in _listing(root)}
 
-            self.assertEqual(by_name["subject.safetensors"]["model_kind"], "lora")
-            self.assertIsNone(by_name["unknown.safetensors"]["model_kind"])
-            self.assertIsNone(by_name["broken.safetensors"]["model_kind"])
+            self.assertEqual(by_name["subject.safetensors"]["model"]["kind"], "lora")
+            self.assertIsNone(by_name["unknown.safetensors"]["model"]["kind"])
+            self.assertIsNone(by_name["broken.safetensors"]["model"]["kind"])
 
     def test_folder_counts_leave_models_out_of_caption_coverage(self) -> None:
         clear_snapshots_for_tests()

@@ -74,8 +74,8 @@ class CheckQualityTests(unittest.TestCase):
 
             self.assertEqual(response.status_code, 200, response.text)
             item = response.json()["item"]
-            self.assertEqual(item["path"], str(media))
-            checks = [finding["check"] for finding in item["quality_findings"]]
+            self.assertEqual(item["file"]["path"], str(media))
+            checks = [finding["check"] for finding in item["review"]["quality_findings"]]
             self.assertIn("low_resolution", checks)
             self.assertTrue(quality_file_path(media).is_file())
 
@@ -89,7 +89,10 @@ class CheckQualityTests(unittest.TestCase):
             response = client.post("/api/quality/check", json={"path": str(media)})
 
             self.assertEqual(response.status_code, 200, response.text)
-            checks = [finding["check"] for finding in response.json()["item"]["quality_findings"]]
+            checks = [
+                finding["check"]
+                for finding in response.json()["item"]["review"]["quality_findings"]
+            ]
             self.assertNotIn("low_resolution", checks)
 
     def test_a_file_that_passes_loses_its_old_findings(self) -> None:
@@ -101,7 +104,7 @@ class CheckQualityTests(unittest.TestCase):
                 response = client.post("/api/quality/check", json={"path": str(media)})
 
             self.assertEqual(response.status_code, 200, response.text)
-            self.assertEqual(response.json()["item"]["quality_findings"], [])
+            self.assertEqual(response.json()["item"]["review"]["quality_findings"], [])
             self.assertFalse(quality_file_path(media).exists())
 
     def test_refuses_audio(self) -> None:
