@@ -417,4 +417,108 @@ describe("useImageFill", () => {
     expect(result.current.progress).toBe("succeeded");
     expect(pollMock).not.toHaveBeenCalled();
   });
+
+  it("ignores duplicate succeeded and late non-terminal updates from overlapping poll and SSE", async () => {
+    const stream = installFakeEventSource();
+    const fill = makeImageFill({ id: "5".repeat(32) });
+    let resolvePoll!: (value: ImageFillOperationResponse) => void;
+    startMock.mockResolvedValue(operation({ id: fill.id }));
+    pollMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+
+    const { result } = renderFill();
+    await waitFor(() => expect(() => stream.source()).not.toThrow());
+    await act(async () => {
+      stream.open();
+    });
+
+    paint(result);
+    act(() => result.current.generate());
+    await waitFor(() => expect(result.current.progress).toBe("queued"));
+
+    // Start the fallback poll, then deliver completion via SSE before the poll returns.
+    await poll();
+    expect(pollMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: fill.id,
+        operation: "image_fill",
+        revision: 2,
+        status: "completed",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: 1,
+        fill: succeeded(fill),
+      });
+    });
+    await waitFor(() => expect(result.current.candidate).toEqual(fill));
+
+    // Overlapping poll resolves with the same succeeded fill, followed by a late running frame.
+    await act(async () => {
+      resolvePoll(succeeded(fill));
+    });
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: fill.id,
+        operation: "image_fill",
+        revision: 1,
+        status: "running",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: null,
+        fill: operation({ id: fill.id, status: "running" }),
+      });
+    });
+
+    expect(discardMock).not.toHaveBeenCalled();
+    expect(result.current.candidate).toEqual(fill);
+    expect(result.current.progress).toBe("succeeded");
+  });
+
+  it("ignores a late non-terminal SSE frame after a run is cancelled", async () => {
+    const stream = installFakeEventSource();
+    startMock.mockResolvedValue(operation({ id: "op-cancel" }));
+    cancelMock.mockResolvedValue(operation({ id: "op-cancel", status: "cancelled" }));
+    pollMock.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderFill();
+    await waitFor(() => expect(() => stream.source()).not.toThrow());
+    await act(async () => {
+      stream.open();
+    });
+
+    paint(result);
+    act(() => result.current.generate());
+    await waitFor(() => expect(result.current.progress).toBe("queued"));
+
+    act(() => result.current.cancel());
+    await waitFor(() => expect(result.current.progress).toBe("cancelled"));
+
+    act(() => {
+      stream.push({
+        type: "run_progress",
+        kind: "fill",
+        id: "op-cancel",
+        operation: "image_fill",
+        revision: 1,
+        status: "running",
+        folder: "C:\\Photos",
+        target: PHOTO,
+        progress: null,
+        fill: operation({ id: "op-cancel", status: "running" }),
+      });
+    });
+
+    expect(result.current.progress).toBe("cancelled");
+    expect(result.current.generating).toBe(false);
+  });
 });

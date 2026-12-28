@@ -132,7 +132,6 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   const [showBefore, setShowBefore] = useState(false);
 
   const pathRef = useLatestRef(path);
-  const operationRef = useLatestRef(operation);
   const candidateRef = useLatestRef(candidate);
   const startingRef = useRef(false);
   // Written when learned, so leaving a file can still reach the run and result.
@@ -211,12 +210,21 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
 
   const applyFillState = useCallback(
     (next: ImageFillOperationResponse) => {
-      // A late update for a run since replaced, or for another file, changes nothing here.
-      if (operationRef.current?.id !== next.id || next.path !== pathRef.current) return;
+      // Check the synchronously updated ref so duplicate/late SSE + poll frames cannot collide.
+      const current = ownedRef.current.operation;
+      if (
+        current?.id !== next.id ||
+        next.path !== pathRef.current ||
+        TERMINAL.has(current.status)
+      ) {
+        return;
+      }
       if (next.status === "succeeded" && next.fill) {
         // The new result replaces the undecided one; a kept fill is in the draft already.
         const previous = ownedRef.current.candidate;
-        if (previous) void discardFillResult(previous.path, previous.id).catch(() => undefined);
+        if (previous && previous.id !== next.fill.id) {
+          void discardFillResult(previous.path, previous.id).catch(() => undefined);
+        }
         ownedRef.current.candidate = { id: next.fill.id, path: next.path, status: next.status };
         setCandidate(next.fill);
         setShowBefore(false);
@@ -224,7 +232,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
       if (next.status === "failed") setError(next.error ?? "The generation failed.");
       track({ id: next.id, path: next.path, status: next.status });
     },
-    [operationRef, pathRef, track],
+    [pathRef, track],
   );
 
   useOptionalServerEvent((event) => {
@@ -243,12 +251,14 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
           applyFillState(next);
         } catch (failure) {
           if (cancelled) return;
+          const current = ownedRef.current.operation;
+          if (current?.id !== operation.id || TERMINAL.has(current.status)) return;
           setError(
             failure instanceof ApiError && failure.status === 404
               ? FILL_INTERRUPTED_MESSAGE
               : formatApiError(failure),
           );
-          if (operationRef.current?.id === operation.id) track({ ...operation, status: "failed" });
+          track({ ...current, status: "failed" });
         }
       })();
     }, FILL_POLL_INTERVAL_MS);
@@ -256,7 +266,7 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [applyFillState, operation, operationRef, track]);
+  }, [applyFillState, operation, track]);
 
   const canPaint = !generating && candidate === null;
 
@@ -332,15 +342,12 @@ export function useImageFill(options: UseImageFillOptions): ImageFillControls {
   }, [generation, pathRef, stateRef, track]);
 
   const cancel = useCallback(() => {
-    const running = operationRef.current;
+    const running = ownedRef.current.operation;
     if (!running || TERMINAL.has(running.status)) return;
     void cancelFillOperation(running.id)
-      .then((answer) => {
-        if (operationRef.current?.id !== answer.id) return;
-        track({ id: answer.id, path: answer.path, status: answer.status });
-      })
+      .then((answer) => applyFillState(answer))
       .catch((failure: unknown) => setError(formatApiError(failure)));
-  }, [operationRef, track]);
+  }, [applyFillState]);
 
   const tail = fills.at(-1)?.id ?? null;
   const candidateStale = candidate !== null && (candidate.parent_id ?? null) !== tail;
