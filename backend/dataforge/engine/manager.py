@@ -130,12 +130,6 @@ class JobManager:
         self._queue = FolderQueue()
         self._announcer = announcer if announcer is not None else JobAnnouncer()
 
-        # Public/internal aliases kept for existing callers and tests.
-        self.compute_slots = self._resources.compute_slots
-        self._queues = self._queue.queues
-        self._active_worker = self._queue.active_worker
-        self._published = self._announcer.published
-
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._resume_lock = threading.Lock()
@@ -259,6 +253,10 @@ class JobManager:
             validated_step = op.step_settings.model_validate(step_settings.model_dump())
             step_raw = validated_step.model_dump()
             validated_run = _validate_operation_settings(op, step_raw)
+            if op.generates(validated_run):
+                raise ValueError(
+                    f"{op.label} generates new files and cannot be used as a workflow step"
+                )
             job_steps.append(
                 JobStep(
                     job_type=job_type,
@@ -333,6 +331,15 @@ class JobManager:
     def clear_direct_runs(self) -> None:
         """Cancel active direct runs and drop remembered entries (for test isolation)."""
         self._direct.clear()
+
+    def clear_memory_for_tests(self) -> None:
+        """Drop in-memory jobs, folder queues, and announcer state without touching SQLite."""
+        with self._lock:
+            self._jobs.clear()
+            self._queue.queues.clear()
+            self._queue.active_worker.clear()
+            self._cancel_flags.clear()
+            self._announcer.clear()
 
     def get(self, run_id: str) -> Run | None:
         direct = self._direct.get(run_id)

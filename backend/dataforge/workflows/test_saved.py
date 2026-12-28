@@ -6,22 +6,51 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from dataforge.app.api._test_client import client
-from dataforge.app.legacy_operations import LEGACY_SPECS as JOB_SPECS
+from dataforge.app.catalog import OperationCatalog, get_default_catalog
 from dataforge.app.operation_settings import get_automation_settings
 from dataforge.engine.manager import JobStep, job_manager
+from dataforge.engine.operation import Operation, RunContext, RunResult, Scope, Verdict
 from dataforge.engine.store import get_job as get_job_from_store
+from dataforge.engine.wire import OperationPlan
 from dataforge.platform.db import get_connection
 from dataforge.workflows import saved as job_workflows
 from dataforge.workflows.saved import (
     WORKFLOWS_KEY,
     TooManyWorkflowsError,
     WorkflowNameTakenError,
+    WorkflowValidationError,
     delete_workflow,
     list_workflows,
     save_workflow,
+    validate_workflow_steps,
 )
-from dataforge.workflows.wire import Workflow
+from dataforge.workflows.wire import EmptyJobSettings, Workflow
 from testing_fixtures import TempMediaFolder, reset_job_manager, wait_for_job, write_media
+
+
+def _patch_catalog_ops(overrides: dict[str, Operation]):
+    catalog = get_default_catalog()
+    assert isinstance(catalog, OperationCatalog)
+    return patch.dict(catalog._operations, overrides)
+
+
+def _op_run(fn):
+    def _run(ctx: RunContext, scope: Scope, _settings, _prepared) -> RunResult:
+        raw = fn(
+            scope.folder,
+            selected_paths=scope.files,
+            should_cancel=ctx.should_cancel,
+            on_progress=ctx.on_progress,
+            as_step=scope.as_step,
+        )
+        return RunResult(
+            total=int(raw.get("total", 0)),
+            processed=int(raw.get("processed", 0)),
+            stats=dict(raw.get("stats", {})),
+            results=list(raw.get("results", [])),
+        )
+
+    return _run
 
 
 def _workflow(name: str, *job_types: str) -> Workflow:
@@ -124,6 +153,73 @@ class WorkflowValidationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 409)
 
+    def test_validates_step_eligibility_order_and_generates_strictly_through_catalog(self) -> None:
+        noop_plan = lambda _ctx, _scope, _s: OperationPlan()  # noqa: E731
+        noop_run = lambda _ctx, _scope, _s, _p: RunResult()  # noqa: E731
+        ok_verdict = lambda _stats, _gen: Verdict(status="completed")  # noqa: E731
+
+        # Custom catalog: "resize" is step_last, "strip_metadata" has step_settings=None,
+        # and "find_duplicates" generates new files.
+        custom_catalog = OperationCatalog(
+            [
+                Operation(
+                    id="resize",
+                    label="Custom Resize",
+                    settings=EmptyJobSettings,
+                    step_settings=EmptyJobSettings,
+                    step_last=True,
+                    plan=noop_plan,
+                    run=noop_run,
+                    verdict=ok_verdict,
+                ),
+                Operation(
+                    id="strip_metadata",
+                    label="Strip",
+                    settings=EmptyJobSettings,
+                    step_settings=None,
+                    plan=noop_plan,
+                    run=noop_run,
+                    verdict=ok_verdict,
+                ),
+                Operation(
+                    id="find_duplicates",
+                    label="Generator",
+                    settings=EmptyJobSettings,
+                    step_settings=EmptyJobSettings,
+                    generates=lambda _s: True,
+                    plan=noop_plan,
+                    run=noop_run,
+                    verdict=ok_verdict,
+                ),
+                Operation(
+                    id="auto_adjust",
+                    label="Adjust",
+                    settings=EmptyJobSettings,
+                    step_settings=EmptyJobSettings,
+                    plan=noop_plan,
+                    run=noop_run,
+                    verdict=ok_verdict,
+                ),
+            ]
+        )
+
+        # step_last comes from catalog metadata (not a hardcoded batch_rename check).
+        with self.assertRaisesRegex(WorkflowValidationError, "Custom Resize must be the last step"):
+            save_workflow(_workflow("BadOrder", "resize", "auto_adjust"), catalog=custom_catalog)
+        save_workflow(_workflow("GoodOrder", "auto_adjust", "resize"), catalog=custom_catalog)
+
+        # step_settings=None is refused.
+        with self.assertRaisesRegex(
+            WorkflowValidationError, "Strip cannot be used as a workflow step"
+        ):
+            validate_workflow_steps(_workflow("NoStep", "strip_metadata").steps, custom_catalog)
+
+        # generates=True is refused.
+        with self.assertRaisesRegex(
+            WorkflowValidationError, "Generator generates new files and cannot be used"
+        ):
+            validate_workflow_steps(_workflow("Gen", "find_duplicates").steps, custom_catalog)
+
 
 def _finished() -> dict[str, object]:
     return {"total": 1, "processed": 1, "stats": {"success": 1}, "results": []}
@@ -162,11 +258,12 @@ class WorkflowRunTests(unittest.TestCase):
                 }
             )
         )
+        catalog = get_default_catalog()
         runners = {
-            job_type: replace(JOB_SPECS[job_type], run=recorder(job_type))
+            job_type: replace(catalog.get(job_type), run=_op_run(recorder(job_type)))
             for job_type in ("strip_metadata", "find_duplicates")
         }
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, runners):
+        with TempMediaFolder() as root, _patch_catalog_ops(runners):
             chosen = write_media(root, "a.png")
             write_media(root, "b.png")
 
@@ -204,25 +301,26 @@ class WorkflowRunTests(unittest.TestCase):
         validated: list[str] = []
 
         def validate(job_type: str):
-            def check(_folder, **_params):
+            def check(_ctx: RunContext, _scope: Scope, _settings) -> None:
                 validated.append(job_type)
 
             return check
 
         save_workflow(_workflow("Prep", "strip_metadata", "find_duplicates"))
+        catalog = get_default_catalog()
         hold = {
             "strip_metadata": replace(
-                JOB_SPECS["strip_metadata"],
-                validate=validate("strip_metadata"),
-                run=lambda *_a, **_k: _finished(),
+                catalog.get("strip_metadata"),
+                prepare=validate("strip_metadata"),
+                run=_op_run(lambda *_a, **_k: _finished()),
             ),
             "find_duplicates": replace(
-                JOB_SPECS["find_duplicates"],
-                validate=validate("find_duplicates"),
-                run=lambda *_a, **_k: _finished(),
+                catalog.get("find_duplicates"),
+                prepare=validate("find_duplicates"),
+                run=_op_run(lambda *_a, **_k: _finished()),
             ),
         }
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, hold):
+        with TempMediaFolder() as root, _patch_catalog_ops(hold):
             jobs = self._run(root, "Prep").json()["jobs"]
             self.assertEqual(validated[:1], ["strip_metadata"])
             for job in jobs:
@@ -231,11 +329,11 @@ class WorkflowRunTests(unittest.TestCase):
         self.assertEqual(validated, ["strip_metadata", "find_duplicates"])
 
     def test_a_comfy_step_runs_only_a_preset_that_edits_files(self) -> None:
-        received: dict[str, object] = {}
+        seen_scopes: list[Scope] = []
 
-        def run(_folder, **params):
-            received.update(params)
-            return _finished()
+        def run(_ctx: RunContext, scope: Scope, _settings, _prepared) -> RunResult:
+            seen_scopes.append(scope)
+            return RunResult(total=1, processed=1, stats={"success": 1})
 
         save_workflow(
             Workflow.model_validate(
@@ -245,13 +343,14 @@ class WorkflowRunTests(unittest.TestCase):
                 }
             )
         )
-        spec = replace(JOB_SPECS["comfy_run"], run=run, validate=lambda *_a, **_k: None)
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"comfy_run": spec}):
+        op = replace(get_default_catalog().get("comfy_run"), prepare=None, run=run)
+        with TempMediaFolder() as root, _patch_catalog_ops({"comfy_run": op}):
             write_media(root, "a.png")
             [job] = self._run(root, "Upscale").json()["jobs"]
             wait_for_job(job["id"])
 
-        self.assertIs(received["edits_only"], True)
+        self.assertEqual(len(seen_scopes), 1)
+        self.assertIs(seen_scopes[0].as_step, True)
 
     def test_a_run_leaves_remembered_settings_alone(self) -> None:
         save_workflow(
@@ -262,8 +361,11 @@ class WorkflowRunTests(unittest.TestCase):
                 }
             )
         )
-        finished = replace(JOB_SPECS["find_duplicates"], run=lambda *_a, **_k: _finished())
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, {"find_duplicates": finished}):
+        finished = replace(
+            get_default_catalog().get("find_duplicates"),
+            run=_op_run(lambda *_a, **_k: _finished()),
+        )
+        with TempMediaFolder() as root, _patch_catalog_ops({"find_duplicates": finished}):
             write_media(root, "a.png")
             before = get_automation_settings(folder_path=str(root)).find_duplicates
             [job] = self._run(root, "Dupes").json()["jobs"]
@@ -291,12 +393,12 @@ class WorkflowRunTests(unittest.TestCase):
                 received.append(("find_duplicates", selected_paths))
             return _finished()
 
-        return patch.dict(
-            JOB_SPECS,
+        catalog = get_default_catalog()
+        return _patch_catalog_ops(
             {
-                "strip_metadata": replace(JOB_SPECS["strip_metadata"], run=strip_run),
-                "find_duplicates": replace(JOB_SPECS["find_duplicates"], run=duplicates),
-            },
+                "strip_metadata": replace(catalog.get("strip_metadata"), run=_op_run(strip_run)),
+                "find_duplicates": replace(catalog.get("find_duplicates"), run=_op_run(duplicates)),
+            }
         )
 
     def test_a_step_set_to_continue_lets_the_run_go_past_failed_files(self) -> None:
@@ -427,16 +529,17 @@ class WorkflowQueueTests(unittest.TestCase):
                     break
             return _finished()
 
-        specs = {
-            "set_captions": replace(JOB_SPECS["set_captions"], run=held),
+        catalog = get_default_catalog()
+        ops = {
+            "set_captions": replace(catalog.get("set_captions"), run=_op_run(held)),
             "strip_metadata": replace(
-                JOB_SPECS["strip_metadata"], run=lambda *_a, **_k: _finished()
+                catalog.get("strip_metadata"), run=_op_run(lambda *_a, **_k: _finished())
             ),
             "find_duplicates": replace(
-                JOB_SPECS["find_duplicates"], run=lambda *_a, **_k: _finished()
+                catalog.get("find_duplicates"), run=_op_run(lambda *_a, **_k: _finished())
             ),
         }
-        with TempMediaFolder() as root, patch.dict(JOB_SPECS, specs):
+        with TempMediaFolder() as root, _patch_catalog_ops(ops):
             write_media(root, "a.png")
             running = job_manager.queue_job("set_captions", root, caption="x", overwrite=True)
             steps = job_manager.queue_workflow(
