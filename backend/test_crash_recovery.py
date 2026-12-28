@@ -123,83 +123,12 @@ KNOWN_CRASH_FAILURES: dict[tuple[str, str], KnownCrashFailure] = {
     ("strip_metadata", "write:.write-tmp#1"): KnownCrashFailure(
         "stray_files", "T3.7", "sweep_strip_leftovers does not sweep stray .write-*.tmp."
     ),
-    # Batch rename (T3.5; all 10 rename/journal cuts recover via restore_interrupted_rename)
-    ("batch_rename", "write:.write-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "restore_interrupted_rename does not sweep journal .write-*.tmp."
-    ),
-    ("batch_rename", "write:.write-tmp#2"): KnownCrashFailure(
-        "stray_files", "T3.5", "Phase-2 journal .write-*.tmp remains after pass-1 rollback."
-    ),
-    # Single rename (T3.5)
-    ("single_rename", "rename:gamma.png#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media renamed before sidecars; no journaled rollback."
-    ),
-    ("single_rename", "rename:gamma.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media and caption renamed before issue sidecar."
-    ),
-    # Move (T3.5)
-    ("move", "replace:dst/.transfer-backup#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Destination parked in .transfer-backup-* with no startup rollback."
-    ),
-    ("move", "replace:dst/photo.png#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Media moved while caption remains in source and backup stays."
-    ),
-    ("move", "replace:dst/.transfer-backup#2"): KnownCrashFailure(
-        "stray_files", "T3.5", "Destination caption parked in .transfer-backup-* mid-move."
-    ),
-    ("move", "replace:dst/photo.txt#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Files moved while .transfer-backup-* copies remain."
-    ),
-    ("move", "unlink:dst/.transfer-backup#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "One .transfer-backup-* leftover remains after crash."
-    ),
-    # Copy (T3.5)
-    ("copy", "replace:dst/.transfer-backup#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Destination parked in .transfer-backup-* with no startup rollback."
-    ),
-    ("copy", "copy2:dst/photo.png#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Media copied before caption while .transfer-backup-* remains."
-    ),
-    ("copy", "replace:dst/.transfer-backup#2"): KnownCrashFailure(
-        "stray_files", "T3.5", "Destination caption parked in .transfer-backup-* mid-copy."
-    ),
-    ("copy", "copy2:dst/photo.txt#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "Files copied while .transfer-backup-* copies remain."
-    ),
-    ("copy", "unlink:dst/.transfer-backup#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "One .transfer-backup-* leftover remains after crash."
-    ),
-    # Import (T3.5)
-    ("import", "stage:.import-tmp#1"): KnownCrashFailure(
-        "stray_files", "T3.5", "No startup sweep removes stray .import-*.tmp."
-    ),
-    ("import", "replace:photo.png#1"): KnownCrashFailure(
-        "partial_state",
-        "T3.5",
-        "Media overwritten before old edit state cleared and caption added.",
-    ),
-    ("import", "unlink:photo.png.bak#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Old .bak deleted while .edit.json remains and caption missing."
-    ),
-    ("import", "unlink:photo.png.edit.json#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "First imported file landed before second file in batch."
-    ),
-    ("import", "stage:.import-tmp#2"): KnownCrashFailure(
-        "stray_files", "T3.5", "Second file .import-*.tmp left behind after crash."
-    ),
     # Delete (T3.5; plan.md 3.2 notes delete stops where it was and reports leftovers)
     ("delete", "replace:out:photo.png#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media trashed before caption and issue sidecars."
+        "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
     ),
     ("delete", "replace:out:photo.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media and caption trashed before issue sidecar."
-    ),
-    # Restore (T3.5)
-    ("restore", "replace:photo.png#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media restored from trash before caption and issue sidecars."
-    ),
-    ("restore", "replace:photo.txt#1"): KnownCrashFailure(
-        "partial_state", "T3.5", "Media and caption restored before issue sidecar."
+        "partial_state", "T3.5", "Delete intentionally stops where it was and reports leftovers."
     ),
     # Candidate staging (T3.6)
     ("candidate_staging", "download:staging/photo.png.comfy-tmp#1"): KnownCrashFailure(
@@ -1399,7 +1328,18 @@ def _restart_and_recover_in_process(
         "DATAFORGE_DB_PATH": str(db_path),
         "DATAFORGE_THUMBNAIL_CACHE": str(data_dir / "thumbnails"),
     }
-    with patch.dict(os.environ, env):
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(os.environ, env))
+        trash_dir = work_dir / "trash"
+        if trash_dir.is_dir():
+            trash = _IsolatedTrash(trash_dir)
+            stack.enter_context(patch("dataforge.platform.files.trash._send_to_trash", trash.send))
+            stack.enter_context(
+                patch("dataforge.platform.files.trash.restore_from_trash", trash.restore)
+            )
+            stack.enter_context(patch("dataforge.assets.changes.delete_path", trash.send))
+            stack.enter_context(patch("dataforge.assets.changes.restore_from_trash", trash.restore))
+            stack.enter_context(patch("dataforge.assets.delete.restore_from_trash", trash.restore))
         close_all_connections()
         with job_manager._lock:
             job_manager._jobs.clear()

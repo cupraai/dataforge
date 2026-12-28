@@ -4,7 +4,8 @@ import json
 import os
 import time
 import unittest
-from contextlib import suppress
+from contextlib import nullcontext, suppress
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -13,10 +14,14 @@ from testing_fixtures import isolate_test_database
 isolate_test_database()
 
 from dataforge.assets.candidate_pairing import candidate_path_for
+from dataforge.assets.changes import Changes, register_tables
+from dataforge.assets.claims import ClaimRegistry
 from dataforge.assets.companions import group_target
 from dataforge.assets.constants import CAPTION_BACKUP_DIR_NAME, STAGING_DIR_NAME
-from dataforge.assets.rename import RENAME_TEMP_PREFIX, rename_media_group
+from dataforge.assets.rename_journal import RENAME_TEMP_PREFIX, rename_media_group
+from dataforge.engine.operation import FolderFile, PlanContext, RunContext, Scope
 from dataforge.library.operations.batch_rename import (
+    BATCH_RENAME_OPERATION,
     MAX_RENAME_JOURNAL_BYTES,
     RENAME_JOURNAL_NAME,
     _rollback_after_phase2_failure,
@@ -24,11 +29,13 @@ from dataforge.library.operations.batch_rename import (
     list_rename_media,
     normalize_name_stem,
     normalize_start_number,
+    plan_batch_rename,
     restore_interrupted_rename,
     run_rename_media_job,
     sequence_padding,
     validate_rename_media_folder,
 )
+from dataforge.library.wire import BatchRenameJobSettings
 from dataforge.modules.captions.files import issue_file_path
 from dataforge.modules.generation.candidates import (
     candidate_sidecar_path,
@@ -37,6 +44,8 @@ from dataforge.modules.generation.candidates import (
     write_candidate_sidecar,
 )
 from dataforge.modules.generation.wire import ComfyCandidateSidecar
+from dataforge.platform.db import Database
+from dataforge.platform.settings import effective_settings
 from testing_fixtures import (
     ProcessKilled,
     TempMediaFolder,
@@ -773,3 +782,207 @@ class SharedStemRenameTests(unittest.TestCase):
                 self.assertTrue((root / RENAME_JOURNAL_NAME).is_file())
                 self.assertEqual(b.read_bytes(), b"contents-of-a")
                 self.assertEqual(temp2.read_bytes(), b"contents-of-b")
+
+
+class _StubFolderView:
+    """In-memory ``FolderView`` for verifying golden ``batch_rename`` plan scenarios."""
+
+    def __init__(self, folder: Path, items: list[FolderFile]) -> None:
+        self._folder = folder
+        self._items = items
+
+    @property
+    def folder(self) -> Path:
+        return self._folder
+
+    def files(self, _scope: Scope) -> list[FolderFile]:
+        return list(self._items)
+
+    def resolve_paths(self, _requested: list[str] | None) -> list[Path] | None:
+        return None
+
+    def duration_of(self, item: FolderFile) -> float | None:
+        return item.duration
+
+    def dimensions_of(self, item: FolderFile) -> tuple[int, int] | None:
+        if item.width is None or item.height is None:
+            return None
+        return (item.width, item.height)
+
+
+class BatchRenameOperationTests(unittest.TestCase):
+    def test_server_plan_matches_every_golden_batch_rename_scenario(self) -> None:
+        golden_path = Path(__file__).resolve().parents[3] / "testdata" / "golden_job_plans.json"
+        golden = json.loads(golden_path.read_text(encoding="utf-8"))
+        files_by_key = golden["files"]
+        file_sets = golden["file_sets"]
+        scenarios = [s for s in golden["scenarios"] if s["job_type"] == "batch_rename"]
+        self.assertEqual(len(scenarios), 8)
+
+        folder = Path("/dataset")
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario["id"]):
+                raw_items = [files_by_key[key] for key in file_sets[scenario["input"]["file_set"]]]
+                folder_files = []
+                for item in raw_items:
+                    mtime = datetime.fromisoformat(item["modified_at"]).timestamp()
+                    folder_files.append(
+                        FolderFile(
+                            name=item["name"],
+                            path=folder / item["name"],
+                            media_type=item["media_type"],
+                            mtime=mtime,
+                            mtime_ns=int(mtime * 1_000_000_000),
+                            size=item["size"],
+                            has_backup=item["has_backup"],
+                            duration=item["duration"],
+                            width=item["width"],
+                            height=item["height"],
+                        )
+                    )
+                raw_settings = scenario["input"]["settings"]
+                typed = BatchRenameJobSettings.model_construct(**raw_settings)
+                ctx = PlanContext(
+                    folder_view=_StubFolderView(folder, folder_files),
+                    settings=effective_settings(),
+                )
+                plan = plan_batch_rename(ctx, Scope(folder=folder), typed)
+                expected = scenario["expected"]
+
+                expected_problem = (
+                    expected["problems"][0]["message"] if expected["problems"] else None
+                )
+                self.assertEqual(plan.problem, expected_problem)
+                self.assertEqual(plan.action_count, expected["action_count"])
+                self.assertEqual(plan.makes, expected["makes"])
+                self.assertEqual(plan.generates, expected["generates"])
+                self.assertEqual(plan.verb, expected["verb"])
+                self.assertEqual(plan.note, expected["note"])
+                self.assertEqual(BATCH_RENAME_OPERATION.undo_kind, expected["undo_kind"])
+
+                self.assertEqual(
+                    [
+                        {
+                            "key": entry.key,
+                            "tone": entry.tone,
+                            "label": entry.label,
+                            "count": entry.count,
+                        }
+                        for entry in plan.legend
+                    ],
+                    expected["legend"],
+                )
+
+                legend_by_key = {entry.key: entry for entry in plan.legend}
+                ticks = [
+                    {
+                        "name": entry.name,
+                        "tone": legend_by_key[entry.effect].tone,
+                        "active": legend_by_key[entry.effect].active,
+                        "height": 0.95 if legend_by_key[entry.effect].active else 0.35,
+                        "detail": entry.text or legend_by_key[entry.effect].label,
+                    }
+                    for entry in plan.files
+                ]
+                self.assertEqual(ticks, expected["ticks"])
+                active_files = [
+                    entry.name for entry in plan.files if legend_by_key[entry.effect].active
+                ]
+                self.assertEqual(active_files, expected["active_files"])
+
+                if "rename_preview" in expected:
+                    ordered = sorted(
+                        [item for item in folder_files if item.name in active_files],
+                        key=lambda item: (item.mtime, item.name.lower()),
+                    )
+                    padding = sequence_padding(len(ordered), raw_settings["start_number"])
+                    preview = [
+                        {
+                            "source": item.name,
+                            "target": build_target_name(
+                                raw_settings["stem"].strip(),
+                                index,
+                                padding,
+                                item.path.suffix.lower(),
+                            ),
+                        }
+                        for index, item in enumerate(ordered, start=raw_settings["start_number"])
+                    ]
+                    self.assertEqual(preview, expected["rename_preview"])
+
+    def test_operation_contract_prepare_run_verdict_and_memory(self) -> None:
+        op = BATCH_RENAME_OPERATION
+        self.assertEqual(op.id, "batch_rename")
+        self.assertEqual(op.label, "Rename")
+        self.assertTrue(op.step_last)
+        self.assertEqual(op.undo_kind, "irreversible")
+        self.assertIs(op.step_settings, BatchRenameJobSettings)
+        self.assertIsNotNone(op.prepare)
+        self.assertIsNotNone(op.memory)
+
+        with TempMediaFolder() as root:
+            db = Database(path=root / "op_changes.db")
+            register_tables(db)
+            db.init_db()
+            self.addCleanup(db.close_all_connections)
+            changes = Changes(db=db, claims=ClaimRegistry())
+
+            dataset = root / "dataset"
+            dataset.mkdir()
+            first = write_media(dataset, "alpha.png")
+            second = write_media(dataset, "beta.png")
+            write_txt_caption(first, "First caption.")
+            now = time.time()
+            os.utime(first, (now - 20, now - 20))
+            os.utime(second, (now - 10, now - 10))
+
+            progress: list[tuple[int, int]] = []
+            ctx = RunContext(
+                run_id="run-rename-1",
+                changes=changes,
+                compute=None,
+                settings=effective_settings(),
+                should_cancel=lambda: False,
+                on_progress=lambda _p, _n, done, total, _st: progress.append((done, total)),
+                slot=lambda _r: nullcontext(),
+                undo_journal=lambda _rec: None,
+                thinking_recorder=lambda _t: None,
+            )
+            scope = Scope(folder=dataset)
+            settings = BatchRenameJobSettings(stem="shot", start_number=5)
+
+            assert op.prepare is not None
+            prepared = op.prepare(ctx, scope, settings)
+            result = op.run(ctx, scope, settings, prepared)
+
+            self.assertEqual(result.total, 2)
+            self.assertEqual(result.processed, 2)
+            self.assertEqual(result.stats["success"], 2)
+            self.assertTrue((dataset / "shot_005.png").is_file())
+            self.assertTrue((dataset / "shot_006.png").is_file())
+            self.assertEqual(
+                (dataset / "shot_005.txt").read_text(encoding="utf-8").strip(), "First caption."
+            )
+            self.assertEqual(changes.list_rows(), [])
+            self.assertTrue(progress)
+
+            ok = op.verdict(result.stats, False)
+            self.assertEqual(ok.status, "completed")
+            self.assertTrue(ok.lets_next_start)
+
+            busy = op.verdict({"total": 2, "success": 1, "busy": 1}, False)
+            self.assertEqual(busy.status, "completed")
+            self.assertFalse(busy.lets_next_start)
+
+            failed = op.verdict({"total": 2, "success": 0, "rename_error": 1}, False)
+            self.assertEqual(failed.status, "failed")
+            self.assertIsNotNone(failed.error)
+            self.assertFalse(failed.lets_next_start)
+
+            assert op.memory is not None
+            folder_key = str(dataset)
+            op.memory.save(folder_key, settings)
+            loaded = op.memory.load(folder_key)
+            self.assertEqual(loaded, settings)
+            assert op.memory.folder_keys is not None
+            self.assertIn(folder_key, op.memory.folder_keys())

@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO
 
-from dataforge.assets.claims import MediaBusyError, claim
+from dataforge.assets.changes import current_changes
+from dataforge.assets.claims import MediaBusyError, is_claimed
 from dataforge.assets.companions import is_caption_sidecar_name, replaced_import_paths
 from dataforge.assets.constants import (
     GALLERY_EXTENSIONS,
@@ -75,12 +76,111 @@ def _replaced_media_state(media: Path) -> list[Path]:
     return replaced_import_paths(media)
 
 
-def _discard_replaced_media_state(paths: list[Path]) -> None:
-    for path in paths:
+def _replace_direct(staged: Path, target: Path, _stale: Path) -> None:
+    os.replace(staged, target)
+
+
+def _stage_uploads(
+    folder: Path,
+    pending: list[tuple[str, Path, BinaryIO]],
+) -> list[tuple[str, Path, Path]]:
+    """Stage every upload to a ``.import-*.tmp`` file before publishing any live file."""
+    staged: list[tuple[str, Path, Path]] = []
+    staged_index: dict[str, int] = {}
+    try:
+        for name, destination, stream in pending:
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=".import-", suffix=".tmp", dir=folder
+            )
+            temporary = Path(temporary_name)
+            try:
+                with os.fdopen(descriptor, "wb") as handle:
+                    shutil.copyfileobj(stream, handle)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
+
+            key = os.path.normcase(name)
+            if key in staged_index:
+                prev_idx = staged_index[key]
+                staged[prev_idx][2].unlink(missing_ok=True)
+                staged[prev_idx] = (name, destination, temporary)
+            else:
+                staged_index[key] = len(staged)
+                staged.append((name, destination, temporary))
+    except BaseException:
+        for _name, _dst, temporary in staged:
+            temporary.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+def _stage_and_publish(
+    folder: Path,
+    candidates: list[tuple[str, Path, BinaryIO]],
+    *,
+    overwrite: bool,
+    copied: list[str],
+    skipped: list[str],
+) -> None:
+    """Open a ``Changes`` row before staging so even mid-upload crashes sweep temp files."""
+    direction = "replace" if overwrite else "undo"
+    pending = list(candidates)
+    while pending:
+        destinations = list({os.path.normcase(str(dst)): dst for _, dst, _ in pending}.values())
         try:
-            delete_path(path)
-        except OSError as error:
-            logger.warning("Failed to discard %s after an overwrite: %s", path.name, error)
+            with current_changes().begin(destinations, "import", direction=direction) as change:
+                staged = _stage_uploads(folder, pending)
+                try:
+                    if overwrite:
+                        replaced_state: list[Path] = []
+                        for _name, dst, tmp in staged:
+                            change.plan_replace(dst, tmp)
+                            if dst.suffix.lower() in GALLERY_EXTENSIONS and dst.is_file():
+                                replaced_state.extend(_replaced_media_state(dst))
+                        if replaced_state:
+                            change.plan_trash(*replaced_state)
+
+                        for name, dst, tmp in staged:
+                            change.replace(dst, tmp, publish=_replace_direct)
+                            copied.append(name)
+
+                        for path in replaced_state:
+                            try:
+                                change.trash(path, trasher=delete_path)
+                            except OSError as error:
+                                logger.warning(
+                                    "Failed to discard %s after an overwrite: %s",
+                                    path.name,
+                                    error,
+                                )
+                    else:
+                        for name, dst, tmp in staged:
+                            try:
+                                change.create(dst, tmp)
+                            except FileExistsError:
+                                skipped.append(name)
+                                continue
+                            copied.append(name)
+                finally:
+                    for _name, _dst, temporary in staged:
+                        temporary.unlink(missing_ok=True)
+            return
+        except MediaBusyError:
+            # Skip files currently claimed by a render or edit and retry the remaining batch.
+            remaining: list[tuple[str, Path, BinaryIO]] = []
+            for entry in pending:
+                name, dst, _stream = entry
+                if is_claimed(dst):
+                    skipped.append(name)
+                else:
+                    remaining.append(entry)
+            if len(remaining) == len(pending):
+                # Claim cleared or contested between begin and is_claimed: skip the batch safely.
+                for name, _dst, _stream in pending:
+                    skipped.append(name)
+                return
+            pending = remaining
 
 
 def import_uploaded_files(
@@ -94,6 +194,7 @@ def import_uploaded_files(
 
     copied: list[str] = []
     skipped: list[str] = []
+    candidates: list[tuple[str, Path, BinaryIO]] = []
 
     for raw_name, stream in uploads:
         name = sanitize_filename(raw_name)
@@ -105,40 +206,16 @@ def import_uploaded_files(
             skipped.append(name)
             continue
 
-        descriptor, temporary_name = tempfile.mkstemp(prefix=".import-", suffix=".tmp", dir=folder)
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as handle:
-                shutil.copyfileobj(stream, handle)
+        candidates.append((name, destination, stream))
 
-            if overwrite:
-                try:
-                    with claim([destination], "import"):
-                        replaced = (
-                            _replaced_media_state(destination)
-                            if destination.suffix.lower() in GALLERY_EXTENSIONS
-                            and destination.is_file()
-                            else []
-                        )
-                        os.replace(temporary, destination)
-                        _discard_replaced_media_state(replaced)
-                except MediaBusyError:
-                    # Replacing it mid-render would be undone by the render.
-                    skipped.append(name)
-                    continue
-            else:
-                try:
-                    if os.name == "nt":
-                        os.rename(temporary, destination)
-                    else:
-                        os.link(temporary, destination)
-                except FileExistsError:
-                    skipped.append(name)
-                    continue
-        finally:
-            temporary.unlink(missing_ok=True)
-
-        copied.append(name)
+    if candidates:
+        _stage_and_publish(
+            folder,
+            candidates,
+            overwrite=overwrite,
+            copied=copied,
+            skipped=skipped,
+        )
 
     return {
         "copied": copied,
